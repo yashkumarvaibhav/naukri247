@@ -99,6 +99,11 @@ request (it only writes to the database).
   (R2 key + parse result), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
   application_snapshots (TR-4), audit_log of security events.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
+- **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, role
+  category, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
+  range, skill ids as an int array) — ~150–200 bytes per job so the whole table stays in the database's RAM. Full
+  descriptions are read only for the job page.
+- **DM-5 Same region:** the API server runs in the same Azure region as the database (East Asia today).
 
 ## 6. Profile (milestone M4)
 
@@ -211,6 +216,9 @@ request (it only writes to the database).
 - **WE-2** Mobile-first, works on 360 px wide; WCAG 2.2 AA; keyboard reachable; honours `prefers-reduced-motion`.
 - **WE-3** Homepage LCP < 2.5 s on a mid-range phone; app pages fast and calm; rich scroll motion only on the
   homepage (BRAND §5).
+- **WE-4 Capacity watch:** before launch, load-test N simulated users; in production alert when database CPU credits
+  run low, p95 search > 1 s, connections > 40, or database size > 25 GB. Those are the triggers to move to Oracle or a
+  paid server (orchestration RESEARCH §3.2).
 
 ## 13. Privacy and security
 
