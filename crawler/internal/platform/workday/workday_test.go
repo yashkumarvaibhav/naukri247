@@ -121,6 +121,38 @@ func TestPageCapTruncatesWithoutIndiaFacet(t *testing.T) {
 	}
 }
 
+func TestNestedIndiaCityFacet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "blr") {
+			_, _ = w.Write([]byte(`{"total":2000,"jobPostings":[],"facets":[{"facetParameter":"locationMainGroup","values":[{"descriptor":"Locations","facetParameter":"locations","values":[
+				{"descriptor":"Austin, TX","id":"austin"},
+				{"descriptor":"Bangalore, In","id":"blr"},
+				{"descriptor":"Indianapolis, IN","id":"indy"}
+			]}]}]}`))
+			return
+		}
+		if strings.Contains(string(body), "indy") || strings.Contains(string(body), "austin") {
+			t.Errorf("non-India location id in facet: %s", body)
+		}
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bangalore/Software-Engineer_JR1","locationsText":"Bangalore, In"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "capitalone", Site: "Capital_One", WD: "wd12", PageCap: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+}
+
 func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {

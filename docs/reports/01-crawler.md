@@ -10,7 +10,7 @@
 
 The first live crawl is running there now (crawler pid 742963, `/usr/bin/time` pid 742960). Settings: `HTTP_TIMEOUT_SECONDS=180`, `GLOBAL_CONCURRENCY=4`, host cap still 2 parallel and 2 requests/second, `nice -n 19`. Seed: `~/Crypto_Paper_2/naukri247/app/data/seed_boards.csv` (112 lines). Log: `out/crawl1.txt`. Timing: `out/crawl1.time`.
 
-Workday sometimes lists the same job twice in one response. That second copy hit the unique `(board, source id)` constraint and rolled the whole board back (`status=error apply`). The crawler now keeps the first copy. The first Azure crawl is still the build from before that fix, so those boards are empty until the second crawl. SmartRecruiters stays out of the seed.
+Workday sometimes lists the same job twice in one response. That second copy hit the unique `(board, source id)` constraint and rolled the whole board back (`status=error apply`). The crawler now keeps the first copy. Capital One nests cities under `locationMainGroup` and labels its office `Bangalore, In`, so the first crawl paged the unfiltered list and truncated at 2000. The next build walks nested facets and treats an Indian city name as India. CVS Health's location list has no India value, so that board can still hit the page cap. The first Azure crawl is the build from before these two fixes, so failed boards stay empty until the second crawl. SmartRecruiters stays out of the seed.
 
 Still to do: wait for this crawl, rebuild after CI on the duplicate-id fix, run the crawl again, check duplicates, and fill the numbers below.
 

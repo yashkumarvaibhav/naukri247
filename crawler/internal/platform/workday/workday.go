@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -187,9 +188,11 @@ type wdFacet struct {
 }
 
 type wdFacetValue struct {
-	Descriptor string `json:"descriptor"`
-	ID         string `json:"id"`
-	FacetID    string `json:"facetId"`
+	Descriptor string         `json:"descriptor"`
+	ID         string         `json:"id"`
+	FacetID    string         `json:"facetId"`
+	Parameter  string         `json:"facetParameter"`
+	Values     []wdFacetValue `json:"values"`
 }
 
 func (v wdFacetValue) id() string {
@@ -228,35 +231,52 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 }
 
 func indiaFacet(facets []wdFacet) (string, []string) {
-	var locKey string
-	var locIDs []string
-	for _, f := range facets {
-		norm := strings.ToLower(f.Parameter)
+	var countryKey, locKey string
+	var countryIDs, locIDs []string
+	var walk func(param string, values []wdFacetValue)
+	walk = func(param string, values []wdFacetValue) {
+		norm := strings.ToLower(param)
 		norm = strings.ReplaceAll(norm, "_", "")
 		norm = strings.ReplaceAll(norm, "-", "")
 		norm = strings.ReplaceAll(norm, " ", "")
-		country := norm == "locationcountry" || norm == "country" || strings.Contains(norm, "country")
-		if !country && !strings.Contains(norm, "location") {
-			continue
-		}
+		country := strings.Contains(norm, "country")
+		location := strings.Contains(norm, "location")
 		var ids []string
-		for _, v := range f.Values {
-			if indiaDescriptor(v.Descriptor) && v.id() != "" {
+		for _, v := range values {
+			if v.Parameter != "" && len(v.Values) > 0 {
+				walk(v.Parameter, v.Values)
+			}
+			if v.id() != "" && indiaValue(v.Descriptor) {
 				ids = append(ids, v.id())
 			}
 		}
-		if len(ids) == 0 {
-			continue
+		if len(ids) == 0 || param == "" {
+			return
 		}
-		if country {
-			return f.Parameter, ids
+		if country && countryKey == "" {
+			countryKey, countryIDs = param, ids
+			return
 		}
-		if locKey == "" {
-			locKey = f.Parameter
-			locIDs = ids
+		if location && locKey == "" {
+			locKey, locIDs = param, ids
 		}
 	}
+	for _, f := range facets {
+		walk(f.Parameter, f.Values)
+	}
+	if countryKey != "" {
+		return countryKey, countryIDs
+	}
 	return locKey, locIDs
+}
+
+func indiaValue(descriptor string) bool {
+	if indiaDescriptor(descriptor) {
+		return true
+	}
+	// Some tenants abbreviate the country ("Bangalore, In") instead of writing India.
+	place := filter.Decide([]filter.Loc{{Text: descriptor}}, false)
+	return place.Keep && place.Reason == "india"
 }
 
 func indiaDescriptor(s string) bool {
