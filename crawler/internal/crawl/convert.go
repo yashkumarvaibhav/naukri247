@@ -1,0 +1,97 @@
+package crawl
+
+import (
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+func toLocs(in []platform.Location) []filter.Loc {
+	out := make([]filter.Loc, 0, len(in))
+	for _, l := range in {
+		out = append(out, filter.Loc{Text: l.Text, City: l.City, Region: l.Region, Country: l.Country, Remote: l.Remote})
+	}
+	return out
+}
+
+func plainOf(p platform.Posting) string {
+	if p.DescriptionPlain != "" {
+		return p.DescriptionPlain
+	}
+	if p.DescriptionHTML != "" {
+		return htmltext.ToText(p.DescriptionHTML)
+	}
+	return ""
+}
+
+func toStore(p platform.Posting, place filter.Place, category string, unsure, hasPlain bool) store.Posting {
+	text := ""
+	if hasPlain {
+		text = plainOf(p)
+	}
+	exp := parse.ParseExperience(p.Title, text)
+	sal := parse.ParseSalary(text, p.Compensation)
+	var expMin, expMax *int16
+	if exp.Known {
+		v := clamp16(exp.Min)
+		expMin = &v
+		if !exp.MaxNil {
+			m := clamp16(exp.Max)
+			expMax = &m
+		}
+	}
+	var salMin, salMax *int32
+	if sal.Known {
+		a := clamp32(sal.Min)
+		b := clamp32(sal.Max)
+		salMin, salMax = &a, &b
+	}
+	return store.Posting{
+		SourceJobID:     p.SourceJobID,
+		RequisitionID:   p.RequisitionID,
+		Title:           p.Title,
+		Locations:       place.Cities,
+		CountryCodes:    place.CountryCodes,
+		WorkMode:        place.WorkMode,
+		RemoteScope:     place.RemoteScope,
+		LocationUnknown: place.LocationUnknown,
+		JobType:         parse.JobType(p.Employment, p.Title, text),
+		ExpMin:          expMin,
+		ExpMax:          expMax,
+		SalaryMin:       salMin,
+		SalaryMax:       salMax,
+		SalaryCurrency:  sal.Currency,
+		SalaryPeriod:    sal.Period,
+		PostedAt:        p.PostedAt,
+		ApplyURL:        p.ApplyURL,
+		ApplyNorm:       normalize.ApplyURL(p.ApplyURL),
+		Plain:           text,
+		HasPlain:        hasPlain,
+		TechCategory:    category,
+		TechUnsure:      unsure,
+		Fresher:         parse.FresherFriendly(p.Title, text, exp),
+	}
+}
+
+func clamp16(n int) int16 {
+	if n < 0 {
+		return 0
+	}
+	if n > 60 {
+		return 60
+	}
+	return int16(n)
+}
+
+func clamp32(n int) int32 {
+	if n < 0 {
+		return 0
+	}
+	if n > 2_000_000_000 {
+		return 2_000_000_000
+	}
+	return int32(n)
+}

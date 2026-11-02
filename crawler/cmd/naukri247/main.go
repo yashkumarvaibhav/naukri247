@@ -1,0 +1,269 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+var verifyMu sync.Mutex
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	switch os.Args[1] {
+	case "migrate":
+		os.Exit(runMigrate())
+	case "crawl":
+		os.Exit(runCrawl(os.Args[2:]))
+	case "stats":
+		os.Exit(runStats())
+	case "seeds":
+		os.Exit(runSeeds(os.Args[2:]))
+	case "-h", "--help", "help":
+		usage()
+	default:
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `naukri247 %s
+  naukri247 migrate
+  naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH]
+  naukri247 stats
+  naukri247 seeds verify [--seed PATH] [--keep PATH]
+
+`, version.Version)
+}
+
+func runMigrate() int {
+	cfg, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	_ = cfg
+	if err := st.Migrate(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, "migrate failed")
+		return 1
+	}
+	fmt.Println("migrated schema jobs")
+	return 0
+}
+
+func runStats() int {
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	stats, err := st.Stats(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "stats failed")
+		return 1
+	}
+	fmt.Print(stats.Format())
+	return 0
+}
+
+func runCrawl(args []string) int {
+	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, or workday")
+	board := fs.String("board", "", "token, tenant, or company")
+	limit := fs.Int("limit", 0, "max boards")
+	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
+	seedPath := fs.String("seed", "", "seed csv")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	path := cfg.SeedPath
+	if *seedPath != "" {
+		path = *seedPath
+	}
+	boards, err := seed.Load(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read seed list")
+		return 1
+	}
+	ctx := context.Background()
+	var st *store.Store
+	if *jsonl == "" {
+		if err := cfg.RequireDatabase(); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			return 1
+		}
+		st, err = store.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "database connection failed")
+			return 1
+		}
+		defer st.Close()
+		if err := st.Migrate(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "migrate failed")
+			return 1
+		}
+		if err := st.Housekeep(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "housekeep failed")
+			return 1
+		}
+	}
+	client := newClient(cfg)
+	var applier crawl.Applier
+	if st != nil {
+		applier = st
+	}
+	sum, err := crawl.Run(ctx, crawl.Options{
+		Client: client, Applier: applier, Seeds: boards,
+		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
+		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "crawl failed")
+		return 1
+	}
+	fmt.Println(sum.String())
+	for _, f := range sum.Robots {
+		fmt.Printf("robots host=%s status=%d disallow_all=%v error=%s\n", f.Host, f.Status, f.DisallowAll, f.Error)
+	}
+	fmt.Printf("drop_location=%d drop_tech=%d\n", sum.DropLocation, sum.DropTech)
+	ping(cfg.HealthchecksURL)
+	return 0
+}
+
+func runSeeds(args []string) int {
+	if len(args) == 0 || args[0] != "verify" {
+		usage()
+		return 2
+	}
+	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
+	seedPath := fs.String("seed", "", "seed csv")
+	keep := fs.String("keep", "", "write boards that returned an India job")
+	platformName := fs.String("platform", "", "only this platform")
+	limit := fs.Int("limit", 0, "max boards")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	path := cfg.SeedPath
+	if *seedPath != "" {
+		path = *seedPath
+	}
+	boards, err := seed.Load(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read seed list")
+		return 1
+	}
+	lines, err := crawl.Verify(context.Background(), crawl.Options{
+		Client: newClient(cfg), Seeds: boards,
+		Platform: strings.ToLower(*platformName), Limit: *limit,
+		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		OnVerify: func(line crawl.VerifyLine) {
+			verifyMu.Lock()
+			fmt.Printf("%s %s %s india=%d total=%d %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Total, line.Detail)
+			verifyMu.Unlock()
+		},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "verify failed")
+		return 1
+	}
+	var ok, dead, empty, robots int
+	var kept []seed.Board
+	for _, line := range lines {
+		switch line.Status {
+		case "ok":
+			ok++
+			b := line.Board
+			b.HowFound = "verified"
+			kept = append(kept, b)
+		case "empty":
+			empty++
+		case "robots", "robots_unavailable":
+			robots++
+		default:
+			dead++
+		}
+	}
+	fmt.Printf("verify ok=%d empty=%d dead=%d robots=%d\n", ok, empty, dead, robots)
+	if *keep != "" {
+		if err := seed.Write(*keep, kept); err != nil {
+			fmt.Fprintln(os.Stderr, "cannot write kept boards")
+			return 1
+		}
+		fmt.Printf("wrote %d boards\n", len(kept))
+	}
+	return 0
+}
+
+func openDB() (config.Config, *store.Store, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return cfg, nil, err
+	}
+	if err := cfg.RequireDatabase(); err != nil {
+		return cfg, nil, err
+	}
+	st, err := store.Open(context.Background(), cfg.DatabaseURL)
+	return cfg, st, err
+}
+
+func newClient(cfg config.Config) *httpclient.Client {
+	return httpclient.New(httpclient.Options{
+		UserAgent:         version.UserAgent,
+		GlobalConcurrency: cfg.GlobalConcurrency,
+		HostConcurrency:   cfg.HostConcurrency,
+		HostRPS:           cfg.HostRPS,
+		Timeout:           time.Duration(cfg.HTTPTimeoutSec) * time.Second,
+		MaxRetries:        cfg.MaxRetries,
+		RetryAfterMax:     time.Duration(cfg.RetryAfterMaxSec) * time.Second,
+	})
+}
+
+func ping(rawURL string) {
+	if rawURL == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil) // #nosec G107 -- optional healthchecks URL from the environment, never logged.
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthchecks ping failed")
+		return
+	}
+	req.Header.Set("User-Agent", version.UserAgent)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthchecks ping failed")
+		return
+	}
+	if err := resp.Body.Close(); err != nil || resp.StatusCode >= 300 {
+		fmt.Fprintln(os.Stderr, "healthchecks ping failed")
+	}
+}

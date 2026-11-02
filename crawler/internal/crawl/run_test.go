@@ -1,0 +1,136 @@
+package crawl
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+type fakeApply struct {
+	mu       sync.Mutex
+	failed   []string
+	applied  int
+	postings []store.Posting
+}
+
+func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string, string, string, string, bool) (int64, int64, error) {
+	return 1, 7, nil
+}
+func (f *fakeApply) BoardETag(context.Context, int64) (string, error) { return "", nil }
+func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.SourceInfo, error) {
+	return map[string]store.SourceInfo{"2": {}}, nil
+}
+func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.ApplyResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applied++
+	f.postings = append(f.postings, in.Postings...)
+	return store.ApplyResult{New: len(in.Postings)}, nil
+}
+func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failed = append(f.failed, status)
+	return nil
+}
+func (f *fakeApply) SaveRun(context.Context, store.RunRecord) error { return nil }
+
+func testClient() *httpclient.Client {
+	return httpclient.New(httpclient.Options{
+		UserAgent: version.UserAgent, GlobalConcurrency: 2, HostConcurrency: 2,
+		HostRPS: 1000, MaxRetries: 3,
+	})
+}
+
+func TestForbiddenDoesNotApply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	fake := &fakeApply{}
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.BoardsFailed != 1 || sum.BoardsOK != 0 || fake.applied != 0 || len(fake.failed) != 1 || fake.failed[0] != "forbidden" {
+		t.Fatalf("sum=%s applied=%d failed=%v", sum, fake.applied, fake.failed)
+	}
+}
+
+func TestDetailOnlyForNewFiltered(t *testing.T) {
+	var detail []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
+			detail = append(detail, r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","content":"<p>Go in Bengaluru</p>","location":{"name":"Bengaluru"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[
+			{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}},
+			{"id":2,"title":"Software Engineer","absolute_url":"https://example.com/2","location":{"name":"Bengaluru"}},
+			{"id":3,"title":"Account Executive","absolute_url":"https://example.com/3","location":{"name":"Bengaluru"}},
+			{"id":4,"title":"Software Engineer","absolute_url":"https://example.com/4","location":{"name":"Singapore"}}
+		]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail) != 1 || !strings.Contains(detail[0], "/jobs/1") {
+		t.Fatalf("detail calls: %v", detail)
+	}
+	if len(fake.postings) != 2 {
+		t.Fatalf("stored %d", len(fake.postings))
+	}
+}
+
+func TestConvertSalary(t *testing.T) {
+	row := toStore(platform.Posting{
+		Title: "Software Engineer Intern", DescriptionPlain: "0-1 yrs. 20-40 LPA",
+		ApplyURL: "https://Example.com/jobs/1/?utm_source=x",
+	}, filter.Place{Cities: []string{"Bengaluru"}, CountryCodes: []string{"IN"}, WorkMode: "onsite"}, "software", false, true)
+	if !row.Fresher || row.JobType != "internship" {
+		t.Fatalf("fresher=%v type=%s", row.Fresher, row.JobType)
+	}
+	if row.SalaryMin == nil || *row.SalaryMin != 2_000_000 || row.SalaryCurrency != "INR" {
+		t.Fatalf("salary %+v %s", row.SalaryMin, row.SalaryCurrency)
+	}
+	if row.ExpMin == nil || *row.ExpMin != 0 || row.ExpMax == nil || *row.ExpMax != 1 {
+		t.Fatalf("exp %v %v", row.ExpMin, row.ExpMax)
+	}
+	if row.ApplyNorm != "https://example.com/jobs/1" {
+		t.Fatalf("norm %s", row.ApplyNorm)
+	}
+}

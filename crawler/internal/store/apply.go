@@ -1,0 +1,673 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type existingSource struct {
+	RowID     int64
+	SourceID  string
+	JobID     int64
+	Missed    int
+	Hash      []byte
+	Req       string
+	ApplyNorm string
+	ApplyURL  string
+	Title     string
+	Desc      []byte
+	DescHash  []byte
+	SkillIDs  []int32
+}
+
+// ApplyBoard merges one successful board observation. It is the only writer of job rows.
+// A hook error rolls the whole board back, including the miss that would have deleted the job.
+func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var res ApplyResult
+	if in.NotModified {
+		n, err := s.confirmMisses(ctx, tx, in)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		res.Expired = n
+	} else {
+		res, err = s.applyFull(ctx, tx, in)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+	}
+	if err := touchBoard(ctx, tx, in); err != nil {
+		return ApplyResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return ApplyResult{}, err
+	}
+	return res, nil
+}
+
+func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
+	status := "ok"
+	switch {
+	case in.NotModified:
+		status = "not_modified"
+	case in.Truncated:
+		status = "truncated"
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.boards SET
+			etag = $2,
+			last_status = $3,
+			last_error = '',
+			last_run_at = now(),
+			consecutive_failures = 0,
+			failing = false
+		WHERE id = $1
+		  AND (etag IS DISTINCT FROM $2 OR last_status IS DISTINCT FROM $3
+		       OR consecutive_failures <> 0 OR failing OR last_error <> '')`,
+		in.BoardID, in.ETag, status)
+	return err
+}
+
+func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyResult, error) {
+	existing, err := loadSources(ctx, tx, in.BoardID)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	var res ApplyResult
+	seen := map[string]struct{}{}
+	cities := map[string]int16{}
+	for _, p := range in.Postings {
+		p = cleanPosting(p)
+		if p.SourceJobID == "" {
+			continue
+		}
+		seen[p.SourceJobID] = struct{}{}
+		if ex, ok := existing[p.SourceJobID]; ok {
+			changed, err := s.touchSource(ctx, tx, ex, p, cities)
+			if err != nil {
+				return ApplyResult{}, err
+			}
+			if changed {
+				res.Updated++
+			} else {
+				res.Unchanged++
+			}
+			continue
+		}
+		blocked, err := s.fingerprinted(ctx, tx, in.Company, in.Platform, p)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		if blocked {
+			res.SkippedFingerprint++
+			continue
+		}
+		dupID, ok, err := findDup(ctx, tx, in.CompanyID, p)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		if ok {
+			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities); err != nil {
+				return ApplyResult{}, err
+			}
+			res.Updated++
+			continue
+		}
+		if err := s.insertJob(ctx, tx, in, p, cities); err != nil {
+			return ApplyResult{}, err
+		}
+		res.New++
+	}
+	if !in.Truncated {
+		n, err := s.missUnseen(ctx, tx, in, existing, seen)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		res.Expired += n
+	}
+	return res, nil
+}
+
+func cleanPosting(p Posting) Posting {
+	if p.Locations == nil {
+		p.Locations = []string{}
+	}
+	if p.CountryCodes == nil {
+		p.CountryCodes = []string{}
+	}
+	if len(p.Locations) > 20 {
+		p.Locations = p.Locations[:20]
+	}
+	return p
+}
+
+func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT s.id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
+		       s.requisition_id, s.apply_url_norm, s.apply_url,
+		       j.title, j.description, j.description_hash,
+		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
+		FROM jobs.job_sources s
+		JOIN jobs.jobs j ON j.id = s.job_id
+		WHERE s.board_id = $1`, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]existingSource{}
+	for rows.Next() {
+		var ex existingSource
+		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.Desc, &ex.DescHash, &ex.SkillIDs); err != nil {
+			return nil, err
+		}
+		if ex.SkillIDs == nil {
+			ex.SkillIDs = []int32{}
+		}
+		out[ex.SourceID] = ex
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16) (bool, error) {
+	desc, descHash, skillIDs, err := s.materialize(p, &ex)
+	if err != nil {
+		return false, err
+	}
+	sum := hashPosting(p, descHash, skillIDs)
+	if bytesEqual(sum, ex.Hash) && ex.Missed == 0 {
+		return false, nil
+	}
+	if bytesEqual(sum, ex.Hash) {
+		_, err = tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
+		return true, err
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE jobs.job_sources SET
+			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0
+		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+	if err != nil {
+		return false, err
+	}
+	if err := s.updateJob(ctx, tx, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32, err error) {
+	plain := ""
+	if p.HasPlain {
+		desc, descHash = gzipText(p.Plain)
+		plain = p.Plain
+	} else if ex != nil {
+		desc, descHash = ex.Desc, ex.DescHash
+		plain = gunzipText(ex.Desc)
+		if p.Title == ex.Title {
+			return desc, descHash, append([]int32(nil), ex.SkillIDs...), nil
+		}
+	} else {
+		desc, descHash = gzipText("")
+	}
+	names := s.dict.Extract(p.Title + "\n" + plain)
+	ids := make([]int32, 0, len(names))
+	s.mu.Lock()
+	for _, name := range names {
+		if id, ok := s.skillID[name]; ok {
+			ids = append(ids, id)
+		}
+	}
+	s.mu.Unlock()
+	return desc, descHash, ids, nil
+}
+
+func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
+	var curLocs, curCodes []string
+	if err := tx.QueryRow(ctx, `SELECT locations, country_codes FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes); err != nil {
+		return err
+	}
+	locs := unionStrings(curLocs, p.Locations)
+	codes := unionStrings(curCodes, p.CountryCodes)
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.jobs SET
+			title = $2, locations = $3, country_codes = $4, work_mode = $5, remote_scope = $6,
+			location_unknown = $7, job_type = $8, experience_min = $9, experience_max = $10,
+			salary_min = $11, salary_max = $12, salary_currency = $13, salary_period = $14,
+			posted_at = $15, apply_url = $16, description = $17, description_hash = $18,
+			tech_category = $19, tech_unsure = $20, fresher_friendly = $21, content_hash = $22,
+			updated_at = now()
+		WHERE id = $1`,
+		jobID, p.Title, locs, codes, p.WorkMode, p.RemoteScope, p.LocationUnknown, p.JobType,
+		p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
+		p.PostedAt, p.ApplyURL, desc, descHash, p.TechCategory, p.TechUnsure, p.Fresher, sum)
+	if err != nil {
+		return err
+	}
+	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
+		return err
+	}
+	return writeSearch(ctx, tx, jobID, p, locs, skillIDs, cities)
+}
+
+func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) error {
+	desc, descHash, skillIDs, err := s.materialize(p, nil)
+	if err != nil {
+		return err
+	}
+	sum := hashPosting(p, descHash, skillIDs)
+	var jobID int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO jobs.jobs (
+			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
+			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
+			posted_at, apply_url, description, description_hash, tech_category, tech_unsure, fresher_friendly, content_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+		RETURNING id`,
+		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
+		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
+		p.PostedAt, p.ApplyURL, desc, descHash, p.TechCategory, p.TechUnsure, p.Fresher, sum).Scan(&jobID)
+	if err != nil {
+		return err
+	}
+	if err := insertSource(ctx, tx, in.BoardID, jobID, p, sum); err != nil {
+		return err
+	}
+	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
+		return err
+	}
+	return writeSearch(ctx, tx, jobID, p, p.Locations, skillIDs, cities)
+}
+
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16) error {
+	desc, descHash, skillIDs, err := s.materialize(p, nil)
+	if err != nil {
+		return err
+	}
+	sum := hashPosting(p, descHash, skillIDs)
+	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
+		return err
+	}
+	var curLocs, curCodes []string
+	var curDescHash []byte
+	if err := tx.QueryRow(ctx, `SELECT locations, country_codes, description_hash FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash); err != nil {
+		return err
+	}
+	locs := unionStrings(curLocs, p.Locations)
+	codes := unionStrings(curCodes, p.CountryCodes)
+	fillDesc := bytesEqual(curDescHash, emptyDescHash[:]) && p.HasPlain
+	if fillDesc {
+		_, err = tx.Exec(ctx, `
+			UPDATE jobs.jobs SET locations = $2, country_codes = $3, description = $4, description_hash = $5, updated_at = now()
+			WHERE id = $1 AND (locations IS DISTINCT FROM $2 OR country_codes IS DISTINCT FROM $3 OR description_hash IS DISTINCT FROM $5)`,
+			jobID, locs, codes, desc, descHash)
+	} else {
+		_, err = tx.Exec(ctx, `
+			UPDATE jobs.jobs SET locations = $2, country_codes = $3, updated_at = now()
+			WHERE id = $1 AND (locations IS DISTINCT FROM $2 OR country_codes IS DISTINCT FROM $3)`,
+			jobID, locs, codes)
+	}
+	if err != nil {
+		return err
+	}
+	if fillDesc {
+		if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.job_search SET skill_ids = $2
+			WHERE job_id = $1 AND skill_ids IS DISTINCT FROM $2`, jobID, skillIDs); err != nil {
+			return err
+		}
+	}
+	ids, err := cityIDs(ctx, tx, locs, cities)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE jobs.job_search SET city_ids = $2
+		WHERE job_id = $1 AND city_ids IS DISTINCT FROM $2`, jobID, ids)
+	return err
+}
+
+func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, sum []byte) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+	return err
+}
+
+func replaceSkills(ctx context.Context, tx pgx.Tx, jobID int64, ids []int32) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_skills WHERE job_id = $1`, jobID); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs.job_skills (job_id, skill_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, jobID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
+	ids, err := cityIDs(ctx, tx, locs, cities)
+	if err != nil {
+		return err
+	}
+	if skillIDs == nil {
+		err = tx.QueryRow(ctx, `SELECT COALESCE(array_agg(skill_id ORDER BY skill_id), '{}') FROM jobs.job_skills WHERE job_id = $1`, jobID).Scan(&skillIDs)
+		if err != nil {
+			return err
+		}
+	}
+	if skillIDs == nil {
+		skillIDs = []int32{}
+	}
+	var posted any
+	if p.PostedAt != nil {
+		posted = p.PostedAt.UTC()
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO jobs.job_search (
+			job_id, tech_category, experience_min, experience_max, job_type, work_mode,
+			city_ids, location_unknown, fresher_friendly, posted_on, salary_min, salary_max, skill_ids)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13)
+		ON CONFLICT (job_id) DO UPDATE SET
+			tech_category = EXCLUDED.tech_category,
+			experience_min = EXCLUDED.experience_min,
+			experience_max = EXCLUDED.experience_max,
+			job_type = EXCLUDED.job_type,
+			work_mode = EXCLUDED.work_mode,
+			city_ids = EXCLUDED.city_ids,
+			location_unknown = EXCLUDED.location_unknown,
+			fresher_friendly = EXCLUDED.fresher_friendly,
+			posted_on = EXCLUDED.posted_on,
+			salary_min = EXCLUDED.salary_min,
+			salary_max = EXCLUDED.salary_max,
+			skill_ids = EXCLUDED.skill_ids
+		WHERE jobs.job_search.tech_category IS DISTINCT FROM EXCLUDED.tech_category
+		   OR jobs.job_search.experience_min IS DISTINCT FROM EXCLUDED.experience_min
+		   OR jobs.job_search.experience_max IS DISTINCT FROM EXCLUDED.experience_max
+		   OR jobs.job_search.job_type IS DISTINCT FROM EXCLUDED.job_type
+		   OR jobs.job_search.work_mode IS DISTINCT FROM EXCLUDED.work_mode
+		   OR jobs.job_search.city_ids IS DISTINCT FROM EXCLUDED.city_ids
+		   OR jobs.job_search.location_unknown IS DISTINCT FROM EXCLUDED.location_unknown
+		   OR jobs.job_search.fresher_friendly IS DISTINCT FROM EXCLUDED.fresher_friendly
+		   OR jobs.job_search.posted_on IS DISTINCT FROM EXCLUDED.posted_on
+		   OR jobs.job_search.salary_min IS DISTINCT FROM EXCLUDED.salary_min
+		   OR jobs.job_search.salary_max IS DISTINCT FROM EXCLUDED.salary_max
+		   OR jobs.job_search.skill_ids IS DISTINCT FROM EXCLUDED.skill_ids`,
+		jobID, p.TechCategory, p.ExpMin, p.ExpMax, p.JobType, p.WorkMode,
+		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs)
+	return err
+}
+
+func cityIDs(ctx context.Context, tx pgx.Tx, names []string, cache map[string]int16) ([]int16, error) {
+	out := make([]int16, 0, len(names))
+	seen := map[int16]struct{}{}
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if id, ok := cache[name]; ok {
+			if _, dup := seen[id]; !dup {
+				out = append(out, id)
+				seen[id] = struct{}{}
+			}
+			continue
+		}
+		var id int16
+		err := tx.QueryRow(ctx, `
+			INSERT INTO jobs.cities (name) VALUES ($1)
+			ON CONFLICT (name) DO NOTHING
+			RETURNING id`, name).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = tx.QueryRow(ctx, `SELECT id FROM jobs.cities WHERE name = $1`, name).Scan(&id)
+		}
+		if err != nil {
+			return nil, err
+		}
+		cache[name] = id
+		if _, dup := seen[id]; !dup {
+			out = append(out, id)
+			seen[id] = struct{}{}
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource, seen map[string]struct{}) (int, error) {
+	var doomed []existingSource
+	for _, ex := range existing {
+		if _, ok := seen[ex.SourceID]; ok {
+			continue
+		}
+		next := ex.Missed + 1
+		if next >= 2 {
+			doomed = append(doomed, ex)
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = $2 WHERE id = $1 AND missed_runs IS DISTINCT FROM $2`, ex.RowID, next); err != nil {
+			return 0, err
+		}
+	}
+	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
+}
+
+func (s *Store) confirmMisses(ctx context.Context, tx pgx.Tx, in ApplyInput) (int, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT s.id, s.source_job_id, s.job_id, s.missed_runs, s.requisition_id, s.apply_url_norm, s.apply_url
+		FROM jobs.job_sources s
+		WHERE s.board_id = $1 AND s.missed_runs > 0`, in.BoardID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var doomed []existingSource
+	var bump []existingSource
+	for rows.Next() {
+		var ex existingSource
+		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Req, &ex.ApplyNorm, &ex.ApplyURL); err != nil {
+			return 0, err
+		}
+		if ex.Missed+1 >= 2 {
+			doomed = append(doomed, ex)
+		} else {
+			bump = append(bump, ex)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, ex := range bump {
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = missed_runs + 1 WHERE id = $1`, ex.RowID); err != nil {
+			return 0, err
+		}
+	}
+	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
+}
+
+func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string, doomed []existingSource) (int, error) {
+	if len(doomed) == 0 {
+		return 0, nil
+	}
+	byJob := map[int64][]existingSource{}
+	for _, ex := range doomed {
+		if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_sources WHERE id = $1`, ex.RowID); err != nil {
+			return 0, err
+		}
+		byJob[ex.JobID] = append(byJob[ex.JobID], ex)
+	}
+	var dying []int64
+	var dyingSources []existingSource
+	for jobID, sources := range byJob {
+		var left int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE job_id = $1`, jobID).Scan(&left); err != nil {
+			return 0, err
+		}
+		if left == 0 {
+			dying = append(dying, jobID)
+			dyingSources = append(dyingSources, sources...)
+		}
+	}
+	if len(dying) == 0 {
+		return 0, nil
+	}
+	snaps, err := loadSnapshots(ctx, tx, company, dying)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.callHook(ctx, snaps); err != nil {
+		return 0, err
+	}
+	for _, ex := range dyingSources {
+		var urlHash []byte
+		if ex.ApplyNorm != "" {
+			sum := sha256.Sum256([]byte(ex.ApplyNorm))
+			urlHash = sum[:]
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, requisition_id, apply_url_hash)
+			VALUES ($1, $2, $3, $4, $5)`, company, platform, ex.SourceID, ex.Req, urlHash); err != nil {
+			return 0, err
+		}
+	}
+	for _, id := range dying {
+		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, id); err != nil {
+			return 0, err
+		}
+	}
+	return len(dying), nil
+}
+
+func loadSnapshots(ctx context.Context, tx pgx.Tx, company string, ids []int64) ([]Snapshot, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, title, locations, apply_url, description
+		FROM jobs.jobs WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Snapshot
+	for rows.Next() {
+		var snap Snapshot
+		var locs []string
+		var desc []byte
+		if err := rows.Scan(&snap.JobID, &snap.Title, &locs, &snap.ApplyURL, &desc); err != nil {
+			return nil, err
+		}
+		snap.Company = company
+		snap.Location = strings.Join(locs, ", ")
+		text := gunzipText(desc)
+		if utf8.RuneCountInString(text) > 400 {
+			r := []rune(text)
+			text = string(r[:400])
+		}
+		snap.ShortDescription = text
+		out = append(out, snap)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) fingerprinted(ctx context.Context, tx pgx.Tx, company, platform string, p Posting) (bool, error) {
+	var urlHash []byte
+	if p.ApplyNorm != "" {
+		sum := sha256.Sum256([]byte(p.ApplyNorm))
+		urlHash = sum[:]
+	}
+	var hit bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM jobs.expired_jobs
+			WHERE company_name = $1
+			  AND expired_at > now() - interval '90 days'
+			  AND (
+			    (platform = $2 AND source_job_id = $3)
+			    OR ($4 <> '' AND requisition_id = $4)
+			    OR ($5::bytea IS NOT NULL AND apply_url_hash = $5)
+			  )
+		)`, company, platform, p.SourceJobID, p.RequisitionID, urlHash).Scan(&hit)
+	return hit, err
+}
+
+func findDup(ctx context.Context, tx pgx.Tx, companyID int64, p Posting) (int64, bool, error) {
+	if p.RequisitionID == "" && p.ApplyNorm == "" {
+		return 0, false, nil
+	}
+	var id int64
+	err := tx.QueryRow(ctx, `
+		SELECT s.job_id
+		FROM jobs.job_sources s
+		JOIN jobs.jobs j ON j.id = s.job_id
+		WHERE j.company_id = $1
+		  AND (
+		    ($2 <> '' AND s.requisition_id = $2)
+		    OR ($3 <> '' AND s.apply_url_norm = $3)
+		  )
+		LIMIT 1`, companyID, p.RequisitionID, p.ApplyNorm).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
+}
+
+func unionStrings(a, b []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(a)+len(b))
+	for _, s := range append(append([]string{}, a...), b...) {
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
+func bytesEqual(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// BoardETag is the validator stored for a board, if any.
+func (s *Store) BoardETag(ctx context.Context, boardID int64) (string, error) {
+	var etag string
+	err := s.pool.QueryRow(ctx, `SELECT etag FROM jobs.boards WHERE id = $1`, boardID).Scan(&etag)
+	return etag, err
+}
+
+// aliasKey keeps a skill alias key and drops single letters such as "C".
+func aliasKey(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || utf8.RuneCountInString(s) <= 1 {
+		return ""
+	}
+	return s
+}
