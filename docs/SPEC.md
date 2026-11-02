@@ -202,7 +202,7 @@ request (it only writes to the database).
 - **AU-7 Abuse limits:** per-IP and per-username limits on sign-in, sign-up and step-up; growing delays; messages
   never reveal whether a username exists.
 - **AU-8 Delete account:** removes the profile, resumes (R2), searches, tracker and sessions within 24 hours.
-- **AU-9 Email (switched on once an email provider is set up, QUESTIONS Q-03):** email stays **optional**; sign-in
+- **AU-9 Email (part of M4; provider Resend free plan to start, QUESTIONS Q-03):** email stays **optional**; sign-in
   stays username + password. Adding an email sends a **6-digit code**: valid 10 minutes, 5 tries, "resend" after 60 s,
   at most 5 codes per hour per user and per IP; codes stored hashed. A verified email can replace TOTP for forgot
   password, password change and delete account (AU-4). Changing the email needs step-up and verifying the new one.
@@ -255,4 +255,5 @@ request (it only writes to the database).
 ## 14. Milestones
 
 M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
-M4 accounts + profile + resume parsing → M5 search preferences + matching → M6 tracker → M7 alerts (needs email).
+M4 accounts (incl. email codes AU-9) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
+M7 email alerts.
