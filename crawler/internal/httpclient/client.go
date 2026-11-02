@@ -1,5 +1,6 @@
 // Package httpclient is the polite HTTP client: honest user agent, robots.txt,
-// per-host limits, and back-off. It never retries a 403 and never ignores robots.txt.
+// per-host limits, and back-off. It never ignores a robots.txt rule, and it
+// treats robots.txt status codes the way RFC 9309 specifies.
 package httpclient
 
 import (
@@ -134,7 +135,7 @@ func New(opt Options) *Client {
 	}
 	return &Client{
 		ua:            opt.UserAgent,
-		http:          &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: sameHostRedirect},
+		http:          &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
 		global:        make(chan struct{}, opt.GlobalConcurrency),
 		hostN:         opt.HostConcurrency,
 		hostRPS:       opt.HostRPS,
@@ -147,11 +148,17 @@ func New(opt Options) *Client {
 	}
 }
 
-func sameHostRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= 3 {
+// redirectPolicy follows at most 5 redirects (RFC 9309). Job API calls stay on
+// the original host. A robots.txt fetch may follow a redirect to another host,
+// because that file is allowed to live elsewhere.
+func redirectPolicy(req *http.Request, via []*http.Request) error {
+	// len(via) is how many requests have already completed. Rejecting at 6
+	// stops the 6th redirect and allows 5.
+	if len(via) >= 6 {
 		return errors.New("too many redirects")
 	}
-	if req.URL.Host != via[0].URL.Host {
+	robotsFetch := via[0].URL.Path == "/robots.txt"
+	if !robotsFetch && req.URL.Host != via[0].URL.Host {
 		return errors.New("refusing redirect to a different host")
 	}
 	return nil
@@ -364,53 +371,67 @@ func (c *Client) ensureRobots(ctx context.Context, u *url.URL) error {
 	if err != nil {
 		return err
 	}
-	res, retry, err := c.once(ctx, http.MethodGet, ru, nil, nil)
-	// Robots fetch itself is not subject to the robots file. Retry 429/503.
-	attempts := 0
-	for retry && err == nil && attempts < c.maxRetries {
-		wait := retryWait(res.Header, attempts)
+	// One robots.txt fetch. Status codes follow RFC 9309 (CR-2):
+	//   2xx            obey the body
+	//   3xx            already followed, up to 5; anything left over skips the host
+	//   4xx except 429 no rules (allow). Ashby's API host answers 401.
+	//   429            back off, then skip the host for this run
+	//   5xx / timeout  skip the host for this run
+	res, _, err := c.once(ctx, http.MethodGet, ru, nil, nil)
+	if err != nil && res.Status == 0 {
+		c.rememberRobots(u.Host, robotsURL, 0, disallowAll(), true, "fetch failed")
+		return nil
+	}
+	status := res.Status
+	switch {
+	case status == http.StatusTooManyRequests:
+		wait := retryWait(res.Header, 0)
+		note := "429"
 		if wait > c.retryAfterMax {
-			err = ErrRetryAfterTooLong
-			break
-		}
-		if serr := c.doSleep(ctx, wait); serr != nil {
+			note = "429 retry-after too long"
+		} else if serr := c.doSleep(ctx, wait); serr != nil {
 			return serr
 		}
-		res, retry, err = c.once(ctx, http.MethodGet, ru, nil, nil)
-		attempts++
-	}
-	cache := &robotsCache{status: res.Status}
-	finding := Finding{Host: u.Host, RobotsURL: robotsURL, Status: res.Status}
-	switch {
-	case err != nil && !errors.Is(err, ErrForbidden):
-		cache.err = err.Error()
-		finding.Error = "fetch failed"
-		c.storeRobots(u.Host, cache, finding)
-		return fmt.Errorf("%w: %s", ErrRobotsUnavailable, u.Host)
-	case res.Status == http.StatusForbidden:
-		cache.err = "403"
-		finding.Error = "403"
-		finding.DisallowAll = true
-		cache.set = robots.Parse("User-agent: *\nDisallow: /\n")
-		c.storeRobots(u.Host, cache, finding)
+		c.rememberRobots(u.Host, robotsURL, status, disallowAll(), true, note)
 		return nil
-	case res.Status == http.StatusNotFound || res.Status == http.StatusOK || res.Status == http.StatusNoContent:
+	case status >= 200 && status < 300:
 		body := ""
-		if res.Status == http.StatusOK {
+		if status == http.StatusOK {
 			body = string(res.Body)
 		}
-		cache.set = robots.Parse(body)
-		finding.CrawlDelay = cache.set.CrawlDelay(c.ua)
-		finding.DisallowAll = !cache.set.Allowed(c.ua, "/")
-		c.tuneDelay(u.Host, finding.CrawlDelay)
-		c.storeRobots(u.Host, cache, finding)
+		set := robots.Parse(body)
+		c.rememberRobots(u.Host, robotsURL, status, set, false, "")
+		return nil
+	case status >= 400 && status < 500:
+		// 401, 403, 404 and the other 4xx codes mean there are no rules.
+		c.rememberRobots(u.Host, robotsURL, status, robots.Parse(""), false, "")
 		return nil
 	default:
-		cache.err = fmt.Sprintf("status %d", res.Status)
-		finding.Error = cache.err
-		c.storeRobots(u.Host, cache, finding)
-		return fmt.Errorf("%w: %s status %d", ErrRobotsUnavailable, u.Host, res.Status)
+		// 3xx that was not followed, and every 5xx.
+		note := fmt.Sprintf("status %d", status)
+		if status >= 500 {
+			note = "5xx"
+		}
+		c.rememberRobots(u.Host, robotsURL, status, disallowAll(), true, note)
+		return nil
 	}
+}
+
+func disallowAll() *robots.Set {
+	return robots.Parse("User-agent: *\nDisallow: /\n")
+}
+
+func (c *Client) rememberRobots(host, robotsURL string, status int, set *robots.Set, disallowAll bool, errText string) {
+	finding := Finding{
+		Host: host, RobotsURL: robotsURL, Status: status,
+		Error: errText, DisallowAll: disallowAll,
+	}
+	if set != nil && errText == "" {
+		finding.CrawlDelay = set.CrawlDelay(c.ua)
+		c.tuneDelay(host, finding.CrawlDelay)
+		finding.DisallowAll = !set.Allowed(c.ua, "/")
+	}
+	c.storeRobots(host, &robotsCache{set: set, status: status, err: errText}, finding)
 }
 
 func (c *Client) storeRobots(host string, cache *robotsCache, f Finding) {

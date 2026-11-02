@@ -2,6 +2,7 @@ package workday
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,5 +58,65 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 	}
 	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" {
 		t.Fatalf("%+v plain %q", p, p.DescriptionPlain)
+	}
+}
+
+func TestManyCityFacetsStillFilter(t *testing.T) {
+	var values strings.Builder
+	values.WriteString(`{"total":400,"jobPostings":[],"facets":[{"facetParameter":"locations","values":[`)
+	for i := 0; i < 30; i++ {
+		if i > 0 {
+			values.WriteString(",")
+		}
+		fmt.Fprintf(&values, `{"descriptor":"Office %d, India","facetId":"city-%d"}`, i, i)
+	}
+	values.WriteString(`]}]}`)
+	first := values.String()
+	var sawFacet atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "city-0") {
+			_, _ = w.Write([]byte(first))
+			return
+		}
+		if !strings.Contains(string(body), "city-29") {
+			t.Errorf("facet body missing the last city id: %s", body)
+		}
+		sawFacet.Store(true)
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Software-Engineer_JR1","locationsText":"Bengaluru, India"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "acme", Site: "Careers", WD: "wd5", PageCap: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sawFacet.Load() || len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("facet=%v n=%d trunc=%v", sawFacet.Load(), len(res.Postings), res.Truncated)
+	}
+}
+
+func TestPageCapTruncatesWithoutIndiaFacet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":100,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Austin/Software-Engineer_JR1","locationsText":"Austin","postedOn":"Posted Today"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "acme", Site: "Careers", WD: "wd5", PageCap: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Truncated || len(res.Postings) != 1 {
+		t.Fatalf("trunc=%v n=%d", res.Truncated, len(res.Postings))
 	}
 }

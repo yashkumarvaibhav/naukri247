@@ -116,6 +116,33 @@ func TestDetailOnlyForNewFiltered(t *testing.T) {
 	}
 }
 
+func TestTruncatedBoardIsReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":100,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Austin/Software-Engineer_JR1","locationsText":"Austin","postedOn":"Posted Today"}]}`))
+	}))
+	defer srv.Close()
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), BaseURL: srv.URL, Out: io.Discard, WorkdayPages: 1,
+		Seeds: []seed.Board{{
+			Company: "Acme", Domain: "acme.test", Platform: "workday",
+			Tenant: "acme", Site: "Careers", WD: "wd5",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.BoardsTruncated != 1 || len(sum.Truncated) != 1 || sum.Truncated[0] != "workday/acme" {
+		t.Fatalf("sum=%s truncated=%v", sum, sum.Truncated)
+	}
+	if sum.BoardsOK != 1 {
+		t.Fatalf("ok %d", sum.BoardsOK)
+	}
+}
+
 func TestConvertSalary(t *testing.T) {
 	row := toStore(platform.Posting{
 		Title: "Software Engineer Intern", DescriptionPlain: "0-1 yrs. 20-40 LPA",

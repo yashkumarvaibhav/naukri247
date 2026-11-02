@@ -145,8 +145,11 @@ func runCrawl(args []string) int {
 		return 1
 	}
 	fmt.Println(sum.String())
+	for _, name := range sum.Truncated {
+		fmt.Printf("truncated %s\n", name)
+	}
 	for _, f := range sum.Robots {
-		fmt.Printf("robots host=%s status=%d disallow_all=%v error=%s\n", f.Host, f.Status, f.DisallowAll, f.Error)
+		fmt.Printf("robots host=%s status=%d disallow_all=%v crawl_delay=%s error=%s\n", f.Host, f.Status, f.DisallowAll, f.CrawlDelay, f.Error)
 	}
 	fmt.Printf("drop_location=%d drop_tech=%d\n", sum.DropLocation, sum.DropTech)
 	ping(cfg.HealthchecksURL)

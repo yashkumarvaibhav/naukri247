@@ -41,7 +41,10 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	}
 	facetKey, facetIDs := indiaFacet(first.Facets)
 	facets := map[string][]string{}
-	if facetKey != "" && len(facetIDs) > 0 && len(facetIDs) <= 25 {
+	if facetKey != "" && len(facetIDs) > 0 {
+		if len(facetIDs) > 100 {
+			facetIDs = facetIDs[:100]
+		}
 		facets[facetKey] = facetIDs
 		// The unfiltered first page is not the India list. Start again with the facet.
 		first, err = postPage(ctx, c, endpoint, 0, facets)
@@ -171,11 +174,21 @@ type wdPage struct {
 }
 
 type wdFacet struct {
-	Parameter string `json:"facetParameter"`
-	Values    []struct {
-		Descriptor string `json:"descriptor"`
-		ID         string `json:"id"`
-	} `json:"values"`
+	Parameter string         `json:"facetParameter"`
+	Values    []wdFacetValue `json:"values"`
+}
+
+type wdFacetValue struct {
+	Descriptor string `json:"descriptor"`
+	ID         string `json:"id"`
+	FacetID    string `json:"facetId"`
+}
+
+func (v wdFacetValue) id() string {
+	if v.ID != "" {
+		return v.ID
+	}
+	return v.FacetID
 }
 
 type wdJob struct {
@@ -210,21 +223,29 @@ func indiaFacet(facets []wdFacet) (string, []string) {
 	var locKey string
 	var locIDs []string
 	for _, f := range facets {
-		key := strings.ToLower(f.Parameter)
-		if key == "locationcountry" || key == "country" {
-			for _, v := range f.Values {
-				if indiaDescriptor(v.Descriptor) && v.ID != "" {
-					return f.Parameter, []string{v.ID}
-				}
+		norm := strings.ToLower(f.Parameter)
+		norm = strings.ReplaceAll(norm, "_", "")
+		norm = strings.ReplaceAll(norm, "-", "")
+		norm = strings.ReplaceAll(norm, " ", "")
+		country := norm == "locationcountry" || norm == "country" || strings.Contains(norm, "country")
+		if !country && !strings.Contains(norm, "location") {
+			continue
+		}
+		var ids []string
+		for _, v := range f.Values {
+			if indiaDescriptor(v.Descriptor) && v.id() != "" {
+				ids = append(ids, v.id())
 			}
 		}
-		if strings.Contains(key, "location") && locKey == "" {
-			for _, v := range f.Values {
-				if indiaDescriptor(v.Descriptor) && v.ID != "" {
-					locKey = f.Parameter
-					locIDs = append(locIDs, v.ID)
-				}
-			}
+		if len(ids) == 0 {
+			continue
+		}
+		if country {
+			return f.Parameter, ids
+		}
+		if locKey == "" {
+			locKey = f.Parameter
+			locIDs = ids
 		}
 	}
 	return locKey, locIDs

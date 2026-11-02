@@ -66,16 +66,20 @@ type Summary struct {
 	DropTech          int
 	Bytes             int64
 	Duration          time.Duration
+	BoardsTruncated   int
+	Truncated         []string
 	Robots            []httpclient.Finding
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second))
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second))
 }
 
 type boardResult struct {
 	ok, notModified, failed       bool
+	truncated                     bool
+	name                          string
 	seen, kept, dropLoc, dropTech int
 	new, updated, expired         int
 	line                          string
@@ -151,7 +155,12 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Expired += r.expired
 		sum.DropLocation += r.dropLoc
 		sum.DropTech += r.dropTech
+		if r.truncated {
+			sum.BoardsTruncated++
+			sum.Truncated = append(sum.Truncated, r.name)
+		}
 	}
+	sort.Strings(sum.Truncated)
 	sum.Duration = time.Since(started)
 	if opt.Client != nil {
 		sum.Bytes = opt.Client.BytesDownloaded()
@@ -318,11 +327,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			return boardResult{failed: true, line: label + " status=error apply"}
 		}
 	}
+	trunc := ""
+	if res.Truncated {
+		trunc = " truncated=1"
+	}
 	return boardResult{
-		ok: true, seen: len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
+		ok: true, truncated: res.Truncated, name: label,
+		seen: len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired,
-		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d expired=%d",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Expired),
+		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d expired=%d%s",
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Expired, trunc),
 	}
 }
 
@@ -412,7 +426,19 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		line.Detail = "unknown platform"
 		return line
 	}
-	res, err := src.Fetch(ctx, opt.Client, boardOf(b, opt))
+	pb := boardOf(b, opt)
+	// Stop paging once one India (or India-remote) job is in hand. List calls
+	// for Greenhouse, Lever and Ashby are a single response, so this only
+	// shortens Workday.
+	pb.ShouldStop = func(posts []platform.Posting) bool {
+		for _, p := range posts {
+			if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+				return true
+			}
+		}
+		return false
+	}
+	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
 		status, _ := classify(err)
 		line.Status = status
