@@ -34,6 +34,17 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 
 ## 3. Fields
 
+### Already extracted today (kept as they are; listed so this doc is the complete list)
+| ID | Field | From | Filled (2026-11-03) |
+|---|---|---|---|
+| EX-A1 | `title` | job board field | 100% |
+| EX-A2 | `locations[]` (normalised cities), `country_codes[]`, `remote_scope` (India / APAC / worldwide), `location_unknown` | job board location fields (CR-5) | city 91% |
+| EX-A3 | `posted_at` | job board field (Workday "Posted N Days Ago" → date) | 99% |
+| EX-A4 | `apply_url`, normalised apply URL, source job ID, `requisition_id` | job board fields (CR-8 dedup) | 100% |
+| EX-A5 | full description | stored as compressed plain text (CR-7) | 100% |
+| EX-A6 | `job_type`, `work_mode`, experience, salary, fresher flag, skills | rules — being improved below (EX-4, EX-5, EX-10, EX-21, EX-19, EX-15 and fixes F1–F6) | see §2 |
+
+
 ### Role
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
@@ -89,7 +100,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | EX-34 | `jd_length`, `jd_language` | | quality, Layer B queue |
 | EX-35 | `has_attachment`, `attachment_url` | near-empty JD with an attached file (parse later) | Layer B queue |
 
-### Company-level (from the company registry, not the JD; later step)
+### Company-level — EX-36 (from the company registry, not the JD; later step)
 `company_type` (product · services · GCC · startup · consulting), `industry`, `size_band`, `hq_country`,
 `funding_stage`, `website`, `logo` — filled from company data, shown on cards and as filters.
 
