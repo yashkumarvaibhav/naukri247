@@ -1,39 +1,89 @@
 # 01 — crawler
 
-## Progress (2026-11-02, second crawl running)
+## Progress (2026-11-02, finished)
 
-`origin/main` is merged. CI is green on the verified list ([41437821928](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41437821928)), the duplicate-source fix ([41442549985](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41442549985)), and the nested Workday facet fix ([41444166754](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41444166754), commit `1002b01`).
+Both live crawls have finished. Azure now has **6,446 open jobs**. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
 
-`data/seed_boards.csv` is the verified list: **111 boards**. Greenhouse 55, Workday 43, Lever 7, Ashby 6. SmartRecruiters is not in the list: its API robots.txt disallows every crawler except LinkedIn's, so neither crawl contacts it.
+`data/seed_boards.csv` is the verified list: **111 boards** (Greenhouse 55, Workday 43, Lever 7, Ashby 6). SmartRecruiters is not in the list. Its API `robots.txt` is `User-agent: *` / `Disallow: /` (only LinkedInBot is allowed), checked 2026-11-02, so neither crawl contacted `api.smartrecruiters.com`.
 
-`naukri247 migrate` with the crawler login printed `migrated schema jobs` before the first crawl.
+CI is green on the verified list ([41437821928](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41437821928)), the duplicate-source fix ([41442549985](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41442549985)), and the nested Workday facet fix ([41444166754](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41444166754), commit `1002b01`). The second crawl used the binary built from that commit.
 
-The first crawl used the binary from before the duplicate-id and nested-facet fixes. It kept 2,985 postings (2,680 new rows, 305 attached to an existing job). Wall time 1h42m28s, CPU 133.5s, peak RSS 106 MB. 23 Workday boards rolled back on a repeated source id (`status=error apply`) and Marsh McLennan returned HTTP 502. Five boards were truncated at 2,000 listings. `dup_url=0` and `dup_req=0`. Database 24,860,351 bytes, average `pg_column_size` 3,160 bytes per job.
+## Numbers
 
-The second crawl is running on the rebuilt binary (pid 772397, `nice -n 19`, `HTTP_TIMEOUT_SECONDS=180`, `GLOBAL_CONCURRENCY=4`). Log: `out/crawl2.txt`.
+| | First crawl | Second crawl |
+|---|---|---|
+| Binary | before the duplicate-id and nested-facet fixes | commit `1002b01` |
+| Boards ok / 304 / failed | 87 / 0 / 24 | 56 / 55 / 0 |
+| Truncated boards | 5 | 0 |
+| Postings seen / kept | 30,272 / 2,985 | 11,573 / 6,027 |
+| Jobs new / updated / expired | 2,680 / 305 / 0 | 3,766 / 2,177 / 0 |
+| Open jobs after the run | 2,680 | 6,446 |
+| Bytes downloaded | 46,961,342 | 20,638,299 |
+| Crawler duration | 1h42m28s | 1h47m43s |
+| Wall clock (`/usr/bin/time`) | 1:43:26 | 1:48:43 |
+| CPU (user + system) | 133.5s (122.59 + 10.88) | 77.0s (68.13 + 8.91) |
+| Peak RSS | 108,832 kB (106 MB) | 94,516 kB (92 MB) |
+| Database size | 24,860,351 bytes | 41,342,655 bytes |
+| Average `pg_column_size` of `jobs.jobs` | 3,160.0 bytes | 3,019.5 bytes |
+| Whole database per open job | 9,276 bytes | 6,412 bytes |
+| `dup_url` / `dup_req` | 0 / 0 | 0 / 0 |
 
-Still to do: wait for the second crawl, compare duplicates and job counts, and fill the final numbers.
+"Whole database per open job" is `pg_database_size` divided by open jobs, so it includes indexes and the other `jobs` tables. The column-size figure is the average width of a `jobs.jobs` row. Downloaded bytes are the HTTP bodies, not the stored size.
 
-### Done
+After the second crawl, open jobs by platform: Workday 5,524, Greenhouse 741, Lever 114, Ashby 67.
 
-- Go crawler under `crawler/`: Greenhouse, Lever, Ashby, SmartRecruiters, and Workday connectors; India and tech filters; plain-text descriptions; jobs schema; dedup (same source id, or same company plus requisition id or normalised apply URL); expiry after two successful misses, with a pre-delete hook and a fingerprint; CLI `migrate | crawl | stats | seeds verify`.
-- Politeness: user agent `naukri247-bot/0.1 (+https://naukri247.tech/bot)`, robots.txt, at most 2 parallel and 2 requests/second per host, Retry-After on 429/503, stop the board on 403.
-- Unit tests for those pieces. Database tests ran in CI, not on the laptop.
-- Go 1.27.3 is already in `~/Crypto_Paper_2/naukri247/go/` on Mudit's server. A binary was built at `~/Crypto_Paper_2/naukri247/bin/naukri247`.
+The 55 not-modified boards were Greenhouse 43, Lever 6, and Ashby 6. The other 12 Greenhouse boards and 1 Lever board answered 200. Workday has no ETag, so all 43 were fetched again. Expired stayed 0 because a listing is removed only after it is missing from two successful crawls.
 
-### Left (CR-1 to CR-14)
+## Truncated boards
+
+The first crawl, which did not yet walk nested location facets, truncated 5 boards at 2,000 listings: `workday/capitalone`, `workday/cvshealth`, `workday/gevernova`, `workday/micron`, `workday/thermofisher`. NVIDIA and Hitachi also returned `seen=2000` but the API total was not above the pages read, so they were not flagged truncated.
+
+The second crawl truncated **0** boards. Capital One's nested facet (`Bangalore, In`) cut that board from 2,000 listings to 22. NVIDIA's `locationHierarchy1` value `India` cut it from 2,000 to 244. CVS Health, Micron, Thermo Fisher, GE Vernova, and Hitachi also finished under the page cap.
+
+## Robots findings
+
+| Platform | Hosts | Status | Rules | Crawl-delay |
+|---|---|---|---|---|
+| Greenhouse | `boards-api.greenhouse.io` | 200 | allowed | none |
+| Lever | `api.lever.co` | 200 | allowed | 1s, and the crawl waited |
+| Ashby | `api.ashbyhq.com` | 401 | no rules, so allowed (RFC 9309) | none |
+| Workday | 43 `*.myworkdayjobs.com` hosts | 200 | allowed | none |
+| SmartRecruiters | not requested | | `Disallow: /` for every crawler except LinkedIn's | |
+
+Ashby's 401 did not skip those boards. All 6 Ashby boards were fetched on the first crawl and returned 304 on the second. Same status on both runs.
+
+## What was run
+
+On Mudit's server, inside `~/Crypto_Paper_2/naukri247`, after `source ~/Crypto_Paper_2/naukri247/env.sh` and `export NAUKRI247_ENV_FILE=$N247_HOME/config/crawler.env`. The crawler login uses `sslmode=require`. Nothing below prints that URL.
+
+Migrate, before the first crawl:
+
+```bash
+nice -n 19 "$N247_HOME/bin/naukri247" migrate
+```
+
+It printed `migrated schema jobs`.
+
+Both crawls used `HTTP_TIMEOUT_SECONDS=180`, `GLOBAL_CONCURRENCY=4`, the host caps of 2 parallel and 2 requests/second, and `nice -n 19`. Seed: `$N247_HOME/app/data/seed_boards.csv` (112 lines).
+
+```bash
+/usr/bin/time -v -o "$N247_HOME/out/crawl1.time" \
+  nice -n 19 "$N247_HOME/bin/naukri247" crawl \
+  --seed "$N247_HOME/app/data/seed_boards.csv" \
+  > "$N247_HOME/out/crawl1.txt" 2>&1
+```
+
+The first crawl's binary was the build from before commits `a25c97e` and `1002b01`. It exited 0. Twenty-three Workday boards then rolled back with `status=error apply` because the same source id was listed twice, and Marsh McLennan returned HTTP 502.
+
+After CI on `1002b01` was green, `scripts/mudit_run.sh build` rebuilt `$N247_HOME/bin/naukri247` and the same command was run again into `out/crawl2.txt` and `out/crawl2.time`. That run exited 0 with no failed boards. `naukri247 stats` was run after each crawl.
+
+## Requirement state
 
 | ID | State |
 |---|---|
-| CR-1–CR-10, CR-12 | Code and tests are in. The first Azure crawl has finished. The second crawl is running. |
-| CR-11 | Verified list is in `data/seed_boards.csv`: 111 boards (Greenhouse 55, Workday 43, Lever 7, Ashby 6), each with an India or India-remote job. SmartRecruiters is skipped because its API robots.txt disallows crawlers. |
+| CR-1–CR-12, CR-14 | Done. Code, tests, and the two Azure crawls are in. |
 | CR-13 | Not this task. Scheduling comes later. |
-| CR-14 | First timed crawl is done. The second crawl is running. Final size numbers are not written up yet. |
-| Report numbers and `docs/TRACEABILITY.md` | Not filled in yet. |
-
-### Mudit's server right now
-
-The second crawl is running (`nice -n 19`, pid 772397) from the binary built after commit `1002b01`. `source ~/Crypto_Paper_2/naukri247/env.sh` was used, and `NAUKRI247_ENV_FILE` points at `config/crawler.env`. The first crawl's log is `out/crawl1.txt`.
+| DM-1 | Done. The `jobs` schema was migrated with the crawler login. |
 
 ### Decisions and assumptions
 
@@ -41,6 +91,14 @@ The second crawl is running (`nice -n 19`, pid 772397) from the binary built aft
 - A rate-limit wait longer than `RETRY_AFTER_MAX_SECONDS` (120) fails that request instead of sleeping forever. Crawl-delay from robots.txt is capped at the same value.
 - Hitting a page cap marks the board truncated and does not delete jobs. A Retry-After over 120 seconds skips the board. A 403 on a job API stops that board.
 - robots.txt follows RFC 9309. A 4xx other than 429 means no rules, so Ashby's API 401 does not block Ashby. 429 backs off and skips that host for the run. 5xx or a timeout skips the host for the run. Crawl-delay is honoured (Lever asks for 1 second).
-- SmartRecruiters `robots.txt` is `User-agent: *` / `Disallow: /` (LinkedInBot is allowed). Those boards are skipped, not worked around. The earlier Ashby skip was the old reading of a 401, which RFC 9309 does not treat as a ban.
+- A repeated source id in one board response is kept once. Workday does this. The first crawl aborted those boards; the second crawl stored them.
+- Nested Workday facets count. A value such as `Bangalore, In` is India because the city is Indian, even when the word India is not written out.
+- SmartRecruiters `robots.txt` is `User-agent: *` / `Disallow: /` (LinkedInBot is allowed). Those boards are skipped, not worked around.
 - Descriptions are gzip bytes in `jobs.jobs.description`. The skill list is a short v0 dictionary. `jobs.job_search` is included.
 - "Engineering Manager" is kept as software. "Sales Engineer" is dropped.
+
+### Open
+
+- An apply error is not written onto `jobs.boards.last_error`, so `failing_boards` stayed 0 during the first crawl even while 24 boards failed. The second crawl left every board ok or not-modified.
+- A Workday tenant that does not publish an India country or an Indian city in its facet can still hit the 2,000-listing cap. None did on the second crawl.
+- CR-13 (the schedule) is not this task.
