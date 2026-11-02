@@ -65,24 +65,21 @@ request (it only writes to the database).
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
-- **CR-6 Tech filter — software/IT only (user, 2026-11-03):** keep software engineering (backend, frontend, full-stack,
-  mobile, platform), data (engineering, analytics, BI), AI/ML, DevOps/cloud/SRE, QA/test, security, IT support and IT
-  systems (admins, DBAs, business-systems analysts), product management, UI/UX design and technical program
-  management. **Drop** chip/electronics hardware (VLSI, RTL, ASIC/FPGA, analog, silicon validation, firmware, embedded
-  hardware) and every non-software engineering discipline (mechanical, structural, civil, environmental, electrical
-  power, chemical, manufacturing, "project engineering") unless the title clearly says software; a bare "Engineer"
-  doesn't mean software. Drop non-tech families (finance, banking ops, accounting, audit, legal, HR, sales, marketing,
-  pharmacy, clinical, medical, care, customer service, supply chain, procurement, regulatory…) unless the title has a
-  real software/IT term. Generic titles with no function ("Project Manager", "Analyst") are `unsure` and kept only if
-  the department/team is a tech org. **Quality bar:** ≥95% precision and ≥95% recall on the hand-labelled benchmark
-  `crawler/internal/filter/testdata/labeled_titles.csv` (labelled by the orchestrator from real postings); no one-off
-  words added to fit single titles. Save `tech_category`; log drops per filter.
+- **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
+  **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
+  (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,
+  non-electronics engineering such as mechanical/civil/power; and non-tech families) unless the title clearly names a
+  kept sub-domain; a bare "Engineer" proves nothing. `unsure` only for function-less titles, kept when the
+  department/team is a tech org. **Quality bar:** on the hand-labelled benchmark
+  `crawler/internal/filter/testdata/labeled_titles.csv`: keep/drop precision ≥ 95% and recall ≥ 95%, domain accuracy
+  ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
 - **CR-7 Job fields:** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years when stated (parse "2-4 years", "0-1 yrs", "3+ years", "fresher", "new grad",
   "intern"), salary/stipend when stated, posted date, first seen, apply URL, plain-text description (HTML →
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
-  MA-2), `fresher_friendly` (MA-5).
+  MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
+  `tech_category`).
 - **CR-8 Dedup (layers 1–2 now):** same board + source job ID → update in place; same company + requisition ID or
   same normalised apply URL (lower-case host, no trailing slash, strip `utm_*`, `gh_src`, `lever-source`,
   `source`, `ref`, `src` and similar) → another source of the same canonical job. One job in 5 cities = one job.
@@ -120,8 +117,8 @@ request (it only writes to the database).
   `totp_secret_enc` (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
   deleting). Related: `recovery_codes`, `sessions`, `email_codes` (AU-6), `security_log`.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
-- **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, role
-  category, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
+- **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, domain
+  bits, sub-domain ids, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
   range, skill ids as an int array) — ~150–200 bytes per job so the whole table stays in the database's RAM. Full
   descriptions are read only for the job page.
 - **DM-5 Same region:** the API server runs in the same Azure region as the database (East Asia today).
@@ -135,7 +132,8 @@ request (it only writes to the database).
   projects (title, one-liner, **tech stack**, role, team or solo, dates, links, bullet points); **skills — exhaustive**
   (grouped: languages, frameworks/libraries, databases, cloud/DevOps, ML/AI, tools, concepts; each with optional
   level beginner/intermediate/advanced and years); awards and achievements; certifications; publications;
-  availability (notice period, earliest joining date, graduation date); work preferences (job types wanted,
+  availability (notice period, earliest joining date, graduation date); work preferences (**target roles picked from
+  the taxonomy's sub-domains**, job types wanted,
   work modes, preferred locations, open to relocate, expected salary/stipend, company types).
 - **PR-2 Years of experience** are computed from full-time experience (internships shown separately); the user can
   override.
@@ -159,7 +157,8 @@ request (it only writes to the database).
   locations, skills). Shown on the "Your search" summary screen: "We'll show you jobs that …" with an edit control
   per line. The user can save changes as the default.
 - **SF-3 Saved searches:** up to 5 named searches besides the default.
-- **SF-4 Filters:** roles/categories; experience (years range) and a **fresher-friendly** switch; job types
+- **SF-4 Filters:** **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
+  (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and a **fresher-friendly** switch; job types
   (full-time, internship, contract, part-time); work mode (remote, hybrid, onsite); locations (multi) plus
   "include remote jobs open to India"; posted within (1/3/7/30 days); minimum salary (with "hide jobs without
   salary"); companies include/exclude; must-have skills; minimum match %.
@@ -171,7 +170,8 @@ request (it only writes to the database).
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
   skills 50% (weighted overlap of job skills with profile skills; skills used in projects/experience count more,
-  recent use counts more) · role/title fit 20% · experience fit 20% (inside the search's range = full, falling off
+  recent use counts more) · role fit 20% (overlap of the job's sub-domains with the search's chosen sub-domains, plus
+  title seniority) · experience fit 20% (inside the search's range = full, falling off
   outside) · location/work-mode fit 10% (unknown location = half). Freshness is not part of the %, it orders jobs
   inside a band.
 - **MA-2 Skill dictionary:** a curated list of ~2–3k tech skills with aliases (JS→JavaScript, k8s→Kubernetes,

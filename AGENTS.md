@@ -7,7 +7,7 @@ and shows each user a curated list of jobs. _Starter file written 2026-11-02; th
 ## Read first (every new chat)
 
 1. This file. 2. `docs/SPEC.md` (technical spec, requirement IDs). 3. `docs/UX-SPEC.md` (screens, copy, errors).
-4. `docs/QUESTIONS.md` (open points and defaults). 5. `docs/TRACEABILITY.md` (keep it current).
+4. `docs/QUESTIONS.md` (open points and defaults). 4b. `docs/TAXONOMY.md` (job domains and sub-domains). 5. `docs/TRACEABILITY.md` (keep it current).
 6. `docs/BRAND.md` + `docs/design/screens.html` for any website work.
 If a prompt and these docs disagree, ask the user. Never guess on security or privacy.
 
@@ -53,7 +53,7 @@ If a prompt and these docs disagree, ask the user. Never guess on security or pr
   ID / normalised apply URL → near-duplicate text (MinHash) → agency reposts. One canonical job keeps all links.
 - **Expired listings deleted right away**, except jobs a user applied to/tracks: a snapshot + tracker rows are
   kept 6 months (see orchestration `docs/DECISIONS.md` D-017). Space-efficient storage (plain text, compression).
-- Per-user curation from preferences, projects and experience — **spec not given yet**.
+- Per-user curation: profile, search preferences and matching are specified in `docs/SPEC.md` §6–§8 and `docs/UX-SPEC.md`.
 
 ## Measured source facts
 
@@ -94,4 +94,5 @@ Cloudflare: use `npx wrangler` only when a task says so; don't deploy unless the
 ## Repo conventions
 
 - `docs/reports/` — one report per task. `.env.example` — settings documented. README — how to run.
-- Tests required for new logic; keep commits small with clear messages.
+- Tests required for new logic; keep commits small with clear messages. **Push small commits as you go** and keep a
+  "progress" section at the top of your report so a fresh chat can resume.

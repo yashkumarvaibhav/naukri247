@@ -30,7 +30,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-9 | Profile editor | Sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker |
 | U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
 | U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
-| U-12 | Filters drawer | All SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
+| U-12 | Filters drawer | **Field** (Software & IT / Chips & Electronics) then sub-domain chips (multi-select); all other SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
@@ -64,7 +64,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 
 ## 5. Job card (U-11) and job page (U-13)
 
-Card: match % badge (colour by band), title, company, location(s) or "Location not stated", work mode, job type,
+Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
 experience range, salary if stated, posted "2 days ago", fresher-friendly tag, Save/Hide icons.
 Job page adds: Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, Apply button (opens the company page in a new tab) and Applied button.
