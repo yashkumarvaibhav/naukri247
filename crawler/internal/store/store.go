@@ -117,7 +117,10 @@ type Posting struct {
 	ApplyNorm       string
 	Plain           string
 	HasPlain        bool
-	TechCategory    string
+	Department      string
+	Team            string
+	Domains         []string
+	Subdomains      []string
 	TechUnsure      bool
 	Fresher         bool
 }
@@ -333,7 +336,14 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 	write(i32(p.SalaryMax))
 	write(p.SalaryCurrency)
 	write(p.SalaryPeriod)
-	write(p.TechCategory)
+	doms := append([]string(nil), p.Domains...)
+	subs := append([]string(nil), p.Subdomains...)
+	sort.Strings(doms)
+	sort.Strings(subs)
+	write(strings.Join(doms, "|"))
+	write(strings.Join(subs, "|"))
+	write(p.Department)
+	write(p.Team)
 	write(boolStr(p.TechUnsure))
 	write(boolStr(p.Fresher))
 	write(p.ApplyNorm)
@@ -343,6 +353,13 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 		write(strconv.FormatInt(int64(id), 10))
 	}
 	return h.Sum(nil)
+}
+
+func textSlice(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func boolStr(v bool) string {

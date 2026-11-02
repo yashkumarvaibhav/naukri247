@@ -103,7 +103,8 @@ func (j lvJob) posting() platform.Posting {
 	p := platform.Posting{
 		SourceJobID:      j.ID,
 		Title:            j.Text,
-		Department:       platform.JoinFields(j.Categories.Department, j.Categories.Team),
+		Department:       strings.TrimSpace(j.Categories.Department),
+		Team:             strings.TrimSpace(j.Categories.Team),
 		ApplyURL:         apply,
 		PostedAt:         platform.ParseMillis(j.CreatedAt),
 		DescriptionHTML:  j.Description,

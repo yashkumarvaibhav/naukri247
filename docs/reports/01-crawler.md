@@ -1,8 +1,10 @@
 # 01 — crawler
 
-## Progress (2026-11-02, audit fixes built; live recheck waiting on the college VPN)
+## Progress (2026-11-03, taxonomy classifier built; decisions crawl not started)
 
-The filter, apply-error, job-type, and per-board timing fixes are on `task/01-crawler` at commit `0f48a69`. CI for that commit is green ([41480939068](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41480939068)). The Azure recheck and the two new crawls have not run: the college VPN was not connected, so Mudit's server (`192.168.3.20`) timed out from this laptop. The numbers below are still the two crawls from before this fix: Azure had **6,446 open jobs**, and about 46% of them were `unsure`.
+`origin/main` is merged. Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md` (Software & IT and/or Chips & Electronics). `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD, and a clear software title can gain a second sub-domain from that section. Department and team are stored. The skill "Go" no longer matches the English word. The next live crawl writes every India posting it sees, kept or dropped, to `~/Crypto_Paper_2/naukri247/out/decisions.csv` and counts postings whose text is nearly empty but link an attached JD. `crawler/internal/filter/testdata/labeled_titles.csv` is not in the tree yet, so the taxonomy quality bar is not measured.
+
+The numbers below are still the two crawls from 2026-11-02. Azure had **6,446 open jobs** after the second crawl, and about 46% of them were the old `unsure` category.
 
 Earlier the same day, both live crawls finished. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
 
@@ -83,7 +85,8 @@ After CI on `1002b01` was green, `scripts/mudit_run.sh build` rebuilt `$N247_HOM
 
 | ID | State |
 |---|---|
-| CR-1–CR-12, CR-14 | Done. Code, tests, and the two Azure crawls are in. |
+| CR-1–CR-5, CR-7–CR-12, CR-14 | Done, except the new classifier has not been through a live crawl yet. |
+| CR-6 | Classifier and storage are in. The labelled benchmark and its quality bar are not measured yet. |
 | CR-13 | Not this task. Scheduling comes later. |
 | DM-1 | Done. The `jobs` schema was migrated with the crawler login. |
 
@@ -97,7 +100,7 @@ After CI on `1002b01` was green, `scripts/mudit_run.sh build` rebuilt `$N247_HOM
 - Nested Workday facets count. A value such as `Bangalore, In` is India because the city is Indian, even when the word India is not written out.
 - SmartRecruiters `robots.txt` is `User-agent: *` / `Disallow: /` (LinkedInBot is allowed). Those boards are skipped, not worked around.
 - Descriptions are gzip bytes in `jobs.jobs.description`. The skill list is a short v0 dictionary. `jobs.job_search` is included.
-- "Engineering Manager" is kept as software. "Sales Engineer" is dropped.
+- "Engineering Manager" is kept as engineering leadership. "Sales Engineer" is dropped. A bare "Engineer" is not kept from the title alone.
 
 ### Open
 

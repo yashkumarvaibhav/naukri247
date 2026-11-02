@@ -2,10 +2,12 @@ package crawl
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -209,9 +211,19 @@ func TestDetailDepartmentReclassifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fake.postings) != 1 || fake.postings[0].TechCategory != "software" || fake.postings[0].TechUnsure {
+	got := fake.postings[0]
+	if len(fake.postings) != 1 || !got.TechUnsure || got.Department != "Engineering" || !hasSub(got.Subdomains, "software_general") {
 		t.Fatalf("%+v", fake.postings)
 	}
+}
+
+func hasSub(subs []string, want string) bool {
+	for _, s := range subs {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestDetailOnlyForNewFiltered(t *testing.T) {
@@ -312,11 +324,74 @@ func TestTruncatedBoardIsReported(t *testing.T) {
 	}
 }
 
+func TestDecisionsFileAndEmptyAttachment(t *testing.T) {
+	var details []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
+			details = append(details, r.URL.Path)
+			_, _ = w.Write([]byte(`{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","content":"<p>See attached <a href=\"https://cdn.example.com/jd.pdf\">JD</a></p>","location":{"name":"Bengaluru"},"departments":[{"name":"Engineering"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[
+			{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}},
+			{"id":3,"title":"Account Executive","absolute_url":"https://example.com/3","location":{"name":"Bengaluru"}},
+			{"id":5,"title":"Mechanical Engineer","absolute_url":"https://example.com/5","location":{"name":"Bengaluru"}},
+			{"id":4,"title":"Software Engineer","absolute_url":"https://example.com/4","location":{"name":"Singapore"}}
+		]}`))
+	}))
+	defer srv.Close()
+	path := t.TempDir() + "/decisions.csv"
+	fake := &fakeApply{known: map[string]store.SourceInfo{}}
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard, Decisions: path,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 1 || !strings.Contains(details[0], "/jobs/1") {
+		t.Fatalf("details %v", details)
+	}
+	if sum.DecisionRows != 3 || sum.EmptyJDAttachment != 1 || len(fake.postings) != 1 {
+		t.Fatalf("rows=%d attach=%d stored=%d", sum.DecisionRows, sum.EmptyJDAttachment, len(fake.postings))
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 4 {
+		t.Fatalf("csv rows %d", len(rows))
+	}
+	var kept, dropped int
+	for _, row := range rows[1:] {
+		if row[4] == "true" {
+			kept++
+			if !strings.Contains(row[10], "See attached") {
+				t.Fatalf("requirements %q", row[10])
+			}
+		} else {
+			dropped++
+		}
+	}
+	if kept != 1 || dropped != 2 {
+		t.Fatalf("kept=%d dropped=%d", kept, dropped)
+	}
+}
+
 func TestConvertSalary(t *testing.T) {
 	row := toStore(platform.Posting{
 		Title: "Software Engineer Intern", DescriptionPlain: "0-1 yrs. 20-40 LPA",
 		ApplyURL: "https://Example.com/jobs/1/?utm_source=x",
-	}, filter.Place{Cities: []string{"Bengaluru"}, CountryCodes: []string{"IN"}, WorkMode: "onsite"}, "software", false, true)
+	}, filter.Place{Cities: []string{"Bengaluru"}, CountryCodes: []string{"IN"}, WorkMode: "onsite"}, filter.Decision{Domains: []string{"software_it"}, Subdomains: []string{"software_general"}}, true)
 	if !row.Fresher || row.JobType != "internship" {
 		t.Fatalf("fresher=%v type=%s", row.Fresher, row.JobType)
 	}

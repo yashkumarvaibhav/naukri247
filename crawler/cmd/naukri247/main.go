@@ -47,7 +47,7 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
   naukri247 migrate
-  naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH]
+  naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
   naukri247 reclassify
   naukri247 seeds verify [--seed PATH] [--keep PATH]
@@ -114,6 +114,7 @@ func runCrawl(args []string) int {
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
+	decisions := fs.String("decisions", "", "csv of every India posting, kept or dropped")
 	seedPath := fs.String("seed", "", "seed csv")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -162,6 +163,7 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
+		Decisions:    *decisions,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 	})
 	if err != nil {

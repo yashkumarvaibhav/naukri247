@@ -76,6 +76,7 @@ type Posting struct {
 	RequisitionID    string
 	Title            string
 	Department       string
+	Team             string
 	Locations        []Location
 	ApplyURL         string
 	PostedAt         *time.Time

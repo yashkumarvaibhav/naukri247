@@ -2,6 +2,7 @@
 package workday
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -115,6 +116,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 			Country        struct {
 				Descriptor string `json:"descriptor"`
 			} `json:"country"`
+			JobFamily wdDescriptors `json:"jobFamily"`
 		} `json:"jobPostingInfo"`
 	}
 	if err := json.Unmarshal(res.Body, &body); err != nil {
@@ -132,6 +134,9 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if info.TimeType != "" {
 		p.Employment = info.TimeType
 	}
+	if p.Department == "" && len(info.JobFamily) > 0 {
+		p.Department = info.JobFamily[0]
+	}
 	if info.Country.Descriptor != "" || info.Location != "" {
 		remote := strings.Contains(strings.ToLower(info.RemoteType), "remote")
 		var locs []platform.Location
@@ -142,6 +147,42 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		p.Locations = locs
 	}
 	p.NeedsDetail = p.DescriptionPlain == "" && p.DescriptionHTML == ""
+	return nil
+}
+
+// wdDescriptors accepts a Workday descriptor object or a list of them.
+// Any other JSON shape is ignored so a new field type cannot fail the detail call.
+type wdDescriptors []string
+
+func (w *wdDescriptors) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		return nil
+	}
+	switch b[0] {
+	case '[':
+		var arr []struct {
+			Descriptor string `json:"descriptor"`
+		}
+		if err := json.Unmarshal(b, &arr); err != nil {
+			return nil
+		}
+		for _, item := range arr {
+			if item.Descriptor != "" {
+				*w = append(*w, item.Descriptor)
+			}
+		}
+	case '{':
+		var one struct {
+			Descriptor string `json:"descriptor"`
+		}
+		if err := json.Unmarshal(b, &one); err != nil {
+			return nil
+		}
+		if one.Descriptor != "" {
+			*w = append(*w, one.Descriptor)
+		}
+	}
 	return nil
 }
 

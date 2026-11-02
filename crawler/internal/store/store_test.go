@@ -74,7 +74,8 @@ func sample(id, url, req string) Posting {
 		ApplyNorm:      "https://example.com/jobs/1",
 		Plain:          "We use Go and PostgreSQL. 2-4 years. 20-40 LPA.",
 		HasPlain:       true,
-		TechCategory:   "software",
+		Domains:        []string{"software_it"},
+		Subdomains:     []string{"software_general"},
 		Fresher:        false,
 	}
 }
@@ -450,13 +451,11 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 	keep.ApplyNorm = "https://example.com/a"
 	drop := sample("pharm", "https://example.com/b", "B")
 	drop.Title = "Pharmacy Intern"
-	drop.TechCategory = "unsure"
 	drop.TechUnsure = true
 	drop.ApplyURL = "https://example.com/b"
 	drop.ApplyNorm = "https://example.com/b"
 	unsure := sample("con", "https://example.com/c", "C")
 	unsure.Title = "Consultant"
-	unsure.TechCategory = "software"
 	unsure.TechUnsure = false
 	unsure.ApplyURL = "https://example.com/c"
 	unsure.ApplyNorm = "https://example.com/c"
@@ -470,14 +469,14 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Deleted != 1 {
+	if res.Deleted != 2 {
 		t.Fatalf("deleted=%d\n%s", res.Deleted, res.Format())
 	}
 	var jobs, prints int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
 		t.Fatal(err)
 	}
-	if jobs != 2 {
+	if jobs != 1 {
 		t.Fatalf("jobs=%d", jobs)
 	}
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs`).Scan(&prints); err != nil {
@@ -486,16 +485,16 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 	if prints != 0 {
 		t.Fatalf("fingerprints=%d", prints)
 	}
-	var cat string
+	var subs []string
 	var uns bool
-	if err := s.pool.QueryRow(ctx, `SELECT tech_category, tech_unsure FROM jobs.jobs WHERE title = 'Consultant'`).Scan(&cat, &uns); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT subdomains, tech_unsure FROM jobs.jobs WHERE title = 'Software Engineer'`).Scan(&subs, &uns); err != nil {
 		t.Fatal(err)
 	}
-	if cat != "unsure" || !uns {
-		t.Fatalf("consultant %s unsure=%v", cat, uns)
+	if uns || len(subs) != 1 || subs[0] != "software_general" {
+		t.Fatalf("software engineer subs=%v unsure=%v", subs, uns)
 	}
 	text := res.Format()
-	if !strings.Contains(text, "deleted=1") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
+	if !strings.Contains(text, "deleted=2") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
 		t.Fatalf("format %s", text)
 	}
 	stats, err := s.Stats(ctx)

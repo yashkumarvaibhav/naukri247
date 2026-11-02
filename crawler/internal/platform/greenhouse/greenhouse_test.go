@@ -100,7 +100,7 @@ func TestMetadataEmploymentAndDepartment(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := res.Postings[0]
-	if p.Employment != "Full-time" || !strings.Contains(p.Department, "Engineering") || !strings.Contains(p.Department, "Software") {
+	if p.Employment != "Full-time" || p.Department != "Engineering" || p.Team != "Software" {
 		t.Fatalf("%+v", p)
 	}
 	if err := (Source{}).Detail(ctx, client(), platform.Board{Token: "acme"}, &p); err != nil {

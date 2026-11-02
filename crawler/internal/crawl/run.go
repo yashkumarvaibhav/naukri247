@@ -16,6 +16,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
@@ -47,12 +48,15 @@ type Options struct {
 	Board        string
 	Limit        int
 	JSONL        string
+	Decisions    string
 	BaseURL      string
 	WorkdayPages int
 	SRPages      int
 	Out          io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
+	decLog   *decisionLog
+	attach   *atomic.Int64
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -67,6 +71,8 @@ type Summary struct {
 	Expired           int
 	DropLocation      int
 	DropTech          int
+	EmptyJDAttachment int
+	DecisionRows      int
 	Bytes             int64
 	Duration          time.Duration
 	BoardsTruncated   int
@@ -75,8 +81,8 @@ type Summary struct {
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second))
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
 }
 
 type boardResult struct {
@@ -95,6 +101,19 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	started := time.Now()
+	opt.attach = &atomic.Int64{}
+	if opt.Decisions != "" {
+		log, err := newDecisionLog(opt.Decisions)
+		if err != nil {
+			return Summary{}, err
+		}
+		opt.decLog = log
+		defer func() {
+			if err := log.Close(); err != nil {
+				fmt.Fprintf(opt.Out, "decisions file: %v\n", err)
+			}
+		}()
+	}
 	var enc *lockedJSON
 	if opt.JSONL != "" {
 		f, err := os.Create(opt.JSONL) // #nosec G304 G703 -- path is the --jsonl flag.
@@ -165,6 +184,12 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	sort.Strings(sum.Truncated)
 	sum.Duration = time.Since(started)
+	if opt.attach != nil {
+		sum.EmptyJDAttachment = int(opt.attach.Load())
+	}
+	if opt.decLog != nil {
+		sum.DecisionRows = opt.decLog.N()
+	}
 	if opt.Client != nil {
 		sum.Bytes = opt.Client.BytesDownloaded()
 		sum.Robots = opt.Client.Findings()
@@ -176,6 +201,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			BoardsOK: sum.BoardsOK, BoardsNotModified: sum.BoardsNotModified, BoardsFailed: sum.BoardsFailed,
 			New: sum.New, Updated: sum.Updated, Expired: sum.Expired, Bytes: sum.Bytes,
 			DropLocation: sum.DropLocation, DropTech: sum.DropTech, Duration: sum.Duration,
+			Notes: fmt.Sprintf("empty_jd_attachment=%d decisions=%d", sum.EmptyJDAttachment, sum.DecisionRows),
 		})
 	}
 	return sum, nil
@@ -258,7 +284,11 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 			return failBoard(ctx, opt, boardID, label, fmt.Errorf("known sources: %w", err))
 		}
 		pb := boardOf(b, opt)
-		pb.ETag = etag
+		// A decisions file has to see every current posting, so this run does not
+		// send If-None-Match. A 304 board would contribute no rows.
+		if opt.Decisions == "" {
+			pb.ETag = etag
+		}
 		return finish(ctx, opt, b, src, pb, companyID, boardID, known, enc)
 	}
 	return finish(ctx, opt, b, src, boardOf(b, opt), 0, 0, nil, enc)
@@ -311,40 +341,62 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			dropLoc++
 			continue
 		}
-		if _, keep, _ := filter.ClassifyTech(p.Title, p.Department); !keep {
+		dept := platform.JoinFields(p.Department, p.Team)
+		d := filter.Classify(p.Title, dept, "")
+		if !d.Keep && !d.NeedsJD {
 			dropTech++
+			noteAttachment(opt, plainOf(p), p.DescriptionHTML)
+			opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
 			continue
 		}
 		info, seen := known[p.SourceJobID]
 		listType := parse.JobType(p.Employment, p.Title, "")
-		needDetail := p.NeedsDetail && (!seen || info.DescriptionEmpty)
+		// Descriptions are fetched for new India postings that are kept or still
+		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
+		// the file has the requirements text.
+		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty)
 		// Workday's list puts the time type on the detail call. Requisition ids
 		// in bulletFields are not a job type. Fetch the detail once when the
 		// stored type is still unknown; later crawls reuse the stored type.
 		needType := b.Platform == platform.Workday && seen && !info.DescriptionEmpty && listType == "unknown" && (info.JobType == "" || info.JobType == "unknown")
 		hasPlain := !p.NeedsDetail
-		if needDetail || needType {
+		if wantText || needType {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				if !seen {
+					if d.NeedsJD {
+						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
+						dropTech++
+					}
+					noteAttachment(opt, plainOf(p), p.DescriptionHTML)
+					opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
 					continue
 				}
-				if needDetail {
-					hasPlain = false
-				}
-			} else if needDetail || needType {
+			} else if wantText || needType {
 				hasPlain = true
 			}
 		}
 		if parse.JobType(p.Employment, p.Title, "") == "unknown" && seen && info.JobType != "" && info.JobType != "unknown" {
 			p.Employment = info.JobType
 		}
+		plain := ""
+		if hasPlain {
+			plain = plainOf(p)
+		}
 		// Detail can add a department or team the list did not have.
-		cat, keep, unsure := filter.ClassifyTech(p.Title, p.Department)
-		if !keep {
+		dept = platform.JoinFields(p.Department, p.Team)
+		if plain != "" || d.NeedsJD {
+			d = filter.Classify(p.Title, dept, plain)
+		}
+		if d.NeedsJD {
+			d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
+		}
+		noteAttachment(opt, plain, p.DescriptionHTML)
+		opt.decLog.Write(b.Company, b.Platform, p, d, plain)
+		if !d.Keep {
 			dropTech++
 			continue
 		}
-		row := toStore(p, place, cat, unsure, hasPlain)
+		row := toStore(p, place, d, hasPlain)
 		kept = append(kept, row)
 		if enc != nil {
 			enc.write(row)
@@ -371,6 +423,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d expired=%d%s",
 			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Expired, trunc),
+	}
+}
+
+func noteAttachment(opt Options, plain, html string) {
+	if opt.attach == nil {
+		return
+	}
+	if ok, _ := jd.EmptyWithAttachment(plain, html); ok {
+		opt.attach.Add(1)
 	}
 }
 

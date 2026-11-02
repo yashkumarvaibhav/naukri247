@@ -27,7 +27,7 @@ func plainOf(p platform.Posting) string {
 	return ""
 }
 
-func toStore(p platform.Posting, place filter.Place, category string, unsure, hasPlain bool) store.Posting {
+func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain bool) store.Posting {
 	text := ""
 	if hasPlain {
 		text = plainOf(p)
@@ -70,8 +70,11 @@ func toStore(p platform.Posting, place filter.Place, category string, unsure, ha
 		ApplyNorm:       normalize.ApplyURL(p.ApplyURL),
 		Plain:           text,
 		HasPlain:        hasPlain,
-		TechCategory:    category,
-		TechUnsure:      unsure,
+		Department:      p.Department,
+		Team:            p.Team,
+		Domains:         d.Domains,
+		Subdomains:      d.Subdomains,
+		TechUnsure:      d.Unsure,
 		Fresher:         parse.FresherFriendly(p.Title, text, exp),
 	}
 }

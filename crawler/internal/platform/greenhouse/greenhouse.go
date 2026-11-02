@@ -71,6 +71,9 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if filled.Department != "" {
 		p.Department = filled.Department
 	}
+	if filled.Team != "" {
+		p.Team = filled.Team
+	}
 	if filled.Employment != "" {
 		p.Employment = filled.Employment
 	}
@@ -119,12 +122,16 @@ func (j ghJob) posting() platform.Posting {
 		DescriptionHTML: j.Content,
 		NeedsDetail:     j.Content == "",
 	}
-	var dept []string
-	if len(j.Departments) > 0 && j.Departments[0].Name != "" {
-		dept = append(dept, j.Departments[0].Name)
+	if len(j.Departments) > 0 {
+		p.Department = strings.TrimSpace(j.Departments[0].Name)
 	}
-	dept = append(dept, metaValues(j.Metadata, "department", "department (job board)", "team", "job family", "org (job board)")...)
-	p.Department = platform.JoinFields(dept...)
+	if p.Department == "" {
+		p.Department = firstMeta(j.Metadata, "department", "department (job board)")
+	}
+	p.Team = firstMeta(j.Metadata, "team")
+	if p.Team == "" {
+		p.Team = firstMeta(j.Metadata, "job family", "org (job board)")
+	}
 	p.Employment = greenhouseEmployment(j.Metadata)
 	if j.Location.Name != "" {
 		p.Locations = append(p.Locations, platform.Location{Text: j.Location.Name})
@@ -162,6 +169,14 @@ func greenhouseEmployment(metas []ghMeta) string {
 		}
 	}
 	return ""
+}
+
+func firstMeta(metas []ghMeta, names ...string) string {
+	vals := metaValues(metas, names...)
+	if len(vals) == 0 {
+		return ""
+	}
+	return vals[0]
 }
 
 func metaValues(metas []ghMeta, names ...string) []string {

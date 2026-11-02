@@ -252,12 +252,13 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 			location_unknown = $7, job_type = $8, experience_min = $9, experience_max = $10,
 			salary_min = $11, salary_max = $12, salary_currency = $13, salary_period = $14,
 			posted_at = $15, apply_url = $16, description = $17, description_hash = $18,
-			tech_category = $19, tech_unsure = $20, fresher_friendly = $21, content_hash = $22,
-			updated_at = now()
+			domains = $19, subdomains = $20, tech_unsure = $21, fresher_friendly = $22, content_hash = $23,
+			department = $24, team = $25, updated_at = now()
 		WHERE id = $1`,
 		jobID, p.Title, locs, codes, p.WorkMode, p.RemoteScope, p.LocationUnknown, p.JobType,
 		p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
-		p.PostedAt, p.ApplyURL, desc, descHash, p.TechCategory, p.TechUnsure, p.Fresher, sum)
+		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
+		p.TechUnsure, p.Fresher, sum, p.Department, p.Team)
 	if err != nil {
 		return err
 	}
@@ -278,12 +279,14 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		INSERT INTO jobs.jobs (
 			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
-			posted_at, apply_url, description, description_hash, tech_category, tech_unsure, fresher_friendly, content_hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+			posted_at, apply_url, description, description_hash, domains, subdomains, tech_unsure,
+			fresher_friendly, content_hash, department, team)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 		RETURNING id`,
 		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
-		p.PostedAt, p.ApplyURL, desc, descHash, p.TechCategory, p.TechUnsure, p.Fresher, sum).Scan(&jobID)
+		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
+		p.TechUnsure, p.Fresher, sum, p.Department, p.Team).Scan(&jobID)
 	if err != nil {
 		return err
 	}
@@ -387,11 +390,11 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO jobs.job_search (
-			job_id, tech_category, experience_min, experience_max, job_type, work_mode,
+			job_id, subdomains, experience_min, experience_max, job_type, work_mode,
 			city_ids, location_unknown, fresher_friendly, posted_on, salary_min, salary_max, skill_ids)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13)
 		ON CONFLICT (job_id) DO UPDATE SET
-			tech_category = EXCLUDED.tech_category,
+			subdomains = EXCLUDED.subdomains,
 			experience_min = EXCLUDED.experience_min,
 			experience_max = EXCLUDED.experience_max,
 			job_type = EXCLUDED.job_type,
@@ -403,7 +406,7 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 			salary_min = EXCLUDED.salary_min,
 			salary_max = EXCLUDED.salary_max,
 			skill_ids = EXCLUDED.skill_ids
-		WHERE jobs.job_search.tech_category IS DISTINCT FROM EXCLUDED.tech_category
+		WHERE jobs.job_search.subdomains IS DISTINCT FROM EXCLUDED.subdomains
 		   OR jobs.job_search.experience_min IS DISTINCT FROM EXCLUDED.experience_min
 		   OR jobs.job_search.experience_max IS DISTINCT FROM EXCLUDED.experience_max
 		   OR jobs.job_search.job_type IS DISTINCT FROM EXCLUDED.job_type
@@ -415,7 +418,7 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 		   OR jobs.job_search.salary_min IS DISTINCT FROM EXCLUDED.salary_min
 		   OR jobs.job_search.salary_max IS DISTINCT FROM EXCLUDED.salary_max
 		   OR jobs.job_search.skill_ids IS DISTINCT FROM EXCLUDED.skill_ids`,
-		jobID, p.TechCategory, p.ExpMin, p.ExpMax, p.JobType, p.WorkMode,
+		jobID, textSlice(p.Subdomains), p.ExpMin, p.ExpMax, p.JobType, p.WorkMode,
 		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs)
 	return err
 }

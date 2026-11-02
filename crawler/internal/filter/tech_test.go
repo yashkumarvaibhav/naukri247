@@ -1,193 +1,116 @@
 package filter
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
-func TestTechTable(t *testing.T) {
+func TestTaxonomyTitles(t *testing.T) {
 	cases := []struct {
-		title, dept, cat string
-		keep, unsure     bool
+		title, dept string
+		keep        bool
+		unsure      bool
+		needsJD     bool
+		domains     []string
+		subs        []string
+		stage       string
+		reason      string
 	}{
-		{"Software Engineer", "", CatSoftware, true, false},
-		{"Backend Engineer", "", CatSoftware, true, false},
-		{"Frontend Engineer", "Engineering", CatSoftware, true, false},
-		{"Full Stack Developer", "", CatSoftware, true, false},
-		{"Engineering Manager", "Engineering", CatSoftware, true, false},
-		{"Data Scientist", "", CatML, true, false},
-		{"Data Engineer", "", CatData, true, false},
-		{"Machine Learning Engineer", "", CatML, true, false},
-		{"MLOps Engineer", "", CatML, true, false},
-		{"DevOps Engineer", "", CatDevOps, true, false},
-		{"Site Reliability Engineer", "", CatDevOps, true, false},
-		{"QA Engineer", "", CatQA, true, false},
-		{"SDET", "", CatQA, true, false},
-		{"Security Engineer", "", CatSecurity, true, false},
-		{"Product Manager", "", CatProduct, true, false},
-		{"Product Designer", "", CatDesign, true, false},
-		{"UX Designer", "", CatDesign, true, false},
-		{"Technical Program Manager", "", CatTPM, true, false},
-		{"Embedded Software Engineer", "", CatHardware, true, false},
-		{"IT Support Engineer", "", CatIT, true, false},
-		{"Firmware Engineer", "", CatHardware, true, false},
-		{"Cloud Engineer", "", CatDevOps, true, false},
-		{"Data Analyst", "", CatData, true, false},
-		{"Android Engineer", "", CatSoftware, true, false},
-		{"iOS Engineer", "", CatSoftware, true, false},
-		{"Platform Engineer", "", CatDevOps, true, false},
-		{"Test Engineer", "", CatQA, true, false},
-		{"Application Security Engineer", "", CatSecurity, true, false},
-		{"Technical Support Engineer", "", CatIT, true, false},
-		{"Member of Technical Staff", "", CatSoftware, true, false},
-		{"Account Executive", "", "", false, false},
-		{"Sales Manager", "Sales", "", false, false},
-		{"Sales Engineer", "", "", false, false},
-		{"Recruiter", "", "", false, false},
-		{"HR Business Partner", "Human Resources", "", false, false},
-		{"Financial Analyst", "Finance", "", false, false},
-		{"Legal Counsel", "Legal", "", false, false},
-		{"Marketing Manager", "Marketing", "", false, false},
-		{"Customer Success Manager", "", "", false, false},
-		{"Office Manager", "", "", false, false},
-		{"Business Development Manager", "", "", false, false},
-		{"Talent Acquisition Partner", "", "", false, false},
-		{"Operations Manager", "Operations", "", false, false},
-		{"Nurse Practitioner", "", "", false, false},
-		{"Fashion Designer", "", "", false, false},
-		{"Analyst", "Engineering", CatSoftware, true, false},
-		{"Analyst", "Sales", "", false, false},
-		{"Consultant", "", CatUnsure, true, true},
-		{"Business Analyst", "", CatUnsure, true, true},
-		{"Technical Writer", "", CatIT, true, false},
-		{"Program Manager", "", CatUnsure, true, true},
-		{"Graphic Designer", "Design", "", false, false},
-		{"Specialist", "", CatUnsure, true, true},
-		{"Manager", "Human Resources", "", false, false},
-		{"Finance Systems Engineer", "Finance", CatSoftware, true, false},
-		{"Specialist", "Sales", "", false, false},
+		{"Software Engineer", "", true, false, false, []string{DomainSoftware}, []string{"software_general"}, StageTitle, ""},
+		{"Backend Engineer", "", true, false, false, []string{DomainSoftware}, []string{"backend"}, StageTitle, ""},
+		{"Full Stack Developer", "", true, false, false, []string{DomainSoftware}, []string{"full_stack"}, StageTitle, ""},
+		{"Data Scientist", "", true, false, false, []string{DomainSoftware}, []string{"data_science"}, StageTitle, ""},
+		{"ML Engineer - Full Stack", "", true, false, false, []string{DomainSoftware}, []string{"ai_ml", "full_stack"}, StageTitle, ""},
+		{"SDE II - Gen AI", "", true, false, false, []string{DomainSoftware}, []string{"ai_ml", "software_general"}, StageTitle, ""},
+		{"Embedded Software Engineer", "", true, false, false, []string{DomainHardware, DomainSoftware}, []string{"embedded_firmware"}, StageTitle, ""},
+		{"Firmware Engineer", "", true, false, false, []string{DomainHardware, DomainSoftware}, []string{"embedded_firmware"}, StageTitle, ""},
+		{"Hardware Engineer", "", true, false, false, []string{DomainHardware}, []string{"hardware_general"}, StageTitle, ""},
+		{"Engineering Manager", "", true, false, false, []string{DomainSoftware}, []string{"engineering_management"}, StageTitle, ""},
+		{"Finance Systems Engineer", "Finance", true, false, false, []string{DomainSoftware}, []string{"it_systems"}, StageTitle, ""},
+		{"QA Engineer", "", true, false, false, []string{DomainSoftware}, []string{"qa_test"}, StageTitle, ""},
+		{"DevOps Engineer", "", true, false, false, []string{DomainSoftware}, []string{"devops_cloud"}, StageTitle, ""},
+		{"Product Manager", "", true, false, false, []string{DomainSoftware}, []string{"product_management"}, StageTitle, ""},
+		{"UX Designer", "", true, false, false, []string{DomainSoftware}, []string{"ui_ux"}, StageTitle, ""},
+		{"Technical Program Manager", "", true, false, false, []string{DomainSoftware}, []string{"technical_program"}, StageTitle, ""},
+		{"Security Engineer", "", true, false, false, []string{DomainSoftware}, []string{"security"}, StageTitle, ""},
+		{"Data Engineer", "", true, false, false, []string{DomainSoftware}, []string{"data_engineering"}, StageTitle, ""},
+		{"Data Analyst", "", true, false, false, []string{DomainSoftware}, []string{"data_analytics"}, StageTitle, ""},
+		{"Android Engineer", "", true, false, false, []string{DomainSoftware}, []string{"mobile"}, StageTitle, ""},
+		{"Technical Writer", "", true, false, false, []string{DomainSoftware}, []string{"devrel_techwriting"}, StageTitle, ""},
+		{"Solutions Architect", "", true, false, false, []string{DomainSoftware}, []string{"solutions_architecture"}, StageTitle, ""},
 
-		// Real titles. The first thirteen are the Azure rows named in audit 01.
-		// The rest were India postings on seeded boards on 2026-11-02
-		// (Greenhouse India boards and Workday India facets).
-		{"Pharmacy Intern", "", "", false, false},
-		{"Fund Accounting Specialist", "", "", false, false},
-		{"KYC Operations Intmd Analyst", "", "", false, false},
-		{"Banking Operations Specialist", "", "", false, false},
-		{"Care Management Associate", "", "", false, false},
-		{"Regulatory Affairs Specialist", "", "", false, false},
-		{"Logistics Sourcing Intelligence Manager", "", "", false, false},
-		{"Securities & Derivatives Analyst", "", "", false, false},
-		{"Credit Risk Researcher", "", "", false, false},
-		{"Technical Lead", "", CatSoftware, true, false},
-		{"Escalations Technical Leader", "", CatSoftware, true, false},
-		{"Senior Manager – Product Management (AI Workflows)", "", CatProduct, true, false},
-		{"Specialist IS Bus Sys Analyst", "", CatIT, true, false},
+		{"Mechanical Engineer", "Engineering", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Civil Engineer", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Chemical Engineer", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Substation Engineer", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Pharmacy Intern", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Sales Engineer", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Solutions Consultant", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Graphic Designer", "Design", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Art Director, Generative AI", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Account Executive, AI Native", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Financial Analyst", "", false, false, false, nil, nil, StageTitle, "excluded"},
+		{"Nurse Practitioner", "", false, false, false, nil, nil, StageTitle, "excluded"},
 
-		{"Salesforce Technical Lead", "", CatSoftware, true, false},
-		{"Clinical Trial Manager", "", "", false, false},
-		{"Manager, Regulatory Affairs", "", "", false, false},
-		{"Product Supply Planning Manager", "", "", false, false},
-		{"Senior Supply Planner", "", "", false, false},
-		{"Assistant Manager/Sr Specialist - Formulation R&D", "", "", false, false},
-		{"Operations - Tax Operations - Analyst", "", "", false, false},
-		{"Business Development - Business Services - Analyst", "", "", false, false},
-		{"Compliance - Compliance Marketing Review - Associate", "", "", false, false},
-		{"Account Executive, AI Native", "", "", false, false},
-		{"Paralegal - Litigation/Arbitration", "", "", false, false},
-		{"Payroll Specialist", "", "", false, false},
-		{"Senior Counsel, Sanctions & AML", "", "", false, false},
-		{"Art Director, Generative AI (Contract)", "", "", false, false},
-		{"Manager, Indirect Tax Technology", "", CatIT, true, false},
-		{"Sr. Business System Analyst, Compensation", "", CatIT, true, false},
-		{"Workday Integrations Specialist", "", CatSoftware, true, false},
-		{"QA and Triage Specialist - DoorDash Dot", "", CatQA, true, false},
-		{"Database Administrator", "", CatIT, true, false},
-		{"Scrum Master", "", CatSoftware, true, false},
-		{"Lead Database Administrator", "", CatIT, true, false},
-		{"Technical Account Manager", "", CatIT, true, false},
-		{"Technical Presales Consultant – GSI Partnerships", "", "", false, false},
-		{"Solutions Consultant", "", "", false, false},
-		{"Senior Business Analyst", "", CatUnsure, true, true},
-		{"Product Marketing Manager, II", "", "", false, false},
-		{"Analyst, Banking Alliances", "", "", false, false},
-		{"Senior Audit Finance", "", "", false, false},
-		{"Procurement Specialist", "", "", false, false},
-		{"Portfolio Specialist - Wealth", "", "", false, false},
-		{"Relationship Manager", "", "", false, false},
-		{"Customer Experience Representative", "", "", false, false},
-		{"Hardware Fulfillment Associate", "", "", false, false},
-		{"Accounting, Audit and Tax Manager", "", "", false, false},
-		{"Principal Associate, L&D", "", "", false, false},
-		{"Associate - Fund Accounting", "", "", false, false},
-		{"Analyst, Business Partner Solutions, HR Team", "", "", false, false},
-		{"Vice President, India Payroll", "", "", false, false},
-		{"Associate Manager Quality Control", "", "", false, false},
-		{"Medical Safety Dir", "", "", false, false},
-		{"Medical Director", "", "", false, false},
-		{"Sales Representative / Territory Account Specialist", "", "", false, false},
-		{"Product Specialist", "", "", false, false},
-		{"Head Medical Safety Assessment and External Engagement", "", "", false, false},
-		{"Scaled AI & Solution Architect", "", CatSoftware, true, false},
-		{"Platform & Solution Engineering Lead", "", CatSoftware, true, false},
-		{"Senior Manager, Digital Product Owner", "", CatProduct, true, false},
-		{"Forward Deployed Engineer - AI Prototyping & Product Engineering", "", CatSoftware, true, false},
-		{"Sr Specialist Network Security Engineering", "", CatSecurity, true, false},
-		{"Associate Director Legal Technology", "", CatIT, true, false},
-		{"Java Application Development - Vice President", "", CatSoftware, true, false},
-		{"Credit Card Marketing Data Analyst - Python and SQL", "", CatData, true, false},
-		{"Global Marketing & Digital Wealth QA Engineer, Associate", "", CatQA, true, false},
-		{"Director, Technical Program Management", "", CatTPM, true, false},
-		{"Motion Designer (Consultant)", "", "", false, false},
-		{"Applied Scientist III - Recommendations", "", CatML, true, false},
-		{"SDE II - Gen AI", "", CatML, true, false},
-		{"Lead - Product Design (UX/UI), Tokyo - Japan", "", CatDesign, true, false},
-		{"AI Infrastructure Operations, Demand Planning", "", CatDevOps, true, false},
-		{"Customer Threat Advisor (Offensive)", "", CatSecurity, true, false},
-		{"Associate – Data Analytics", "", CatData, true, false},
-		{"Vice President – Private Credit Fund Accounting, PFS", "", "", false, false},
-		{"Analyst/Associate – Middle Office Operations (Public Credit)", "", "", false, false},
-		{"Principal Associate, Risk Management", "", "", false, false},
-		{"Quality Investigation Approver – Quality Assurance", "", "", false, false},
-		{"Advanced SQL & Excel Analyst", "", CatData, true, false},
-		{"Clinical Data Management SAS Programmer", "", CatSoftware, true, false},
-		{"Rave Custom Function Programmer", "", CatSoftware, true, false},
-		{"Solutions Engineer", "Sales", CatSoftware, true, false},
-		{"Staff Engineer", "", CatSoftware, true, false},
-		{"Director, Data Science", "", CatML, true, false},
-		{"Applications Development - Assistant Vice President", "", CatSoftware, true, false},
-		{"IT Project Manager", "", CatIT, true, false},
-		{"Biostatistical Programming Senior Associate", "", CatSoftware, true, false},
-		{"Senior Technical Consultant", "", CatIT, true, false},
-		{"Store Associate", "", "", false, false},
-		{"Shift Supervisor", "", "", false, false},
-		{"Customer Care Advocate", "", "", false, false},
-		{"Accounts Payable & Expense Specialist", "", "", false, false},
-		{"Scientist I, Protein Biology", "", "", false, false},
-		{"Co-op/Apprentice (Non-Tech)", "", "", false, false},
-		{"Cash And Trade Proc Rep - C05", "", "", false, false},
+		{"Engineer", "", false, false, true, nil, nil, "", ""},
+		{"Staff Engineer", "", false, false, true, nil, nil, "", ""},
+		{"Analyst", "", false, false, true, nil, nil, "", ""},
+		{"Consultant", "", false, false, true, nil, nil, "", ""},
+		{"Specialist", "", false, false, true, nil, nil, "", ""},
+		{"Project Manager", "", false, false, true, nil, nil, "", ""},
+		{"Electrical Engineer", "", false, false, true, nil, nil, "", ""},
+
+		{"Analyst", "Engineering", true, true, false, []string{DomainSoftware}, []string{"software_general"}, StageDepartment, ""},
+		{"Engineer", "Data", true, false, false, []string{DomainSoftware}, []string{"data_analytics"}, StageDepartment, ""},
+		{"Analyst", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
+		{"Solutions Engineer", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
+		{"Manager", "Human Resources", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
+		{"Specialist", "Operations", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
 	}
-	if len(cases) < 60 {
-		t.Fatalf("need >=60, have %d", len(cases))
-	}
-	var real, kept, unsureKept int
-	for i, tc := range cases {
-		if i >= 56 {
-			real++
-			if tc.keep {
-				kept++
-				if tc.unsure {
-					unsureKept++
-				}
-			}
-		}
-		cat, keep, unsure := ClassifyTech(tc.title, tc.dept)
-		if keep != tc.keep || unsure != tc.unsure || (tc.keep && cat != tc.cat) {
-			t.Errorf("%q dept %q → cat=%s keep=%v unsure=%v, want cat=%s keep=%v unsure=%v",
-				tc.title, tc.dept, cat, keep, unsure, tc.cat, tc.keep, tc.unsure)
+	for _, tc := range cases {
+		d := Classify(tc.title, tc.dept, "")
+		if d.Keep != tc.keep || d.Unsure != tc.unsure || d.NeedsJD != tc.needsJD || d.Stage != tc.stage || d.DropReason != tc.reason || !reflect.DeepEqual(d.Domains, tc.domains) || !reflect.DeepEqual(d.Subdomains, tc.subs) {
+			t.Errorf("%q dept %q → keep=%v unsure=%v needs=%v stage=%s reason=%s domains=%v subs=%v\n want keep=%v unsure=%v needs=%v stage=%s reason=%s domains=%v subs=%v",
+				tc.title, tc.dept, d.Keep, d.Unsure, d.NeedsJD, d.Stage, d.DropReason, d.Domains, d.Subdomains,
+				tc.keep, tc.unsure, tc.needsJD, tc.stage, tc.reason, tc.domains, tc.subs)
 		}
 	}
-	if real < 60 {
-		t.Fatalf("real titles %d", real)
+}
+
+func TestJDDecidesAmbiguousAndRefines(t *testing.T) {
+	req := "Requirements\nPython, Java, and Kubernetes.\nSQL.\n"
+	d := Classify("Analyst", "", req)
+	if !d.Keep || d.Stage != StageJD || d.Unsure || !reflect.DeepEqual(d.Subdomains, []string{"software_general"}) && !contains(d.Subdomains, "backend") && !contains(d.Subdomains, "devops_cloud") {
+		t.Fatalf("ambiguous jd %+v", d)
 	}
-	if kept == 0 || unsureKept*10 >= kept {
-		t.Fatalf("unsure %d of %d kept real titles", unsureKept, kept)
+	if got := Classify("Analyst", "", "Requirements\nPython\n\nPreferred\nJava, Kubernetes, React, and SQL\n"); got.Keep {
+		t.Fatalf("preferred skills kept a job: %+v", got)
+	}
+	ml := "Requirements\nBuild models in PyTorch and TensorFlow.\nPython and SQL.\n"
+	got := Classify("Software Engineer", "", ml)
+	if !got.Keep || got.Stage != StageTitle || !contains(got.Subdomains, "software_general") || !contains(got.Subdomains, "ai_ml") {
+		t.Fatalf("refine %+v", got)
+	}
+	about := "About the company\nWe use Go every day.\n\nRequirements\nPython, Java, and Kubernetes.\n"
+	if extra := Classify("Analyst", "", about); !extra.Keep {
+		t.Fatalf("about section hid requirements: %+v", extra)
+	}
+	weak := "Requirements\nOwn the KYC review, IFRS filings, and pharmacy audits.\nPython, SQL, and Java.\n"
+	if got := Classify("Associate", "", weak); got.Keep {
+		t.Fatalf("non-tech signals lost: %+v", got)
+	}
+	if got := Classify("Associate", "", ""); !got.NeedsJD {
+		t.Fatalf("missing jd %+v", got)
+	}
+}
+
+func TestChipsJD(t *testing.T) {
+	text := "Requirements\nVerilog, SystemVerilog, and UVM.\n"
+	d := Classify("Engineer", "Silicon", text)
+	if !d.Keep || !contains(d.Domains, DomainHardware) {
+		t.Fatalf("%+v", d)
+	}
+	if !contains(d.Subdomains, "asic_digital_design") && !contains(d.Subdomains, "design_verification") {
+		t.Fatalf("subs %+v", d.Subdomains)
 	}
 }

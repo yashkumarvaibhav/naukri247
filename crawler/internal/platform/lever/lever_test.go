@@ -36,7 +36,7 @@ func TestFetchIncludesDescription(t *testing.T) {
 	if res.Postings[0].DescriptionPlain == "" || len(res.Postings[0].Locations) != 2 {
 		t.Fatalf("%+v", res.Postings[0])
 	}
-	if res.Postings[0].Employment != "Full-time" || res.Postings[0].Department != "Engineering Platform" {
-		t.Fatalf("employment %q department %q", res.Postings[0].Employment, res.Postings[0].Department)
+	if res.Postings[0].Employment != "Full-time" || res.Postings[0].Department != "Engineering" || res.Postings[0].Team != "Platform" {
+		t.Fatalf("employment %q department %q team %q", res.Postings[0].Employment, res.Postings[0].Department, res.Postings[0].Team)
 	}
 }

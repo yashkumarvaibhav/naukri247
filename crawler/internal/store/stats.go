@@ -63,7 +63,11 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if st.ByWorkMode, err = s.counts(ctx, `SELECT work_mode, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
 		return st, err
 	}
-	if st.ByTech, err = s.counts(ctx, `SELECT tech_category, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
+	if st.ByTech, err = s.counts(ctx, `
+		SELECT subdomain, count(*)
+		FROM jobs.jobs
+		CROSS JOIN LATERAL unnest(subdomains) AS subdomain
+		GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
 		return st, err
 	}
 	if st.ByJobType, err = s.counts(ctx, `SELECT job_type, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {

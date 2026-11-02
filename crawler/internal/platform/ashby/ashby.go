@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -108,7 +109,8 @@ func (j ashJob) posting() platform.Posting {
 	p := platform.Posting{
 		SourceJobID:      j.ID,
 		Title:            j.Title,
-		Department:       platform.JoinFields(j.Department, j.Team),
+		Department:       strings.TrimSpace(j.Department),
+		Team:             strings.TrimSpace(j.Team),
 		ApplyURL:         apply,
 		PostedAt:         platform.ParseTime(j.Published),
 		DescriptionHTML:  j.HTML,
