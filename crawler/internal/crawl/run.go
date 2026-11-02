@@ -239,11 +239,11 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 		}
 		etag, err := opt.Applier.BoardETag(ctx, boardID)
 		if err != nil {
-			return boardResult{failed: true, line: label + " status=error read etag"}
+			return failBoard(ctx, opt, boardID, label, fmt.Errorf("read etag: %w", err))
 		}
 		known, err = opt.Applier.KnownSources(ctx, boardID)
 		if err != nil {
-			return boardResult{failed: true, line: label + " status=error known sources"}
+			return failBoard(ctx, opt, boardID, label, fmt.Errorf("known sources: %w", err))
 		}
 		pb := boardOf(b, opt)
 		pb.ETag = etag
@@ -278,7 +278,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				ETag: res.ETag, NotModified: true,
 			})
 			if aerr != nil {
-				return boardResult{failed: true, line: label + " status=error apply 304"}
+				return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))
 			}
 		}
 		return boardResult{notModified: true, expired: applied.Expired, line: fmt.Sprintf("%s status=304 expired=%d", label, applied.Expired)}
@@ -331,7 +331,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
 		})
 		if aerr != nil {
-			return boardResult{failed: true, line: label + " status=error apply"}
+			return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))
 		}
 	}
 	trunc := ""

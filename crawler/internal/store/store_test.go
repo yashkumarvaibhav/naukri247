@@ -392,3 +392,26 @@ func TestDuplicateSourceIDInOneBatch(t *testing.T) {
 		t.Fatalf("sources=%d", n)
 	}
 }
+
+func TestMarkBoardFailureSetsLastError(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	_, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkBoardFailure(ctx, boardID, "error", "apply: duplicate source"); err != nil {
+		t.Fatal(err)
+	}
+	var status, msg string
+	var failing bool
+	var n int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT last_status, last_error, failing, consecutive_failures
+		FROM jobs.boards WHERE id = $1`, boardID).Scan(&status, &msg, &failing, &n); err != nil {
+		t.Fatal(err)
+	}
+	if status != "error" || msg != "apply: duplicate source" || failing || n != 1 {
+		t.Fatalf("status=%s error=%s failing=%v n=%d", status, msg, failing, n)
+	}
+}

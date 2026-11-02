@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,8 @@ import (
 type fakeApply struct {
 	mu       sync.Mutex
 	failed   []string
+	failMsg  []string
+	applyErr error
 	applied  int
 	postings []store.Posting
 }
@@ -34,14 +37,18 @@ func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.Sourc
 func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.ApplyResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.applyErr != nil {
+		return store.ApplyResult{}, f.applyErr
+	}
 	f.applied++
 	f.postings = append(f.postings, in.Postings...)
 	return store.ApplyResult{New: len(in.Postings)}, nil
 }
-func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, _ string) error {
+func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, msg string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failed = append(f.failed, status)
+	f.failMsg = append(f.failMsg, msg)
 	return nil
 }
 func (f *fakeApply) SaveRun(context.Context, store.RunRecord) error { return nil }
@@ -75,6 +82,32 @@ func TestForbiddenDoesNotApply(t *testing.T) {
 	}
 	if sum.BoardsFailed != 1 || sum.BoardsOK != 0 || fake.applied != 0 || len(fake.failed) != 1 || fake.failed[0] != "forbidden" {
 		t.Fatalf("sum=%s applied=%d failed=%v", sum, fake.applied, fake.failed)
+	}
+}
+
+func TestApplyErrorIsRecorded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{applyErr: errors.New("duplicate source")}
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.BoardsFailed != 1 || sum.BoardsOK != 0 || fake.applied != 0 {
+		t.Fatalf("sum=%s applied=%d", sum, fake.applied)
+	}
+	if len(fake.failed) != 1 || fake.failed[0] != "error" || len(fake.failMsg) != 1 || !strings.Contains(fake.failMsg[0], "apply: duplicate source") {
+		t.Fatalf("failed=%v msg=%v", fake.failed, fake.failMsg)
 	}
 }
 
