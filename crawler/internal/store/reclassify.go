@@ -80,6 +80,9 @@ func (s *Store) ReclassifyTech(ctx context.Context) (ReclassResult, error) {
 	}
 	rows.Close()
 	var deleteIDs []int64
+	var updIDs []int64
+	var updCats []string
+	var updUnsure []bool
 	for _, row := range jobs {
 		cat, keep, unsure := filter.ClassifyTech(row.title, "")
 		if !keep {
@@ -89,19 +92,32 @@ func (s *Store) ReclassifyTech(ctx context.Context) (ReclassResult, error) {
 		if cat == row.cat && unsure == row.unsure {
 			continue
 		}
+		updIDs = append(updIDs, row.id)
+		updCats = append(updCats, cat)
+		updUnsure = append(updUnsure, unsure)
+	}
+	if len(updIDs) > 0 {
 		if _, err := tx.Exec(ctx, `
-			UPDATE jobs.jobs SET tech_category = $2, tech_unsure = $3, updated_at = now()
-			WHERE id = $1`, row.id, cat, unsure); err != nil {
+			UPDATE jobs.jobs AS j
+			SET tech_category = v.cat, tech_unsure = v.unsure, updated_at = now()
+			FROM (
+				SELECT unnest($1::bigint[]) AS id, unnest($2::text[]) AS cat, unnest($3::bool[]) AS unsure
+			) AS v
+			WHERE j.id = v.id`, updIDs, updCats, updUnsure); err != nil {
 			return res, err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE jobs.job_search SET tech_category = $2
-			WHERE job_id = $1 AND tech_category IS DISTINCT FROM $2`, row.id, cat); err != nil {
+			UPDATE jobs.job_search AS s
+			SET tech_category = v.cat
+			FROM (
+				SELECT unnest($1::bigint[]) AS id, unnest($2::text[]) AS cat
+			) AS v
+			WHERE s.job_id = v.id AND s.tech_category IS DISTINCT FROM v.cat`, updIDs, updCats); err != nil {
 			return res, err
 		}
 	}
-	for _, id := range deleteIDs {
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, id); err != nil {
+	if len(deleteIDs) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = ANY($1)`, deleteIDs); err != nil {
 			return res, err
 		}
 	}

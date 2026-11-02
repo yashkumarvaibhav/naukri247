@@ -151,6 +151,18 @@ func TestTechTable(t *testing.T) {
 		{"Rave Custom Function Programmer", "", CatSoftware, true, false},
 		{"Solutions Engineer", "Sales", CatSoftware, true, false},
 		{"Staff Engineer", "", CatSoftware, true, false},
+		{"Director, Data Science", "", CatML, true, false},
+		{"Applications Development - Assistant Vice President", "", CatSoftware, true, false},
+		{"IT Project Manager", "", CatIT, true, false},
+		{"Biostatistical Programming Senior Associate", "", CatSoftware, true, false},
+		{"Senior Technical Consultant", "", CatIT, true, false},
+		{"Store Associate", "", "", false, false},
+		{"Shift Supervisor", "", "", false, false},
+		{"Customer Care Advocate", "", "", false, false},
+		{"Accounts Payable & Expense Specialist", "", "", false, false},
+		{"Scientist I, Protein Biology", "", "", false, false},
+		{"Co-op/Apprentice (Non-Tech)", "", "", false, false},
+		{"Cash And Trade Proc Rep - C05", "", "", false, false},
 	}
 	if len(cases) < 60 {
 		t.Fatalf("need >=60, have %d", len(cases))
