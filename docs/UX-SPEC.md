@@ -68,7 +68,7 @@ Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags*
 experience range, salary if stated, posted "2 days ago", fresher-friendly tag, Save/Hide icons.
 Job page adds a **Key facts** box with every extracted field that has a value (`docs/EXTRACTION.md` §5, with a
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
-"Also posted on" sources, Apply button (opens the company page in a new tab) and Applied button.
+"Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
 
 ## 6. Messages (exact copy; keep the tone)
 
