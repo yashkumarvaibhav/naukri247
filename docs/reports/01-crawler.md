@@ -1,8 +1,8 @@
 # 01 — crawler
 
-## Progress (2026-11-02, audit fixes in progress)
+## Progress (2026-11-02, audit fixes built; live recheck waiting on the college VPN)
 
-The tech rules are being tightened on `task/01-crawler`. The numbers below are the two crawls from before this fix: Azure had **6,446 open jobs**, and about 46% of them were `unsure`. Apply errors, job type, per-board timing, the Azure recheck, and the two new crawls are not done yet.
+The filter, apply-error, job-type, and per-board timing fixes are on `task/01-crawler` at commit `0f48a69`. CI for that commit is green ([41480939068](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41480939068)). The Azure recheck and the two new crawls have not run: the college VPN was not connected, so Mudit's server (`192.168.3.20`) timed out from this laptop. The numbers below are still the two crawls from before this fix: Azure had **6,446 open jobs**, and about 46% of them were `unsure`.
 
 Earlier the same day, both live crawls finished. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
 
