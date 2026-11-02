@@ -98,6 +98,13 @@ request (it only writes to the database).
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
   (R2 key + parse result), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
   application_snapshots (TR-4), audit_log of security events.
+- **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**, never by username in
+  other tables: `id` (bigint identity), `username` (lowercase, unique, can't change), `password_hash` (Argon2id
+  string), `email` (optional, lowercase; unique among verified emails), `email_verified_at`, `totp_secret_enc`
+  (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
+  deleting). Related tables: `recovery_codes` (user_id, code_hash, used_at), `sessions` (id hash, user_id, created,
+  last seen, expires, IP prefix, device summary), `email_codes` (AU-9), `security_log`. Profile, searches, tracker
+  and job actions all reference `users.id`.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
 - **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, role
   category, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
@@ -195,6 +202,12 @@ request (it only writes to the database).
 - **AU-7 Abuse limits:** per-IP and per-username limits on sign-in, sign-up and step-up; growing delays; messages
   never reveal whether a username exists.
 - **AU-8 Delete account:** removes the profile, resumes (R2), searches, tracker and sessions within 24 hours.
+- **AU-9 Email (switched on once an email provider is set up, QUESTIONS Q-03):** email stays **optional**; sign-in
+  stays username + password. Adding an email sends a **6-digit code**: valid 10 minutes, 5 tries, "resend" after 60 s,
+  at most 5 codes per hour per user and per IP; codes stored hashed. A verified email can replace TOTP for forgot
+  password, password change and delete account (AU-4). Changing the email needs step-up and verifying the new one.
+  Mail is sent from `no-reply@naukri247.tech` with SPF, DKIM and DMARC on the domain; the provider sits behind one
+  small interface so it can be swapped. Messages never reveal whether a username or email exists.
 
 ## 10. Tracker (milestone M6)
 
