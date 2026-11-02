@@ -45,11 +45,16 @@ request (it only writes to the database).
 - **CR-1 Sources (v0):** public job APIs of Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in
   `AGENTS.md`). Later: Workable, Keka, Darwinbox, Zoho Recruit, schema.org `JobPosting` JSON-LD, sitemaps, custom
   sites' own JSON APIs. Never LinkedIn, Indeed or Naukri pages.
+  **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
+  companies come later via their own career pages / JSON-LD where allowed.
 - **CR-2 Politeness (hard rule):** user agent `naukri247-bot/<version> (+https://naukri247.tech/bot)`; obey
   `robots.txt` for every host (cached per run); ≤2 parallel requests and ~2 requests/second per host; global
   concurrency limit (default 16); timeouts; on 429/503 obey `Retry-After` and retry at most 3 times with back-off;
   on 403 stop that board for the run. If a platform's robots.txt disallows its job API, skip it and report it.
-  No workarounds of any kind.
+  No workarounds of any kind. **robots.txt status codes follow RFC 9309:** 2xx → obey the rules; 3xx → follow up to 5
+  redirects; 4xx other than 429 → no rules (e.g. Ashby's API host answers 401); 429 → back off and treat the host as
+  disallowed for this run; 5xx / timeout / unreachable → treat as fully disallowed for this run. Honour `Crawl-delay`
+  (Lever asks for 1 s).
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
   Fetch descriptions only for **new** postings that pass the filters (Greenhouse list without content;
   SmartRecruiters and Workday detail calls); Lever and Ashby lists include descriptions.
@@ -79,7 +84,9 @@ request (it only writes to the database).
   count as missing. A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
-  boards verified to return 200 and at least one India/India-remote job, across all 5 platforms.
+  boards verified to return 200 and at least one India/India-remote job, across the allowed platforms. Source it
+  **India-first**: Indian product companies, unicorns and funded startups, and the big global capability centres
+  (GCCs) — not US new-grad lists.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Optional `HEALTHCHECKS_PING_URL`.
