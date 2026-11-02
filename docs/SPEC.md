@@ -65,9 +65,18 @@ request (it only writes to the database).
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
-- **CR-6 Tech filter:** rules on title + department. Keep software, data, ML/AI, DevOps/SRE/cloud, QA/test,
-  security, hardware/embedded, IT/support engineering, product management, UI/UX design, technical program
-  management; drop clearly non-tech. When unsure keep it and mark it unsure. Save `tech_category`. Log drops per filter.
+- **CR-6 Tech filter — software/IT only (user, 2026-11-03):** keep software engineering (backend, frontend, full-stack,
+  mobile, platform), data (engineering, analytics, BI), AI/ML, DevOps/cloud/SRE, QA/test, security, IT support and IT
+  systems (admins, DBAs, business-systems analysts), product management, UI/UX design and technical program
+  management. **Drop** chip/electronics hardware (VLSI, RTL, ASIC/FPGA, analog, silicon validation, firmware, embedded
+  hardware) and every non-software engineering discipline (mechanical, structural, civil, environmental, electrical
+  power, chemical, manufacturing, "project engineering") unless the title clearly says software; a bare "Engineer"
+  doesn't mean software. Drop non-tech families (finance, banking ops, accounting, audit, legal, HR, sales, marketing,
+  pharmacy, clinical, medical, care, customer service, supply chain, procurement, regulatory…) unless the title has a
+  real software/IT term. Generic titles with no function ("Project Manager", "Analyst") are `unsure` and kept only if
+  the department/team is a tech org. **Quality bar:** ≥95% precision and ≥95% recall on the hand-labelled benchmark
+  `crawler/internal/filter/testdata/labeled_titles.csv` (labelled by the orchestrator from real postings); no one-off
+  words added to fit single titles. Save `tech_category`; log drops per filter.
 - **CR-7 Job fields:** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years when stated (parse "2-4 years", "0-1 yrs", "3+ years", "fresher", "new grad",
