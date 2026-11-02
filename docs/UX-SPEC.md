@@ -66,7 +66,8 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
 experience range, salary if stated, posted "2 days ago", fresher-friendly tag, Save/Hide icons.
-Job page adds: Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
+Job page adds a **Key facts** box with every extracted field that has a value (`docs/EXTRACTION.md` §5, with a
+"from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, Apply button (opens the company page in a new tab) and Applied button.
 
 ## 6. Messages (exact copy; keep the tone)

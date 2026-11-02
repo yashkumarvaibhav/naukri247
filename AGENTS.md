@@ -7,7 +7,7 @@ and shows each user a curated list of jobs. _Starter file written 2026-11-02; th
 ## Read first (every new chat)
 
 1. This file. 2. `docs/SPEC.md` (technical spec, requirement IDs). 3. `docs/UX-SPEC.md` (screens, copy, errors).
-4. `docs/QUESTIONS.md` (open points and defaults). 4b. `docs/TAXONOMY.md` (job domains and sub-domains). 5. `docs/TRACEABILITY.md` (keep it current).
+4. `docs/QUESTIONS.md` (open points and defaults). 4b. `docs/TAXONOMY.md` (job domains and sub-domains). 4c. `docs/EXTRACTION.md` (every field we pull from postings). 5. `docs/TRACEABILITY.md` (keep it current).
 6. `docs/BRAND.md` + `docs/design/screens.html` for any website work.
 If a prompt and these docs disagree, ask the user. Never guess on security or privacy.
 

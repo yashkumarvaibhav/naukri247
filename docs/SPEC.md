@@ -74,7 +74,7 @@ request (it only writes to the database).
   sub-domains are refined from strong JD signals. `unsure` only when title, department and JD all fail to decide. **Quality bar:** on the hand-labelled benchmark
   `crawler/internal/filter/testdata/labeled_titles.csv`: keep/drop precision ≥ 95% and recall ≥ 95%, domain accuracy
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
-- **CR-7 Job fields:** title, company, locations (normalised list), country codes, work mode
+- **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years when stated (parse "2-4 years", "0-1 yrs", "3+ years", "fresher", "new grad",
   "intern"), salary/stipend when stated, posted date, first seen, apply URL, plain-text description (HTML →
@@ -158,7 +158,8 @@ request (it only writes to the database).
   locations, skills). Shown on the "Your search" summary screen: "We'll show you jobs that …" with an edit control
   per line. The user can save changes as the default.
 - **SF-3 Saved searches:** up to 5 named searches besides the default.
-- **SF-4 Filters:** **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
+- **SF-4 Filters** (plus the extraction-based ones in `docs/EXTRACTION.md` §5: seniority, shift, education level,
+  batch year, max notice period, no bond, stipend): **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
   (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and a **fresher-friendly** switch; job types
   (full-time, internship, contract, part-time); work mode (remote, hybrid, onsite); locations (multi) plus
   "include remote jobs open to India"; posted within (1/3/7/30 days); minimum salary (with "hide jobs without
@@ -179,6 +180,8 @@ request (it only writes to the database).
   Postgres→PostgreSQL, …), shared by job skill extraction and resume parsing; stored in `jobs` schema, editable.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". The % is shown on every job card.
+- **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred; education/batch eligibility
+  (EX-11…EX-14) can be switched on as a hard filter.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
 - **MA-5 Fresher-friendly:** job experience minimum ≤ 1 year, or title/text says intern, graduate, new grad,
