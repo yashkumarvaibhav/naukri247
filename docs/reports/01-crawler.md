@@ -1,17 +1,12 @@
 # 01 — crawler
 
-## Progress (2026-11-02, after the audit)
+## Progress (2026-11-02, verified list committed)
 
-`origin/main` is merged (robots.txt per RFC 9309, SmartRecruiters skipped, India-first seed list). The checkpoint at `4cd5048` still stands: CI run [41427924820](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41427924820) was green, and no crawl has been written to Azure.
+`origin/main` is merged. CI on the robots and facet fixes, run [41432036005](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41432036005), is green. No crawl has been written to Azure yet.
 
-Fixes in progress before the live runs:
+`data/seed_boards.csv` is now the verified list: **111 boards** that returned at least one India or India-remote job. Greenhouse 55, Workday 43, Lever 7, Ashby 6. It leads with Indian product companies (Razorpay, Groww, CRED, Meesho, PhonePe is not on a public board we could read, BrowserStack, Zeta, Sprinto, Sarvam, Atlan, and others) and keeps GCC Workday tenants. Most guessed slugs from a public India company list returned 404. SmartRecruiters is not in the list: its API robots.txt disallows every crawler except LinkedIn's.
 
-1. Replace the US new-grad candidate list with an India-first list (Indian product companies, unicorns, funded startups, and GCC Workday boards) and commit only the boards that verify with an India job. The old verify kept 77 (35 Greenhouse, 1 Lever, 41 Workday, no Ashby).
-2. robots.txt status codes now follow RFC 9309: 2xx obeys the file, 3xx follows up to 5 redirects, 4xx other than 429 means no rules (Ashby's API 401 is allowed), 429 backs off and skips the host, 5xx or a timeout skips the host. Crawl-delay is honoured. SmartRecruiters still disallows everyone, so those boards stay skipped.
-3. Workday applies an India location facet when the tenant offers one, including a long city list, and the crawl summary counts truncated boards.
-4. `migrate` against Azure with the crawler login, then the full crawl and a second crawl, are not done yet.
-
-`data/seed_boards.csv` is still the old candidate list. The crawl waits until that file is the verified India-first list.
+Still to do, after CI on this commit is green: `migrate` with the crawler login, the full crawl, a second crawl, duplicate check, and the final numbers.
 
 ### Done
 
@@ -25,22 +20,14 @@ Fixes in progress before the live runs:
 | ID | State |
 |---|---|
 | CR-1–CR-10, CR-12 | Code and tests are in. No full crawl has been written to Azure yet. |
-| CR-11 | Not met. `data/seed_boards.csv` is still the candidate list (779 rows, `how_found=candidate`). The verify run kept 77 boards: 35 Greenhouse, 1 Lever, 41 Workday, no Ashby, no SmartRecruiters. |
+| CR-11 | Verified list is in `data/seed_boards.csv`: 111 boards (Greenhouse 55, Workday 43, Lever 7, Ashby 6), each with an India or India-remote job. SmartRecruiters is skipped because its API robots.txt disallows crawlers. |
 | CR-13 | Not this task. Scheduling comes later. |
 | CR-14 | Build path works. The timed full crawl, the second crawl, and the size numbers are not done. |
 | Report numbers and `docs/TRACEABILITY.md` | Not filled in yet. |
 
 ### Mudit's server right now
 
-The seed verify job is **not running**. It had already exited when this checkpoint was made. Nothing was restarted.
-
-- Command: `naukri247 seeds verify --seed data/seed_boards.csv --keep ~/Crypto_Paper_2/naukri247/out/kept.csv`
-- Pid file: `~/Crypto_Paper_2/naukri247/out/seed-verify.pid` (pid 700127, process gone)
-- Log: `~/Crypto_Paper_2/naukri247/out/seed-verify.txt` (108 lines)
-- Last line: `verify ok=77 empty=29 dead=173 robots=500` then `wrote 77 boards`
-- Kept file: `~/Crypto_Paper_2/naukri247/out/kept.csv` (78 lines, header plus 77). Not committed.
-
-That run used `WORKDAY_PAGE_CAP=8` and `SR_PAGE_CAP=3`.
+Nothing is crawling. The verify runs have exited. The binary at `~/Crypto_Paper_2/naukri247/bin/naukri247` includes the RFC 9309 robots handling and the Workday India facet. `out/kept.csv` was an intermediate file; the committed list is `data/seed_boards.csv`.
 
 ### Decisions and assumptions
 

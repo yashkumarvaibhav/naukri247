@@ -1,780 +1,112 @@
 company,domain,platform,token,tenant,site,wd,india_based,how_found
-Stripe,stripe.com,greenhouse,stripe,,,,false,candidate
-Databricks,databricks.com,greenhouse,databricks,,,,false,candidate
-Airbnb,airbnb.com,greenhouse,airbnb,,,,false,candidate
-Coinbase,coinbase.com,greenhouse,coinbase,,,,false,candidate
-Cloudflare,cloudflare.com,greenhouse,cloudflare,,,,false,candidate
-GitLab,gitlab.com,greenhouse,gitlab,,,,false,candidate
-MongoDB,mongodb.com,greenhouse,mongodb,,,,false,candidate
-Razorpay,razorpay.com,greenhouse,razorpaysoftwareprivatelimited,,,,true,candidate
-Rubrik,rubrik.com,greenhouse,rubrik,,,,false,candidate
-Druva,druva.com,greenhouse,druva,,,,true,candidate
-Twilio,twilio.com,greenhouse,twilio,,,,false,candidate
-Grafana Labs,grafana.com,greenhouse,grafanalabs,,,,false,candidate
-Canonical,canonical.com,greenhouse,canonical,,,,false,candidate
-Mozilla,mozilla.org,greenhouse,mozilla,,,,false,candidate
-Anthropic,anthropic.com,greenhouse,anthropic,,,,false,candidate
-Thoughtworks,thoughtworks.com,greenhouse,thoughtworks,,,,false,candidate
-Uber,uber.com,greenhouse,uber,,,,false,candidate
-Lyft,lyft.com,greenhouse,lyft,,,,false,candidate
-DoorDash,doordash.com,greenhouse,doordash,,,,false,candidate
-Instacart,instacart.com,greenhouse,instacart,,,,false,candidate
-Robinhood,robinhood.com,greenhouse,robinhood,,,,false,candidate
-Reddit,reddit.com,greenhouse,reddit,,,,false,candidate
-Pinterest,pinterest.com,greenhouse,pinterest,,,,false,candidate
-Discord,discord.com,greenhouse,discord,,,,false,candidate
-Elastic,elastic.co,greenhouse,elastic,,,,false,candidate
-HashiCorp,hashicorp.com,greenhouse,hashicorp,,,,false,candidate
-Datadog,datadoghq.com,greenhouse,datadog,,,,false,candidate
-Fastly,fastly.com,greenhouse,fastly,,,,false,candidate
-DigitalOcean,digitalocean.com,greenhouse,digitalocean,,,,false,candidate
-Cockroach Labs,cockroachlabs.com,greenhouse,cockroachlabs,,,,false,candidate
-ClickHouse,clickhouse.com,greenhouse,clickhouse,,,,false,candidate
-Brex,brex.com,greenhouse,brex,,,,false,candidate
-Gusto,gusto.com,greenhouse,gusto,,,,false,candidate
-Rippling,rippling.com,greenhouse,rippling,,,,false,candidate
-Deel,deel.com,greenhouse,deel,,,,false,candidate
-Remote,remote.com,greenhouse,remotecom,,,,false,candidate
-Andela,andela.com,greenhouse,andela,,,,false,candidate
-Intercom,intercom.com,greenhouse,intercom,,,,false,candidate
-Zendesk,zendesk.com,greenhouse,zendesk,,,,false,candidate
-Freshworks,freshworks.com,greenhouse,freshworks,,,,true,candidate
-Chargebee,chargebee.com,greenhouse,chargebee,,,,true,candidate
-CleverTap,clevertap.com,greenhouse,clevertap,,,,true,candidate
-Hasura,hasura.io,greenhouse,hasura,,,,true,candidate
-HackerRank,hackerrank.com,greenhouse,hackerrank,,,,true,candidate
-Dream11,dream11.com,greenhouse,dream11,,,,true,candidate
-Nutanix,nutanix.com,greenhouse,nutanix,,,,false,candidate
-Okta,okta.com,greenhouse,okta,,,,false,candidate
-CrowdStrike,crowdstrike.com,greenhouse,crowdstrike,,,,false,candidate
-Auth0,auth0.com,greenhouse,auth0,,,,false,candidate
-HubSpot,hubspot.com,greenhouse,hubspot,,,,false,candidate
-Asana,asana.com,greenhouse,asana,,,,false,candidate
-Shopify,shopify.com,greenhouse,shopify,,,,false,candidate
-Block,block.xyz,greenhouse,block,,,,false,candidate
-Affirm,affirm.com,greenhouse,affirm,,,,false,candidate
-Chime,chime.com,greenhouse,chime,,,,false,candidate
-SoFi,sofi.com,greenhouse,sofi,,,,false,candidate
-Dropbox,dropbox.com,greenhouse,dropbox,,,,false,candidate
-Box,box.com,greenhouse,box,,,,false,candidate
-Figma,figma.com,greenhouse,figma,,,,false,candidate
-Miro,miro.com,greenhouse,miro,,,,false,candidate
-Canva,canva.com,greenhouse,canva,,,,false,candidate
-Snyk,snyk.io,greenhouse,snyk,,,,false,candidate
-LaunchDarkly,launchdarkly.com,greenhouse,launchdarkly,,,,false,candidate
-PagerDuty,pagerduty.com,greenhouse,pagerduty,,,,false,candidate
-New Relic,newrelic.com,greenhouse,newrelic,,,,false,candidate
-Splunk,splunk.com,greenhouse,splunk,,,,false,candidate
-Pure Storage,purestorage.com,greenhouse,purestorage,,,,false,candidate
-Cohesity,cohesity.com,greenhouse,cohesity,,,,false,candidate
-Zscaler,zscaler.com,greenhouse,zscaler,,,,false,candidate
-Palo Alto Networks,paloaltonetworks.com,greenhouse,paloaltonetworks,,,,false,candidate
-Fortinet,fortinet.com,greenhouse,fortinet,,,,false,candidate
-Wiz,wiz.io,greenhouse,wiz,,,,false,candidate
-SentinelOne,sentinelone.com,greenhouse,sentinelone,,,,false,candidate
-JFrog,jfrog.com,greenhouse,jfrog,,,,false,candidate
-Harness,harness.io,greenhouse,harness,,,,false,candidate
-CircleCI,circleci.com,greenhouse,circleci,,,,false,candidate
-Sourcegraph,sourcegraph.com,greenhouse,sourcegraph,,,,false,candidate
-DBT Labs,getdbt.com,greenhouse,dbtlabs,,,,false,candidate
-Fivetran,fivetran.com,greenhouse,fivetran,,,,false,candidate
-Airbyte,airbyte.com,greenhouse,airbyte,,,,false,candidate
-Amplitude,amplitude.com,greenhouse,amplitude,,,,false,candidate
-Mixpanel,mixpanel.com,greenhouse,mixpanel,,,,false,candidate
-Braze,braze.com,greenhouse,braze,,,,false,candidate
-Klaviyo,klaviyo.com,greenhouse,klaviyo,,,,false,candidate
-Webflow,webflow.com,greenhouse,webflow,,,,false,candidate
-Vercel,vercel.com,greenhouse,vercel,,,,false,candidate
-Netlify,netlify.com,greenhouse,netlify,,,,false,candidate
-Supabase,supabase.com,greenhouse,supabase,,,,false,candidate
-PlanetScale,planetscale.com,greenhouse,planetscale,,,,false,candidate
-Temporal,temporal.io,greenhouse,temporal,,,,false,candidate
-Innovaccer,innovaccer.com,greenhouse,innovaccer,,,,true,candidate
-Groww,groww.in,greenhouse,groww,,,,true,candidate
-BharatPe,bharatpe.com,greenhouse,bharatpe,,,,true,candidate
-Juspay,juspay.in,greenhouse,juspay,,,,true,candidate
-Cashfree,cashfree.com,greenhouse,cashfree,,,,true,candidate
-Smallcase,smallcase.com,greenhouse,smallcase,,,,true,candidate
-Upstox,upstox.com,greenhouse,upstox,,,,true,candidate
-ShareChat,sharechat.com,greenhouse,sharechat,,,,true,candidate
-Delhivery,delhivery.com,greenhouse,delhivery,,,,true,candidate
-Nykaa,nykaa.com,greenhouse,nykaa,,,,true,candidate
-Practo,practo.com,greenhouse,practo,,,,true,candidate
-PharmEasy,pharmeasy.in,greenhouse,pharmeasy,,,,true,candidate
-Acko,acko.com,greenhouse,acko,,,,true,candidate
-Navi,navi.com,greenhouse,navi,,,,true,candidate
-Urban Company,urbancompany.com,greenhouse,urbancompany,,,,true,candidate
-Lenskart,lenskart.com,greenhouse,lenskart,,,,true,candidate
-Swiggy,swiggy.com,greenhouse,swiggy,,,,true,candidate
-Zomato,zomato.com,greenhouse,zomato,,,,true,candidate
-Ola,olacabs.com,greenhouse,ola,,,,true,candidate
-Razorpay Jobs,razorpay.com,greenhouse,razorpay,,,,true,candidate
-Meesho,meesho.com,lever,meesho,,,,true,candidate
-CRED,cred.club,lever,cred,,,,true,candidate
-Zeta,zeta.tech,lever,zeta,,,,true,candidate
-Palantir,palantir.com,lever,palantir,,,,false,candidate
-Spotify,spotify.com,lever,spotify,,,,false,candidate
-Netflix,netflix.com,lever,netflix,,,,false,candidate
-Atlassian,atlassian.com,lever,atlassian,,,,false,candidate
-Andela,andela.com,lever,andela,,,,false,candidate
-Benchling,benchling.com,lever,benchling,,,,false,candidate
-Scale AI,scale.com,lever,scaleai,,,,false,candidate
-Hugging Face,huggingface.co,lever,huggingface,,,,false,candidate
-Cohere,cohere.com,lever,cohere,,,,false,candidate
-Replit,replit.com,lever,replit,,,,false,candidate
-Mistral,mistral.ai,lever,mistral,,,,false,candidate
-Weights & Biases,wandb.ai,lever,wandb,,,,false,candidate
-Labelbox,labelbox.com,lever,labelbox,,,,false,candidate
-Temporal,temporal.io,lever,temporal,,,,false,candidate
-Airtable,airtable.com,lever,airtable,,,,false,candidate
-Notion,notion.so,lever,notion,,,,false,candidate
-Figma,figma.com,lever,figma,,,,false,candidate
-Canva,canva.com,lever,canva,,,,false,candidate
-Miro,miro.com,lever,miro,,,,false,candidate
-Webflow,webflow.com,lever,webflow,,,,false,candidate
-Retool,retool.com,lever,retool,,,,false,candidate
-Zapier,zapier.com,lever,zapier,,,,false,candidate
-Typeform,typeform.com,lever,typeform,,,,false,candidate
-Contentful,contentful.com,lever,contentful,,,,false,candidate
-Sanity,sanity.io,lever,sanity,,,,false,candidate
-Algolia,algolia.com,lever,algolia,,,,false,candidate
-Mapbox,mapbox.com,lever,mapbox,,,,false,candidate
-Samsara,samsara.com,lever,samsara,,,,false,candidate
-Flexport,flexport.com,lever,flexport,,,,false,candidate
-Faire,faire.com,lever,faire,,,,false,candidate
-Whatnot,whatnot.com,lever,whatnot,,,,false,candidate
-Kalshi,kalshi.com,lever,kalshi,,,,false,candidate
-Polymarket,polymarket.com,lever,polymarket,,,,false,candidate
-Groww,groww.in,lever,groww,,,,true,candidate
-BharatPe,bharatpe.com,lever,bharatpe,,,,true,candidate
-Slice,sliceit.com,lever,slice,,,,true,candidate
-Jupiter,jupiter.money,lever,jupiter,,,,true,candidate
-Fi,fi.money,lever,fi,,,,true,candidate
-Niyo,goniyo.com,lever,niyo,,,,true,candidate
-Smallcase,smallcase.com,lever,smallcase,,,,true,candidate
-Upstox,upstox.com,lever,upstox,,,,true,candidate
-ShareChat,sharechat.com,lever,sharechat,,,,true,candidate
-Dream11,dream11.com,lever,dream11,,,,true,candidate
-Unacademy,unacademy.com,lever,unacademy,,,,true,candidate
-Scaler,scaler.com,lever,scaler,,,,true,candidate
-Practo,practo.com,lever,practo,,,,true,candidate
-Delhivery,delhivery.com,lever,delhivery,,,,true,candidate
-Urban Company,urbancompany.com,lever,urbancompany,,,,true,candidate
-Lenskart,lenskart.com,lever,lenskart,,,,true,candidate
-Acko,acko.com,lever,acko,,,,true,candidate
-Navi,navi.com,lever,navi,,,,true,candidate
-PayU,payu.in,lever,payu,,,,true,candidate
-Setu,setu.co,lever,setu,,,,true,candidate
-Juspay,juspay.in,lever,juspay,,,,true,candidate
-Cashfree,cashfree.com,lever,cashfree,,,,true,candidate
-Nykaa,nykaa.com,lever,nykaa,,,,true,candidate
-Swiggy,swiggy.com,lever,swiggy,,,,true,candidate
-Zomato,zomato.com,lever,zomato,,,,true,candidate
-Ola,olacabs.com,lever,ola,,,,true,candidate
-Rapido,rapido.bike,lever,rapido,,,,true,candidate
-Spinny,spinny.com,lever,spinny,,,,true,candidate
-Cars24,cars24.com,lever,cars24,,,,true,candidate
-Policybazaar,policybazaar.com,lever,policybazaar,,,,true,candidate
-BookMyShow,bookmyshow.com,lever,bookmyshow,,,,true,candidate
-MakeMyTrip,makemytrip.com,lever,makemytrip,,,,true,candidate
-Ixigo,ixigo.com,lever,ixigo,,,,true,candidate
-NoBroker,nobroker.in,lever,nobroker,,,,true,candidate
-OfBusiness,ofbusiness.com,lever,ofbusiness,,,,true,candidate
-Udaan,udaan.com,lever,udaan,,,,true,candidate
-Moglix,moglix.com,lever,moglix,,,,true,candidate
-PharmEasy,pharmeasy.in,lever,pharmeasy,,,,true,candidate
-Cult.fit,cult.fit,lever,cultfit,,,,true,candidate
-HealthifyMe,healthifyme.com,lever,healthifyme,,,,true,candidate
-MPL,mpl.live,lever,mpl,,,,true,candidate
-WinZO,winzogames.com,lever,winzo,,,,true,candidate
-InMobi,inmobi.com,lever,inmobi,,,,true,candidate
-Inshorts,inshorts.com,lever,inshorts,,,,true,candidate
-Glance,glance.com,lever,glance,,,,true,candidate
-Dailyhunt,dailyhunt.in,lever,dailyhunt,,,,true,candidate
-Magicpin,magicpin.in,lever,magicpin,,,,true,candidate
-Porter,porter.in,lever,porter,,,,true,candidate
-BlackBuck,blackbuck.com,lever,blackbuck,,,,true,candidate
-Shadowfax,shadowfax.in,lever,shadowfax,,,,true,candidate
-Elastic,elastic.co,lever,elastic,,,,false,candidate
-Grafana Labs,grafana.com,lever,grafana,,,,false,candidate
-Sentry,sentry.io,lever,sentry,,,,false,candidate
-PostHog,posthog.com,lever,posthog,,,,false,candidate
-Cal.com,cal.com,lever,cal,,,,false,candidate
-Dub,dub.co,lever,dub,,,,false,candidate
-Resend,resend.com,lever,resend,,,,false,candidate
-Clerk,clerk.com,lever,clerk,,,,false,candidate
-Neon,neon.tech,lever,neon,,,,false,candidate
-Railway,railway.app,lever,railway,,,,false,candidate
-Render,render.com,lever,render,,,,false,candidate
-Supabase,supabase.com,lever,supabase,,,,false,candidate
-PlanetScale,planetscale.com,lever,planetscale,,,,false,candidate
-Vercel,vercel.com,lever,vercel,,,,false,candidate
-Modal,modal.com,lever,modal,,,,false,candidate
-Replicate,replicate.com,lever,replicate,,,,false,candidate
-Sarvam,sarvam.ai,ashby,sarvam,,,,true,candidate
-Atlan,atlan.com,ashby,atlan,,,,true,candidate
-OpenAI,openai.com,ashby,openai,,,,false,candidate
-Notion,notion.so,ashby,notion,,,,false,candidate
-Snowflake,snowflake.com,ashby,snowflake,,,,false,candidate
-Sentry,sentry.io,ashby,sentry,,,,false,candidate
-Confluent,confluent.io,ashby,confluent,,,,false,candidate
-Linear,linear.app,ashby,linear,,,,false,candidate
-Ramp,ramp.com,ashby,ramp,,,,false,candidate
-Vercel,vercel.com,ashby,vercel,,,,false,candidate
-Supabase,supabase.com,ashby,supabase,,,,false,candidate
-Neon,neon.tech,ashby,neon,,,,false,candidate
-PostHog,posthog.com,ashby,posthog,,,,false,candidate
-Replit,replit.com,ashby,replit,,,,false,candidate
-Perplexity,perplexity.ai,ashby,perplexity,,,,false,candidate
-Cursor,cursor.com,ashby,cursor,,,,false,candidate
-Hugging Face,huggingface.co,ashby,huggingface,,,,false,candidate
-Cohere,cohere.com,ashby,cohere,,,,false,candidate
-Modal,modal.com,ashby,modal,,,,false,candidate
-Replicate,replicate.com,ashby,replicate,,,,false,candidate
-Railway,railway.app,ashby,railway,,,,false,candidate
-Render,render.com,ashby,render,,,,false,candidate
-Cal.com,cal.com,ashby,cal,,,,false,candidate
-Resend,resend.com,ashby,resend,,,,false,candidate
-Clerk,clerk.com,ashby,clerk,,,,false,candidate
-Inngest,inngest.com,ashby,inngest,,,,false,candidate
-Liveblocks,liveblocks.io,ashby,liveblocks,,,,false,candidate
-Tinybird,tinybird.co,ashby,tinybird,,,,false,candidate
-MotherDuck,motherduck.com,ashby,motherduck,,,,false,candidate
-Statsig,statsig.com,ashby,statsig,,,,false,candidate
-Sourcegraph,sourcegraph.com,ashby,sourcegraph,,,,false,candidate
-Graphite,graphite.dev,ashby,graphite,,,,false,candidate
-Exa,exa.ai,ashby,exa,,,,false,candidate
-Glean,glean.com,ashby,glean,,,,false,candidate
-Hebbia,hebbia.ai,ashby,hebbia,,,,false,candidate
-Browserbase,browserbase.com,ashby,browserbase,,,,false,candidate
-WarpStream,warpstream.com,ashby,warpstream,,,,false,candidate
-Incident.io,incident.io,ashby,incident,,,,false,candidate
-Checkly,checklyhq.com,ashby,checkly,,,,false,candidate
-Highlight,highlight.io,ashby,highlight,,,,false,candidate
-Ashby,ashbyhq.com,ashby,ashby,,,,false,candidate
-Pylon,usepylon.com,ashby,pylon,,,,false,candidate
-Plain,plain.com,ashby,plain,,,,false,candidate
-Paraform,paraform.com,ashby,paraform,,,,false,candidate
-Tome,tome.app,ashby,tome,,,,false,candidate
-Gamma,gamma.app,ashby,gamma,,,,false,candidate
-ElevenLabs,elevenlabs.io,ashby,elevenlabs,,,,false,candidate
-Suno,suno.com,ashby,suno,,,,false,candidate
-Runway,runwayml.com,ashby,runway,,,,false,candidate
-Pika,pika.art,ashby,pika,,,,false,candidate
-Adept,adept.ai,ashby,adept,,,,false,candidate
-Imbue,imbue.com,ashby,imbue,,,,false,candidate
-Character.AI,character.ai,ashby,character,,,,false,candidate
-Inflection,inflection.ai,ashby,inflection,,,,false,candidate
-Adept AI,adept.ai,ashby,adeptai,,,,false,candidate
-Groww,groww.in,ashby,groww,,,,true,candidate
-Jupiter,jupiter.money,ashby,jupiter,,,,true,candidate
-Slice,sliceit.com,ashby,slice,,,,true,candidate
-Fi,fi.money,ashby,fi,,,,true,candidate
-Niyo,goniyo.com,ashby,niyo,,,,true,candidate
-Setu,setu.co,ashby,setu,,,,true,candidate
-Juspay,juspay.in,ashby,juspay,,,,true,candidate
-Cashfree,cashfree.com,ashby,cashfree,,,,true,candidate
-BharatPe,bharatpe.com,ashby,bharatpe,,,,true,candidate
-Smallcase,smallcase.com,ashby,smallcase,,,,true,candidate
-Upstox,upstox.com,ashby,upstox,,,,true,candidate
-Dhan,dhan.co,ashby,dhan,,,,true,candidate
-INDmoney,indmoney.com,ashby,indmoney,,,,true,candidate
-Jar,myjar.app,ashby,jar,,,,true,candidate
-Dezerv,dezerv.in,ashby,dezerv,,,,true,candidate
-Kuvera,kuvera.in,ashby,kuvera,,,,true,candidate
-Navi,navi.com,ashby,navi,,,,true,candidate
-Acko,acko.com,ashby,acko,,,,true,candidate
-Digit,godigit.com,ashby,digit,,,,true,candidate
-Policybazaar,policybazaar.com,ashby,policybazaar,,,,true,candidate
-Lenskart,lenskart.com,ashby,lenskart,,,,true,candidate
-boAt,boat-lifestyle.com,ashby,boat,,,,true,candidate
-Mamaearth,mamaearth.in,ashby,mamaearth,,,,true,candidate
-Wakefit,wakefit.co,ashby,wakefit,,,,true,candidate
-Urban Company,urbancompany.com,ashby,urbancompany,,,,true,candidate
-NoBroker,nobroker.in,ashby,nobroker,,,,true,candidate
-Spinny,spinny.com,ashby,spinny,,,,true,candidate
-Cars24,cars24.com,ashby,cars24,,,,true,candidate
-Rapido,rapido.bike,ashby,rapido,,,,true,candidate
-Porter,porter.in,ashby,porter,,,,true,candidate
-Delhivery,delhivery.com,ashby,delhivery,,,,true,candidate
-Udaan,udaan.com,ashby,udaan,,,,true,candidate
-OfBusiness,ofbusiness.com,ashby,ofbusiness,,,,true,candidate
-Nykaa,nykaa.com,ashby,nykaa,,,,true,candidate
-Swiggy,swiggy.com,ashby,swiggy,,,,true,candidate
-Zomato,zomato.com,ashby,zomato,,,,true,candidate
-Zepto,zeptonow.com,ashby,zepto,,,,true,candidate
-Blinkit,blinkit.com,ashby,blinkit,,,,true,candidate
-PharmEasy,pharmeasy.in,ashby,pharmeasy,,,,true,candidate
-Practo,practo.com,ashby,practo,,,,true,candidate
-Cult.fit,cult.fit,ashby,cultfit,,,,true,candidate
-Unacademy,unacademy.com,ashby,unacademy,,,,true,candidate
-Scaler,scaler.com,ashby,scaler,,,,true,candidate
-Masai School,masaischool.com,ashby,masai,,,,true,candidate
-Physics Wallah,pw.live,ashby,physicswallah,,,,true,candidate
-Classplus,classplusapp.com,ashby,classplus,,,,true,candidate
-Lead School,leadschool.in,ashby,leadschool,,,,true,candidate
-Vedantu,vedantu.com,ashby,vedantu,,,,true,candidate
-upGrad,upgrad.com,ashby,upgrad,,,,true,candidate
-InMobi,inmobi.com,ashby,inmobi,,,,true,candidate
-ShareChat,sharechat.com,ashby,sharechat,,,,true,candidate
-Glance,glance.com,ashby,glance,,,,true,candidate
-Dream11,dream11.com,ashby,dream11,,,,true,candidate
-MPL,mpl.live,ashby,mpl,,,,true,candidate
-Games24x7,games24x7.com,ashby,games24x7,,,,true,candidate
-WinZO,winzogames.com,ashby,winzo,,,,true,candidate
-Mobile Premier League,mpl.live,ashby,mobilepremierleague,,,,true,candidate
-Razorpay,razorpay.com,ashby,razorpay,,,,true,candidate
-CRED,cred.club,ashby,cred,,,,true,candidate
-Meesho,meesho.com,ashby,meesho,,,,true,candidate
-Zeta,zeta.tech,ashby,zeta,,,,true,candidate
-Hasura,hasura.io,ashby,hasura,,,,true,candidate
-Postman,postman.com,ashby,postman,,,,true,candidate
-BrowserStack,browserstack.com,ashby,browserstack,,,,true,candidate
-LambdaTest,lambdatest.com,ashby,lambdatest,,,,true,candidate
-Freshworks,freshworks.com,ashby,freshworks,,,,true,candidate
-Chargebee,chargebee.com,ashby,chargebee,,,,true,candidate
-CleverTap,clevertap.com,ashby,clevertap,,,,true,candidate
-WebEngage,webengage.com,ashby,webengage,,,,true,candidate
-MoEngage,moengage.com,ashby,moengage,,,,true,candidate
-Innovaccer,innovaccer.com,ashby,innovaccer,,,,true,candidate
-Druva,druva.com,ashby,druva,,,,true,candidate
-Icertis,icertis.com,ashby,icertis,,,,true,candidate
-Druva India,druva.com,ashby,druvaindia,,,,true,candidate
-Whatfix,whatfix.com,ashby,whatfix,,,,true,candidate
-Darwinbox,darwinbox.com,ashby,darwinbox,,,,true,candidate
-Keka,keka.com,ashby,keka,,,,true,candidate
-Greythr,greythr.com,ashby,greythr,,,,true,candidate
-Visa,visa.com,smartrecruiters,Visa,,,,false,candidate
-Bosch,bosch.com,smartrecruiters,BoschGroup,,,,false,candidate
-ServiceNow,servicenow.com,smartrecruiters,ServiceNow,,,,false,candidate
-Wise,wise.com,smartrecruiters,Wise,,,,false,candidate
-Adidas,adidas.com,smartrecruiters,Adidas,,,,false,candidate
-IKEA,ikea.com,smartrecruiters,IKEA,,,,false,candidate
-Volvo,volvo.com,smartrecruiters,VolvoGroup,,,,false,candidate
-Siemens,siemens.com,smartrecruiters,Siemens,,,,false,candidate
-Schneider Electric,se.com,smartrecruiters,SchneiderElectric,,,,false,candidate
-ABB,abb.com,smartrecruiters,ABB,,,,false,candidate
-Hitachi,hitachi.com,smartrecruiters,Hitachi,,,,false,candidate
-Panasonic,panasonic.com,smartrecruiters,Panasonic,,,,false,candidate
-Sony,sony.com,smartrecruiters,Sony,,,,false,candidate
-Samsung,samsung.com,smartrecruiters,Samsung,,,,false,candidate
-L'Oreal,loreal.com,smartrecruiters,Loreal,,,,false,candidate
-Unilever,unilever.com,smartrecruiters,Unilever,,,,false,candidate
-Nestle,nestle.com,smartrecruiters,Nestle,,,,false,candidate
-Danone,danone.com,smartrecruiters,Danone,,,,false,candidate
-Booking.com,booking.com,smartrecruiters,Booking,,,,false,candidate
-Expedia,expedia.com,smartrecruiters,Expedia,,,,false,candidate
-Grab,grab.com,smartrecruiters,Grab,,,,false,candidate
-Gojek,gojek.com,smartrecruiters,Gojek,,,,false,candidate
-Sea,sea.com,smartrecruiters,Sea,,,,false,candidate
-Flipkart,flipkart.com,smartrecruiters,Flipkart,,,,true,candidate
-Myntra,myntra.com,smartrecruiters,Myntra,,,,true,candidate
-Swiggy,swiggy.com,smartrecruiters,Swiggy,,,,true,candidate
-Zomato,zomato.com,smartrecruiters,Zomato,,,,true,candidate
-Ola,olacabs.com,smartrecruiters,Ola,,,,true,candidate
-Paytm,paytm.com,smartrecruiters,Paytm,,,,true,candidate
-PhonePe,phonepe.com,smartrecruiters,PhonePe,,,,true,candidate
-Capgemini,capgemini.com,smartrecruiters,Capgemini,,,,false,candidate
-Deloitte,deloitte.com,smartrecruiters,Deloitte,,,,false,candidate
-EY,ey.com,smartrecruiters,EY,,,,false,candidate
-KPMG,kpmg.com,smartrecruiters,KPMG,,,,false,candidate
-PwC,pwc.com,smartrecruiters,PwC,,,,false,candidate
-Infosys,infosys.com,smartrecruiters,Infosys,,,,true,candidate
-TCS,tcs.com,smartrecruiters,TCS,,,,true,candidate
-Wipro,wipro.com,smartrecruiters,Wipro,,,,true,candidate
-HCLTech,hcltech.com,smartrecruiters,HCLTechnologies,,,,true,candidate
-Tech Mahindra,techmahindra.com,smartrecruiters,TechMahindra,,,,true,candidate
-Cognizant,cognizant.com,smartrecruiters,Cognizant,,,,false,candidate
-IBM,ibm.com,smartrecruiters,IBM,,,,false,candidate
-Oracle,oracle.com,smartrecruiters,Oracle,,,,false,candidate
-SAP,sap.com,smartrecruiters,SAP,,,,false,candidate
-Cisco,cisco.com,smartrecruiters,Cisco,,,,false,candidate
-Qualcomm,qualcomm.com,smartrecruiters,Qualcomm,,,,false,candidate
-McKinsey,mckinsey.com,smartrecruiters,McKinsey,,,,false,candidate
-BCG,bcg.com,smartrecruiters,BCG,,,,false,candidate
-Bain,bain.com,smartrecruiters,Bain,,,,false,candidate
-Accenture,accenture.com,smartrecruiters,Accenture,,,,false,candidate
-Genpact,genpact.com,smartrecruiters,Genpact,,,,true,candidate
-Concentrix,concentrix.com,smartrecruiters,Concentrix,,,,false,candidate
-DXC,dxc.com,smartrecruiters,DXC,,,,false,candidate
-Mphasis,mphasis.com,smartrecruiters,Mphasis,,,,true,candidate
-Coforge,coforge.com,smartrecruiters,Coforge,,,,true,candidate
-Hexaware,hexaware.com,smartrecruiters,Hexaware,,,,true,candidate
-Persistent,persistent.com,smartrecruiters,Persistent,,,,true,candidate
-LTIMindtree,ltimindtree.com,smartrecruiters,LTIMindtree,,,,true,candidate
-Virtusa,virtusa.com,smartrecruiters,Virtusa,,,,true,candidate
-Zensar,zensar.com,smartrecruiters,Zensar,,,,true,candidate
-Birlasoft,birlasoft.com,smartrecruiters,Birlasoft,,,,true,candidate
-Cyient,cyient.com,smartrecruiters,Cyient,,,,true,candidate
-KPIT,kpit.com,smartrecruiters,KPIT,,,,true,candidate
-Tata Elxsi,tataelxsi.com,smartrecruiters,TataElxsi,,,,true,candidate
-Mastek,mastek.com,smartrecruiters,Mastek,,,,true,candidate
-NIIT,niit.com,smartrecruiters,NIIT,,,,true,candidate
-Sonata,sonata-software.com,smartrecruiters,SonataSoftware,,,,true,candidate
-Mindtree,mindtree.com,smartrecruiters,Mindtree,,,,true,candidate
-Publicis Sapient,publicissapient.com,smartrecruiters,PublicisSapient,,,,false,candidate
-EPAM,epam.com,smartrecruiters,EPAM,,,,false,candidate
-Globant,globant.com,smartrecruiters,Globant,,,,false,candidate
-Endava,endava.com,smartrecruiters,Endava,,,,false,candidate
-Thoughtworks,thoughtworks.com,smartrecruiters,Thoughtworks,,,,false,candidate
-UST,ust.com,smartrecruiters,UST,,,,true,candidate
-Brillio,brillio.com,smartrecruiters,Brillio,,,,true,candidate
-Airtel,airtel.in,smartrecruiters,Airtel,,,,true,candidate
-Jio,jio.com,smartrecruiters,Jio,,,,true,candidate
-Reliance,ril.com,smartrecruiters,Reliance,,,,true,candidate
-Tata Motors,tatamotors.com,smartrecruiters,TataMotors,,,,true,candidate
-Mahindra,mahindra.com,smartrecruiters,Mahindra,,,,true,candidate
-Bajaj,bajajauto.com,smartrecruiters,Bajaj,,,,true,candidate
-HDFC Bank,hdfcbank.com,smartrecruiters,HDFCBank,,,,true,candidate
-ICICI Bank,icicibank.com,smartrecruiters,ICICIBank,,,,true,candidate
-Axis Bank,axisbank.com,smartrecruiters,AxisBank,,,,true,candidate
-Kotak,kotak.com,smartrecruiters,Kotak,,,,true,candidate
-Adyen,adyen.com,smartrecruiters,Adyen,,,,false,candidate
-Klarna,klarna.com,smartrecruiters,Klarna,,,,false,candidate
-Revolut,revolut.com,smartrecruiters,Revolut,,,,false,candidate
-N26,n26.com,smartrecruiters,N26,,,,false,candidate
-Monzo,monzo.com,smartrecruiters,Monzo,,,,false,candidate
-Delivery Hero,deliveryhero.com,smartrecruiters,DeliveryHero,,,,false,candidate
-HelloFresh,hellofresh.com,smartrecruiters,HelloFresh,,,,false,candidate
-Zalando,zalando.com,smartrecruiters,Zalando,,,,false,candidate
-Spotify,spotify.com,smartrecruiters,Spotify,,,,false,candidate
-Uber,uber.com,smartrecruiters,Uber,,,,false,candidate
-Airbnb,airbnb.com,smartrecruiters,Airbnb,,,,false,candidate
-Stripe,stripe.com,smartrecruiters,Stripe,,,,false,candidate
-Databricks,databricks.com,smartrecruiters,Databricks,,,,false,candidate
-Snowflake,snowflake.com,smartrecruiters,Snowflake,,,,false,candidate
-MongoDB,mongodb.com,smartrecruiters,MongoDB,,,,false,candidate
-Elastic,elastic.co,smartrecruiters,Elastic,,,,false,candidate
-Confluent,confluent.io,smartrecruiters,Confluent,,,,false,candidate
-HashiCorp,hashicorp.com,smartrecruiters,HashiCorp,,,,false,candidate
-Datadog,datadoghq.com,smartrecruiters,Datadog,,,,false,candidate
-Cloudflare,cloudflare.com,smartrecruiters,Cloudflare,,,,false,candidate
-GitLab,gitlab.com,smartrecruiters,GitLab,,,,false,candidate
-Atlassian,atlassian.com,smartrecruiters,Atlassian,,,,false,candidate
-Shopify,shopify.com,smartrecruiters,Shopify,,,,false,candidate
-Block,block.xyz,smartrecruiters,Block,,,,false,candidate
-Coinbase,coinbase.com,smartrecruiters,Coinbase,,,,false,candidate
-Robinhood,robinhood.com,smartrecruiters,Robinhood,,,,false,candidate
-Plaid,plaid.com,smartrecruiters,Plaid,,,,false,candidate
-Brex,brex.com,smartrecruiters,Brex,,,,false,candidate
-Ramp,ramp.com,smartrecruiters,Ramp,,,,false,candidate
-Gusto,gusto.com,smartrecruiters,Gusto,,,,false,candidate
-Rippling,rippling.com,smartrecruiters,Rippling,,,,false,candidate
-Deel,deel.com,smartrecruiters,Deel,,,,false,candidate
-Remote,remote.com,smartrecruiters,Remote,,,,false,candidate
-Andela,andela.com,smartrecruiters,Andela,,,,false,candidate
-Freshworks,freshworks.com,smartrecruiters,Freshworks,,,,true,candidate
-Chargebee,chargebee.com,smartrecruiters,Chargebee,,,,true,candidate
-CleverTap,clevertap.com,smartrecruiters,CleverTap,,,,true,candidate
-Hasura,hasura.io,smartrecruiters,Hasura,,,,true,candidate
-HackerRank,hackerrank.com,smartrecruiters,HackerRank,,,,true,candidate
-Druva,druva.com,smartrecruiters,Druva,,,,true,candidate
-Rubrik,rubrik.com,smartrecruiters,Rubrik,,,,false,candidate
-Nutanix,nutanix.com,smartrecruiters,Nutanix,,,,false,candidate
-Innovaccer,innovaccer.com,smartrecruiters,Innovaccer,,,,true,candidate
-Whatfix,whatfix.com,smartrecruiters,Whatfix,,,,true,candidate
-Icertis,icertis.com,smartrecruiters,Icertis,,,,true,candidate
-Darwinbox,darwinbox.com,smartrecruiters,Darwinbox,,,,true,candidate
-Keka,keka.com,smartrecruiters,Keka,,,,true,candidate
-Razorpay,razorpay.com,smartrecruiters,Razorpay,,,,true,candidate
-CRED,cred.club,smartrecruiters,CRED,,,,true,candidate
-Meesho,meesho.com,smartrecruiters,Meesho,,,,true,candidate
-Zeta,zeta.tech,smartrecruiters,Zeta,,,,true,candidate
-Groww,groww.in,smartrecruiters,Groww,,,,true,candidate
-BharatPe,bharatpe.com,smartrecruiters,BharatPe,,,,true,candidate
-Slice,sliceit.com,smartrecruiters,Slice,,,,true,candidate
-Jupiter,jupiter.money,smartrecruiters,Jupiter,,,,true,candidate
-Fi,fi.money,smartrecruiters,Fi,,,,true,candidate
-Niyo,goniyo.com,smartrecruiters,Niyo,,,,true,candidate
-Smallcase,smallcase.com,smartrecruiters,Smallcase,,,,true,candidate
-Upstox,upstox.com,smartrecruiters,Upstox,,,,true,candidate
-ShareChat,sharechat.com,smartrecruiters,ShareChat,,,,true,candidate
-Dream11,dream11.com,smartrecruiters,Dream11,,,,true,candidate
-Unacademy,unacademy.com,smartrecruiters,Unacademy,,,,true,candidate
-Scaler,scaler.com,smartrecruiters,Scaler,,,,true,candidate
-Practo,practo.com,smartrecruiters,Practo,,,,true,candidate
-Delhivery,delhivery.com,smartrecruiters,Delhivery,,,,true,candidate
-Nykaa,nykaa.com,smartrecruiters,Nykaa,,,,true,candidate
-PharmEasy,pharmeasy.in,smartrecruiters,PharmEasy,,,,true,candidate
-Acko,acko.com,smartrecruiters,Acko,,,,true,candidate
-Navi,navi.com,smartrecruiters,Navi,,,,true,candidate
-Urban Company,urbancompany.com,smartrecruiters,UrbanCompany,,,,true,candidate
-Lenskart,lenskart.com,smartrecruiters,Lenskart,,,,true,candidate
-Postman,postman.com,smartrecruiters,Postman,,,,true,candidate
-BrowserStack,browserstack.com,smartrecruiters,BrowserStack,,,,true,candidate
-LambdaTest,lambdatest.com,smartrecruiters,LambdaTest,,,,true,candidate
-MoEngage,moengage.com,smartrecruiters,MoEngage,,,,true,candidate
-WebEngage,webengage.com,smartrecruiters,WebEngage,,,,true,candidate
-InMobi,inmobi.com,smartrecruiters,InMobi,,,,true,candidate
-Glance,glance.com,smartrecruiters,Glance,,,,true,candidate
-Inshorts,inshorts.com,smartrecruiters,Inshorts,,,,true,candidate
-Dailyhunt,dailyhunt.in,smartrecruiters,Dailyhunt,,,,true,candidate
-Magicpin,magicpin.in,smartrecruiters,Magicpin,,,,true,candidate
-Rapido,rapido.bike,smartrecruiters,Rapido,,,,true,candidate
-Spinny,spinny.com,smartrecruiters,Spinny,,,,true,candidate
-Cars24,cars24.com,smartrecruiters,Cars24,,,,true,candidate
-Policybazaar,policybazaar.com,smartrecruiters,Policybazaar,,,,true,candidate
-BookMyShow,bookmyshow.com,smartrecruiters,BookMyShow,,,,true,candidate
-MakeMyTrip,makemytrip.com,smartrecruiters,MakeMyTrip,,,,true,candidate
-Ixigo,ixigo.com,smartrecruiters,Ixigo,,,,true,candidate
-NoBroker,nobroker.in,smartrecruiters,NoBroker,,,,true,candidate
-OfBusiness,ofbusiness.com,smartrecruiters,OfBusiness,,,,true,candidate
-Udaan,udaan.com,smartrecruiters,Udaan,,,,true,candidate
-Moglix,moglix.com,smartrecruiters,Moglix,,,,true,candidate
-Cult.fit,cult.fit,smartrecruiters,Cultfit,,,,true,candidate
-HealthifyMe,healthifyme.com,smartrecruiters,HealthifyMe,,,,true,candidate
-MPL,mpl.live,smartrecruiters,MPL,,,,true,candidate
-WinZO,winzogames.com,smartrecruiters,WinZO,,,,true,candidate
-Games24x7,games24x7.com,smartrecruiters,Games24x7,,,,true,candidate
-Porter,porter.in,smartrecruiters,Porter,,,,true,candidate
-BlackBuck,blackbuck.com,smartrecruiters,BlackBuck,,,,true,candidate
-Shadowfax,shadowfax.in,smartrecruiters,Shadowfax,,,,true,candidate
-Juspay,juspay.in,smartrecruiters,Juspay,,,,true,candidate
-Cashfree,cashfree.com,smartrecruiters,Cashfree,,,,true,candidate
-Setu,setu.co,smartrecruiters,Setu,,,,true,candidate
-PayU,payu.in,smartrecruiters,PayU,,,,true,candidate
-Pine Labs,pinelabs.com,smartrecruiters,PineLabs,,,,true,candidate
-BillDesk,billdesk.com,smartrecruiters,BillDesk,,,,true,candidate
-Digit,godigit.com,smartrecruiters,Digit,,,,true,candidate
-Go Digit,godigit.com,smartrecruiters,GoDigit,,,,true,candidate
-Tata 1mg,1mg.com,smartrecruiters,Tata1mg,,,,true,candidate
-Netmeds,netmeds.com,smartrecruiters,Netmeds,,,,true,candidate
-MediBuddy,medibuddy.in,smartrecruiters,MediBuddy,,,,true,candidate
-boAt,boat-lifestyle.com,smartrecruiters,boAt,,,,true,candidate
-Mamaearth,mamaearth.in,smartrecruiters,Mamaearth,,,,true,candidate
-Wakefit,wakefit.co,smartrecruiters,Wakefit,,,,true,candidate
-Pepperfry,pepperfry.com,smartrecruiters,Pepperfry,,,,true,candidate
-Livspace,livspace.com,smartrecruiters,Livspace,,,,true,candidate
-Housing.com,housing.com,smartrecruiters,Housing,,,,true,candidate
-Magicbricks,magicbricks.com,smartrecruiters,Magicbricks,,,,true,candidate
-CarDekho,cardekho.com,smartrecruiters,CarDekho,,,,true,candidate
-Droom,droom.in,smartrecruiters,Droom,,,,true,candidate
-OYO,oyorooms.com,smartrecruiters,OYO,,,,true,candidate
-EaseMyTrip,easemytrip.com,smartrecruiters,EaseMyTrip,,,,true,candidate
-Goibibo,goibibo.com,smartrecruiters,Goibibo,,,,true,candidate
-RedBus,redbus.in,smartrecruiters,RedBus,,,,true,candidate
-ConfirmTkt,confirmtkt.com,smartrecruiters,ConfirmTkt,,,,true,candidate
-Dunzo,dunzo.in,smartrecruiters,Dunzo,,,,true,candidate
-Blinkit,blinkit.com,smartrecruiters,Blinkit,,,,true,candidate
-Zepto,zeptonow.com,smartrecruiters,Zepto,,,,true,candidate
-BigBasket,bigbasket.com,smartrecruiters,BigBasket,,,,true,candidate
-Grofers,grofers.com,smartrecruiters,Grofers,,,,true,candidate
-Swiggy Instamart,swiggy.com,smartrecruiters,Instamart,,,,true,candidate
-Zomato District,zomato.com,smartrecruiters,District,,,,true,candidate
-District,district.in,smartrecruiters,DistrictApp,,,,true,candidate
-Scapia,scapia.cards,smartrecruiters,Scapia,,,,true,candidate
-OneCard,getonecard.app,smartrecruiters,OneCard,,,,true,candidate
-Uni,uni.club,smartrecruiters,Uni,,,,true,candidate
-CheQ,cheq.one,smartrecruiters,CheQ,,,,true,candidate
-KreditBee,kreditbee.in,smartrecruiters,KreditBee,,,,true,candidate
-Moneyview,moneyview.in,smartrecruiters,Moneyview,,,,true,candidate
-Fibe,fibe.in,smartrecruiters,Fibe,,,,true,candidate
-InCred,incred.com,smartrecruiters,InCred,,,,true,candidate
-Lendingkart,lendingkart.com,smartrecruiters,Lendingkart,,,,true,candidate
-Axio,axio.co.in,smartrecruiters,Axio,,,,true,candidate
-Kissht,kissht.com,smartrecruiters,Kissht,,,,true,candidate
-EarlySalary,fibe.in,smartrecruiters,EarlySalary,,,,true,candidate
-INDmoney,indmoney.com,smartrecruiters,INDmoney,,,,true,candidate
-Dhan,dhan.co,smartrecruiters,Dhan,,,,true,candidate
-Angel One,angelone.in,smartrecruiters,AngelOne,,,,true,candidate
-Zerodha,zerodha.com,smartrecruiters,Zerodha,,,,true,candidate
-Jar,myjar.app,smartrecruiters,Jar,,,,true,candidate
-Dezerv,dezerv.in,smartrecruiters,Dezerv,,,,true,candidate
-Kuvera,kuvera.in,smartrecruiters,Kuvera,,,,true,candidate
-Scripbox,scripbox.com,smartrecruiters,Scripbox,,,,true,candidate
-ET Money,etmoney.com,smartrecruiters,ETMoney,,,,true,candidate
-Multipl,multipl.in,smartrecruiters,Multipl,,,,true,candidate
-Open,bankopen.co,smartrecruiters,Open,,,,true,candidate
-Open Financial,bankopen.co,smartrecruiters,OpenFinancial,,,,true,candidate
-Fi Money,fi.money,smartrecruiters,FiMoney,,,,true,candidate
-Jupiter Money,jupiter.money,smartrecruiters,JupiterMoney,,,,true,candidate
-Slice,sliceit.com,smartrecruiters,Sliceit,,,,true,candidate
-BharatPe India,bharatpe.com,smartrecruiters,BharatPeIndia,,,,true,candidate
-Cred Club,cred.club,smartrecruiters,CredClub,,,,true,candidate
-Meesho App,meesho.com,smartrecruiters,MeeshoApp,,,,true,candidate
-Zeta Suite,zeta.tech,smartrecruiters,ZetaSuite,,,,true,candidate
-Sarvam,sarvam.ai,smartrecruiters,Sarvam,,,,true,candidate
-Atlan,atlan.com,smartrecruiters,Atlan,,,,true,candidate
-Observe.AI,observe.ai,smartrecruiters,ObserveAI,,,,true,candidate
-Yellow.ai,yellow.ai,smartrecruiters,YellowAI,,,,true,candidate
-Gupshup,gupshup.io,smartrecruiters,Gupshup,,,,true,candidate
-Exotel,exotel.com,smartrecruiters,Exotel,,,,true,candidate
-Knowlarity,knowlarity.com,smartrecruiters,Knowlarity,,,,true,candidate
-Leadsquared,leadsquared.com,smartrecruiters,LeadSquared,,,,true,candidate
-Zoho,zoho.com,smartrecruiters,Zoho,,,,true,candidate
-Freshdesk,freshworks.com,smartrecruiters,Freshdesk,,,,true,candidate
-Chargebee India,chargebee.com,smartrecruiters,ChargebeeIndia,,,,true,candidate
-Clevertap,clevertap.com,smartrecruiters,Clevertap,,,,true,candidate
-Browserstack,browserstack.com,smartrecruiters,Browserstack,,,,true,candidate
-Postman India,postman.com,smartrecruiters,PostmanIndia,,,,true,candidate
-Hasura India,hasura.io,smartrecruiters,HasuraIndia,,,,true,candidate
-Hackerrank,hackerrank.com,smartrecruiters,Hackerrank,,,,true,candidate
-HackerEarth,hackerearth.com,smartrecruiters,HackerEarth,,,,true,candidate
-InterviewBit,interviewbit.com,smartrecruiters,InterviewBit,,,,true,candidate
-Coding Ninjas,codingninjas.com,smartrecruiters,CodingNinjas,,,,true,candidate
-Masai,masaischool.com,smartrecruiters,Masai,,,,true,candidate
-Newton School,newtonschool.co,smartrecruiters,NewtonSchool,,,,true,candidate
-AlmaBetter,almabetter.com,smartrecruiters,AlmaBetter,,,,true,candidate
-upGrad,upgrad.com,smartrecruiters,upGrad,,,,true,candidate
-PhysicsWallah,pw.live,smartrecruiters,PhysicsWallah,,,,true,candidate
-Vedantu,vedantu.com,smartrecruiters,Vedantu,,,,true,candidate
-Byju,byjus.com,smartrecruiters,BYJU,,,,true,candidate
-Toppr,toppr.com,smartrecruiters,Toppr,,,,true,candidate
-WhiteHat Jr,whitehatjr.com,smartrecruiters,WhiteHatJr,,,,true,candidate
-Cuemath,cuemath.com,smartrecruiters,Cuemath,,,,true,candidate
-Lead,leadschool.in,smartrecruiters,Lead,,,,true,candidate
-Classplus,classplusapp.com,smartrecruiters,Classplus,,,,true,candidate
-Teachmint,teachmint.com,smartrecruiters,Teachmint,,,,true,candidate
-Classplus App,classplusapp.com,smartrecruiters,ClassplusApp,,,,true,candidate
-NVIDIA,nvidia.com,workday,,nvidia,NVIDIAExternalCareerSite,wd5,false,candidate
-Adobe,adobe.com,workday,,adobe,external_experienced,wd5,false,candidate
-Salesforce,salesforce.com,workday,,salesforce,External_Career_Site,wd12,false,candidate
-Intel,intel.com,workday,,intel,External,wd1,false,candidate
-Accenture,accenture.com,workday,,accenture,AccentureCareers,wd103,false,candidate
-Applied Materials,appliedmaterials.com,workday,,amat,External,wd1,false,candidate
-Analog Devices,analog.com,workday,,analogdevices,External,wd1,false,candidate
-ASML,asml.com,workday,,asml,asmlext1,wd3,false,candidate
-GlobalFoundries,gf.com,workday,,globalfoundries,External,wd1,false,candidate
-Autodesk,autodesk.com,workday,,autodesk,Ext,wd1,false,candidate
-Trimble,trimble.com,workday,,trimble,TrimbleCareers,wd1,false,candidate
-Thermo Fisher,thermofisher.com,workday,,thermofisher,ThermoFisherCareers,wd5,false,candidate
-Motorola Solutions,motorolasolutions.com,workday,,motorolasolutions,Careers,wd5,false,candidate
-Abbott,abbott.com,workday,,abbott,abbottcareers2,wd5,false,candidate
-GE HealthCare,gehealthcare.com,workday,,gehc,GEHC_ExternalSite,wd5,false,candidate
-GE Vernova,gevernova.com,workday,,gevernova,vernova_externalsite,wd5,false,candidate
-Cisco,cisco.com,workday,,cisco,Cisco_Careers,wd5,false,candidate
-Dell,dell.com,workday,,dell,External,wd1,false,candidate
-HP,hp.com,workday,,hp,EXTEU-AC-CareerSite,wd5,false,candidate
-HPE,hpe.com,workday,,hpe,Jobsathpe,wd5,false,candidate
-Micron,micron.com,workday,,micron,External,wd1,false,candidate
-Texas Instruments,ti.com,workday,,ti,External,wd1,false,candidate
-Lam Research,lamresearch.com,workday,,lamresearch,External,wd1,false,candidate
-KLA,kla.com,workday,,kla,Search,wd1,false,candidate
-Keysight,keysight.com,workday,,keysight,KeysightCareers,wd1,false,candidate
-Workday,workday.com,workday,,workday,Workday,wd5,false,candidate
-SAP,sap.com,workday,,sap,SAPCareers,wd5,false,candidate
-Johnson and Johnson,jnj.com,workday,,jnj,JJ,wd5,false,candidate
-Pfizer,pfizer.com,workday,,pfizer,PfizerCareers,wd1,false,candidate
-Novartis,novartis.com,workday,,novartis,Novartis_Careers,wd3,false,candidate
-AstraZeneca,astrazeneca.com,workday,,astrazeneca,Careers,wd3,false,candidate
-GSK,gsk.com,workday,,gsk,GSKCareers,wd3,false,candidate
-Merck,merck.com,workday,,merck,Search,wd5,false,candidate
-Eli Lilly,lilly.com,workday,,lilly,LLY,wd5,false,candidate
-Amgen,amgen.com,workday,,amgen,Careers,wd1,false,candidate
-IQVIA,iqvia.com,workday,,iqvia,IQVIA,wd1,false,candidate
-CVS Health,cvshealth.com,workday,,cvshealth,CVS_Health_Careers,wd1,false,candidate
-JPMorgan Chase,jpmorganchase.com,workday,,jpmc,JPMC_Careers,wd5,false,candidate
-Capital One,capitalone.com,workday,,capitalone,Capital_One,wd12,false,candidate
-American Express,americanexpress.com,workday,,aexp,AmexCareers,wd1,false,candidate
-Wells Fargo,wellsfargo.com,workday,,wellsfargo,WellsFargoJobs,wd1,false,candidate
-Bank of America,bankofamerica.com,workday,,bankofamerica,Careers,wd1,false,candidate
-Citi,citi.com,workday,,citi,2,wd5,false,candidate
-Morgan Stanley,morganstanley.com,workday,,morganstanley,External,wd5,false,candidate
-BlackRock,blackrock.com,workday,,blackrock,BlackRock_Professional,wd1,false,candidate
-HSBC,hsbc.com,workday,,hsbc,HSBC,wd3,false,candidate
-Barclays,barclays.com,workday,,barclays,External,wd3,false,candidate
-Deutsche Bank,db.com,workday,,db,External,wd3,false,candidate
-UBS,ubs.com,workday,,ubs,UBS,wd3,false,candidate
-Standard Chartered,sc.com,workday,,sc,StandardChartered,wd3,false,candidate
-Mastercard,mastercard.com,workday,,mastercard,CorporateCareers,wd1,false,candidate
-PayPal,paypal.com,workday,,paypal,jobs,wd1,false,candidate
-FIS,fisglobal.com,workday,,fis,FIS,wd5,false,candidate
-Fiserv,fiserv.com,workday,,fiserv,Fiserv,wd1,false,candidate
-Genpact,genpact.com,workday,,genpact,Genpact,wd1,true,candidate
-Concentrix,concentrix.com,workday,,concentrix,Concentrix,wd1,false,candidate
-DXC,dxc.com,workday,,dxc,DXCJobs,wd1,false,candidate
-Nokia,nokia.com,workday,,nokia,jobs,wd3,false,candidate
-Ericsson,ericsson.com,workday,,ericsson,ericsson_careers,wd3,false,candidate
-Siemens,siemens.com,workday,,siemens,Jobs,wd3,false,candidate
-Shell,shell.com,workday,,shell,ShellCareers,wd3,false,candidate
-BP,bp.com,workday,,bp,bp,wd3,false,candidate
-Boeing,boeing.com,workday,,boeing,EXTERNAL_CAREERS,wd1,false,candidate
-Lockheed Martin,lockheedmartin.com,workday,,lockheedmartin,LMCareers,wd5,false,candidate
-RTX,rtx.com,workday,,rtx,External,wd1,false,candidate
-Honeywell,honeywell.com,workday,,honeywell,HonCareers,wd5,false,candidate
-Emerson,emerson.com,workday,,emerson,Emerson_Career,wd5,false,candidate
-Rockwell Automation,rockwellautomation.com,workday,,rockwellautomation,External_Rockwell_Automation,wd1,false,candidate
-Schneider Electric,se.com,workday,,se,SchneiderElectric,wd3,false,candidate
-ABB,abb.com,workday,,abb,External,wd3,false,candidate
-Philips,philips.com,workday,,philips,jobs,wd3,false,candidate
-Medtronic,medtronic.com,workday,,medtronic,MedtronicCareers,wd1,false,candidate
-Stryker,stryker.com,workday,,stryker,StrykerCareers,wd1,false,candidate
-Boston Scientific,bostonscientific.com,workday,,bostonscientific,BostonScientific,wd1,false,candidate
-Danaher,danaher.com,workday,,danaher,Danaher,wd1,false,candidate
-PepsiCo,pepsico.com,workday,,pepsico,PepsiCo,wd1,false,candidate
-Unilever,unilever.com,workday,,unilever,Unilever,wd3,false,candidate
-P and G,pg.com,workday,,pg,PG,wd5,false,candidate
-Nestle,nestle.com,workday,,nestle,Nestle,wd3,false,candidate
-Caterpillar,caterpillar.com,workday,,cat,Caterpillar,wd5,false,candidate
-John Deere,deere.com,workday,,deere,JohnDeere,wd1,false,candidate
-Cummins,cummins.com,workday,,cummins,Cummins,wd5,false,candidate
-Tesla,tesla.com,workday,,tesla,Tesla,wd5,false,candidate
-Arm,arm.com,workday,,arm,Arm,wd3,false,candidate
-Synopsys,synopsys.com,workday,,synopsys,Synopsys,wd1,false,candidate
-Cadence,cadence.com,workday,,cadence,Cadence,wd1,false,candidate
-Marvell,marvell.com,workday,,marvell,Marvell,wd1,false,candidate
-onsemi,onsemi.com,workday,,onsemi,onsemi,wd1,false,candidate
-NXP,nxp.com,workday,,nxp,NXP,wd3,false,candidate
-Infineon,infineon.com,workday,,infineon,Infineon,wd3,false,candidate
-Microchip,microchip.com,workday,,microchip,Microchip,wd1,false,candidate
-NetApp,netapp.com,workday,,netapp,NetApp,wd1,false,candidate
-Broadcom,broadcom.com,workday,,broadcom,External_Career,wd1,false,candidate
-VMware,vmware.com,workday,,vmware,VMware,wd1,false,candidate
-Akamai,akamai.com,workday,,akamai,Akamai,wd1,false,candidate
-FLSmidth,flsmidth.com,workday,,flsmidth,FLS_Global,wd3,false,candidate
-Marsh McLennan,marsh.com,workday,,mmc,MMC,wd1,false,candidate
-Varian,varian.com,workday,,onehealthineers,SHSJB,wd3,false,candidate
-Agilent,agilent.com,workday,,agilent,Agilent,wd1,false,candidate
-Illumina,illumina.com,workday,,illumina,Illumina,wd1,false,candidate
-Gilead,gilead.com,workday,,gilead,Gilead,wd1,false,candidate
-Regeneron,regeneron.com,workday,,regeneron,Regeneron,wd1,false,candidate
-Moderna,modernatx.com,workday,,moderna,Moderna,wd1,false,candidate
-UnitedHealth,unitedhealthgroup.com,workday,,uhg,UnitedHealth,wd5,false,candidate
-Elevance,elevancehealth.com,workday,,elevance,Careers,wd1,false,candidate
-Cigna,thecignagroup.com,workday,,cigna,Careers,wd1,false,candidate
-Humana,humana.com,workday,,humana,Humana,wd1,false,candidate
-MetLife,metlife.com,workday,,metlife,MetLife,wd1,false,candidate
-Prudential,prudential.com,workday,,prudential,Prudential,wd5,false,candidate
-AIG,aig.com,workday,,aig,AIG,wd1,false,candidate
-Allstate,allstate.com,workday,,allstate,Allstate,wd1,false,candidate
-Progressive,progressive.com,workday,,progressive,Progressive,wd1,false,candidate
-Travelers,travelers.com,workday,,travelers,Travelers,wd1,false,candidate
-Chubb,chubb.com,workday,,chubb,Chubb,wd1,false,candidate
-Goldman Sachs,goldmansachs.com,workday,,gs,Goldmansachs,wd5,false,candidate
-State Street,statestreet.com,workday,,statestreet,StateStreet,wd1,false,candidate
-BNY,bny.com,workday,,bnymellon,BNY,wd1,false,candidate
-Fidelity,fidelity.com,workday,,fidelity,Fidelity,wd1,false,candidate
-Charles Schwab,schwab.com,workday,,schwab,Schwab,wd5,false,candidate
-Discover,discover.com,workday,,discover,Discover,wd5,false,candidate
-Synchrony,synchrony.com,workday,,synchrony,Synchrony,wd5,false,candidate
-Ally,ally.com,workday,,ally,Ally,wd1,false,candidate
-US Bank,usbank.com,workday,,usbank,USBank,wd1,false,candidate
-PNC,pnc.com,workday,,pnc,PNC,wd1,false,candidate
-Truist,truist.com,workday,,truist,Truist,wd1,false,candidate
-Fifth Third,53.com,workday,,fifththird,FifthThird,wd1,false,candidate
-Northern Trust,northerntrust.com,workday,,northerntrust,NorthernTrust,wd1,false,candidate
-Invesco,invesco.com,workday,,invesco,Invesco,wd1,false,candidate
-T Rowe Price,troweprice.com,workday,,troweprice,TRowePrice,wd1,false,candidate
-Franklin Templeton,franklintempleton.com,workday,,franklintempleton,FranklinTempleton,wd1,false,candidate
-Macquarie,macquarie.com,workday,,macquarie,Macquarie,wd3,false,candidate
-ANZ,anz.com,workday,,anz,ANZ,wd3,false,candidate
-DBS,dbs.com,workday,,dbs,DBS,wd1,false,candidate
-Nomura,nomura.com,workday,,nomura,Nomura,wd1,false,candidate
-Mizuho,mizuhogroup.com,workday,,mizuho,Mizuho,wd1,false,candidate
-SMBC,smbcgroup.com,workday,,smbc,SMBC,wd3,false,candidate
-MUFG,mufg.jp,workday,,mufg,MUFG,wd3,false,candidate
-SoftBank,softbank.com,workday,,softbank,SoftBank,wd1,false,candidate
-Sony,sony.com,workday,,sony,Sony,wd1,false,candidate
-Panasonic,panasonic.com,workday,,panasonic,Panasonic,wd3,false,candidate
-Hitachi,hitachi.com,workday,,hitachi,Hitachi,wd1,false,candidate
-Fujitsu,fujitsu.com,workday,,fujitsu,Fujitsu,wd3,false,candidate
-NEC,nec.com,workday,,nec,NEC,wd1,false,candidate
-Rakuten,rakuten.com,workday,,rakuten,Rakuten,wd1,false,candidate
-Toyota,toyota.com,workday,,toyota,Toyota,wd3,false,candidate
-Honda,honda.com,workday,,honda,Honda,wd1,false,candidate
-Hyundai,hyundai.com,workday,,hyundai,Hyundai,wd3,false,candidate
-LG,lg.com,workday,,lg,LG,wd1,false,candidate
-Samsung,samsung.com,workday,,samsung,Samsung,wd1,false,candidate
-Lenovo,lenovo.com,workday,,lenovo,Lenovo,wd5,false,candidate
-Western Digital,westerndigital.com,workday,,wdc,WesternDigital,wd1,false,candidate
-Seagate,seagate.com,workday,,seagate,Seagate,wd1,false,candidate
+AiPrise,aiprise.com,ashby,aiprise,,,,false,verified
+Atlan,atlan.com,ashby,atlan,,,,true,verified
+Avoca,avoca.ai,ashby,avoca,,,,false,verified
+kAIgentic,kaigentic.com,ashby,kaigentic,,,,true,verified
+Meraki Labs,meraki-labs.com,ashby,Meraki-Labs,,,,true,verified
+Sarvam AI,sarvam.com,ashby,sarvam,,,,true,verified
+Airbnb,airbnb.com,greenhouse,airbnb,,,,false,verified
+AlphaSense India,alphasense.com,greenhouse,alphasenseindia,,,,false,verified
+Anthropic,anthropic.com,greenhouse,anthropic,,,,false,verified
+AQR India,aqr.com,greenhouse,india,,,,false,verified
+Azurity India,azurity.com,greenhouse,azuritypharmaceuticalsindia,,,,false,verified
+Blenheim Chalcot India,blenheimchalcot.com,greenhouse,blenheimchalcotindia,,,,false,verified
+Bluevine India,bluevine.com,greenhouse,bluevineindia,,,,false,verified
+bswift India,bswift.com,greenhouse,bswiftindia,,,,false,verified
+Canonical,canonical.com,greenhouse,canonical,,,,false,verified
+Cleo India,web.meetcleo.com,greenhouse,cleoindia,,,,false,verified
+CloudSEK,cloudsek.com,greenhouse,cloudsek,,,,true,verified
+Cockroach Labs,cockroachlabs.com,greenhouse,cockroachlabs,,,,false,verified
+Coinbase,coinbase.com,greenhouse,coinbase,,,,false,verified
+Databricks,databricks.com,greenhouse,databricks,,,,false,verified
+Datadog,datadoghq.com,greenhouse,datadog,,,,false,verified
+DoorDash India,doordash.com,greenhouse,doordashindia,,,,false,verified
+Druva,druva.com,greenhouse,druva,,,,true,verified
+Elastic,elastic.co,greenhouse,elastic,,,,false,verified
+Fastly,fastly.com,greenhouse,fastly,,,,false,verified
+Figma,figma.com,greenhouse,figma,,,,false,verified
+Fivetran,fivetran.com,greenhouse,fivetran,,,,false,verified
+Forma.ai India,forma.ai,greenhouse,formaaiinc3,,,,false,verified
+GitLab,gitlab.com,greenhouse,gitlab,,,,false,verified
+Glance,glance.com,greenhouse,glance,,,,true,verified
+Grafana Labs,grafana.com,greenhouse,grafanalabs,,,,false,verified
+Groww,groww.in,greenhouse,groww,,,,true,verified
+HackerRank,hackerrank.com,greenhouse,hackerrank,,,,true,verified
+Hudl India,hudl.com,greenhouse,hudlindia,,,,false,verified
+InMobi,inmobi.com,greenhouse,inmobi,,,,true,verified
+JFrog,jfrog.com,greenhouse,jfrog,,,,false,verified
+Klaviyo,klaviyo.com,greenhouse,klaviyo,,,,false,verified
+LaunchDarkly,launchdarkly.com,greenhouse,launchdarkly,,,,false,verified
+Lyft,lyft.com,greenhouse,lyft,,,,false,verified
+Mixpanel,mixpanel.com,greenhouse,mixpanel,,,,false,verified
+MongoDB,mongodb.com,greenhouse,mongodb,,,,false,verified
+New Relic,newrelic.com,greenhouse,newrelic,,,,false,verified
+Observe.AI,observe.ai,greenhouse,observeai,,,,true,verified
+Okta,okta.com,greenhouse,okta,,,,false,verified
+PayPay India,paypay.ne.jp,greenhouse,pay2dc,,,,false,verified
+Pinterest,pinterest.com,greenhouse,pinterest,,,,false,verified
+Pippin Title India,pippintitle.com,greenhouse,pippintitleindia,,,,false,verified
+PlanetScale,planetscale.com,greenhouse,planetscale,,,,false,verified
+PubMatic,pubmatic.com,greenhouse,pubmatic,,,,false,verified
+Pure Storage,purestorage.com,greenhouse,purestorage,,,,false,verified
+Razorpay,razorpay.com,greenhouse,razorpaysoftwareprivatelimited,,,,true,verified
+Rubrik,rubrik.com,greenhouse,rubrik,,,,false,verified
+Sigmoid,sigmoid.com,greenhouse,sigmoid,,,,true,verified
+slice,sliceit.com,greenhouse,slice,,,,true,verified
+SoFi,sofi.com,greenhouse,sofi,,,,false,verified
+Stripe,stripe.com,greenhouse,stripe,,,,false,verified
+Thoughtworks,thoughtworks.com,greenhouse,thoughtworks,,,,false,verified
+Twilio,twilio.com,greenhouse,twilio,,,,false,verified
+Vercel,vercel.com,greenhouse,vercel,,,,false,verified
+Zenoti,zenoti.com,greenhouse,zenoti,,,,true,verified
+Zscaler,zscaler.com,greenhouse,zscaler,,,,false,verified
+CRED,cred.com,lever,cred,,,,true,verified
+Meesho,meesho.io,lever,meesho,,,,true,verified
+Mindtickle,mindtickle.com,lever,mindtickle,,,,true,verified
+Netomi,netomi.com,lever,netomi,,,,false,verified
+Pocket FM,pocketfm.com,lever,pocketfm,,,,true,verified
+Sprinto,sprinto.com,lever,Sprinto,,,,true,verified
+Zeta,zeta.tech,lever,zeta,,,,true,verified
+Adobe,adobe.com,workday,,adobe,external_experienced,wd5,false,verified
+Amgen,amgen.com,workday,,amgen,Careers,wd1,false,verified
+Analog Devices,analog.com,workday,,analogdevices,External,wd1,false,verified
+Applied Materials,appliedmaterials.com,workday,,amat,External,wd1,false,verified
+ASML,asml.com,workday,,asml,asmlext1,wd3,false,verified
+AstraZeneca,astrazeneca.com,workday,,astrazeneca,Careers,wd3,false,verified
+Autodesk,autodesk.com,workday,,autodesk,Ext,wd1,false,verified
+BlackRock,blackrock.com,workday,,blackrock,BlackRock_Professional,wd1,false,verified
+Boeing,boeing.com,workday,,boeing,EXTERNAL_CAREERS,wd1,false,verified
+Broadcom,broadcom.com,workday,,broadcom,External_Career,wd1,false,verified
+BrowserStack,browserstack.com,workday,,browserstack,External,wd3,true,verified
+Capital One,capitalone.com,workday,,capitalone,Capital_One,wd12,false,verified
+Cisco,cisco.com,workday,,cisco,Cisco_Careers,wd5,false,verified
+Citi,citi.com,workday,,citi,2,wd5,false,verified
+CVS Health,cvshealth.com,workday,,cvshealth,CVS_Health_Careers,wd1,false,verified
+FLSmidth,flsmidth.com,workday,,flsmidth,FLS_Global,wd3,false,verified
+GE HealthCare,gehealthcare.com,workday,,gehc,GEHC_ExternalSite,wd5,false,verified
+GE Vernova,gevernova.com,workday,,gevernova,vernova_externalsite,wd5,false,verified
+GlobalFoundries,gf.com,workday,,globalfoundries,External,wd1,false,verified
+Hitachi,hitachi.com,workday,,hitachi,Hitachi,wd1,false,verified
+HP,hp.com,workday,,hp,EXTEU-AC-CareerSite,wd5,false,verified
+HPE,hpe.com,workday,,hpe,Jobsathpe,wd5,false,verified
+Intel,intel.com,workday,,intel,External,wd1,false,verified
+IQVIA,iqvia.com,workday,,iqvia,IQVIA,wd1,false,verified
+KLA,kla.com,workday,,kla,Search,wd1,false,verified
+Marsh McLennan,marsh.com,workday,,mmc,MMC,wd1,false,verified
+Mastercard,mastercard.com,workday,,mastercard,CorporateCareers,wd1,false,verified
+Medtronic,medtronic.com,workday,,medtronic,MedtronicCareers,wd1,false,verified
+Micron,micron.com,workday,,micron,External,wd1,false,verified
+Motorola Solutions,motorolasolutions.com,workday,,motorolasolutions,Careers,wd5,false,verified
+Novartis,novartis.com,workday,,novartis,Novartis_Careers,wd3,false,verified
+NVIDIA,nvidia.com,workday,,nvidia,NVIDIAExternalCareerSite,wd5,false,verified
+PayPal,paypal.com,workday,,paypal,jobs,wd1,false,verified
+Pfizer,pfizer.com,workday,,pfizer,PfizerCareers,wd1,false,verified
+Rockwell Automation,rockwellautomation.com,workday,,rockwellautomation,External_Rockwell_Automation,wd1,false,verified
+Salesforce,salesforce.com,workday,,salesforce,External_Career_Site,wd12,false,verified
+Shell,shell.com,workday,,shell,ShellCareers,wd3,false,verified
+Stryker,stryker.com,workday,,stryker,StrykerCareers,wd1,false,verified
+Thermo Fisher,thermofisher.com,workday,,thermofisher,ThermoFisherCareers,wd5,false,verified
+Trimble,trimble.com,workday,,trimble,TrimbleCareers,wd1,false,verified
+Unisys,unisys.com,workday,,unisys,External,wd5,false,verified
+Varian,varian.com,workday,,onehealthineers,SHSJB,wd3,false,verified
+Workday,workday.com,workday,,workday,Workday,wd5,false,verified
