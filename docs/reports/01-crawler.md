@@ -1,8 +1,10 @@
 # 01 — crawler
 
-## Progress (2026-11-02, finished)
+## Progress (2026-11-02, audit fixes in progress)
 
-Both live crawls have finished. Azure now has **6,446 open jobs**. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
+The tech rules are being tightened on `task/01-crawler`. The numbers below are the two crawls from before this fix: Azure had **6,446 open jobs**, and about 46% of them were `unsure`. Apply errors, job type, per-board timing, the Azure recheck, and the two new crawls are not done yet.
+
+Earlier the same day, both live crawls finished. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
 
 `data/seed_boards.csv` is the verified list: **111 boards** (Greenhouse 55, Workday 43, Lever 7, Ashby 6). SmartRecruiters is not in the list. Its API `robots.txt` is `User-agent: *` / `Disallow: /` (only LinkedInBot is allowed), checked 2026-11-02, so neither crawl contacted `api.smartrecruiters.com`.
 
