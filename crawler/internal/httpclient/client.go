@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/robots"
@@ -164,6 +165,22 @@ func redirectPolicy(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
+type requestCountKey struct{}
+
+// WithRequestCount counts HTTP attempts made with this context, including
+// retries and the robots.txt fetch. Boards running in parallel each pass
+// their own counter.
+func WithRequestCount(ctx context.Context, n *atomic.Int64) context.Context {
+	return context.WithValue(ctx, requestCountKey{}, n)
+}
+
+func noteRequest(ctx context.Context) {
+	n, _ := ctx.Value(requestCountKey{}).(*atomic.Int64)
+	if n != nil {
+		n.Add(1)
+	}
+}
+
 // BytesDownloaded is the sum of response body sizes on the wire (compressed).
 func (c *Client) BytesDownloaded() int64 {
 	c.mu.Lock()
@@ -238,6 +255,7 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 		return Response{}, false, err
 	}
 	defer release()
+	noteRequest(ctx)
 
 	var rdr io.Reader
 	if body != nil {

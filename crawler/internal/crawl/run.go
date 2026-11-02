@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -33,6 +34,7 @@ type Applier interface {
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
 	ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error)
 	MarkBoardFailure(ctx context.Context, boardID int64, status, msg string) error
+	NoteBoardEffort(ctx context.Context, boardID int64, duration time.Duration, requests int) error
 	SaveRun(ctx context.Context, r store.RunRecord) error
 }
 
@@ -225,12 +227,21 @@ func (e *lockedJSON) write(v any) {
 }
 
 func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) boardResult {
+	started := time.Now()
+	var reqs atomic.Int64
+	ctx = httpclient.WithRequestCount(ctx, &reqs)
+	var boardID int64
+	defer func() {
+		if opt.Applier != nil && boardID != 0 {
+			_ = opt.Applier.NoteBoardEffort(context.WithoutCancel(ctx), boardID, time.Since(started), int(reqs.Load()))
+		}
+	}()
 	src, ok := connector(b.Platform)
 	label := b.Platform + "/" + b.Key()
 	if !ok {
 		return boardResult{failed: true, line: label + " status=error invalid platform"}
 	}
-	var companyID, boardID int64
+	var companyID int64
 	var known map[string]store.SourceInfo
 	if opt.Applier != nil {
 		var err error

@@ -8,16 +8,37 @@ import (
 
 // Stats is the open-job picture printed by `naukri247 stats`.
 type Stats struct {
-	OpenJobs      int
-	ByPlatform    []Count
-	ByWorkMode    []Count
-	ByTech        []Count
-	FailingBoards int
-	DBBytes       int64
-	AvgJobBytes   float64
-	DupURL        int
-	DupReq        int
-	Relations     []Relation
+	OpenJobs         int
+	ByPlatform       []Count
+	ByWorkMode       []Count
+	ByTech           []Count
+	FailingBoards    int
+	DBBytes          int64
+	AvgJobBytes      float64
+	DupURL           int
+	DupReq           int
+	Relations        []Relation
+	ByJobType        []Count
+	PlatformEffort   []PlatformEffort
+	Boards           []BoardEffort
+	EffortDurationMS int
+	EffortRequests   int
+	LatestRunMS      int
+}
+
+// PlatformEffort is one platform's sum of the last crawl.
+type PlatformEffort struct {
+	Platform   string
+	Boards     int
+	DurationMS int
+	Requests   int
+}
+
+// BoardEffort is one board's last crawl.
+type BoardEffort struct {
+	Label      string
+	DurationMS int
+	Requests   int
 }
 
 // Count is a labelled total.
@@ -43,6 +64,9 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		return st, err
 	}
 	if st.ByTech, err = s.counts(ctx, `SELECT tech_category, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
+		return st, err
+	}
+	if st.ByJobType, err = s.counts(ctx, `SELECT job_type, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
 		return st, err
 	}
 	if st.ByPlatform, err = s.counts(ctx, `
@@ -100,7 +124,54 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		}
 		st.Relations = append(st.Relations, rel)
 	}
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	prows, err := s.pool.Query(ctx, `
+		SELECT platform, count(*), COALESCE(sum(last_duration_ms), 0), COALESCE(sum(last_request_count), 0)
+		FROM jobs.boards
+		GROUP BY 1
+		ORDER BY 3 DESC, 1`)
+	if err != nil {
+		return st, err
+	}
+	defer prows.Close()
+	for prows.Next() {
+		var p PlatformEffort
+		if err := prows.Scan(&p.Platform, &p.Boards, &p.DurationMS, &p.Requests); err != nil {
+			return st, err
+		}
+		st.PlatformEffort = append(st.PlatformEffort, p)
+		st.EffortDurationMS += p.DurationMS
+		st.EffortRequests += p.Requests
+	}
+	if err := prows.Err(); err != nil {
+		return st, err
+	}
+	brows, err := s.pool.Query(ctx, `
+		SELECT CASE WHEN platform = 'workday' THEN platform || '/' || tenant ELSE platform || '/' || token END,
+		       last_duration_ms, last_request_count
+		FROM jobs.boards
+		ORDER BY last_duration_ms DESC, last_request_count DESC, 1`)
+	if err != nil {
+		return st, err
+	}
+	defer brows.Close()
+	for brows.Next() {
+		var b BoardEffort
+		if err := brows.Scan(&b.Label, &b.DurationMS, &b.Requests); err != nil {
+			return st, err
+		}
+		st.Boards = append(st.Boards, b)
+	}
+	if err := brows.Err(); err != nil {
+		return st, err
+	}
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE((SELECT duration_ms FROM jobs.crawl_runs ORDER BY id DESC LIMIT 1), 0)`).Scan(&st.LatestRunMS); err != nil {
+		return st, err
+	}
+	return st, nil
 }
 
 func (s *Store) counts(ctx context.Context, sql string) ([]Count, error) {
@@ -128,6 +199,14 @@ func (st Stats) Format() string {
 	writeCounts(&b, "platform", st.ByPlatform)
 	writeCounts(&b, "work_mode", st.ByWorkMode)
 	writeCounts(&b, "tech", st.ByTech)
+	writeCounts(&b, "job_type", st.ByJobType)
+	fmt.Fprintf(&b, "board_duration_sum_ms=%d board_requests=%d latest_run_ms=%d\n", st.EffortDurationMS, st.EffortRequests, st.LatestRunMS)
+	for _, p := range st.PlatformEffort {
+		fmt.Fprintf(&b, "platform_time %s boards=%d duration_ms=%d requests=%d\n", p.Platform, p.Boards, p.DurationMS, p.Requests)
+	}
+	for _, board := range st.Boards {
+		fmt.Fprintf(&b, "board %s duration_ms=%d requests=%d\n", board.Label, board.DurationMS, board.Requests)
+	}
 	for _, rel := range st.Relations {
 		fmt.Fprintf(&b, "relation %s bytes=%d\n", rel.Name, rel.Bytes)
 	}

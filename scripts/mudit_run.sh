@@ -34,7 +34,7 @@ case "\$cmd" in
   build)
     echo "built \$N247_HOME/bin/naukri247"
     ;;
-  crawl|migrate|stats)
+  crawl|migrate|stats|reclassify)
     exec nice -n 19 "\$N247_HOME/bin/naukri247" "\$cmd" "\$@"
     ;;
   verify)

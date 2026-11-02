@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -19,13 +20,15 @@ import (
 )
 
 type fakeApply struct {
-	mu       sync.Mutex
-	failed   []string
-	failMsg  []string
-	applyErr error
-	known    map[string]store.SourceInfo
-	applied  int
-	postings []store.Posting
+	mu        sync.Mutex
+	failed    []string
+	failMsg   []string
+	applyErr  error
+	known     map[string]store.SourceInfo
+	applied   int
+	effortN   int
+	effortFor time.Duration
+	postings  []store.Posting
 }
 
 func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string, string, string, string, bool) (int64, int64, error) {
@@ -53,6 +56,13 @@ func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, msg str
 	defer f.mu.Unlock()
 	f.failed = append(f.failed, status)
 	f.failMsg = append(f.failMsg, msg)
+	return nil
+}
+func (f *fakeApply) NoteBoardEffort(_ context.Context, _ int64, d time.Duration, n int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.effortFor = d
+	f.effortN = n
 	return nil
 }
 func (f *fakeApply) SaveRun(context.Context, store.RunRecord) error { return nil }
@@ -112,6 +122,9 @@ func TestApplyErrorIsRecorded(t *testing.T) {
 	}
 	if len(fake.failed) != 1 || fake.failed[0] != "error" || len(fake.failMsg) != 1 || !strings.Contains(fake.failMsg[0], "apply: duplicate source") {
 		t.Fatalf("failed=%v msg=%v", fake.failed, fake.failMsg)
+	}
+	if fake.effortN < 2 {
+		t.Fatalf("requests=%d duration=%s", fake.effortN, fake.effortFor)
 	}
 }
 

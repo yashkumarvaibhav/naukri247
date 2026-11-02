@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -23,17 +26,33 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return fmt.Errorf("schema jobs is not available")
 		}
 	}
-	var applied bool
-	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = '001')`).Scan(&applied)
-	if err != nil {
-		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || pg.Code != "42P01" {
-			return err
-		}
-		applied = false
+	if err := s.applyMigrations(ctx); err != nil {
+		return err
 	}
-	if !applied {
-		sqlText, err := migrations.FS.ReadFile("001_init.sql")
+	return s.SyncSkills(ctx)
+}
+
+func (s *Store) applyMigrations(ctx context.Context) error {
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		return err
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		ver := strings.SplitN(strings.TrimSuffix(name, ".sql"), "_", 2)[0]
+		var applied bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = $1)`, ver).Scan(&applied)
+		if err != nil {
+			var pg *pgconn.PgError
+			if !errors.As(err, &pg) || pg.Code != "42P01" {
+				return err
+			}
+			applied = false
+		}
+		if applied {
+			continue
+		}
+		sqlText, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			return err
 		}
@@ -44,13 +63,13 @@ func (s *Store) Migrate(ctx context.Context) error {
 		err = execSQL(ctx, conn.Conn(), string(sqlText))
 		conn.Release()
 		if err != nil {
-			return fmt.Errorf("apply migration: %w", err)
+			return fmt.Errorf("apply migration %s: %w", ver, err)
 		}
-		if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.schema_migrations (version) VALUES ('001') ON CONFLICT DO NOTHING`); err != nil {
+		if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING`, ver); err != nil {
 			return err
 		}
 	}
-	return s.SyncSkills(ctx)
+	return nil
 }
 
 func execSQL(ctx context.Context, conn *pgx.Conn, sql string) error {

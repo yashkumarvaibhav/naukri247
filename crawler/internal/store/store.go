@@ -226,6 +226,22 @@ func (s *Store) MarkBoardFailure(ctx context.Context, boardID int64, status, msg
 	return err
 }
 
+// NoteBoardEffort stores how long the last crawl of this board took and how
+// many HTTP attempts it made.
+func (s *Store) NoteBoardEffort(ctx context.Context, boardID int64, duration time.Duration, requests int) error {
+	if requests < 0 {
+		requests = 0
+	}
+	ms := int(duration.Milliseconds())
+	if ms < 0 {
+		ms = 0
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE jobs.boards SET last_duration_ms = $2, last_request_count = $3
+		WHERE id = $1`, boardID, ms, requests)
+	return err
+}
+
 // Housekeep drops fingerprints older than 90 days and crawl logs older than 14 days.
 func (s *Store) Housekeep(ctx context.Context) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.expired_jobs WHERE expired_at < now() - interval '90 days'`); err != nil {

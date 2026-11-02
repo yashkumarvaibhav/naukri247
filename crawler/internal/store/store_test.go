@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
+	"time"
 )
 
 func testStore(t *testing.T) *Store {
@@ -98,6 +100,17 @@ func TestMigrateLivesInJobsSchema(t *testing.T) {
 	}
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
+	}
+	var effort bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'jobs' AND table_name = 'boards' AND column_name = 'last_request_count'
+		)`).Scan(&effort); err != nil {
+		t.Fatal(err)
+	}
+	if !effort {
+		t.Fatal("missing last_request_count")
 	}
 }
 
@@ -413,5 +426,83 @@ func TestMarkBoardFailureSetsLastError(t *testing.T) {
 	}
 	if status != "error" || msg != "apply: duplicate source" || failing || n != 1 {
 		t.Fatalf("status=%s error=%s failing=%v n=%d", status, msg, failing, n)
+	}
+}
+
+func TestReclassifyAndBoardEffort(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.NoteBoardEffort(ctx, boardID, 1500*time.Millisecond, 4); err != nil {
+		t.Fatal(err)
+	}
+	var ms, requests int
+	if err := s.pool.QueryRow(ctx, `SELECT last_duration_ms, last_request_count FROM jobs.boards WHERE id = $1`, boardID).Scan(&ms, &requests); err != nil {
+		t.Fatal(err)
+	}
+	if ms != 1500 || requests != 4 {
+		t.Fatalf("ms=%d requests=%d", ms, requests)
+	}
+	keep := sample("eng", "https://example.com/a", "A")
+	keep.ApplyNorm = "https://example.com/a"
+	drop := sample("pharm", "https://example.com/b", "B")
+	drop.Title = "Pharmacy Intern"
+	drop.TechCategory = "unsure"
+	drop.TechUnsure = true
+	drop.ApplyURL = "https://example.com/b"
+	drop.ApplyNorm = "https://example.com/b"
+	unsure := sample("con", "https://example.com/c", "C")
+	unsure.Title = "Consultant"
+	unsure.TechCategory = "software"
+	unsure.TechUnsure = false
+	unsure.ApplyURL = "https://example.com/c"
+	unsure.ApplyNorm = "https://example.com/c"
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{keep, drop, unsure},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.ReclassifyTech(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Deleted != 1 {
+		t.Fatalf("deleted=%d\n%s", res.Deleted, res.Format())
+	}
+	var jobs, prints int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 2 {
+		t.Fatalf("jobs=%d", jobs)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs`).Scan(&prints); err != nil {
+		t.Fatal(err)
+	}
+	if prints != 0 {
+		t.Fatalf("fingerprints=%d", prints)
+	}
+	var cat string
+	var uns bool
+	if err := s.pool.QueryRow(ctx, `SELECT tech_category, tech_unsure FROM jobs.jobs WHERE title = 'Consultant'`).Scan(&cat, &uns); err != nil {
+		t.Fatal(err)
+	}
+	if cat != "unsure" || !uns {
+		t.Fatalf("consultant %s unsure=%v", cat, uns)
+	}
+	text := res.Format()
+	if !strings.Contains(text, "deleted=1") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
+		t.Fatalf("format %s", text)
+	}
+	stats, err := s.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stats.Format(), "board greenhouse/acme duration_ms=1500 requests=4") {
+		t.Fatalf("stats %s", stats.Format())
 	}
 }

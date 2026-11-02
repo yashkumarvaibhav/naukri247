@@ -32,6 +32,8 @@ func main() {
 		os.Exit(runCrawl(os.Args[2:]))
 	case "stats":
 		os.Exit(runStats())
+	case "reclassify":
+		os.Exit(runReclassify())
 	case "seeds":
 		os.Exit(runSeeds(os.Args[2:]))
 	case "-h", "--help", "help":
@@ -47,6 +49,7 @@ func usage() {
   naukri247 migrate
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH]
   naukri247 stats
+  naukri247 reclassify
   naukri247 seeds verify [--seed PATH] [--keep PATH]
 
 `, version.Version)
@@ -81,6 +84,27 @@ func runStats() int {
 		return 1
 	}
 	fmt.Print(stats.Format())
+	return 0
+}
+
+func runReclassify() int {
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if err := st.Migrate(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "migrate failed")
+		return 1
+	}
+	res, err := st.ReclassifyTech(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "reclassify failed")
+		return 1
+	}
+	fmt.Print(res.Format())
 	return 0
 }
 
