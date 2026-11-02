@@ -1,0 +1,258 @@
+// Package workday fetches the public Workday CXS jobs API.
+package workday
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+// Source is the Workday connector.
+type Source struct{}
+
+type wdRequest struct {
+	Limit         int                 `json:"limit"`
+	Offset        int                 `json:"offset"`
+	SearchText    string              `json:"searchText"`
+	AppliedFacets map[string][]string `json:"appliedFacets"`
+}
+
+// Fetch pages the tenant. It uses an India location facet when the tenant offers one.
+func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+	if !b.Valid(platform.Workday) {
+		return platform.Result{}, fmt.Errorf("invalid workday board")
+	}
+	capPages := b.PageCap
+	if capPages <= 0 {
+		capPages = 100
+	}
+	endpoint := endpoint(ctx, b)
+	first, err := postPage(ctx, c, endpoint, 0, nil)
+	if err != nil {
+		return platform.Result{}, err
+	}
+	facetKey, facetIDs := indiaFacet(first.Facets)
+	facets := map[string][]string{}
+	if facetKey != "" && len(facetIDs) > 0 && len(facetIDs) <= 25 {
+		facets[facetKey] = facetIDs
+		// The unfiltered first page is not the India list. Start again with the facet.
+		first, err = postPage(ctx, c, endpoint, 0, facets)
+		if err != nil {
+			return platform.Result{}, err
+		}
+	}
+	var all []platform.Posting
+	page := first
+	offset := 0
+	for n := 0; n < capPages; n++ {
+		if n > 0 {
+			page, err = postPage(ctx, c, endpoint, offset, facets)
+			if err != nil {
+				return platform.Result{}, err
+			}
+		}
+		for _, j := range page.JobPostings {
+			all = append(all, j.posting(b))
+		}
+		offset += 20
+		if b.ShouldStop != nil && b.ShouldStop(all) {
+			return platform.Result{Postings: all, Truncated: true}, nil
+		}
+		if len(page.JobPostings) == 0 || (page.Total > 0 && offset >= page.Total) {
+			return platform.Result{Postings: all}, nil
+		}
+	}
+	truncated := page.Total > offset
+	return platform.Result{Postings: all, Truncated: truncated}, nil
+}
+
+// Detail loads the job description.
+func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
+	if !b.Valid(platform.Workday) || p.SourceJobID == "" || !strings.HasPrefix(p.SourceJobID, "/job/") {
+		return fmt.Errorf("invalid workday detail")
+	}
+	u := endpoint(ctx, b)
+	// endpoint is .../jobs ; detail is the same prefix without /jobs plus externalPath.
+	u = strings.TrimSuffix(u, "/jobs") + p.SourceJobID
+	res, err := c.Get(ctx, u, nil)
+	if err != nil {
+		return err
+	}
+	if res.Status != http.StatusOK {
+		return &httpclient.StatusError{Status: res.Status, Path: p.SourceJobID}
+	}
+	var body struct {
+		Info struct {
+			Title          string   `json:"title"`
+			JobDescription string   `json:"jobDescription"`
+			Location       string   `json:"location"`
+			Additional     []string `json:"additionalLocations"`
+			TimeType       string   `json:"timeType"`
+			ExternalURL    string   `json:"externalUrl"`
+			JobReqID       string   `json:"jobReqId"`
+			RemoteType     string   `json:"remoteType"`
+			Country        struct {
+				Descriptor string `json:"descriptor"`
+			} `json:"country"`
+		} `json:"jobPostingInfo"`
+	}
+	if err := json.Unmarshal(res.Body, &body); err != nil {
+		return err
+	}
+	info := body.Info
+	p.DescriptionHTML = info.JobDescription
+	p.DescriptionPlain = htmltext.ToText(info.JobDescription)
+	if info.ExternalURL != "" {
+		p.ApplyURL = info.ExternalURL
+	}
+	if info.JobReqID != "" {
+		p.RequisitionID = info.JobReqID
+	}
+	if info.TimeType != "" {
+		p.Employment = info.TimeType
+	}
+	if info.Country.Descriptor != "" || info.Location != "" {
+		remote := strings.Contains(strings.ToLower(info.RemoteType), "remote")
+		var locs []platform.Location
+		locs = append(locs, platform.Location{Text: info.Location, Country: info.Country.Descriptor, Remote: &remote})
+		for _, extra := range info.Additional {
+			locs = append(locs, platform.Location{Text: extra})
+		}
+		p.Locations = locs
+	}
+	p.NeedsDetail = p.DescriptionPlain == "" && p.DescriptionHTML == ""
+	return nil
+}
+
+func endpoint(ctx context.Context, b platform.Board) string {
+	host := fmt.Sprintf("https://%s.%s.myworkdayjobs.com", b.Tenant, b.WD)
+	base := platform.BaseURL(ctx, host)
+	// Tests pass the full origin. Production BaseURL returns host when ctx has no override.
+	if base != host && !strings.Contains(base, ".myworkdayjobs.com") {
+		return base + "/wday/cxs/" + url.PathEscape(b.Tenant) + "/" + url.PathEscape(b.Site) + "/jobs"
+	}
+	return host + "/wday/cxs/" + url.PathEscape(b.Tenant) + "/" + url.PathEscape(b.Site) + "/jobs"
+}
+
+func postPage(ctx context.Context, c *httpclient.Client, endpoint string, offset int, facets map[string][]string) (wdPage, error) {
+	if facets == nil {
+		facets = map[string][]string{}
+	}
+	body, err := json.Marshal(wdRequest{Limit: 20, Offset: offset, SearchText: "", AppliedFacets: facets})
+	if err != nil {
+		return wdPage{}, err
+	}
+	res, err := c.PostJSON(ctx, endpoint, body, nil)
+	if err != nil {
+		return wdPage{}, err
+	}
+	if res.Status != http.StatusOK {
+		return wdPage{}, &httpclient.StatusError{Status: res.Status, Path: "/jobs"}
+	}
+	var page wdPage
+	if err := json.Unmarshal(res.Body, &page); err != nil {
+		return wdPage{}, err
+	}
+	return page, nil
+}
+
+type wdPage struct {
+	Total       int       `json:"total"`
+	JobPostings []wdJob   `json:"jobPostings"`
+	Facets      []wdFacet `json:"facets"`
+}
+
+type wdFacet struct {
+	Parameter string `json:"facetParameter"`
+	Values    []struct {
+		Descriptor string `json:"descriptor"`
+		ID         string `json:"id"`
+	} `json:"values"`
+}
+
+type wdJob struct {
+	Title         string   `json:"title"`
+	ExternalPath  string   `json:"externalPath"`
+	LocationsText string   `json:"locationsText"`
+	PostedOn      string   `json:"postedOn"`
+	BulletFields  []string `json:"bulletFields"`
+}
+
+func (j wdJob) posting(b platform.Board) platform.Posting {
+	req := reqFrom(j.ExternalPath, j.BulletFields)
+	host := fmt.Sprintf("https://%s.%s.myworkdayjobs.com", b.Tenant, b.WD)
+	apply := host + "/en-US/" + b.Site + j.ExternalPath
+	emp := ""
+	if len(j.BulletFields) > 0 {
+		emp = strings.Join(j.BulletFields, " ")
+	}
+	return platform.Posting{
+		SourceJobID:   j.ExternalPath,
+		RequisitionID: req,
+		Title:         j.Title,
+		ApplyURL:      apply,
+		PostedAt:      platform.ParsePostedOn(j.PostedOn, time.Now()),
+		Employment:    emp,
+		NeedsDetail:   true,
+		Locations:     []platform.Location{{Text: j.LocationsText}},
+	}
+}
+
+func indiaFacet(facets []wdFacet) (string, []string) {
+	var locKey string
+	var locIDs []string
+	for _, f := range facets {
+		key := strings.ToLower(f.Parameter)
+		if key == "locationcountry" || key == "country" {
+			for _, v := range f.Values {
+				if indiaDescriptor(v.Descriptor) && v.ID != "" {
+					return f.Parameter, []string{v.ID}
+				}
+			}
+		}
+		if strings.Contains(key, "location") && locKey == "" {
+			for _, v := range f.Values {
+				if indiaDescriptor(v.Descriptor) && v.ID != "" {
+					locKey = f.Parameter
+					locIDs = append(locIDs, v.ID)
+				}
+			}
+		}
+	}
+	return locKey, locIDs
+}
+
+func indiaDescriptor(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	if low == "india" || low == "republic of india" {
+		return true
+	}
+	if strings.Contains(low, "indianapolis") || strings.Contains(low, "indiana") {
+		low = strings.ReplaceAll(low, "indianapolis", "")
+		low = strings.ReplaceAll(low, "indiana", "")
+	}
+	return strings.Contains(low, "india")
+}
+
+func reqFrom(path string, bullets []string) string {
+	if i := strings.LastIndex(path, "_"); i >= 0 && i+1 < len(path) {
+		id := path[i+1:]
+		if id != "" {
+			return id
+		}
+	}
+	for _, b := range bullets {
+		if strings.Contains(strings.ToLower(b), "jr") || strings.Contains(strings.ToLower(b), "req") || strings.Contains(strings.ToLower(b), "r-") {
+			return b
+		}
+	}
+	return ""
+}

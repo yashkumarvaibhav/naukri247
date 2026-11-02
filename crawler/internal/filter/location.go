@@ -1,0 +1,579 @@
+// Package filter decides which postings are tech jobs in India or remote jobs open to India.
+package filter
+
+import (
+	"strings"
+	"unicode"
+)
+
+// Loc is one structured or free-text location from a source.
+type Loc struct {
+	Text    string
+	City    string
+	Region  string
+	Country string // name or ISO code; structured values win over free text
+	Remote  *bool
+}
+
+// Place is the normalised decision for one posting.
+type Place struct {
+	Keep            bool
+	Reason          string
+	Cities          []string
+	CountryCodes    []string
+	WorkMode        string // onsite, hybrid, remote, unknown
+	RemoteScope     string // india, apac, worldwide, or empty
+	LocationUnknown bool
+}
+
+type alias struct {
+	from  string
+	canon string
+}
+
+// cityAliases is longest-first so "new delhi" wins over "delhi" and "navi mumbai" over "mumbai".
+var cityAliases []alias
+
+func init() {
+	pairs := []alias{
+		{"new delhi", "Delhi NCR"},
+		{"delhi ncr", "Delhi NCR"},
+		{"greater noida", "Noida"},
+		{"navi mumbai", "Navi Mumbai"},
+		{"thiruvananthapuram", "Thiruvananthapuram"},
+		{"trivandrum", "Thiruvananthapuram"},
+		{"visakhapatnam", "Visakhapatnam"},
+		{"secunderabad", "Hyderabad"},
+		{"gandhinagar", "Gandhinagar"},
+		{"bhubaneswar", "Bhubaneswar"},
+		{"coimbatore", "Coimbatore"},
+		{"thiruvananthapuram", "Thiruvananthapuram"},
+		{"puducherry", "Puducherry"},
+		{"pondicherry", "Puducherry"},
+		{"vijayawada", "Vijayawada"},
+		{"mangaluru", "Mangaluru"},
+		{"mangalore", "Mangaluru"},
+		{"kozhikode", "Kozhikode"},
+		{"bangalore", "Bengaluru"},
+		{"bengaluru", "Bengaluru"},
+		{"hyderabad", "Hyderabad"},
+		{"gurugram", "Gurugram"},
+		{"gurgaon", "Gurugram"},
+		{"mumbai", "Mumbai"},
+		{"bombay", "Mumbai"},
+		{"chennai", "Chennai"},
+		{"madras", "Chennai"},
+		{"kolkata", "Kolkata"},
+		{"calcutta", "Kolkata"},
+		{"ahmedabad", "Ahmedabad"},
+		{"vadodara", "Vadodara"},
+		{"baroda", "Vadodara"},
+		{"chandigarh", "Chandigarh"},
+		{"coimbatore", "Coimbatore"},
+		{"indore", "Indore"},
+		{"jaipur", "Jaipur"},
+		{"lucknow", "Lucknow"},
+		{"nagpur", "Nagpur"},
+		{"mysuru", "Mysuru"},
+		{"mysore", "Mysuru"},
+		{"noida", "Noida"},
+		{"faridabad", "Faridabad"},
+		{"ghaziabad", "Ghaziabad"},
+		{"pune", "Pune"},
+		{"poona", "Pune"},
+		{"surat", "Surat"},
+		{"kochi", "Kochi"},
+		{"cochin", "Kochi"},
+		{"calicut", "Kozhikode"},
+		{"vizag", "Visakhapatnam"},
+		{"panaji", "Panaji"},
+		{"guwahati", "Guwahati"},
+		{"bhopal", "Bhopal"},
+		{"patna", "Patna"},
+		{"ranchi", "Ranchi"},
+		{"dehradun", "Dehradun"},
+		{"mohali", "Mohali"},
+		{"madurai", "Madurai"},
+		{"nashik", "Nashik"},
+		{"rajkot", "Rajkot"},
+		{"agra", "Agra"},
+		{"varanasi", "Varanasi"},
+		{"prayagraj", "Prayagraj"},
+		{"allahabad", "Prayagraj"},
+		{"amritsar", "Amritsar"},
+		{"ludhiana", "Ludhiana"},
+		{"kanpur", "Kanpur"},
+		{"jamshedpur", "Jamshedpur"},
+		{"raipur", "Raipur"},
+		{"cuttack", "Cuttack"},
+		{"shimla", "Shimla"},
+		{"srinagar", "Srinagar"},
+		{"siliguri", "Siliguri"},
+		{"thane", "Thane"},
+		{"goa", "Goa"},
+		{"delhi", "Delhi NCR"},
+		{"ncr", "Delhi NCR"},
+	}
+	// longest first
+	for i := 1; i < len(pairs); i++ {
+		j := i
+		for j > 0 && len(pairs[j].from) > len(pairs[j-1].from) {
+			pairs[j], pairs[j-1] = pairs[j-1], pairs[j]
+			j--
+		}
+	}
+	cityAliases = pairs
+}
+
+var indianStates = map[string]bool{
+	"andhra pradesh": true, "arunachal pradesh": true, "assam": true, "bihar": true,
+	"chhattisgarh": true, "goa": true, "gujarat": true, "haryana": true,
+	"himachal pradesh": true, "jharkhand": true, "karnataka": true, "kerala": true,
+	"madhya pradesh": true, "maharashtra": true, "manipur": true, "meghalaya": true,
+	"mizoram": true, "nagaland": true, "odisha": true, "orissa": true, "punjab": true,
+	"rajasthan": true, "sikkim": true, "tamil nadu": true, "telangana": true,
+	"tripura": true, "uttar pradesh": true, "uttarakhand": true, "west bengal": true,
+	"delhi": true, "jammu and kashmir": true, "ladakh": true, "puducherry": true,
+	"mh": true, "ka": true, "tn": true, "ts": true, "tg": true, "dl": true, "hr": true,
+	"up": true, "wb": true, "gj": true, "rj": true, "kl": true, "mp": true, "pb": true,
+	"or": true, "od": true, "br": true, "jh": true, "cg": true, "ct": true, "as": true,
+	"uk": true, "ut": true, "hp": true, "ap": true, "ga": true,
+}
+
+var countryNames = []struct {
+	name string
+	code string
+}{
+	{"united states", "US"}, {"united states of america", "US"}, {"u.s.a.", "US"}, {"u.s.", "US"}, {"usa", "US"},
+	{"united kingdom", "GB"}, {"great britain", "GB"}, {"england", "GB"}, {"scotland", "GB"},
+	{"singapore", "SG"}, {"germany", "DE"}, {"canada", "CA"}, {"australia", "AU"},
+	{"france", "FR"}, {"ireland", "IE"}, {"netherlands", "NL"}, {"japan", "JP"},
+	{"china", "CN"}, {"united arab emirates", "AE"}, {"uae", "AE"}, {"poland", "PL"},
+	{"brazil", "BR"}, {"mexico", "MX"}, {"spain", "ES"}, {"sweden", "SE"},
+	{"switzerland", "CH"}, {"israel", "IL"}, {"south korea", "KR"}, {"indonesia", "ID"},
+	{"malaysia", "MY"}, {"philippines", "PH"}, {"vietnam", "VN"}, {"thailand", "TH"},
+	{"taiwan", "TW"}, {"hong kong", "HK"}, {"pakistan", "PK"}, {"bangladesh", "BD"},
+	{"sri lanka", "LK"}, {"nepal", "NP"}, {"new zealand", "NZ"}, {"south africa", "ZA"},
+	{"nigeria", "NG"}, {"kenya", "KE"}, {"egypt", "EG"}, {"saudi arabia", "SA"},
+	{"qatar", "QA"}, {"romania", "RO"}, {"ukraine", "UA"}, {"portugal", "PT"},
+	{"italy", "IT"}, {"belgium", "BE"}, {"austria", "AT"}, {"denmark", "DK"},
+	{"norway", "NO"}, {"finland", "FI"}, {"czech republic", "CZ"}, {"czechia", "CZ"},
+	{"hungary", "HU"}, {"greece", "GR"}, {"turkey", "TR"}, {"argentina", "AR"},
+	{"chile", "CL"}, {"colombia", "CO"},
+}
+
+// Decide keeps a posting that is in India or remote and open to India.
+// companyIndia is true when the company is based in India (seed flag).
+func Decide(locs []Loc, companyIndia bool) Place {
+	if len(locs) == 0 {
+		locs = []Loc{{}}
+	}
+	var cities []string
+	countries := map[string]bool{}
+	remote, hybrid := false, false
+	scopeRank := 0 // 0 none, 1 unspecified, 2 worldwide, 3 apac, 4 india, -1 blocked foreign remote
+	recognized := false
+	anyIndia := false
+
+	for _, loc := range locs {
+		sig := readLoc(loc)
+		if sig.recognized {
+			recognized = true
+		}
+		for _, c := range sig.cities {
+			cities = appendUniq(cities, c)
+		}
+		for code := range sig.countries {
+			countries[code] = true
+			if code == "IN" {
+				anyIndia = true
+			}
+		}
+		if len(sig.cities) > 0 {
+			anyIndia = true
+			countries["IN"] = true
+		}
+		if sig.hybrid {
+			hybrid = true
+		}
+		if sig.remote {
+			remote = true
+			if sig.scope > scopeRank || (sig.scope < 0 && scopeRank <= 1) {
+				// a blocked remote does not erase an India/APAC/worldwide signal
+				if sig.scope > 0 && sig.scope > scopeRank {
+					scopeRank = sig.scope
+				} else if sig.scope < 0 && scopeRank == 0 {
+					scopeRank = -1
+				} else if sig.scope == 1 && scopeRank == 0 {
+					scopeRank = 1
+				}
+			}
+		}
+	}
+
+	scope := ""
+	switch scopeRank {
+	case 4:
+		scope = "india"
+	case 3:
+		scope = "apac"
+	case 2:
+		scope = "worldwide"
+	}
+
+	keep := false
+	reason := "drop_location"
+	unknown := false
+	switch {
+	case anyIndia:
+		keep = true
+		reason = "india"
+		if scope == "" && remote {
+			scope = "india"
+		}
+	case scope == "india" || scope == "apac" || scope == "worldwide":
+		keep = true
+		reason = "remote_" + scope
+	case remote && scopeRank == 1 && (companyIndia || countries["IN"]):
+		keep = true
+		reason = "remote_india_company"
+		scope = "india"
+	case !recognized && companyIndia:
+		keep = true
+		reason = "location_unknown"
+		unknown = true
+	}
+
+	work := "unknown"
+	switch {
+	case !keep:
+		work = "unknown"
+	case hybrid || (remote && len(cities) > 0):
+		work = "hybrid"
+	case remote || scope != "":
+		work = "remote"
+	case len(cities) > 0 || countries["IN"]:
+		work = "onsite"
+	default:
+		work = "unknown"
+	}
+	if unknown {
+		work = "unknown"
+		scope = ""
+	}
+
+	codes := make([]string, 0, len(countries))
+	for c := range countries {
+		if keep || c == "IN" {
+			codes = append(codes, c)
+		}
+	}
+	if keep && anyIndia && !containsStr(codes, "IN") {
+		codes = append(codes, "IN")
+	}
+	sortStrings(codes)
+	sortStrings(cities)
+
+	if !keep {
+		return Place{Keep: false, Reason: reason, WorkMode: "unknown"}
+	}
+	return Place{
+		Keep: true, Reason: reason, Cities: cities, CountryCodes: codes,
+		WorkMode: work, RemoteScope: scope, LocationUnknown: unknown,
+	}
+}
+
+type signal struct {
+	cities     []string
+	countries  map[string]bool
+	remote     bool
+	hybrid     bool
+	scope      int
+	recognized bool
+}
+
+func readLoc(loc Loc) signal {
+	var s signal
+	s.countries = map[string]bool{}
+	text := strings.TrimSpace(joinNonEmpty(loc.Text, loc.City, loc.Region))
+	low := strings.ToLower(text)
+	structured := canonicalCountry(loc.Country)
+
+	if loc.Remote != nil && *loc.Remote {
+		s.remote = true
+		s.recognized = true
+	}
+	if strings.Contains(low, "hybrid") {
+		s.hybrid = true
+		s.remote = true
+		s.recognized = true
+	}
+	if hasRemoteWord(low) {
+		s.remote = true
+		s.recognized = true
+	}
+
+	if structured != "" {
+		s.countries[structured] = true
+		s.recognized = true
+		if structured == "IN" {
+			s.cities = append(s.cities, findCities(low)...)
+			if c := canonCity(loc.City); c != "" {
+				s.cities = appendUniq(s.cities, c)
+			}
+		}
+	} else {
+		s.cities = findCities(low)
+		if c := canonCity(loc.City); c != "" {
+			s.cities = appendUniq(s.cities, c)
+		}
+		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
+			s.countries["IN"] = true
+			s.recognized = true
+		}
+		for _, c := range findCountries(low) {
+			s.countries[c] = true
+			s.recognized = true
+		}
+	}
+	if len(s.cities) > 0 {
+		s.recognized = true
+		s.countries["IN"] = true
+	}
+
+	if s.remote {
+		s.scope = remoteScope(low, structured, s.countries)
+	}
+	return s
+}
+
+func remoteScope(low, structured string, countries map[string]bool) int {
+	// 4 india, 3 apac, 2 worldwide, 1 unspecified, -1 foreign-only
+	if structured == "IN" || countries["IN"] || containsTerm(low, "india") || containsTerm(low, "bharat") {
+		return 4
+	}
+	if usRemote(low) || structured == "US" {
+		return -1
+	}
+	if containsTerm(low, "apac") || containsTerm(low, "asia pacific") || containsTerm(low, "asia-pacific") || containsTerm(low, "asia") {
+		return 3
+	}
+	if strings.Contains(low, "worldwide") || strings.Contains(low, "anywhere") || containsTerm(low, "global") || strings.Contains(low, "world") {
+		return 2
+	}
+	if containsTerm(low, "europe") || containsTerm(low, "emea") || containsTerm(low, "latam") || containsTerm(low, "north america") || containsTerm(low, "africa") {
+		return -1
+	}
+	// explicit other country and no India
+	for code := range countries {
+		if code != "IN" {
+			return -1
+		}
+	}
+	if foreignOnly(low) {
+		return -1
+	}
+	return 1
+}
+
+func usRemote(low string) bool {
+	if strings.Contains(low, "us-remote") || strings.Contains(low, "u.s.-remote") {
+		return true
+	}
+	if strings.Contains(low, "united states") || strings.Contains(low, "u.s.a") || strings.Contains(low, "u.s.") || containsTerm(low, "usa") || containsTerm(low, "us") {
+		return true
+	}
+	return false
+}
+
+func foreignOnly(low string) bool {
+	for _, c := range countryNames {
+		if containsTerm(low, c.name) {
+			return true
+		}
+	}
+	return false
+}
+
+func findCountries(low string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range countryNames {
+		if containsTerm(low, c.name) && !seen[c.code] {
+			seen[c.code] = true
+			out = append(out, c.code)
+		}
+	}
+	// bare "US" already handled as a country name "usa" / word us via usRemote, not as a kept country unless present
+	if containsTerm(low, "us") || strings.Contains(low, "united states") || containsTerm(low, "usa") {
+		if !seen["US"] {
+			out = append(out, "US")
+		}
+	}
+	if containsTerm(low, "uk") && !seen["GB"] {
+		out = append(out, "GB")
+	}
+	return out
+}
+
+func stateIndia(low string) bool {
+	// multi-word states first
+	for name := range indianStates {
+		if strings.Contains(name, " ") && containsTerm(low, name) {
+			return true
+		}
+	}
+	parts := splitPlace(low)
+	for _, p := range parts {
+		if indianStates[p] && p != "uk" && p != "ga" && p != "or" && p != "id" && p != "in" && p != "me" {
+			return true
+		}
+	}
+	return false
+}
+
+func findCities(low string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range cityAliases {
+		if containsTerm(low, a.from) && !seen[a.canon] {
+			// "ncr" alone is Delhi NCR; avoid matching inside other tokens via containsTerm
+			seen[a.canon] = true
+			out = append(out, a.canon)
+		}
+	}
+	return out
+}
+
+func canonCity(city string) string {
+	c := strings.ToLower(strings.TrimSpace(city))
+	if c == "" {
+		return ""
+	}
+	for _, a := range cityAliases {
+		if c == a.from {
+			return a.canon
+		}
+	}
+	return ""
+}
+
+func canonicalCountry(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	up := strings.ToUpper(v)
+	switch up {
+	case "IN", "IND":
+		return "IN"
+	case "US", "USA":
+		return "US"
+	case "GB", "UK":
+		return "GB"
+	case "SG", "DE", "CA", "AU", "FR", "IE", "NL", "JP", "CN", "AE", "BR", "PH", "ID", "MY", "VN", "TH", "HK", "TW", "PK", "BD", "LK", "NP", "NZ", "ZA":
+		return up
+	}
+	low := strings.ToLower(v)
+	if low == "india" || low == "bharat" || low == "republic of india" {
+		return "IN"
+	}
+	for _, c := range countryNames {
+		if low == c.name {
+			return c.code
+		}
+	}
+	if len(up) == 2 {
+		return up
+	}
+	return ""
+}
+
+func hasRemoteWord(low string) bool {
+	return strings.Contains(low, "remote") || strings.Contains(low, "work from home") || containsTerm(low, "wfh") ||
+		strings.Contains(low, "worldwide") || strings.Contains(low, "anywhere")
+}
+
+func containsTerm(text, term string) bool {
+	if term == "" || text == "" {
+		return false
+	}
+	start := 0
+	for {
+		i := strings.Index(text[start:], term)
+		if i < 0 {
+			return false
+		}
+		i += start
+		before := i == 0 || !isToken(rune(text[i-1]))
+		end := i + len(term)
+		after := end >= len(text) || !isToken(rune(text[end]))
+		// hyphen is a boundary so "us-remote" can match "us" and "remote" separately when needed
+		if i > 0 && (text[i-1] == '-' || text[i-1] == '/' || text[i-1] == '(' || text[i-1] == ',') {
+			before = true
+		}
+		if end < len(text) && (text[end] == '-' || text[end] == '/' || text[end] == ')' || text[end] == ',') {
+			after = true
+		}
+		if before && after {
+			return true
+		}
+		start = i + len(term)
+		if start >= len(text) {
+			return false
+		}
+	}
+}
+
+func isToken(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func splitPlace(low string) []string {
+	return strings.FieldsFunc(low, func(r rune) bool {
+		return r == ',' || r == '/' || r == '|' || r == ';' || r == '(' || r == ')' || unicode.IsSpace(r)
+	})
+}
+
+func joinNonEmpty(parts ...string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(p)
+	}
+	return b.String()
+}
+
+func appendUniq(xs []string, v string) []string {
+	for _, x := range xs {
+		if x == v {
+			return xs
+		}
+	}
+	return append(xs, v)
+}
+
+func containsStr(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func sortStrings(xs []string) {
+	for i := 1; i < len(xs); i++ {
+		j := i
+		for j > 0 && xs[j] < xs[j-1] {
+			xs[j], xs[j-1] = xs[j-1], xs[j]
+			j--
+		}
+	}
+}

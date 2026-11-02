@@ -1,0 +1,93 @@
+package greenhouse
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+func client() *httpclient.Client {
+	return httpclient.New(httpclient.Options{
+		UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2,
+		GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second,
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	})
+}
+
+func TestFetchAndDetail(t *testing.T) {
+	const etag = `"v1"`
+	var detailHits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("ua %s", r.Header.Get("User-Agent"))
+		}
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		if strings.Contains(r.URL.RawQuery, "content=true") {
+			t.Error("list must not request content=true")
+		}
+		if strings.HasSuffix(r.URL.Path, "/jobs/42") {
+			detailHits++
+			_, _ = w.Write([]byte(`{"id":42,"title":"Backend Engineer","content":"<p>Build <b>APIs</b></p><ul><li>Go</li></ul>","requisition_id":"REQ-1"}`))
+			return
+		}
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		_, _ = w.Write([]byte(`{"jobs":[{"id":42,"title":"Backend Engineer","absolute_url":"https://boards.greenhouse.io/acme/jobs/42?utm_source=x","updated_at":"2026-01-02T00:00:00Z","requisition_id":"REQ-1","location":{"name":"Bengaluru, India"},"departments":[{"name":"Engineering"}]}]}`))
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, client(), platform.Board{Token: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 1 || !res.Postings[0].NeedsDetail || res.Postings[0].DescriptionHTML != "" {
+		t.Fatalf("list %+v", res.Postings)
+	}
+	if res.ETag != etag {
+		t.Fatalf("etag %s", res.ETag)
+	}
+	p := res.Postings[0]
+	if err := (Source{}).Detail(ctx, client(), platform.Board{Token: "acme"}, &p); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.DescriptionHTML, "Go") || detailHits != 1 {
+		t.Fatalf("detail %q hits %d", p.DescriptionHTML, detailHits)
+	}
+	again, err := Source{}.Fetch(ctx, client(), platform.Board{Token: "acme", ETag: etag})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.NotModified {
+		t.Fatal("expected 304")
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	_, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "missing"})
+	var se *httpclient.StatusError
+	if !errors.As(err, &se) || se.Status != 404 {
+		t.Fatalf("err %v", err)
+	}
+}

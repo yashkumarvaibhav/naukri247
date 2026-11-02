@@ -1,0 +1,85 @@
+// Package platform is the shared shape of a job board and a posting.
+package platform
+
+import (
+	"context"
+	"regexp"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+)
+
+// Names of the five sources in this milestone.
+const (
+	Greenhouse       = "greenhouse"
+	Lever            = "lever"
+	Ashby            = "ashby"
+	SmartRecruiters  = "smartrecruiters"
+	Workday          = "workday"
+)
+
+var (
+	safeToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
+	safeWD    = regexp.MustCompile(`^wd[0-9]{1,3}$`)
+)
+
+// Board is one company's board on one platform.
+type Board struct {
+	Token      string
+	Tenant     string
+	Site       string
+	WD         string
+	ETag       string
+	PageCap    int
+	ShouldStop func([]Posting) bool
+}
+
+// Valid reports whether the board identifiers are safe to put in a URL.
+func (b Board) Valid(platform string) bool {
+	switch platform {
+	case Workday:
+		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
+	default:
+		return safeToken.MatchString(b.Token)
+	}
+}
+
+// Location is a structured location when the API provides one.
+type Location struct {
+	Text    string
+	City    string
+	Region  string
+	Country string
+	Remote  *bool
+}
+
+// Posting is one job as listed by a source, before India/tech filters.
+type Posting struct {
+	SourceJobID       string
+	RequisitionID     string
+	Title             string
+	Department        string
+	Locations         []Location
+	ApplyURL          string
+	PostedAt          *time.Time
+	DescriptionHTML   string
+	DescriptionPlain  string
+	Employment        string
+	Workplace         string
+	Compensation      string
+	NeedsDetail       bool
+}
+
+// Result is one board fetch.
+type Result struct {
+	Postings    []Posting
+	ETag        string
+	NotModified bool
+	Truncated   bool
+}
+
+// Source fetches a board and, when needed, one posting's description.
+type Source interface {
+	Fetch(ctx context.Context, c *httpclient.Client, b Board) (Result, error)
+	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
+}
