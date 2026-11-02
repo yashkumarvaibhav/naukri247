@@ -18,8 +18,23 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
    JD is read once; nightly batch; **public job data only**. Layer B never overrides an API field.
 5. **Every extracted value carries** `source` (api / rules / model) and `confidence` (high / medium / low). The site
    shows medium/low values with a small "from the description" hint; filters use only high/medium.
-6. **Quality bar:** per-field precision ≥ 95% on the orchestrator's hand-labelled sample (same benchmark file as the
-   classifier, extra columns); coverage reported per field in each crawl report.
+6. **Quality bar by reliability tier** (precision on the orchestrator's hand-labelled sample — same benchmark file as
+   the classifier, extra columns; coverage reported per field in each crawl report):
+   - **Tier A — copied from the job board's structured fields** (title, IDs, apply URL, structured location, posted
+     date where exact, department/team, Lever/Ashby workplace type, Ashby compensation, structured employment type):
+     **≈100%** — exactly what the employer entered. Errors only where the employer mislabels.
+   - **Tier B — clear patterns in the text** (INR salary/stipend when stated, experience years when numeric, education
+     level/branch, CGPA/% cut-offs, batch years, bond, notice period, shift, languages, openings, apply-by date, skills
+     mentioned): **≥ 95%**.
+   - **Tier C — needs judgement** (seniority across companies, required vs preferred without headings, work mode from
+     prose, sub-domains, benefits tags, hiring process, agency detection, tech/non-tech for vague titles): **≥ 85–90%**,
+     always shown with a "from the description" hint; the model layer (Layer B) aims to lift these.
+   - **Not extractable — never guessed:** pay that isn't disclosed, true work-from-office policy when unstated, exact
+     posting date behind Workday's "30+ days ago", which city a multi-city role sits in, the real employer behind
+     "a leading MNC", ghost/evergreen postings (only *signals* like age and reposts), visa sponsorship when not
+     mentioned, team culture, interview difficulty, company size/funding (comes from company data, EX-36), and text
+     inside scanned-image attachments (needs OCR, later). Absent means **"not stated"**, never "no".
+7. **Users can report wrong details** ("Report incorrect info" on the job page) — reports feed the benchmark and fixes.
 
 ## 2. Fixes to current extraction (from the 2026-11-03 review)
 
