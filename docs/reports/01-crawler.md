@@ -25,7 +25,7 @@ CI is green on the verified list ([41437821928](https://github.com/yashkumarvaib
 | Peak RSS | 108,832 kB (106 MB) | 94,516 kB (92 MB) |
 | Database size | 24,860,351 bytes | 41,342,655 bytes |
 | Average `pg_column_size` of `jobs.jobs` | 3,160.0 bytes | 3,019.5 bytes |
-| Whole database per open job | 9,276 bytes | 6,412 bytes |
+| Whole database per open job | 9,276 bytes | 6,414 bytes |
 | `dup_url` / `dup_req` | 0 / 0 | 0 / 0 |
 
 "Whole database per open job" is `pg_database_size` divided by open jobs, so it includes indexes and the other `jobs` tables. The column-size figure is the average width of a `jobs.jobs` row. Downloaded bytes are the HTTP bodies, not the stored size.
