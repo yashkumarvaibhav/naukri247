@@ -23,6 +23,7 @@ type fakeApply struct {
 	failed   []string
 	failMsg  []string
 	applyErr error
+	known    map[string]store.SourceInfo
 	applied  int
 	postings []store.Posting
 }
@@ -32,6 +33,9 @@ func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string,
 }
 func (f *fakeApply) BoardETag(context.Context, int64) (string, error) { return "", nil }
 func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.SourceInfo, error) {
+	if f.known != nil {
+		return f.known, nil
+	}
 	return map[string]store.SourceInfo{"2": {}}, nil
 }
 func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.ApplyResult, error) {
@@ -108,6 +112,92 @@ func TestApplyErrorIsRecorded(t *testing.T) {
 	}
 	if len(fake.failed) != 1 || fake.failed[0] != "error" || len(fake.failMsg) != 1 || !strings.Contains(fake.failMsg[0], "apply: duplicate source") {
 		t.Fatalf("failed=%v msg=%v", fake.failed, fake.failMsg)
+	}
+}
+
+func TestWorkdayUnknownTypeReadsDetail(t *testing.T) {
+	var details int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/job/") {
+			details++
+			_, _ = w.Write([]byte(`{"jobPostingInfo":{"title":"Software Engineer","jobDescription":"<p>Build</p>","location":"Bengaluru","timeType":"Full time","country":{"descriptor":"India"}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Engineer_JR1","locationsText":"Bengaluru","postedOn":"Posted Today","bulletFields":["JR1"]}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{known: map[string]store.SourceInfo{
+		"/job/Bengaluru/Engineer_JR1": {JobType: "unknown"},
+	}}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workday", Tenant: "acme", Site: "Careers", WD: "wd5"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if details != 1 || len(fake.postings) != 1 || fake.postings[0].JobType != "full-time" {
+		t.Fatalf("details=%d postings=%+v", details, fake.postings)
+	}
+}
+
+func TestKnownJobTypeIsKeptWithoutAnotherDetail(t *testing.T) {
+	var details int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/job/") {
+			details++
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Engineer_JR1","locationsText":"Bengaluru","postedOn":"Posted Today","bulletFields":["JR1"]}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{known: map[string]store.SourceInfo{
+		"/job/Bengaluru/Engineer_JR1": {JobType: "full-time"},
+	}}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workday", Tenant: "acme", Site: "Careers", WD: "wd5"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if details != 0 || len(fake.postings) != 1 || fake.postings[0].JobType != "full-time" {
+		t.Fatalf("details=%d postings=%+v", details, fake.postings)
+	}
+}
+
+func TestDetailDepartmentReclassifies(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
+			_, _ = w.Write([]byte(`{"id":9,"title":"Analyst","content":"<p>Systems work in Bengaluru</p>","departments":[{"name":"Engineering"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"id":9,"title":"Analyst","absolute_url":"https://example.com/9","location":{"name":"Bengaluru"}}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{known: map[string]store.SourceInfo{}}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.postings) != 1 || fake.postings[0].TechCategory != "software" || fake.postings[0].TechUnsure {
+		t.Fatalf("%+v", fake.postings)
 	}
 }
 

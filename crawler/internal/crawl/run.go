@@ -15,6 +15,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
@@ -305,17 +306,33 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		info, seen := known[p.SourceJobID]
+		listType := parse.JobType(p.Employment, p.Title, "")
 		needDetail := p.NeedsDetail && (!seen || info.DescriptionEmpty)
+		// Workday's list puts the time type on the detail call. Requisition ids
+		// in bulletFields are not a job type. Fetch the detail once when the
+		// stored type is still unknown; later crawls reuse the stored type.
+		needType := b.Platform == platform.Workday && seen && !info.DescriptionEmpty && listType == "unknown" && (info.JobType == "" || info.JobType == "unknown")
 		hasPlain := !p.NeedsDetail
-		if needDetail {
+		if needDetail || needType {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				if !seen {
 					continue
 				}
-				hasPlain = false
-			} else {
+				if needDetail {
+					hasPlain = false
+				}
+			} else if needDetail || needType {
 				hasPlain = true
 			}
+		}
+		if parse.JobType(p.Employment, p.Title, "") == "unknown" && seen && info.JobType != "" && info.JobType != "unknown" {
+			p.Employment = info.JobType
+		}
+		// Detail can add a department or team the list did not have.
+		cat, keep, unsure = filter.ClassifyTech(p.Title, p.Department)
+		if !keep {
+			dropTech++
+			continue
 		}
 		row := toStore(p, place, cat, unsure, hasPlain)
 		kept = append(kept, row)

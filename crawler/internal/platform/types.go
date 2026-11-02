@@ -4,6 +4,7 @@ package platform
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -11,11 +12,11 @@ import (
 
 // Names of the five sources in this milestone.
 const (
-	Greenhouse       = "greenhouse"
-	Lever            = "lever"
-	Ashby            = "ashby"
-	SmartRecruiters  = "smartrecruiters"
-	Workday          = "workday"
+	Greenhouse      = "greenhouse"
+	Lever           = "lever"
+	Ashby           = "ashby"
+	SmartRecruiters = "smartrecruiters"
+	Workday         = "workday"
 )
 
 var (
@@ -32,6 +33,22 @@ type Board struct {
 	ETag       string
 	PageCap    int
 	ShouldStop func([]Posting) bool
+}
+
+// JoinFields concatenates the department and team values a board sent.
+func JoinFields(parts ...string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(p)
+	}
+	return b.String()
 }
 
 // Valid reports whether the board identifiers are safe to put in a URL.
@@ -55,19 +72,19 @@ type Location struct {
 
 // Posting is one job as listed by a source, before India/tech filters.
 type Posting struct {
-	SourceJobID       string
-	RequisitionID     string
-	Title             string
-	Department        string
-	Locations         []Location
-	ApplyURL          string
-	PostedAt          *time.Time
-	DescriptionHTML   string
-	DescriptionPlain  string
-	Employment        string
-	Workplace         string
-	Compensation      string
-	NeedsDetail       bool
+	SourceJobID      string
+	RequisitionID    string
+	Title            string
+	Department       string
+	Locations        []Location
+	ApplyURL         string
+	PostedAt         *time.Time
+	DescriptionHTML  string
+	DescriptionPlain string
+	Employment       string
+	Workplace        string
+	Compensation     string
+	NeedsDetail      bool
 }
 
 // Result is one board fetch.

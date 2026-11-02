@@ -22,7 +22,7 @@ func TestFetchIncludesDescription(t *testing.T) {
 			t.Errorf("mode %s", r.URL.RawQuery)
 		}
 		w.Header().Set("ETag", `"L"`)
-		_, _ = w.Write([]byte(`[{"id":"abc","text":"Backend Engineer","categories":{"commitment":"Full-time","department":"Engineering","location":"Bangalore","allLocations":["Bangalore","Hyderabad"]},"description":"<p>Build</p>","descriptionPlain":"Build services","lists":[{"text":"Requirements","content":"<li>Go</li>"}],"applyUrl":"https://jobs.lever.co/acme/abc/apply","createdAt":1700000000000,"country":"IN","workplaceType":"hybrid"}]`))
+		_, _ = w.Write([]byte(`[{"id":"abc","text":"Backend Engineer","categories":{"commitment":"Full-time","department":"Engineering","team":"Platform","location":"Bangalore","allLocations":["Bangalore","Hyderabad"]},"description":"<p>Build</p>","descriptionPlain":"Build services","lists":[{"text":"Requirements","content":"<li>Go</li>"}],"applyUrl":"https://jobs.lever.co/acme/abc/apply","createdAt":1700000000000,"country":"IN","workplaceType":"hybrid"}]`))
 	}))
 	defer srv.Close()
 	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
@@ -35,5 +35,8 @@ func TestFetchIncludesDescription(t *testing.T) {
 	}
 	if res.Postings[0].DescriptionPlain == "" || len(res.Postings[0].Locations) != 2 {
 		t.Fatalf("%+v", res.Postings[0])
+	}
+	if res.Postings[0].Employment != "Full-time" || res.Postings[0].Department != "Engineering Platform" {
+		t.Fatalf("employment %q department %q", res.Postings[0].Employment, res.Postings[0].Department)
 	}
 }

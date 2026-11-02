@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -67,6 +68,12 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	filled := j.posting()
 	p.DescriptionHTML = filled.DescriptionHTML
 	p.DescriptionPlain = filled.DescriptionPlain
+	if filled.Department != "" {
+		p.Department = filled.Department
+	}
+	if filled.Employment != "" {
+		p.Employment = filled.Employment
+	}
 	if p.RequisitionID == "" {
 		p.RequisitionID = filled.RequisitionID
 	}
@@ -94,6 +101,12 @@ type ghJob struct {
 		Name     string `json:"name"`
 		Location string `json:"location"`
 	} `json:"offices"`
+	Metadata []ghMeta `json:"metadata"`
+}
+
+type ghMeta struct {
+	Name  string          `json:"name"`
+	Value json.RawMessage `json:"value"`
 }
 
 func (j ghJob) posting() platform.Posting {
@@ -106,9 +119,13 @@ func (j ghJob) posting() platform.Posting {
 		DescriptionHTML: j.Content,
 		NeedsDetail:     j.Content == "",
 	}
-	if len(j.Departments) > 0 {
-		p.Department = j.Departments[0].Name
+	var dept []string
+	if len(j.Departments) > 0 && j.Departments[0].Name != "" {
+		dept = append(dept, j.Departments[0].Name)
 	}
+	dept = append(dept, metaValues(j.Metadata, "department", "department (job board)", "team", "job family", "org (job board)")...)
+	p.Department = platform.JoinFields(dept...)
+	p.Employment = greenhouseEmployment(j.Metadata)
 	if j.Location.Name != "" {
 		p.Locations = append(p.Locations, platform.Location{Text: j.Location.Name})
 	}
@@ -122,6 +139,64 @@ func (j ghJob) posting() platform.Posting {
 		}
 	}
 	return p
+}
+
+func greenhouseEmployment(metas []ghMeta) string {
+	vals := map[string]string{}
+	for _, m := range metas {
+		name := strings.ToLower(strings.TrimSpace(m.Name))
+		val := metaString(m.Value)
+		if name == "" || val == "" {
+			continue
+		}
+		vals[name] = val
+	}
+	for _, key := range []string{"worker sub-type", "worker subtype", "employee type"} {
+		if v := vals[key]; strings.Contains(strings.ToLower(v), "intern") && !strings.Contains(strings.ToLower(v), "international") {
+			return v
+		}
+	}
+	for _, key := range []string{"time type", "employment type", "employee type", "job type", "commitment", "position type", "worker sub-type", "worker subtype"} {
+		if v := vals[key]; v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func metaValues(metas []ghMeta, names ...string) []string {
+	want := map[string]struct{}{}
+	for _, n := range names {
+		want[n] = struct{}{}
+	}
+	var out []string
+	seen := map[string]struct{}{}
+	for _, m := range metas {
+		if _, ok := want[strings.ToLower(strings.TrimSpace(m.Name))]; !ok {
+			continue
+		}
+		val := metaString(m.Value)
+		if val == "" {
+			continue
+		}
+		if _, ok := seen[val]; ok {
+			continue
+		}
+		seen[val] = struct{}{}
+		out = append(out, val)
+	}
+	return out
+}
+
+func metaString(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(s)
 }
 
 func firstNonEmpty(a, b string) string {

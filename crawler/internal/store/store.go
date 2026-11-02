@@ -146,6 +146,7 @@ type ApplyResult struct {
 // SourceInfo says whether we already stored a posting and still need its description.
 type SourceInfo struct {
 	DescriptionEmpty bool
+	JobType          string
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -153,7 +154,7 @@ var emptyDescHash = sha256.Sum256(nil)
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, j.description_hash = $2
+		SELECT s.source_job_id, j.description_hash = $2, j.job_type
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -163,12 +164,12 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 	defer rows.Close()
 	out := map[string]SourceInfo{}
 	for rows.Next() {
+		var info SourceInfo
 		var id string
-		var empty bool
-		if err := rows.Scan(&id, &empty); err != nil {
+		if err := rows.Scan(&id, &info.DescriptionEmpty, &info.JobType); err != nil {
 			return nil, err
 		}
-		out[id] = SourceInfo{DescriptionEmpty: empty}
+		out[id] = info
 	}
 	return out, rows.Err()
 }

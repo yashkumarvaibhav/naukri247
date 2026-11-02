@@ -66,6 +66,7 @@ type ashJob struct {
 	ID             string `json:"id"`
 	Title          string `json:"title"`
 	Department     string `json:"department"`
+	Team           string `json:"team"`
 	EmploymentType string `json:"employmentType"`
 	Location       string `json:"location"`
 	IsRemote       bool   `json:"isRemote"`
@@ -107,7 +108,7 @@ func (j ashJob) posting() platform.Posting {
 	p := platform.Posting{
 		SourceJobID:      j.ID,
 		Title:            j.Title,
-		Department:       j.Department,
+		Department:       platform.JoinFields(j.Department, j.Team),
 		ApplyURL:         apply,
 		PostedAt:         platform.ParseTime(j.Published),
 		DescriptionHTML:  j.HTML,

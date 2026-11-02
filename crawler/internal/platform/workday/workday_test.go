@@ -49,14 +49,17 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 	if len(res.Postings) != 2 || res.Truncated {
 		t.Fatalf("n=%d trunc=%v posts=%d", len(res.Postings), res.Truncated, posts.Load())
 	}
-	if res.Postings[0].RequisitionID != "JR1" || !res.Postings[0].NeedsDetail {
+	if res.Postings[0].RequisitionID != "JR1" || !res.Postings[0].NeedsDetail || res.Postings[0].Employment != "Full time" {
 		t.Fatalf("%+v", res.Postings[0])
+	}
+	if res.Postings[1].Employment != "" {
+		t.Fatalf("req id is not a time type: %q", res.Postings[1].Employment)
 	}
 	p := res.Postings[0]
 	if err := (Source{}).Detail(ctx, c, platform.Board{Tenant: "nvidia", Site: "NVIDIAExternalCareerSite", WD: "wd5"}, &p); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" {
+	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" || p.Employment != "Full time" {
 		t.Fatalf("%+v plain %q", p, p.DescriptionPlain)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -215,8 +216,12 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 	host := fmt.Sprintf("https://%s.%s.myworkdayjobs.com", b.Tenant, b.WD)
 	apply := host + "/en-US/" + b.Site + j.ExternalPath
 	emp := ""
-	if len(j.BulletFields) > 0 {
-		emp = strings.Join(j.BulletFields, " ")
+	for _, field := range j.BulletFields {
+		// Most bullets are requisition ids. Keep the one that is a time type.
+		if parse.JobType(field, "", "") != "unknown" {
+			emp = field
+			break
+		}
 	}
 	return platform.Posting{
 		SourceJobID:   j.ExternalPath,

@@ -29,7 +29,7 @@ func TestFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Postings) != 1 || res.Postings[0].Compensation != "20-40 LPA" || res.Postings[0].NeedsDetail {
+	if len(res.Postings) != 1 || res.Postings[0].Compensation != "20-40 LPA" || res.Postings[0].NeedsDetail || res.Postings[0].Employment != "FullTime" {
 		t.Fatalf("%+v", res.Postings[0])
 	}
 }

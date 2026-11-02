@@ -52,17 +52,25 @@ func ParseExperience(title, text string) Experience {
 	return Experience{}
 }
 
+var (
+	internWord  = regexp.MustCompile(`(?i)\bintern(?:ship|s)?\b`)
+	regularWord = regexp.MustCompile(`(?i)\bregular\b`)
+)
+
 // JobType is one of full-time, internship, contract, part-time, unknown.
+// Employment values from the boards are not consistent: "Full time",
+// "Full-time", "FullTime", "Regular", "Intern (Fixed Term)", "Temporary".
 func JobType(employment, title, text string) string {
 	blob := strings.ToLower(employment + " " + title)
+	compact := strings.NewReplacer("-", "", " ", "", "_", "").Replace(blob)
 	switch {
-	case strings.Contains(blob, "intern"):
+	case internWord.MatchString(blob):
 		return "internship"
-	case strings.Contains(blob, "contract") || strings.Contains(blob, "temporary") || strings.Contains(blob, "contractor"):
-		return "contract"
-	case strings.Contains(blob, "part-time") || strings.Contains(blob, "part time"):
+	case strings.Contains(compact, "parttime"):
 		return "part-time"
-	case strings.Contains(blob, "full-time") || strings.Contains(blob, "full time") || strings.Contains(blob, "permanent") || strings.Contains(blob, "regular"):
+	case strings.Contains(blob, "contract") || strings.Contains(blob, "contractor") || strings.Contains(blob, "temporary") || strings.Contains(blob, "contingent") || strings.Contains(compact, "fixedterm"):
+		return "contract"
+	case strings.Contains(compact, "fulltime") || strings.Contains(blob, "permanent") || regularWord.MatchString(blob):
 		return "full-time"
 	}
 	low := strings.ToLower(text)

@@ -39,6 +39,21 @@ func TestExperience(t *testing.T) {
 	if JobType("Part-time", "Designer", "") != "part-time" {
 		t.Fatal("pt")
 	}
+	if JobType("FullTime", "Engineer", "") != "full-time" {
+		t.Fatal("fulltime")
+	}
+	if JobType("Regular", "Analyst", "") != "full-time" {
+		t.Fatal("regular")
+	}
+	if JobType("Intern (Fixed Term)", "Analyst", "") != "internship" {
+		t.Fatal("fixed term intern")
+	}
+	if JobType("Temporary", "Analyst", "") != "contract" {
+		t.Fatal("temporary")
+	}
+	if JobType("", "International Marketing Manager", "") != "unknown" {
+		t.Fatal("international is not an internship")
+	}
 	if !FresherFriendly("Junior Engineer", "", Experience{}) {
 		t.Fatal("junior")
 	}

@@ -65,6 +65,7 @@ type lvJob struct {
 	Categories  struct {
 		Commitment   string   `json:"commitment"`
 		Department   string   `json:"department"`
+		Team         string   `json:"team"`
 		Location     string   `json:"location"`
 		AllLocations []string `json:"allLocations"`
 	} `json:"categories"`
@@ -102,7 +103,7 @@ func (j lvJob) posting() platform.Posting {
 	p := platform.Posting{
 		SourceJobID:      j.ID,
 		Title:            j.Text,
-		Department:       j.Categories.Department,
+		Department:       platform.JoinFields(j.Categories.Department, j.Categories.Team),
 		ApplyURL:         apply,
 		PostedAt:         platform.ParseMillis(j.CreatedAt),
 		DescriptionHTML:  j.Description,

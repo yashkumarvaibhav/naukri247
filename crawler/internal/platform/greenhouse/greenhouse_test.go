@@ -76,6 +76,62 @@ func TestFetchAndDetail(t *testing.T) {
 	}
 }
 
+func TestMetadataEmploymentAndDepartment(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/jobs/7") {
+			_, _ = w.Write([]byte(`{"id":7,"title":"Analyst","content":"<p>Systems</p>","departments":[{"name":"Engineering"}],"metadata":[{"name":"Time Type","value":"Full-time","value_type":"single_select"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"id":7,"title":"Analyst","absolute_url":"https://example.com/7","location":{"name":"Bengaluru"},"metadata":[
+			{"name":"Time Type","value":"Full-time","value_type":"single_select"},
+			{"name":"Worker Sub-Type","value":"Regular","value_type":"single_select"},
+			{"name":"Department","value":"Engineering","value_type":"single_select"},
+			{"name":"Job Family","value":"Software","value_type":"single_select"}
+		]}]}`))
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, client(), platform.Board{Token: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := res.Postings[0]
+	if p.Employment != "Full-time" || !strings.Contains(p.Department, "Engineering") || !strings.Contains(p.Department, "Software") {
+		t.Fatalf("%+v", p)
+	}
+	if err := (Source{}).Detail(ctx, client(), platform.Board{Token: "acme"}, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Department != "Engineering" || p.Employment != "Full-time" {
+		t.Fatalf("detail %+v", p)
+	}
+}
+
+func TestWorkerSubtypeInternWins(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"id":8,"title":"Engineer","absolute_url":"https://example.com/8","metadata":[
+			{"name":"Time Type","value":"Full-time"},
+			{"name":"Worker Sub-Type","value":"Intern (Fixed Term)"}
+		]}]}`))
+	}))
+	defer srv.Close()
+	res, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Postings[0].Employment != "Intern (Fixed Term)" {
+		t.Fatalf("%q", res.Postings[0].Employment)
+	}
+}
+
 func TestNotFound(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
