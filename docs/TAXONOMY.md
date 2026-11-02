@@ -1,0 +1,99 @@
+# naukri247 — job taxonomy (domains and sub-domains)
+
+_v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filters (SF-4), profile target roles
+(PR-1) and matching (MA-1). IDs are stable — change names freely, never reuse an ID._
+
+## Rules
+
+1. Every kept job has **one or both domains** and **one or more sub-domains** (multi-label). Example: "ML Engineer —
+   Full Stack" → `software_it` + `ai_ml`, `full_stack`. "Data Scientist" → `software_it` + `data_science` only.
+   "Embedded Software Engineer" → both domains + `embedded_firmware`.
+2. **Titles are often unclear, so the job description (JD) decides whenever the title can't.** Classification runs in
+   stages (CR-6):
+   - **Stage 1 — title + department/team:** clear keep (e.g. "Backend Engineer"), clear drop (e.g. "Pharmacy Intern"),
+     or **ambiguous** (e.g. "Associate", "Analyst II", "Engineer", "Specialist", "Consultant", "Project Manager").
+   - **Stage 2 — JD text** (fetched for every ambiguous India posting, even where the list API has no description):
+     look in the responsibilities/requirements for **distinct skills from the skill dictionary** and for domain
+     signals — software (Java, Python, React, AWS, Kubernetes, SQL…), chips/electronics (Verilog, SystemVerilog, UVM,
+     STA, Cadence/Synopsys, PCB, Altium, firmware/RTOS…) — versus non-tech signals (patients, pharmacy, sales quotas,
+     IFRS/GAAP, KYC, lab protocols…). Keep only when the tech signals clearly win (e.g. ≥3 distinct tech skills in the
+     requirements); otherwise drop.
+   - **Sub-domains** come from the title first, then department, then **strong JD signals** (≥2 skills of that
+     sub-domain's family in the requirements — never a single passing mention). Kept jobs always have their JD, so
+     clear-title jobs get refined too (e.g. "Software Engineer" whose JD is all PyTorch/LLMs → also `ai_ml`).
+   - **Attached documents:** if a posting's text is nearly empty but it links an attached JD (PDF/DOCX), count and report
+     it in v1; parsing attachments comes later.
+   - **Stage 3 (later, M2+):** titles still ambiguous after the JD go to a free open-source model on Mudit's GPU
+     (public job data only) in a nightly batch; each distinct title/JD is labelled once and cached.
+3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
+   `software_general` / `hardware_general` — not "unsure".
+4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when
+   the department/team is a tech org; then tagged with that org's domain and `*_general`.
+5. Anything in the **Excluded** list is dropped unless the title clearly names a kept sub-domain
+   ("Finance Systems Engineer" → kept as `it_systems`; "Mechanical Engineer" → dropped).
+
+## Domain `software_it` — Software & IT
+
+| ID | Name | Typical titles / signals |
+|---|---|---|
+| `software_general` | Software engineering (general) | Software Engineer, SDE I/II/III, Member of Technical Staff, Programmer — no specialty stated |
+| `backend` | Backend | Backend, server-side, API, Java/Go/Node/Python developer (server), microservices |
+| `frontend` | Frontend | Frontend, web UI, React/Angular/Vue developer |
+| `full_stack` | Full stack | Full stack, MERN/MEAN |
+| `mobile` | Mobile | Android, iOS, Flutter, React Native |
+| `ai_ml` | AI / ML | ML/AI engineer, applied scientist, LLM, NLP, computer vision, MLOps, AI research |
+| `data_science` | Data science | Data scientist, decision scientist, statistician (modelling), quant research (tech) |
+| `data_engineering` | Data engineering | Data engineer, ETL, big data, data platform, analytics engineer |
+| `data_analytics` | Data / BI analytics | Data analyst, BI developer, reporting/Power BI/Tableau, product analyst |
+| `devops_cloud` | DevOps / Cloud / SRE | DevOps, SRE, cloud, platform/infrastructure engineer, Kubernetes, release engineering |
+| `qa_test` | QA / Test | QA, SDET, test automation, performance testing |
+| `security` | Security | AppSec, cloud/network security, SOC, pentest, IAM, security GRC |
+| `it_systems` | IT support & enterprise systems | IT support, help desk, sysadmin, DBA, network admin, SAP/Salesforce/ERP/Workday admin & consultants, business-systems analyst |
+| `product_management` | Product management | Product manager/owner, APM, group PM |
+| `ui_ux` | UI / UX design | Product designer, UX/UI designer, UX researcher, interaction designer |
+| `technical_program` | Technical program / project management | TPM, technical project manager, scrum master, delivery manager (tech) |
+| `engineering_management` | Engineering leadership | Engineering manager, director/head/VP of engineering, CTO |
+| `solutions_architecture` | Solutions / technical architecture | Solution/enterprise/technical/cloud architect (not presales) |
+| `devrel_techwriting` | DevRel / technical writing | Technical writer, documentation engineer, developer advocate |
+
+## Domain `hardware_electronics` — Chips & Electronics
+
+| ID | Name | Typical titles / signals |
+|---|---|---|
+| `hardware_general` | Hardware / electronics (general) | Hardware engineer, electronics engineer — no specialty stated |
+| `asic_digital_design` | Digital / ASIC / RTL design | RTL, ASIC, SoC, micro-architecture, Verilog/VHDL design |
+| `design_verification` | Design verification | DV, UVM, SystemVerilog verification, formal verification, emulation (verification) |
+| `physical_design` | Physical design / STA | Physical design, place & route, STA/timing, floorplanning, layout (digital) |
+| `dft` | DFT / test | DFT, ATPG, scan, MBIST |
+| `analog_mixed_signal` | Analog / mixed-signal / RF | Analog/AMS/RF IC design, PLL, SerDes (analog), analog layout |
+| `post_silicon_validation` | Post-silicon validation | Silicon/system validation, bring-up, characterization, high-speed IO validation |
+| `fpga` | FPGA / prototyping | FPGA design, FPGA prototyping |
+| `embedded_firmware` | Embedded / firmware (**both domains**) | Firmware, embedded C, BSP, device drivers, bootloader, BIOS, RTOS |
+| `board_hardware` | Board / electronics hardware | PCB/board design, signal/power integrity, electronics hardware, power electronics |
+| `semiconductor_process` | Semiconductor process & devices | Device modelling, process/integration/yield engineer, TCAD, packaging (semiconductor) |
+| `cad_eda` | CAD / EDA | EDA/CAD engineer, design methodology/flows |
+
+## Excluded (dropped)
+
+- **Non-software, non-electronics engineering:** mechanical, structural, civil, environmental, chemical, electrical
+  power/utilities (substation, HVDC, grid, transformers), manufacturing/production, plant "project engineering",
+  EHS/sustainability, non-software quality (QC, GMP).
+- **Non-tech families:** finance, banking/ops, accounting, audit, tax, legal, HR/recruiting, sales (incl. sales/presales
+  engineers), marketing, communications, pharmacy, clinical, medical, nursing/care, customer service/success, supply
+  chain, procurement, logistics, regulatory, facilities, admin.
+
+## Where it's used
+
+| Place | How |
+|---|---|
+| Crawler (CR-6, CR-7) | stores `domains[]`, `subdomains[]`, `tech_unsure` per job; `job_search` gets the sub-domain ids |
+| Search (SF-4) | "Field" filter: Software & IT · Chips & Electronics (either or both) → sub-domain chips (multi-select, OR within) |
+| Profile (PR-1) | target roles are picked from these sub-domains |
+| Matching (MA-1) | role fit = overlap between the job's sub-domains and the search's chosen sub-domains |
+| Job card (UX-SPEC §5) | up to 3 sub-domain tags |
+
+## Quality bar (CR-6)
+
+Measured on the hand-labelled benchmark `crawler/internal/filter/testdata/labeled_titles.csv` (columns: company,
+platform, title, department, keep, domains, subdomains), labelled by the orchestrator from real postings:
+keep/drop **precision ≥ 95% and recall ≥ 95%**, domain accuracy ≥ 95%, sub-domain **micro-F1 ≥ 0.90**. CI runs it.

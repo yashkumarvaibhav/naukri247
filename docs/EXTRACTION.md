@@ -1,0 +1,124 @@
+# naukri247 — what we extract from every job posting
+
+_v0.1, 2026-11-03 (D-035). Goal: capture **every useful fact the posting actually states**, accurately, so filters,
+matching and the tech classifier (`docs/TAXONOMY.md`) work well. Never invent: if the posting doesn't say it, the
+field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and `docs/TRACEABILITY.md`._
+
+## 1. How extraction works
+
+1. **Sources, in order of trust:** the job board's structured fields (API) → the JD text → the title → the company
+   registry (company-level facts, not from the JD).
+2. **JD section splitter (EX-0)** — first, split the plain-text JD into: about the company · responsibilities ·
+   **requirements (must-have)** · **preferred (nice-to-have)** · benefits/perks · hiring process · eligibility ·
+   other. Uses headings and common phrasings ("What you'll do", "Must have", "Good to have", "Qualifications",
+   "Who can apply", "Perks"). Every extractor and the classifier use these sections instead of the whole text.
+3. **Layer A — rules in the crawler (now):** deterministic extractors with tests for everything with clear patterns.
+4. **Layer B — open-source model on Mudit's GPU (next, M2):** a free local model reads the JD and returns JSON for
+   the fields rules miss or mark low-confidence; validated against a schema; **cached by `description_hash`** so each
+   JD is read once; nightly batch; **public job data only**. Layer B never overrides an API field.
+5. **Every extracted value carries** `source` (api / rules / model) and `confidence` (high / medium / low). The site
+   shows medium/low values with a small "from the description" hint; filters use only high/medium.
+6. **Quality bar:** per-field precision ≥ 95% on the orchestrator's hand-labelled sample (same benchmark file as the
+   classifier, extra columns); coverage reported per field in each crawl report.
+
+## 2. Fixes to current extraction (from the 2026-11-03 review)
+
+| ID | Problem seen | Fix |
+|---|---|---|
+| EX-F1 | Work mode says **onsite for 96%** (defaults to onsite whenever a city is listed) | Only set onsite/hybrid/remote when the API or JD states it (incl. "3 days in office" → hybrid, `office_days=3`); otherwise `unknown` |
+| EX-F2 | **84 of 90 salaries are USD** ranges pasted from US pay-transparency text | Keep only salaries that apply to the India role (INR, or stated for India); foreign ranges stored as `foreign_pay_range` and **never shown as the salary** |
+| EX-F3 | Skill **"Go" on 698 jobs** — matches the English word "go" | Ambiguous aliases (Go, R, C, Rust, Spark, Swift, Dart, Ruby…) need context (e.g. "Golang", "Go language", next to other languages, in a skills list) |
+| EX-F4 | Department/team used but **not saved** | Store it (`department`, `team`) |
+| EX-F5 | Experience found for only **34%** | More patterns: "minimum/at least N years", "N–M yrs", months, "N+ years of experience in …", "fresher", per-skill years |
+| EX-F6 | Skill list has only **155 skills** | Grow to ~2–3k with aliases and families (software / chips & electronics / data / cloud / tools / certifications) |
+
+## 3. Fields
+
+### Already extracted today (kept as they are; listed so this doc is the complete list)
+| ID | Field | From | Filled (2026-11-03) |
+|---|---|---|---|
+| EX-A1 | `title` | job board field | 100% |
+| EX-A2 | `locations[]` (normalised cities), `country_codes[]`, `remote_scope` (India / APAC / worldwide), `location_unknown` | job board location fields (CR-5) | city 91% |
+| EX-A3 | `posted_at` | job board field (Workday "Posted N Days Ago" → date) | 99% |
+| EX-A4 | `apply_url`, normalised apply URL, source job ID, `requisition_id` | job board fields (CR-8 dedup) | 100% |
+| EX-A5 | full description | stored as compressed plain text (CR-7) | 100% |
+| EX-A6 | `job_type`, `work_mode`, experience, salary, fresher flag, skills | rules — being improved below (EX-4, EX-5, EX-10, EX-21, EX-19, EX-15 and fixes F1–F6) | see §2 |
+
+
+### Role
+| ID | Field | Notes / examples | Used by |
+|---|---|---|---|
+| EX-1 | `domains[]`, `subdomains[]` | Per `docs/TAXONOMY.md` (title → department → JD requirements) | filters, matching, card |
+| EX-2 | `seniority` | intern · entry · mid · senior · lead/staff · principal · manager · director+ (from title + years) | filter, matching |
+| EX-3 | `department`, `team` | API fields (EX-F4) | classification, job page |
+| EX-4 | `job_type` | full-time · internship · contract · part-time · apprenticeship; internship `duration_months` | filter |
+| EX-5 | `work_mode`, `office_days` | onsite · hybrid · remote (EX-F1); "3 days a week in office" → 3 | filter, card |
+| EX-6 | `shift` | day · night · US shift · UK shift · rotational · flexible | filter, job page |
+| EX-7 | `openings` | "5 positions", "multiple openings" | job page |
+| EX-8 | `travel`, `on_call` | travel % or yes/no; on-call/24×7 support duty | job page |
+| EX-9 | `reports_to`, `team_size` | when stated | job page |
+
+### Requirements / eligibility
+| ID | Field | Notes / examples | Used by |
+|---|---|---|---|
+| EX-10 | `exp_min`, `exp_max` (years) | EX-F5 | filter, matching, fresher flag |
+| EX-11 | `education_level` | diploma · bachelor's · master's · PhD; "or equivalent experience" flag | filter, matching |
+| EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
+| EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
+| EX-14 | `batch_years[]` | "2025/2026 graduates", "class of 2026" | **eligibility filter for students** |
+| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements vs preferred sections (dictionary); per-skill years when stated | **matching (required weigh more)**, classification |
+| EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
+| EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
+| EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |
+| EX-19 | `fresher_friendly` | MA-5 using EX-2/EX-10/EX-14 | filter, card |
+| EX-20 | `diversity_hiring` | women-only drive, PwD, returnship, veterans (tags) | filter, job page |
+
+### Pay and terms
+| ID | Field | Notes / examples | Used by |
+|---|---|---|---|
+| EX-21 | `salary_min/max` (INR, yearly) | India pay only (EX-F2); LPA, ₹/month, CTC; `pay_basis` (CTC / fixed) | filter, card |
+| EX-22 | `stipend` (INR/month) | internships | filter, card |
+| EX-23 | `variable_pay`, `equity` | bonus %, ESOPs/RSUs mentioned | job page |
+| EX-24 | `bond_months`, `bond_amount` | service agreement / bond | **"no bond" filter**, warning on card |
+| EX-25 | `probation_months` | | job page |
+| EX-26 | `benefits[]` | health insurance, WFH allowance, learning budget, meals, cab, gym, parental leave… (tags) | job page, filter later |
+| EX-27 | `relocation`, `visa_sponsorship` | yes/no when stated | job page |
+| EX-28 | `foreign_pay_range` | kept for transparency, never shown as salary (EX-F2) | — |
+
+### Hiring process and dates
+| ID | Field | Notes / examples | Used by |
+|---|---|---|---|
+| EX-29 | `process_steps[]`, `rounds` | online test, technical rounds, HR, assignment | job page, tracker |
+| EX-30 | `apply_by`, `start_date` | closing date (`validThrough`), joining date | card ("closes in 3 days"), expiry |
+| EX-31 | `posted_at` | API (exists) | sort, card |
+| EX-32 | `via_agency` | "our client", "leading MNC", recruiter postings | label "via agency", dedup layer 4 |
+| EX-33 | `internal_only` | "internal candidates only" | drop |
+
+### Text quality
+| ID | Field | Notes | Used by |
+|---|---|---|---|
+| EX-34 | `jd_length`, `jd_language` | | quality, Layer B queue |
+| EX-35 | `has_attachment`, `attachment_url` | near-empty JD with an attached file (parse later) | Layer B queue |
+
+### Company-level — EX-36 (from the company registry, not the JD; later step)
+`company_type` (product · services · GCC · startup · consulting), `industry`, `size_band`, `hq_country`,
+`funding_stage`, `website`, `logo` — filled from company data, shown on cards and as filters.
+
+## 4. Storage
+
+- Columns for anything used in filters or matching: domains/subdomains, seniority, job_type, work_mode, office_days,
+  shift, exp_min/max, education_level, min_cgpa, batch_years, notice_period_max_days, salary (INR), stipend,
+  bond_months, fresher_friendly, via_agency, apply_by. Compact copies of the filter ones go in `job_search`.
+- Everything else in one `details JSONB` column: `{field: {value, source, confidence}}`.
+- Expected extra size: ~0.5–1 KB per job — fine for the 32 GB database (RESEARCH §3.1).
+
+## 5. Where it shows up (UX-SPEC)
+
+- **Job card:** match %, title, company, sub-domain tags, city / work mode, experience, INR pay or stipend, "fresher
+  friendly", "bond" warning, "closes in N days".
+- **Job page "Key facts" box:** every extracted field that has a value, grouped as above, with "from the description"
+  hints for medium/low confidence.
+- **Filters (SF-4 additions):** seniority, shift, education level, **batch year** ("I graduate in 2026"), max notice
+  period, no bond, internship stipend, benefits (later).
+- **Matching (MA-1):** required skills count more than preferred; education/batch eligibility can be a hard filter
+  the user switches on.
