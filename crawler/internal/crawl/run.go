@@ -311,8 +311,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			dropLoc++
 			continue
 		}
-		cat, keep, unsure := filter.ClassifyTech(p.Title, p.Department)
-		if !keep {
+		if _, keep, _ := filter.ClassifyTech(p.Title, p.Department); !keep {
 			dropTech++
 			continue
 		}
@@ -340,7 +339,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			p.Employment = info.JobType
 		}
 		// Detail can add a department or team the list did not have.
-		cat, keep, unsure = filter.ClassifyTech(p.Title, p.Department)
+		cat, keep, unsure := filter.ClassifyTech(p.Title, p.Department)
 		if !keep {
 			dropTech++
 			continue
