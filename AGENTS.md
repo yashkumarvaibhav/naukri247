@@ -62,7 +62,7 @@ use browsers only where no API exists, and record the site's own API for later d
 
 ## Proposed defaults (not final — the task brief wins)
 
-Python 3.12 with `uv`; async HTTP client; Playwright (Chromium) for the few browser pages; PostgreSQL 16 +
+Python 3.12 with `uv`; async HTTP client; Playwright (Chromium) for the few browser pages; PostgreSQL 18 +
 pgvector; pytest, run in GitHub Actions CI. Frontend on Cloudflare Workers (static assets) behind
 `naukri247.tech`; backend reached via Cloudflare Tunnel. Healthchecks.io pings for scheduled jobs.
 
