@@ -95,4 +95,6 @@ Cloudflare: use `npx wrangler` only when a task says so; don't deploy unless the
 
 - `docs/reports/` — one report per task. `.env.example` — settings documented. README — how to run.
 - Tests required for new logic; keep commits small with clear messages. **Push small commits as you go** and keep a
-  "progress" section at the top of your report so a fresh chat can resume.
+  "progress" section at the top of your report so a fresh chat can resume. **Keep terminal output short** (`tail -n 30`,
+  `grep -c`, summaries; write long logs to files and read only what you need) — long outputs fill the chat and force
+  compaction.

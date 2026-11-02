@@ -56,8 +56,8 @@ request (it only writes to the database).
   disallowed for this run; 5xx / timeout / unreachable → treat as fully disallowed for this run. Honour `Crawl-delay`
   (Lever asks for 1 s).
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
-  Fetch descriptions only for **new** postings that pass the filters (Greenhouse list without content;
-  SmartRecruiters and Workday detail calls); Lever and Ashby lists include descriptions.
+  Fetch descriptions only for **new** postings that pass the India filter and are either kept or **ambiguous** by
+  title (CR-6 stage 2) — Greenhouse list without content, Workday detail calls; Lever and Ashby lists include them.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
   tenant offers them, otherwise page and filter; configurable page cap per tenant.
 - **CR-5 India / remote filter:** keep a posting if it has an Indian location, or is remote and open to India
@@ -69,8 +69,9 @@ request (it only writes to the database).
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,
   non-electronics engineering such as mechanical/civil/power; and non-tech families) unless the title clearly names a
-  kept sub-domain; a bare "Engineer" proves nothing. `unsure` only for function-less titles, kept when the
-  department/team is a tech org. **Quality bar:** on the hand-labelled benchmark
+  kept sub-domain; a bare "Engineer" proves nothing. **Ambiguous titles are decided from the JD text** (stage 2 in
+  `docs/TAXONOMY.md`: distinct dictionary skills and domain signals in the requirements vs non-tech signals), and
+  sub-domains are refined from strong JD signals. `unsure` only when title, department and JD all fail to decide. **Quality bar:** on the hand-labelled benchmark
   `crawler/internal/filter/testdata/labeled_titles.csv`: keep/drop precision ≥ 95% and recall ≥ 95%, domain accuracy
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
 - **CR-7 Job fields:** title, company, locations (normalised list), country codes, work mode

@@ -8,8 +8,23 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 1. Every kept job has **one or both domains** and **one or more sub-domains** (multi-label). Example: "ML Engineer —
    Full Stack" → `software_it` + `ai_ml`, `full_stack`. "Data Scientist" → `software_it` + `data_science` only.
    "Embedded Software Engineer" → both domains + `embedded_firmware`.
-2. Sub-domains are chosen from the title first, then the department/team, then the description (only strong,
-   specific terms from the description — never a single passing mention).
+2. **Titles are often unclear, so the job description (JD) decides whenever the title can't.** Classification runs in
+   stages (CR-6):
+   - **Stage 1 — title + department/team:** clear keep (e.g. "Backend Engineer"), clear drop (e.g. "Pharmacy Intern"),
+     or **ambiguous** (e.g. "Associate", "Analyst II", "Engineer", "Specialist", "Consultant", "Project Manager").
+   - **Stage 2 — JD text** (fetched for every ambiguous India posting, even where the list API has no description):
+     look in the responsibilities/requirements for **distinct skills from the skill dictionary** and for domain
+     signals — software (Java, Python, React, AWS, Kubernetes, SQL…), chips/electronics (Verilog, SystemVerilog, UVM,
+     STA, Cadence/Synopsys, PCB, Altium, firmware/RTOS…) — versus non-tech signals (patients, pharmacy, sales quotas,
+     IFRS/GAAP, KYC, lab protocols…). Keep only when the tech signals clearly win (e.g. ≥3 distinct tech skills in the
+     requirements); otherwise drop.
+   - **Sub-domains** come from the title first, then department, then **strong JD signals** (≥2 skills of that
+     sub-domain's family in the requirements — never a single passing mention). Kept jobs always have their JD, so
+     clear-title jobs get refined too (e.g. "Software Engineer" whose JD is all PyTorch/LLMs → also `ai_ml`).
+   - **Attached documents:** if a posting's text is nearly empty but it links an attached JD (PDF/DOCX), count and report
+     it in v1; parsing attachments comes later.
+   - **Stage 3 (later, M2+):** titles still ambiguous after the JD go to a free open-source model on Mudit's GPU
+     (public job data only) in a nightly batch; each distinct title/JD is labelled once and cached.
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when
