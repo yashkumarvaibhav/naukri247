@@ -22,11 +22,12 @@ Everything runs on free tiers.
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia for now; moves to an India region before real users' data (see QUESTIONS Q-01). |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Keeps a cached copy of each user's list (KV) so the site works when the API is down. |
-| Files (resumes) and backups | Cloudflare R2 (private bucket) | Never on Mudit's server. |
+| Files (resumes) and backups | Cloudflare R2 (private bucket) — see §13a | Users' data never on Mudit's server; public job-data backups may also be kept there. |
 | Tests | GitHub Actions | Never on the user's laptop. |
 
 **Languages (D-010, chosen by the user 2026-11-02):** **Go** for the crawler and any later public-data workers on
-Mudit's server (single static binary, built there). **Java (current LTS) + Spring Boot** for the API on Azure:
+Mudit's server (single static binary, built there). **Java (current LTS) + Spring Boot is the main backend** — the
+whole API the website talks to, on Azure:
 accounts and security (Spring Security), profile, resume parsing in-process (Apache PDFBox for PDF, Apache POI for
 DOCX), search, matching and tracker. **TypeScript** for the website on Cloudflare Workers. Database migrations are
 plain numbered SQL files (the Go crawler owns `jobs`, the Spring Boot app owns `app`). The API must fit the 1 GB
@@ -34,9 +35,10 @@ server: tuned JVM (heap ≤ ~384 MB, virtual threads) or a GraalVM native image 
 
 ## 3. Never show an error page (WE-1)
 
-If the API or database is down, the website shows the user's last saved list from Cloudflare with "updated X ago"
-and disables actions that need the server with a calm message. Crawler or Mudit's-server failures are invisible to
-users.
+If the API or database is down, the website shows the user's last saved list from Cloudflare (MA-8) with "updated X
+ago" and disables actions that need the server with a calm message. A missed or failed crawl is invisible to users:
+they keep seeing the existing jobs with the time of the last refresh. Mudit's server is never in the path of a user
+request (it only writes to the database).
 
 ## 4. Crawler (milestone M1)
 
@@ -154,10 +156,21 @@ users.
   location fit.
 - **MA-5 Fresher-friendly:** job experience minimum ≤ 1 year, or title/text says intern, graduate, new grad,
   fresher, entry level, junior, trainee, or "0–1 years".
-- **MA-6 Refresh:** the API notices each finished crawl (new `jobs.crawl_runs` row or Postgres NOTIFY), scores only
-  new/changed jobs against users (full re-score only when a profile or search changes); each user's default search is re-scored after every crawl and the top 200 results cached on
-  Cloudflare (KV); changed filters re-score on demand.
-- **MA-7 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05).
+- **MA-6 Score on demand, only for active users (user's rule, 2026-11-02):** nothing is scored in the background for
+  inactive users. When a user opens the job list or changes filters, the API (1) applies the hard filters in SQL
+  (indexed), (2) scores the candidates in the API (not in the database — the database is the scarcest resource),
+  (3) sorts by band, then freshness, and (4) keeps the ranked list of job IDs as a **snapshot** for ~30 minutes
+  (keyed by user + filter hash) so scrolling never reshuffles.
+- **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
+  paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
+  "New jobs — refresh" pill appears instead of changing the list under the user.
+- **MA-8 Saved copy for outages (WE-1):** each time a user's **default** search is scored, the first ~50 results
+  (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
+  down.
+- **MA-9 Budget:** a search with ≤20k candidates returns its first page in < 800 ms on the free servers; above that,
+  narrow candidates first (posted-within and location filters, newest first) and say so in the UI.
+- **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
+  only users who opted in, once a day.
 
 ## 9. Accounts and security (milestone M4)
 
@@ -207,7 +220,18 @@ users.
   (main duties from 2027-05-13).
 - **SE-4** Logs carry no resume text, passwords, TOTP secrets or tokens.
 
+## 13a. Backups — nothing gets lost (BK-)
+
+- **BK-1 Azure automatic backups** (already on): daily full + point-in-time restore for 7 days, free up to 32 GB.
+- **BK-2 Users' data (`app` schema) and resumes:** nightly encrypted dump from the API server to Cloudflare R2
+  (keep 14 daily + 8 weekly); resumes already live in R2. **Never** copied to Mudit's server.
+- **BK-3 Job data (`jobs` schema, public):** nightly compressed dump from Mudit's server into
+  `~/Crypto_Paper_2/naukri247/backups/` (keep 7) **and** weekly to R2. Job data can also be rebuilt by re-crawling.
+- **BK-4 Restore drill:** monthly, restore the latest dumps into a scratch database and compare row counts; also
+  the scripted move to Oracle (or any new Postgres) uses exactly these dumps.
+- **BK-5 Alerts:** a missed backup pings Healthchecks.io / ntfy (when set up).
+
 ## 14. Milestones
 
-M1 crawler (prompt 01) → M2 schedule + monitoring + more sources → M3 website shell + public job browsing →
+M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
 M4 accounts + profile + resume parsing → M5 search preferences + matching → M6 tracker → M7 alerts (needs email).

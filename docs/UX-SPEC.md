@@ -28,7 +28,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |
 | U-9 | Profile editor | Sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker |
 | U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
-| U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar |
+| U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
 | U-12 | Filters drawer | All SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
