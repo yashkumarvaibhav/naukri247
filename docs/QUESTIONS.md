@@ -1,0 +1,18 @@
+# naukri247 — open questions
+
+_Updated 2026-11-02. Each item: the question, the current default (what to build if nobody says otherwise), and
+status. Implementors: if you hit something not covered here or in SPEC/UX-SPEC, add it here and ask — don't guess._
+
+| ID | Question | Default / proposal | Status |
+|---|---|---|---|
+| Q-01 | Database region | East Asia (Hong Kong) now because India regions had no free capacity; **move to an India region (or Oracle Hyderabad) before real users' personal data** | Decided (move before launch) |
+| Q-02 | Where the API runs | Azure free Arm VM (B2pts v2, 1 GB) behind a Cloudflare Tunnel. Alternative: Cloudflare Workers + Hyperdrive (free plan's 10 ms CPU is too little for Argon2; paid plan US$5/month) | Proposed |
+| Q-03 | Email service for verification / OTP and alerts | Not now. Free options: Brevo 300/day, Mailjet 6,000/month (200/day), Resend 3,000/month (100/day). Cloudflare Email Sending needs Workers Paid (US$5/month, 3,000 included). Inbox on the domain: Cloudflare Email Routing (free, forwards to Gmail) or Zoho Mail free plan | Open — user decides later |
+| Q-04 | Can usernames change? | No (simpler, safer) | Proposed |
+| Q-05 | AI resume parsing and text embeddings | Deferred — no AI budget. v1 uses rules and the skill dictionary | Decided (later feature) |
+| Q-06 | Match weights | Skills 50 / role 20 / experience 20 / location 10; tune with real data | Proposed |
+| Q-07 | Saved searches | Default + up to 5 named | Proposed |
+| Q-08 | Tracker retention | 6 months **from when the job closed** | Decided |
+| Q-09 | LinkedIn / Indeed jobs | Later, only via legitimate routes (partner APIs, licensed data). Scraping services that bypass their protections are out | Decided (constraint) |
+| Q-10 | Wordmark / logo | `naukri247` in Bricolage Grotesque, `247` in DM Mono orange (BRAND §6) | Proposed |
+| Q-11 | Minimum password length | 10 characters, common-password check, no composition rules | Proposed |

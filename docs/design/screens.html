@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>naukri247 — screen mockups</title>
+<meta name="theme-color" content="#15110f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#15110f;--surface:#211813;--surface-2:#2a1d16;--surface-3:#241a14;
+  --text:#f5eee7;--muted:#b4a79e;--line:#ffffff1c;--line-faint:#ffffff12;
+  --accent:#ff9b57;--accent-soft:#ffb77f;--accent-deep:#8d4826;--glow:#ff9b5728;--glow-2:#ff9b571a;
+  --peach:#ffc391;--peach-text:#3b2112;--peach-muted:#785035;
+  --ok:#7fcf9a;--warn:#ffd166;--err:#ff7a6b;--info:#9cc3ff;
+  --r-sm:8px;--r-md:14px;--r-pill:30px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.5 'DM Sans',system-ui,sans-serif;padding:32px 16px 80px}
+.mono{font-family:'DM Mono',ui-monospace,monospace;letter-spacing:.02em}
+h1,h2,h3,h4{font-family:'Bricolage Grotesque',sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;color:var(--accent);letter-spacing:0}
+.page-head{max-width:1240px;margin:0 auto 28px}
+.page-head h1{font-size:clamp(34px,5vw,56px);font-weight:500;letter-spacing:-.045em}
+.page-head p{color:var(--muted);max-width:720px;margin-top:10px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.gallery{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:28px;align-items:start}
+.wide{grid-column:1/-1}
+.frame-label{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.frame{background:var(--bg);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 0 0 6px #0c0907,0 20px 60px #0008}
+.phone{max-width:390px}
+.bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:#15110fe8;backdrop-filter:blur(20px)}
+.wordmark{font-family:'Bricolage Grotesque';font-weight:600;font-size:19px;letter-spacing:-.03em}
+.wordmark b{font-family:'DM Mono';font-weight:500;color:var(--accent);font-size:16px;margin-left:1px}
+.pad{padding:18px}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.tiny{font-size:10.5px}
+.stack>*+*{margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 18px;border-radius:var(--r-pill);border:1px solid var(--line);background:transparent;color:var(--text);font:600 14px 'DM Sans';cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#2c160a}
+.btn.block{width:100%}
+.btn.sm{height:30px;padding:0 12px;font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line);font-size:12px;color:var(--text);background:var(--surface-3);white-space:nowrap}
+.chip.on{border-color:var(--accent);background:var(--glow-2);color:var(--accent-soft)}
+.chip.ok{border-color:#7fcf9a55;color:var(--ok)}
+.chip.warn{border-color:#ffd16655;color:var(--warn)}
+.chip.err{border-color:#ff7a6b55;color:var(--err)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.input{height:40px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-3);display:flex;align-items:center;padding:0 12px;color:var(--text);font-size:14px}
+.input.focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.meter{height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;width:72%;background:linear-gradient(90deg,var(--accent-deep),var(--accent))}
+.toggle{width:38px;height:22px;border-radius:22px;background:var(--surface-2);border:1px solid var(--line);position:relative;flex:none}
+.toggle::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted)}
+.toggle.on{background:var(--accent-deep);border-color:var(--accent)}
+.toggle.on::after{left:18px;background:var(--accent)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.box{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);flex:none;margin-top:1px;display:grid;place-items:center;font-size:12px}
+.box.on{background:var(--accent);border-color:var(--accent);color:#2c160a}
+.note{border-radius:var(--r-sm);padding:10px 12px;font-size:13px;border:1px solid var(--line);background:var(--surface-3)}
+.note.warn{border-color:#ffd16644;background:#ffd16610}
+.note.err{border-color:#ff7a6b44;background:#ff7a6b10}
+.note.info{border-color:#9cc3ff44;background:#9cc3ff10}
+.divider{height:1px;background:var(--line);margin:14px 0}
+/* home */
+.home{display:grid;grid-template-columns:1.1fr .9fr;min-height:520px}
+.home .hero{padding:44px 40px;display:flex;flex-direction:column;justify-content:center}
+.home h2{font-size:clamp(40px,4.6vw,66px);font-weight:500;line-height:.99;letter-spacing:-.045em}
+.home .lede{color:var(--muted);max-width:430px;margin:18px 0 24px}
+.stats{display:flex;gap:22px;margin-top:30px;font-size:10.5px;color:var(--muted);text-transform:uppercase}
+.stats b{display:block;font-family:'Bricolage Grotesque';font-size:22px;color:var(--text);letter-spacing:-.02em;text-transform:none}
+.scene{position:relative;background:radial-gradient(120% 90% at 70% 30%,#ff9b5722,transparent 60%),var(--surface-3);border-left:1px solid var(--line);padding:30px;overflow:hidden}
+.scene .step{position:absolute;left:30px;right:30px;border-radius:16px;padding:16px;background:var(--surface);border:1px solid var(--line)}
+.scene .step:nth-child(1){top:40px;opacity:.55;transform:scale(.94)}
+.scene .step:nth-child(2){top:120px;opacity:.8;transform:scale(.97)}
+.scene .step:nth-child(3){top:200px;border-color:#ff9b5770;box-shadow:0 0 0 6px var(--glow-2)}
+.scene .num{font-size:11px;color:var(--accent);text-transform:uppercase}
+.progress{position:absolute;left:30px;right:30px;bottom:30px}
+.progress .track{height:3px;background:var(--line);border-radius:3px}
+.progress .track i{display:block;width:66%;height:100%;background:var(--accent);border-radius:3px}
+.scroll-hint{font-size:10.5px;color:var(--muted);text-transform:uppercase;margin-top:8px;display:flex;justify-content:space-between}
+.peach{background:var(--peach);color:var(--peach-text);padding:22px 40px;display:flex;gap:30px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.peach h3{font-size:24px}
+.peach .muted{color:var(--peach-muted)}
+/* job cards */
+.band{display:flex;align-items:baseline;gap:10px;margin:18px 0 10px}
+.band h4{font-size:15px}
+.band .mono{font-size:10.5px;color:var(--muted);text-transform:uppercase}
+.job{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px}
+.job+.job{margin-top:10px}
+.ring{--p:86;--c:var(--ok);width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--surface-2) 0);position:relative;flex:none}
+.ring::before{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--surface)}
+.ring span{position:relative;font:600 14px 'DM Mono'}
+.ring.good{--c:var(--accent)}
+.ring.poss{--c:var(--warn)}
+.job h4{font-size:16px}
+.job .co{font-size:13px;color:var(--muted);margin:2px 0 8px}
+.job .tags{display:flex;flex-wrap:wrap;gap:6px}
+.job .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-size:11px;color:var(--muted)}
+.icon-btn{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.filterbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line)}
+.list-wrap{display:grid;grid-template-columns:240px 1fr;min-height:520px}
+.side-filters{border-right:1px solid var(--line);padding:18px}
+.side-filters h5{font:600 12px 'DM Sans';color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 8px}
+.side-filters h5:first-child{margin-top:0}
+/* resume */
+.drop{border:1.5px dashed #ff9b5770;border-radius:var(--r-md);padding:16px;text-align:center;background:var(--glow-2)}
+.sec{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.sec+.sec{margin-top:8px}
+.sec b{font-weight:600;font-size:14px}
+/* totp */
+.qr{width:120px;height:120px;border-radius:10px;background:#f5eee7;padding:8px;display:grid;grid-template-columns:repeat(11,1fr);gap:1px}
+.qr i{background:#15110f;border-radius:1px}
+.qr i.w{background:transparent}
+.codes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:13px}
+.codes span{background:var(--surface-3);border:1px solid var(--line);border-radius:6px;padding:6px 8px;text-align:center}
+.otp{display:flex;gap:6px}
+.otp span{width:38px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--surface-3);display:grid;place-items:center;font:500 18px 'DM Mono'}
+.otp span.f{border-color:var(--accent)}
+/* summary */
+.sumline{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-faint);font-size:14px}
+.sumline a{color:var(--accent);text-decoration:none;font-size:12.5px;font-weight:600;flex:none}
+.sumline b{color:var(--accent-soft);font-weight:600}
+/* why */
+.why li{list-style:none;display:flex;gap:8px;font-size:13.5px;padding:4px 0}
+.why .y{color:var(--ok)}.why .n{color:var(--warn)}
+/* tracker */
+.board{display:grid;grid-template-columns:repeat(4,minmax(180px,1fr));gap:12px;padding:18px;overflow-x:auto}
+.col h5{font:600 12px 'DM Sans';text-transform:uppercase;letter-spacing:.06em;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:8px}
+.tcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px}
+.tcard+.tcard{margin-top:8px}
+.tcard h6{font:600 14px 'Bricolage Grotesque';letter-spacing:-.01em}
+.tcard.closed{opacity:.75;border-style:dashed}
+.banner{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#9cc3ff12;border-bottom:1px solid #9cc3ff33;font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--info);flex:none}
+.tabbar{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:8px 0 10px;font-size:10.5px;color:var(--muted)}
+.tabbar span.on{color:var(--accent)}
+@media (max-width:820px){
+  .home,.list-wrap{grid-template-columns:1fr}
+  .home .hero{padding:28px 20px}
+  .scene{min-height:330px;border-left:0;border-top:1px solid var(--line)}
+  .side-filters{display:none}
+  .peach{padding:20px}
+  .board{grid-template-columns:repeat(4,200px)}
+}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <div class="mono tiny muted">NAUKRI247 · DESIGN v0.1 · 2026-11-02 · MOCKUPS, NOT FINAL UI</div>
+  <h1>Screens, in the <em class="serif">brand</em></h1>
+  <p>How the main screens could look, using the colours, fonts and feel of yashkumarvaibhav.me (see <span class="mono">docs/BRAND.md</span>). Behaviour and copy follow <span class="mono">docs/UX-SPEC.md</span>. Company names and numbers are made up.</p>
+  <div class="legend"><span class="chip">U-1 Home</span><span class="chip">U-3 Sign up</span><span class="chip">U-5 Two-step</span><span class="chip">U-8 Resume review</span><span class="chip">U-9 Profile</span><span class="chip">U-10 Your search</span><span class="chip">U-11 Jobs</span><span class="chip">U-12 Filters</span><span class="chip">U-13 Job page</span><span class="chip">U-14 Tracker</span></div>
+</header>
+
+<main class="gallery">
+
+<!-- U-1 HOME -->
+<section class="wide">
+  <div class="frame-label mono"><span>U-1 · Home (desktop) · the only page with rich scroll motion</span><span>scroll scene pinned while 01→02→03 slide in</span></div>
+  <div class="frame">
+    <div class="bar" style="height:64px;padding:0 28px">
+      <span class="wordmark">naukri<b>247</b></span>
+      <span class="small muted" style="display:flex;gap:22px">Browse jobs <span>How it works</span> <span>Sign in</span></span>
+      <span class="btn primary sm">Create profile</span>
+    </div>
+    <div class="home">
+      <div class="hero">
+        <div class="mono tiny muted" style="text-transform:uppercase;margin-bottom:14px">Tech jobs · India + remote · refreshed 3× a day</div>
+        <h2>Every tech job in India. <em class="serif">Matched to you.</em></h2>
+        <p class="lede">We read thousands of company career pages every day, remove the duplicates, and rank each job by how well it fits your skills — with the reasons shown.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="btn primary">Build my profile</span><span class="btn">Browse jobs</span></div>
+        <div class="stats mono"><div><b>48,210</b>open jobs</div><div><b>2,316</b>companies</div><div><b>06:00</b>last refresh IST</div></div>
+      </div>
+      <div class="scene">
+        <div class="step"><div class="num mono">01 / Crawl</div><h4>Every career page</h4><p class="small muted">Greenhouse, Lever, Workday and company sites — politely, 3× a day.</p></div>
+        <div class="step"><div class="num mono">02 / Clean</div><h4>No duplicates</h4><p class="small muted">One job, all its links. Closed jobs disappear the same day.</p></div>
+        <div class="step"><div class="num mono">03 / Match</div><h4>Ranked for you</h4><p class="small muted">A match % on every job, and why — skills, experience, location.</p>
+          <div class="chips" style="margin-top:10px"><span class="chip ok">✓ Python</span><span class="chip ok">✓ PostgreSQL</span><span class="chip warn">+ Kafka</span></div></div>
+        <div class="progress"><div class="track"><i></i></div><div class="scroll-hint mono"><span>Scroll</span><span>02 of 03</span><span>Pause motion ⏸</span></div></div>
+      </div>
+    </div>
+    <div class="peach">
+      <div><h3>Your profile, your filters — kept separate.</h3><p class="small muted">Search fresher roles with 2 years of experience? Go ahead. Your profile stays as it is.</p></div>
+      <span class="btn" style="border-color:#3b211255;color:#3b2112">See how matching works →</span>
+    </div>
+  </div>
+</section>
+
+<!-- U-3 SIGN UP -->
+<section>
+  <div class="frame-label mono"><span>U-3 · Sign up</span><span>username + password + optional two-step</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Sign in</span></div>
+    <div class="pad stack">
+      <h3 style="font-size:26px">Create your account</h3>
+      <div class="field"><label>Username</label><div class="input">yash.dev</div><div class="tiny muted" style="margin-top:4px">3–30 characters · letters, numbers, . _ - · can't be changed later</div></div>
+      <div class="field"><label>Password</label><div class="input focus">••••••••••••••</div><div class="meter"><i></i></div><div class="tiny muted" style="margin-top:4px">Strong · at least 10 characters</div></div>
+      <div class="card row"><div><b style="font-size:14px">Two-step sign-in</b><div class="small muted">Recommended. Needed to reset a forgotten password.</div></div><span class="toggle"></span></div>
+      <div class="note warn small">Without two-step sign-in, we can't help you if you forget your password. You can turn it on now or later in Account &amp; security.</div>
+      <div class="check"><span class="box on">✓</span><span>I understand</span></div>
+      <div class="check"><span class="box on">✓</span><span>I agree to the privacy notice — my profile is used only to match jobs, and I can delete it any time.</span></div>
+      <span class="btn primary block">Create account</span>
+    </div>
+  </div>
+</section>
+
+<!-- U-5 TWO-STEP -->
+<section>
+  <div class="frame-label mono"><span>U-5 · Set up two-step</span><span>QR → code → recovery codes</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Step 2 of 3</span></div>
+    <div class="pad stack">
+      <h3 style="font-size:24px">Scan with your authenticator</h3>
+      <div style="display:flex;gap:14px;align-items:center">
+        <div class="qr" aria-label="QR code placeholder">
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i><i></i>
+          <i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i><i></i>
+          <i class="w"></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i>
+          <i></i><i class="w"></i><i></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i>
+          <i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i>
+          <i></i><i class="w"></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i></i>
+          <i class="w"></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i>
+          <i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i>
+        </div>
+        <div class="small"><div class="muted">Or type this key</div><div class="mono" style="margin-top:4px;color:var(--accent-soft)">JBSW Y3DP EHPK 3PXP</div></div>
+      </div>
+      <div class="field"><label>Enter the 6-digit code</label><div class="otp"><span>4</span><span>8</span><span>1</span><span class="f">0</span><span></span><span></span></div></div>
+      <div class="divider"></div>
+      <div><b style="font-size:14px">Your recovery codes</b><div class="small muted">Each works once if you lose your phone. Save them somewhere safe.</div></div>
+      <div class="codes mono"><span>7KQ2-M9XA</span><span>P4DT-8WZC</span><span>R1VN-6HJE</span><span>B3SY-2FLQ</span><span>…6 more</span><span>⬇ Download</span></div>
+      <div class="check"><span class="box on">✓</span><span>I've saved my recovery codes</span></div>
+      <span class="btn primary block">Turn on two-step</span>
+    </div>
+  </div>
+</section>
+
+<!-- U-8 RESUME REVIEW -->
+<section>
+  <div class="frame-label mono"><span>U-8 · Resume parse review</span><span>nothing saved until confirmed</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Profile · 1 of 4</span></div>
+    <div class="pad stack">
+      <div class="drop"><div class="mono tiny muted">UPLOADED</div><b>resume_2026.pdf</b><div class="small muted">2 pages · read in 1.4 s</div></div>
+      <div class="note info small">We filled 6 of 8 sections. Check the ones marked below — you can edit everything.</div>
+      <div>
+        <div class="sec"><b>Basics</b><span class="chip ok">Found</span></div>
+        <div class="sec"><b>Education</b><span class="chip ok">Found</span></div>
+        <div class="sec"><b>Experience · 1 internship</b><span class="chip warn">Check this</span></div>
+        <div class="sec"><b>Projects · 4</b><span class="chip ok">Found</span></div>
+        <div class="sec"><b>Skills · 31</b><span class="chip ok">Found</span></div>
+        <div class="sec"><b>Achievements · 3</b><span class="chip ok">Found</span></div>
+        <div class="sec"><b>Certifications</b><span class="chip err">Empty</span></div>
+        <div class="sec"><b>Work preferences</b><span class="chip err">Empty</span></div>
+      </div>
+      <div><div class="small muted" style="margin-bottom:6px">Skills we recognised</div>
+        <div class="chips"><span class="chip on">Python</span><span class="chip on">Go</span><span class="chip on">PostgreSQL</span><span class="chip on">React</span><span class="chip on">Docker</span><span class="chip on">FastAPI</span><span class="chip on">PyTorch</span><span class="chip">+ 24</span><span class="chip">+ Add skill</span></div></div>
+      <span class="btn primary block">Looks good — continue</span>
+    </div>
+  </div>
+</section>
+
+<!-- PARSE ERROR -->
+<section>
+  <div class="frame-label mono"><span>U-8 · Can't read the file</span><span>specific reason + a way forward</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Profile · 1 of 4</span></div>
+    <div class="pad stack">
+      <h3 style="font-size:24px">Build your profile</h3>
+      <div class="note err"><b>We couldn't read this resume.</b><br><span class="small">This looks like a scanned image — there's no text we can read. Upload a PDF exported from Word, Google Docs or LaTeX, or fill your profile by hand.</span></div>
+      <div class="drop"><div class="mono tiny muted">DROP A PDF OR .DOCX · UP TO 2 MB</div><span class="btn sm" style="margin-top:8px">Choose another file</span></div>
+      <div class="row"><span class="divider" style="flex:1;margin:0"></span><span class="tiny muted mono">OR</span><span class="divider" style="flex:1;margin:0"></span></div>
+      <span class="btn block">Fill my profile by hand</span>
+      <p class="tiny muted">Other messages: wrong file type · over 2 MB · password-protected · no clear sections (we fill what we can).</p>
+    </div>
+  </div>
+</section>
+
+<!-- U-9 PROFILE EDITOR -->
+<section>
+  <div class="frame-label mono"><span>U-9 · Profile editor · projects &amp; skills</span><span>mirrors a real resume</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Saved ✓</span></div>
+    <div class="pad stack">
+      <div class="chips"><span class="chip">Basics</span><span class="chip">Education</span><span class="chip">Experience</span><span class="chip on">Projects</span><span class="chip">Skills</span><span class="chip">Achievements</span><span class="chip">Preferences</span></div>
+      <div class="card stack">
+        <div class="row"><h4 style="font-size:17px">Ledger Lens</h4><span class="tiny muted mono">TEAM OF 3 · 2026</span></div>
+        <p class="small muted">Expense tracker that reads bank SMS and categorises spending.</p>
+        <div class="field"><label>Tech stack</label><div class="chips"><span class="chip on">Go</span><span class="chip on">PostgreSQL</span><span class="chip on">React</span><span class="chip on">Docker</span><span class="chip">+ add</span></div></div>
+        <div class="small">• Built the ingestion API handling 5k msgs/min<br>• Cut query time 60% with partial indexes</div>
+        <div class="row"><span class="small" style="color:var(--accent)">github.com/…/ledger-lens</span><span class="btn sm">Edit</span></div>
+      </div>
+      <div class="card stack">
+        <b style="font-size:14px">Skills · 31</b>
+        <div class="small muted">Languages</div>
+        <div class="chips"><span class="chip on">Python · advanced</span><span class="chip on">Go · intermediate</span><span class="chip on">TypeScript</span><span class="chip on">C++</span></div>
+        <div class="small muted">Databases &amp; cloud</div>
+        <div class="chips"><span class="chip on">PostgreSQL · 2 yrs</span><span class="chip on">Redis</span><span class="chip on">AWS</span><span class="chip on">Kubernetes · beginner</span><span class="chip">+ add</span></div>
+      </div>
+      <span class="btn block">+ Add project</span>
+    </div>
+  </div>
+</section>
+
+<!-- U-10 YOUR SEARCH -->
+<section>
+  <div class="frame-label mono"><span>U-10 · Your search</span><span>shown when the profile is complete</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="wordmark">naukri<b>247</b></span><span class="small muted">Profile ✓</span></div>
+    <div class="pad">
+      <div class="mono tiny muted">PROFILE COMPLETE</div>
+      <h3 style="font-size:26px;margin:6px 0 10px">We'll show you jobs that:</h3>
+      <div class="sumline"><span>are <b>Backend / Full-stack</b> roles</span><a>Edit</a></div>
+      <div class="sumline"><span>fit <b>0–2 years</b> of experience, fresher-friendly included</span><a>Edit</a></div>
+      <div class="sumline"><span>are <b>Full-time</b> or <b>Internship</b></span><a>Edit</a></div>
+      <div class="sumline"><span>are in <b>Bengaluru, Hyderabad, Delhi NCR</b> or <b>remote in India</b></span><a>Edit</a></div>
+      <div class="sumline"><span>use skills like <b>Python, Go, PostgreSQL, React</b></span><a>Edit</a></div>
+      <div class="sumline"><span>were posted in the <b>last 7 days</b></span><a>Edit</a></div>
+      <div class="stack" style="margin-top:16px"><span class="btn primary block">See 412 matching jobs</span><span class="btn block">Save as my default search</span></div>
+      <p class="tiny muted" style="margin-top:10px">Changing these doesn't change your profile.</p>
+    </div>
+  </div>
+</section>
+
+<!-- U-11 JOB LIST -->
+<section class="wide">
+  <div class="frame-label mono"><span>U-11 · Job list (desktop) · bands by match %</span><span>phone: filters move into a drawer (U-12)</span></div>
+  <div class="frame">
+    <div class="banner"><span class="dot"></span><span>We can't reach our servers right now. You're seeing your list from 3 hours ago.</span><span class="tiny muted mono" style="margin-left:auto">U-17 · CACHED STATE EXAMPLE</span></div>
+    <div class="bar" style="height:60px;padding:0 22px"><span class="wordmark">naukri<b>247</b></span><span class="small muted" style="display:flex;gap:18px"><span style="color:var(--accent)">Jobs</span><span>Tracker · 4</span><span>Profile</span></span><span class="chip">yash.dev</span></div>
+    <div class="filterbar"><span class="chip on">Default search ▾</span><span class="chip on">Backend / Full-stack</span><span class="chip on">0–2 yrs</span><span class="chip on">Fresher-friendly</span><span class="chip on">Full-time · Internship</span><span class="chip on">Bengaluru +2 · Remote India</span><span class="chip">Posted: 7 days</span><span class="chip">More filters</span><span class="tiny muted mono" style="margin-left:auto">412 JOBS · SORTED BY MATCH</span></div>
+    <div class="list-wrap">
+      <aside class="side-filters">
+        <h5>Experience</h5><div class="chips"><span class="chip on">0–2 years</span><span class="chip on">Fresher-friendly</span></div>
+        <h5>Job type</h5><div class="chips"><span class="chip on">Full-time</span><span class="chip on">Internship</span><span class="chip">Contract</span></div>
+        <h5>Work mode</h5><div class="chips"><span class="chip on">Remote</span><span class="chip on">Hybrid</span><span class="chip on">Onsite</span></div>
+        <h5>Location</h5><div class="chips"><span class="chip on">Bengaluru</span><span class="chip on">Hyderabad</span><span class="chip on">Delhi NCR</span></div>
+        <div class="row small" style="margin-top:12px"><span>Hide jobs without a location</span><span class="toggle"></span></div>
+        <div class="row small" style="margin-top:10px"><span>Hide jobs without salary</span><span class="toggle"></span></div>
+        <h5>Minimum match</h5><div class="chips"><span class="chip">40%</span><span class="chip on">60%</span><span class="chip">80%</span></div>
+      </aside>
+      <div style="padding:6px 18px 18px">
+        <div class="band"><h4>Strong match</h4><span class="mono">80%+ · 37 jobs</span></div>
+        <div class="job"><div class="ring" style="--p:91"><span>91%</span></div>
+          <div><h4>Backend Engineer I</h4><div class="co">Kestrel Pay · Bengaluru · Hybrid</div>
+            <div class="tags"><span class="chip">Full-time</span><span class="chip">0–2 yrs</span><span class="chip ok">Fresher-friendly</span><span class="chip">₹14–20 LPA</span><span class="chip ok">✓ Go ✓ PostgreSQL ✓ Docker</span></div></div>
+          <div class="side"><span>2 hours ago</span><div style="display:flex;gap:6px"><span class="icon-btn" title="Save">☆</span><span class="icon-btn" title="Hide">✕</span></div></div></div>
+        <div class="job"><div class="ring" style="--p:84"><span>84%</span></div>
+          <div><h4>Software Engineer — Platform (2027 grads)</h4><div class="co">Northwind Labs · Remote in India</div>
+            <div class="tags"><span class="chip">Full-time</span><span class="chip">New grad</span><span class="chip ok">Fresher-friendly</span><span class="chip ok">✓ Python ✓ Kubernetes</span></div></div>
+          <div class="side"><span>Yesterday</span><div style="display:flex;gap:6px"><span class="icon-btn">★</span><span class="icon-btn">✕</span></div></div></div>
+        <div class="band"><h4>Good match</h4><span class="mono">60–79% · 121 jobs</span></div>
+        <div class="job"><div class="ring good" style="--p:72"><span>72%</span></div>
+          <div><h4>SDE Intern — Search</h4><div class="co">Tilde Systems · <span style="color:var(--warn)">Location not stated</span></div>
+            <div class="tags"><span class="chip">Internship · 6 months</span><span class="chip">₹60k/month</span><span class="chip ok">✓ Python ✓ React</span><span class="chip warn">+ Elasticsearch</span></div></div>
+          <div class="side"><span>3 days ago</span><div style="display:flex;gap:6px"><span class="icon-btn">☆</span><span class="icon-btn">✕</span></div></div></div>
+        <div class="band"><h4>Possible match</h4><span class="mono">40–59% · 254 jobs · show more ▾</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- U-12 FILTERS DRAWER -->
+<section>
+  <div class="frame-label mono"><span>U-12 · Filters (phone drawer)</span><span>never changes the profile by itself</span></div>
+  <div class="frame phone">
+    <div class="bar"><span style="font-weight:600">Filters</span><span class="small" style="color:var(--accent)">Reset</span></div>
+    <div class="pad stack">
+      <div><div class="small muted">Experience</div><div class="chips" style="margin-top:6px"><span class="chip on">0–2 years</span><span class="chip">2–5</span><span class="chip">5+</span></div>
+        <div class="row small" style="margin-top:8px"><span>Fresher-friendly only</span><span class="toggle on"></span></div></div>
+      <div><div class="small muted">Job type</div><div class="chips" style="margin-top:6px"><span class="chip on">Full-time</span><span class="chip on">Internship</span><span class="chip">Contract</span><span class="chip">Part-time</span></div></div>
+      <div><div class="small muted">Locations</div><div class="chips" style="margin-top:6px"><span class="chip on">Bengaluru ✕</span><span class="chip on">Hyderabad ✕</span><span class="chip on">Delhi NCR ✕</span><span class="chip">+ add</span></div>
+        <div class="row small" style="margin-top:8px"><span>Include remote jobs open to India</span><span class="toggle on"></span></div>
+        <div class="row small" style="margin-top:8px"><span>Hide jobs without a location</span><span class="toggle"></span></div></div>
+      <div><div class="small muted">Posted within</div><div class="chips" style="margin-top:6px"><span class="chip">1 day</span><span class="chip">3 days</span><span class="chip on">7 days</span><span class="chip">30 days</span></div></div>
+      <div class="divider"></div>
+      <div class="check"><span class="box on">✓</span><span>Save as my default search</span></div>
+      <div class="check"><span class="box"></span><span>Also update my profile <span class="muted">(off — your profile stays as it is)</span></span></div>
+      <span class="btn primary block">Show 412 jobs</span>
+    </div>
+  </div>
+</section>
+
+<!-- U-13 JOB PAGE -->
+<section>
+  <div class="frame-label mono"><span>U-13 · Job page · why this job</span><span>actions: save · hide · not interested · applied</span></div>
+  <div class="frame phone">
+    <div class="bar"><span class="small">← Jobs</span><span class="wordmark">naukri<b>247</b></span><span class="small muted">☆</span></div>
+    <div class="pad stack">
+      <div class="row"><div><h3 style="font-size:22px">Backend Engineer I</h3><div class="small muted">Kestrel Pay · Bengaluru · Hybrid · 2 hours ago</div></div><div class="ring" style="--p:91"><span>91%</span></div></div>
+      <div class="chips"><span class="chip">Full-time</span><span class="chip">0–2 yrs</span><span class="chip ok">Fresher-friendly</span><span class="chip">₹14–20 LPA</span></div>
+      <div class="card">
+        <b style="font-size:14px">Why this job</b>
+        <ul class="why" style="margin-top:6px">
+          <li><span class="y">✓</span>You know <b>Go, PostgreSQL, Docker</b> — used in 2 of your projects</li>
+          <li><span class="n">+</span>They also want <b>Kafka</b> and <b>gRPC</b></li>
+          <li><span class="y">✓</span>Asks 0–2 years — matches your search</li>
+          <li><span class="y">✓</span>Bengaluru is one of your locations</li>
+        </ul>
+      </div>
+      <p class="small muted">About the role — build the payments ledger services in Go, own APIs end to end, on-call once a month…</p>
+      <div class="tiny muted mono">ALSO POSTED ON · COMPANY CAREERS · WORKDAY</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><span class="btn primary">Apply on site ↗</span><span class="btn">I applied</span></div>
+      <div style="display:flex;gap:8px;justify-content:center" class="small muted"><span>Save</span>·<span>Hide</span>·<span>Not interested</span></div>
+    </div>
+    <div class="tabbar"><span class="on">Jobs</span><span>Tracker</span><span>Profile</span><span>Account</span></div>
+  </div>
+</section>
+
+<!-- U-14 TRACKER -->
+<section class="wide">
+  <div class="frame-label mono"><span>U-14 · Tracker (desktop board) · phone shows a list grouped by status</span><span>closed jobs kept 6 months after closing</span></div>
+  <div class="frame">
+    <div class="bar" style="height:60px;padding:0 22px"><span class="wordmark">naukri<b>247</b></span><span class="small muted" style="display:flex;gap:18px"><span>Jobs</span><span style="color:var(--accent)">Tracker · 4</span><span>Profile</span></span><span class="btn sm">+ Add an application</span></div>
+    <div class="board">
+      <div class="col"><h5>Applied <span>2</span></h5>
+        <div class="tcard"><h6>Backend Engineer I</h6><div class="muted small">Kestrel Pay · applied 2 Nov</div><div class="chips" style="margin-top:8px"><span class="chip on">Referred by Ananya</span></div><div class="tiny muted" style="margin-top:6px">Next: follow up · 9 Nov</div></div>
+        <div class="tcard closed"><h6>Data Engineer</h6><div class="muted small">Quillbyte · applied 20 Oct</div><div class="note small" style="margin-top:8px;padding:6px 8px">Closed on 12 Mar 2027 · kept until 12 Sep 2027</div></div>
+      </div>
+      <div class="col"><h5>Assessment <span>1</span></h5>
+        <div class="tcard"><h6>SDE Intern — Search</h6><div class="muted small">Tilde Systems</div><div class="chips" style="margin-top:8px"><span class="chip warn">OA due 5 Nov</span></div></div>
+      </div>
+      <div class="col"><h5>Interview <span>1</span></h5>
+        <div class="tcard"><h6>Software Engineer — Platform</h6><div class="muted small">Northwind Labs</div><div class="chips" style="margin-top:8px"><span class="chip">Round 2 · 7 Nov</span><span class="chip">Resume v3</span></div></div>
+      </div>
+      <div class="col"><h5>Offer / Closed <span>0</span></h5>
+        <div class="tcard" style="text-align:center;color:var(--muted)">Nothing here yet — good luck!</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

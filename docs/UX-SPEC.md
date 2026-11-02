@@ -1,0 +1,93 @@
+# naukri247 — product and UX spec
+
+_v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rules are in `docs/SPEC.md`
+(IDs referenced as PR-, SF-, MA-, AU-, TR-); look and feel in `docs/BRAND.md`. Mockups of the main screens:
+`docs/design/screens.html` (open in a browser). Principle: **full freedom for users, personalised by default.**_
+
+## 1. Principles
+
+1. The profile describes the person; search preferences describe what they want **today**. They are separate, and
+   changing one never silently changes the other.
+2. Every ranking is explained: a match % on every card and "Why this job" on every job page.
+3. Never a dead end: every error says what happened and what to do next; manual entry is always possible.
+4. Calm app, rich homepage: motion lives on the homepage only (BRAND §5).
+5. Works on a phone first.
+
+## 2. Screens
+
+| ID | Screen | Purpose |
+|---|---|---|
+| U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
+| U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; sample job deck; Sign up / Browse jobs |
+| U-2 | Browse jobs (signed out) | Public list with filters, no match % |
+| U-3 | Sign up | Username, password, optional TOTP, optional email (later), consent |
+| U-4 | Sign in | Username + password, then TOTP if enabled |
+| U-5 | Set up two-step (TOTP) | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved) |
+| U-6 | Forgot password | Username + TOTP or recovery code (or email code later) → new password |
+| U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
+| U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |
+| U-9 | Profile editor | Sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker |
+| U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
+| U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar |
+| U-12 | Filters drawer | All SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
+| U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
+| U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
+| U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
+| U-16 | Account & security | Password, two-step, recovery codes, sessions, delete account |
+| U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
+
+## 3. Profile flow (PR-1…PR-5)
+
+1. U-7: two big choices. Upload accepts PDF/DOCX up to 2 MB (drag and drop or picker).
+2. U-8: parsed sections appear as cards marked **Found**, **Check this** (low confidence) or **Empty**; skills appear
+   as chips (matched to the skill dictionary) with "Add more skills". Nothing is saved until **Looks good — save
+   profile**.
+3. U-9: the full editor; projects have a tech-stack chip input; skills have groups and optional level/years.
+4. Work preferences step asks: job types (full-time, internship, contract, part-time), work modes, preferred
+   locations, open to relocate, expected salary/stipend.
+5. When complete enough (PR-5) → U-10.
+
+## 4. "Your search" summary (SF-2) — copy
+
+> **We'll show you jobs that:**
+> · are **Backend / Full-stack** roles — Edit
+> · fit **0–2 years** of experience (fresher-friendly included) — Edit
+> · are **Full-time or Internship** — Edit
+> · are in **Bengaluru, Hyderabad, Delhi NCR** or **remote in India** — Edit
+> · use skills like **Python, Go, PostgreSQL, React** — Edit
+> · were posted in the **last 7 days** — Edit
+>
+> [See matching jobs]   [Save as my default search]
+>
+> _Changing these doesn't change your profile._
+
+## 5. Job card (U-11) and job page (U-13)
+
+Card: match % badge (colour by band), title, company, location(s) or "Location not stated", work mode, job type,
+experience range, salary if stated, posted "2 days ago", fresher-friendly tag, Save/Hide icons.
+Job page adds: Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
+"Also posted on" sources, Apply button (opens the company page in a new tab) and Applied button.
+
+## 6. Messages (exact copy; keep the tone)
+
+| Case | Message |
+|---|---|
+| Resume wrong type | "We can read PDF or Word (.docx) files. Please upload one of those, or fill your profile by hand." |
+| Resume too big | "That file is over 2 MB. Try exporting a smaller PDF, or fill your profile by hand." |
+| Password-protected PDF | "This PDF is password-protected, so we can't read it. Upload an unlocked copy or fill your profile by hand." |
+| Scanned / image-only | "This looks like a scanned image — there's no text we can read. Upload a PDF exported from Word/Docs/LaTeX, or fill your profile by hand." |
+| Couldn't find sections | "We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts." |
+| Partial parse | "We filled 5 of 8 sections. The ones marked Empty need your help." |
+| Sign-in failed | "That username and password don't match. Check them and try again." (never says which one is wrong) |
+| Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
+| No TOTP and no email at sign-up | "Without two-step sign-in (or a verified email), we can't help you if you forget your password. You can turn two-step on now or later in Account & security." + checkbox "I understand" |
+| Step-up needed | "To change your password, enter the 6-digit code from your authenticator app or one of your recovery codes." |
+| No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
+| Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
+| Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
+
+## 7. Accessibility and motion
+
+WCAG 2.2 AA contrast on the warm dark palette; focus rings in accent glow; all actions keyboard reachable;
+`prefers-reduced-motion` and a visible "Pause motion" switch on the homepage; no motion on app pages beyond small
+fades.

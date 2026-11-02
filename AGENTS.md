@@ -4,16 +4,24 @@ You are the **implementor** for naukri247: a job search website for India (`nauk
 postings from company career sites and hiring systems, refreshes them several times a day, removes duplicates,
 and shows each user a curated list of jobs. _Starter file written 2026-11-02; the repo has no code yet._
 
+## Read first (every new chat)
+
+1. This file. 2. `docs/SPEC.md` (technical spec, requirement IDs). 3. `docs/UX-SPEC.md` (screens, copy, errors).
+4. `docs/QUESTIONS.md` (open points and defaults). 5. `docs/TRACEABILITY.md` (keep it current).
+6. `docs/BRAND.md` + `docs/design/screens.html` for any website work.
+If a prompt and these docs disagree, ask the user. Never guess on security or privacy.
+
 ## How work reaches you
 
 - An **orchestrator** agent plans and audits from the parent folder `../` (`~/Desktop/IIITD/JobSearchEngine/`).
   Its docs are the full background: `../docs/PROJECT.md`, `../docs/ARCHITECTURE.md`, `../docs/RESEARCH.md`,
   `../docs/DECISIONS.md`. Read them if you can; this file has the essentials if you can't.
-- Each piece of work comes as a **task brief** (`../tasks/NNN-short-name.md`, or pasted by the user).
-- Work on branch `task/NNN-short-name`. Meet every acceptance criterion. If something is unclear or out of
+- Each piece of work comes as a **prompt pasted by the user** (one milestone step at a time). The details live in
+  `docs/` in this repo, not in the prompt.
+- Work on the branch the prompt names (e.g. `task/01-crawler`). Meet every acceptance criterion. If something is unclear or out of
   scope, **stop and ask** — don't guess or expand scope.
-- When done, write `docs/reports/NNN-short-name.md` (what changed, how to run, test results, open issues) and
-  reply with it. The orchestrator then audits your branch.
+- When done, write `docs/reports/NN-name.md` (what changed, how to run, exactly what you ran, test results, open
+  issues), update `docs/TRACEABILITY.md`, and reply with it. The orchestrator then audits your branch.
 
 ## Hard rules
 
@@ -60,10 +68,12 @@ and shows each user a curated list of jobs. _Starter file written 2026-11-02; th
 API list calls cost ~10–50 ms CPU each; a headless-browser page costs ~2.5–3 CPU-seconds and ~250 MB RAM —
 use browsers only where no API exists, and record the site's own API for later direct calls.
 
-## Proposed defaults (not final — the task brief wins)
+## Tech stack (D-010, agreed 2026-11-02; docs/SPEC.md wins on details)
 
-Python 3.12 with `uv`; async HTTP client; Playwright (Chromium) for the few browser pages; PostgreSQL 18 +
-pgvector; pytest, run in GitHub Actions CI. Frontend on Cloudflare Workers (static assets) behind
+**Go** (latest stable) for the crawler and API: `net/http`, `pgx/v5`, `golang.org/x/time/rate`, a robots.txt
+parser, plain numbered SQL migrations; checks `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race`.
+**Java** (current LTS) only for the resume parser service (`parser/`, PDFBox + POI). **TypeScript** for the website
+on Cloudflare Workers. PostgreSQL 18 + pgvector. All tests in GitHub Actions CI. Frontend on Cloudflare Workers (static assets) behind
 `naukri247.tech`; backend reached via Cloudflare Tunnel. Healthchecks.io pings for scheduled jobs.
 
 ## Where things run (orchestration decision D-018)
@@ -72,7 +82,7 @@ pgvector; pytest, run in GitHub Actions CI. Frontend on Cloudflare Workers (stat
 |---|---|
 | **The user's laptop** (where you, the agent, run) | Edit code, use git, push. **Nothing else:** no Docker, no databases, no crawlers or browsers, no big installs, no test suites. Its disk is 94% full and it is the user's personal machine. Light commands (`git`, `ssh`, `rsync`, reading files) are fine. |
 | **GitHub Actions** (`yashkumarvaibhav/naukri247`, private) | All tests and linting, on every push. Use a Postgres service container for database tests. Keep runs short (private repos have a monthly minutes allowance). |
-| **Mudit's server** (`ssh collegeVM-Mudit`; needs the college VPN) | Live crawl runs. **Everything stays inside `~/Crypto_Paper_2/naukri247/`** (the user's folder; creating anything elsewhere on that machine — including crontab entries — needs the user's OK). Always `source ~/Crypto_Paper_2/naukri247/env.sh` first: it points uv's cache, uv-installed Python, pip/Playwright caches and `TMPDIR` into that folder. Copy code with `rsync` into `app/` (no Git credentials on that shared machine). Python 3.12 via `uv` (`~/.local/bin/uv`; system Python is 3.8, no sudo, no Docker). Run with `nice -n 19`, keep under ~2 GB RAM and 2 cores. Secrets in `config/*.env` (folder 700, files 600); logs in `logs/`, outputs in `out/`. |
+| **Mudit's server** (`ssh collegeVM-Mudit`; needs the college VPN) | Live crawl runs. **Everything stays inside `~/Crypto_Paper_2/naukri247/`** (the user's folder; creating anything elsewhere on that machine — including crontab entries — needs the user's OK). Always `source ~/Crypto_Paper_2/naukri247/env.sh` first: it points Go (GOROOT/GOPATH/GOCACHE/GOMODCACHE), uv/pip/Playwright caches and `TMPDIR` into that folder. Copy code with `rsync` into `app/` (no Git credentials on that shared machine). Go toolchain unpacked into `~/Crypto_Paper_2/naukri247/go/` and built there (no sudo, no Docker; system Python is 3.8 — don't use it). Run with `nice -n 19`, keep under ~2 GB RAM and 2 cores. Secrets in `config/*.env` (folder 700, files 600); logs in `logs/`, outputs in `out/`. |
 | **Azure Database for PostgreSQL** (free tier) | The real database. Connect with TLS (`sslmode=require`). The crawler uses a limited role that can only touch job tables. The firewall allows Mudit's server's public IP. |
 
 Cloudflare: use `npx wrangler` only when a task says so; don't deploy unless the task says so.
