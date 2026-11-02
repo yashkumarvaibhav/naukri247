@@ -285,8 +285,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var dropLoc, dropTech int
+	seenSrc := map[string]struct{}{}
 	for i := range res.Postings {
 		p := res.Postings[i]
+		if p.SourceJobID != "" {
+			if _, dup := seenSrc[p.SourceJobID]; dup {
+				continue
+			}
+			seenSrc[p.SourceJobID] = struct{}{}
+		}
 		place := filter.Decide(toLocs(p.Locations), b.IndiaBased)
 		if !place.Keep {
 			dropLoc++

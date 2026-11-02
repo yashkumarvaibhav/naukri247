@@ -363,3 +363,32 @@ func TestFingerprintPurge(t *testing.T) {
 		t.Fatalf("old fingerprints=%d crawl_runs=%d", oldLeft, runs)
 	}
 }
+
+func TestDuplicateSourceIDInOneBatch(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "BrowserStack", "browserstack.com", "workday", "", "browserstack", "External", "wd3", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("/job/Mumbai/Engineer_JR1", "https://example.com/jobs/1", "JR1")
+	copy := p
+	copy.Title = "Engineer listed twice"
+	res, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "BrowserStack", Platform: "workday",
+		Postings: []Posting{p, copy},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.New != 1 || res.Updated != 0 {
+		t.Fatalf("new=%d updated=%d", res.New, res.Updated)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE board_id = $1`, boardID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("sources=%d", n)
+	}
+}

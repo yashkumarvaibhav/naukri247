@@ -120,3 +120,26 @@ func TestPageCapTruncatesWithoutIndiaFacet(t *testing.T) {
 		t.Fatalf("trunc=%v n=%d", res.Truncated, len(res.Postings))
 	}
 }
+
+func TestDuplicateExternalPathKeptOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":2,"jobPostings":[
+			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"},
+			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"}
+		]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "browserstack", Site: "External", WD: "wd3", PageCap: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+}

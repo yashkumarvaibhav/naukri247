@@ -94,6 +94,11 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		if p.SourceJobID == "" {
 			continue
 		}
+		// One response can list the same source id twice (Workday does). A second
+		// insert would abort the whole board on job_sources_board_source.
+		if _, dup := seen[p.SourceJobID]; dup {
+			continue
+		}
 		seen[p.SourceJobID] = struct{}{}
 		if ex, ok := existing[p.SourceJobID]; ok {
 			changed, err := s.touchSource(ctx, tx, ex, p, cities)

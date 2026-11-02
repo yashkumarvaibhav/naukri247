@@ -53,6 +53,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		}
 	}
 	var all []platform.Posting
+	seenPath := map[string]struct{}{}
 	page := first
 	offset := 0
 	for n := 0; n < capPages; n++ {
@@ -63,7 +64,14 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 		}
 		for _, j := range page.JobPostings {
-			all = append(all, j.posting(b))
+			p := j.posting(b)
+			if p.SourceJobID != "" {
+				if _, dup := seenPath[p.SourceJobID]; dup {
+					continue
+				}
+				seenPath[p.SourceJobID] = struct{}{}
+			}
+			all = append(all, p)
 		}
 		offset += 20
 		if b.ShouldStop != nil && b.ShouldStop(all) {

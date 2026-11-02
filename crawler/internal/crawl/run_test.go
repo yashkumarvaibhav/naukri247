@@ -116,6 +116,39 @@ func TestDetailOnlyForNewFiltered(t *testing.T) {
 	}
 }
 
+func TestRepeatedSourceIDStoredOnce(t *testing.T) {
+	var detail int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
+			detail++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","content":"<p>Go in Bengaluru</p>","location":{"name":"Bengaluru"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[
+			{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}},
+			{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}}
+		]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail != 1 || len(fake.postings) != 1 {
+		t.Fatalf("detail=%d stored=%d", detail, len(fake.postings))
+	}
+}
+
 func TestTruncatedBoardIsReported(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
