@@ -1,10 +1,29 @@
 # 01 — crawler
 
-## Progress (2026-11-03, taxonomy classifier built; decisions crawl not started)
+## Progress (2026-11-03, decisions file ready)
 
-`origin/main` is merged. Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md` (Software & IT and/or Chips & Electronics). `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD, and a clear software title can gain a second sub-domain from that section. Department and team are stored. The skill "Go" no longer matches the English word. The next live crawl writes every India posting it sees, kept or dropped, to `~/Crypto_Paper_2/naukri247/out/decisions.csv` and counts postings whose text is nearly empty but link an attached JD. `crawler/internal/filter/testdata/labeled_titles.csv` is not in the tree yet, so the taxonomy quality bar is not measured.
+`origin/main` is merged. Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md`. `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD. Department and team are stored. The skill "Go" no longer matches the English word. CI for commit `4a875a1` is green ([41531280840](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41531280840)).
 
-The numbers below are still the two crawls from 2026-11-02. Azure had **6,446 open jobs** after the second crawl, and about 46% of them were the old `unsure` category.
+The decisions crawl finished on Mudit's server at 2026-11-03 04:37 IST. Exit 0. Wall clock 1:21:03, crawler duration 1h20m4s, peak RSS 72,216 kB. It did not send `If-None-Match`, so boards that would have been 304 were fetched. Output is `~/Crypto_Paper_2/naukri247/out/crawl3.txt` and `out/crawl3.time`.
+
+`~/Crypto_Paper_2/naukri247/out/decisions.csv` has **7,278 data rows** (7,279 lines with the header). Columns: company, platform, title, department, keep, domains, subdomains, stage, drop_reason, apply_url, requirements. The requirements cell is the requirements section, or the body the classifier read when the posting had no requirements heading, cut at 800 characters. 3,408 rows are kept and 3,870 are dropped. The stage that decided them: title 4,070, jd 2,934, department 274. Postings outside India are not in the file (7,607 of those).
+
+`empty_jd_attachment=0`. No India posting whose text this run actually read was nearly empty and linked a PDF or Word JD.
+
+| | Decisions crawl |
+|---|---|
+| Binary | commit `4a875a1` |
+| Boards ok / 304 / failed | 107 / 0 / 4 |
+| Truncated boards | 0 |
+| Postings seen / kept | 14,885 / 3,408 |
+| Jobs new / updated / expired | 151 / 3,257 / 40 |
+| Bytes downloaded | 29,019,108 |
+
+The four failed boards are `lever/meesho`, `lever/cred`, and `lever/zeta` (robots disallowed that fetch; `api.lever.co` itself is allowed) and `workday/rockwellautomation` (HTTP 502). Their postings are missing from the csv.
+
+`crawler/internal/filter/testdata/labeled_titles.csv` is not in the tree yet, so the taxonomy quality bar is not measured.
+
+The numbers below are still the two crawls from 2026-11-02. Azure had **6,446 open jobs** after the second crawl.
 
 Earlier the same day, both live crawls finished. The second crawl added 3,766 new rows and did not create a duplicate group: `dup_url=0`, `dup_req=0`, and `2,680 + 3,766 = 6,446`. No board failed and none was truncated on the second run.
 
@@ -81,12 +100,21 @@ The first crawl's binary was the build from before commits `a25c97e` and `1002b0
 
 After CI on `1002b01` was green, `scripts/mudit_run.sh build` rebuilt `$N247_HOME/bin/naukri247` and the same command was run again into `out/crawl2.txt` and `out/crawl2.time`. That run exited 0 with no failed boards. `naukri247 stats` was run after each crawl.
 
+The decisions crawl, after CI on `4a875a1` was green, used `scripts/mudit_run.sh build` and then the same `nice` and timeout settings, with `--decisions` and no conditional requests:
+
+```bash
+nice -n 19 "$N247_HOME/bin/naukri247" crawl \
+  --seed "$N247_HOME/app/data/seed_boards.csv" \
+  --decisions "$N247_HOME/out/decisions.csv" \
+  > "$N247_HOME/out/crawl3.txt" 2>&1
+```
+
 ## Requirement state
 
 | ID | State |
 |---|---|
 | CR-1–CR-5, CR-7–CR-12, CR-14 | Done, except the new classifier has not been through a live crawl yet. |
-| CR-6 | Classifier and storage are in. The labelled benchmark and its quality bar are not measured yet. |
+| CR-6 | Classifier, storage, and the 2026-11-03 decisions file are in. The labelled benchmark and its quality bar are not measured yet. |
 | CR-13 | Not this task. Scheduling comes later. |
 | DM-1 | Done. The `jobs` schema was migrated with the crawler login. |
 
@@ -107,3 +135,5 @@ After CI on `1002b01` was green, `scripts/mudit_run.sh build` rebuilt `$N247_HOM
 - An apply error is not written onto `jobs.boards.last_error`, so `failing_boards` stayed 0 during the first crawl even while 24 boards failed. The second crawl left every board ok or not-modified.
 - A Workday tenant that does not publish an India country or an Indian city in its facet can still hit the 2,000-listing cap. None did on the second crawl.
 - CR-13 (the schedule) is not this task.
+- The hand-labelled benchmark is not in the tree yet. The classifier's quality bar waits on that file.
+- `empty_jd_attachment` was 0 on the 2026-11-03 crawl. The count only covers India postings whose text this run read. A clear title drop does not fetch a missing description.
