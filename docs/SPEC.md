@@ -20,14 +20,17 @@ Everything runs on free tiers.
 |---|---|---|
 | Crawler (public job data only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia for now; moves to an India region before real users' data (see QUESTIONS Q-01). |
-| API (accounts, profile, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
+| API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Keeps a cached copy of each user's list (KV) so the site works when the API is down. |
 | Files (resumes) and backups | Cloudflare R2 (private bucket) | Never on Mudit's server. |
 | Tests | GitHub Actions | Never on the user's laptop. |
 
-**Languages (D-010):** **Go** for the crawler and the API (single static binaries; cross-compile for
-linux/amd64 and linux/arm64), **Java** (current LTS) for the resume-parser service only (Apache PDFBox + Apache POI),
-**TypeScript** for the website on Cloudflare Workers. SQL migrations as plain numbered files.
+**Languages (D-010, chosen by the user 2026-11-02):** **Go** for the crawler and any later public-data workers on
+Mudit's server (single static binary, built there). **Java (current LTS) + Spring Boot** for the API on Azure:
+accounts and security (Spring Security), profile, resume parsing in-process (Apache PDFBox for PDF, Apache POI for
+DOCX), search, matching and tracker. **TypeScript** for the website on Cloudflare Workers. Database migrations are
+plain numbered SQL files (the Go crawler owns `jobs`, the Spring Boot app owns `app`). The API must fit the 1 GB
+server: tuned JVM (heap ≤ ~384 MB, virtual threads) or a GraalVM native image built in CI.
 
 ## 3. Never show an error page (WE-1)
 
@@ -109,8 +112,8 @@ users.
 - **PR-2 Years of experience** are computed from full-time experience (internships shown separately); the user can
   override.
 - **PR-3 Resume upload:** PDF or DOCX, ≤ 2 MB, stored privately in R2. Extract text (PDF text layer / DOCX XML),
-  split into sections with rules (in the Java **parser service**, `parser/`, PDFBox for PDF and POI for DOCX, called
-  only by the API on the Azure server — never on Mudit's server), map to PR-1 fields, match skills against the skill dictionary (MA-2), and show a
+  split into sections with rules (inside the Spring Boot API on Azure — PDFBox for PDF, POI for DOCX; never on
+  Mudit's server), map to PR-1 fields, match skills against the skill dictionary (MA-2), and show a
   **draft profile for review** — nothing is saved until the user confirms; every field stays editable.
   **No AI parsing in v1** (no AI budget; future feature, QUESTIONS Q-05).
 - **PR-4 Parse failures** give a specific message and a way forward (copy in UX-SPEC §6): wrong file type, too large,
@@ -151,7 +154,8 @@ users.
   location fit.
 - **MA-5 Fresher-friendly:** job experience minimum ≤ 1 year, or title/text says intern, graduate, new grad,
   fresher, entry level, junior, trainee, or "0–1 years".
-- **MA-6 Refresh:** each user's default search is re-scored after every crawl and the top 200 results cached on
+- **MA-6 Refresh:** the API notices each finished crawl (new `jobs.crawl_runs` row or Postgres NOTIFY), scores only
+  new/changed jobs against users (full re-score only when a profile or search changes); each user's default search is re-scored after every crawl and the top 200 results cached on
   Cloudflare (KV); changed filters re-score on demand.
 - **MA-7 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05).
 
@@ -160,8 +164,8 @@ users.
 - **AU-1 Sign-up:** username (3–30 chars, lowercase letters, digits, `.`, `_`, `-`; unique; cannot be changed) +
   password (≥ 10 characters, no composition rules, rejected if in a common-passwords list) + optional TOTP.
   Email is optional; it is verified only once an email service exists (Q-03).
-- **AU-2 Passwords:** Argon2id (`golang.org/x/crypto/argon2`) with parameters that fit the 1 GB server
-  (e.g. 19 MiB, t=2, p=1), never logged.
+- **AU-2 Passwords:** Argon2id (Spring Security `Argon2PasswordEncoder`) with parameters that fit the 1 GB
+  server (e.g. 19 MiB, t=2, p=1), never logged.
 - **AU-3 TOTP:** RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest; set up by QR code + manual key;
   confirm with a code; then show **10 one-time recovery codes** (hashed in the database).
 - **AU-4 Step-up:** forgot password, change password, delete account and turning TOTP off **require a TOTP code or

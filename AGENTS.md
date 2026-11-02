@@ -70,10 +70,14 @@ use browsers only where no API exists, and record the site's own API for later d
 
 ## Tech stack (D-010, agreed 2026-11-02; docs/SPEC.md wins on details)
 
-**Go** (latest stable) for the crawler and API: `net/http`, `pgx/v5`, `golang.org/x/time/rate`, a robots.txt
-parser, plain numbered SQL migrations; checks `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race`.
-**Java** (current LTS) only for the resume parser service (`parser/`, PDFBox + POI). **TypeScript** for the website
-on Cloudflare Workers. PostgreSQL 18 + pgvector. All tests in GitHub Actions CI. Frontend on Cloudflare Workers (static assets) behind
+- **Crawler (and later public-data workers): Go** (latest stable) — `net/http`, `pgx/v5`, `golang.org/x/time/rate`,
+  a robots.txt parser, plain numbered SQL migrations; CI runs `go vet`, `staticcheck`, `gosec`, `govulncheck`,
+  `go test -race`. Lives in `crawler/`.
+- **API: Java (current LTS) + Spring Boot** — Spring Security, JDBC/JPA on PostgreSQL, PDFBox + POI for resumes,
+  Testcontainers or a CI Postgres service for tests; must fit a 1 GB Arm server (tuned JVM or GraalVM native image).
+  Lives in `api/` (later milestone).
+- **Website: TypeScript** on Cloudflare Workers + static assets. Lives in `web/` (later milestone).
+- PostgreSQL 18 + pgvector. All tests in GitHub Actions CI. Frontend on Cloudflare Workers (static assets) behind
 `naukri247.tech`; backend reached via Cloudflare Tunnel. Healthchecks.io pings for scheduled jobs.
 
 ## Where things run (orchestration decision D-018)
