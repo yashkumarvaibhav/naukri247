@@ -98,13 +98,11 @@ request (it only writes to the database).
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
   (R2 key + parse result), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
   application_snapshots (TR-4), audit_log of security events.
-- **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**, never by username in
-  other tables: `id` (bigint identity), `username` (lowercase, unique, can't change), `password_hash` (Argon2id
-  string), `email` (optional, lowercase; unique among verified emails), `email_verified_at`, `totp_secret_enc`
-  (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
-  deleting). Related tables: `recovery_codes` (user_id, code_hash, used_at), `sessions` (id hash, user_id, created,
-  last seen, expires, IP prefix, device summary), `email_codes` (AU-9), `security_log`. Profile, searches, tracker
-  and job actions all reference `users.id`.
+- **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
+  `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
+  (optional, unique, lowercase), `password_hash` (Argon2id, nullable), `google_sub` (unique, nullable),
+  `totp_secret_enc` (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
+  deleting). Related: `recovery_codes`, `sessions`, `email_codes` (AU-6), `security_log`.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
 - **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, role
   category, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
@@ -184,30 +182,37 @@ request (it only writes to the database).
 - **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
   only users who opted in, once a day.
 
-## 9. Accounts and security (milestone M4)
+## 9. Accounts and security (milestone M4) — D-030
 
-- **AU-1 Sign-up:** username (3–30 chars, lowercase letters, digits, `.`, `_`, `-`; unique; cannot be changed) +
-  password (≥ 10 characters, no composition rules, rejected if in a common-passwords list) + optional TOTP.
-  Email is optional; it is verified only once an email service exists (Q-03).
-- **AU-2 Passwords:** Argon2id (Spring Security `Argon2PasswordEncoder`) with parameters that fit the 1 GB
-  server (e.g. 19 MiB, t=2, p=1), never logged.
-- **AU-3 TOTP:** RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest; set up by QR code + manual key;
-  confirm with a code; then show **10 one-time recovery codes** (hashed in the database).
-- **AU-4 Step-up:** forgot password, change password, delete account and turning TOTP off **require a TOTP code or
-  a recovery code** — or, once email exists, a code sent to the verified email.
-- **AU-5 No recovery without a factor:** a user with neither TOTP nor verified email is told plainly at sign-up
-  (and must tick that they understand) that a forgotten password cannot be recovered.
-- **AU-6 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry; list and sign out other
-  sessions; CSRF protection on every state-changing request.
-- **AU-7 Abuse limits:** per-IP and per-username limits on sign-in, sign-up and step-up; growing delays; messages
-  never reveal whether a username exists.
-- **AU-8 Delete account:** removes the profile, resumes (R2), searches, tracker and sessions within 24 hours.
-- **AU-9 Email (part of M4; provider Resend free plan to start, QUESTIONS Q-03):** email stays **optional**; sign-in
-  stays username + password. Adding an email sends a **6-digit code**: valid 10 minutes, 5 tries, "resend" after 60 s,
-  at most 5 codes per hour per user and per IP; codes stored hashed. A verified email can replace TOTP for forgot
-  password, password change and delete account (AU-4). Changing the email needs step-up and verifying the new one.
-  Mail is sent from `no-reply@naukri247.tech` with SPF, DKIM and DMARC on the domain; the provider sits behind one
-  small interface so it can be swapped. Messages never reveal whether a username or email exists.
+- **AU-1 Ways in (sign up = sign in):** **Continue with Google** (OpenID Connect, scopes `openid email profile`) or
+  **Continue with email** (we send a 6-digit code; no password needed). The account is identified by its **verified
+  email**; a Google sign-in whose verified email matches an existing account signs into that same account and links
+  Google to it.
+- **AU-2 Optional password:** after signing in, a user may set a password (≥ 10 characters, common-password check, no
+  composition rules) and then sign in with **email + password** without waiting for a code. Stored only as Argon2id
+  (Spring Security `Argon2PasswordEncoder`, ~19 MiB, t=2, p=1). Forgot password = an email code.
+- **AU-3 Optional username:** not asked at sign-up. A user may claim one later in settings (3–30 chars, lowercase
+  letters, digits, `.` `_` `-`, unique, reserved words blocked). Reserved for later features: a public profile link
+  (`naukri247.tech/u/<username>`), referral requests between users, and community posts — so people can be found or
+  credited **without exposing their email**. Once set it can also be used instead of the email for password sign-in.
+- **AU-4 Optional two-step (TOTP):** RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest; QR + manual key;
+  confirm with a code; then **10 one-time recovery codes** (hashed). When on, it's asked after email-code and password
+  sign-ins (Google sign-ins rely on Google's own security).
+- **AU-5 Step-up:** changing email, setting/changing the password, turning two-step off and deleting the account need
+  a fresh email code (or a TOTP / recovery code when two-step is on).
+- **AU-6 Email codes:** 6 digits, valid 10 minutes, 5 tries, "resend" after 60 s, at most 5 codes per hour per email
+  and per IP, stored hashed, one active code per purpose. Mail from `no-reply@naukri247.tech` via **Resend** (free plan
+  to start) behind a small interface so the provider can be swapped; SPF, DKIM and DMARC set on the domain. Messages
+  never reveal whether an account exists ("If this email can be used, we've sent a code").
+- **AU-7 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry (so codes are mostly needed on new
+  devices); list and sign out other sessions; CSRF protection on every state-changing request.
+- **AU-8 Abuse limits:** per-IP and per-email limits on code requests, password tries and step-up; growing delays;
+  Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
+- **AU-9 Google OAuth details:** authorization-code flow with PKCE and `state`/`nonce`; only accept ID tokens whose
+  `email_verified` is true; store Google's stable `sub` id, never Google access tokens. Redirect URI
+  `https://naukri247.tech/api/auth/google/callback` (the website forwards `/api/*` to the API).
+- **AU-10 Delete account:** removes the profile, resumes (R2), searches, tracker, sessions and linked sign-in methods
+  within 24 hours.
 
 ## 10. Tracker (milestone M6)
 
@@ -255,5 +260,5 @@ request (it only writes to the database).
 ## 14. Milestones
 
 M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
-M4 accounts (incl. email codes AU-9) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
+M4 accounts (Google, email code, optional password/username/two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
 M7 email alerts.

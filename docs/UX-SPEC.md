@@ -20,10 +20,10 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
 | U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; sample job deck; Sign up / Browse jobs |
 | U-2 | Browse jobs (signed out) | Public list with filters, no match % |
-| U-3 | Sign up | Username, password, optional TOTP, optional email (later), consent |
-| U-4 | Sign in | Username + password, then TOTP if enabled |
+| U-3 | Sign up / sign in (one screen) | **Continue with Google** · **Continue with email** (6-digit code) · "Use a password instead" link for users who set one · consent notice |
+| U-4 | Enter email code | 6 boxes, "resend in 0:59", "wrong email?"; then two-step code if enabled |
 | U-5 | Set up two-step (TOTP) | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved) |
-| U-6 | Forgot password | Username + TOTP or recovery code (or email code later) → new password |
+| U-6 | Forgot password | Email → code → new password (two-step code too if enabled) |
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
 | U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |
 | U-9 | Profile editor | Sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker |
@@ -33,7 +33,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
-| U-16 | Account & security | Password, two-step, recovery codes, sessions, delete account |
+| U-16 | Account & security | Email, linked Google, set/change password, claim a username (optional, for future public profile/referrals), two-step, recovery codes, sessions, delete account |
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 
 ## 3. Profile flow (PR-1…PR-5)
@@ -78,10 +78,13 @@ Job page adds: Why this job (matched skills ✓, missing skills, experience fit,
 | Scanned / image-only | "This looks like a scanned image — there's no text we can read. Upload a PDF exported from Word/Docs/LaTeX, or fill your profile by hand." |
 | Couldn't find sections | "We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts." |
 | Partial parse | "We filled 5 of 8 sections. The ones marked Empty need your help." |
-| Sign-in failed | "That username and password don't match. Check them and try again." (never says which one is wrong) |
+| Code sent | "If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes." |
+| Wrong code | "That code doesn't match. You have 3 tries left." |
+| Code expired | "This code has expired. We've sent you a new one." |
+| Password sign-in failed | "That email and password don't match. Try again, or sign in with an email code." |
+| Google email not verified | "Your Google account's email isn't verified, so we can't use it. Continue with email instead." |
 | Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
-| No TOTP and no email at sign-up | "Without two-step sign-in (or a verified email), we can't help you if you forget your password. You can turn two-step on now or later in Account & security." + checkbox "I understand" |
-| Step-up needed | "To change your password, enter the 6-digit code from your authenticator app or one of your recovery codes." |
+| Step-up needed | "To change this, enter the code we just emailed you (or your authenticator code if two-step is on)." |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
