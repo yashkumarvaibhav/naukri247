@@ -1,18 +1,18 @@
 # 01 — crawler
 
-## Progress (2026-11-02, first live crawl running)
+## Progress (2026-11-02, second crawl running)
 
-`origin/main` is merged. CI on the verified list, run [41437821928](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41437821928) (commit `cfc908a`), is green. The earlier robots and facet run [41432036005](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41432036005) is also green.
+`origin/main` is merged. CI is green on the verified list ([41437821928](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41437821928)), the duplicate-source fix ([41442549985](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41442549985)), and the nested Workday facet fix ([41444166754](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41444166754), commit `1002b01`).
 
-`data/seed_boards.csv` is the verified list: **111 boards** that returned at least one India or India-remote job. Greenhouse 55, Workday 43, Lever 7, Ashby 6. It leads with Indian product companies (Razorpay, Groww, CRED, Meesho, BrowserStack, Zeta, Sprinto, Sarvam, Atlan, and others) and keeps GCC Workday tenants. PhonePe's public Greenhouse token did not answer. Most guessed slugs from a public India company list returned 404. SmartRecruiters is not in the list: its API robots.txt disallows every crawler except LinkedIn's, so this crawl does not contact it.
+`data/seed_boards.csv` is the verified list: **111 boards**. Greenhouse 55, Workday 43, Lever 7, Ashby 6. SmartRecruiters is not in the list: its API robots.txt disallows every crawler except LinkedIn's, so neither crawl contacts it.
 
-`naukri247 migrate` on Mudit's server, with the crawler login and `sslmode=require`, printed `migrated schema jobs` before any crawl wrote rows.
+`naukri247 migrate` with the crawler login printed `migrated schema jobs` before the first crawl.
 
-The first live crawl is running there now (crawler pid 742963, `/usr/bin/time` pid 742960). Settings: `HTTP_TIMEOUT_SECONDS=180`, `GLOBAL_CONCURRENCY=4`, host cap still 2 parallel and 2 requests/second, `nice -n 19`. Seed: `~/Crypto_Paper_2/naukri247/app/data/seed_boards.csv` (112 lines). Log: `out/crawl1.txt`. Timing: `out/crawl1.time`.
+The first crawl used the binary from before the duplicate-id and nested-facet fixes. It kept 2,985 postings (2,680 new rows, 305 attached to an existing job). Wall time 1h42m28s, CPU 133.5s, peak RSS 106 MB. 23 Workday boards rolled back on a repeated source id (`status=error apply`) and Marsh McLennan returned HTTP 502. Five boards were truncated at 2,000 listings. `dup_url=0` and `dup_req=0`. Database 24,860,351 bytes, average `pg_column_size` 3,160 bytes per job.
 
-Workday sometimes lists the same job twice in one response. That second copy hit the unique `(board, source id)` constraint and rolled the whole board back (`status=error apply`). The crawler now keeps the first copy. Capital One nests cities under `locationMainGroup` and labels its office `Bangalore, In`, so the first crawl paged the unfiltered list and truncated at 2000. The next build walks nested facets and treats an Indian city name as India. CVS Health's location list has no India value, so that board can still hit the page cap. The first Azure crawl is the build from before these two fixes, so failed boards stay empty until the second crawl. SmartRecruiters stays out of the seed.
+The second crawl is running on the rebuilt binary (pid 772397, `nice -n 19`, `HTTP_TIMEOUT_SECONDS=180`, `GLOBAL_CONCURRENCY=4`). Log: `out/crawl2.txt`.
 
-Still to do: wait for this crawl, rebuild after CI on the duplicate-id fix, run the crawl again, check duplicates, and fill the numbers below.
+Still to do: wait for the second crawl, compare duplicates and job counts, and fill the final numbers.
 
 ### Done
 
@@ -25,15 +25,15 @@ Still to do: wait for this crawl, rebuild after CI on the duplicate-id fix, run 
 
 | ID | State |
 |---|---|
-| CR-1–CR-10, CR-12 | Code and tests are in. The first Azure crawl is running. |
+| CR-1–CR-10, CR-12 | Code and tests are in. The first Azure crawl has finished. The second crawl is running. |
 | CR-11 | Verified list is in `data/seed_boards.csv`: 111 boards (Greenhouse 55, Workday 43, Lever 7, Ashby 6), each with an India or India-remote job. SmartRecruiters is skipped because its API robots.txt disallows crawlers. |
 | CR-13 | Not this task. Scheduling comes later. |
-| CR-14 | Build path works. The timed full crawl is running. The second crawl and the size numbers are not done. |
+| CR-14 | First timed crawl is done. The second crawl is running. Final size numbers are not written up yet. |
 | Report numbers and `docs/TRACEABILITY.md` | Not filled in yet. |
 
 ### Mudit's server right now
 
-The first crawl is running (`nice -n 19`, pid 742963). `source ~/Crypto_Paper_2/naukri247/env.sh` was used, and `NAUKRI247_ENV_FILE` points at `config/crawler.env`. The binary includes the RFC 9309 robots handling and the Workday India facet. `out/kept.csv` was an intermediate verify file; the crawl reads `app/data/seed_boards.csv`.
+The second crawl is running (`nice -n 19`, pid 772397) from the binary built after commit `1002b01`. `source ~/Crypto_Paper_2/naukri247/env.sh` was used, and `NAUKRI247_ENV_FILE` points at `config/crawler.env`. The first crawl's log is `out/crawl1.txt`.
 
 ### Decisions and assumptions
 
