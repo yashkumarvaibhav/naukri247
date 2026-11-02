@@ -22,6 +22,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-2 | Browse jobs (signed out) | Public list with filters, no match % |
 | U-3 | Sign up / sign in (one screen) | **Continue with Google** · **Continue with email** (6-digit code) · "Use a password instead" link for users who set one · consent notice |
 | U-4 | Enter email code | 6 boxes, "resend in 0:59", "wrong email?"; then two-step code if enabled |
+| U-4b | Choose your username (first sign-in only) | Pre-filled suggestion, live "available ✓" check, rules shown, "can't be changed later" |
 | U-5 | Set up two-step (TOTP) | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved) |
 | U-6 | Forgot password | Email → code → new password (two-step code too if enabled) |
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
@@ -33,7 +34,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
-| U-16 | Account & security | Email, linked Google, set/change password, claim a username (optional, for future public profile/referrals), two-step, recovery codes, sessions, delete account |
+| U-16 | Account & security | Email, linked Google, set/change password, username (shown, can't change), two-step, recovery codes, sessions, delete account |
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 
 ## 3. Profile flow (PR-1…PR-5)
@@ -80,6 +81,7 @@ Job page adds: Why this job (matched skills ✓, missing skills, experience fit,
 | Partial parse | "We filled 5 of 8 sections. The ones marked Empty need your help." |
 | Code sent | "If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes." |
 | Wrong code | "That code doesn't match. You have 3 tries left." |
+| Username taken | "That username is taken. Try `yash.vaibhav2` or another one." |
 | Code expired | "This code has expired. We've sent you a new one." |
 | Password sign-in failed | "That email and password don't match. Try again, or sign in with an email code." |
 | Google email not verified | "Your Google account's email isn't verified, so we can't use it. Continue with email instead." |

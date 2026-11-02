@@ -100,7 +100,7 @@ request (it only writes to the database).
   application_snapshots (TR-4), audit_log of security events.
 - **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
   `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
-  (optional, unique, lowercase), `password_hash` (Argon2id, nullable), `google_sub` (unique, nullable),
+  (**required**, unique, lowercase, set on first sign-in), `password_hash` (Argon2id, nullable), `google_sub` (unique, nullable),
   `totp_secret_enc` (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
   deleting). Related: `recovery_codes`, `sessions`, `email_codes` (AU-6), `security_log`.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
@@ -191,10 +191,11 @@ request (it only writes to the database).
 - **AU-2 Optional password:** after signing in, a user may set a password (≥ 10 characters, common-password check, no
   composition rules) and then sign in with **email + password** without waiting for a code. Stored only as Argon2id
   (Spring Security `Argon2PasswordEncoder`, ~19 MiB, t=2, p=1). Forgot password = an email code.
-- **AU-3 Optional username:** not asked at sign-up. A user may claim one later in settings (3–30 chars, lowercase
-  letters, digits, `.` `_` `-`, unique, reserved words blocked). Reserved for later features: a public profile link
-  (`naukri247.tech/u/<username>`), referral requests between users, and community posts — so people can be found or
-  credited **without exposing their email**. Once set it can also be used instead of the email for password sign-in.
+- **AU-3 Username (required):** chosen right after the first sign-in (Google or email code), before the profile;
+  pre-filled with a free suggestion from the Google name / email (e.g. `yash.vaibhav`). 3–30 chars, lowercase letters,
+  digits, `.` `_` `-`, unique, reserved words blocked, can't be changed later. Uses: a public profile link
+  (`naukri247.tech/u/<username>`), referral requests between users and community posts — people can be found or
+  credited **without exposing their email**; it can also be used instead of the email for password sign-in.
 - **AU-4 Optional two-step (TOTP):** RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest; QR + manual key;
   confirm with a code; then **10 one-time recovery codes** (hashed). When on, it's asked after email-code and password
   sign-ins (Google sign-ins rely on Google's own security).
@@ -260,5 +261,5 @@ request (it only writes to the database).
 ## 14. Milestones
 
 M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
-M4 accounts (Google, email code, optional password/username/two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
+M4 accounts (Google or email code, required username, optional password/two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
 M7 email alerts.
