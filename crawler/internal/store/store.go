@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
@@ -69,7 +70,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	}
 	return &Store{
 		pool:    pool,
-		dict:    skills.Load(),
+		dict:    skills.LoadExtraction(),
 		skillID: map[string]int32{},
 		hook:    func(context.Context, []Snapshot) error { return nil },
 	}, nil
@@ -123,6 +124,20 @@ type Posting struct {
 	Subdomains      []string
 	TechUnsure      bool
 	Fresher         bool
+	Seniority       string
+	OfficeDays      *int16
+	Shift           string
+	EducationLevel  string
+	MinCGPA         *float64
+	BatchYears      []int16
+	NoticeDays      *int16
+	StipendMin      *int32
+	StipendMax      *int32
+	BondMonths      *int16
+	ViaAgency       bool
+	ApplyBy         *time.Time
+	Details         []byte
+	InternalOnly    bool
 }
 
 // ApplyInput is one successful board observation.
@@ -174,6 +189,19 @@ type SourceInfo struct {
 	RequisitionID    string
 	ApplyURL         string
 	ApplyNorm        string
+	Seniority        string
+	OfficeDays       *int16
+	Shift            string
+	EducationLevel   string
+	MinCGPA          *float64
+	BatchYears       []int16
+	NoticeDays       *int16
+	StipendMin       *int32
+	StipendMax       *int32
+	BondMonths       *int16
+	ViaAgency        bool
+	ApplyBy          *time.Time
+	Details          []byte
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -187,7 +215,10 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
 		       j.department, j.team,
 		       j.locations, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
-		       s.requisition_id, s.apply_url, s.apply_url_norm
+		       s.requisition_id, s.apply_url, s.apply_url_norm,
+		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
+		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
+		       j.bond_months, j.via_agency, j.apply_by, j.details
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -207,10 +238,14 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.Department, &info.Team,
 			&info.Locations, &info.CountryCodes, &info.WorkMode, &info.RemoteScope, &info.LocationUnknown,
 			&info.RequisitionID, &info.ApplyURL, &info.ApplyNorm,
+			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
+			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
+			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details,
 		); err != nil {
 			return nil, err
 		}
 		info.Stored = true
+		info.Details = extract.CanonicalDetails(info.Details)
 		out[id] = info
 	}
 	return out, rows.Err()
@@ -387,6 +422,19 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 	write(boolStr(p.Fresher))
 	write(p.ApplyNorm)
 	write(p.RequisitionID)
+	write(p.Seniority)
+	write(i16(p.OfficeDays))
+	write(p.Shift)
+	write(p.EducationLevel)
+	write(f64(p.MinCGPA))
+	write(join16(p.BatchYears))
+	write(i16(p.NoticeDays))
+	write(i32(p.StipendMin))
+	write(i32(p.StipendMax))
+	write(i16(p.BondMonths))
+	write(boolStr(p.ViaAgency))
+	write(day(p.ApplyBy))
+	_, _ = h.Write(extract.CanonicalDetails(p.Details))
 	_, _ = h.Write(descHash)
 	for _, id := range ids {
 		write(strconv.FormatInt(int64(id), 10))
@@ -397,6 +445,13 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 func textSlice(s []string) []string {
 	if s == nil {
 		return []string{}
+	}
+	return s
+}
+
+func i16Slice(s []int16) []int16 {
+	if s == nil {
+		return []int16{}
 	}
 	return s
 }
@@ -420,6 +475,30 @@ func i32(p *int32) string {
 		return ""
 	}
 	return strconv.FormatInt(int64(*p), 10)
+}
+
+func f64(p *float64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*p, 'f', -1, 64)
+}
+
+func join16(v []int16) string {
+	cp := append([]int16(nil), v...)
+	sort.Slice(cp, func(i, j int) bool { return cp[i] < cp[j] })
+	parts := make([]string, len(cp))
+	for i, n := range cp {
+		parts[i] = strconv.Itoa(int(n))
+	}
+	return strings.Join(parts, ",")
+}
+
+func day(p *time.Time) string {
+	if p == nil {
+		return ""
+	}
+	return p.UTC().Format("2006-01-02")
 }
 
 func isDenied(err error) bool {

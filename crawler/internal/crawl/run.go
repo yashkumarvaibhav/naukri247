@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
@@ -391,6 +392,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		// including one the JD kept and the title alone would drop. Classifying
 		// the title again would wipe those labels and rewrite the row.
 		if seen && !hasPlain && info.Stored && (d.Keep || d.NeedsJD) {
+			if extract.ExplicitInternalOnly(p.Title, "") {
+				d.Keep = false
+				d.NeedsJD = false
+				d.Stage = filter.StageJD
+				d.DropReason = "internal_only"
+				opt.decLog.Write(b.Company, b.Platform, p, d, "")
+				dropTech++
+				continue
+			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
 			kept = append(kept, row)
 			if enc != nil {
@@ -402,6 +412,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 		}
 		noteAttachment(opt, plain, p.DescriptionHTML)
+		if extract.ExplicitInternalOnly(p.Title, plain) {
+			d.Keep = false
+			d.NeedsJD = false
+			d.Stage = filter.StageJD
+			d.DropReason = "internal_only"
+		}
 		opt.decLog.Write(b.Company, b.Platform, p, d, plain)
 		if !d.Keep {
 			dropTech++

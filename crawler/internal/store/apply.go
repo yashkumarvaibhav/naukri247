@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 )
 
 type existingSource struct {
@@ -156,6 +157,10 @@ func cleanPosting(p Posting) Posting {
 	if len(p.Locations) > 20 {
 		p.Locations = p.Locations[:20]
 	}
+	if p.BatchYears == nil {
+		p.BatchYears = []int16{}
+	}
+	p.Details = extract.CanonicalDetails(p.Details)
 	return p
 }
 
@@ -253,12 +258,19 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 			salary_min = $11, salary_max = $12, salary_currency = $13, salary_period = $14,
 			posted_at = $15, apply_url = $16, description = $17, description_hash = $18,
 			domains = $19, subdomains = $20, tech_unsure = $21, fresher_friendly = $22, content_hash = $23,
-			department = $24, team = $25, updated_at = now()
+			department = $24, team = $25,
+			seniority = $26, office_days = $27, shift = $28, education_level = $29, min_cgpa = $30,
+			batch_years = $31, notice_period_max_days = $32, stipend_min = $33, stipend_max = $34,
+			bond_months = $35, via_agency = $36, apply_by = $37, details = $38::jsonb,
+			updated_at = now()
 		WHERE id = $1`,
 		jobID, p.Title, locs, codes, p.WorkMode, p.RemoteScope, p.LocationUnknown, p.JobType,
 		p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
 		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
-		p.TechUnsure, p.Fresher, sum, p.Department, p.Team)
+		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
+		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
+		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
+		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)))
 	if err != nil {
 		return err
 	}
@@ -280,13 +292,19 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
 			posted_at, apply_url, description, description_hash, domains, subdomains, tech_unsure,
-			fresher_friendly, content_hash, department, team)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+			fresher_friendly, content_hash, department, team,
+			seniority, office_days, shift, education_level, min_cgpa, batch_years,
+			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by, details)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
+			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb)
 		RETURNING id`,
 		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
 		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
-		p.TechUnsure, p.Fresher, sum, p.Department, p.Team).Scan(&jobID)
+		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
+		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
+		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
+		string(extract.CanonicalDetails(p.Details))).Scan(&jobID)
 	if err != nil {
 		return err
 	}
@@ -391,8 +409,11 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 	_, err = tx.Exec(ctx, `
 		INSERT INTO jobs.job_search (
 			job_id, subdomains, experience_min, experience_max, job_type, work_mode,
-			city_ids, location_unknown, fresher_friendly, posted_on, salary_min, salary_max, skill_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13)
+			city_ids, location_unknown, fresher_friendly, posted_on, salary_min, salary_max, skill_ids,
+			seniority, office_days, shift, education_level, min_cgpa, batch_years,
+			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13,
+			$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::date)
 		ON CONFLICT (job_id) DO UPDATE SET
 			subdomains = EXCLUDED.subdomains,
 			experience_min = EXCLUDED.experience_min,
@@ -405,7 +426,19 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 			posted_on = EXCLUDED.posted_on,
 			salary_min = EXCLUDED.salary_min,
 			salary_max = EXCLUDED.salary_max,
-			skill_ids = EXCLUDED.skill_ids
+			skill_ids = EXCLUDED.skill_ids,
+			seniority = EXCLUDED.seniority,
+			office_days = EXCLUDED.office_days,
+			shift = EXCLUDED.shift,
+			education_level = EXCLUDED.education_level,
+			min_cgpa = EXCLUDED.min_cgpa,
+			batch_years = EXCLUDED.batch_years,
+			notice_period_max_days = EXCLUDED.notice_period_max_days,
+			stipend_min = EXCLUDED.stipend_min,
+			stipend_max = EXCLUDED.stipend_max,
+			bond_months = EXCLUDED.bond_months,
+			via_agency = EXCLUDED.via_agency,
+			apply_by = EXCLUDED.apply_by
 		WHERE jobs.job_search.subdomains IS DISTINCT FROM EXCLUDED.subdomains
 		   OR jobs.job_search.experience_min IS DISTINCT FROM EXCLUDED.experience_min
 		   OR jobs.job_search.experience_max IS DISTINCT FROM EXCLUDED.experience_max
@@ -417,9 +450,23 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 		   OR jobs.job_search.posted_on IS DISTINCT FROM EXCLUDED.posted_on
 		   OR jobs.job_search.salary_min IS DISTINCT FROM EXCLUDED.salary_min
 		   OR jobs.job_search.salary_max IS DISTINCT FROM EXCLUDED.salary_max
-		   OR jobs.job_search.skill_ids IS DISTINCT FROM EXCLUDED.skill_ids`,
+		   OR jobs.job_search.skill_ids IS DISTINCT FROM EXCLUDED.skill_ids
+		   OR jobs.job_search.seniority IS DISTINCT FROM EXCLUDED.seniority
+		   OR jobs.job_search.office_days IS DISTINCT FROM EXCLUDED.office_days
+		   OR jobs.job_search.shift IS DISTINCT FROM EXCLUDED.shift
+		   OR jobs.job_search.education_level IS DISTINCT FROM EXCLUDED.education_level
+		   OR jobs.job_search.min_cgpa IS DISTINCT FROM EXCLUDED.min_cgpa
+		   OR jobs.job_search.batch_years IS DISTINCT FROM EXCLUDED.batch_years
+		   OR jobs.job_search.notice_period_max_days IS DISTINCT FROM EXCLUDED.notice_period_max_days
+		   OR jobs.job_search.stipend_min IS DISTINCT FROM EXCLUDED.stipend_min
+		   OR jobs.job_search.stipend_max IS DISTINCT FROM EXCLUDED.stipend_max
+		   OR jobs.job_search.bond_months IS DISTINCT FROM EXCLUDED.bond_months
+		   OR jobs.job_search.via_agency IS DISTINCT FROM EXCLUDED.via_agency
+		   OR jobs.job_search.apply_by IS DISTINCT FROM EXCLUDED.apply_by`,
 		jobID, textSlice(p.Subdomains), p.ExpMin, p.ExpMax, p.JobType, p.WorkMode,
-		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs)
+		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs,
+		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
+		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy)
 	return err
 }
 

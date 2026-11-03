@@ -3,10 +3,10 @@ package crawl
 import (
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -35,22 +35,33 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if hasPlain {
 		text = plainOf(p)
 	}
-	exp := parse.ParseExperience(p.Title, text)
-	sal := parse.ParseSalary(text, p.Compensation)
+	ex := extract.Run(extract.Input{
+		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
+		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
+		LocationMode: place.WorkMode,
+	})
 	var expMin, expMax *int16
-	if exp.Known {
-		v := clamp16(exp.Min)
-		expMin = &v
-		if !exp.MaxNil {
-			m := clamp16(exp.Max)
+	if ex.Exp.Known {
+		if !ex.Exp.MaxOnly {
+			v := clamp16(ex.Exp.Min)
+			expMin = &v
+		}
+		if !ex.Exp.MaxNil {
+			m := clamp16(ex.Exp.Max)
 			expMax = &m
 		}
 	}
 	var salMin, salMax *int32
-	if sal.Known {
-		a := clamp32(sal.Min)
-		b := clamp32(sal.Max)
+	currency, period := "", ""
+	if ex.Pay.SalaryKnown {
+		a := clamp32(ex.Pay.SalaryMin)
+		b := clamp32(ex.Pay.SalaryMax)
 		salMin, salMax = &a, &b
+		currency, period = "INR", "year"
+	}
+	mode := ex.WorkMode
+	if mode == "" {
+		mode = "unknown"
 	}
 	return store.Posting{
 		SourceJobID:     p.SourceJobID,
@@ -58,16 +69,16 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		Title:           p.Title,
 		Locations:       place.Cities,
 		CountryCodes:    place.CountryCodes,
-		WorkMode:        place.WorkMode,
+		WorkMode:        mode,
 		RemoteScope:     place.RemoteScope,
 		LocationUnknown: place.LocationUnknown,
-		JobType:         parse.JobType(p.Employment, p.Title, text),
+		JobType:         ex.JobType,
 		ExpMin:          expMin,
 		ExpMax:          expMax,
 		SalaryMin:       salMin,
 		SalaryMax:       salMax,
-		SalaryCurrency:  sal.Currency,
-		SalaryPeriod:    sal.Period,
+		SalaryCurrency:  currency,
+		SalaryPeriod:    period,
 		PostedAt:        p.PostedAt,
 		ApplyURL:        p.ApplyURL,
 		ApplyNorm:       normalize.ApplyURL(p.ApplyURL),
@@ -78,8 +89,30 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		Domains:         d.Domains,
 		Subdomains:      d.Subdomains,
 		TechUnsure:      d.Unsure,
-		Fresher:         parse.FresherFriendly(p.Title, text, exp),
+		Fresher:         ex.Fresher,
+		Seniority:       ex.Seniority,
+		OfficeDays:      ex.OfficeDays,
+		Shift:           ex.Shift,
+		EducationLevel:  ex.EducationLevel,
+		MinCGPA:         ex.MinCGPA,
+		BatchYears:      ex.BatchYears,
+		NoticeDays:      ex.NoticeDays,
+		StipendMin:      stipend(ex.Pay.StipendKnown, ex.Pay.StipendMin),
+		StipendMax:      stipend(ex.Pay.StipendKnown, ex.Pay.StipendMax),
+		BondMonths:      ex.BondMonths,
+		ViaAgency:       ex.ViaAgency,
+		ApplyBy:         ex.ApplyBy,
+		Details:         ex.DetailsJSON,
+		InternalOnly:    ex.InternalOnly,
 	}
+}
+
+func stipend(known bool, n int) *int32 {
+	if !known {
+		return nil
+	}
+	v := clamp32(n)
+	return &v
 }
 
 // reuseStoredBody puts back the fields that came from the last detail fetch.
@@ -120,6 +153,19 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	if row.Team == "" {
 		row.Team = info.Team
 	}
+	row.Seniority = info.Seniority
+	row.OfficeDays = info.OfficeDays
+	row.Shift = info.Shift
+	row.EducationLevel = info.EducationLevel
+	row.MinCGPA = info.MinCGPA
+	row.BatchYears = append([]int16(nil), info.BatchYears...)
+	row.NoticeDays = info.NoticeDays
+	row.StipendMin = info.StipendMin
+	row.StipendMax = info.StipendMax
+	row.BondMonths = info.BondMonths
+	row.ViaAgency = info.ViaAgency
+	row.ApplyBy = info.ApplyBy
+	row.Details = append([]byte(nil), info.Details...)
 	return row
 }
 
