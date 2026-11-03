@@ -8,7 +8,7 @@ Branch `task/01f-gpu-classifier`, from `task/01-crawler` plus `origin/main` (`7e
 
 vLLM is 0.32.0+cu129 in `venvs/gpu129` because the machine's driver is CUDA 12.9. The engine runs in-process with eager mode; the multiprocess engine hung on this host. Weights were downloaded with xet disabled after xet stalled.
 
-`relabelJob` read job-source rows and updated them on the same connection, which made `TestClassifyQueueCacheRescueAndFallback` fail with "conn busy". The rows are closed before the updates. The burst script now redirects Triton, FlashInfer, Torch, vLLM, CUDA, Hugging Face and uv caches into the project folder, and exits if a run creates anything new under `~/.cache`, `~/.triton`, `~/.nv` or `~/.local/share`.
+`relabelJob` read job-source rows and updated them on the same connection, which made `TestClassifyQueueCacheRescueAndFallback` fail with "conn busy". The rows are closed before the updates. CI on `0bb4a85` is green, including that test. The burst script now redirects Triton, FlashInfer, Torch, vLLM, CUDA, Hugging Face and uv caches into the project folder, and exits if a run creates anything new under `~/.cache`, `~/.triton`, `~/.nv` or `~/.local/share`.
 
 Stalled 14B partial files were deleted. The Hugging Face folder is 13 GB: the complete 9.3 GB 14B weights, plus the 32B download still in progress. GPU memory stays capped at 60% for the 32B run.
 
