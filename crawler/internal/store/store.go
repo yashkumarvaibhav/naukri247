@@ -44,9 +44,18 @@ type Store struct {
 	skillID         map[string]int32
 	hook            PreDeleteHook
 	mu              sync.Mutex
-	applyMu         sync.Mutex // one apply at a time so two boards cannot insert the same job
+	applyMu         sync.Mutex // one apply at a time inside this process
 	classifyBarrier func(phase string)
 }
+
+// writerLockClass and writerLockObj identify the one transaction advisory lock
+// shared by every job, source, and classify-queue writer. The two-argument
+// form is a different key space from the session lock tests use (247001).
+// Readers do not take this lock. It is released when the transaction ends.
+const (
+	writerLockClass = 247
+	writerLockObj   = 2
+)
 
 // Open connects with a small pool. The DSN is never logged.
 func Open(ctx context.Context, dsn string) (*Store, error) {
@@ -75,6 +84,24 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		skillID: map[string]int32{},
 		hook:    func(context.Context, []Snapshot) error { return nil },
 	}, nil
+}
+
+// beginWriter starts a transaction and takes the shared writer lock before any
+// read or materialization. The before-lock barrier lets a test commit the other
+// writer first. The after-lock barrier is only for the holder: the waiter blocks
+// on this lock and must not need a second barrier to proceed.
+func (s *Store) beginWriter(ctx context.Context) (pgx.Tx, error) {
+	s.barrier("writer-before-lock")
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, $2::int)`, writerLockClass, writerLockObj); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	s.barrier("writer-locked")
+	return tx, nil
 }
 
 // Close releases the pool.

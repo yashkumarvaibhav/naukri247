@@ -58,7 +58,7 @@ func (s *Store) ReclassifyTech(ctx context.Context) (ReclassResult, error) {
 	if res.Before, err = s.counts(ctx, subdomainCounts); err != nil {
 		return res, err
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginWriter(ctx)
 	if err != nil {
 		return res, err
 	}

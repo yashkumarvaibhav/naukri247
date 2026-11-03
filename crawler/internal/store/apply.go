@@ -30,7 +30,7 @@ type existingSource struct {
 func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, error) {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginWriter(ctx)
 	if err != nil {
 		return ApplyResult{}, err
 	}
@@ -610,7 +610,7 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE jobs.classify_queue
-		SET status = 'cancelled', answered_at = now()
+		SET status = 'cancelled', answered_at = now(), payload = NULL
 		WHERE job_id = ANY($1) AND status = 'pending'`, dying); err != nil {
 		return 0, err
 	}

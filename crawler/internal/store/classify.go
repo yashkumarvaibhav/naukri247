@@ -113,7 +113,7 @@ func (s *Store) EnqueueClassify(ctx context.Context, in ClassifyBatch) error {
 	if model == "" {
 		model = filter.ModelVersion("")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginWriter(ctx)
 	if err != nil {
 		return err
 	}
@@ -300,7 +300,7 @@ func (s *Store) ApplyClassify(ctx context.Context, model string, answers []RawAn
 	}
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginWriter(ctx)
 	if err != nil {
 		return ApplyStats{}, err
 	}
@@ -442,7 +442,7 @@ func (s *Store) BackfillClassify(ctx context.Context, model string) (BackfillSta
 		if end > len(work) {
 			end = len(work)
 		}
-		tx, err := s.pool.Begin(ctx)
+		tx, err := s.beginWriter(ctx)
 		if err != nil {
 			return stats, err
 		}
@@ -827,12 +827,20 @@ func (s *Store) PruneClassifyQueue(ctx context.Context, olderThan time.Duration)
 	if secs < 1 {
 		secs = 1
 	}
-	tag, err := s.pool.Exec(ctx, `
+	tx, err := s.beginWriter(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		DELETE FROM jobs.classify_queue
 		WHERE status IN ('done', 'fallback', 'cancelled')
 		  AND answered_at IS NOT NULL
 		  AND answered_at < now() - ($1::bigint * interval '1 second')`, secs)
 	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return 0, err
 	}
 	return tag.RowsAffected(), nil

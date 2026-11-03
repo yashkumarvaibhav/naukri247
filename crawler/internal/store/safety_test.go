@@ -579,7 +579,7 @@ func TestEnqueueCommitsBeforeOldCancel(t *testing.T) {
 	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
 	entered := make(chan struct{})
 	release := make(chan struct{})
-	s1.classifyBarrier = holdBarrier("apply-before-check", "apply-before-check", entered, release)
+	s1.classifyBarrier = holdBarrier("writer-before-lock", "writer-before-lock", entered, release)
 	errc := make(chan error, 1)
 	go func() {
 		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: keepAI}})
@@ -629,8 +629,8 @@ func TestOldCancelCommitsBeforeEnqueue(t *testing.T) {
 	applyRelease := make(chan struct{})
 	enqEntered := make(chan struct{})
 	enqRelease := make(chan struct{})
-	s1.classifyBarrier = holdBarrier("apply-before-write", "apply-before-write", applyEntered, applyRelease)
-	s2.classifyBarrier = holdBarrier("enqueue-before-write", "enqueue-before-write", enqEntered, enqRelease)
+	s1.classifyBarrier = holdBarrier("writer-before-lock", "writer-before-lock", applyEntered, applyRelease)
+	s2.classifyBarrier = holdBarrier("writer-before-lock", "writer-before-lock", enqEntered, enqRelease)
 	errc := make(chan error, 1)
 	go func() {
 		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: dropAnswer}})
@@ -679,7 +679,7 @@ func TestJobEditCommitsBeforeRelabel(t *testing.T) {
 	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
 	entered := make(chan struct{})
 	release := make(chan struct{})
-	s1.classifyBarrier = holdBarrier("apply-before-write", "apply-before-write", entered, release)
+	s1.classifyBarrier = holdBarrier("writer-before-lock", "writer-before-lock", entered, release)
 	errc := make(chan error, 1)
 	go func() {
 		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: keepAI}})
@@ -756,5 +756,254 @@ func TestPruneTerminalQueueKeepsPendingAndFingerprints(t *testing.T) {
 	var prints int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id = 'finger'`).Scan(&prints); err != nil || prints != 1 {
 		t.Fatalf("fingerprint %d %v", prints, err)
+	}
+}
+
+func releaseOnce(ch chan struct{}) func() {
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
+}
+
+func waitAdvisoryWaiter(t *testing.T, s *Store, ctx context.Context) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		err := s.pool.QueryRow(ctx, `
+			SELECT count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND classid = $1::int AND objid = $2::int AND NOT granted`,
+			writerLockClass, writerLockObj).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("waiting writer did not block on the advisory lock")
+}
+
+func startWriter(t *testing.T, wg *sync.WaitGroup, errc chan error, fn func() error) {
+	t.Helper()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		errc <- fn()
+	}()
+}
+
+func waitWriters(t *testing.T, errc <-chan error, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		select {
+		case err := <-errc:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("writer did not finish")
+		}
+	}
+}
+
+func TestInvalidFallbackCommitsBeforeEnqueueResumes(t *testing.T) {
+	s1 := testStore(t)
+	s2 := openSecondStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s1)
+	p := storeEngineer(t, s1, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
+	if _, err := s1.pool.Exec(ctx, `
+		UPDATE jobs.classify_queue
+		SET attempts = 1, payload = '{"plain":"rescue me"}'::jsonb
+		WHERE source_job_id = 'se-1'`); err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	releaseCh := make(chan struct{})
+	release := releaseOnce(releaseCh)
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		release()
+		wg.Wait()
+	})
+	s1.classifyBarrier = holdBarrier("writer-locked", "writer-locked", entered, releaseCh)
+	errc := make(chan error, 2)
+	startWriter(t, &wg, errc, func() error {
+		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: "not json"}})
+		return err
+	})
+	waitEntered(t, entered)
+	readCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	exported, err := s2.ExportClassify(readCtx, model, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exported) != 1 {
+		t.Fatalf("reader blocked or missed the pending row: %d", len(exported))
+	}
+	startWriter(t, &wg, errc, func() error {
+		return s2.EnqueueClassify(ctx, ClassifyBatch{
+			BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+			Items: []ClassifyItem{{
+				SourceJobID: p.SourceJobID, Title: "Platform Engineer", Department: "Engineering",
+				Plain: "Own the Kubernetes platform and the deployment pipeline.", Requirements: "Own the Kubernetes platform and the deployment pipeline.",
+				Purpose: filter.RouteDecide, RulesKeep: true, RulesDomains: []string{"software_it"},
+				RulesSubdomains: []string{"backend"}, RulesStage: filter.StageJD,
+			}},
+		})
+	})
+	waitAdvisoryWaiter(t, s1, ctx)
+	release()
+	waitWriters(t, errc, 2)
+	var status, key string
+	var attempts int
+	var payloadNull bool
+	if err := s1.pool.QueryRow(ctx, `
+		SELECT status, encode(inference_key, 'hex'), attempts, payload IS NULL
+		FROM jobs.classify_queue WHERE source_job_id = 'se-1'`).Scan(&status, &key, &attempts, &payloadNull); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" || key == hash || attempts != 0 || !payloadNull {
+		t.Fatalf("enqueue did not resume after fallback: status=%s keyChanged=%v attempts=%d payloadNull=%v", status, key != hash, attempts, payloadNull)
+	}
+	assertJobAndSource(t, s1, ctx, "Software Engineer", []string{"software_general"}, true)
+}
+
+func TestChangedBoardCommitsBeforeRelabelResumes(t *testing.T) {
+	s1 := testStore(t)
+	s2 := openSecondStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s1)
+	p := storeEngineer(t, s1, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
+	if _, err := s1.pool.Exec(ctx, `
+		UPDATE jobs.classify_queue SET payload = '{"plain":"rescue me"}'::jsonb
+		WHERE source_job_id = 'se-1'`); err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	releaseCh := make(chan struct{})
+	release := releaseOnce(releaseCh)
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		release()
+		wg.Wait()
+	})
+	s1.classifyBarrier = holdBarrier("writer-locked", "writer-locked", entered, releaseCh)
+	errc := make(chan error, 2)
+	next := p
+	next.Title = "Backend Engineer"
+	next.Plain = "Build Kotlin services."
+	next.Domains = []string{"software_it"}
+	next.Subdomains = []string{"backend"}
+	startWriter(t, &wg, errc, func() error {
+		_, err := s1.ApplyBoard(ctx, ApplyInput{
+			BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+			Postings: []Posting{next},
+		})
+		return err
+	})
+	waitEntered(t, entered)
+	startWriter(t, &wg, errc, func() error {
+		_, err := s2.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: keepAI}})
+		return err
+	})
+	waitAdvisoryWaiter(t, s1, ctx)
+	release()
+	waitWriters(t, errc, 2)
+	assertJobAndSource(t, s1, ctx, "Backend Engineer", []string{"backend"}, false)
+	var status string
+	var payloadNull bool
+	if err := s1.pool.QueryRow(ctx, `
+		SELECT status, payload IS NULL FROM jobs.classify_queue WHERE source_job_id = 'se-1'`).Scan(&status, &payloadNull); err != nil {
+		t.Fatal(err)
+	}
+	if status != "cancelled" || !payloadNull {
+		t.Fatalf("stale relabel after the board commit: status=%s payloadNull=%v", status, payloadNull)
+	}
+	var ai int
+	if err := s1.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE 'ai_ml' = ANY(subdomains)`).Scan(&ai); err != nil || ai != 0 {
+		t.Fatalf("model labels landed: %d %v", ai, err)
+	}
+}
+
+func TestExpireClearsPendingRescuePayload(t *testing.T) {
+	s := testStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s)
+	kept := storeEngineer(t, s, ctx, companyID, boardID, "keep-1", "Backend Engineer", "Build Go APIs.", []string{"backend"})
+	dying := storeEngineer(t, s, ctx, companyID, boardID, "old-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	body := dying
+	body.Plain = "rescue payload text"
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: dying.SourceJobID, Title: dying.Title, Department: "Engineering", Plain: dying.Plain,
+			Requirements: dying.Plain, Purpose: filter.RouteDecide, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"software_general"},
+			RulesStage: filter.StageJD, Rescue: &body,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var payload string
+	if err := s.pool.QueryRow(ctx, `SELECT payload::text FROM jobs.classify_queue WHERE source_job_id = 'old-1'`).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(payload, "rescue payload text") {
+		t.Fatalf("payload %s", payload)
+	}
+	miss := ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{kept},
+	}
+	if _, err := s.ApplyBoard(ctx, miss); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var cleared bool
+	if err := s.pool.QueryRow(ctx, `SELECT status, payload IS NULL FROM jobs.classify_queue WHERE source_job_id = 'old-1'`).Scan(&status, &cleared); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" || cleared {
+		t.Fatalf("first miss status=%s cleared=%v", status, cleared)
+	}
+	if _, err := s.ApplyBoard(ctx, miss); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT status, payload IS NULL FROM jobs.classify_queue WHERE source_job_id = 'old-1'`).Scan(&status, &cleared); err != nil {
+		t.Fatal(err)
+	}
+	if status != "cancelled" || !cleared {
+		t.Fatalf("expired queue status=%s cleared=%v", status, cleared)
+	}
+	var gone, keptN int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE title = 'Software Engineer'`).Scan(&gone); err != nil || gone != 0 {
+		t.Fatalf("expired job left: %d %v", gone, err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE title = 'Backend Engineer'`).Scan(&keptN); err != nil || keptN != 1 {
+		t.Fatalf("kept job %d %v", keptN, err)
+	}
+}
+
+func assertJobAndSource(t *testing.T, s *Store, ctx context.Context, title string, subs []string, unsure bool) {
+	t.Helper()
+	var got []string
+	var gotUnsure, same bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT j.subdomains, j.tech_unsure, j.content_hash = s.content_hash
+		FROM jobs.jobs j
+		JOIN jobs.job_sources s ON s.job_id = j.id
+		WHERE j.title = $1`, title).Scan(&got, &gotUnsure, &same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !same || gotUnsure != unsure || len(got) != len(subs) {
+		t.Fatalf("job %s subs=%v unsure=%v sameHash=%v", title, got, gotUnsure, same)
+	}
+	for i := range subs {
+		if got[i] != subs[i] {
+			t.Fatalf("job %s subs=%v", title, got)
+		}
 	}
 }
