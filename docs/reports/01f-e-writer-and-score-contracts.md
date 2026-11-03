@@ -6,13 +6,15 @@ Branch `task/01f-gpu-classifier`. CR-15 stays **partial**. No model is selected.
 
 The implementation CI is [run 41699496368](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41699496368) on `11afaa5781da7acde1a461b14630522ec1516f38`. Conclusion: success. Vet, staticcheck, gosec, govulncheck, `go test -race ./...`, the labelled benchmark, `python3 -m unittest burst_test.py` (16 tests, OK), and both architecture builds passed. There is no red run for these commits: they were lint-clean, so staticcheck did not stop the job before the tests. The store package finished in 7.268s and `cmd/naukri247` in 32.998s. The benchmark line is unchanged: precision 1.000, recall 0.993, domain 0.993, sub-domain F1 0.953.
 
+The report commit `24adbfe` is [run 41700103470](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41700103470), also success, on `24adbfe9fb7c06087b6c1b490197aacfaa2f3593`. This paragraph is the only change after that run.
+
 | Commit | What |
 |---|---|
 | `30571da` | One transaction advisory lock for job, source, and classify-queue writers. Expiry clears a cancelled queue payload. Two-store tests for fallback versus enqueue, and relabel versus a changed board. |
 | `65121d1` | `classify score` recomputes inference keys and the exact row set from the current CSV. |
 | `11afaa5` | `revision` and `tokenizer_revision` cannot be dropped by the loader compatibility loop. |
 
-This report is the commit after `11afaa5`. Its own CI has to be green on that later SHA.
+`24adbfe` is the report commit after `11afaa5`, and its CI is green. The paragraph that records that run is the commit after `24adbfe`.
 
 ## What was still wrong, and what fixes it
 
