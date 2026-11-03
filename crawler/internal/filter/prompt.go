@@ -101,13 +101,13 @@ func BuildPrompt(title, department, requirements, responsibilities string) (syst
 	b.WriteString("- Tag the core role. Add a second sub-domain only when the posting assigns two different kinds of work, such as building the system and also leading the engineering team, or firmware plus a separate architecture duty. A tool, a product name, a company description, or a technology the person must know is not a second role.\n")
 	b.WriteString("- Do not add ai_ml for coding assistants, for evaluating AI tools, or because the product being supported is an AI product. Add ai_ml only when building or researching models is the work. GenAI, RAG, and agents are ai_ml. Analytical models without model training or LLMs are data_science only.\n")
 	b.WriteString("- Do not add devops_cloud because an application is deployed or hosted in the cloud. Add it when CI/CD, release engineering, SRE, or platform engineering is the core role.\n")
-	b.WriteString("- Do not add engineering_management because the title says Lead, Principal, Staff, Director, or Vice President, or because the person mentors. Add it only when leading engineers is the core role. An unspecialized Senior, Staff, or Principal engineer is software_general.\n")
-	b.WriteString("- Do not add security, backend, or frontend beside the core role. full_stack already covers the UI and the API. Test automation, Cypress, Selenium, and manual testing are qa_test only.\n")
+	b.WriteString("- Do not add engineering_management for a Lead, Principal, Staff, Director, or Vice President who still writes or designs software, or who mentors. Add it only when the core duty is the engineering team itself. An unspecialized Senior, Staff, or Principal engineer is software_general.\n")
+	b.WriteString("- Do not add security, backend, or frontend beside the core role. full_stack already covers the UI and the API. qa_test is only for a job whose work is testing. The stack under test is not backend or devops_cloud, and test cases inside a support or tooling role are not qa_test.\n")
 	b.WriteString("- Chip work has one specialty. RTL or logic design is asic_digital_design. UVM, testbenches, and coverage are design_verification. Floorplanning, place and route, or STA as the job is physical_design. DFT, ATPG, scan, or MBIST as the job is dft. SRAM and other memory circuit design, analog, AMS, RF, SerDes, and PLL design are analog_mixed_signal.\n")
 	b.WriteString("- Firmware, BSP, device drivers, embedded Linux, and RTOS are embedded_firmware. Add solutions_architecture only when systems architecture is itself a duty.\n")
 	b.WriteString("- Technical support, L3 product support, service desk, managed services, and escalations that resolve hardware or software issues are it_systems, even when the title says Manager and the person talks to customers. Customer success and relationship management without that resolution are a drop.\n")
 	b.WriteString("- Implementing or consulting on Workday, SAP, Oracle, or another ERP is it_systems, including a manager of those consultants.\n")
-	b.WriteString("- Partner management, alliances, and presales are a drop when the duties are engagement rather than designing the system, even if the title says solutions architecture.\n")
+	b.WriteString("- Partner engagement and alliances are a drop when the duties are relationships rather than designing the system, even if the title says solutions architecture. Stakeholder forums inside ServiceNow or ITSM delivery are not presales.\n")
 	b.WriteString("- Do not invent ids.\n\n")
 	b.WriteString("Examples:\n")
 	b.WriteString(example("Pharmacy Intern", "Pharmacy", "Dispense medication and counsel patients.", "",
@@ -140,6 +140,26 @@ func BuildPrompt(title, department, requirements, responsibilities string) (syst
 		`{"keep":true,"domains":["hardware_electronics"],"subdomains":["board_hardware"],"confidence":0.94,"reason":"Board-level electronics design."}`))
 	b.WriteString(example("Substation Engineer", "Power", "Protection settings for HVDC and transformers.", "",
 		`{"keep":false,"domains":[],"subdomains":[],"confidence":0.95,"reason":"Electrical power, not chips or software."}`))
+	b.WriteString(example("Java Technology Lead", "Engineering", "Build Java services and APIs. Mentor juniors. Evaluate AI coding tools.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["backend"],"confidence":0.9,"reason":"The core work is backend software. Mentoring and AI tools are not extra roles."}`))
+	b.WriteString(example("Principal Engineer", "Engineering", "General engineering track across software teams, with no specialty named.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["software_general"],"confidence":0.84,"reason":"No specialty is stated, and seniority is not engineering management."}`))
+	b.WriteString(example("Systems Architect", "Engineering", "Own the embedded Linux architecture and the system design. Cybersecurity is one requirement.", "",
+		`{"keep":true,"domains":["hardware_electronics","software_it"],"subdomains":["embedded_firmware","solutions_architecture"],"confidence":0.88,"reason":"Architecture and firmware are both duties. Cybersecurity is not a separate role."}`))
+	b.WriteString(example("SRAM Circuit Design Engineer", "Hardware", "Design SRAM memory circuits.", "",
+		`{"keep":true,"domains":["hardware_electronics"],"subdomains":["analog_mixed_signal"],"confidence":0.93,"reason":"Memory circuit design is analog, not DFT."}`))
+	b.WriteString(example("Manager, ERP Consulting", "Services", "Lead consultants who implement Workday and SAP.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["it_systems"],"confidence":0.9,"reason":"Managing ERP implementation is an enterprise-systems role."}`))
+	b.WriteString(example("Managed Services Lead", "IT", "Run ServiceNow incidents, changes, and the service transition. Stakeholder forums are part of delivery.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["it_systems"],"confidence":0.9,"reason":"ITSM delivery is it_systems, not presales."}`))
+	b.WriteString(example("Software Solutions Engineer", "Customer Engineering", "Resolve customer production issues and build deployment tooling. The product is an AI platform.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["devops_cloud","it_systems"],"confidence":0.86,"reason":"The duties are support and deployment tooling. The AI product is not another role."}`))
+	b.WriteString(example("Full Stack Engineer", "Engineering", "Ship the UI and the APIs. Use Copilot while coding.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["full_stack"],"confidence":0.9,"reason":"A coding assistant is not an AI role."}`))
+	b.WriteString(example("Automation Engineer", "Quality", "Write Cypress tests and do manual testing for a Rails service on Kubernetes.", "",
+		`{"keep":true,"domains":["software_it"],"subdomains":["qa_test"],"confidence":0.9,"reason":"Testing is the job. Rails and Kubernetes are the system under test."}`))
+	b.WriteString(example("Director, Partner Architecture", "Partners", "Own partner engagement, success plans, and executive relationships.", "",
+		`{"keep":false,"domains":[],"subdomains":[],"confidence":0.88,"reason":"Partner engagement, not a role that designs the system."}`))
 	system = b.String()
 
 	dept := strings.TrimSpace(department)
