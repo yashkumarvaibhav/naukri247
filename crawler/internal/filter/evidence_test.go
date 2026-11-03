@@ -179,3 +179,36 @@ func loadSavedDevelopment(t *testing.T, root string) ([]BenchRow, map[int]Answer
 	}
 	return rows, answers, valid
 }
+
+func TestFreshDevelopmentThinTitle(t *testing.T) {
+	if os.Getenv("N247_S_DEV") == "" {
+		t.Skip("N247_S_DEV is not set")
+	}
+	root := os.Getenv("N247_REPLAY_ROOT")
+	base := filepath.Join(root, "01f-s")
+	csvPath := filepath.Join(base, "docs/reports/01f-s-dev-labelled.csv")
+	promptPath := filepath.Join(base, "out/p3-dev/prompts.jsonl")
+	resultPath := filepath.Join(base, "out/p3-dev/results.jsonl")
+	for _, pair := range []struct{ path, want string }{
+		{csvPath, "614086a80a2a2afadd26c9bd4ab07b59ef084683389a0189bf36c2ecc31f7ab3"},
+		{promptPath, "79825ec5c14bdeb0250f842300d98c735eeb22d293a227d90b2406eb809aba87"},
+		{resultPath, "c1a9e5e011aaa3010fcd9e630a6943d030ea43039b8bc1cc8e2014030bc23709"},
+	} {
+		if sha256File(t, pair.path) != pair.want {
+			t.Fatalf("hash %s", pair.path)
+		}
+	}
+	rows := loadReplayRows(t, csvPath)
+	prompts := loadReplayPrompts(t, promptPath)
+	answers, valid := loadReplayAnswers(t, resultPath)
+	const model = "Qwen/Qwen2.5-14B-Instruct-AWQ@539535859b135b0244c91f3e59816150c8056698+p3+2026-11-03"
+	if err := ValidatePromptSet(rows, model, DatasetSHA(mustRead(t, csvPath)), prompts); err != nil {
+		t.Fatal(err)
+	}
+	baseScore := scorePolicy(rows, answers, valid, func(row BenchRow, rules, p3 Decision) Decision { return p3 })
+	got := scorePolicy(rows, answers, valid, func(row BenchRow, rules, p3 Decision) Decision {
+		return RestoreThinTitle(row.Title, row.Requirements, p3)
+	})
+	t.Logf("p3 %s", baseScore.String())
+	t.Logf("thin-title %s", got.String())
+}
