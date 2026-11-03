@@ -702,23 +702,36 @@ func (s *Store) relabelJob(ctx context.Context, tx pgx.Tx, jobID int64, domains,
 	if err != nil {
 		return err
 	}
-	defer src.Close()
-	var first []byte
+	type sourceHash struct {
+		id    int64
+		req   string
+		apply string
+	}
+	var sources []sourceHash
 	for src.Next() {
-		var id int64
-		if err := src.Scan(&id, &p.RequisitionID, &p.ApplyNorm); err != nil {
+		var row sourceHash
+		if err := src.Scan(&row.id, &row.req, &row.apply); err != nil {
+			src.Close()
 			return err
 		}
+		sources = append(sources, row)
+	}
+	err = src.Err()
+	src.Close()
+	if err != nil {
+		return err
+	}
+	var first []byte
+	for _, row := range sources {
+		p.RequisitionID = row.req
+		p.ApplyNorm = row.apply
 		sum := hashPosting(p, descHash, skillIDs)
 		if first == nil {
 			first = sum
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET content_hash = $2 WHERE id = $1 AND content_hash IS DISTINCT FROM $2`, id, sum); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET content_hash = $2 WHERE id = $1 AND content_hash IS DISTINCT FROM $2`, row.id, sum); err != nil {
 			return err
 		}
-	}
-	if err := src.Err(); err != nil {
-		return err
 	}
 	if first == nil {
 		first = hashPosting(p, descHash, skillIDs)
