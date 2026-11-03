@@ -23,8 +23,9 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
      clear-title jobs get refined too (e.g. "Software Engineer" whose JD is all PyTorch/LLMs → also `ai_ml`).
    - **Attached documents:** if a posting's text is nearly empty but it links an attached JD (PDF/DOCX), count and report
      it in v1; parsing attachments comes later.
-   - **Stage 3 (later, M2+):** titles still ambiguous after the JD go to a free open-source model on Mudit's GPU
-     (public job data only) in a nightly batch; each distinct title/JD is labelled once and cached.
+   - **Stage 3 (now, D-036 / SPEC CR-15):** anything the rules can't decide clearly goes to a free open-source model
+     on Mudit's idle GPU in short bursts after each crawl (public job data only); each JD is labelled once and cached;
+     the model also assigns sub-domains for kept jobs. Rules-only is the fallback.
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when

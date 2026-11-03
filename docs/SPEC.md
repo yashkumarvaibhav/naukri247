@@ -97,6 +97,24 @@ request (it only writes to the database).
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Optional `HEALTHCHECKS_PING_URL`.
+- **CR-15 Model-assisted classification on Mudit's GPU (D-036):** rules decide the clear cases (clear keep / clear
+  drop by title or department). **Every posting the rules can't decide clearly** (ambiguous title, JD-stage decisions)
+  and every kept posting's sub-domain tagging go to a **free open-source instruct model** (permissive licence,
+  e.g. Apache-2.0/MIT, ~7–14B, fits in ≤ ~24 GB VRAM) run in **batch bursts after each crawl** on Mudit's server:
+  - queue table in `jobs` (posting id/hash, title, department, plain-text requirements + responsibilities); results
+    cached by `description_hash` + model version (each JD labelled once); output is schema-validated JSON
+    (keep, domains[], subdomains[], confidence, short reason) using the taxonomy + labelling principles + a few examples.
+  - until the model answers, the rules decision stands; if the GPU or server is unavailable, rules alone continue
+    (`tech_unsure` marks undecided ones) — nothing user-facing depends on the GPU.
+  - postings the rules would drop but that are only *ambiguous* are kept in the queue so the model can rescue them
+    (recall).
+  - **GPU etiquette:** GPU 0 only (`CUDA_VISIBLE_DEVICES=0`); start only if GPU 0 has < 2 GB used and < 10%
+    utilisation, else skip and retry next burst; cap GPU memory (e.g. 60%); load → classify → unload (never hold
+    the GPU between bursts); `nice -n 19`; max ~60 min per burst; log GPU minutes, items and throughput per burst.
+  - everything (Python via uv, model files, caches: `HF_HOME`, pip/vLLM caches) inside `~/Crypto_Paper_2/naukri247/`;
+    public job data only.
+  - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
+    GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (later milestone):** API crawls at 06:00, 13:00, 19:00 IST; browser pages and full Workday
   sweeps at 02:00 IST; company discovery weekly.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
