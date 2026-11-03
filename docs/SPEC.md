@@ -87,7 +87,8 @@ request (it only writes to the database).
   Later layers: near-duplicate text (MinHash) and agency reposts.
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
   no sources left is **deleted right away** after calling the pre-delete hook (the tracker snapshots jobs users
-  applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
+  applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). A pending classify
+  row for that job is cancelled and its payload is cleared. Failed crawls never
   count as missing. A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
@@ -115,6 +116,11 @@ request (it only writes to the database).
     the edited job, and two malformed answers do not restore the old labels. One stale answer does not roll back
     the rest of the batch, and it does not insert a closed listing. The check and the write are conditional in
     the database, so a second connection that commits a new key or a new posting in between is left alone.
+  - every transaction that writes jobs, sources, or the classify queue takes one shared transaction-level
+    advisory lock before it reads or materializes a posting. The lock releases on commit or rollback. Cache
+    lookup, export, and scoring do not take it. Writers therefore cannot lock the queue and the job, or a
+    source and the job, in opposite orders. A writer that arrives while the lock is held waits, then continues
+    after the holder commits.
   - until the model answers, the rules decision stands; if the GPU or server is unavailable, rules alone continue
     (`tech_unsure` marks undecided ones) — nothing user-facing depends on the GPU.
   - postings the rules would drop but that are only *ambiguous* are kept in the queue so the model can rescue them
@@ -123,11 +129,18 @@ request (it only writes to the database).
     (`539535859b135b0244c91f3e59816150c8056698` for Qwen2.5-14B-Instruct-AWQ,
     `5c7cb76a268fc6cfbb9c4777eb24ba6e27f9ee6c` for Qwen2.5-32B-Instruct-AWQ), not a calendar date. The loader,
     cache, prompts, export, apply, burst record, and scorer use that same string. A supplied version that does
-    not match is rejected before inference.
+    not match is rejected before inference. The loader always passes `revision` and `tokenizer_revision`.
+    Both are required. A loader that rejects either fails the burst; neither is removed to make loading start.
   - a fresh burst moves an existing output aside and writes a run manifest. `--resume` appends only when that
-    manifest matches the run id, model version, and input hash. Scoring a candidate requires a valid model answer
-    for every requested row; rules-only scores are printed separately and cannot say the model meets the bar.
-    Runtime fallback, when a live answer is missing, stays in `Combine`.
+    manifest matches the run id, model version, and input hash. `classify score` requires `--csv`, `--prompts`,
+    and `--results`. It recomputes the inference key of every non-clear-drop row from the current CSV and the
+    selected model. The prompt file must contain exactly that set of rows, each with that key, the selected
+    model, one run id, and the sha256 of those CSV bytes. A custom run id is kept. It does not replace the
+    dataset hash. An older prompt file, including one whose dataset field was rewritten to the new file, does
+    not count. A completion counts only when its inference key, model version, and run id match that prompt.
+    `ModelPass` needs full coverage of those rows, and the model score must clear the bar. The rules score is
+    printed as `fallback`. `Combine` still uses the rules when a live answer is missing. Empty, partial, and
+    wrong-run result files still fail.
   - done, fallback, and cancelled queue rows are kept for 14 days and their payloads are cleared when they leave
     `pending`. Pending rows and `jobs.expired_jobs` are not part of that cleanup. `classify prune` is the command;
     it is not run against Azure from this task.
