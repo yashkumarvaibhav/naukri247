@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,7 @@ type ApplyStats struct {
 	Kept      int
 	Dropped   int
 	Relabeled int
+	Stale     int
 }
 
 // BurstRecord is one GPU burst, including a skip when the GPU was busy.
@@ -127,7 +129,7 @@ func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, mod
 	if item.Purpose != filter.RouteDecide && item.Purpose != filter.RouteSubdomains {
 		return nil
 	}
-	hash := filter.CacheKey(item.Title, item.Department, item.Plain)
+	hash := filter.InferenceKey(item.Title, item.Department, item.Plain, model)
 	jobID := item.JobID
 	if jobID == 0 {
 		_ = tx.QueryRow(ctx, `
@@ -157,13 +159,13 @@ func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, mod
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO jobs.classify_queue (
-			board_id, source_job_id, job_id, description_hash, title, department,
+			board_id, source_job_id, job_id, inference_key, title, department,
 			requirements, responsibilities, purpose, rules_keep, rules_domains, rules_subdomains,
 			rules_unsure, rules_stage, rules_reason, payload, status, attempts, model_version, answered_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,0,$18,$19)
 		ON CONFLICT (board_id, source_job_id) DO UPDATE SET
 			job_id = COALESCE(EXCLUDED.job_id, jobs.classify_queue.job_id),
-			description_hash = EXCLUDED.description_hash,
+			inference_key = EXCLUDED.inference_key,
 			title = EXCLUDED.title,
 			department = EXCLUDED.department,
 			requirements = EXCLUDED.requirements,
@@ -178,17 +180,17 @@ func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, mod
 			payload = COALESCE(EXCLUDED.payload, jobs.classify_queue.payload),
 			status = EXCLUDED.status,
 			attempts = 0,
+			absent_runs = 0,
 			model_version = EXCLUDED.model_version,
 			answered_at = EXCLUDED.answered_at,
 			enqueued_at = CASE
 				WHEN jobs.classify_queue.status = 'done'
-				 AND jobs.classify_queue.description_hash = EXCLUDED.description_hash
+				 AND jobs.classify_queue.inference_key = EXCLUDED.inference_key
 				 AND jobs.classify_queue.model_version = EXCLUDED.model_version
 				THEN jobs.classify_queue.enqueued_at ELSE now() END
 		WHERE jobs.classify_queue.status <> 'done'
-		   OR jobs.classify_queue.description_hash IS DISTINCT FROM EXCLUDED.description_hash
+		   OR jobs.classify_queue.inference_key IS DISTINCT FROM EXCLUDED.inference_key
 		   OR jobs.classify_queue.model_version IS DISTINCT FROM EXCLUDED.model_version
-		   OR EXCLUDED.status = 'done'
 		RETURNING id`,
 		in.BoardID, item.SourceJobID, nullID(jobID), hash, clipText(item.Title, 400), clipText(item.Department, 400),
 		clipText(item.Requirements, 4000), clipText(item.Responsibilities, 4000), item.Purpose,
@@ -211,8 +213,30 @@ func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, mod
 	if err != nil {
 		return err
 	}
-	_, err = s.applyRow(ctx, tx, in, row, ans)
+	_, err = s.applyRow(ctx, tx, in, row, ans, model)
 	return err
+}
+
+// CachedClassify returns a stored answer for these decision inputs.
+// A miss is not an error. The crawl uses a hit before it writes the job.
+func (s *Store) CachedClassify(ctx context.Context, model, title, department, plain string) (filter.Answer, bool, error) {
+	if model == "" {
+		model = filter.ModelVersion("")
+	}
+	hash := filter.InferenceKey(title, department, plain, model)
+	var ans filter.Answer
+	err := s.pool.QueryRow(ctx, `
+		SELECT keep, domains, subdomains, confidence, reason
+		FROM jobs.classify_cache
+		WHERE inference_key = $1 AND model_version = $2`, hash, model).Scan(
+		&ans.Keep, &ans.Domains, &ans.Subdomains, &ans.Confidence, &ans.Reason)
+	if isNoRows(err) {
+		return filter.Answer{}, false, nil
+	}
+	if err != nil {
+		return filter.Answer{}, false, err
+	}
+	return ans, true, nil
 }
 
 // ExportClassify returns pending descriptions, one prompt per hash.
@@ -224,11 +248,11 @@ func (s *Store) ExportClassify(ctx context.Context, model string, limit int) ([]
 		limit = 5000
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT ON (description_hash)
-			description_hash, purpose, title, department, requirements, responsibilities
+		SELECT DISTINCT ON (inference_key)
+			inference_key, purpose, title, department, requirements, responsibilities
 		FROM jobs.classify_queue
 		WHERE status = 'pending' AND model_version = $1
-		ORDER BY description_hash, id
+		ORDER BY inference_key, id
 		LIMIT $2`, model, limit)
 	if err != nil {
 		return nil, err
@@ -291,7 +315,7 @@ func (s *Store) ApplyClassify(ctx context.Context, model string, answers []RawAn
 		}
 		stats.Cached++
 		for _, row := range rows {
-			kind, err := s.applyRow(ctx, tx, row.batch, row, parsed)
+			kind, err := s.applyRow(ctx, tx, row.batch, row, parsed, model)
 			if err != nil {
 				return ApplyStats{}, err
 			}
@@ -300,6 +324,8 @@ func (s *Store) ApplyClassify(ctx context.Context, model string, answers []RawAn
 				stats.Kept++
 			case "dropped":
 				stats.Dropped++
+			case "cancelled":
+				stats.Stale++
 			default:
 				stats.Relabeled++
 			}
@@ -485,6 +511,8 @@ type queueRow struct {
 	RulesReason     string
 	Payload         []byte
 	Attempts        int
+	Absent          int
+	Hash            []byte
 	batch           ClassifyBatch
 }
 
@@ -492,11 +520,11 @@ func (s *Store) pendingByHash(ctx context.Context, tx pgx.Tx, hash []byte, model
 	rows, err := tx.Query(ctx, `
 		SELECT q.id, q.board_id, q.source_job_id, COALESCE(q.job_id, 0), q.purpose,
 			q.rules_keep, q.rules_domains, q.rules_subdomains, q.rules_unsure, q.rules_stage, q.rules_reason,
-			q.payload, q.attempts, b.company_id, c.name, b.platform
+			q.payload, q.attempts, q.absent_runs, q.inference_key, b.company_id, c.name, b.platform
 		FROM jobs.classify_queue q
 		JOIN jobs.boards b ON b.id = q.board_id
 		JOIN jobs.companies c ON c.id = b.company_id
-		WHERE q.status = 'pending' AND q.description_hash = $1 AND q.model_version = $2
+		WHERE q.status = 'pending' AND q.inference_key = $1 AND q.model_version = $2
 		ORDER BY q.id`, hash, model)
 	if err != nil {
 		return nil, err
@@ -509,10 +537,10 @@ func (s *Store) pendingByHash(ctx context.Context, tx pgx.Tx, hash []byte, model
 		var company, platformName string
 		if err := rows.Scan(&row.ID, &row.BoardID, &row.SourceJobID, &row.JobID, &row.Purpose,
 			&row.RulesKeep, &row.RulesDomains, &row.RulesSubdomains, &row.RulesUnsure, &row.RulesStage, &row.RulesReason,
-			&row.Payload, &row.Attempts, &companyID, &company, &platformName); err != nil {
+			&row.Payload, &row.Attempts, &row.Absent, &row.Hash, &companyID, &company, &platformName); err != nil {
 			return nil, err
 		}
-		row.batch = ClassifyBatch{BoardID: row.BoardID, CompanyID: companyID, Company: company, Platform: platformName}
+		row.batch = ClassifyBatch{BoardID: row.BoardID, CompanyID: companyID, Company: company, Platform: platformName, ModelVersion: model}
 		out = append(out, row)
 	}
 	return out, rows.Err()
@@ -537,7 +565,7 @@ func (s *Store) noteInvalid(ctx context.Context, tx pgx.Tx, row queueRow) (bool,
 	return true, nil
 }
 
-func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, row queueRow, ans filter.Answer) (string, error) {
+func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, row queueRow, ans filter.Answer, model string) (string, error) {
 	rules := filter.Decision{
 		Keep: row.RulesKeep, Unsure: row.RulesUnsure, Stage: row.RulesStage, DropReason: row.RulesReason,
 		Domains: row.RulesDomains, Subdomains: row.RulesSubdomains,
@@ -547,10 +575,10 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 	jobID := row.JobID
 	switch {
 	case got.Keep && jobID == 0:
-		var body Posting
-		if len(row.Payload) == 0 {
-			return "", fmt.Errorf("rescue payload missing")
+		if len(row.Payload) == 0 || row.Absent > 0 {
+			return s.cancelRow(ctx, tx, row.ID)
 		}
+		var body Posting
 		if err := json.Unmarshal(row.Payload, &body); err != nil {
 			return "", err
 		}
@@ -564,9 +592,19 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 		if err != nil {
 			return "", err
 		}
+		if id == 0 {
+			return s.cancelRow(ctx, tx, row.ID)
+		}
 		jobID = id
 		kind = "kept"
 	case got.Keep && jobID != 0:
+		stale, err := s.answerIsStale(ctx, tx, jobID, row.Hash, model)
+		if err != nil {
+			return "", err
+		}
+		if stale {
+			return s.cancelRow(ctx, tx, row.ID)
+		}
 		if err := s.relabelJob(ctx, tx, jobID, got.Domains, got.Subdomains, got.Unsure); err != nil {
 			return "", err
 		}
@@ -580,6 +618,9 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 		jobID = 0
 		kind = "dropped"
 	default:
+		if jobID == 0 {
+			return s.cancelRow(ctx, tx, row.ID)
+		}
 		kind = "dropped"
 	}
 	_, err := tx.Exec(ctx, `
@@ -587,6 +628,35 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 		SET status = 'done', job_id = $2, answered_at = now()
 		WHERE id = $1`, row.ID, nullID(jobID))
 	return kind, err
+}
+
+func (s *Store) cancelRow(ctx context.Context, tx pgx.Tx, id int64) (string, error) {
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.classify_queue
+		SET status = 'cancelled', job_id = NULL, answered_at = now()
+		WHERE id = $1`, id)
+	return "cancelled", err
+}
+
+func (s *Store) answerIsStale(ctx context.Context, tx pgx.Tx, jobID int64, queued []byte, model string) (bool, error) {
+	current, err := s.jobInferenceKey(ctx, tx, jobID, model)
+	if isNoRows(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !bytes.Equal(current, queued), nil
+}
+
+func (s *Store) jobInferenceKey(ctx context.Context, tx pgx.Tx, jobID int64, model string) ([]byte, error) {
+	var title, dept, team string
+	var desc []byte
+	err := tx.QueryRow(ctx, `SELECT title, department, team, description FROM jobs.jobs WHERE id = $1`, jobID).Scan(&title, &dept, &team, &desc)
+	if err != nil {
+		return nil, err
+	}
+	return filter.InferenceKey(title, platform.JoinFields(dept, team), gunzipText(desc), model), nil
 }
 
 func (s *Store) insertRescue(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, p Posting) (int64, error) {
@@ -615,9 +685,9 @@ func (s *Store) insertRescue(ctx context.Context, tx pgx.Tx, batch ClassifyBatch
 
 func (s *Store) writeCache(ctx context.Context, tx pgx.Tx, hash []byte, model string, ans filter.Answer) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO jobs.classify_cache (description_hash, model_version, keep, domains, subdomains, confidence, reason)
+		INSERT INTO jobs.classify_cache (inference_key, model_version, keep, domains, subdomains, confidence, reason)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (description_hash, model_version) DO NOTHING`,
+		ON CONFLICT (inference_key, model_version) DO NOTHING`,
 		hash, model, ans.Keep, textSlice(ans.Domains), textSlice(ans.Subdomains), ans.Confidence, clipText(ans.Reason, 240))
 	return err
 }
@@ -627,7 +697,7 @@ func (s *Store) cachedAnswer(ctx context.Context, tx pgx.Tx, hash []byte, model 
 	err := tx.QueryRow(ctx, `
 		SELECT keep, domains, subdomains, confidence, reason
 		FROM jobs.classify_cache
-		WHERE description_hash = $1 AND model_version = $2`, hash, model).Scan(
+		WHERE inference_key = $1 AND model_version = $2`, hash, model).Scan(
 		&ans.Keep, &ans.Domains, &ans.Subdomains, &ans.Confidence, &ans.Reason)
 	if isNoRows(err) {
 		return filter.Answer{}, false, nil
@@ -642,7 +712,7 @@ func (s *Store) queueRow(ctx context.Context, tx pgx.Tx, boardID int64, source s
 	rows, err := tx.Query(ctx, `
 		SELECT q.id, q.board_id, q.source_job_id, COALESCE(q.job_id, 0), q.purpose,
 			q.rules_keep, q.rules_domains, q.rules_subdomains, q.rules_unsure, q.rules_stage, q.rules_reason,
-			q.payload, q.attempts, b.company_id, c.name, b.platform
+			q.payload, q.attempts, q.absent_runs, q.inference_key, b.company_id, c.name, b.platform
 		FROM jobs.classify_queue q
 		JOIN jobs.boards b ON b.id = q.board_id
 		JOIN jobs.companies c ON c.id = b.company_id
@@ -662,7 +732,7 @@ func (s *Store) queueRow(ctx context.Context, tx pgx.Tx, boardID int64, source s
 	var company, platformName string
 	if err := rows.Scan(&row.ID, &row.BoardID, &row.SourceJobID, &row.JobID, &row.Purpose,
 		&row.RulesKeep, &row.RulesDomains, &row.RulesSubdomains, &row.RulesUnsure, &row.RulesStage, &row.RulesReason,
-		&row.Payload, &row.Attempts, &companyID, &company, &platformName); err != nil {
+		&row.Payload, &row.Attempts, &row.Absent, &row.Hash, &companyID, &company, &platformName); err != nil {
 		return queueRow{}, err
 	}
 	row.batch = ClassifyBatch{BoardID: row.BoardID, CompanyID: companyID, Company: company, Platform: platformName}
@@ -739,7 +809,10 @@ func (s *Store) relabelJob(ctx context.Context, tx pgx.Tx, jobID int64, domains,
 	if _, err := tx.Exec(ctx, `
 		UPDATE jobs.jobs
 		SET domains = $2, subdomains = $3, tech_unsure = $4, content_hash = $5, updated_at = now()
-		WHERE id = $1`, jobID, textSlice(domains), textSlice(subs), unsure, first); err != nil {
+		WHERE id = $1
+		  AND (domains IS DISTINCT FROM $2 OR subdomains IS DISTINCT FROM $3
+		       OR tech_unsure IS DISTINCT FROM $4 OR content_hash IS DISTINCT FROM $5)`,
+		jobID, textSlice(domains), textSlice(subs), unsure, first); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `

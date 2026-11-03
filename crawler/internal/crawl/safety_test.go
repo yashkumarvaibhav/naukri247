@@ -71,14 +71,15 @@ func (m *leverMode) get() string {
 	return m.mode
 }
 
-func leverPosting(id, title, plain string) string {
-	return `{"id":"` + id + `","text":"` + title + `","categories":{"commitment":"Full-time","department":"Engineering","location":"Bangalore"},"descriptionPlain":"` + plain + `","applyUrl":"https://jobs.lever.co/acme/` + id + `","createdAt":1700000000000,"country":"IN"}`
+func leverPosting(id, title, department, plain string) string {
+	return `{"id":"` + id + `","text":"` + title + `","categories":{"commitment":"Full-time","department":"` + department + `","location":"Bangalore"},"descriptionPlain":"` + plain + `","applyUrl":"https://jobs.lever.co/acme/` + id + `","createdAt":1700000000000,"country":"IN"}`
 }
 
 func leverServer(t *testing.T, mode *leverMode) *httptest.Server {
 	t.Helper()
-	assoc := leverPosting("assoc-1", "Associate", "Map the procurement process for the vendor team.")
-	engineer := leverPosting("se-1", "Software Engineer", "Build Go APIs and PostgreSQL services for the platform.")
+	assoc := leverPosting("assoc-1", "Associate", "", "Map the procurement process for the vendor team.")
+	engineer := leverPosting("se-1", "Software Engineer", "Engineering", "Build Go APIs and PostgreSQL services for the platform.")
+	live := leverPosting("be-1", "Backend Engineer", "Engineering", "Write automated tests for the billing service.")
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
 			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
@@ -93,6 +94,12 @@ func leverServer(t *testing.T, mode *leverMode) *httptest.Server {
 		case "engineer":
 			w.Header().Set("ETag", `"eng"`)
 			_, _ = w.Write([]byte("[" + engineer + "]"))
+		case "empty":
+			w.Header().Set("ETag", `"empty"`)
+			_, _ = w.Write([]byte("[]"))
+		case "live":
+			w.Header().Set("ETag", `"live"`)
+			_, _ = w.Write([]byte("[" + live + "]"))
 		default:
 			w.Header().Set("ETag", `"full"`)
 			_, _ = w.Write([]byte("[" + assoc + "," + engineer + "]"))
@@ -330,6 +337,67 @@ func readStamp(t *testing.T, conn *pgx.Conn, sourceID string) rowStamp {
 		t.Fatal(err)
 	}
 	return st
+}
+
+func TestCrawlApplyRaceCancelsStaleAndKeepsLive(t *testing.T) {
+	s, conn := openSafetyDB(t)
+	mode := &leverMode{mode: "engineer"}
+	srv := leverServer(t, mode)
+	defer srv.Close()
+	board := []seed.Board{acmeBoard()}
+	ctx := context.Background()
+	safetyCrawl(t, s, srv.URL, board)
+	model := filter.ModelVersion("")
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil || len(exported) != 1 || exported[0].Title != "Software Engineer" {
+		t.Fatalf("export %v %v", exported, err)
+	}
+	staleHash := exported[0].DescriptionHash
+	hooked := 0
+	s.SetPreDeleteHook(func(context.Context, []store.Snapshot) error {
+		hooked++
+		return nil
+	})
+	mode.set("empty")
+	safetyCrawl(t, s, srv.URL, board)
+	safetyCrawl(t, s, srv.URL, board)
+	if hooked != 1 {
+		t.Fatalf("expiry hook ran %d times", hooked)
+	}
+	mode.set("live")
+	safetyCrawl(t, s, srv.URL, board)
+	exported, err = s.ExportClassify(ctx, model, 10)
+	if err != nil || len(exported) != 1 || exported[0].Title != "Backend Engineer" {
+		t.Fatalf("live export %v %v", exported, err)
+	}
+	stats, err := s.ApplyClassify(ctx, model, []store.RawAnswer{
+		{DescriptionHash: staleHash, Text: `{"keep":true,"domains":["software_it"],"subdomains":["ai_ml"],"confidence":0.4,"reason":"Old title."}`},
+		{DescriptionHash: exported[0].DescriptionHash, Text: `{"keep":true,"domains":["software_it"],"subdomains":["qa_test"],"confidence":0.9,"reason":"Tests."}`},
+	})
+	if err != nil {
+		t.Fatalf("stale answer rolled back the live one: %v", err)
+	}
+	var oldJobs int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE title = 'Software Engineer'`).Scan(&oldJobs); err != nil {
+		t.Fatal(err)
+	}
+	if oldJobs != 0 {
+		t.Fatalf("expired answer inserted a closed listing (stats %+v)", stats)
+	}
+	var subs []string
+	if err := conn.QueryRow(ctx, `SELECT subdomains FROM jobs.jobs WHERE title = 'Backend Engineer'`).Scan(&subs); err != nil {
+		t.Fatal(err)
+	}
+	if len(subs) != 1 || subs[0] != "qa_test" {
+		t.Fatalf("live answer did not apply: %v", subs)
+	}
+	var prints int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id = 'se-1'`).Scan(&prints); err != nil {
+		t.Fatal(err)
+	}
+	if prints != 1 {
+		t.Fatalf("fingerprints=%d", prints)
+	}
 }
 
 func TestWarmCacheRepeatDoesNotRewrite(t *testing.T) {

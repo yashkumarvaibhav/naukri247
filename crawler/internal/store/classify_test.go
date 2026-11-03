@@ -19,6 +19,7 @@ func TestClassifyQueueCacheRescueAndFallback(t *testing.T) {
 	}
 	kept := sample("se-1", "https://example.com/jobs/se", "R1")
 	kept.ApplyNorm = "https://example.com/jobs/se"
+	kept.Department = "Engineering"
 	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{kept}}); err != nil {
 		t.Fatal(err)
 	}

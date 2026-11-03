@@ -71,9 +71,11 @@ func classifyPrompts(args []string) int {
 		}
 		req, resp := filter.SectionText(row.Requirements)
 		system, user := filter.BuildPrompt(row.Title, row.Department, req, resp)
+		key := fmt.Sprintf("%x", filter.InferenceKey(row.Title, row.Department, row.Requirements, filter.ModelVersion("")))
 		line := map[string]any{
 			"id":               row.Index,
-			"description_hash": fmt.Sprintf("%x", filter.CacheKey(row.Title, row.Department, row.Requirements)),
+			"inference_key":    key,
+			"description_hash": key,
 			"purpose":          filter.Route(rules),
 			"system":           system,
 			"user":             user,
@@ -210,8 +212,8 @@ func classifyApply(args []string) int {
 		fmt.Fprintln(os.Stderr, "classify apply failed")
 		return 1
 	}
-	fmt.Printf("cached=%d invalid=%d fallback=%d kept=%d dropped=%d relabeled=%d\n",
-		stats.Cached, stats.Invalid, stats.Fallback, stats.Kept, stats.Dropped, stats.Relabeled)
+	fmt.Printf("cached=%d invalid=%d fallback=%d kept=%d dropped=%d relabeled=%d stale=%d\n",
+		stats.Cached, stats.Invalid, stats.Fallback, stats.Kept, stats.Dropped, stats.Relabeled, stats.Stale)
 	return 0
 }
 
@@ -417,16 +419,20 @@ func loadRawAnswers(path string) ([]store.RawAnswer, error) {
 			continue
 		}
 		var row struct {
+			Key  string `json:"inference_key"`
 			Hash string `json:"description_hash"`
 			Text string `json:"text"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			return nil, err
 		}
-		if row.Hash == "" {
+		if row.Key == "" {
+			row.Key = row.Hash
+		}
+		if row.Key == "" {
 			continue
 		}
-		out = append(out, store.RawAnswer{DescriptionHash: row.Hash, Text: row.Text})
+		out = append(out, store.RawAnswer{DescriptionHash: row.Key, Text: row.Text})
 	}
 	return out, sc.Err()
 }

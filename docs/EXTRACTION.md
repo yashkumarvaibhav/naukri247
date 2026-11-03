@@ -15,7 +15,9 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 3. **Layer A — rules in the crawler (now):** deterministic extractors with tests for everything with clear patterns.
 4. **Layer B — open-source model on Mudit's GPU (next, M2):** a free local model reads the JD and returns JSON for
    the fields rules miss or mark low-confidence; validated against a schema; **cached by `description_hash`** so each
-   JD is read once; nightly batch; **public job data only**. Layer B never overrides an API field.
+   JD is read once; nightly batch; **public job data only**. Layer B never overrides an API field. The classifier
+   cache (CR-15) is a different key: title, department, requirements, responsibilities, and the pinned model,
+   prompt and taxonomy versions. It does not use `description_hash`.
 5. **Every extracted value carries** `source` (api / rules / model) and `confidence` (high / medium / low). The site
    shows medium/low values with a small "from the description" hint; filters use only high/medium.
 6. **Quality bar by reliability tier** (precision on the orchestrator's hand-labelled sample — same benchmark file as

@@ -4,24 +4,30 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"unicode/utf8"
 )
 
-// Model and prompt versions. A change to the prompt text bumps PromptVersion
-// so cached answers from the previous wording are not reused.
+// Model, prompt, and taxonomy versions. Cached answers are reused only when
+// all three still match. Bump ModelRevision when the weight files change,
+// PromptVersion when the prompt wording changes, and TaxonomyVersion when the
+// taxonomy or the labelling principles change.
 const (
-	DefaultModelID = "Qwen/Qwen2.5-14B-Instruct-AWQ"
-	PromptVersion  = "p1"
+	DefaultModelID  = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+	ModelRevision   = "2026-11-03"
+	PromptVersion   = "p1"
+	TaxonomyVersion = "2026-11-03"
 )
 
-// ModelVersion is the cache key's model half: weights id plus prompt version.
+// ModelVersion is the cache key's model half: weights id, pinned revision,
+// prompt version, and taxonomy version.
 func ModelVersion(id string) string {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = DefaultModelID
 	}
-	return id + "@" + PromptVersion
+	return id + "@" + ModelRevision + "+" + PromptVersion + "+" + TaxonomyVersion
 }
 
 // What the model is asked to do. Clear drops never leave the rules.
@@ -159,15 +165,33 @@ func DescriptionHash(plain string) []byte {
 	return sum[:]
 }
 
-// CacheKey is the classify cache key. A non-empty description is hashed on its
-// own, so each JD is labelled once. An empty description also includes the
-// title and department, so blank pages do not share one answer.
+// CacheKey is the inference key for the default model version.
+// It is not jobs.description_hash: the same JD text with a different title or
+// department is a different decision, because the prompt reads both.
 func CacheKey(title, department, plain string) []byte {
-	if strings.TrimSpace(plain) == "" {
-		sum := sha256.Sum256([]byte(strings.TrimSpace(title) + "\n" + strings.TrimSpace(department)))
-		return sum[:]
+	return InferenceKey(title, department, plain, ModelVersion(""))
+}
+
+// InferenceKey hashes every input the prompt uses, plus the pinned model
+// revision and the prompt and taxonomy versions. description_hash stays the
+// plain-text hash used for storage.
+func InferenceKey(title, department, plain, modelVersion string) []byte {
+	if strings.TrimSpace(modelVersion) == "" {
+		modelVersion = ModelVersion("")
 	}
-	return DescriptionHash(plain)
+	requirements, responsibilities := SectionText(plain)
+	h := sha256.New()
+	write := func(s string) {
+		_, _ = io.WriteString(h, s)
+		_, _ = h.Write([]byte{0})
+	}
+	write("naukri247-inference")
+	write(modelVersion)
+	write(strings.TrimSpace(title))
+	write(strings.TrimSpace(department))
+	write(requirements)
+	write(responsibilities)
+	return h.Sum(nil)
 }
 
 func subdomainSet() map[string]struct{} {

@@ -136,6 +136,9 @@ type ApplyInput struct {
 	NotModified bool
 	Truncated   bool
 	Postings    []Posting
+	// Observed lists source ids present in this full response, including ones
+	// classification did not store. Absence is "not listed", not "not kept".
+	Observed []string
 }
 
 // ApplyResult counts writes.

@@ -328,6 +328,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var queued []store.ClassifyItem
+	var observed []string
 	var dropLoc, dropTech int
 	seenSrc := map[string]struct{}{}
 	for i := range res.Postings {
@@ -350,6 +351,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			noteAttachment(opt, plainOf(p), p.DescriptionHTML)
 			opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
 			continue
+		}
+		if p.SourceJobID != "" {
+			observed = append(observed, p.SourceJobID)
 		}
 		info, seen := known[p.SourceJobID]
 		listType := parse.JobType(p.Employment, p.Title, "")
@@ -404,21 +408,36 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if d.NeedsJD {
 			d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 		}
+		resolved := false
+		if opt.Applier != nil && filter.Route(d) != filter.RouteClearDrop {
+			if resolver, ok := opt.Applier.(classifyResolver); ok {
+				ans, hit, rerr := resolver.CachedClassify(ctx, opt.ClassifyModel, p.Title, dept, plain)
+				if rerr != nil {
+					return failBoard(ctx, opt, boardID, label, fmt.Errorf("classify cache: %w", rerr))
+				}
+				if hit {
+					d = filter.Combine(d, &ans, true)
+					resolved = true
+				}
+			}
+		}
 		noteAttachment(opt, plain, p.DescriptionHTML)
 		opt.decLog.Write(b.Company, b.Platform, p, d, plain)
 		if !d.Keep {
-			if filter.Route(d) == filter.RouteDecide {
+			if !resolved && filter.Route(d) == filter.RouteDecide {
 				queued = append(queued, toQueueItem(p, place, d, plain, hasPlain, true))
 			}
 			dropTech++
 			continue
 		}
-		if filter.Route(d) == filter.RouteDecide {
+		if !resolved && filter.Route(d) == filter.RouteDecide {
 			d.Unsure = true
 		}
 		row := toStore(p, place, d, hasPlain)
-		if route := filter.Route(d); route == filter.RouteDecide || route == filter.RouteSubdomains {
-			queued = append(queued, toQueueItem(p, place, d, plain, hasPlain, false))
+		if !resolved {
+			if route := filter.Route(d); route == filter.RouteDecide || route == filter.RouteSubdomains {
+				queued = append(queued, toQueueItem(p, place, d, plain, hasPlain, false))
+			}
 		}
 		kept = append(kept, row)
 		if enc != nil {
@@ -430,7 +449,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		var aerr error
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
-			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
+			ETag: res.ETag, Truncated: res.Truncated, Postings: kept, Observed: observed,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))

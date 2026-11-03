@@ -95,6 +95,7 @@ func TestModelVersionChangeMissesCache(t *testing.T) {
 	}
 	p := sample("se-1", "https://example.com/jobs/se", "R1")
 	p.ApplyNorm = "https://example.com/jobs/se"
+	p.Department = "Engineering"
 	if _, err := s.ApplyBoard(ctx, ApplyInput{
 		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p},
 	}); err != nil {
@@ -151,10 +152,12 @@ func TestExpiredTagDoesNotRollbackLiveAnswer(t *testing.T) {
 	}
 	dead := sample("dead-1", "https://example.com/jobs/dead", "D")
 	dead.ApplyNorm = "https://example.com/jobs/dead"
+	dead.Department = "Engineering"
 	live := sample("live-1", "https://example.com/jobs/live", "L")
 	live.Title = "Backend Engineer"
 	live.ApplyNorm = "https://example.com/jobs/live"
 	live.Plain = "Build Kotlin services and Kafka pipelines for the billing API."
+	live.Department = "Engineering"
 	live.Subdomains = []string{"backend"}
 	if _, err := s.ApplyBoard(ctx, ApplyInput{
 		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
@@ -299,7 +302,7 @@ func TestVanishedRescueIsNotInserted(t *testing.T) {
 		// The queue row was cancelled, so the answer has no pending row. Apply the
 		// hash the enqueue stored, if export no longer lists it.
 		var stored string
-		err := s.pool.QueryRow(ctx, `SELECT encode(description_hash, 'hex') FROM jobs.classify_queue WHERE source_job_id = 'assoc-1'`).Scan(&stored)
+		err := s.pool.QueryRow(ctx, `SELECT encode(inference_key, 'hex') FROM jobs.classify_queue WHERE source_job_id = 'assoc-1'`).Scan(&stored)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,6 +334,7 @@ func TestStaleAnswerDoesNotRelabelChangedInput(t *testing.T) {
 	}
 	p := sample("se-1", "https://example.com/jobs/se", "R1")
 	p.ApplyNorm = "https://example.com/jobs/se"
+	p.Department = "Engineering"
 	if _, err := s.ApplyBoard(ctx, ApplyInput{
 		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p},
 	}); err != nil {

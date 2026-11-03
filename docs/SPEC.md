@@ -101,16 +101,27 @@ request (it only writes to the database).
   drop by title or department). **Every posting the rules can't decide clearly** (ambiguous title, JD-stage decisions)
   and every kept posting's sub-domain tagging go to a **free open-source instruct model** (permissive licence,
   e.g. Apache-2.0/MIT, ~7–14B, fits in ≤ ~24 GB VRAM) run in **batch bursts after each crawl** on Mudit's server:
-  - queue table in `jobs` (posting id/hash, title, department, plain-text requirements + responsibilities); results
-    cached by `description_hash` + model version (each JD labelled once); output is schema-validated JSON
-    (keep, domains[], subdomains[], confidence, short reason) using the taxonomy + labelling principles + a few examples.
+  - queue table in `jobs` (posting id, title, department, plain-text requirements + responsibilities). The cache
+    key is an **inference key**, not `jobs.description_hash`: it hashes the title, department, requirements and
+    responsibilities the prompt actually reads, plus the pinned model revision and the prompt and taxonomy
+    versions. The same JD text for two different roles is two decisions. `description_hash` stays the plain-text
+    hash used for storage and dedup. Output is schema-validated JSON (keep, domains[], subdomains[], confidence,
+    short reason) using the taxonomy + labelling principles + a few examples.
+  - a listing the board still returns is observed even when the rules would drop it. Absence (CR-9) counts
+    source misses, not "the classifier did not keep it". A cached label is applied before the row is written,
+    and an unchanged decision does not rewrite the job.
+  - an answer whose job expired, whose rescue listing disappeared, or whose title/department/text changed is
+    cancelled. One stale answer does not roll back the rest of the batch, and it does not insert a closed listing.
   - until the model answers, the rules decision stands; if the GPU or server is unavailable, rules alone continue
     (`tech_unsure` marks undecided ones) — nothing user-facing depends on the GPU.
   - postings the rules would drop but that are only *ambiguous* are kept in the queue so the model can rescue them
     (recall).
   - **GPU etiquette:** GPU 0 only (`CUDA_VISIBLE_DEVICES=0`); start only if GPU 0 has < 2 GB used and < 10%
     utilisation, else skip and retry next burst; cap GPU memory (e.g. 60%); load → classify → unload (never hold
-    the GPU between bursts); `nice -n 19`; max ~60 min per burst; log GPU minutes, items and throughput per burst.
+    the GPU between bursts); `nice -n 19`. A parent process owns the burst's process group and kills that group
+    at a hard ceiling of 60 minutes, including a stuck load. Partial output is kept. The summary says timeout,
+    skip, or failure truthfully. The kill never targets another user's processes, and required device and memory
+    options are never dropped to make loading start. Log GPU minutes, items and throughput per burst.
   - everything (Python via uv, model files, caches: `HF_HOME`, pip/vLLM caches) inside `~/Crypto_Paper_2/naukri247/`;
     public job data only.
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a

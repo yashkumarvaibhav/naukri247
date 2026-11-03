@@ -24,8 +24,10 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
    - **Attached documents:** if a posting's text is nearly empty but it links an attached JD (PDF/DOCX), count and report
      it in v1; parsing attachments comes later.
    - **Stage 3 (now, D-036 / SPEC CR-15):** anything the rules can't decide clearly goes to a free open-source model
-     on Mudit's idle GPU in short bursts after each crawl (public job data only); each JD is labelled once and cached;
-     the model also assigns sub-domains for kept jobs. Rules-only is the fallback.
+     on Mudit's idle GPU in short bursts after each crawl (public job data only). A cached answer is reused only
+     when the title, department, requirements, responsibilities, pinned model revision, prompt version and taxonomy
+     version all match. That key is not `description_hash`. The model also assigns sub-domains for kept jobs.
+     Rules-only is the fallback.
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when

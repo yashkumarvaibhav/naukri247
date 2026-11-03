@@ -13,6 +13,13 @@ type classifyEnqueuer interface {
 	EnqueueClassify(ctx context.Context, in store.ClassifyBatch) error
 }
 
+// classifyResolver is implemented by the jobs store. A hit is applied before
+// the posting is written, so a warm crawl does not store rule labels and then
+// overwrite them.
+type classifyResolver interface {
+	CachedClassify(ctx context.Context, model, title, department, plain string) (filter.Answer, bool, error)
+}
+
 func toQueueItem(p platform.Posting, place filter.Place, d filter.Decision, plain string, hasPlain, rescue bool) store.ClassifyItem {
 	req, resp := filter.SectionText(plain)
 	item := store.ClassifyItem{

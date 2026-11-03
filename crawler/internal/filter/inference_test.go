@@ -2,6 +2,7 @@ package filter
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -32,5 +33,26 @@ func TestCacheKeyReusesIdenticalDecisionInputs(t *testing.T) {
 	b := CacheKey("Backend Engineer", "Engineering", plain)
 	if !bytes.Equal(a, b) {
 		t.Fatal("identical decision inputs did not reuse a key")
+	}
+}
+
+func TestModelVersionPinsRevisionPromptAndTaxonomy(t *testing.T) {
+	got := ModelVersion("")
+	for _, part := range []string{DefaultModelID, ModelRevision, PromptVersion, TaxonomyVersion} {
+		if !strings.Contains(got, part) {
+			t.Fatalf("model version %q missing %s", got, part)
+		}
+	}
+	plain := "Build REST APIs in Go and PostgreSQL."
+	title, dept := "Backend Engineer", "Engineering"
+	same := InferenceKey(title, dept, plain, got)
+	if !bytes.Equal(same, CacheKey(title, dept, plain)) {
+		t.Fatal("default inference key did not match CacheKey")
+	}
+	revised := InferenceKey(title, dept, plain, "Qwen/Qwen2.5-14B-Instruct-AWQ@other+"+PromptVersion+"+"+TaxonomyVersion)
+	prompt := InferenceKey(title, dept, plain, DefaultModelID+"@"+ModelRevision+"+p2+"+TaxonomyVersion)
+	taxonomy := InferenceKey(title, dept, plain, DefaultModelID+"@"+ModelRevision+"+"+PromptVersion+"+other")
+	if bytes.Equal(same, revised) || bytes.Equal(same, prompt) || bytes.Equal(same, taxonomy) {
+		t.Fatal("a revision, prompt, or taxonomy change reused the inference key")
 	}
 }

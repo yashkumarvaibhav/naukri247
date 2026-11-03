@@ -43,6 +43,9 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 			return ApplyResult{}, err
 		}
 		res.Expired = n
+		if err := s.noteQueueAbsence(ctx, tx, in.BoardID, nil, true); err != nil {
+			return ApplyResult{}, err
+		}
 	} else {
 		res, err = s.applyFull(ctx, tx, in)
 		if err != nil {
@@ -136,14 +139,74 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		res.New++
 	}
+	for _, id := range in.Observed {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ex, ok := existing[id]
+		if !ok || ex.Missed == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID); err != nil {
+			return ApplyResult{}, err
+		}
+	}
 	if !in.Truncated {
 		n, err := s.missUnseen(ctx, tx, in, existing, seen)
 		if err != nil {
 			return ApplyResult{}, err
 		}
 		res.Expired += n
+		ids := make([]string, 0, len(seen))
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		if err := s.noteQueueAbsence(ctx, tx, in.BoardID, ids, false); err != nil {
+			return ApplyResult{}, err
+		}
 	}
 	return res, nil
+}
+
+// noteQueueAbsence counts full responses that no longer list a pending rescue.
+// A 304 only confirms a miss that a full response already recorded. Two misses
+// cancel the row so a late answer cannot insert a closed listing.
+func (s *Store) noteQueueAbsence(ctx context.Context, tx pgx.Tx, boardID int64, seen []string, confirmOnly bool) error {
+	if seen == nil {
+		seen = []string{}
+	}
+	if confirmOnly {
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.classify_queue
+			SET absent_runs = absent_runs + 1
+			WHERE board_id = $1 AND status = 'pending' AND absent_runs > 0`, boardID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.classify_queue
+			SET absent_runs = 0
+			WHERE board_id = $1 AND status = 'pending' AND source_job_id = ANY($2) AND absent_runs <> 0`,
+			boardID, seen); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.classify_queue
+			SET absent_runs = absent_runs + 1
+			WHERE board_id = $1 AND status = 'pending' AND NOT (source_job_id = ANY($2))`,
+			boardID, seen); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.classify_queue
+		SET status = 'cancelled', answered_at = now()
+		WHERE board_id = $1 AND status = 'pending' AND absent_runs >= 2`, boardID)
+	return err
 }
 
 func cleanPosting(p Posting) Posting {
@@ -543,6 +606,12 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 		return 0, err
 	}
 	if err := s.callHook(ctx, snaps); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE jobs.classify_queue
+		SET status = 'cancelled', answered_at = now()
+		WHERE job_id = ANY($1) AND status = 'pending'`, dying); err != nil {
 		return 0, err
 	}
 	for _, ex := range dyingSources {
