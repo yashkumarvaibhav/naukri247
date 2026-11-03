@@ -118,9 +118,15 @@ Postgres coverage, executed in GitHub Actions, is:
 
 ## CI
 
-The workflow is `.github/workflows/crawler.yml`. The link for the final pushed SHA is recorded below after that run is queued.
+The workflow is `.github/workflows/crawler.yml`.
 
-CI link: pending the push of this report.
+The first push, `4ba3b6f`, failed in gosec on six integer conversions ([41739839402](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41739839402)). `77df4d4` bounds those values. That run is green ([41740544719](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41740544719)): vet, staticcheck, gosec, govulncheck, `go test -race` with CI Postgres, both builds, and these lines:
+
+```text
+benchmark precision=1.000 recall=0.993 domain=0.993 subdomain_f1=0.953 keep_tp=133 keep_fp=0 keep_fn=1 sub_tp=163 sub_fp=5 sub_fn=11
+extraction sample jobs=30 details_avg=249 precision=1.000 before_mode=29 after_mode=3 before_exp=7 after_exp=9 before_pay=5 after_pay=3
+extraction_skills=2005 classifier_skills=161
+```
 
 ## Open issues
 
