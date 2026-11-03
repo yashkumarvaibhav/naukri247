@@ -9,7 +9,7 @@ Branch `task/01f-gpu-classifier`. Candidate commit **`1ebb2ae`** (prompt `p3`) w
 | `fccdafd` | 60-row development labels, written before any model answer. |
 | `24379b8` | Prompt `p2`. |
 | `1ebb2ae` | Prompt `p3`. This is the frozen candidate the benchmark scored. |
-| report commit | This file. It does not change the prompt. |
+| `9300884` | This report. It does not change the prompt. |
 
 ## Result
 
@@ -147,4 +147,4 @@ nvidia-smi --id=0 --query-gpu=memory.used,utilization.gpu --format=csv,noheader
 - No Azure migration, backfill, prune, or crawl. No deploy and no merge to `main`.
 - No hidden-set run and no fresh sample. Those stay with the orchestrator. The candidate is `1ebb2ae` plus this report. The benchmark already missed 0.90, so a pass on a later set would not by itself select the model.
 - The 32B snapshot was not loaded.
-- CI for this report's commit is recorded when that run finishes. Tests stay on GitHub Actions.
+- Tests stay on GitHub Actions. CI for `9300884` is [run 41718040107](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41718040107), success, on `9300884c35d2d6dac49e78ccf84db30bda0f47f4`. Vet, staticcheck, gosec, govulncheck, `go test -race`, the rules benchmark, the burst supervisor, and both architecture builds passed. This paragraph is the only change after that run.
