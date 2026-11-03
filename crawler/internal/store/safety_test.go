@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"os"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 )
@@ -377,5 +380,318 @@ func TestStaleAnswerDoesNotRelabelChangedInput(t *testing.T) {
 	}
 	if title != "Backend Engineer" || len(subs) != 1 || subs[0] != "backend" {
 		t.Fatalf("stale answer relabeled the edited job: title=%s subs=%v", title, subs)
+	}
+}
+
+const keepAI = `{"keep":true,"domains":["software_it"],"subdomains":["ai_ml"],"confidence":0.7,"reason":"Old title."}`
+const dropAnswer = `{"keep":false,"domains":[],"subdomains":[],"confidence":0.9,"reason":"Not a tech role."}`
+const keepQA = `{"keep":true,"domains":["software_it"],"subdomains":["qa_test"],"confidence":0.9,"reason":"Tests."}`
+
+func openSecondStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+func boardPair(t *testing.T, s *Store) (context.Context, int64, int64, string) {
+	t.Helper()
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx, companyID, boardID, filter.ModelVersion("")
+}
+
+func storeEngineer(t *testing.T, s *Store, ctx context.Context, companyID, boardID int64, id, title, plain string, subs []string) Posting {
+	t.Helper()
+	p := sample(id, "https://example.com/jobs/"+id, id)
+	p.Title = title
+	p.ApplyNorm = "https://example.com/jobs/" + id
+	p.ApplyURL = p.ApplyNorm
+	p.Plain = plain
+	p.Department = "Engineering"
+	p.Domains = []string{"software_it"}
+	p.Subdomains = subs
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func queueDecide(t *testing.T, s *Store, ctx context.Context, companyID, boardID int64, model string, p Posting) string {
+	t.Helper()
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: p.SourceJobID, Title: p.Title, Department: "Engineering", Plain: p.Plain,
+			Requirements: p.Plain, Purpose: filter.RouteDecide, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"software_general"},
+			RulesStage: filter.StageJD,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range exported {
+		if row.Title == p.Title {
+			return row.DescriptionHash
+		}
+	}
+	t.Fatalf("export missed %s: %+v", p.Title, exported)
+	return ""
+}
+
+func editTitle(t *testing.T, s *Store, ctx context.Context, companyID, boardID int64, p Posting, title, plain string, subs []string) Posting {
+	t.Helper()
+	p.Title = title
+	p.Plain = plain
+	p.Subdomains = subs
+	p.Domains = []string{"software_it"}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{p},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func jobState(t *testing.T, s *Store, ctx context.Context, title string) (subs []string, unsure bool) {
+	t.Helper()
+	err := s.pool.QueryRow(ctx, `SELECT subdomains, tech_unsure FROM jobs.jobs WHERE title = $1`, title).Scan(&subs, &unsure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return subs, unsure
+}
+
+func TestStaleKeepLeavesEditedJob(t *testing.T) {
+	s := testStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s)
+	edited := storeEngineer(t, s, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s, ctx, companyID, boardID, model, edited)
+	edited = editTitle(t, s, ctx, companyID, boardID, edited, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	live := storeEngineer(t, s, ctx, companyID, boardID, "qa-1", "QA Engineer", "Write automated tests for the billing service.", []string{"qa_test"})
+	liveHash := queueDecide(t, s, ctx, companyID, boardID, model, live)
+	if _, err := s.ApplyClassify(ctx, model, []RawAnswer{
+		{DescriptionHash: hash, Text: keepAI},
+		{DescriptionHash: liveHash, Text: keepQA},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	subs, unsure := jobState(t, s, ctx, edited.Title)
+	if len(subs) != 1 || subs[0] != "backend" || unsure {
+		t.Fatalf("stale keep changed the edited job: subs=%v unsure=%v", subs, unsure)
+	}
+	liveSubs, _ := jobState(t, s, ctx, "QA Engineer")
+	if len(liveSubs) != 1 || liveSubs[0] != "qa_test" {
+		t.Fatalf("live answer did not apply: %v", liveSubs)
+	}
+}
+
+func TestStaleDropLeavesEditedJob(t *testing.T) {
+	s := testStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s)
+	edited := storeEngineer(t, s, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s, ctx, companyID, boardID, model, edited)
+	edited = editTitle(t, s, ctx, companyID, boardID, edited, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	live := storeEngineer(t, s, ctx, companyID, boardID, "qa-1", "QA Engineer", "Write automated tests for the billing service.", []string{"qa_test"})
+	liveHash := queueDecide(t, s, ctx, companyID, boardID, model, live)
+	if _, err := s.ApplyClassify(ctx, model, []RawAnswer{
+		{DescriptionHash: hash, Text: dropAnswer},
+		{DescriptionHash: liveHash, Text: keepQA},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	subs, _ := jobState(t, s, ctx, "Backend Engineer")
+	if len(subs) != 1 || subs[0] != "backend" {
+		t.Fatalf("stale drop removed or retagged the edited job: %v", subs)
+	}
+	liveSubs, _ := jobState(t, s, ctx, "QA Engineer")
+	if len(liveSubs) != 1 || liveSubs[0] != "qa_test" {
+		t.Fatalf("live answer did not apply: %v", liveSubs)
+	}
+}
+
+func TestStaleInvalidFallbackLeavesEditedJob(t *testing.T) {
+	s := testStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s)
+	edited := storeEngineer(t, s, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s, ctx, companyID, boardID, model, edited)
+	editTitle(t, s, ctx, companyID, boardID, edited, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	live := storeEngineer(t, s, ctx, companyID, boardID, "qa-1", "QA Engineer", "Write automated tests for the billing service.", []string{"qa_test"})
+	liveHash := queueDecide(t, s, ctx, companyID, boardID, model, live)
+	if _, err := s.ApplyClassify(ctx, model, []RawAnswer{
+		{DescriptionHash: hash, Text: "not json"},
+		{DescriptionHash: hash, Text: "still not json"},
+		{DescriptionHash: liveHash, Text: keepQA},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	subs, unsure := jobState(t, s, ctx, "Backend Engineer")
+	if len(subs) != 1 || subs[0] != "backend" || unsure {
+		t.Fatalf("invalid fallback restored old labels: subs=%v unsure=%v", subs, unsure)
+	}
+	liveSubs, _ := jobState(t, s, ctx, "QA Engineer")
+	if len(liveSubs) != 1 || liveSubs[0] != "qa_test" {
+		t.Fatalf("live answer did not apply: %v", liveSubs)
+	}
+}
+
+func holdBarrier(phase, want string, entered, release chan struct{}) func(string) {
+	var once sync.Once
+	return func(got string) {
+		if got != want {
+			return
+		}
+		once.Do(func() {
+			close(entered)
+			<-release
+		})
+	}
+}
+
+func waitEntered(t *testing.T, entered <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-entered:
+	case <-time.After(15 * time.Second):
+		t.Fatal("transaction barrier was not reached")
+	}
+}
+
+func TestEnqueueCommitsBeforeOldCancel(t *testing.T) {
+	s1 := testStore(t)
+	s2 := openSecondStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s1)
+	p := storeEngineer(t, s1, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	s1.classifyBarrier = holdBarrier("apply-before-check", "apply-before-check", entered, release)
+	errc := make(chan error, 1)
+	go func() {
+		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: keepAI}})
+		errc <- err
+	}()
+	waitEntered(t, entered)
+	edited := editTitle(t, s2, ctx, companyID, boardID, p, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	if err := s2.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: edited.SourceJobID, Title: edited.Title, Department: "Engineering", Plain: edited.Plain,
+			Requirements: edited.Plain, Purpose: filter.RouteDecide, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"backend"}, RulesStage: filter.StageJD,
+		}},
+	}); err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	subs, _ := jobState(t, s1, ctx, "Backend Engineer")
+	if len(subs) != 1 || subs[0] != "backend" {
+		t.Fatalf("old keep landed on the edited job: %v", subs)
+	}
+	var status, key string
+	if err := s1.pool.QueryRow(ctx, `SELECT status, encode(inference_key, 'hex') FROM jobs.classify_queue WHERE source_job_id = 'se-1'`).Scan(&status, &key); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" {
+		t.Fatalf("old cancel removed the new queue row: status=%s", status)
+	}
+	if key == hash {
+		t.Fatal("queue kept the old inference key")
+	}
+}
+
+func TestOldCancelCommitsBeforeEnqueue(t *testing.T) {
+	s1 := testStore(t)
+	s2 := openSecondStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s1)
+	p := storeEngineer(t, s1, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
+	edited := editTitle(t, s1, ctx, companyID, boardID, p, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	applyEntered := make(chan struct{})
+	applyRelease := make(chan struct{})
+	enqEntered := make(chan struct{})
+	enqRelease := make(chan struct{})
+	s1.classifyBarrier = holdBarrier("apply-before-write", "apply-before-write", applyEntered, applyRelease)
+	s2.classifyBarrier = holdBarrier("enqueue-before-write", "enqueue-before-write", enqEntered, enqRelease)
+	errc := make(chan error, 1)
+	go func() {
+		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: dropAnswer}})
+		errc <- err
+	}()
+	waitEntered(t, applyEntered)
+	go func() {
+		err := s2.EnqueueClassify(ctx, ClassifyBatch{
+			BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+			Items: []ClassifyItem{{
+				SourceJobID: edited.SourceJobID, Title: edited.Title, Department: "Engineering", Plain: edited.Plain,
+				Requirements: edited.Plain, Purpose: filter.RouteDecide, RulesKeep: true,
+				RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"backend"}, RulesStage: filter.StageJD,
+			}},
+		})
+		errc <- err
+	}()
+	waitEntered(t, enqEntered)
+	close(applyRelease)
+	if err := <-errc; err != nil {
+		close(enqRelease)
+		t.Fatal(err)
+	}
+	close(enqRelease)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	subs, _ := jobState(t, s1, ctx, "Backend Engineer")
+	if len(subs) != 1 || subs[0] != "backend" {
+		t.Fatalf("old drop removed the edited job: %v", subs)
+	}
+	var status string
+	if err := s1.pool.QueryRow(ctx, `SELECT status FROM jobs.classify_queue WHERE source_job_id = 'se-1'`).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" {
+		t.Fatalf("new enqueue stayed %s", status)
+	}
+}
+
+func TestJobEditCommitsBeforeRelabel(t *testing.T) {
+	s1 := testStore(t)
+	s2 := openSecondStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s1)
+	p := storeEngineer(t, s1, ctx, companyID, boardID, "se-1", "Software Engineer", "Build Go APIs.", []string{"software_general"})
+	hash := queueDecide(t, s1, ctx, companyID, boardID, model, p)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	s1.classifyBarrier = holdBarrier("apply-before-write", "apply-before-write", entered, release)
+	errc := make(chan error, 1)
+	go func() {
+		_, err := s1.ApplyClassify(ctx, model, []RawAnswer{{DescriptionHash: hash, Text: keepAI}})
+		errc <- err
+	}()
+	waitEntered(t, entered)
+	editTitle(t, s2, ctx, companyID, boardID, p, "Backend Engineer", "Build Kotlin services.", []string{"backend"})
+	close(release)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	subs, _ := jobState(t, s1, ctx, "Backend Engineer")
+	if len(subs) != 1 || subs[0] != "backend" {
+		t.Fatalf("old labels won after the job changed: %v", subs)
 	}
 }

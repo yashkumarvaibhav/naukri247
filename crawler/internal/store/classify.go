@@ -122,7 +122,14 @@ func (s *Store) EnqueueClassify(ctx context.Context, in ClassifyBatch) error {
 	return tx.Commit(ctx)
 }
 
+func (s *Store) barrier(phase string) {
+	if s.classifyBarrier != nil {
+		s.classifyBarrier(phase)
+	}
+}
+
 func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, model string, item ClassifyItem) error {
+	s.barrier("enqueue-before-write")
 	if item.SourceJobID == "" || in.BoardID == 0 {
 		return nil
 	}
@@ -547,6 +554,7 @@ func (s *Store) pendingByHash(ctx context.Context, tx pgx.Tx, hash []byte, model
 }
 
 func (s *Store) noteInvalid(ctx context.Context, tx pgx.Tx, row queueRow) (bool, error) {
+	s.barrier("invalid-checked")
 	fallback := row.Attempts+1 >= 2
 	status := "pending"
 	if fallback {
@@ -566,6 +574,7 @@ func (s *Store) noteInvalid(ctx context.Context, tx pgx.Tx, row queueRow) (bool,
 }
 
 func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, row queueRow, ans filter.Answer, model string) (string, error) {
+	s.barrier("apply-before-check")
 	rules := filter.Decision{
 		Keep: row.RulesKeep, Unsure: row.RulesUnsure, Stage: row.RulesStage, DropReason: row.RulesReason,
 		Domains: row.RulesDomains, Subdomains: row.RulesSubdomains,
@@ -602,6 +611,7 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 		if err != nil {
 			return "", err
 		}
+		s.barrier("apply-before-write")
 		if stale {
 			return s.cancelRow(ctx, tx, row.ID)
 		}
@@ -612,6 +622,7 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 			kind = "kept"
 		}
 	case !got.Keep && jobID != 0 && row.Purpose == filter.RouteDecide:
+		s.barrier("apply-before-write")
 		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, jobID); err != nil {
 			return "", err
 		}

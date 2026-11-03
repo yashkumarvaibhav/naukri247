@@ -128,6 +128,10 @@ func acmeBoard() seed.Board {
 func rescueAssociate(t *testing.T, s *store.Store) {
 	t.Helper()
 	ctx := context.Background()
+	d := filter.Classify("Associate", "", "Map the procurement process for the vendor team.")
+	if d.Keep || filter.Route(d) != filter.RouteDecide {
+		t.Fatalf("rescue fixture route=%s keep=%v stage=%s reason=%s", filter.Route(d), d.Keep, d.Stage, d.DropReason)
+	}
 	model := filter.ModelVersion("")
 	exported, err := s.ExportClassify(ctx, model, 10)
 	if err != nil {
@@ -136,6 +140,9 @@ func rescueAssociate(t *testing.T, s *store.Store) {
 	var hash string
 	for _, row := range exported {
 		if row.Title == "Associate" {
+			if row.Purpose != filter.RouteDecide {
+				t.Fatalf("queued associate purpose=%s, want decide", row.Purpose)
+			}
 			hash = row.DescriptionHash
 		}
 	}
@@ -339,6 +346,8 @@ func readStamp(t *testing.T, conn *pgx.Conn, sourceID string) rowStamp {
 	return st
 }
 
+// TestCrawlApplyRaceCancelsStaleAndKeepsLive is delayed-result coverage.
+// Each crawl finishes before the answers are applied. It is not a concurrency test.
 func TestCrawlApplyRaceCancelsStaleAndKeepsLive(t *testing.T) {
 	s, conn := openSafetyDB(t)
 	mode := &leverMode{mode: "engineer"}

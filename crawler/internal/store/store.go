@@ -39,12 +39,13 @@ type PreDeleteHook func(ctx context.Context, snaps []Snapshot) error
 
 // Store talks to the jobs schema.
 type Store struct {
-	pool    *pgxpool.Pool
-	dict    *skills.Dictionary
-	skillID map[string]int32
-	hook    PreDeleteHook
-	mu      sync.Mutex
-	applyMu sync.Mutex // one apply at a time so two boards cannot insert the same job
+	pool            *pgxpool.Pool
+	dict            *skills.Dictionary
+	skillID         map[string]int32
+	hook            PreDeleteHook
+	mu              sync.Mutex
+	applyMu         sync.Mutex // one apply at a time so two boards cannot insert the same job
+	classifyBarrier func(phase string)
 }
 
 // Open connects with a small pool. The DSN is never logged.
