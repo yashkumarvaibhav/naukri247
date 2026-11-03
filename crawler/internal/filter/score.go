@@ -42,11 +42,13 @@ type BenchRow struct {
 }
 
 // PromptRef is one benchmark row the model was asked to label.
+// DatasetSHA is the benchmark file the key was computed from.
 type PromptRef struct {
 	Index        int
 	InferenceKey string
 	ModelVersion string
 	RunID        string
+	DatasetSHA   string
 }
 
 // Completion is one result line. It counts only when it matches the prompt's key, model, and run.
@@ -73,6 +75,39 @@ type CandidateScore struct {
 // ModelPass is true only when every requested row has a matching answer and that score clears the bar.
 func (c CandidateScore) ModelPass() bool {
 	return c.Needed > 0 && c.Covered == c.Needed && c.Model.Pass()
+}
+
+// ValidatePromptSet checks the prompt file against this CSV and model.
+// The file must list each non-clear-drop row once, with the inference key
+// recomputed from that row, the selected model, one run id, and this file's hash.
+// A custom run id is accepted. It does not replace the dataset hash.
+func ValidatePromptSet(rows []BenchRow, model, datasetSHA string, prompts map[int]PromptRef) error {
+	if model == "" || datasetSHA == "" {
+		return fmt.Errorf("prompt identity")
+	}
+	required := map[int]string{}
+	for _, row := range rows {
+		if Route(Classify(row.Title, row.Department, row.Requirements)) == RouteClearDrop {
+			continue
+		}
+		required[row.Index] = fmt.Sprintf("%x", InferenceKey(row.Title, row.Department, row.Requirements, model))
+	}
+	if len(prompts) != len(required) {
+		return fmt.Errorf("prompt rows do not match this csv")
+	}
+	runID := ""
+	for id, ref := range prompts {
+		want, ok := required[id]
+		if !ok || ref.Index != id || ref.InferenceKey != want || ref.ModelVersion != model || ref.DatasetSHA != datasetSHA || ref.RunID == "" {
+			return fmt.Errorf("prompt rows do not match this csv")
+		}
+		if runID == "" {
+			runID = ref.RunID
+		} else if ref.RunID != runID {
+			return fmt.Errorf("prompt rows do not match this csv")
+		}
+	}
+	return nil
 }
 
 // ScoreCandidate scores model answers that match the prompt manifest.

@@ -79,9 +79,16 @@ func ModelVersion(id string) string {
 }
 
 // RunID is the short identity of one prompt file for a model version.
+// A caller may store a custom run id instead. DatasetSHA still binds the file.
 func RunID(model string, body []byte) string {
 	sum := sha256.Sum256(append([]byte(model+"\n"), body...))
 	return fmt.Sprintf("%x", sum[:8])
+}
+
+// DatasetSHA is the identity of the benchmark bytes a prompt file was built from.
+func DatasetSHA(body []byte) string {
+	sum := sha256.Sum256(body)
+	return fmt.Sprintf("%x", sum[:])
 }
 
 // What the model is asked to do. Clear drops never leave the rules.

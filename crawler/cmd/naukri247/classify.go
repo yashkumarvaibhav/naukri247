@@ -82,6 +82,7 @@ func classifyPrompts(args []string) int {
 	if runID == "" {
 		runID = filter.RunID(model, body)
 	}
+	dataset := filter.DatasetSHA(body)
 	f, err := os.Create(*outPath) // #nosec G304 -- path is the command's output flag.
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot write prompts")
@@ -104,6 +105,7 @@ func classifyPrompts(args []string) int {
 			"description_hash": key,
 			"model_version":    model,
 			"run_id":           runID,
+			"dataset_sha256":   dataset,
 			"purpose":          filter.Route(rules),
 			"system":           system,
 			"user":             user,
@@ -141,14 +143,19 @@ func classifyScore(args []string) int {
 		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
 		return 1
 	}
+	body, err := os.ReadFile(*csvPath) // #nosec G304 -- path is the command's input flag.
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read benchmark")
+		return 1
+	}
 	rows, err := loadBench(*csvPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot read benchmark")
 		return 1
 	}
-	prompts, err := loadPromptRefs(*promptsPath, model)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "cannot read prompts")
+	prompts, err := loadPromptRefs(*promptsPath)
+	if err != nil || filter.ValidatePromptSet(rows, model, filter.DatasetSHA(body), prompts) != nil {
+		fmt.Fprintln(os.Stderr, "prompt file does not match this csv")
 		return 1
 	}
 	lines, err := loadCompletions(*results)
@@ -438,7 +445,7 @@ func benchSplit(s string) []string {
 	return out
 }
 
-func loadPromptRefs(path, model string) (map[int]filter.PromptRef, error) {
+func loadPromptRefs(path string) (map[int]filter.PromptRef, error) {
 	f, err := os.Open(path) // #nosec G304 -- path is the command's input flag.
 	if err != nil {
 		return nil, err
@@ -457,15 +464,20 @@ func loadPromptRefs(path, model string) (map[int]filter.PromptRef, error) {
 			InferenceKey string `json:"inference_key"`
 			ModelVersion string `json:"model_version"`
 			RunID        string `json:"run_id"`
+			DatasetSHA   string `json:"dataset_sha256"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			return nil, err
 		}
-		if row.ModelVersion != model || row.InferenceKey == "" || row.RunID == "" {
+		if _, dup := out[row.ID]; dup {
+			return nil, fmt.Errorf("duplicate prompt row")
+		}
+		if row.InferenceKey == "" || row.ModelVersion == "" || row.RunID == "" || row.DatasetSHA == "" {
 			return nil, fmt.Errorf("prompt identity")
 		}
 		out[row.ID] = filter.PromptRef{
-			Index: row.ID, InferenceKey: row.InferenceKey, ModelVersion: row.ModelVersion, RunID: row.RunID,
+			Index: row.ID, InferenceKey: row.InferenceKey, ModelVersion: row.ModelVersion,
+			RunID: row.RunID, DatasetSHA: row.DatasetSHA,
 		}
 	}
 	return out, sc.Err()
