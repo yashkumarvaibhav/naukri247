@@ -204,7 +204,7 @@ func (s *Store) noteQueueAbsence(ctx context.Context, tx pgx.Tx, boardID int64, 
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.classify_queue
-		SET status = 'cancelled', answered_at = now()
+		SET status = 'cancelled', answered_at = now(), payload = NULL
 		WHERE board_id = $1 AND status = 'pending' AND absent_runs >= 2`, boardID)
 	return err
 }

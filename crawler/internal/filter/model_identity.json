@@ -1,0 +1,9 @@
+{
+  "default_model": "Qwen/Qwen2.5-14B-Instruct-AWQ",
+  "prompt_version": "p1",
+  "taxonomy_version": "2026-11-03",
+  "revisions": {
+    "Qwen/Qwen2.5-14B-Instruct-AWQ": "539535859b135b0244c91f3e59816150c8056698",
+    "Qwen/Qwen2.5-32B-Instruct-AWQ": "5c7cb76a268fc6cfbb9c4777eb24ba6e27f9ee6c"
+  }
+}

@@ -139,6 +139,31 @@ func TestSchemaMatchesTaxonomy(t *testing.T) {
 	}
 }
 
+func TestWrongRunDoesNotScoreAsThisCandidate(t *testing.T) {
+	rows := []BenchRow{
+		{Index: 1, Title: "Associate", Department: "", Requirements: "Map the procurement process.", WantKeep: true, WantDomains: []string{DomainSoftware}, WantSubs: []string{"it_systems"}},
+	}
+	prompts := map[int]PromptRef{
+		1: {Index: 1, InferenceKey: "abc", ModelVersion: "model@rev+p1+tax", RunID: "run-new"},
+	}
+	old := []Completion{{
+		Index: 1, Parsed: true, InferenceKey: "abc", ModelVersion: "model@rev+p1+tax", RunID: "run-old",
+		Answer: Answer{Keep: true, Subdomains: []string{"it_systems"}, Confidence: 0.9},
+	}}
+	got := ScoreCandidate(rows, prompts, old)
+	if got.Covered != 0 || got.ModelPass() || got.Rejected != 1 {
+		t.Fatalf("old completion counted: %+v", got)
+	}
+	partial := []Completion{{
+		Index: 1, Parsed: true, InferenceKey: "other", ModelVersion: "model@rev+p1+tax", RunID: "run-new",
+		Answer: Answer{Keep: true, Subdomains: []string{"it_systems"}, Confidence: 0.9},
+	}}
+	got = ScoreCandidate(rows, prompts, partial)
+	if got.ModelPass() || got.Covered != 0 {
+		t.Fatalf("wrong key counted: %+v", got)
+	}
+}
+
 func TestScoreUsesModelForUnclearAndRulesForClearDrop(t *testing.T) {
 	rows := []BenchRow{
 		{Index: 0, Title: "Pharmacy Intern", Department: "Pharmacy", Requirements: "Dispense medication.", WantKeep: false},

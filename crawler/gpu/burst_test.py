@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -100,6 +101,7 @@ class BurstSafetyTest(unittest.TestCase):
         self.assertEqual(payload.get("skip_reason"), "gpu_busy")
         self.assertEqual(payload.get("outcome"), "skipped")
         self.assertEqual(payload.get("items"), 0)
+        self.assertIn("539535859b135b0244c91f3e59816150c8056698", payload.get("model_version", ""))
 
     def test_unavailable_gpu_skips(self):
         gpu = script("raise SystemExit(1)\n")
@@ -385,6 +387,76 @@ class BurstSafetyTest(unittest.TestCase):
             os.kill(int(path.read_text(encoding="utf-8")), signal.SIGKILL)
         except (OSError, ValueError):
             return
+
+
+    def test_loader_pins_snapshot_and_rejects_mismatch(self):
+        captured = {}
+
+        class _Out:
+            def __init__(self):
+                self.outputs = [type("Text", (), {"text": '{"keep":false}'})()]
+
+        class _Engine:
+            def chat(self, conversations, sampling_params=None, use_tqdm=False):
+                return [_Out() for _ in conversations]
+
+        def load(**kwargs):
+            captured.update(kwargs)
+            return _Engine()
+
+        src = self.home / "pin-in.jsonl"
+        dst = self.home / "pin-out.jsonl"
+        summary = self.home / "pin-summary.json"
+        src.write_text('{"system":"s","user":"u"}\n', encoding="utf-8")
+        args = burst.parse_args(["--in", str(src), "--out", str(dst), "--summary", str(summary)])
+        version = burst.resolve_model(args)
+        burst.prepare_output(dst, False, burst.input_identity(src, version))
+        os.environ["HF_HOME"] = str(self.home / "hf")
+        code = burst.run_vllm(args, [{"system": "s", "user": "u"}], version, time.time(), 0.6, load_llm=load)
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["revision"], "539535859b135b0244c91f3e59816150c8056698")
+        self.assertEqual(captured["tokenizer_revision"], captured["revision"])
+        self.assertEqual(captured["tensor_parallel_size"], 1)
+        self.assertEqual(captured["quantization"], "awq")
+        self.assertIs(captured["trust_remote_code"], False)
+        self.assertIn("gpu_memory_utilization", captured)
+        self.assertIn("max_model_len", captured)
+        args.model_version = "Qwen/Qwen2.5-14B-Instruct-AWQ@not-the-snapshot+p1+2026-11-03"
+        with self.assertRaises(ValueError):
+            burst.resolve_model(args)
+
+    def test_resume_rejects_a_different_run(self):
+        dst = self.home / "resume.jsonl"
+        src = self.home / "resume-in.jsonl"
+        summary = self.home / "resume-summary.json"
+        dst.write_text('{"text":"previous"}\n', encoding="utf-8")
+        src.write_text('{"system":"s","user":"u"}\n', encoding="utf-8")
+        (self.home / "resume.jsonl.run.json").write_text(
+            '{"run_id":"other","model_version":"nope","input_sha256":"0"}\n',
+            encoding="utf-8",
+        )
+        gpu = script("print('100, 40960, 0')\n")
+        engine = script("raise SystemExit('engine should not run')\n")
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "burst.py"),
+                "--in",
+                str(src),
+                "--out",
+                str(dst),
+                "--summary",
+                str(summary),
+                "--resume",
+            ],
+            env=self.env(N247_GPU_CMD=f"{sys.executable} {gpu}", N247_ENGINE_CMD=f"{sys.executable} {engine}"),
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("previous", dst.read_text(encoding="utf-8"))
+        self.assertFalse(list(self.home.glob("resume.jsonl.previous*")))
 
 
 def time_sleep():

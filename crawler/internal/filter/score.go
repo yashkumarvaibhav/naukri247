@@ -41,6 +41,85 @@ type BenchRow struct {
 	WantSubs     []string
 }
 
+// PromptRef is one benchmark row the model was asked to label.
+type PromptRef struct {
+	Index        int
+	InferenceKey string
+	ModelVersion string
+	RunID        string
+}
+
+// Completion is one result line. It counts only when it matches the prompt's key, model, and run.
+type Completion struct {
+	Index        int
+	Answer       Answer
+	Parsed       bool
+	InferenceKey string
+	ModelVersion string
+	RunID        string
+}
+
+// CandidateScore separates a model-quality result from the rules fallback.
+// ModelPass requires a valid answer for every row the model was asked to label.
+// Fallback is the rules-only score and is never a model pass.
+type CandidateScore struct {
+	Model    Score
+	Fallback Score
+	Needed   int
+	Covered  int
+	Rejected int
+}
+
+// ModelPass is true only when every requested row has a matching answer and that score clears the bar.
+func (c CandidateScore) ModelPass() bool {
+	return c.Needed > 0 && c.Covered == c.Needed && c.Model.Pass()
+}
+
+// ScoreCandidate scores model answers that match the prompt manifest.
+// Rows without a matching answer stay on the rules inside Model, which is the runtime fallback.
+// That fallback cannot by itself satisfy ModelPass.
+func ScoreCandidate(rows []BenchRow, prompts map[int]PromptRef, lines []Completion) CandidateScore {
+	needed := 0
+	for _, row := range rows {
+		if Route(Classify(row.Title, row.Department, row.Requirements)) != RouteClearDrop {
+			needed++
+		}
+	}
+	accepted := map[int]Answer{}
+	valid := map[int]bool{}
+	covered := map[int]bool{}
+	rejected := 0
+	for _, line := range lines {
+		ref, ok := prompts[line.Index]
+		if !ok || !line.Parsed || line.InferenceKey == "" || line.InferenceKey != ref.InferenceKey ||
+			line.ModelVersion == "" || line.ModelVersion != ref.ModelVersion ||
+			line.RunID == "" || line.RunID != ref.RunID {
+			rejected++
+			continue
+		}
+		if covered[line.Index] {
+			rejected++
+			continue
+		}
+		covered[line.Index] = true
+		accepted[line.Index] = line.Answer
+		valid[line.Index] = true
+	}
+	got := 0
+	for _, row := range rows {
+		if Route(Classify(row.Title, row.Department, row.Requirements)) == RouteClearDrop {
+			continue
+		}
+		if covered[row.Index] {
+			got++
+		}
+	}
+	return CandidateScore{
+		Model: ScoreBench(rows, accepted, valid), Fallback: ScoreBench(rows, nil, nil),
+		Needed: needed, Covered: got, Rejected: rejected,
+	}
+}
+
 // ScoreBench scores the rules on clear drops and the model everywhere else.
 // A missing or invalid model answer falls back to the rules and counts as unsure.
 func ScoreBench(rows []BenchRow, answers map[int]Answer, valid map[int]bool) Score {

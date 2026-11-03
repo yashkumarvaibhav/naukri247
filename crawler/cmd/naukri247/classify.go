@@ -22,7 +22,12 @@ func runClassify(args []string) int {
 	}
 	switch args[0] {
 	case "version":
-		fmt.Println(filter.ModelVersion(os.Getenv("CLASSIFY_MODEL")))
+		model, err := selectedModel()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+			return 1
+		}
+		fmt.Println(model)
 		return 0
 	case "prompts":
 		return classifyPrompts(args[1:])
@@ -38,23 +43,44 @@ func runClassify(args []string) int {
 		return classifyStatus()
 	case "record":
 		return classifyRecord(args[1:])
+	case "prune":
+		return classifyPrune()
 	default:
 		usage()
 		return 2
 	}
 }
 
+func selectedModel() (string, error) {
+	return filter.ApprovedModelVersion(os.Getenv("CLASSIFY_MODEL"))
+}
+
 func classifyPrompts(args []string) int {
 	fs := flag.NewFlagSet("classify prompts", flag.ContinueOnError)
 	csvPath := fs.String("csv", "", "labelled benchmark csv")
 	outPath := fs.String("out", "", "jsonl of prompts")
+	runFlag := fs.String("run-id", "", "run identity stored on every prompt")
 	if err := fs.Parse(args); err != nil || *csvPath == "" || *outPath == "" {
 		return 2
+	}
+	model, err := selectedModel()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
+	}
+	body, err := os.ReadFile(*csvPath) // #nosec G304 -- path is the command's input flag.
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read benchmark")
+		return 1
 	}
 	rows, err := loadBench(*csvPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot read benchmark")
 		return 1
+	}
+	runID := strings.TrimSpace(*runFlag)
+	if runID == "" {
+		runID = filter.RunID(model, body)
 	}
 	f, err := os.Create(*outPath) // #nosec G304 -- path is the command's output flag.
 	if err != nil {
@@ -71,11 +97,13 @@ func classifyPrompts(args []string) int {
 		}
 		req, resp := filter.SectionText(row.Requirements)
 		system, user := filter.BuildPrompt(row.Title, row.Department, req, resp)
-		key := fmt.Sprintf("%x", filter.InferenceKey(row.Title, row.Department, row.Requirements, filter.ModelVersion("")))
+		key := fmt.Sprintf("%x", filter.InferenceKey(row.Title, row.Department, row.Requirements, model))
 		line := map[string]any{
 			"id":               row.Index,
 			"inference_key":    key,
 			"description_hash": key,
+			"model_version":    model,
+			"run_id":           runID,
 			"purpose":          filter.Route(rules),
 			"system":           system,
 			"user":             user,
@@ -95,44 +123,51 @@ func classifyPrompts(args []string) int {
 		fmt.Fprintln(os.Stderr, "cannot write prompts")
 		return 1
 	}
-	fmt.Printf("prompts=%d\n", n)
+	fmt.Printf("prompts=%d model=%s run_id=%s\n", n, model, runID)
 	return 0
 }
 
 func classifyScore(args []string) int {
 	fs := flag.NewFlagSet("classify score", flag.ContinueOnError)
 	csvPath := fs.String("csv", "", "labelled benchmark csv")
+	promptsPath := fs.String("prompts", "", "jsonl of prompts for this run")
 	results := fs.String("results", "", "jsonl of model answers")
-	if err := fs.Parse(args); err != nil || *csvPath == "" || *results == "" {
+	if err := fs.Parse(args); err != nil || *csvPath == "" || *results == "" || *promptsPath == "" {
+		fmt.Fprintln(os.Stderr, "classify score needs --csv, --prompts and --results")
 		return 2
+	}
+	model, err := selectedModel()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
 	}
 	rows, err := loadBench(*csvPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot read benchmark")
 		return 1
 	}
-	answers, valid, err := loadAnswers(*results)
+	prompts, err := loadPromptRefs(*promptsPath, model)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read prompts")
+		return 1
+	}
+	lines, err := loadCompletions(*results)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot read model answers")
 		return 1
 	}
-	var used, fallback, clear int
+	got := filter.ScoreCandidate(rows, prompts, lines)
+	var clear int
 	for _, row := range rows {
-		route := filter.Route(filter.Classify(row.Title, row.Department, row.Requirements))
-		if route == filter.RouteClearDrop {
+		if filter.Route(filter.Classify(row.Title, row.Department, row.Requirements)) == filter.RouteClearDrop {
 			clear++
-			continue
-		}
-		if valid[row.Index] {
-			used++
-		} else {
-			fallback++
 		}
 	}
-	got := filter.ScoreBench(rows, answers, valid)
-	fmt.Println(got.String())
-	fmt.Printf("model_rows=%d fallback_rows=%d clear_drops=%d\n", used, fallback, clear)
-	if !got.Pass() {
+	fmt.Println(got.Model.String())
+	fmt.Printf("model_rows=%d fallback_rows=%d clear_drops=%d coverage=%d/%d rejected=%d\n",
+		got.Covered, got.Needed-got.Covered, clear, got.Covered, got.Needed, got.Rejected)
+	fmt.Println("fallback " + got.Fallback.String())
+	if !got.ModelPass() {
 		fmt.Println("below bar")
 		return 1
 	}
@@ -153,7 +188,11 @@ func classifyExport(args []string) int {
 		return 1
 	}
 	defer st.Close()
-	model := filter.ModelVersion(os.Getenv("CLASSIFY_MODEL"))
+	model, err := selectedModel()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
+	}
 	rows, err := st.ExportClassify(context.Background(), model, *limit)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "classify export failed")
@@ -168,7 +207,9 @@ func classifyExport(args []string) int {
 	w := bufio.NewWriter(f)
 	for _, row := range rows {
 		b, err := json.Marshal(map[string]string{
+			"inference_key":    row.DescriptionHash,
 			"description_hash": row.DescriptionHash,
+			"model_version":    model,
 			"purpose":          row.Purpose,
 			"system":           row.System,
 			"user":             row.User,
@@ -207,7 +248,12 @@ func classifyApply(args []string) int {
 		return 1
 	}
 	defer st.Close()
-	stats, err := st.ApplyClassify(context.Background(), filter.ModelVersion(os.Getenv("CLASSIFY_MODEL")), answers)
+	model, err := selectedModel()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
+	}
+	stats, err := st.ApplyClassify(context.Background(), model, answers)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "classify apply failed")
 		return 1
@@ -229,12 +275,33 @@ func classifyBackfill() int {
 		fmt.Fprintln(os.Stderr, "migrate failed")
 		return 1
 	}
-	stats, err := st.BackfillClassify(ctx, filter.ModelVersion(os.Getenv("CLASSIFY_MODEL")))
+	model, err := selectedModel()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
+	}
+	stats, err := st.BackfillClassify(ctx, model)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "classify backfill failed")
 		return 1
 	}
 	fmt.Printf("jobs=%d queued=%d cached=%d skipped=%d\n", stats.Jobs, stats.Queued, stats.Cached, stats.Skipped)
+	return 0
+}
+
+func classifyPrune() int {
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	n, err := st.PruneClassifyQueue(context.Background(), store.TerminalQueueRetention)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify prune failed")
+		return 1
+	}
+	fmt.Printf("pruned=%d retention_hours=%d\n", n, int(store.TerminalQueueRetention.Hours()))
 	return 0
 }
 
@@ -371,14 +438,13 @@ func benchSplit(s string) []string {
 	return out
 }
 
-func loadAnswers(path string) (map[int]filter.Answer, map[int]bool, error) {
+func loadPromptRefs(path, model string) (map[int]filter.PromptRef, error) {
 	f, err := os.Open(path) // #nosec G304 -- path is the command's input flag.
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer f.Close()
-	answers := map[int]filter.Answer{}
-	valid := map[int]bool{}
+	out := map[int]filter.PromptRef{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
@@ -387,21 +453,55 @@ func loadAnswers(path string) (map[int]filter.Answer, map[int]bool, error) {
 			continue
 		}
 		var row struct {
-			ID   int    `json:"id"`
-			Text string `json:"text"`
+			ID           int    `json:"id"`
+			InferenceKey string `json:"inference_key"`
+			ModelVersion string `json:"model_version"`
+			RunID        string `json:"run_id"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		ans, err := filter.ParseAnswer(row.Text)
-		if err != nil {
-			valid[row.ID] = false
+		if row.ModelVersion != model || row.InferenceKey == "" || row.RunID == "" {
+			return nil, fmt.Errorf("prompt identity")
+		}
+		out[row.ID] = filter.PromptRef{
+			Index: row.ID, InferenceKey: row.InferenceKey, ModelVersion: row.ModelVersion, RunID: row.RunID,
+		}
+	}
+	return out, sc.Err()
+}
+
+func loadCompletions(path string) ([]filter.Completion, error) {
+	f, err := os.Open(path) // #nosec G304 -- path is the command's input flag.
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []filter.Completion
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
 			continue
 		}
-		answers[row.ID] = ans
-		valid[row.ID] = true
+		var row struct {
+			ID           int    `json:"id"`
+			Text         string `json:"text"`
+			InferenceKey string `json:"inference_key"`
+			ModelVersion string `json:"model_version"`
+			RunID        string `json:"run_id"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			return nil, err
+		}
+		ans, err := filter.ParseAnswer(row.Text)
+		out = append(out, filter.Completion{
+			Index: row.ID, Answer: ans, Parsed: err == nil,
+			InferenceKey: row.InferenceKey, ModelVersion: row.ModelVersion, RunID: row.RunID,
+		})
 	}
-	return answers, valid, sc.Err()
+	return out, sc.Err()
 }
 
 func loadRawAnswers(path string) ([]store.RawAnswer, error) {
@@ -419,9 +519,11 @@ func loadRawAnswers(path string) ([]store.RawAnswer, error) {
 			continue
 		}
 		var row struct {
-			Key  string `json:"inference_key"`
-			Hash string `json:"description_hash"`
-			Text string `json:"text"`
+			Key          string `json:"inference_key"`
+			Hash         string `json:"description_hash"`
+			Text         string `json:"text"`
+			ModelVersion string `json:"model_version"`
+			RunID        string `json:"run_id"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			return nil, err
@@ -432,7 +534,9 @@ func loadRawAnswers(path string) ([]store.RawAnswer, error) {
 		if row.Key == "" {
 			continue
 		}
-		out = append(out, store.RawAnswer{DescriptionHash: row.Key, Text: row.Text})
+		out = append(out, store.RawAnswer{
+			DescriptionHash: row.Key, Text: row.Text, ModelVersion: row.ModelVersion, RunID: row.RunID,
+		})
 	}
 	return out, sc.Err()
 }

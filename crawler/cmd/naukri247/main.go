@@ -164,11 +164,16 @@ func runCrawl(args []string) int {
 	if st != nil {
 		applier = st
 	}
+	model, err := filter.ApprovedModelVersion(os.Getenv("CLASSIFY_MODEL"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "classify model is not an approved snapshot")
+		return 1
+	}
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
 		Decisions:     *decisions,
-		ClassifyModel: filter.ModelVersion(os.Getenv("CLASSIFY_MODEL")),
+		ClassifyModel: model,
 		WorkdayPages:  cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 	})
 	if err != nil {

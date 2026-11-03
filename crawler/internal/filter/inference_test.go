@@ -37,8 +37,22 @@ func TestCacheKeyReusesIdenticalDecisionInputs(t *testing.T) {
 }
 
 func TestModelVersionPinsRevisionPromptAndTaxonomy(t *testing.T) {
+	rev, err := ApprovedRevision(DefaultModelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rev) != 40 || strings.Contains(rev, "-") {
+		t.Fatalf("revision %q is not a snapshot commit", rev)
+	}
+	other, err := ApprovedRevision("Qwen/Qwen2.5-32B-Instruct-AWQ")
+	if err != nil || other == rev {
+		t.Fatalf("32B snapshot %q err %v", other, err)
+	}
+	if ModelVersion("not-a-model") != "" {
+		t.Fatal("an unknown model received a version")
+	}
 	got := ModelVersion("")
-	for _, part := range []string{DefaultModelID, ModelRevision, PromptVersion, TaxonomyVersion} {
+	for _, part := range []string{DefaultModelID, rev, PromptVersion(), TaxonomyVersion()} {
 		if !strings.Contains(got, part) {
 			t.Fatalf("model version %q missing %s", got, part)
 		}
@@ -49,9 +63,9 @@ func TestModelVersionPinsRevisionPromptAndTaxonomy(t *testing.T) {
 	if !bytes.Equal(same, CacheKey(title, dept, plain)) {
 		t.Fatal("default inference key did not match CacheKey")
 	}
-	revised := InferenceKey(title, dept, plain, "Qwen/Qwen2.5-14B-Instruct-AWQ@other+"+PromptVersion+"+"+TaxonomyVersion)
-	prompt := InferenceKey(title, dept, plain, DefaultModelID+"@"+ModelRevision+"+p2+"+TaxonomyVersion)
-	taxonomy := InferenceKey(title, dept, plain, DefaultModelID+"@"+ModelRevision+"+"+PromptVersion+"+other")
+	revised := InferenceKey(title, dept, plain, DefaultModelID+"@other+"+PromptVersion()+"+"+TaxonomyVersion())
+	prompt := InferenceKey(title, dept, plain, DefaultModelID+"@"+rev+"+p2+"+TaxonomyVersion())
+	taxonomy := InferenceKey(title, dept, plain, DefaultModelID+"@"+rev+"+"+PromptVersion()+"+other")
 	if bytes.Equal(same, revised) || bytes.Equal(same, prompt) || bytes.Equal(same, taxonomy) {
 		t.Fatal("a revision, prompt, or taxonomy change reused the inference key")
 	}

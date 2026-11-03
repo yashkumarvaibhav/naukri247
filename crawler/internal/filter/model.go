@@ -2,6 +2,7 @@ package filter
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,25 +10,78 @@ import (
 	"unicode/utf8"
 )
 
+//go:embed model_identity.json
+var modelIdentityJSON []byte
+
 // Model, prompt, and taxonomy versions. Cached answers are reused only when
-// all three still match. Bump ModelRevision when the weight files change,
-// PromptVersion when the prompt wording changes, and TaxonomyVersion when the
-// taxonomy or the labelling principles change.
+// all three still match. The revision is the Hugging Face snapshot commit of
+// the cached weights, not a calendar date. PromptVersion changes with the
+// prompt wording, and TaxonomyVersion with the taxonomy or the labelling principles.
 const (
-	DefaultModelID  = "Qwen/Qwen2.5-14B-Instruct-AWQ"
-	ModelRevision   = "2026-11-03"
-	PromptVersion   = "p1"
-	TaxonomyVersion = "2026-11-03"
+	DefaultModelID = "Qwen/Qwen2.5-14B-Instruct-AWQ"
 )
 
-// ModelVersion is the cache key's model half: weights id, pinned revision,
-// prompt version, and taxonomy version.
-func ModelVersion(id string) string {
+type modelIdentity struct {
+	DefaultModel    string            `json:"default_model"`
+	PromptVersion   string            `json:"prompt_version"`
+	TaxonomyVersion string            `json:"taxonomy_version"`
+	Revisions       map[string]string `json:"revisions"`
+}
+
+func approvedIdentity() modelIdentity {
+	var ident modelIdentity
+	if err := json.Unmarshal(modelIdentityJSON, &ident); err != nil {
+		panic("model identity: " + err.Error())
+	}
+	return ident
+}
+
+// PromptVersion is the prompt wording pinned into every inference key.
+func PromptVersion() string { return approvedIdentity().PromptVersion }
+
+// TaxonomyVersion is the taxonomy pinned into every inference key.
+func TaxonomyVersion() string { return approvedIdentity().TaxonomyVersion }
+
+// ApprovedRevision is the cached snapshot commit for a known model id.
+func ApprovedRevision(id string) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = DefaultModelID
 	}
-	return id + "@" + ModelRevision + "+" + PromptVersion + "+" + TaxonomyVersion
+	rev := approvedIdentity().Revisions[id]
+	if len(rev) != 40 {
+		return "", fmt.Errorf("no approved snapshot for %s", id)
+	}
+	return rev, nil
+}
+
+// ApprovedModelVersion is the cache identity: model id, snapshot, prompt, taxonomy.
+func ApprovedModelVersion(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		id = DefaultModelID
+	}
+	rev, err := ApprovedRevision(id)
+	if err != nil {
+		return "", err
+	}
+	ident := approvedIdentity()
+	return id + "@" + rev + "+" + ident.PromptVersion + "+" + ident.TaxonomyVersion, nil
+}
+
+// ModelVersion is ApprovedModelVersion for a known model, or empty when the id is not approved.
+func ModelVersion(id string) string {
+	v, err := ApprovedModelVersion(id)
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// RunID is the short identity of one prompt file for a model version.
+func RunID(model string, body []byte) string {
+	sum := sha256.Sum256(append([]byte(model+"\n"), body...))
+	return fmt.Sprintf("%x", sum[:8])
 }
 
 // What the model is asked to do. Clear drops never leave the rules.

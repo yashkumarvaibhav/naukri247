@@ -56,10 +56,14 @@ type ExportRow struct {
 	Department       string
 }
 
-// RawAnswer is one model completion, keyed by the cache hash.
+// RawAnswer is one model completion, keyed by the inference key.
+// ModelVersion and RunID are checked when the result file carries them.
+// An empty value is an old file; a different value is rejected.
 type RawAnswer struct {
 	DescriptionHash string
 	Text            string
+	ModelVersion    string
+	RunID           string
 }
 
 // ApplyStats counts how a result file was used.
@@ -142,6 +146,15 @@ func (s *Store) enqueueOne(ctx context.Context, tx pgx.Tx, in ClassifyBatch, mod
 		_ = tx.QueryRow(ctx, `
 			SELECT job_id FROM jobs.job_sources
 			WHERE board_id = $1 AND source_job_id = $2`, in.BoardID, item.SourceJobID).Scan(&jobID)
+	}
+	if jobID != 0 {
+		var locked int64
+		err := tx.QueryRow(ctx, `SELECT id FROM jobs.jobs WHERE id = $1 FOR UPDATE`, jobID).Scan(&locked)
+		if isNoRows(err) {
+			jobID = 0
+		} else if err != nil {
+			return err
+		}
 	}
 	var payload []byte
 	if item.Rescue != nil {
@@ -294,6 +307,10 @@ func (s *Store) ApplyClassify(ctx context.Context, model string, answers []RawAn
 	defer func() { _ = tx.Rollback(ctx) }()
 	var stats ApplyStats
 	for _, ans := range answers {
+		if ans.ModelVersion != "" && ans.ModelVersion != model {
+			stats.Invalid++
+			continue
+		}
 		hash, err := parseHash(ans.DescriptionHash)
 		if err != nil {
 			stats.Invalid++
@@ -331,7 +348,7 @@ func (s *Store) ApplyClassify(ctx context.Context, model string, answers []RawAn
 				stats.Kept++
 			case "dropped":
 				stats.Dropped++
-			case "cancelled":
+			case "cancelled", "skipped":
 				stats.Stale++
 			default:
 				stats.Relabeled++
@@ -555,26 +572,76 @@ func (s *Store) pendingByHash(ctx context.Context, tx pgx.Tx, hash []byte, model
 
 func (s *Store) noteInvalid(ctx context.Context, tx pgx.Tx, row queueRow) (bool, error) {
 	s.barrier("invalid-checked")
+	same, err := s.queueSame(ctx, tx, row)
+	if err != nil || !same {
+		return false, err
+	}
+	var snap *jobSnap
+	if row.JobID != 0 {
+		matched, got, err := s.liveDecision(ctx, tx, row.JobID, row.Hash, row.batch.ModelVersion)
+		if err != nil {
+			return false, err
+		}
+		if !matched {
+			_, err = s.cancelSame(ctx, tx, row)
+			return false, err
+		}
+		snap = &got
+	}
 	fallback := row.Attempts+1 >= 2
 	status := "pending"
 	if fallback {
 		status = "fallback"
 	}
-	_, err := tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		UPDATE jobs.classify_queue
-		SET attempts = attempts + 1, status = $2, answered_at = CASE WHEN $2 = 'fallback' THEN now() ELSE NULL END
-		WHERE id = $1`, row.ID, status)
-	if err != nil || !fallback || row.JobID == 0 {
-		return fallback, err
+		SET attempts = attempts + 1,
+			status = $2,
+			answered_at = CASE WHEN $2 = 'fallback' THEN now() ELSE NULL END,
+			payload = CASE WHEN $2 = 'fallback' THEN NULL ELSE payload END
+		WHERE id = $1 AND inference_key = $3 AND model_version = $4 AND status = 'pending'`,
+		row.ID, status, row.Hash, row.batch.ModelVersion)
+	if err != nil || tag.RowsAffected() == 0 || !fallback || row.JobID == 0 {
+		return fallback && tag.RowsAffected() > 0, err
 	}
-	if row.Purpose == filter.RouteDecide {
-		return true, s.relabelJob(ctx, tx, row.JobID, row.RulesDomains, row.RulesSubdomains, true)
+	if row.Purpose != filter.RouteDecide {
+		return true, nil
+	}
+	applied, err := s.relabelMatched(ctx, tx, row.JobID, row.RulesDomains, row.RulesSubdomains, true, snap)
+	if err != nil || !applied {
+		if err == nil {
+			_, err = s.cancelSame(ctx, tx, row)
+		}
+		return false, err
 	}
 	return true, nil
 }
 
 func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, row queueRow, ans filter.Answer, model string) (string, error) {
+	if row.batch.ModelVersion == "" {
+		row.batch.ModelVersion = model
+	}
 	s.barrier("apply-before-check")
+	matched, snap, err := s.liveDecision(ctx, tx, row.JobID, row.Hash, model)
+	if err != nil {
+		return "", err
+	}
+	s.barrier("apply-before-write")
+	same, err := s.queueSame(ctx, tx, row)
+	if err != nil {
+		return "", err
+	}
+	if !same {
+		return "skipped", nil
+	}
+	if row.JobID != 0 && !matched {
+		return s.cancelSame(ctx, tx, row)
+	}
+	// The queue check and the job write are one transaction. If the queue row
+	// changes after the job write, roll the job write back and leave the new row.
+	if _, err := tx.Exec(ctx, "SAVEPOINT classify_apply"); err != nil {
+		return "", err
+	}
 	rules := filter.Decision{
 		Keep: row.RulesKeep, Unsure: row.RulesUnsure, Stage: row.RulesStage, DropReason: row.RulesReason,
 		Domains: row.RulesDomains, Subdomains: row.RulesSubdomains,
@@ -585,7 +652,7 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 	switch {
 	case got.Keep && jobID == 0:
 		if len(row.Payload) == 0 || row.Absent > 0 {
-			return s.cancelRow(ctx, tx, row.ID)
+			return s.cancelSame(ctx, tx, row)
 		}
 		var body Posting
 		if err := json.Unmarshal(row.Payload, &body); err != nil {
@@ -602,72 +669,173 @@ func (s *Store) applyRow(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, ro
 			return "", err
 		}
 		if id == 0 {
-			return s.cancelRow(ctx, tx, row.ID)
+			return s.cancelSame(ctx, tx, row)
 		}
 		jobID = id
 		kind = "kept"
 	case got.Keep && jobID != 0:
-		stale, err := s.answerIsStale(ctx, tx, jobID, row.Hash, model)
+		applied, err := s.relabelMatched(ctx, tx, jobID, got.Domains, got.Subdomains, got.Unsure, &snap)
 		if err != nil {
 			return "", err
 		}
-		s.barrier("apply-before-write")
-		if stale {
-			return s.cancelRow(ctx, tx, row.ID)
-		}
-		if err := s.relabelJob(ctx, tx, jobID, got.Domains, got.Subdomains, got.Unsure); err != nil {
-			return "", err
+		if !applied {
+			return s.cancelSame(ctx, tx, row)
 		}
 		if row.Purpose == filter.RouteDecide && !row.RulesKeep {
 			kind = "kept"
 		}
 	case !got.Keep && jobID != 0 && row.Purpose == filter.RouteDecide:
-		s.barrier("apply-before-write")
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, jobID); err != nil {
+		deleted, err := s.deleteIfSame(ctx, tx, jobID, snap)
+		if err != nil {
 			return "", err
+		}
+		if !deleted {
+			return s.cancelSame(ctx, tx, row)
 		}
 		jobID = 0
 		kind = "dropped"
 	default:
 		if jobID == 0 {
-			return s.cancelRow(ctx, tx, row.ID)
+			return s.cancelSame(ctx, tx, row)
 		}
 		kind = "dropped"
 	}
-	_, err := tx.Exec(ctx, `
-		UPDATE jobs.classify_queue
-		SET status = 'done', job_id = $2, answered_at = now()
-		WHERE id = $1`, row.ID, nullID(jobID))
-	return kind, err
+	ok, err := s.finishSame(ctx, tx, row, jobID)
+	if err != nil || !ok {
+		if _, rbErr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT classify_apply"); rbErr != nil {
+			if err != nil {
+				return "", err
+			}
+			return "", rbErr
+		}
+		if err != nil {
+			return "", err
+		}
+		return "skipped", nil
+	}
+	if _, err := tx.Exec(ctx, "RELEASE SAVEPOINT classify_apply"); err != nil {
+		return "", err
+	}
+	return kind, nil
 }
 
-func (s *Store) cancelRow(ctx context.Context, tx pgx.Tx, id int64) (string, error) {
-	_, err := tx.Exec(ctx, `
+func (s *Store) cancelSame(ctx context.Context, tx pgx.Tx, row queueRow) (string, error) {
+	tag, err := tx.Exec(ctx, `
 		UPDATE jobs.classify_queue
-		SET status = 'cancelled', job_id = NULL, answered_at = now()
-		WHERE id = $1`, id)
-	return "cancelled", err
+		SET status = 'cancelled', job_id = NULL, answered_at = now(), payload = NULL
+		WHERE id = $1 AND inference_key = $2 AND model_version = $3
+		  AND status IN ('pending', 'done', 'fallback')`,
+		row.ID, row.Hash, row.batch.ModelVersion)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "skipped", nil
+	}
+	return "cancelled", nil
 }
 
-func (s *Store) answerIsStale(ctx context.Context, tx pgx.Tx, jobID int64, queued []byte, model string) (bool, error) {
-	current, err := s.jobInferenceKey(ctx, tx, jobID, model)
+func (s *Store) finishSame(ctx context.Context, tx pgx.Tx, row queueRow, jobID int64) (bool, error) {
+	tag, err := tx.Exec(ctx, `
+		UPDATE jobs.classify_queue
+		SET status = 'done', job_id = $2, answered_at = now(), payload = NULL
+		WHERE id = $1 AND inference_key = $3 AND model_version = $4
+		  AND status IN ('pending', 'done')`,
+		row.ID, nullID(jobID), row.Hash, row.batch.ModelVersion)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (s *Store) queueSame(ctx context.Context, tx pgx.Tx, row queueRow) (bool, error) {
+	var status, model string
+	var key []byte
+	err := tx.QueryRow(ctx, `
+		SELECT status, inference_key, model_version FROM jobs.classify_queue WHERE id = $1`, row.ID).Scan(&status, &key, &model)
 	if isNoRows(err) {
-		return true, nil
+		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return !bytes.Equal(current, queued), nil
+	if status != "pending" && status != "done" {
+		return false, nil
+	}
+	return bytes.Equal(key, row.Hash) && model == row.batch.ModelVersion, nil
 }
 
-func (s *Store) jobInferenceKey(ctx context.Context, tx pgx.Tx, jobID int64, model string) ([]byte, error) {
-	var title, dept, team string
-	var desc []byte
-	err := tx.QueryRow(ctx, `SELECT title, department, team, description FROM jobs.jobs WHERE id = $1`, jobID).Scan(&title, &dept, &team, &desc)
-	if err != nil {
-		return nil, err
+type jobSnap struct {
+	title string
+	dept  string
+	team  string
+	desc  []byte
+}
+
+func (s *Store) liveDecision(ctx context.Context, tx pgx.Tx, jobID int64, queued []byte, model string) (bool, jobSnap, error) {
+	if jobID == 0 {
+		return false, jobSnap{}, nil
 	}
-	return filter.InferenceKey(title, platform.JoinFields(dept, team), gunzipText(desc), model), nil
+	snap, err := s.readSnap(ctx, tx, jobID)
+	if isNoRows(err) {
+		return false, jobSnap{}, nil
+	}
+	if err != nil {
+		return false, jobSnap{}, err
+	}
+	return bytes.Equal(snap.inferenceKey(model), queued), snap, nil
+}
+
+func (s *Store) readSnap(ctx context.Context, tx pgx.Tx, jobID int64) (jobSnap, error) {
+	var snap jobSnap
+	err := tx.QueryRow(ctx, `SELECT title, department, team, description FROM jobs.jobs WHERE id = $1`, jobID).Scan(&snap.title, &snap.dept, &snap.team, &snap.desc)
+	if snap.desc == nil {
+		snap.desc = []byte{}
+	}
+	return snap, err
+}
+
+func (snap jobSnap) inferenceKey(model string) []byte {
+	return filter.InferenceKey(snap.title, platform.JoinFields(snap.dept, snap.team), gunzipText(snap.desc), model)
+}
+
+func (s *Store) deleteIfSame(ctx context.Context, tx pgx.Tx, jobID int64, snap jobSnap) (bool, error) {
+	if snap.desc == nil {
+		snap.desc = []byte{}
+	}
+	tag, err := tx.Exec(ctx, `
+		DELETE FROM jobs.jobs
+		WHERE id = $1 AND title = $2 AND department = $3 AND team = $4 AND description = $5`,
+		jobID, snap.title, snap.dept, snap.team, snap.desc)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// TerminalQueueRetention is how long a done, fallback, or cancelled queue row is kept.
+// Pending rows and jobs.expired_jobs are not part of this cleanup.
+const TerminalQueueRetention = 14 * 24 * time.Hour
+
+// PruneClassifyQueue deletes terminal queue rows older than olderThan.
+// A non-positive duration uses TerminalQueueRetention. Live pending work stays.
+func (s *Store) PruneClassifyQueue(ctx context.Context, olderThan time.Duration) (int64, error) {
+	if olderThan <= 0 {
+		olderThan = TerminalQueueRetention
+	}
+	secs := int64(olderThan / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM jobs.classify_queue
+		WHERE status IN ('done', 'fallback', 'cancelled')
+		  AND answered_at IS NOT NULL
+		  AND answered_at < now() - ($1::bigint * interval '1 second')`, secs)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (s *Store) insertRescue(ctx context.Context, tx pgx.Tx, batch ClassifyBatch, p Posting) (int64, error) {
@@ -761,75 +929,123 @@ func (s *Store) markUnsure(ctx context.Context, tx pgx.Tx, jobID int64) error {
 }
 
 func (s *Store) relabelJob(ctx context.Context, tx pgx.Tx, jobID int64, domains, subs []string, unsure bool) error {
+	ok, err := s.relabelMatched(ctx, tx, jobID, domains, subs, unsure, nil)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("job %d missing", jobID)
+	}
+	return nil
+}
+
+// relabelMatched writes labels only while the job's decision inputs still match snap.
+// A nil snap skips that check. Source hashes are written only after the job row matches,
+// and an unchanged label does not bump updated_at.
+func (s *Store) relabelMatched(ctx context.Context, tx pgx.Tx, jobID int64, domains, subs []string, unsure bool, snap *jobSnap) (bool, error) {
 	var p Posting
-	var descHash []byte
+	var descHash, desc []byte
 	var skillIDs []int32
 	err := tx.QueryRow(ctx, `
 		SELECT title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
-			department, team, fresher_friendly, description_hash,
+			department, team, fresher_friendly, description, description_hash,
 			COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills WHERE job_id = $1), '{}')
 		FROM jobs.jobs WHERE id = $1`, jobID).Scan(
 		&p.Title, &p.Locations, &p.CountryCodes, &p.WorkMode, &p.RemoteScope, &p.LocationUnknown,
 		&p.JobType, &p.ExpMin, &p.ExpMax, &p.SalaryMin, &p.SalaryMax, &p.SalaryCurrency, &p.SalaryPeriod,
-		&p.Department, &p.Team, &p.Fresher, &descHash, &skillIDs)
+		&p.Department, &p.Team, &p.Fresher, &desc, &descHash, &skillIDs)
+	if isNoRows(err) {
+		return false, nil
+	}
 	if err != nil {
-		return err
+		return false, err
+	}
+	if desc == nil {
+		desc = []byte{}
 	}
 	p.Domains = domains
 	p.Subdomains = subs
 	p.TechUnsure = unsure
 	src, err := tx.Query(ctx, `SELECT id, requisition_id, apply_url_norm FROM jobs.job_sources WHERE job_id = $1 ORDER BY id`, jobID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	type sourceHash struct {
 		id    int64
 		req   string
 		apply string
+		sum   []byte
 	}
 	var sources []sourceHash
 	for src.Next() {
 		var row sourceHash
 		if err := src.Scan(&row.id, &row.req, &row.apply); err != nil {
 			src.Close()
-			return err
+			return false, err
 		}
+		p.RequisitionID = row.req
+		p.ApplyNorm = row.apply
+		row.sum = hashPosting(p, descHash, skillIDs)
 		sources = append(sources, row)
 	}
 	err = src.Err()
 	src.Close()
 	if err != nil {
-		return err
+		return false, err
 	}
 	var first []byte
 	for _, row := range sources {
-		p.RequisitionID = row.req
-		p.ApplyNorm = row.apply
-		sum := hashPosting(p, descHash, skillIDs)
 		if first == nil {
-			first = sum
-		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET content_hash = $2 WHERE id = $1 AND content_hash IS DISTINCT FROM $2`, row.id, sum); err != nil {
-			return err
+			first = row.sum
 		}
 	}
 	if first == nil {
 		first = hashPosting(p, descHash, skillIDs)
 	}
-	if _, err := tx.Exec(ctx, `
+	check := snap != nil
+	title, dept, team, body := p.Title, p.Department, p.Team, desc
+	if snap != nil {
+		title, dept, team = snap.title, snap.dept, snap.team
+		body = snap.desc
+		if body == nil {
+			body = []byte{}
+		}
+	}
+	var kept int64
+	err = tx.QueryRow(ctx, `
 		UPDATE jobs.jobs
 		SET domains = $2, subdomains = $3, tech_unsure = $4, content_hash = $5, updated_at = now()
 		WHERE id = $1
+		  AND ($6::bool = false OR (title = $7 AND department = $8 AND team = $9 AND description = $10))
 		  AND (domains IS DISTINCT FROM $2 OR subdomains IS DISTINCT FROM $3
-		       OR tech_unsure IS DISTINCT FROM $4 OR content_hash IS DISTINCT FROM $5)`,
-		jobID, textSlice(domains), textSlice(subs), unsure, first); err != nil {
-		return err
+		       OR tech_unsure IS DISTINCT FROM $4 OR content_hash IS DISTINCT FROM $5)
+		RETURNING id`,
+		jobID, textSlice(domains), textSlice(subs), unsure, first,
+		check, title, dept, team, body).Scan(&kept)
+	if isNoRows(err) {
+		err = tx.QueryRow(ctx, `
+			SELECT id FROM jobs.jobs
+			WHERE id = $1
+			  AND ($2::bool = false OR (title = $3 AND department = $4 AND team = $5 AND description = $6))
+			FOR UPDATE`,
+			jobID, check, title, dept, team, body).Scan(&kept)
+		if isNoRows(err) {
+			return false, nil
+		}
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, row := range sources {
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET content_hash = $2 WHERE id = $1 AND content_hash IS DISTINCT FROM $2`, row.id, row.sum); err != nil {
+			return false, err
+		}
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE jobs.job_search SET subdomains = $2
 		WHERE job_id = $1 AND subdomains IS DISTINCT FROM $2`, jobID, textSlice(subs))
-	return err
+	return err == nil, err
 }
 
 func queueStatus(ctx context.Context, tx pgx.Tx, boardID int64, source string) (string, error) {

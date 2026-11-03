@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -693,5 +694,67 @@ func TestJobEditCommitsBeforeRelabel(t *testing.T) {
 	subs, _ := jobState(t, s1, ctx, "Backend Engineer")
 	if len(subs) != 1 || subs[0] != "backend" {
 		t.Fatalf("old labels won after the job changed: %v", subs)
+	}
+}
+
+func TestPruneTerminalQueueKeepsPendingAndFingerprints(t *testing.T) {
+	s := testStore(t)
+	ctx, companyID, boardID, model := boardPair(t, s)
+	if TerminalQueueRetention != 14*24*time.Hour {
+		t.Fatalf("retention %s", TerminalQueueRetention)
+	}
+	live := storeEngineer(t, s, ctx, companyID, boardID, "live-1", "Backend Engineer", "Build Go APIs.", []string{"backend"})
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: live.SourceJobID, Title: live.Title, Department: "Engineering", Plain: live.Plain,
+			Requirements: live.Plain, Purpose: filter.RouteSubdomains, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"backend"}, RulesStage: filter.StageTitle,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.classify_queue (
+			board_id, source_job_id, inference_key, title, purpose, rules_keep, status, model_version, payload, answered_at)
+		VALUES
+			($1, 'old-done', decode($2, 'hex'), 'Old', 'decide', true, 'done', $3, '{"plain":"secret"}', now() - interval '2 hours'),
+			($1, 'new-done', decode($2, 'hex'), 'New', 'decide', true, 'done', $3, '{"plain":"secret"}', now()),
+			($1, 'old-cancel', decode($2, 'hex'), 'Cancel', 'decide', false, 'cancelled', $3, '{"plain":"secret"}', now() - interval '2 hours'),
+			($1, 'old-fallback', decode($2, 'hex'), 'Fallback', 'decide', true, 'fallback', $3, '{"plain":"secret"}', now() - interval '2 hours')`,
+		boardID, "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", model); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.classify_queue SET enqueued_at = now() - interval '30 days', payload = '{"plain":"keep"}'
+		WHERE source_job_id = 'live-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id)
+		VALUES ('Acme', 'greenhouse', 'finger')`); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.PruneClassifyQueue(ctx, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Fatalf("pruned %d", n)
+	}
+	var pending, payload string
+	if err := s.pool.QueryRow(ctx, `SELECT status, payload::text FROM jobs.classify_queue WHERE source_job_id = 'live-1'`).Scan(&pending, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if pending != "pending" || !strings.Contains(payload, "keep") {
+		t.Fatalf("pending work changed: %s %s", pending, payload)
+	}
+	var recent int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.classify_queue WHERE source_job_id = 'new-done'`).Scan(&recent); err != nil || recent != 1 {
+		t.Fatalf("recent terminal row: %d %v", recent, err)
+	}
+	var prints int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id = 'finger'`).Scan(&prints); err != nil || prints != 1 {
+		t.Fatalf("fingerprint %d %v", prints, err)
 	}
 }

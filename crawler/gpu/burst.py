@@ -8,7 +8,9 @@ Model files and caches stay under N247_HOME. Nothing here is committed to git.
 """
 
 import argparse
+import hashlib
 import json
+import math
 import os
 import shlex
 import signal
@@ -31,14 +33,21 @@ HARD_LIMIT_SECONDS = 60 * 60
 
 
 def burst_limit_seconds(max_minutes):
-    """Wall-clock ceiling for one burst. Never longer than 60 minutes."""
+    """Wall-clock ceiling for one burst. Never longer than 60 minutes.
+
+    NaN and infinities are rejected. A missing or non-positive value stays at 60.
+    """
+    if max_minutes is None:
+        return float(HARD_LIMIT_SECONDS)
     try:
         minutes = float(max_minutes)
-    except (TypeError, ValueError):
-        minutes = 60
+    except (TypeError, ValueError) as exc:
+        raise ValueError("max-minutes must be a finite number") from exc
+    if not math.isfinite(minutes):
+        raise ValueError("max-minutes must be finite")
     if minutes <= 0:
         minutes = 60
-    return min(minutes * 60, HARD_LIMIT_SECONDS)
+    return min(minutes * 60, float(HARD_LIMIT_SECONDS))
 
 
 def pin_cuda_device(env):
@@ -332,29 +341,156 @@ def finish(path, started, items, skipped, reason, notes, model_version, rss, cpu
     write_summary(path, payload)
 
 
-def answer_line(row, text):
+def answer_line(row, text, model_version, run_id):
     key = row.get("inference_key") or row.get("description_hash") or ""
-    line = {"inference_key": key, "description_hash": key, "text": text}
+    line = {
+        "inference_key": key,
+        "description_hash": key,
+        "text": text,
+        "model_version": model_version,
+        "run_id": row.get("run_id") or run_id,
+    }
     if "id" in row:
         line["id"] = row["id"]
     return line
 
 
-def kill_owned_group(pid):
-    """Signal the process group this burst started. Never any other group."""
+def model_identity():
+    path = Path(__file__).resolve().parents[1] / "internal" / "filter" / "model_identity.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def approved_version(model_id):
+    """Return (model id, snapshot revision, cache version) for an approved model."""
+    ident = model_identity()
+    model_id = (model_id or ident["default_model"]).strip()
+    revision = ident["revisions"].get(model_id, "")
+    if len(revision) != 40:
+        raise ValueError(f"no approved snapshot for {model_id}")
+    version = f"{model_id}@{revision}+{ident['prompt_version']}+{ident['taxonomy_version']}"
+    return model_id, revision, version
+
+
+def resolve_model(args):
+    """Fail before inference when --model or --model-version is not the approved snapshot."""
+    _, _, version = approved_version(args.model)
+    supplied = (args.model_version or "").strip()
+    if supplied and supplied != version:
+        raise ValueError(f"model version mismatch: {supplied} != {version}")
+    return version
+
+
+def llm_kwargs(model, cap):
+    """Constructor arguments for the real loader, including the pinned snapshot."""
+    model_id, revision, _ = approved_version(model)
+    kwargs = {
+        "model": model_id,
+        "revision": revision,
+        "tokenizer_revision": revision,
+        "tensor_parallel_size": 1,
+        "gpu_memory_utilization": cap,
+        "max_model_len": 5120,
+        "enable_prefix_caching": True,
+        "enforce_eager": True,
+        "download_dir": os.environ.get("HF_HOME", ""),
+        "trust_remote_code": False,
+    }
+    if "awq" in model_id.lower():
+        kwargs["quantization"] = "awq"
+    missing = [name for name in REQUIRED_LLM_OPTIONS if name not in kwargs]
+    if missing:
+        raise RuntimeError("refusing to load without " + ",".join(missing))
+    return kwargs
+
+
+def manifest_path(dst):
+    return str(dst) + ".run.json"
+
+
+def input_identity(path, model_version):
+    raw = Path(path).read_bytes()
+    rows = []
+    run_ids = set()
+    for line in raw.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        rows.append(row)
+        supplied = (row.get("model_version") or "").strip()
+        if supplied and supplied != model_version:
+            raise ValueError("input model_version does not match the approved snapshot")
+        run_ids.add((row.get("run_id") or "").strip())
+    if len(run_ids) > 1:
+        raise ValueError("input rows do not share one run_id")
+    run_id = next(iter(run_ids)) if run_ids else ""
+    if not run_id:
+        run_id = hashlib.sha256(model_version.encode("utf-8") + b"\n" + raw).hexdigest()[:16]
+    return {
+        "run_id": run_id,
+        "model_version": model_version,
+        "input_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
+def prepare_output(dst, resume, identity):
+    """Fresh runs move an existing file aside. Resume appends only for the same identity."""
+    path = Path(dst)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = Path(manifest_path(dst))
+    if resume:
+        if not manifest.exists():
+            raise ValueError("resume requires a run manifest")
+        got = json.loads(manifest.read_text(encoding="utf-8"))
+        for key in ("run_id", "model_version", "input_sha256"):
+            if got.get(key) != identity.get(key):
+                raise ValueError("resume identity mismatch")
+        return
+    if path.exists() and path.stat().st_size > 0:
+        preserved = Path(str(path) + ".previous")
+        if preserved.exists():
+            preserved = Path(str(path) + ".previous-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+        os.replace(path, preserved)
+    path.write_text("", encoding="utf-8")
+    manifest.write_text(json.dumps(identity) + "\n", encoding="utf-8")
+
+
+def kill_owned_group(pgid):
+    """Signal a process group recorded at start. A dead leader does not hide the group."""
+    if os.environ.get("N247_BURST_TEST") == "1" and os.environ.get("N247_BURST_KILL_FAIL") == "1":
+        return False
+    if not isinstance(pgid, int) or pgid <= 1:
+        return False
     try:
-        pgid = os.getpgid(pid)
+        os.killpg(pgid, 0)
     except ProcessLookupError:
-        return
-    if pgid != pid:
-        return
+        return True
+    except OSError:
+        return False
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(pgid, sig)
         except ProcessLookupError:
-            return
+            return True
+        except OSError:
+            return False
         if sig == signal.SIGTERM:
             time.sleep(0.2)
+    _reap_group(pgid)
+    return True
+
+
+def _reap_group(pgid):
+    """Reap direct children in the owned group. Descendants reparented to init are only signalled."""
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        try:
+            pid, _ = os.waitpid(-pgid, os.WNOHANG)
+        except ChildProcessError:
+            return
+        except OSError:
+            return
+        if pid == 0:
+            return
 
 
 def parse_args(argv):
@@ -365,46 +501,70 @@ def parse_args(argv):
     parser.add_argument("--model", default="Qwen/Qwen2.5-14B-Instruct-AWQ")
     parser.add_argument("--model-version", default="")
     parser.add_argument("--max-minutes", type=float, default=60)
+    parser.add_argument("--resume", action="store_true")
     return parser.parse_args(argv)
 
 
 def supervise(args):
-    """Run the worker in its own session and kill that session at the ceiling."""
-    limit = burst_limit_seconds(args.max_minutes)
+    """Run the worker in its own session and reap that session on every exit."""
+    try:
+        limit = burst_limit_seconds(args.max_minutes)
+        version = resolve_model(args)
+        identity = input_identity(args.src, version)
+        prepare_output(args.dst, args.resume, identity)
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
     env = pin_cuda_device(os.environ.copy())
     env["N247_BURST_WORKER"] = "1"
+    env["N247_BURST_RESUME"] = "1" if args.resume else "0"
     cmd = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
     proc = subprocess.Popen(cmd, env=env, start_new_session=True)
-    deadline = time.monotonic() + limit
-    timed_out = False
-    while proc.poll() is None:
-        if time.monotonic() >= deadline:
-            timed_out = True
-            kill_owned_group(proc.pid)
-            break
-        time.sleep(0.05)
-    if timed_out:
+    try:
+        pgid = os.getpgid(proc.pid)
+    except ProcessLookupError:
+        pgid = proc.pid
+    if pgid != proc.pid:
+        proc.kill()
+        proc.wait(timeout=5)
+        return 1
+    stop = {"sig": None}
+
+    def handle(signum, _frame):
+        stop["sig"] = signum
+
+    previous_int = signal.signal(signal.SIGINT, handle)
+    previous_term = signal.signal(signal.SIGTERM, handle)
+    outcome = "worker-exit"
+    try:
+        deadline = time.monotonic() + limit
+        while proc.poll() is None:
+            if stop["sig"] is not None:
+                outcome = "interrupted"
+                break
+            if time.monotonic() >= deadline:
+                outcome = "timeout"
+                break
+            time.sleep(0.05)
+        cleanup_ok = kill_owned_group(pgid)
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            kill_owned_group(proc.pid)
-            proc.wait(timeout=5)
-        items = count_lines(args.dst)
-        version = args.model_version or args.model
-        finish(
-            args.summary,
-            time.time() - limit,
-            items,
-            False,
-            "timeout",
-            f"hard ceiling {limit:.0f}s; partial items kept",
-            version,
-            0,
-            0,
-            "timeout",
-        )
-        return 1
-    return proc.returncode if proc.returncode is not None else 1
+            cleanup_ok = False
+        if not cleanup_ok:
+            finish(args.summary, time.time(), count_lines(args.dst), False, "cleanup_failed", "could not reap the owned process group", version, 0, 0, "cleanup_failed")
+            return 1
+        if outcome == "interrupted":
+            finish(args.summary, time.time(), count_lines(args.dst), False, "interrupted", "parent signal; partial items kept", version, 0, 0, "interrupted")
+            return 1
+        if outcome == "timeout":
+            finish(args.summary, time.time() - limit, count_lines(args.dst), False, "timeout", f"hard ceiling {limit:.0f}s; partial items kept", version, 0, 0, "timeout")
+            return 1
+        return proc.returncode if proc.returncode is not None else 1
+    finally:
+        signal.signal(signal.SIGINT, previous_int)
+        signal.signal(signal.SIGTERM, previous_term)
+        kill_owned_group(pgid)
 
 
 def run_fake_engine(args):
@@ -413,27 +573,20 @@ def run_fake_engine(args):
     return proc.wait()
 
 
-def run_vllm(args, rows, version, started, cap):
-    from vllm import LLM
-
-    params = sampling(schema())
-    kwargs = {
-        "model": args.model,
-        "tensor_parallel_size": 1,
-        "gpu_memory_utilization": cap,
-        "max_model_len": 5120,
-        "enable_prefix_caching": True,
-        "enforce_eager": True,
-        "download_dir": os.environ["HF_HOME"],
-        "trust_remote_code": False,
-    }
-    if "awq" in args.model.lower():
-        kwargs["quantization"] = "awq"
-    print(f"loading {args.model} cap={cap:.3f}", flush=True)
+def run_vllm(args, rows, version, started, cap, load_llm=None):
+    params = object() if load_llm is not None else sampling(schema())
+    kwargs = llm_kwargs(args.model, cap)
+    print(f"loading {kwargs['model']} revision={kwargs['revision']} cap={cap:.3f}", flush=True)
     dropped = []
     while True:
         try:
-            llm = LLM(**kwargs)
+            if load_llm is None:
+                from vllm import LLM
+
+                loader = LLM
+            else:
+                loader = load_llm
+            llm = loader(**kwargs)
             break
         except TypeError as exc:
             message = str(exc)
@@ -453,8 +606,13 @@ def run_vllm(args, rows, version, started, cap):
     limit = burst_limit_seconds(args.max_minutes)
     # Leave a few seconds so a healthy run can unload before the parent kills it.
     soft = started + max(1.0, limit - 5)
+    run_id = ""
+    manifest = Path(manifest_path(args.dst))
+    if manifest.exists():
+        run_id = json.loads(manifest.read_text(encoding="utf-8")).get("run_id") or ""
+    mode = "a" if os.environ.get("N247_BURST_RESUME") == "1" else "w"
     try:
-        with open(args.dst, "a", encoding="utf-8") as out:
+        with open(args.dst, mode, encoding="utf-8") as out:
             for start in range(0, len(rows), 32):
                 if time.time() > soft:
                     break
@@ -472,7 +630,7 @@ def run_vllm(args, rows, version, started, cap):
                     outputs = llm.chat(conversations, sampling_params=params)
                 for row, output in zip(chunk, outputs):
                     text = output.outputs[0].text if output.outputs else ""
-                    out.write(json.dumps(answer_line(row, text), ensure_ascii=False) + "\n")
+                    out.write(json.dumps(answer_line(row, text, version, run_id), ensure_ascii=False) + "\n")
                     done += 1
                 out.flush()
                 rss, _ = group_stats(os.getpid())
@@ -501,7 +659,12 @@ def run_vllm(args, rows, version, started, cap):
 
 
 def worker(args):
-    version = args.model_version or args.model
+    try:
+        version = resolve_model(args)
+        input_identity(args.src, version)
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
     started = time.time()
     Path(args.dst).touch()
     rows = read_jsonl(args.src)
@@ -556,7 +719,10 @@ def main(argv=None):
             code = worker(args)
         except Exception as exc:
             sys.stderr.write(f"burst failed: {type(exc).__name__}: {exc}\n")
-            version = args.model_version or args.model
+            try:
+                version = resolve_model(args)
+            except ValueError:
+                version = ""
             try:
                 finish(args.summary, time.time(), 0, False, "failed", f"{type(exc).__name__}: {exc}"[:200], version, 0, 0, "failed")
             except Exception:
