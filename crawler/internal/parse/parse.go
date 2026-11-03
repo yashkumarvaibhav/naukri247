@@ -8,48 +8,163 @@ import (
 )
 
 // Experience is a years range. MaxNil means "N+".
+// MonthsMin and MonthsMax are set when the posting stated months.
 type Experience struct {
-	Min    int
-	Max    int
-	MaxNil bool
-	Known  bool
+	Min         int
+	Max         int
+	MaxNil      bool
+	Known       bool
+	MonthsMin   int
+	MonthsMax   int
+	MonthsKnown bool
+	MaxOnly     bool
 }
 
 var (
 	rangeYears = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*(?:\+\s*)?(?:years|yrs|yr)\b`)
 	plusYears  = regexp.MustCompile(`(?i)\b(\d+)\s*\+\s*(?:years|yrs|yr)\b`)
+	atLeast    = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+(\d+)\s*\+?\s*(?:years|yrs|yr)\b`)
+	upToYears  = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+(\d+)\s*(?:years|yrs|yr)\b`)
+	monthRange = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*months?\b`)
+	monthOne   = regexp.MustCompile(`(?i)\b(\d+)\s*\+?\s*months?\s+of\s+experience\b`)
 	exactYears = regexp.MustCompile(`(?i)\b(\d+)\s*(?:years|yrs|yr)\b`)
 	fresherRe  = regexp.MustCompile(`(?i)\b(freshers?|new grad|new graduate|entry[\s-]?level)\b`)
 	internRe   = regexp.MustCompile(`(?i)\b(intern|internship|trainee)\b`)
 	juniorRe   = regexp.MustCompile(`(?i)\b(junior|graduate engineer|recent graduate)\b`)
+	notExp     = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
 )
 
 // ParseExperience reads a range from title and description.
 func ParseExperience(title, text string) Experience {
 	blob := title + "\n" + text
-	if m := rangeYears.FindStringSubmatch(blob); m != nil {
-		a, _ := strconv.Atoi(m[1])
-		b, _ := strconv.Atoi(m[2])
-		if a > b {
-			a, b = b, a
+	if e, ok := yearsFrom(blob, rangeYears, true); ok {
+		return e
+	}
+	if e, ok := yearsFrom(blob, plusYears, false); ok {
+		e.MaxNil = true
+		return e
+	}
+	if e, ok := yearsFrom(blob, atLeast, false); ok {
+		e.MaxNil = true
+		return e
+	}
+	if loc := upToYears.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
+		m := upToYears.FindStringSubmatch(blob[loc[0]:loc[1]])
+		if m != nil {
+			n, _ := strconv.Atoi(m[1])
+			return Experience{Min: 0, Max: n, Known: true, MaxOnly: true}
 		}
-		return Experience{Min: a, Max: b, Known: true}
 	}
-	if m := plusYears.FindStringSubmatch(blob); m != nil {
-		a, _ := strconv.Atoi(m[1])
-		return Experience{Min: a, MaxNil: true, Known: true}
+	if e, ok := monthsExperience(blob); ok {
+		return e
 	}
-	if fresherRe.MatchString(blob) {
+	if !notFresher(blob) && fresherRe.MatchString(blob) {
 		return Experience{Min: 0, Max: 1, Known: true}
 	}
-	if m := exactYears.FindStringSubmatch(blob); m != nil {
-		a, _ := strconv.Atoi(m[1])
-		return Experience{Min: a, Max: a, Known: true}
+	if e, ok := yearsFrom(blob, exactYears, false); ok {
+		e.Max = e.Min
+		return e
 	}
 	if internRe.MatchString(title) || juniorRe.MatchString(title) {
 		return Experience{Min: 0, Max: 1, Known: true}
 	}
 	return Experience{}
+}
+
+func yearsFrom(blob string, re *regexp.Regexp, isRange bool) (Experience, bool) {
+	loc := re.FindStringIndex(blob)
+	if loc == nil || skippedWindow(blob, loc) {
+		return Experience{}, false
+	}
+	m := re.FindStringSubmatch(blob[loc[0]:loc[1]])
+	if m == nil {
+		return Experience{}, false
+	}
+	a, _ := strconv.Atoi(m[1])
+	if !isRange {
+		return Experience{Min: a, Known: true}, true
+	}
+	b, _ := strconv.Atoi(m[2])
+	if a > b {
+		a, b = b, a
+	}
+	return Experience{Min: a, Max: b, Known: true}, true
+}
+
+func monthsExperience(blob string) (Experience, bool) {
+	if loc := monthRange.FindStringIndex(blob); loc != nil && experienceNear(blob, loc) && !skippedWindow(blob, loc) {
+		m := monthRange.FindStringSubmatch(blob[loc[0]:loc[1]])
+		if m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			if a > b {
+				a, b = b, a
+			}
+			return monthsToYears(a, b, false), true
+		}
+	}
+	if loc := monthOne.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
+		m := monthOne.FindStringSubmatch(blob[loc[0]:loc[1]])
+		if m != nil {
+			n, _ := strconv.Atoi(m[1])
+			plus := strings.Contains(m[0], "+")
+			return monthsToYears(n, n, plus), true
+		}
+	}
+	return Experience{}, false
+}
+
+func monthsToYears(minM, maxM int, plus bool) Experience {
+	e := Experience{MonthsMin: minM, MonthsMax: maxM, MonthsKnown: true, Known: true}
+	if plus {
+		e.Min = minM / 12
+		e.MaxNil = true
+		return e
+	}
+	if maxM <= 12 {
+		e.Min = 0
+		e.Max = 1
+		return e
+	}
+	e.Min = minM / 12
+	e.Max = maxM / 12
+	if maxM%12 != 0 {
+		e.Max++
+	}
+	if e.Max < e.Min {
+		e.Max = e.Min
+	}
+	return e
+}
+
+func skippedWindow(blob string, loc []int) bool {
+	start := loc[0] - 40
+	if start < 0 {
+		start = 0
+	}
+	end := loc[1] + 40
+	if end > len(blob) {
+		end = len(blob)
+	}
+	return notExp.MatchString(blob[start:end])
+}
+
+func experienceNear(blob string, loc []int) bool {
+	start := loc[0] - 50
+	if start < 0 {
+		start = 0
+	}
+	end := loc[1] + 50
+	if end > len(blob) {
+		end = len(blob)
+	}
+	w := strings.ToLower(blob[start:end])
+	return strings.Contains(w, "experience") || strings.Contains(w, "exp.")
+}
+
+func notFresher(blob string) bool {
+	low := strings.ToLower(blob)
+	return strings.Contains(low, "not for fresher") || strings.Contains(low, "no fresher")
 }
 
 var (
@@ -64,6 +179,8 @@ func JobType(employment, title, text string) string {
 	blob := strings.ToLower(employment + " " + title)
 	compact := strings.NewReplacer("-", "", " ", "", "_", "").Replace(blob)
 	switch {
+	case strings.Contains(blob, "apprentice"):
+		return "apprenticeship"
 	case internWord.MatchString(blob):
 		return "internship"
 	case strings.Contains(compact, "parttime"):
@@ -86,7 +203,7 @@ func JobType(employment, title, text string) string {
 
 // FresherFriendly follows MA-5: minimum ≤ 1 year, or intern/fresher/junior wording, or "0-1 years".
 func FresherFriendly(title, text string, exp Experience) bool {
-	if exp.Known && exp.Min <= 1 {
+	if exp.Known && !exp.MaxOnly && exp.Min <= 1 {
 		return true
 	}
 	blob := title + "\n" + text
@@ -105,7 +222,7 @@ func FresherFriendly(title, text string, exp Experience) bool {
 	return false
 }
 
-// Salary is a stated pay range in major units (rupees or dollars).
+// Salary is a stated India pay range in rupees per year.
 type Salary struct {
 	Min, Max int
 	Currency string
@@ -113,43 +230,208 @@ type Salary struct {
 	Known    bool
 }
 
+// Pay separates India salary, internship stipend, and a foreign range that
+// must not be shown as the salary (EX-F2).
+type Pay struct {
+	SalaryMin     int
+	SalaryMax     int
+	SalaryKnown   bool
+	SalarySource  string
+	Basis         string
+	StipendMin    int
+	StipendMax    int
+	StipendKnown  bool
+	StipendSource string
+	Foreign       string
+}
+
 var (
-	lpaRange = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*[-–—to]+\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s+per\s+annum)?)\b`)
-	lpaOne   = regexp.MustCompile(`(?i)(?:₹|inr\s*)?\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s+per\s+annum)?)\b`)
-	usdRange = regexp.MustCompile(`(?i)(?:usd\s*)?\$\s*([\d,]+)\s*(?:k)?\s*[-–—to]+\s*(?:usd\s*)?\$?\s*([\d,]+)\s*(k)?`)
-	inrMonth = regexp.MustCompile(`(?i)(?:₹|inr)\s*([\d,]+)\s*(?:per month|/month|a month|pm)\b`)
+	lpaRange  = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*[-–—to]+\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s+per\s+annum)?)\b`)
+	lpaOne    = regexp.MustCompile(`(?i)(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?(?:\s+per\s+annum)?)\b`)
+	inrYear   = regexp.MustCompile(`(?i)(?:₹|rs\.?|inr)\s*([\d,]{5,})\s*(?:[-–—to]+\s*(?:₹|rs\.?|inr)?\s*([\d,]{5,}))?\s*(?:per annum|p\.a\.|a year|/year|yearly)\b`)
+	inrMonth  = regexp.MustCompile(`(?i)(?:₹|rs\.?|inr)\s*([\d,]+)\s*(?:[-–—to]+\s*(?:₹|rs\.?|inr)?\s*([\d,]+))?\s*(?:per month|/month|a month|pm)\b`)
+	usdRange  = regexp.MustCompile(`(?i)(?:usd\s*)?\$\s*([\d,]+)\s*(k)?\s*(?:[-–—to]+\s*(?:usd\s*)?\$?\s*([\d,]+)\s*(k)?)?`)
+	eurRange  = regexp.MustCompile(`(?i)(?:eur\s*)?€\s*([\d,]+)\s*(k)?\s*(?:[-–—to]+\s*(?:eur\s*)?€?\s*([\d,]+)\s*(k)?)?`)
+	gbpRange  = regexp.MustCompile(`(?i)(?:gbp\s*)?£\s*([\d,]+)\s*(k)?\s*(?:[-–—to]+\s*(?:gbp\s*)?£?\s*([\d,]+)\s*(k)?)?`)
+	codeRange = regexp.MustCompile(`(?i)\b(SGD|CAD|AUD|AED|EUR|GBP|USD)\s*([\d,]+)\s*(k)?\s*(?:[-–—to]+\s*(?:[A-Z]{3}\s*)?([\d,]+)\s*(k)?)?`)
 )
 
-// ParseSalary looks for an explicit currency. It ignores bare numbers.
+// ParseSalary returns India yearly pay only. Foreign ranges are not a salary.
 func ParseSalary(text, structured string) Salary {
-	blob := structured + "\n" + text
-	if m := lpaRange.FindStringSubmatch(blob); m != nil {
-		return Salary{Min: lakh(m[1]), Max: lakh(m[2]), Currency: "INR", Period: "year", Known: true}
+	p := ParsePay(text, structured)
+	if !p.SalaryKnown {
+		return Salary{}
 	}
-	if m := usdRange.FindStringSubmatch(blob); m != nil {
-		mult := 1
-		if strings.EqualFold(m[3], "k") || strings.Contains(strings.ToLower(m[0]), "k") {
-			// the optional k is group 3 on the second number; also treat a trailing k
-			if strings.Contains(strings.ToLower(m[0]), "k") {
-				mult = 1000
-			}
+	return Salary{Min: p.SalaryMin, Max: p.SalaryMax, Currency: "INR", Period: "year", Known: true}
+}
+
+// ParsePay reads India salary, stipend, and a foreign disclosure separately.
+func ParsePay(text, structured string) Pay {
+	var p Pay
+	if ok := fillIndia(structured, &p, "api"); !ok {
+		fillIndia(text, &p, "rules")
+	}
+	if !fillStipend(structured, &p, "api") {
+		fillStipend(text, &p, "rules")
+	}
+	p.Foreign = foreignPay(structured + "\n" + text)
+	return p
+}
+
+func fillIndia(blob string, p *Pay, source string) bool {
+	if strings.TrimSpace(blob) == "" {
+		return false
+	}
+	if m := lpaRange.FindStringSubmatchIndex(blob); m != nil {
+		sub := lpaRange.FindStringSubmatch(blob)
+		p.SalaryMin = lakh(sub[1])
+		p.SalaryMax = lakh(sub[2])
+		if p.SalaryMin > p.SalaryMax {
+			p.SalaryMin, p.SalaryMax = p.SalaryMax, p.SalaryMin
 		}
-		a := money(m[1]) * mult
-		b := money(m[2]) * mult
+		p.SalaryKnown = true
+		p.SalarySource = source
+		p.Basis = basisNear(blob, m[0], m[1])
+		return true
+	}
+	if m := inrYear.FindStringSubmatchIndex(blob); m != nil {
+		sub := inrYear.FindStringSubmatch(blob)
+		p.SalaryMin = money(sub[1])
+		p.SalaryMax = p.SalaryMin
+		if sub[2] != "" {
+			p.SalaryMax = money(sub[2])
+		}
+		if p.SalaryMin > p.SalaryMax {
+			p.SalaryMin, p.SalaryMax = p.SalaryMax, p.SalaryMin
+		}
+		p.SalaryKnown = true
+		p.SalarySource = source
+		p.Basis = basisNear(blob, m[0], m[1])
+		return true
+	}
+	if m := lpaOne.FindStringSubmatchIndex(blob); m != nil {
+		sub := lpaOne.FindStringSubmatch(blob)
+		v := lakh(sub[1])
+		p.SalaryMin, p.SalaryMax = v, v
+		p.SalaryKnown = true
+		p.SalarySource = source
+		p.Basis = basisNear(blob, m[0], m[1])
+		return true
+	}
+	if m := inrMonth.FindStringSubmatchIndex(blob); m != nil {
+		window := strings.ToLower(windowAround(blob, m[0], m[1]))
+		if strings.Contains(window, "stipend") || strings.Contains(window, "intern") {
+			return false
+		}
+		if !strings.Contains(window, "salary") && !strings.Contains(window, "ctc") && !strings.Contains(window, "package") {
+			return false
+		}
+		sub := inrMonth.FindStringSubmatch(blob)
+		a := money(sub[1]) * 12
+		b := a
+		if sub[2] != "" {
+			b = money(sub[2]) * 12
+		}
 		if a > b {
 			a, b = b, a
 		}
-		return Salary{Min: a, Max: b, Currency: "USD", Period: "year", Known: true}
+		p.SalaryMin, p.SalaryMax = a, b
+		p.SalaryKnown = true
+		p.SalarySource = source
+		p.Basis = basisNear(blob, m[0], m[1])
+		return true
 	}
-	if m := inrMonth.FindStringSubmatch(blob); m != nil {
-		v := money(m[1])
-		return Salary{Min: v, Max: v, Currency: "INR", Period: "month", Known: true}
+	return false
+}
+
+func fillStipend(blob string, p *Pay, source string) bool {
+	if strings.TrimSpace(blob) == "" || p.StipendKnown {
+		return p.StipendKnown
 	}
-	if m := lpaOne.FindStringSubmatch(blob); m != nil {
-		v := lakh(m[1])
-		return Salary{Min: v, Max: v, Currency: "INR", Period: "year", Known: true}
+	m := inrMonth.FindStringSubmatchIndex(blob)
+	if m == nil {
+		return false
 	}
-	return Salary{}
+	window := strings.ToLower(windowAround(blob, m[0], m[1]))
+	if !strings.Contains(window, "stipend") && !strings.Contains(window, "intern") {
+		return false
+	}
+	sub := inrMonth.FindStringSubmatch(blob)
+	a := money(sub[1])
+	b := a
+	if sub[2] != "" {
+		b = money(sub[2])
+	}
+	if a > b {
+		a, b = b, a
+	}
+	p.StipendMin, p.StipendMax = a, b
+	p.StipendKnown = true
+	p.StipendSource = source
+	return true
+}
+
+func foreignPay(blob string) string {
+	if m := usdRange.FindStringSubmatch(blob); m != nil && (strings.Contains(m[0], "$") || strings.Contains(strings.ToLower(m[0]), "usd")) {
+		return formatForeign("USD", m[1], m[2], m[3], m[4])
+	}
+	if m := eurRange.FindStringSubmatch(blob); m != nil {
+		return formatForeign("EUR", m[1], m[2], m[3], m[4])
+	}
+	if m := gbpRange.FindStringSubmatch(blob); m != nil {
+		return formatForeign("GBP", m[1], m[2], m[3], m[4])
+	}
+	if m := codeRange.FindStringSubmatch(blob); m != nil {
+		return formatForeign(strings.ToUpper(m[1]), m[2], m[3], m[4], m[5])
+	}
+	return ""
+}
+
+func formatForeign(code, a, ak, b, bk string) string {
+	av := money(a)
+	if strings.EqualFold(ak, "k") {
+		av *= 1000
+	}
+	if b == "" {
+		return code + " " + strconv.Itoa(av)
+	}
+	bv := money(b)
+	if strings.EqualFold(bk, "k") || strings.EqualFold(ak, "k") {
+		if strings.EqualFold(bk, "k") || (bk == "" && strings.EqualFold(ak, "k")) {
+			bv *= 1000
+		}
+	}
+	if strings.EqualFold(ak, "k") && !strings.EqualFold(bk, "k") && bk == "" {
+		bv *= 1000
+	}
+	if av > bv {
+		av, bv = bv, av
+	}
+	return code + " " + strconv.Itoa(av) + "-" + strconv.Itoa(bv)
+}
+
+func basisNear(blob string, start, end int) string {
+	w := strings.ToLower(windowAround(blob, start, end))
+	switch {
+	case strings.Contains(w, "ctc"):
+		return "ctc"
+	case strings.Contains(w, "fixed"):
+		return "fixed"
+	default:
+		return ""
+	}
+}
+
+func windowAround(blob string, start, end int) string {
+	s := start - 30
+	if s < 0 {
+		s = 0
+	}
+	e := end + 30
+	if e > len(blob) {
+		e = len(blob)
+	}
+	return blob[s:e]
 }
 
 func lakh(s string) int {

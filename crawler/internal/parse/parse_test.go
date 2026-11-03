@@ -72,12 +72,36 @@ func TestSalary(t *testing.T) {
 		t.Fatalf("one %+v", s)
 	}
 	s = ParseSalary("USD $120,000 - $150,000", "")
-	if !s.Known || s.Min != 120000 || s.Max != 150000 || s.Currency != "USD" {
-		t.Fatalf("usd %+v", s)
+	if s.Known {
+		t.Fatalf("usd must not be the salary %+v", s)
+	}
+	pay := ParsePay("USD $120,000 - $150,000", "")
+	if pay.SalaryKnown || pay.Foreign == "" {
+		t.Fatalf("foreign %+v", pay)
 	}
 	s = ParseSalary("Stipend ₹30,000 per month", "")
-	if !s.Known || s.Min != 30000 || s.Period != "month" {
-		t.Fatalf("month %+v", s)
+	if s.Known {
+		t.Fatalf("stipend is not salary %+v", s)
+	}
+	pay = ParsePay("Stipend ₹30,000 per month", "")
+	if !pay.StipendKnown || pay.StipendMin != 30000 {
+		t.Fatalf("stipend %+v", pay)
+	}
+	e := ParseExperience("", "minimum 5 years of experience")
+	if !e.Known || e.Min != 5 || !e.MaxNil {
+		t.Fatalf("at least %+v", e)
+	}
+	e = ParseExperience("", "0-2 yrs")
+	if !e.Known || e.Min != 0 || e.Max != 2 {
+		t.Fatalf("0-2 %+v", e)
+	}
+	e = ParseExperience("", "18 months of experience")
+	if !e.Known || !e.MonthsKnown || e.MonthsMin != 18 {
+		t.Fatalf("months %+v", e)
+	}
+	e = ParseExperience("", "two-year service agreement")
+	if e.Known {
+		t.Fatalf("bond years are not experience %+v", e)
 	}
 	if ParseSalary("3+ years of experience", "").Known {
 		t.Fatal("years are not salary")

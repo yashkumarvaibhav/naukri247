@@ -170,7 +170,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	}
 	var cities []string
 	countries := map[string]bool{}
-	remote, hybrid := false, false
+	remote, hybrid, onsite := false, false, false
 	scopeRank := 0 // 0 none, 1 unspecified, 2 worldwide, 3 apac, 4 india, -1 blocked foreign remote
 	recognized := false
 	anyIndia := false
@@ -195,6 +195,9 @@ func Decide(locs []Loc, companyIndia bool) Place {
 		}
 		if sig.hybrid {
 			hybrid = true
+		}
+		if sig.onsite {
+			onsite = true
 		}
 		if sig.remote {
 			remote = true
@@ -244,16 +247,18 @@ func Decide(locs []Loc, companyIndia bool) Place {
 		unknown = true
 	}
 
+	// A city is not a work-mode statement (EX-F1). Onsite, hybrid, and remote
+	// are set only when the location text or a structured remote flag says so.
 	work := "unknown"
 	switch {
 	case !keep:
 		work = "unknown"
-	case hybrid || (remote && len(cities) > 0):
+	case hybrid || (remote && len(cities) > 0) || (onsite && remote):
 		work = "hybrid"
+	case onsite && !remote:
+		work = "onsite"
 	case remote || scope != "":
 		work = "remote"
-	case len(cities) > 0 || countries["IN"]:
-		work = "onsite"
 	default:
 		work = "unknown"
 	}
@@ -288,6 +293,7 @@ type signal struct {
 	countries  map[string]bool
 	remote     bool
 	hybrid     bool
+	onsite     bool
 	scope      int
 	recognized bool
 }
@@ -306,6 +312,10 @@ func readLoc(loc Loc) signal {
 	if strings.Contains(low, "hybrid") {
 		s.hybrid = true
 		s.remote = true
+		s.recognized = true
+	}
+	if strings.Contains(low, "on-site") || strings.Contains(low, "onsite") || strings.Contains(low, "on site") || strings.Contains(low, "work from office") {
+		s.onsite = true
 		s.recognized = true
 	}
 	if hasRemoteWord(low) {
