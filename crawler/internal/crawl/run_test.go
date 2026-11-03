@@ -203,7 +203,7 @@ func TestStoredLabelsSurviveWithoutDetail(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}}]}`))
+		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1?utm_source=x","location":{"name":"Pune"},"requisition_id":"LIST"}]}`))
 	}))
 	defer srv.Close()
 	exp := int16(3)
@@ -212,6 +212,9 @@ func TestStoredLabelsSurviveWithoutDetail(t *testing.T) {
 			Stored: true, JobType: "full-time",
 			Domains: []string{"software_it"}, Subdomains: []string{"ai_ml", "software_general"},
 			Department: "Engineering", ExpMin: &exp,
+			Locations: []string{"Bengaluru"}, CountryCodes: []string{"IN"}, WorkMode: "onsite",
+			RequisitionID: "JR9",
+			ApplyURL:      "https://example.com/1", ApplyNorm: "https://example.com/1",
 		},
 	}}
 	_, err := Run(context.Background(), Options{
@@ -227,6 +230,9 @@ func TestStoredLabelsSurviveWithoutDetail(t *testing.T) {
 	got := fake.postings[0]
 	if !hasSub(got.Subdomains, "ai_ml") || !hasSub(got.Subdomains, "software_general") || got.Department != "Engineering" || got.ExpMin == nil || *got.ExpMin != 3 {
 		t.Fatalf("%+v", got)
+	}
+	if len(got.Locations) != 1 || got.Locations[0] != "Bengaluru" || got.RequisitionID != "JR9" || got.ApplyNorm != "https://example.com/1" {
+		t.Fatalf("list fields overwrote stored detail: %+v", got)
 	}
 }
 

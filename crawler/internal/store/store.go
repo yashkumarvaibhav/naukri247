@@ -166,6 +166,14 @@ type SourceInfo struct {
 	SalaryPeriod     string
 	Department       string
 	Team             string
+	Locations        []string
+	CountryCodes     []string
+	WorkMode         string
+	RemoteScope      string
+	LocationUnknown  bool
+	RequisitionID    string
+	ApplyURL         string
+	ApplyNorm        string
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -177,7 +185,9 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
-		       j.department, j.team
+		       j.department, j.team,
+		       j.locations, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
+		       s.requisition_id, s.apply_url, s.apply_url_norm
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -195,6 +205,8 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.ExpMin, &info.ExpMax,
 			&info.SalaryMin, &info.SalaryMax, &info.SalaryCurrency, &info.SalaryPeriod,
 			&info.Department, &info.Team,
+			&info.Locations, &info.CountryCodes, &info.WorkMode, &info.RemoteScope, &info.LocationUnknown,
+			&info.RequisitionID, &info.ApplyURL, &info.ApplyNorm,
 		); err != nil {
 			return nil, err
 		}

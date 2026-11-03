@@ -82,8 +82,10 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	}
 }
 
-// reuseStoredBody puts back the fields that were derived from the JD the last
-// time it was fetched. The list response does not carry that text.
+// reuseStoredBody puts back the fields that came from the last detail fetch.
+// A list row does not carry the JD, and its location, requisition, and apply
+// link are often a shorter form of what the detail call stored. Writing the
+// short form back would change the row on every crawl.
 func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.Domains = append([]string(nil), info.Domains...)
 	row.Subdomains = append([]string(nil), info.Subdomains...)
@@ -95,6 +97,23 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.SalaryMax = info.SalaryMax
 	row.SalaryCurrency = info.SalaryCurrency
 	row.SalaryPeriod = info.SalaryPeriod
+	row.Locations = append([]string(nil), info.Locations...)
+	row.CountryCodes = append([]string(nil), info.CountryCodes...)
+	if info.WorkMode != "" {
+		row.WorkMode = info.WorkMode
+	}
+	row.RemoteScope = info.RemoteScope
+	row.LocationUnknown = info.LocationUnknown
+	if info.RequisitionID != "" {
+		row.RequisitionID = info.RequisitionID
+	}
+	if info.ApplyNorm != "" {
+		row.ApplyURL = info.ApplyURL
+		row.ApplyNorm = info.ApplyNorm
+	}
+	if info.JobType != "" && info.JobType != "unknown" {
+		row.JobType = info.JobType
+	}
 	if row.Department == "" {
 		row.Department = info.Department
 	}
