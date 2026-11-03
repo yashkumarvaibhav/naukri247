@@ -82,6 +82,28 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	}
 }
 
+// reuseStoredBody puts back the fields that were derived from the JD the last
+// time it was fetched. The list response does not carry that text.
+func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
+	row.Domains = append([]string(nil), info.Domains...)
+	row.Subdomains = append([]string(nil), info.Subdomains...)
+	row.TechUnsure = info.Unsure
+	row.Fresher = info.Fresher
+	row.ExpMin = info.ExpMin
+	row.ExpMax = info.ExpMax
+	row.SalaryMin = info.SalaryMin
+	row.SalaryMax = info.SalaryMax
+	row.SalaryCurrency = info.SalaryCurrency
+	row.SalaryPeriod = info.SalaryPeriod
+	if row.Department == "" {
+		row.Department = info.Department
+	}
+	if row.Team == "" {
+		row.Team = info.Team
+	}
+	return row
+}
+
 func clamp16(n int) int16 {
 	if n < 0 {
 		return 0

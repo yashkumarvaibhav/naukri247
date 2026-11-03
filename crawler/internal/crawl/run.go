@@ -387,6 +387,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if plain != "" || d.NeedsJD {
 			d = filter.Classify(p.Title, dept, plain)
 		}
+		// The list call has no description. A stored job stays as we left it,
+		// including one the JD kept and the title alone would drop. Classifying
+		// the title again would wipe those labels and rewrite the row.
+		if seen && !hasPlain && info.Stored && (d.Keep || d.NeedsJD) {
+			row := reuseStoredBody(toStore(p, place, d, false), info)
+			kept = append(kept, row)
+			if enc != nil {
+				enc.write(row)
+			}
+			continue
+		}
 		if d.NeedsJD {
 			d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 		}

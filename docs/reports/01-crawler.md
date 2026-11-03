@@ -6,7 +6,7 @@
 
 Laptop check this session: `go vet` on the touched packages, then `go test -count=1` of `./internal/filter`, `./internal/jd`, `./internal/htmltext`, and `./internal/platform/greenhouse`. The full Postgres suite was not run here.
 
-Still to do on Mudit's server, after this commit is pushed: reclassify the open jobs, write `out/decisions.csv` on the first crawl, run a second crawl with the same binary at the default concurrency, then replace this note with the before/after counts and the per-board timings.
+Reclassify on 2026-11-03, before the live pair: `jobs_before=4502 jobs_after=3412 deleted=1090` (6m47s). A decisions crawl with that binary then finished in 54m21s (`boards_ok=110 boards_failed=1`, `lever/zeta` robots, `kept=3700`, `decisions=7392`). The follow-up crawl was stopped after 65 boards: a list response has no JD, and the crawl was classifying the title alone, which rewrote stored labels. That is fixed (`reuseStoredBody`). The timed pair with one binary is still to run. Replace this note with those timings.
 
 Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md`. `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD. Department and team are stored. The skill "Go" no longer matches the English word. CI for commit `4a875a1` is green ([41531280840](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41531280840)).
 

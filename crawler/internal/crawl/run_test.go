@@ -190,6 +190,46 @@ func TestKnownJobTypeIsKeptWithoutAnotherDetail(t *testing.T) {
 	}
 }
 
+func TestStoredLabelsSurviveWithoutDetail(t *testing.T) {
+	var details int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
+			details++
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}}]}`))
+	}))
+	defer srv.Close()
+	exp := int16(3)
+	fake := &fakeApply{known: map[string]store.SourceInfo{
+		"1": {
+			Stored: true, JobType: "full-time",
+			Domains: []string{"software_it"}, Subdomains: []string{"ai_ml", "software_general"},
+			Department: "Engineering", ExpMin: &exp,
+		},
+	}}
+	_, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if details != 0 || len(fake.postings) != 1 {
+		t.Fatalf("details=%d postings=%d", details, len(fake.postings))
+	}
+	got := fake.postings[0]
+	if !hasSub(got.Subdomains, "ai_ml") || !hasSub(got.Subdomains, "software_general") || got.Department != "Engineering" || got.ExpMin == nil || *got.ExpMin != 3 {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestDetailDepartmentReclassifies(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {

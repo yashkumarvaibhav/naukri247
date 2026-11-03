@@ -147,9 +147,25 @@ type ApplyResult struct {
 }
 
 // SourceInfo says whether we already stored a posting and still need its description.
+// When Stored is set, the classification fields are the ones already in the database.
+// A later crawl that does not refetch the description must keep them: classifying
+// the title alone would wipe labels that came from the JD and rewrite the row.
 type SourceInfo struct {
 	DescriptionEmpty bool
 	JobType          string
+	Stored           bool
+	Domains          []string
+	Subdomains       []string
+	Unsure           bool
+	Fresher          bool
+	ExpMin           *int16
+	ExpMax           *int16
+	SalaryMin        *int32
+	SalaryMax        *int32
+	SalaryCurrency   string
+	SalaryPeriod     string
+	Department       string
+	Team             string
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -157,7 +173,11 @@ var emptyDescHash = sha256.Sum256(nil)
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, j.description_hash = $2, j.job_type
+		SELECT s.source_job_id, j.description_hash = $2, j.job_type,
+		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
+		       j.experience_min, j.experience_max,
+		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
+		       j.department, j.team
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -169,9 +189,16 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 	for rows.Next() {
 		var info SourceInfo
 		var id string
-		if err := rows.Scan(&id, &info.DescriptionEmpty, &info.JobType); err != nil {
+		if err := rows.Scan(
+			&id, &info.DescriptionEmpty, &info.JobType,
+			&info.Domains, &info.Subdomains, &info.Unsure, &info.Fresher,
+			&info.ExpMin, &info.ExpMax,
+			&info.SalaryMin, &info.SalaryMax, &info.SalaryCurrency, &info.SalaryPeriod,
+			&info.Department, &info.Team,
+		); err != nil {
 			return nil, err
 		}
+		info.Stored = true
 		out[id] = info
 	}
 	return out, rows.Err()
