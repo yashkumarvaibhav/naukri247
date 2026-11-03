@@ -13,7 +13,22 @@ Branch `task/01f-subdomain-experiment`, worktree separate from `main`, started a
 
 The benchmark candidate from 01f-q is unchanged: prompt `p3` at `1ebb2ae`, sub-domain F1 **0.757** (176/176 coverage, precision 0.978, recall 0.993, domain 0.978, sub TP/FP/FN 131/41/43).
 
-A later offline edit of the saved p3 tags, `EditSavedTags`, was scored on both development sets and was not promoted. It keeps a stack tag only when the existing title rule names it, or the model already emitted it and that skill family has two hits. It deletes engineering-management the title did not name, and it fills title hits such as CAD/EDA. On the 60-row set the score moved from 0.824 to **0.821** (sub TP/FP/FN 32/7/7). On the 41-row set it moved from 0.817 to **0.861** (31/4/6). Keep precision and recall stayed on the p3 line. The edit removes extras and also removes some second tags that were correct, so it does not reach 0.90. The 240-row file was not scored with it.
+A later offline edit of the saved p3 tags, `EditSavedTags`, keeps a stack tag only when the existing title rule names it, or the model already emitted it and that skill family has two hits. It deletes engineering-management the title did not name, and it fills title hits such as CAD/EDA. Keep/drop is unchanged, so precision and recall stay on the p3 line.
+
+| Set | Method | Precision | Recall | Domain | Sub-domain F1 | Sub TP / FP / FN |
+|---|---|---:|---:|---:|---:|---|
+| 60-row development | p3 | 0.972 | 1.000 | 1.000 | 0.824 | 35 / 11 / 4 |
+| 60-row development | edit | 0.972 | 1.000 | 1.000 | 0.821 | 32 / 7 / 7 |
+| 41-row development | p3 | 0.969 | 0.939 | 0.939 | 0.817 | 29 / 5 / 8 |
+| 41-row development | edit | 0.969 | 0.939 | 0.939 | 0.861 | 31 / 4 / 6 |
+| Frozen 240-row benchmark | p3 | 0.978 | 0.993 | 0.978 | 0.757 | 131 / 41 / 43 |
+| Frozen 240-row benchmark | edit | 0.978 | 0.993 | 0.993 | **0.910** | 157 / 14 / 17 |
+
+The benchmark edit clears 0.90. Precision and recall are unchanged. Domain accuracy rises from 0.978 to 0.993 (133/134). Keep counts stay 133 / 3 / 1. Coverage of the saved p3 answers stays 176/176. The same command reproduced the p3 benchmark line before the edit was applied. No new GPU run was used.
+
+Remaining extras on that file: `it_systems` 3, `full_stack` 2, `software_general` 2, and one each of `analog_mixed_signal`, `board_hardware`, `data_engineering`, `data_science`, `devops_cloud`, `devrel_techwriting`, `physical_design`. Remaining misses: `software_general` 3, `ai_ml` 2, `backend` 2, `devops_cloud` 2, `it_systems` 2, and one each of `data_engineering`, `data_science`, `design_verification`, `full_stack`, `product_management`, `technical_program`.
+
+The development sets stay under 0.90 (0.821 and 0.861). The edit removes extras there and also removes some second tags that were correct. The hidden set and the fresh sample were not opened.
 
 ## Result
 

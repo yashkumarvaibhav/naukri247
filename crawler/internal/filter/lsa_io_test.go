@@ -166,6 +166,72 @@ func TestCollapseStack(t *testing.T) {
 		t.Fatal("single")
 	}
 }
+func loadBenchDecisions(t *testing.T, root string) ([]BenchRow, map[int]Decision) {
+	t.Helper()
+	csvPath := "testdata/labeled_titles.csv"
+	promptPath := filepath.Join(root, "out/01f-q/bench-p3/prompts.jsonl")
+	resultPath := filepath.Join(root, "out/01f-q/bench-p3-try1/results.jsonl")
+	for _, pair := range []struct{ path, want string }{
+		{csvPath, "8dacd010c77c51a43068cd9b487bf94f5d2b1c08c81151499056069efebce327"},
+		{promptPath, "39c92eead7a975fc7737a8d6f50fad591a7ff13b51f6b19720510bb85866357a"},
+		{resultPath, "e7ec8c47acda6733d1d05773874cc9098a512d09322b8d1db288d54db23dacaa"},
+	} {
+		if sha256File(t, pair.path) != pair.want {
+			t.Fatalf("hash %s", pair.path)
+		}
+	}
+	rows := loadReplayRows(t, csvPath)
+	prompts := loadReplayPrompts(t, promptPath)
+	answers, valid := loadReplayAnswers(t, resultPath)
+	const model = "Qwen/Qwen2.5-14B-Instruct-AWQ@539535859b135b0244c91f3e59816150c8056698+p3+2026-11-03"
+	if err := ValidatePromptSet(rows, model, DatasetSHA(mustRead(t, csvPath)), prompts); err != nil {
+		t.Fatal(err)
+	}
+	return rows, decisionsOf(rows, answers, valid)
+}
+
+func TestEditSavedTagsOnBenchmark(t *testing.T) {
+	if os.Getenv("N247_EDIT_BENCH") == "" {
+		t.Skip("N247_EDIT_BENCH is not set")
+	}
+	rows, decisions := loadBenchDecisions(t, os.Getenv("N247_REPLAY_ROOT"))
+	p3 := map[int][]string{}
+	edited := map[int][]string{}
+	for _, row := range rows {
+		base := decisions[row.Index]
+		p3[row.Index] = append([]string(nil), base.Subdomains...)
+		edited[row.Index] = EditSavedTags(row.Title, row.Requirements, base).Subdomains
+	}
+	p3Score := scoreTagMap(rows, decisions, p3)
+	editScore := scoreTagMap(rows, decisions, edited)
+	t.Logf("p3 %s", p3Score.String())
+	t.Logf("edit %s", editScore.String())
+	extra, miss := map[string]int{}, map[string]int{}
+	for _, row := range rows {
+		if !row.WantKeep {
+			continue
+		}
+		got := TagsFromModel(decisions[row.Index], edited[row.Index])
+		have := map[string]struct{}{}
+		for _, s := range got.Subdomains {
+			have[s] = struct{}{}
+		}
+		gold := map[string]struct{}{}
+		for _, s := range row.WantSubs {
+			gold[s] = struct{}{}
+			if _, ok := have[s]; !ok {
+				miss[s]++
+			}
+		}
+		for s := range have {
+			if _, ok := gold[s]; !ok {
+				extra[s]++
+			}
+		}
+	}
+	t.Logf("edit extra=%v miss=%v", extra, miss)
+}
+
 func TestEditSavedTagsOnDevelopment(t *testing.T) {
 	if os.Getenv("N247_EDIT") == "" {
 		t.Skip("N247_EDIT is not set")
