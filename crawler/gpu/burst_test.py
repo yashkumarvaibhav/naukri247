@@ -85,6 +85,10 @@ class BurstSafetyTest(unittest.TestCase):
             burst.drop_unsupported(dict(kwargs), "gpu_memory_utilization")
         with self.assertRaises(RuntimeError):
             burst.drop_unsupported(dict(kwargs), "tensor_parallel_size")
+        with self.assertRaises(RuntimeError):
+            burst.drop_unsupported({"revision": "abc", "tokenizer_revision": "abc"}, "revision")
+        with self.assertRaises(RuntimeError):
+            burst.drop_unsupported({"revision": "abc", "tokenizer_revision": "abc"}, "tokenizer_revision")
         kept = burst.drop_unsupported(dict(kwargs), "download_dir")
         self.assertNotIn("download_dir", kept)
         self.assertEqual(kept["gpu_memory_utilization"], 0.6)
@@ -388,6 +392,29 @@ class BurstSafetyTest(unittest.TestCase):
         except (OSError, ValueError):
             return
 
+
+    def test_rejecting_loader_keeps_snapshot_revisions(self):
+        for pinned in ("revision", "tokenizer_revision"):
+            calls = []
+
+            def load(pinned=pinned, bucket=calls, **kwargs):
+                bucket.append(dict(kwargs))
+                raise TypeError(f"LLM.__init__() got an unexpected keyword argument '{pinned}'")
+
+            src = self.home / f"reject-{pinned}-in.jsonl"
+            dst = self.home / f"reject-{pinned}-out.jsonl"
+            summary = self.home / f"reject-{pinned}-summary.json"
+            src.write_text('{"system":"s","user":"u"}\n', encoding="utf-8")
+            args = burst.parse_args(["--in", str(src), "--out", str(dst), "--summary", str(summary)])
+            version = burst.resolve_model(args)
+            burst.prepare_output(dst, False, burst.input_identity(src, version))
+            os.environ["HF_HOME"] = str(self.home / "hf")
+            with self.assertRaises(RuntimeError) as caught:
+                burst.run_vllm(args, [{"system": "s", "user": "u"}], version, time.time(), 0.6, load_llm=load)
+            self.assertIn(pinned, str(caught.exception))
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0]["revision"], "539535859b135b0244c91f3e59816150c8056698")
+            self.assertEqual(calls[0]["tokenizer_revision"], calls[0]["revision"])
 
     def test_loader_pins_snapshot_and_rejects_mismatch(self):
         captured = {}

@@ -19,14 +19,17 @@ import sys
 import time
 from pathlib import Path
 
-# These constructor options keep the burst on one device and inside the memory
-# cap. An unknown name fails the run; it is never removed to make loading start.
+# These constructor options keep the burst on one device, inside the memory cap,
+# and on the pinned snapshot. An unknown name fails the run; it is never removed
+# to make loading start. revision and tokenizer_revision are part of that set.
 REQUIRED_LLM_OPTIONS = (
     "gpu_memory_utilization",
     "tensor_parallel_size",
     "max_model_len",
     "quantization",
     "trust_remote_code",
+    "revision",
+    "tokenizer_revision",
 )
 
 HARD_LIMIT_SECONDS = 60 * 60
