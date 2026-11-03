@@ -2,11 +2,43 @@
 package htmltext
 
 import (
+	stdhtml "html"
+	"regexp"
 	"strings"
 	"unicode"
 
 	"golang.org/x/net/html"
 )
+
+// knownTag is real markup, not a generic type parameter such as vector<int>.
+var knownTag = regexp.MustCompile(`(?i)</?(?:p|div|br|ul|ol|li|h[1-6]|strong|em|b|i|span|a|table|thead|tbody|tr|td|th|section|article|header|footer|html|body|blockquote|pre|code|u|small|sup|sub|hr|img|figure|figcaption|style|script)\b`)
+
+// HasMarkup reports whether s contains an HTML tag we know how to read.
+func HasMarkup(s string) bool {
+	return knownTag.MatchString(s)
+}
+
+// Normalize unescapes entities, then turns HTML into plain text.
+// A description that is already plain text is returned unchanged apart from
+// entity decoding. Callers that split sections must use this first: Greenhouse
+// bodies are HTML, sometimes with the tags still escaped.
+func Normalize(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	for i := 0; i < 2; i++ {
+		u := stdhtml.UnescapeString(s)
+		if u == s {
+			break
+		}
+		s = u
+	}
+	if HasMarkup(s) {
+		s = ToText(s)
+	}
+	return strings.TrimSpace(s)
+}
 
 // ToText keeps line breaks and list bullets and drops markup.
 func ToText(src string) string {

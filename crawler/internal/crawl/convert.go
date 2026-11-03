@@ -1,6 +1,8 @@
 package crawl
 
 import (
+	"strings"
+
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -18,13 +20,14 @@ func toLocs(in []platform.Location) []filter.Loc {
 }
 
 func plainOf(p platform.Posting) string {
-	if p.DescriptionPlain != "" {
-		return p.DescriptionPlain
+	if t := strings.TrimSpace(p.DescriptionPlain); t != "" && !htmltext.HasMarkup(t) {
+		return t
 	}
-	if p.DescriptionHTML != "" {
-		return htmltext.ToText(p.DescriptionHTML)
+	raw := p.DescriptionHTML
+	if strings.TrimSpace(raw) == "" {
+		raw = p.DescriptionPlain
 	}
-	return ""
+	return htmltext.Normalize(raw)
 }
 
 func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain bool) store.Posting {

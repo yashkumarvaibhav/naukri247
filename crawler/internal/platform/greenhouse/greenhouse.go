@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -114,13 +115,14 @@ type ghMeta struct {
 
 func (j ghJob) posting() platform.Posting {
 	p := platform.Posting{
-		SourceJobID:     string(j.ID),
-		RequisitionID:   j.RequisitionID,
-		Title:           j.Title,
-		ApplyURL:        j.AbsoluteURL,
-		PostedAt:        platform.ParseTime(j.UpdatedAt),
-		DescriptionHTML: j.Content,
-		NeedsDetail:     j.Content == "",
+		SourceJobID:      string(j.ID),
+		RequisitionID:    j.RequisitionID,
+		Title:            j.Title,
+		ApplyURL:         j.AbsoluteURL,
+		PostedAt:         platform.ParseTime(j.UpdatedAt),
+		DescriptionHTML:  j.Content,
+		DescriptionPlain: htmltext.Normalize(j.Content),
+		NeedsDetail:      strings.TrimSpace(j.Content) == "",
 	}
 	if len(j.Departments) > 0 {
 		p.Department = strings.TrimSpace(j.Departments[0].Name)

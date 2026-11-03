@@ -16,6 +16,17 @@ func TestToText(t *testing.T) {
 	}
 }
 
+func TestNormalizeEscapedHTMLAndLeavesGenerics(t *testing.T) {
+	got := Normalize("&lt;h3&gt;Requirements&lt;/h3&gt;&lt;p&gt;Java and vector&lt;int&gt;&lt;/p&gt;")
+	if strings.Contains(got, "<h3>") || strings.Contains(got, "&lt;") || !strings.Contains(got, "Requirements") || !strings.Contains(got, "Java") {
+		t.Fatalf("%q", got)
+	}
+	plain := Normalize("Use vector<int> and List<String> in C++.")
+	if !strings.Contains(plain, "vector<int>") || !strings.Contains(plain, "List<String>") {
+		t.Fatalf("%q", plain)
+	}
+}
+
 func TestEmpty(t *testing.T) {
 	if ToText("  ") != "" {
 		t.Fatal()

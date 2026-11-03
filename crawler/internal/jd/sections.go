@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 )
 
 // Sections is one posting's description after heading detection.
@@ -50,9 +52,9 @@ type heading struct {
 // is not swallowed by "qualifications".
 var headings = []heading{
 	{secPref, regexp.MustCompile(`(?i)^(preferred( qualifications| skills| requirements)?|nice to have|nice-to-have|good to have|bonus( points)?|plus points|desired qualifications|what we would love)$`)},
-	{secReq, regexp.MustCompile(`(?i)^(requirements|must[- ]haves?|qualifications|(required|minimum|basic|key) qualifications|what you.?ll (need|bring)|what you (need|will need)|what we.?re looking for|who you are|required skills|skills and experience|minimum requirements)$`)},
-	{secResp, regexp.MustCompile(`(?i)^(responsibilities|key responsibilities|roles and responsibilities|your responsibilities|what you.?ll do|what you will do|what you.?ll work on|the role|job responsibilities|duties|your impact|your mission)$`)},
-	{secAbout, regexp.MustCompile(`(?i)^(about( us| the company| our company| the team)?|who we are|company overview|our story)$`)},
+	{secReq, regexp.MustCompile(`(?i)^(requirements|key requirements|technical requirements|must[- ]haves?|qualifications|(required|minimum|basic|key) qualifications|basic qualifications|what you.?ll (need|bring)|what you (need|will need)|what we.?re looking for|who you are|required skills|skills and experience|skills and qualifications|minimum requirements)$`)},
+	{secResp, regexp.MustCompile(`(?i)^(responsibilities|key responsibilities|main responsibilities|roles and responsibilities|your responsibilities|what you.?ll do|what you will do|what you.?ll work on|what you will be doing|the role|your role|job responsibilities|duties|your impact|your mission)$`)},
+	{secAbout, regexp.MustCompile(`(?i)^(about( us| the company| our company| the team| team)?|who we are|company overview|our story|about the role|role overview|job overview|about the team)$`)},
 	{secBenefits, regexp.MustCompile(`(?i)^(benefits|perks|what we offer|why join( us)?|why you.?ll love( it| working here)?|compensation and benefits|what.?s in it for you)$`)},
 	{secProcess, regexp.MustCompile(`(?i)^(hiring process|interview process|recruitment process|selection process|the process|how we hire)$`)},
 	{secElig, regexp.MustCompile(`(?i)^(who can apply|who should apply|eligibility|eligibility criteria)$`)},
@@ -64,11 +66,15 @@ var leadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)
 // "Qualifications", "Who can apply", and "Perks". Text before the first heading,
 // and any heading we do not recognise, stays in Other.
 func Split(text string) Sections {
+	text = htmltext.Normalize(text)
 	var cur = secOther
 	var buf [8][]string
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if kind, ok := headingKind(line); ok {
+		if kind, rest, ok := headingKind(line); ok {
 			cur = kind
+			if strings.TrimSpace(rest) != "" {
+				buf[cur] = append(buf[cur], rest)
+			}
 			continue
 		}
 		buf[cur] = append(buf[cur], line)
@@ -85,16 +91,30 @@ func Split(text string) Sections {
 	}
 }
 
-func headingKind(line string) (int, bool) {
+func headingKind(line string) (int, string, bool) {
 	s := strings.TrimSpace(line)
 	s = strings.Trim(s, " \t•*-–—>·")
 	s = strings.TrimSpace(leadingMark.ReplaceAllString(s, ""))
-	s = strings.TrimRight(s, ":")
 	s = strings.TrimSpace(s)
-	if s == "" || len([]rune(s)) > 80 {
-		return 0, false
+	if s == "" {
+		return 0, "", false
 	}
-	if len(strings.Fields(s)) > 8 {
+	if kind, ok := matchHeading(strings.TrimRight(s, ":")); ok {
+		return kind, "", true
+	}
+	if i := strings.IndexAny(s, ":"); i > 0 {
+		head := strings.TrimSpace(strings.TrimRight(s[:i], " "))
+		rest := strings.TrimSpace(s[i+1:])
+		if kind, ok := matchHeading(head); ok {
+			return kind, rest, true
+		}
+	}
+	return 0, "", false
+}
+
+func matchHeading(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || len([]rune(s)) > 80 || len(strings.Fields(s)) > 8 {
 		return 0, false
 	}
 	for _, h := range headings {

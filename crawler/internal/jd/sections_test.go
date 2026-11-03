@@ -49,6 +49,24 @@ func TestNoHeadingsStayInOther(t *testing.T) {
 	}
 }
 
+func TestHeadingOnTheSameLine(t *testing.T) {
+	s := Split("Requirements: Java, Python, and Kubernetes")
+	if !strings.Contains(s.Requirements, "Java") || !strings.Contains(s.Requirements, "Kubernetes") {
+		t.Fatalf("req %q", s.Requirements)
+	}
+}
+
+func TestHTMLRequirementsAreFound(t *testing.T) {
+	in := `<div class="content-intro"><p>About the company</p><p>We build payments.</p></div><h3>Requirements</h3><ul><li>Java</li><li>Python</li><li>Kubernetes</li></ul>`
+	s := Split(in)
+	if !strings.Contains(s.Requirements, "Java") || strings.Contains(s.Requirements, "payments") {
+		t.Fatalf("req %q about %q", s.Requirements, s.About)
+	}
+	if strings.Contains(s.SkillText(), "<") || !strings.Contains(s.SkillText(), "Kubernetes") {
+		t.Fatalf("skill %q", s.SkillText())
+	}
+}
+
 func TestPreferredDoesNotOverrideRequirements(t *testing.T) {
 	s := Split("Requirements\nPython\n\nPreferred\nJava, Kubernetes, React, and SQL\n")
 	skill := s.SkillText()
