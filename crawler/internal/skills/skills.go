@@ -1,5 +1,6 @@
-// Package skills is the v0 tech-skill dictionary used when reading job text.
-// The full ~2–3k list is a later milestone (MA-2); this set is what the crawler matches.
+// Package skills holds two dictionaries. Load is the frozen classifier list
+// used by filter/tech.go. LoadExtraction adds the larger extraction vocabulary
+// and does not retarget classifier aliases.
 package skills
 
 import (
@@ -9,11 +10,14 @@ import (
 )
 
 // Dictionary maps aliases to canonical skill names.
+// list is the vocabulary this dictionary was built from. The classifier
+// dictionary and the extraction dictionary are separate lists.
 type Dictionary struct {
 	alias map[string]string
 	cat   map[string]string
 	amb   map[string]bool
 	maxN  int
+	list  []Skill
 }
 
 // Skill is one canonical row plus its aliases.
@@ -23,24 +27,63 @@ type Skill struct {
 	Aliases  []string
 }
 
-// Load returns the embedded dictionary.
+// Load returns the classifier dictionary. filter/tech.go depends on this
+// list staying put. Extraction skills are added only by LoadExtraction.
 func Load() *Dictionary {
-	d := &Dictionary{alias: map[string]string{}, cat: map[string]string{}, amb: map[string]bool{}, maxN: 1}
-	for _, s := range catalog {
+	return compile(catalog, true)
+}
+
+// LoadExtraction returns the classifier skills plus the extraction vocabulary.
+// An alias already owned by the classifier dictionary is not retargeted.
+func LoadExtraction() *Dictionary {
+	d := compile(catalog, true)
+	seen := map[string]struct{}{}
+	for _, s := range d.list {
+		seen[s.Name] = struct{}{}
+	}
+	for _, s := range extraSkills() {
+		if _, ok := seen[s.Name]; ok {
+			continue
+		}
+		seen[s.Name] = struct{}{}
+		d.list = append(d.list, s)
 		d.cat[s.Name] = s.Category
 		if n := normPhrase(s.Name); len(n) > 1 {
-			d.add(s.Name, s.Name)
+			d.add(s.Name, s.Name, false)
 		}
 		for _, a := range s.Aliases {
-			d.add(a, s.Name)
+			d.add(a, s.Name, false)
 		}
 	}
 	return d
 }
 
-func (d *Dictionary) add(alias, name string) {
+func compile(list []Skill, overwrite bool) *Dictionary {
+	d := &Dictionary{
+		alias: map[string]string{},
+		cat:   map[string]string{},
+		amb:   map[string]bool{},
+		maxN:  1,
+		list:  append([]Skill(nil), list...),
+	}
+	for _, s := range list {
+		d.cat[s.Name] = s.Category
+		if n := normPhrase(s.Name); len(n) > 1 {
+			d.add(s.Name, s.Name, overwrite)
+		}
+		for _, a := range s.Aliases {
+			d.add(a, s.Name, overwrite)
+		}
+	}
+	return d
+}
+
+func (d *Dictionary) add(alias, name string, overwrite bool) {
 	key := normPhrase(alias)
 	if key == "" {
+		return
+	}
+	if _, exists := d.alias[key]; exists && !overwrite {
 		return
 	}
 	d.alias[key] = name
@@ -55,8 +98,8 @@ func (d *Dictionary) add(alias, name string) {
 
 // Skills returns every canonical skill for storage.
 func (d *Dictionary) Skills() []Skill {
-	out := make([]Skill, 0, len(catalog))
-	out = append(out, catalog...)
+	out := make([]Skill, len(d.list))
+	copy(out, d.list)
 	return out
 }
 
