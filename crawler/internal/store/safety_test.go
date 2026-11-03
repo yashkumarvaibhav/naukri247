@@ -1,0 +1,377 @@
+package store
+
+import (
+	"context"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+)
+
+func TestSameTextDifferentRolesDoNotShareAnswer(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := "Own design verification and static timing for this block. Review constraints and close timing."
+	dv := sample("dv-1", "https://example.com/jobs/dv", "DV")
+	dv.Title = "Design Verification Engineer"
+	dv.ApplyNorm = "https://example.com/jobs/dv"
+	dv.Plain = plain
+	dv.Department = "Silicon"
+	dv.Subdomains = []string{"hardware_general"}
+	sta := sample("sta-1", "https://example.com/jobs/sta", "STA")
+	sta.Title = "STA Engineer"
+	sta.ApplyNorm = "https://example.com/jobs/sta"
+	sta.Plain = plain
+	sta.Department = "Silicon"
+	sta.Subdomains = []string{"hardware_general"}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{dv, sta},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var hashes int
+	if err := s.pool.QueryRow(ctx, `SELECT count(DISTINCT description_hash) FROM jobs.jobs`).Scan(&hashes); err != nil {
+		t.Fatal(err)
+	}
+	if hashes != 1 {
+		t.Fatalf("description_hash should stay the plain text, distinct=%d", hashes)
+	}
+	model := filter.ModelVersion("")
+	item := func(p Posting) ClassifyItem {
+		return ClassifyItem{
+			SourceJobID: p.SourceJobID, Title: p.Title, Department: p.Department, Plain: p.Plain,
+			Requirements: p.Plain, Purpose: filter.RouteSubdomains, RulesKeep: true,
+			RulesDomains: []string{"hardware_electronics"}, RulesSubdomains: []string{"hardware_general"},
+			RulesStage: filter.StageTitle,
+		}
+	}
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{item(dv), item(sta)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exported) != 2 {
+		t.Fatalf("export rows=%d, want 2 distinct inference keys", len(exported))
+	}
+	var dvHash string
+	for _, row := range exported {
+		if row.Title == "Design Verification Engineer" {
+			dvHash = row.DescriptionHash
+		}
+	}
+	if dvHash == "" {
+		t.Fatal("dv row missing")
+	}
+	if _, err := s.ApplyClassify(ctx, model, []RawAnswer{{
+		DescriptionHash: dvHash,
+		Text:            `{"keep":true,"domains":["hardware_electronics"],"subdomains":["design_verification"],"confidence":0.9,"reason":"Verification role."}`,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var staSubs []string
+	if err := s.pool.QueryRow(ctx, `SELECT subdomains FROM jobs.jobs WHERE title = 'STA Engineer'`).Scan(&staSubs); err != nil {
+		t.Fatal(err)
+	}
+	if len(staSubs) != 1 || staSubs[0] != "hardware_general" {
+		t.Fatalf("STA role took the DV answer: %v", staSubs)
+	}
+}
+
+func TestModelVersionChangeMissesCache(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("se-1", "https://example.com/jobs/se", "R1")
+	p.ApplyNorm = "https://example.com/jobs/se"
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	item := ClassifyItem{
+		SourceJobID: p.SourceJobID, Title: p.Title, Department: "Engineering", Plain: p.Plain,
+		Requirements: "Build Go APIs.", Purpose: filter.RouteSubdomains, RulesKeep: true,
+		RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"software_general"}, RulesStage: filter.StageTitle,
+	}
+	old := "model-old@p1"
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: old,
+		Items: []ClassifyItem{item},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, old, 10)
+	if err != nil || len(exported) != 1 {
+		t.Fatalf("export %v %v", exported, err)
+	}
+	if _, err := s.ApplyClassify(ctx, old, []RawAnswer{{
+		DescriptionHash: exported[0].DescriptionHash,
+		Text:            `{"keep":true,"domains":["software_it"],"subdomains":["backend"],"confidence":0.9,"reason":"APIs."}`,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	next := "model-new@p1"
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: next,
+		Items: []ClassifyItem{item},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := s.pool.QueryRow(ctx, `SELECT status FROM jobs.classify_queue WHERE source_job_id = 'se-1'`).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status == "done" {
+		t.Fatal("a model version change reused the previous answer")
+	}
+	pending, err := s.ExportClassify(ctx, next, 10)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("new version pending=%v %v", pending, err)
+	}
+}
+
+func TestExpiredTagDoesNotRollbackLiveAnswer(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := sample("dead-1", "https://example.com/jobs/dead", "D")
+	dead.ApplyNorm = "https://example.com/jobs/dead"
+	live := sample("live-1", "https://example.com/jobs/live", "L")
+	live.Title = "Backend Engineer"
+	live.ApplyNorm = "https://example.com/jobs/live"
+	live.Plain = "Build Kotlin services and Kafka pipelines for the billing API."
+	live.Subdomains = []string{"backend"}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{dead, live},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	model := filter.ModelVersion("")
+	queue := func(p Posting) ClassifyItem {
+		return ClassifyItem{
+			SourceJobID: p.SourceJobID, Title: p.Title, Department: "Engineering", Plain: p.Plain,
+			Requirements: p.Plain, Purpose: filter.RouteSubdomains, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"software_general"}, RulesStage: filter.StageTitle,
+		}
+	}
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{queue(dead), queue(live)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil || len(exported) != 2 {
+		t.Fatalf("export %v %v", exported, err)
+	}
+	byTitle := map[string]string{}
+	for _, row := range exported {
+		byTitle[row.Title] = row.DescriptionHash
+	}
+	hooked := 0
+	s.SetPreDeleteHook(func(context.Context, []Snapshot) error {
+		hooked++
+		return nil
+	})
+	onlyLive := ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{live},
+	}
+	if _, err := s.ApplyBoard(ctx, onlyLive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyBoard(ctx, onlyLive); err != nil {
+		t.Fatal(err)
+	}
+	if hooked != 1 {
+		t.Fatalf("expiry hook ran %d times", hooked)
+	}
+	stats, err := s.ApplyClassify(ctx, model, []RawAnswer{
+		{DescriptionHash: byTitle["Software Engineer"], Text: `{"keep":true,"domains":["software_it"],"subdomains":["ai_ml"],"confidence":0.4,"reason":"Stale."}`},
+		{DescriptionHash: byTitle["Backend Engineer"], Text: `{"keep":true,"domains":["software_it"],"subdomains":["qa_test"],"confidence":0.9,"reason":"Tests."}`},
+	})
+	if err != nil {
+		t.Fatalf("stale answer rolled back the batch: %v", err)
+	}
+	_ = stats
+	var jobs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 {
+		t.Fatalf("jobs=%d", jobs)
+	}
+	var subs []string
+	if err := s.pool.QueryRow(ctx, `SELECT subdomains FROM jobs.jobs`).Scan(&subs); err != nil {
+		t.Fatal(err)
+	}
+	if len(subs) != 1 || subs[0] != "qa_test" {
+		t.Fatalf("live answer did not apply: %v (stats %+v)", subs, stats)
+	}
+	var deadJobs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE apply_url LIKE '%/dead'`).Scan(&deadJobs); err != nil {
+		t.Fatal(err)
+	}
+	if deadJobs != 0 {
+		t.Fatal("expired tagging job was inserted again")
+	}
+}
+
+func TestVanishedRescueIsNotInserted(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := sample("keep-1", "https://example.com/jobs/keep", "K")
+	kept.ApplyNorm = "https://example.com/jobs/keep"
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{kept},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rescue := sample("assoc-1", "https://example.com/jobs/assoc", "A")
+	rescue.Title = "Associate"
+	rescue.ApplyNorm = "https://example.com/jobs/assoc"
+	rescue.Plain = "Map the procurement process for the vendor team."
+	rescue.Domains = nil
+	rescue.Subdomains = nil
+	model := filter.ModelVersion("")
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: rescue.SourceJobID, Title: rescue.Title, Plain: rescue.Plain,
+			Requirements: rescue.Plain, Purpose: filter.RouteDecide, RulesKeep: false,
+			RulesStage: filter.StageJD, RulesReason: "jd_not_tech", Rescue: &rescue,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hooked := 0
+	s.SetPreDeleteHook(func(context.Context, []Snapshot) error {
+		hooked++
+		return nil
+	})
+	full := ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{kept},
+	}
+	if _, err := s.ApplyBoard(ctx, full); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyBoard(ctx, full); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hash string
+	for _, row := range exported {
+		if row.Title == "Associate" {
+			hash = row.DescriptionHash
+		}
+	}
+	if hash != "" {
+		if _, err := s.ApplyClassify(ctx, model, []RawAnswer{{
+			DescriptionHash: hash,
+			Text:            `{"keep":true,"domains":["software_it"],"subdomains":["it_systems"],"confidence":0.8,"reason":"Systems work."}`,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		// The queue row was cancelled, so the answer has no pending row. Apply the
+		// hash the enqueue stored, if export no longer lists it.
+		var stored string
+		err := s.pool.QueryRow(ctx, `SELECT encode(description_hash, 'hex') FROM jobs.classify_queue WHERE source_job_id = 'assoc-1'`).Scan(&stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ApplyClassify(ctx, model, []RawAnswer{{
+			DescriptionHash: stored,
+			Text:            `{"keep":true,"domains":["software_it"],"subdomains":["it_systems"],"confidence":0.8,"reason":"Systems work."}`,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var jobs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs WHERE title = 'Associate'`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 0 {
+		t.Fatal("an old answer inserted a listing that had already disappeared")
+	}
+	if hooked != 0 {
+		t.Fatalf("cancelling an unstored rescue ran the expiry hook %d times", hooked)
+	}
+}
+
+func TestStaleAnswerDoesNotRelabelChangedInput(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("se-1", "https://example.com/jobs/se", "R1")
+	p.ApplyNorm = "https://example.com/jobs/se"
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	model := filter.ModelVersion("")
+	if err := s.EnqueueClassify(ctx, ClassifyBatch{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ModelVersion: model,
+		Items: []ClassifyItem{{
+			SourceJobID: p.SourceJobID, Title: p.Title, Department: "Engineering", Plain: p.Plain,
+			Requirements: p.Plain, Purpose: filter.RouteSubdomains, RulesKeep: true,
+			RulesDomains: []string{"software_it"}, RulesSubdomains: []string{"software_general"}, RulesStage: filter.StageTitle,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := s.ExportClassify(ctx, model, 10)
+	if err != nil || len(exported) != 1 {
+		t.Fatalf("export %v %v", exported, err)
+	}
+	edited := p
+	edited.Title = "Backend Engineer"
+	edited.Subdomains = []string{"backend"}
+	edited.Domains = []string{"software_it"}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{edited},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyClassify(ctx, model, []RawAnswer{{
+		DescriptionHash: exported[0].DescriptionHash,
+		Text:            `{"keep":true,"domains":["software_it"],"subdomains":["ai_ml"],"confidence":0.7,"reason":"Old title."}`,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	var title string
+	var subs []string
+	if err := s.pool.QueryRow(ctx, `SELECT title, subdomains FROM jobs.jobs`).Scan(&title, &subs); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Backend Engineer" || len(subs) != 1 || subs[0] != "backend" {
+		t.Fatalf("stale answer relabeled the edited job: title=%s subs=%v", title, subs)
+	}
+}

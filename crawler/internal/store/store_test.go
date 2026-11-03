@@ -21,6 +21,9 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
+	if err := lockTestDB(ctx, t, s); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +31,25 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// lockTestDB serialises packages that share DATABASE_URL. Crawl safety tests
+// take the same advisory lock before they truncate.
+func lockTestDB(ctx context.Context, t *testing.T, s *Store) error {
+	t.Helper()
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(247001)`); err != nil {
+		conn.Release()
+		return err
+	}
+	t.Cleanup(func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(247001)`)
+		conn.Release()
+	})
+	return nil
 }
 
 func (s *Store) reset(ctx context.Context) error {
