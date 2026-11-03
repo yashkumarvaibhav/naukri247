@@ -182,7 +182,7 @@ func batchYears(text string) []int16 {
 	sort.Ints(out)
 	years := make([]int16, len(out))
 	for i, n := range out {
-		years[i] = int16(n)
+		years[i] = int16(n) // #nosec G115 -- keep() only stores years in 1990..2100.
 	}
 	return years
 }
@@ -203,7 +203,7 @@ func noticeDays(text string) *int16 {
 		}
 		n, err := strconv.Atoi(raw)
 		if err == nil && n >= 0 && n <= 365 {
-			v := int16(n)
+			v := int16(n) // #nosec G109 -- n is limited to 0..365 days.
 			return &v
 		}
 	}

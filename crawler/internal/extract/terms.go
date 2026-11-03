@@ -37,10 +37,10 @@ func bondAmount(text string) *int32 {
 	}
 	raw = strings.ReplaceAll(raw, ",", "")
 	n, err := strconv.Atoi(raw)
-	if err != nil || n <= 0 {
+	if err != nil || n <= 0 || n > 2_000_000_000 {
 		return nil
 	}
-	v := int32(n)
+	v := int32(n) // #nosec G109 G115 -- n is limited to 1..2e9, which fits in int32.
 	return &v
 }
 

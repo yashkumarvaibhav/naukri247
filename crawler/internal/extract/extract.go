@@ -62,8 +62,8 @@ func Run(in Input) Result {
 	var r Result
 	r.InternalOnly = ExplicitInternalOnly(in.Title, text)
 	r.JobType = parse.JobType(in.Employment, in.Title, text)
-	if d, ok := durationMonths(in.Title + "\n" + text); ok && (r.JobType == "internship" || r.JobType == "apprenticeship") {
-		v := int16(d)
+	if d, ok := durationMonths(in.Title + "\n" + text); ok && d > 0 && d <= 36 && (r.JobType == "internship" || r.JobType == "apprenticeship") {
+		v := int16(d) // #nosec G115 -- durationMonths only returns 1..36.
 		r.DurationMonths = &v
 	}
 	r.Exp = parse.ParseExperience(in.Title, text)
@@ -108,8 +108,8 @@ var (
 
 func workMode(in Input) (string, *int16, string) {
 	var days *int16
-	if n, ok := officeDays(in.Text); ok {
-		v := int16(n)
+	if n, ok := officeDays(in.Text); ok && n >= 0 && n <= 7 {
+		v := int16(n) // #nosec G115 -- officeDays only returns 0..7.
 		days = &v
 	}
 	if m, ok := normWorkplace(in.Workplace); ok {
