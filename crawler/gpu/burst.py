@@ -1,72 +1,117 @@
 #!/usr/bin/env python3
 """Classify a JSONL of prompts on GPU 0, then exit.
 
-CR-15: one A100, and only when it is idle. The process caps memory, unloads
-before it exits, and writes a summary the crawler stores. Model files and
-caches stay under N247_HOME. Nothing here is committed to git.
+CR-15: one A100, and only when it is idle. A parent process enforces a hard
+60 minute ceiling and kills only this burst's process group. The worker caps
+memory, unloads before it exits, and writes a summary the crawler stores.
+Model files and caches stay under N247_HOME. Nothing here is committed to git.
 """
 
 import argparse
 import json
 import os
+import shlex
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-HOME = os.environ.get("N247_HOME") or os.path.expanduser("~/Crypto_Paper_2/naukri247")
-if not HOME.rstrip("/").endswith("naukri247"):
-    sys.exit("refusing to run outside the naukri247 folder")
+# These constructor options keep the burst on one device and inside the memory
+# cap. An unknown name fails the run; it is never removed to make loading start.
+REQUIRED_LLM_OPTIONS = (
+    "gpu_memory_utilization",
+    "tensor_parallel_size",
+    "max_model_len",
+    "quantization",
+    "trust_remote_code",
+)
 
-os.environ["N247_HOME"] = HOME
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
-os.environ["HF_HOME"] = os.path.join(HOME, "hf")
-os.environ["HUGGINGFACE_HUB_CACHE"] = os.path.join(HOME, "hf", "hub")
-os.environ["TRANSFORMERS_CACHE"] = os.path.join(HOME, "hf", "transformers")
-os.environ["VLLM_CACHE_ROOT"] = os.path.join(HOME, "cache", "vllm")
-os.environ["XDG_CACHE_HOME"] = os.path.join(HOME, "cache")
-os.environ["XDG_CONFIG_HOME"] = os.path.join(HOME, "xdg-config")
-os.environ["TMPDIR"] = os.path.join(HOME, "tmp")
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-os.environ["HF_HUB_DISABLE_XET"] = "1"
-# The multiprocess V1 engine hung after the weights loaded on this host.
-# In-process eager mode finishes the burst and still releases the card on exit.
-os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
-os.environ["PYTHONUNBUFFERED"] = "1"
-# Same redirects as env.sh. Libraries must not fall back to the home directory.
-os.environ["UV_CACHE_DIR"] = os.path.join(HOME, "cache", "uv")
-os.environ["UV_PYTHON_INSTALL_DIR"] = os.path.join(HOME, "python")
-os.environ["UV_TOOL_DIR"] = os.path.join(HOME, "cache", "uv-tools")
-os.environ["XDG_DATA_HOME"] = os.path.join(HOME, "xdg-data")
-os.environ["PIP_CACHE_DIR"] = os.path.join(HOME, "cache", "pip")
-os.environ["TRITON_HOME"] = os.path.join(HOME, "cache", "triton-home")
-os.environ["TRITON_CACHE_DIR"] = os.path.join(HOME, "cache", "triton")
-os.environ["FLASHINFER_WORKSPACE_BASE"] = os.path.join(HOME, "cache")
-os.environ["TORCH_HOME"] = os.path.join(HOME, "cache", "torch")
-os.environ["TORCHINDUCTOR_CACHE_DIR"] = os.path.join(HOME, "cache", "torchinductor")
-os.environ["CUDA_CACHE_PATH"] = os.path.join(HOME, "cache", "nv-compute")
+HARD_LIMIT_SECONDS = 60 * 60
 
-for path in (
-    os.environ["HF_HOME"],
-    os.environ["VLLM_CACHE_ROOT"],
-    os.environ["XDG_CACHE_HOME"],
-    os.environ["XDG_DATA_HOME"],
-    os.environ["TMPDIR"],
-    os.environ["TRITON_CACHE_DIR"],
-    os.environ["TRITON_HOME"],
-    os.environ["TORCH_HOME"],
-    os.environ["TORCHINDUCTOR_CACHE_DIR"],
-    os.environ["CUDA_CACHE_PATH"],
-    os.environ["UV_CACHE_DIR"],
-    os.path.join(HOME, "logs"),
-    os.path.join(HOME, "out"),
-):
-    os.makedirs(path, exist_ok=True)
 
-try:
-    os.nice(19)
-except OSError:
-    pass
+def burst_limit_seconds(max_minutes):
+    """Wall-clock ceiling for one burst. Never longer than 60 minutes."""
+    try:
+        minutes = float(max_minutes)
+    except (TypeError, ValueError):
+        minutes = 60
+    if minutes <= 0:
+        minutes = 60
+    return min(minutes * 60, HARD_LIMIT_SECONDS)
+
+
+def pin_cuda_device(env):
+    """Force the process onto physical GPU 0. GPU 1 belongs to someone else."""
+    env["CUDA_VISIBLE_DEVICES"] = "0"
+    return env
+
+
+def drop_unsupported(kwargs, name):
+    """Remove one optional constructor argument. Required safety options stay."""
+    if name in REQUIRED_LLM_OPTIONS:
+        raise RuntimeError(f"refusing to drop required option {name}")
+    kwargs.pop(name, None)
+    return kwargs
+
+
+def home_dir():
+    home = os.environ.get("N247_HOME") or os.path.expanduser("~/Crypto_Paper_2/naukri247")
+    if not str(home).rstrip("/").endswith("naukri247"):
+        sys.exit("refusing to run outside the naukri247 folder")
+    return home
+
+
+def configure_environment():
+    """Point caches into the project folder. Safe to call more than once."""
+    home = home_dir()
+    os.environ["N247_HOME"] = home
+    pin_cuda_device(os.environ)
+    os.environ["HF_HOME"] = os.path.join(home, "hf")
+    os.environ["HUGGINGFACE_HUB_CACHE"] = os.path.join(home, "hf", "hub")
+    os.environ["TRANSFORMERS_CACHE"] = os.path.join(home, "hf", "transformers")
+    os.environ["VLLM_CACHE_ROOT"] = os.path.join(home, "cache", "vllm")
+    os.environ["XDG_CACHE_HOME"] = os.path.join(home, "cache")
+    os.environ["XDG_CONFIG_HOME"] = os.path.join(home, "xdg-config")
+    os.environ["TMPDIR"] = os.path.join(home, "tmp")
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+    # The multiprocess V1 engine hung after the weights loaded on this host.
+    # In-process eager mode finishes the burst and still releases the card on exit.
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    os.environ["PYTHONUNBUFFERED"] = "1"
+    os.environ["UV_CACHE_DIR"] = os.path.join(home, "cache", "uv")
+    os.environ["UV_PYTHON_INSTALL_DIR"] = os.path.join(home, "python")
+    os.environ["UV_TOOL_DIR"] = os.path.join(home, "cache", "uv-tools")
+    os.environ["XDG_DATA_HOME"] = os.path.join(home, "xdg-data")
+    os.environ["PIP_CACHE_DIR"] = os.path.join(home, "cache", "pip")
+    os.environ["TRITON_HOME"] = os.path.join(home, "cache", "triton-home")
+    os.environ["TRITON_CACHE_DIR"] = os.path.join(home, "cache", "triton")
+    os.environ["FLASHINFER_WORKSPACE_BASE"] = os.path.join(home, "cache")
+    os.environ["TORCH_HOME"] = os.path.join(home, "cache", "torch")
+    os.environ["TORCHINDUCTOR_CACHE_DIR"] = os.path.join(home, "cache", "torchinductor")
+    os.environ["CUDA_CACHE_PATH"] = os.path.join(home, "cache", "nv-compute")
+    for path in (
+        os.environ["HF_HOME"],
+        os.environ["VLLM_CACHE_ROOT"],
+        os.environ["XDG_CACHE_HOME"],
+        os.environ["XDG_DATA_HOME"],
+        os.environ["TMPDIR"],
+        os.environ["TRITON_CACHE_DIR"],
+        os.environ["TRITON_HOME"],
+        os.environ["TORCH_HOME"],
+        os.environ["TORCHINDUCTOR_CACHE_DIR"],
+        os.environ["CUDA_CACHE_PATH"],
+        os.environ["UV_CACHE_DIR"],
+        os.path.join(home, "logs"),
+        os.path.join(home, "out"),
+    ):
+        os.makedirs(path, exist_ok=True)
+    try:
+        os.nice(19)
+    except OSError:
+        pass
+    return home
 
 
 def outside_roots():
@@ -94,15 +139,12 @@ def snapshot_outside():
     return found
 
 
-OUTSIDE_BEFORE = snapshot_outside()
+def outside_leaks(before):
+    return sorted(snapshot_outside() - before)
 
 
-def outside_leaks():
-    return sorted(snapshot_outside() - OUTSIDE_BEFORE)
-
-
-def refuse_home_leaks():
-    leaks = outside_leaks()
+def refuse_home_leaks(before):
+    leaks = outside_leaks(before)
     if not leaks:
         return 0
     sys.stderr.write(f"cache leaked outside naukri247: {len(leaks)} new paths\n")
@@ -111,17 +153,20 @@ def refuse_home_leaks():
     return 1
 
 
+def gpu_command():
+    if os.environ.get("N247_BURST_TEST") == "1" and os.environ.get("N247_GPU_CMD"):
+        return shlex.split(os.environ["N247_GPU_CMD"])
+    return [
+        "nvidia-smi",
+        "--id=0",
+        "--query-gpu=memory.used,memory.total,utilization.gpu",
+        "--format=csv,noheader,nounits",
+    ]
+
+
 def gpu0():
     """Memory and utilisation of physical GPU 0. Never queries GPU 1."""
-    out = subprocess.check_output(
-        [
-            "nvidia-smi",
-            "--id=0",
-            "--query-gpu=memory.used,memory.total,utilization.gpu",
-            "--format=csv,noheader,nounits",
-        ],
-        text=True,
-    ).strip()
+    out = subprocess.check_output(gpu_command(), text=True).strip()
     parts = [p.strip() for p in out.split(",")]
     used = float(parts[0])
     total = float(parts[1])
@@ -150,6 +195,17 @@ def read_jsonl(path):
             if line:
                 rows.append(json.loads(line))
     return rows
+
+
+def count_lines(path):
+    if not os.path.exists(path):
+        return 0
+    n = 0
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.strip():
+                n += 1
+    return n
 
 
 def schema():
@@ -224,11 +280,13 @@ def group_stats(root):
 
 def write_summary(path, payload):
     Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    log = os.path.join(HOME, "logs", "classify.log")
+    home = os.environ.get("N247_HOME") or home_dir()
+    log = os.path.join(home, "logs", "classify.log")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(
             "items={items} gpu_min={gpu_min:.2f} per_min={per_min:.2f} "
-            "cpu_pct={cpu:.1f} rss_kb={rss} skipped={skipped} reason={reason}\n".format(
+            "cpu_pct={cpu:.1f} rss_kb={rss} skipped={skipped} reason={reason} outcome={outcome}\n".format(
                 items=payload["items"],
                 gpu_min=payload["gpu_seconds"] / 60,
                 per_min=payload["items_per_minute"],
@@ -236,22 +294,24 @@ def write_summary(path, payload):
                 rss=payload["host_rss_kb"],
                 skipped=int(payload["skipped"]),
                 reason=payload.get("skip_reason") or "-",
+                outcome=payload.get("outcome") or "-",
             )
         )
     print(
         "burst items={items} gpu_seconds={gpu:.1f} per_min={per:.2f} "
-        "cpu_pct={cpu:.1f} rss_kb={rss} skipped={skipped}".format(
+        "cpu_pct={cpu:.1f} rss_kb={rss} skipped={skipped} outcome={outcome}".format(
             items=payload["items"],
             gpu=payload["gpu_seconds"],
             per=payload["items_per_minute"],
             cpu=payload["host_cpu_pct"],
             rss=payload["host_rss_kb"],
             skipped=str(payload["skipped"]).lower(),
+            outcome=payload.get("outcome") or "",
         )
     )
 
 
-def finish(path, started, items, skipped, reason, notes, model_version, rss, cpu_pct):
+def finish(path, started, items, skipped, reason, notes, model_version, rss, cpu_pct, outcome):
     finished = time.time()
     seconds = max(0.0, finished - started)
     per_min = (items / (seconds / 60)) if seconds > 0 and items else 0.0
@@ -261,6 +321,7 @@ def finish(path, started, items, skipped, reason, notes, model_version, rss, cpu
         "model_version": model_version,
         "skipped": skipped,
         "skip_reason": reason,
+        "outcome": outcome,
         "items": items,
         "gpu_seconds": round(seconds, 2),
         "items_per_minute": round(per_min, 2),
@@ -271,7 +332,32 @@ def finish(path, started, items, skipped, reason, notes, model_version, rss, cpu
     write_summary(path, payload)
 
 
-def main():
+def answer_line(row, text):
+    key = row.get("inference_key") or row.get("description_hash") or ""
+    line = {"inference_key": key, "description_hash": key, "text": text}
+    if "id" in row:
+        line["id"] = row["id"]
+    return line
+
+
+def kill_owned_group(pid):
+    """Signal the process group this burst started. Never any other group."""
+    try:
+        pgid = os.getpgid(pid)
+    except ProcessLookupError:
+        return
+    if pgid != pid:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            return
+        if sig == signal.SIGTERM:
+            time.sleep(0.2)
+
+
+def parse_args(argv):
     parser = argparse.ArgumentParser(description="CR-15 classify burst on GPU 0")
     parser.add_argument("--in", dest="src", required=True)
     parser.add_argument("--out", dest="dst", required=True)
@@ -279,36 +365,57 @@ def main():
     parser.add_argument("--model", default="Qwen/Qwen2.5-14B-Instruct-AWQ")
     parser.add_argument("--model-version", default="")
     parser.add_argument("--max-minutes", type=float, default=60)
-    args = parser.parse_args()
-    version = args.model_version or args.model
-    started = time.time()
-    rows = read_jsonl(args.src)
-    if not rows:
-        finish(args.summary, started, 0, False, "", "empty", version, 0, 0)
-        return 0
-    try:
-        used, total, util = gpu0()
-    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
-        finish(args.summary, started, 0, True, "gpu_check_failed", str(exc)[:200], version, 0, 0)
-        return 0
-    print(f"gpu0 used_mib={used:.0f} util_pct={util:.0f} total_mib={total:.0f}", flush=True)
-    if not free_enough(used, util):
+    return parser.parse_args(argv)
+
+
+def supervise(args):
+    """Run the worker in its own session and kill that session at the ceiling."""
+    limit = burst_limit_seconds(args.max_minutes)
+    env = pin_cuda_device(os.environ.copy())
+    env["N247_BURST_WORKER"] = "1"
+    cmd = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
+    proc = subprocess.Popen(cmd, env=env, start_new_session=True)
+    deadline = time.monotonic() + limit
+    timed_out = False
+    while proc.poll() is None:
+        if time.monotonic() >= deadline:
+            timed_out = True
+            kill_owned_group(proc.pid)
+            break
+        time.sleep(0.05)
+    if timed_out:
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            kill_owned_group(proc.pid)
+            proc.wait(timeout=5)
+        items = count_lines(args.dst)
+        version = args.model_version or args.model
         finish(
             args.summary,
-            started,
-            0,
-            True,
-            "gpu_busy",
-            f"gpu0 used_mib={used:.0f} util_pct={util:.0f}",
+            time.time() - limit,
+            items,
+            False,
+            "timeout",
+            f"hard ceiling {limit:.0f}s; partial items kept",
             version,
             0,
             0,
+            "timeout",
         )
-        return 0
+        return 1
+    return proc.returncode if proc.returncode is not None else 1
 
+
+def run_fake_engine(args):
+    cmd = shlex.split(os.environ["N247_ENGINE_CMD"]) + ["--in", args.src, "--out", args.dst]
+    proc = subprocess.Popen(cmd)
+    return proc.wait()
+
+
+def run_vllm(args, rows, version, started, cap):
     from vllm import LLM
 
-    cap = memory_cap(total)
     params = sampling(schema())
     kwargs = {
         "model": args.model,
@@ -323,8 +430,6 @@ def main():
     if "awq" in args.model.lower():
         kwargs["quantization"] = "awq"
     print(f"loading {args.model} cap={cap:.3f}", flush=True)
-    # vLLM drops constructor arguments between releases. HF_HOME already
-    # pins the download, so an unknown cache argument is safe to skip.
     dropped = []
     while True:
         try:
@@ -337,7 +442,7 @@ def main():
             name = message.rsplit(" ", 1)[-1].strip("'\"")
             if name not in kwargs:
                 raise
-            kwargs.pop(name)
+            drop_unsupported(kwargs, name)
             dropped.append(name)
             print(f"dropped unsupported argument {name}", flush=True)
     print("loaded", flush=True)
@@ -345,13 +450,13 @@ def main():
     _, cpu0 = group_stats(os.getpid())
     peak_rss = 0
     done = 0
-    limit = args.max_minutes * 60
-    # Leave a couple of minutes to unload inside the 60 minute cap.
-    deadline = started + max(30, limit - 120)
+    limit = burst_limit_seconds(args.max_minutes)
+    # Leave a few seconds so a healthy run can unload before the parent kills it.
+    soft = started + max(1.0, limit - 5)
     try:
-        with open(args.dst, "w", encoding="utf-8") as out:
+        with open(args.dst, "a", encoding="utf-8") as out:
             for start in range(0, len(rows), 32):
-                if time.time() > deadline:
+                if time.time() > soft:
                     break
                 chunk = rows[start : start + 32]
                 conversations = [
@@ -367,10 +472,7 @@ def main():
                     outputs = llm.chat(conversations, sampling_params=params)
                 for row, output in zip(chunk, outputs):
                     text = output.outputs[0].text if output.outputs else ""
-                    line = {"description_hash": row.get("description_hash", ""), "text": text}
-                    if "id" in row:
-                        line["id"] = row["id"]
-                    out.write(json.dumps(line, ensure_ascii=False) + "\n")
+                    out.write(json.dumps(answer_line(row, text), ensure_ascii=False) + "\n")
                     done += 1
                 out.flush()
                 rss, _ = group_stats(os.getpid())
@@ -394,17 +496,78 @@ def main():
         note += " dropped=" + ",".join(dropped)
     if done < len(rows):
         note += f" stopped={done}/{len(rows)}"
-    finish(args.summary, started, done, False, "", note, version, peak_rss, cpu_pct)
+    finish(args.summary, started, done, False, "", note, version, peak_rss, cpu_pct, "ok")
     return 0
 
 
-if __name__ == "__main__":
-    code = 1
+def worker(args):
+    version = args.model_version or args.model
+    started = time.time()
+    Path(args.dst).touch()
+    rows = read_jsonl(args.src)
+    if not rows:
+        finish(args.summary, started, 0, False, "", "empty", version, 0, 0, "ok")
+        return 0
     try:
-        code = main()
-    except Exception as exc:
-        # The card must not stay loaded if startup fails after the check.
-        sys.stderr.write(f"burst failed: {type(exc).__name__}: {exc}\n")
+        used, total, util = gpu0()
+    except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as exc:
+        finish(args.summary, started, 0, True, "gpu_check_failed", str(exc)[:200], version, 0, 0, "skipped")
+        return 0
+    print(f"gpu0 used_mib={used:.0f} util_pct={util:.0f} total_mib={total:.0f}", flush=True)
+    if not free_enough(used, util):
+        finish(
+            args.summary,
+            started,
+            0,
+            True,
+            "gpu_busy",
+            f"gpu0 used_mib={used:.0f} util_pct={util:.0f}",
+            version,
+            0,
+            0,
+            "skipped",
+        )
+        return 0
+    if os.environ.get("N247_BURST_TEST") == "1" and os.environ.get("N247_ENGINE_CMD"):
+        code = run_fake_engine(args)
+        if code != 0:
+            finish(args.summary, started, count_lines(args.dst), False, "failed", f"engine exit {code}", version, 0, 0, "failed")
+            return code or 1
+        finish(args.summary, started, count_lines(args.dst), False, "", "test engine", version, 0, 0, "ok")
+        return 0
+    cap = memory_cap(total)
+    return run_vllm(args, rows, version, started, cap)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    worker_mode = os.environ.get("N247_BURST_WORKER") == "1"
+    if worker_mode:
+        # The parent may kill this process while libraries are still loading.
+        # The output file has to exist before that, even if it is still empty.
+        Path(args.dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.dst).touch()
+    configure_environment()
+    testing = os.environ.get("N247_BURST_TEST") == "1"
+    before = set() if testing else snapshot_outside()
+    if worker_mode:
         code = 1
-    leak = refuse_home_leaks()
-    sys.exit(code or leak)
+        try:
+            code = worker(args)
+        except Exception as exc:
+            sys.stderr.write(f"burst failed: {type(exc).__name__}: {exc}\n")
+            version = args.model_version or args.model
+            try:
+                finish(args.summary, time.time(), 0, False, "failed", f"{type(exc).__name__}: {exc}"[:200], version, 0, 0, "failed")
+            except Exception:
+                pass
+            code = 1
+        leak = 0 if testing else refuse_home_leaks(before)
+        return code or leak
+    code = supervise(args)
+    leak = 0 if testing else refuse_home_leaks(before)
+    return code or leak
+
+
+if __name__ == "__main__":
+    sys.exit(main())
