@@ -1,8 +1,14 @@
 # 01 — crawler
 
-## Progress (2026-11-03, decisions file ready)
+## Progress (2026-11-03, labelled bar met; Azure reclassify not run yet)
 
-`origin/main` is merged. Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md`. `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD. Department and team are stored. The skill "Go" no longer matches the English word. CI for commit `4a875a1` is green ([41531280840](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41531280840)).
+`origin/main` is merged, including the 240-row labelled file. On that file the classifier now scores precision 100%, recall 99.3% (133 kept of 134 gold keeps, 0 false keeps), domain accuracy 99.3%, and sub-domain micro-F1 0.953 (label tp 163, fp 5, fn 11). The bar is 95%, 95%, 95%, and 0.90. The one missed keep is a BizOps title whose excerpt is only the company introduction. CI prints the score line from `go test -count=1 -v -run '^TestLabeledBenchmark$' ./internal/filter`.
+
+Laptop check this session: `go vet` on the touched packages, then `go test -count=1` of `./internal/filter`, `./internal/jd`, `./internal/htmltext`, and `./internal/platform/greenhouse`. The full Postgres suite was not run here.
+
+Still to do on Mudit's server, after this commit is pushed: reclassify the open jobs, write `out/decisions.csv` on the first crawl, run a second crawl with the same binary at the default concurrency, then replace this note with the before/after counts and the per-board timings.
+
+Kept jobs are tagged with `domains[]` and `subdomains[]` from `docs/TAXONOMY.md`. `tech_category` is gone. A title that names a role is decided immediately; a bare title such as Engineer or Analyst is decided from the requirements section of the JD. Department and team are stored. The skill "Go" no longer matches the English word. CI for commit `4a875a1` is green ([41531280840](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41531280840)).
 
 The decisions crawl finished on Mudit's server at 2026-11-03 04:37 IST. Exit 0. Wall clock 1:21:03, crawler duration 1h20m4s, peak RSS 72,216 kB. It did not send `If-None-Match`, so boards that would have been 304 were fetched. Output is `~/Crypto_Paper_2/naukri247/out/crawl3.txt` and `out/crawl3.time`.
 

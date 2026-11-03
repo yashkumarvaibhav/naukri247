@@ -24,6 +24,7 @@ type ReclassResult struct {
 func (r ReclassResult) Format() string {
 	var b strings.Builder
 	writeCounts(&b, "before", r.Before)
+	fmt.Fprintf(&b, "jobs_before=%d jobs_after=%d\n", r.JobsBefore, r.JobsAfter)
 	fmt.Fprintf(&b, "deleted=%d\n", r.Deleted)
 	writeCounts(&b, "after", r.After)
 	fmt.Fprintf(&b, "before_unsure_pct=%s after_unsure_pct=%s\n", unsurePct(r.UnsureBefore, r.JobsBefore), unsurePct(r.UnsureAfter, r.JobsAfter))

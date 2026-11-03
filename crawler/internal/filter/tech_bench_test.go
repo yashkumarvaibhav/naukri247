@@ -2,15 +2,17 @@ package filter
 
 import (
 	"encoding/csv"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// TestLabeledBenchmark scores docs/TAXONOMY.md's quality bar when the
-// orchestrator's file is present. Until then the crawl's decisions.csv is what
-// gets labelled, and this test waits.
+// TestLabeledBenchmark scores testdata/labeled_titles.csv against the
+// taxonomy bar (precision, recall, and domain at least 95%, sub-domain
+// micro-F1 at least 0.90). It prints one score line. The workflow runs this
+// test with -v so that line shows up when the test passes.
 func TestLabeledBenchmark(t *testing.T) {
 	f, err := os.Open("testdata/labeled_titles.csv")
 	if err != nil {
@@ -50,6 +52,13 @@ func TestLabeledBenchmark(t *testing.T) {
 		wantDomains := splitSet(field(row, col, "domains"))
 		wantSubs := splitSet(field(row, col, "subdomains"))
 		got := Classify(title, dept, jd)
+		if os.Getenv("BENCH_MISSES") == "1" {
+			miss := (wantKeep != got.Keep) || (wantKeep && (!sameSet(got.Domains, wantDomains) || !sameSet(got.Subdomains, wantSubs)))
+			if miss {
+				t.Logf("MISS keep want=%v got=%v stage=%s reason=%s title=%q dept=%q\n  wantDom=%v gotDom=%v\n  wantSub=%v gotSub=%v",
+					wantKeep, got.Keep, got.Stage, got.DropReason, title, dept, wantDomains, got.Domains, wantSubs, got.Subdomains)
+			}
+		}
 		switch {
 		case wantKeep && got.Keep:
 			tp++
@@ -73,7 +82,7 @@ func TestLabeledBenchmark(t *testing.T) {
 	rec := ratio(tp, tp+fn)
 	dom := ratio(domainHit, domainN)
 	f1 := microF1(subTP, subFP, subFN)
-	t.Logf("precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f", prec, rec, dom, f1)
+	fmt.Printf("benchmark precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f keep_tp=%d keep_fp=%d keep_fn=%d sub_tp=%d sub_fp=%d sub_fn=%d\n", prec, rec, dom, f1, tp, fp, fn, subTP, subFP, subFN)
 	if prec < 0.95 || rec < 0.95 || dom < 0.95 || f1 < 0.90 {
 		t.Fatalf("below taxonomy bar: precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f", prec, rec, dom, f1)
 	}
