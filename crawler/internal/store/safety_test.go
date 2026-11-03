@@ -514,7 +514,7 @@ func TestStaleDropLeavesEditedJob(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	subs, _ := jobState(t, s, ctx, "Backend Engineer")
+	subs, _ := jobState(t, s, ctx, edited.Title)
 	if len(subs) != 1 || subs[0] != "backend" {
 		t.Fatalf("stale drop removed or retagged the edited job: %v", subs)
 	}
