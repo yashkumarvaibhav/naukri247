@@ -110,18 +110,35 @@ request (it only writes to the database).
   - a listing the board still returns is observed even when the rules would drop it. Absence (CR-9) counts
     source misses, not "the classifier did not keep it". A cached label is applied before the row is written,
     and an unchanged decision does not rewrite the job.
-  - an answer whose job expired, whose rescue listing disappeared, or whose title/department/text changed is
-    cancelled. One stale answer does not roll back the rest of the batch, and it does not insert a closed listing.
+  - an answer whose job expired, whose rescue listing disappeared, or whose title, department, or text changed
+    is cancelled. That gate covers a keep, a drop, and the invalid-answer fallback: a stale drop does not delete
+    the edited job, and two malformed answers do not restore the old labels. One stale answer does not roll back
+    the rest of the batch, and it does not insert a closed listing. The check and the write are conditional in
+    the database, so a second connection that commits a new key or a new posting in between is left alone.
   - until the model answers, the rules decision stands; if the GPU or server is unavailable, rules alone continue
     (`tech_unsure` marks undecided ones) — nothing user-facing depends on the GPU.
   - postings the rules would drop but that are only *ambiguous* are kept in the queue so the model can rescue them
     (recall).
+  - the model version is `<id>@<snapshot>+<prompt>+<taxonomy>`. The snapshot is the cached Hugging Face commit
+    (`539535859b135b0244c91f3e59816150c8056698` for Qwen2.5-14B-Instruct-AWQ,
+    `5c7cb76a268fc6cfbb9c4777eb24ba6e27f9ee6c` for Qwen2.5-32B-Instruct-AWQ), not a calendar date. The loader,
+    cache, prompts, export, apply, burst record, and scorer use that same string. A supplied version that does
+    not match is rejected before inference.
+  - a fresh burst moves an existing output aside and writes a run manifest. `--resume` appends only when that
+    manifest matches the run id, model version, and input hash. Scoring a candidate requires a valid model answer
+    for every requested row; rules-only scores are printed separately and cannot say the model meets the bar.
+    Runtime fallback, when a live answer is missing, stays in `Combine`.
+  - done, fallback, and cancelled queue rows are kept for 14 days and their payloads are cleared when they leave
+    `pending`. Pending rows and `jobs.expired_jobs` are not part of that cleanup. `classify prune` is the command;
+    it is not run against Azure from this task.
   - **GPU etiquette:** GPU 0 only (`CUDA_VISIBLE_DEVICES=0`); start only if GPU 0 has < 2 GB used and < 10%
     utilisation, else skip and retry next burst; cap GPU memory (e.g. 60%); load → classify → unload (never hold
-    the GPU between bursts); `nice -n 19`. A parent process owns the burst's process group and kills that group
-    at a hard ceiling of 60 minutes, including a stuck load. Partial output is kept. The summary says timeout,
-    skip, or failure truthfully. The kill never targets another user's processes, and required device and memory
-    options are never dropped to make loading start. Log GPU minutes, items and throughput per burst.
+    the GPU between bursts); `nice -n 19`. A parent process records the burst's process group at start and reaps
+    that group on every exit: timeout, parent SIGINT or SIGTERM, worker failure, and a leader that has already
+    exited. NaN and other non-finite limits are rejected. The hard ceiling stays 60 minutes. Partial output is
+    kept. The summary says timeout, interruption, cleanup failure, skip, or failure truthfully. The kill never
+    targets another user's processes, and required device and memory options are never dropped to make loading start.
+    Log GPU minutes, items and throughput per burst.
   - everything (Python via uv, model files, caches: `HF_HOME`, pip/vLLM caches) inside `~/Crypto_Paper_2/naukri247/`;
     public job data only.
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
