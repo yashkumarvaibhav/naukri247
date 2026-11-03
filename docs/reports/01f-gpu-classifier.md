@@ -1,14 +1,18 @@
 # 01f — GPU classifier
 
-## Progress (2026-11-03, code on the branch, benchmark not run yet)
+## Progress (2026-11-03, first model scored, second model downloading)
 
 Branch `task/01f-gpu-classifier`, from `task/01-crawler` plus `origin/main` (`7e33044`, CR-15).
 
-Done in the repo: the queue, the cache, prompt building, JSON checking, the crawl hook, and `crawler/gpu/burst.py`. Clear title and department decisions stay with the rules. Unclear postings, including ones the rules would drop, are queued, and so is sub-domain tagging for kept jobs. A missing or invalid model answer leaves the rules decision and sets `tech_unsure` on an undecided keep.
+`Qwen/Qwen2.5-14B-Instruct-AWQ` (Apache-2.0, 9.3 GB) scored the 240-row benchmark on GPU 0: precision 97.8%, recall 99.3%, domain 97.0%, sub-domain F1 0.724. The first three clear the bar. Sub-domain F1 does not (bar 0.90). The burst classified 176 rows in 64 seconds (164 items/minute), host CPU 32%, RSS about 2.3 GB, then unloaded. GPU 0 was 0 MiB afterwards.
 
-Model chosen for the first burst: `Qwen/Qwen2.5-14B-Instruct-AWQ`, Apache-2.0, about 9 GB, run with vLLM on Python 3.12. Weights and caches stay in `~/Crypto_Paper_2/naukri247/` and are not in git. vLLM is still installing on Mudit's server. GPU 0 was idle on memory (0 MiB) with utilisation above the 10% line when this note was written, so the burst waits until GPU 0 is under 2 GB and under 10%.
+vLLM is 0.32.0+cu129 in `venvs/gpu129` because the machine's driver is CUDA 12.9. The engine runs in-process with eager mode; the multiprocess engine hung on this host. Weights were downloaded with xet disabled after xet stalled.
 
-Not done yet: the 240-row scores, a second model if those miss the bar, the Azure backfill, and one crawl plus its burst. Those numbers replace this note.
+`relabelJob` read job-source rows and updated them on the same connection, which made `TestClassifyQueueCacheRescueAndFallback` fail with "conn busy". The rows are closed before the updates. The burst script now redirects Triton, FlashInfer, Torch, vLLM, CUDA, Hugging Face and uv caches into the project folder, and exits if a run creates anything new under `~/.cache`, `~/.triton`, `~/.nv` or `~/.local/share`.
+
+Stalled 14B partial files were deleted. The Hugging Face folder is 13 GB: the complete 9.3 GB 14B weights, plus the 32B download still in progress. GPU memory stays capped at 60% for the 32B run.
+
+Next: `Qwen/Qwen2.5-32B-Instruct-AWQ` (Apache-2.0, 18 GB) is downloading into the same cache. Not done yet: that model's scores, the Azure backfill, and one crawl plus its burst.
 
 ## What the code does
 

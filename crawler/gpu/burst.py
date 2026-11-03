@@ -28,13 +28,36 @@ os.environ["XDG_CACHE_HOME"] = os.path.join(HOME, "cache")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(HOME, "xdg-config")
 os.environ["TMPDIR"] = os.path.join(HOME, "tmp")
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-os.environ.setdefault("UV_CACHE_DIR", os.path.join(HOME, "cache", "uv"))
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+# The multiprocess V1 engine hung after the weights loaded on this host.
+# In-process eager mode finishes the burst and still releases the card on exit.
+os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+os.environ["PYTHONUNBUFFERED"] = "1"
+# Same redirects as env.sh. Libraries must not fall back to the home directory.
+os.environ["UV_CACHE_DIR"] = os.path.join(HOME, "cache", "uv")
+os.environ["UV_PYTHON_INSTALL_DIR"] = os.path.join(HOME, "python")
+os.environ["UV_TOOL_DIR"] = os.path.join(HOME, "cache", "uv-tools")
+os.environ["XDG_DATA_HOME"] = os.path.join(HOME, "xdg-data")
+os.environ["PIP_CACHE_DIR"] = os.path.join(HOME, "cache", "pip")
+os.environ["TRITON_HOME"] = os.path.join(HOME, "cache", "triton-home")
+os.environ["TRITON_CACHE_DIR"] = os.path.join(HOME, "cache", "triton")
+os.environ["FLASHINFER_WORKSPACE_BASE"] = os.path.join(HOME, "cache")
+os.environ["TORCH_HOME"] = os.path.join(HOME, "cache", "torch")
+os.environ["TORCHINDUCTOR_CACHE_DIR"] = os.path.join(HOME, "cache", "torchinductor")
+os.environ["CUDA_CACHE_PATH"] = os.path.join(HOME, "cache", "nv-compute")
 
 for path in (
     os.environ["HF_HOME"],
     os.environ["VLLM_CACHE_ROOT"],
     os.environ["XDG_CACHE_HOME"],
+    os.environ["XDG_DATA_HOME"],
     os.environ["TMPDIR"],
+    os.environ["TRITON_CACHE_DIR"],
+    os.environ["TRITON_HOME"],
+    os.environ["TORCH_HOME"],
+    os.environ["TORCHINDUCTOR_CACHE_DIR"],
+    os.environ["CUDA_CACHE_PATH"],
+    os.environ["UV_CACHE_DIR"],
     os.path.join(HOME, "logs"),
     os.path.join(HOME, "out"),
 ):
@@ -44,6 +67,48 @@ try:
     os.nice(19)
 except OSError:
     pass
+
+
+def outside_roots():
+    """Home directories the GPU libraries must not create."""
+    home = Path.home()
+    return [
+        home / ".cache",
+        home / ".triton",
+        home / ".nv",
+        home / ".local" / "share",
+    ]
+
+
+def snapshot_outside():
+    found = set()
+    for root in outside_roots():
+        if not root.exists():
+            continue
+        found.add(str(root))
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            for name in dirnames:
+                found.add(os.path.join(dirpath, name))
+            for name in filenames:
+                found.add(os.path.join(dirpath, name))
+    return found
+
+
+OUTSIDE_BEFORE = snapshot_outside()
+
+
+def outside_leaks():
+    return sorted(snapshot_outside() - OUTSIDE_BEFORE)
+
+
+def refuse_home_leaks():
+    leaks = outside_leaks()
+    if not leaks:
+        return 0
+    sys.stderr.write(f"cache leaked outside naukri247: {len(leaks)} new paths\n")
+    for path in leaks[:30]:
+        sys.stderr.write(path + "\n")
+    return 1
 
 
 def gpu0():
@@ -226,6 +291,7 @@ def main():
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         finish(args.summary, started, 0, True, "gpu_check_failed", str(exc)[:200], version, 0, 0)
         return 0
+    print(f"gpu0 used_mib={used:.0f} util_pct={util:.0f} total_mib={total:.0f}", flush=True)
     if not free_enough(used, util):
         finish(
             args.summary,
@@ -250,12 +316,31 @@ def main():
         "gpu_memory_utilization": cap,
         "max_model_len": 5120,
         "enable_prefix_caching": True,
+        "enforce_eager": True,
         "download_dir": os.environ["HF_HOME"],
         "trust_remote_code": False,
     }
     if "awq" in args.model.lower():
         kwargs["quantization"] = "awq"
-    llm = LLM(**kwargs)
+    print(f"loading {args.model} cap={cap:.3f}", flush=True)
+    # vLLM drops constructor arguments between releases. HF_HOME already
+    # pins the download, so an unknown cache argument is safe to skip.
+    dropped = []
+    while True:
+        try:
+            llm = LLM(**kwargs)
+            break
+        except TypeError as exc:
+            message = str(exc)
+            if "unexpected keyword argument" not in message:
+                raise
+            name = message.rsplit(" ", 1)[-1].strip("'\"")
+            if name not in kwargs:
+                raise
+            kwargs.pop(name)
+            dropped.append(name)
+            print(f"dropped unsupported argument {name}", flush=True)
+    print("loaded", flush=True)
     clk = os.sysconf("SC_CLK_TCK")
     _, cpu0 = group_stats(os.getpid())
     peak_rss = 0
@@ -305,6 +390,8 @@ def main():
     wall = max(time.time() - started, 0.001)
     cpu_pct = ((cpu1 - cpu0) / clk) / wall * 100
     note = f"gpu_memory_utilization={cap:.3f}"
+    if dropped:
+        note += " dropped=" + ",".join(dropped)
     if done < len(rows):
         note += f" stopped={done}/{len(rows)}"
     finish(args.summary, started, done, False, "", note, version, peak_rss, cpu_pct)
@@ -312,9 +399,12 @@ def main():
 
 
 if __name__ == "__main__":
+    code = 1
     try:
-        sys.exit(main())
+        code = main()
     except Exception as exc:
         # The card must not stay loaded if startup fails after the check.
         sys.stderr.write(f"burst failed: {type(exc).__name__}: {exc}\n")
-        sys.exit(1)
+        code = 1
+    leak = refuse_home_leaks()
+    sys.exit(code or leak)

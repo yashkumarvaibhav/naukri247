@@ -49,10 +49,18 @@ case "\$cmd" in
     export VLLM_CACHE_ROOT="\$N247_HOME/cache/vllm"
     export XDG_CACHE_HOME="\$N247_HOME/cache"
     export XDG_CONFIG_HOME="\$N247_HOME/xdg-config"
+    export XDG_DATA_HOME="\$N247_HOME/xdg-data"
     export TMPDIR="\$N247_HOME/tmp"
+    export TRITON_CACHE_DIR="\$N247_HOME/cache/triton"
+    export TRITON_HOME="\$N247_HOME/cache/triton-home"
+    export FLASHINFER_WORKSPACE_BASE="\$N247_HOME/cache"
+    export TORCH_HOME="\$N247_HOME/cache/torch"
+    export TORCHINDUCTOR_CACHE_DIR="\$N247_HOME/cache/torchinductor"
+    export CUDA_CACHE_PATH="\$N247_HOME/cache/nv-compute"
     export CUDA_VISIBLE_DEVICES=0
     export HF_HUB_DISABLE_TELEMETRY=1
-    exec nice -n 19 uv run --no-project --python "\$N247_HOME/venvs/gpu/bin/python" "\$N247_HOME/app/crawler/gpu/burst.py" "\$@"
+    export HF_HUB_DISABLE_XET=1
+    exec nice -n 19 uv run --no-project --python "\$N247_HOME/venvs/gpu129/bin/python" "\$N247_HOME/app/crawler/gpu/burst.py" "\$@"
     ;;
   verify)
     exec nice -n 19 "\$N247_HOME/bin/naukri247" seeds verify "\$@"
