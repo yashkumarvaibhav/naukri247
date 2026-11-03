@@ -49,6 +49,30 @@ func TestRestoreThinTitleLeavesRichTextAndDrops(t *testing.T) {
 	if !sameSet(unclear.Subdomains, []string{"ai_ml"}) {
 		t.Fatalf("unclear title should stay %+v", unclear)
 	}
+	swapped := TagsFromModel(model, []string{"backend", "backend"})
+	if !swapped.Keep || !sameSet(swapped.Subdomains, []string{"backend"}) || !sameSet(swapped.Domains, []string{DomainSoftware}) {
+		t.Fatalf("retagged %+v", swapped)
+	}
+	if TagsFromModel(dropped, []string{"backend"}).Keep {
+		t.Fatal("drop grew tags")
+	}
+}
+
+func TestEditSavedTagsUsesTitleAndSkillCounts(t *testing.T) {
+	model := Decision{Keep: true, Subdomains: []string{"backend", "frontend"}, Domains: []string{DomainSoftware}}
+	got := EditSavedTags("Full Stack Engineer", "Ship the UI and the APIs.", model)
+	if !sameSet(got.Subdomains, []string{"full_stack"}) {
+		t.Fatalf("full stack %+v", got.Subdomains)
+	}
+	lead := Decision{Keep: true, Subdomains: []string{"engineering_management", "solutions_architecture"}}
+	got = EditSavedTags("Solutions Architect", "Design the system the customer will run.", lead)
+	if contains(got.Subdomains, "engineering_management") || !contains(got.Subdomains, "solutions_architecture") {
+		t.Fatalf("leadership %+v", got.Subdomains)
+	}
+	drop := Decision{DropReason: "model"}
+	if EditSavedTags("Backend Engineer", "Build APIs.", drop).Keep {
+		t.Fatal("drop changed")
+	}
 }
 
 func TestThinTitleReplay(t *testing.T) {

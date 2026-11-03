@@ -179,6 +179,49 @@ func BuildPrompt(title, department, requirements, responsibilities string) (syst
 	return system, u.String()
 }
 
+// BuildSubsetPrompt asks for a subset of an already-built candidate list.
+// The caller rejects any id that was not a candidate.
+func BuildSubsetPrompt(title, department, requirements, responsibilities string, candidates []string) (string, string) {
+	var b strings.Builder
+	b.WriteString("You choose sub-domain ids for one job. Reply with one JSON object and no other text.\n")
+	b.WriteString("Keys: keep (boolean), domains (array), subdomains (array of ids), confidence (number from 0 to 1), reason (one short sentence).\n")
+	b.WriteString("Use only ids from the candidate list. Do not invent ids. One id is the usual answer. Add a second id only when the title or the duties assign two different kinds of work. A language, a tool, or a cloud host is not a second job.\n")
+	b.WriteString("Candidates:\n")
+	byID := map[string]Subdomain{}
+	for _, s := range AllSubdomains {
+		byID[s.ID] = s
+	}
+	for _, id := range candidates {
+		s, ok := byID[id]
+		if !ok {
+			continue
+		}
+		b.WriteString("- ")
+		b.WriteString(s.ID)
+		b.WriteString(": ")
+		b.WriteString(s.Name)
+		b.WriteString(". ")
+		b.WriteString(s.Hint)
+		b.WriteString("\n")
+	}
+	system := b.String()
+	dept := strings.TrimSpace(department)
+	if dept == "" {
+		dept = "(none)"
+	}
+	var u strings.Builder
+	u.WriteString("Title: ")
+	u.WriteString(oneLine(title))
+	u.WriteString("\nDepartment: ")
+	u.WriteString(oneLine(dept))
+	u.WriteString("\nRequirements:\n")
+	u.WriteString(blank(requirements))
+	u.WriteString("\nResponsibilities:\n")
+	u.WriteString(blank(responsibilities))
+	u.WriteString("\n")
+	return system, u.String()
+}
+
 func example(title, dept, req, resp, json string) string {
 	var b strings.Builder
 	b.WriteString("Title: ")

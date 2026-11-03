@@ -13,6 +13,8 @@ Branch `task/01f-subdomain-experiment`, worktree separate from `main`, started a
 
 The benchmark candidate from 01f-q is unchanged: prompt `p3` at `1ebb2ae`, sub-domain F1 **0.757** (176/176 coverage, precision 0.978, recall 0.993, domain 0.978, sub TP/FP/FN 131/41/43).
 
+A later offline edit of the saved p3 tags, `EditSavedTags`, was scored on both development sets and was not promoted. It keeps a stack tag only when the existing title rule names it, or the model already emitted it and that skill family has two hits. It deletes engineering-management the title did not name, and it fills title hits such as CAD/EDA. On the 60-row set the score moved from 0.824 to **0.821** (sub TP/FP/FN 32/7/7). On the 41-row set it moved from 0.817 to **0.861** (31/4/6). Keep precision and recall stayed on the p3 line. The edit removes extras and also removes some second tags that were correct, so it does not reach 0.90. The 240-row file was not scored with it.
+
 ## Result
 
 No candidate is frozen for an independent check. The bar on a full-coverage run is 95% / 95% / 95% / 0.90.
