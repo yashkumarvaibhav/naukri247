@@ -9,7 +9,7 @@ Branch `task/01f-subdomain-experiment`, worktree separate from `main`, started a
 | `d7a0b6b` | 41-row development labels, written before any model answer on those rows, and the thin-evidence title gate. |
 | `ce7ac21` | Scorer for that gate on the new labels. It does not change the prompt. |
 | `ce9f7cf` | Prompt `p4`. Scored on the 41-row set, then rejected. |
-| report commit | Restores prompt `p3` and records this experiment. It does not change a tag decision. |
+| `5ef5c11` | Restores prompt `p3` and records this experiment. It does not change a tag decision. |
 
 The benchmark candidate from 01f-q is unchanged: prompt `p3` at `1ebb2ae`, sub-domain F1 **0.757** (176/176 coverage, precision 0.978, recall 0.993, domain 0.978, sub TP/FP/FN 131/41/43).
 
