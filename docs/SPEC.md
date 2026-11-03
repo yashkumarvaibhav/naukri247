@@ -156,6 +156,13 @@ request (it only writes to the database).
     public job data only.
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
+  - **01f-q evaluation:** use the approved cached 14B snapshot. Label a separate development set before inference
+    and use it to compare up to three prompt versions, including the p1 baseline. Freeze one candidate before
+    scoring the frozen 240-row benchmark. The orchestrator evaluates the frozen candidate on the hidden set and a
+    separate unseen sample. Keep prompt/result/summary files per run and record the snapshot, candidate commit,
+    prompt version, input hashes, coverage, confusion counts and GPU time. Allow 20 GPU minutes for development
+    and benchmark, with 10 reserved for independent evaluation. A candidate needs full model coverage and the
+    CR-6 bar on the benchmark and independent evaluation before a separate live rollout task.
 - **CR-13 Schedule (later milestone):** API crawls at 06:00, 13:00, 19:00 IST; browser pages and full Workday
   sweeps at 02:00 IST; company discovery weekly.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
