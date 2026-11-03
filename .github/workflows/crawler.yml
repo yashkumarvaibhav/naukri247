@@ -50,7 +50,7 @@ jobs:
       - name: classifier benchmark
         run: go test -count=1 -v -run '^TestLabeledBenchmark$' ./internal/filter
       - name: burst supervisor
-        working-directory: gpu
+        working-directory: crawler/gpu
         run: python3 -m unittest burst_test.py
       - name: build linux/amd64
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
