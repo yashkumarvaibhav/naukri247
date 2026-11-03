@@ -41,18 +41,19 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	Client       *httpclient.Client
-	Applier      Applier
-	Seeds        []seed.Board
-	Platform     string
-	Board        string
-	Limit        int
-	JSONL        string
-	Decisions    string
-	BaseURL      string
-	WorkdayPages int
-	SRPages      int
-	Out          io.Writer
+	Client        *httpclient.Client
+	Applier       Applier
+	Seeds         []seed.Board
+	Platform      string
+	Board         string
+	Limit         int
+	JSONL         string
+	Decisions     string
+	BaseURL       string
+	WorkdayPages  int
+	SRPages       int
+	ClassifyModel string
+	Out           io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	decLog   *decisionLog
@@ -326,6 +327,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		return boardResult{notModified: true, expired: applied.Expired, line: fmt.Sprintf("%s status=304 expired=%d", label, applied.Expired)}
 	}
 	var kept []store.Posting
+	var queued []store.ClassifyItem
 	var dropLoc, dropTech int
 	seenSrc := map[string]struct{}{}
 	for i := range res.Postings {
@@ -366,6 +368,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					if d.NeedsJD {
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 						dropTech++
+						queued = append(queued, toQueueItem(p, place, d, "", false, true))
 					}
 					noteAttachment(opt, plainOf(p), p.DescriptionHTML)
 					opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
@@ -404,10 +407,19 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		noteAttachment(opt, plain, p.DescriptionHTML)
 		opt.decLog.Write(b.Company, b.Platform, p, d, plain)
 		if !d.Keep {
+			if filter.Route(d) == filter.RouteDecide {
+				queued = append(queued, toQueueItem(p, place, d, plain, hasPlain, true))
+			}
 			dropTech++
 			continue
 		}
+		if filter.Route(d) == filter.RouteDecide {
+			d.Unsure = true
+		}
 		row := toStore(p, place, d, hasPlain)
+		if route := filter.Route(d); route == filter.RouteDecide || route == filter.RouteSubdomains {
+			queued = append(queued, toQueueItem(p, place, d, plain, hasPlain, false))
+		}
 		kept = append(kept, row)
 		if enc != nil {
 			enc.write(row)
@@ -422,6 +434,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))
+		}
+		if len(queued) > 0 {
+			if eq, ok := opt.Applier.(classifyEnqueuer); ok {
+				if qerr := eq.EnqueueClassify(ctx, store.ClassifyBatch{
+					BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
+					ModelVersion: opt.ClassifyModel, Items: queued,
+				}); qerr != nil {
+					return failBoard(ctx, opt, boardID, label, fmt.Errorf("classify queue: %w", qerr))
+				}
+			}
 		}
 	}
 	trunc := ""

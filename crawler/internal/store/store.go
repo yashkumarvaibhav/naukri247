@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
@@ -323,11 +324,9 @@ func (s *Store) SaveRun(ctx context.Context, r RunRecord) error {
 }
 
 func gzipText(s string) ([]byte, []byte) {
-	if len(s) > 80000 {
-		s = s[:80000]
-	}
-	sum := sha256.Sum256([]byte(s))
-	var buf bytes.Buffer
+	s = filter.ClipPlain(s)
+	sum := filter.DescriptionHash(s)
+	buf := bytes.Buffer{}
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
 	_, _ = zw.Write([]byte(s))
 	_ = zw.Close()

@@ -4,7 +4,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -109,75 +108,4 @@ func field(row []string, col map[string]int, name string) string {
 func truth(s string) bool {
 	s = strings.ToLower(strings.TrimSpace(s))
 	return s == "true" || s == "1" || s == "yes" || s == "keep"
-}
-
-func splitSet(s string) []string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	var out []string
-	for _, p := range strings.FieldsFunc(s, func(r rune) bool { return r == '|' || r == ';' }) {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return unique(out)
-}
-
-func sameSet(a, b []string) bool {
-	a, b = unique(a), unique(b)
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func micro(pred, gold []string) (tp, fp, fn int) {
-	p := map[string]struct{}{}
-	g := map[string]struct{}{}
-	for _, s := range pred {
-		p[s] = struct{}{}
-	}
-	for _, s := range gold {
-		g[s] = struct{}{}
-	}
-	for s := range p {
-		if _, ok := g[s]; ok {
-			tp++
-		} else {
-			fp++
-		}
-	}
-	for s := range g {
-		if _, ok := p[s]; !ok {
-			fn++
-		}
-	}
-	return tp, fp, fn
-}
-
-func ratio(n, d int) float64 {
-	if d == 0 {
-		return 1
-	}
-	return float64(n) / float64(d)
-}
-
-func microF1(tp, fp, fn int) float64 {
-	p := ratio(tp, tp+fp)
-	r := ratio(tp, tp+fn)
-	if p+r == 0 {
-		return 0
-	}
-	v := 2 * p * r / (p + r)
-	// Keep a stable value for the log line.
-	parsed, _ := strconv.ParseFloat(strconv.FormatFloat(v, 'f', 4, 64), 64)
-	return parsed
 }

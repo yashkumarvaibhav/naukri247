@@ -131,7 +131,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			res.Updated++
 			continue
 		}
-		if err := s.insertJob(ctx, tx, in, p, cities); err != nil {
+		if _, err := s.insertJob(ctx, tx, in, p, cities); err != nil {
 			return ApplyResult{}, err
 		}
 		res.New++
@@ -268,10 +268,10 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 	return writeSearch(ctx, tx, jobID, p, locs, skillIDs, cities)
 }
 
-func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) error {
+func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) (int64, error) {
 	desc, descHash, skillIDs, err := s.materialize(p, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	sum := hashPosting(p, descHash, skillIDs)
 	var jobID int64
@@ -288,15 +288,18 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team).Scan(&jobID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := insertSource(ctx, tx, in.BoardID, jobID, p, sum); err != nil {
-		return err
+		return 0, err
 	}
 	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
-		return err
+		return 0, err
 	}
-	return writeSearch(ctx, tx, jobID, p, p.Locations, skillIDs, cities)
+	if err := writeSearch(ctx, tx, jobID, p, p.Locations, skillIDs, cities); err != nil {
+		return 0, err
+	}
+	return jobID, nil
 }
 
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16) error {

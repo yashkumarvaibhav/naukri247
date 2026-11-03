@@ -12,6 +12,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -34,6 +35,8 @@ func main() {
 		os.Exit(runStats())
 	case "reclassify":
 		os.Exit(runReclassify())
+	case "classify":
+		os.Exit(runClassify(os.Args[2:]))
 	case "seeds":
 		os.Exit(runSeeds(os.Args[2:]))
 	case "-h", "--help", "help":
@@ -50,6 +53,7 @@ func usage() {
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
   naukri247 reclassify
+  naukri247 classify version | prompts | score | export | apply | backfill | status | record
   naukri247 seeds verify [--seed PATH] [--keep PATH]
 
 `, version.Version)
@@ -163,8 +167,9 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:    *decisions,
-		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		Decisions:     *decisions,
+		ClassifyModel: filter.ModelVersion(os.Getenv("CLASSIFY_MODEL")),
+		WorkdayPages:  cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crawl failed")
