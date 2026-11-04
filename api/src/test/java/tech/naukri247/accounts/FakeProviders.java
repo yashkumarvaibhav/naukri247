@@ -23,7 +23,7 @@ public class FakeProviders implements AutoCloseable {
   final Map<String, String> mail = new ConcurrentHashMap<>();
   final AtomicBoolean failMail = new AtomicBoolean();
   final AtomicInteger exchanges = new AtomicInteger();
-  volatile java.util.function.BiConsumer<String,String> statusChange=(email,status)->{};
+  volatile java.util.function.BiConsumer<String, String> statusChange = (email, status) -> {};
   volatile Runnable isolate = () -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();
@@ -129,7 +129,18 @@ public class FakeProviders implements AutoCloseable {
                 value == null ? 404 : 200,
                 JSONObjectUtils.toJSONString(Map.of("code", value == null ? "" : value)));
           });
-      server.createContext("/status", e -> {var p=params(e.getRequestURI().getRawQuery());String status=p.get("status");if(!Set.of("active","locked","deleting").contains(status)){reply(e,400,"{}");return;}statusChange.accept(p.get("email"),status);reply(e,200,"{}");});
+      server.createContext(
+          "/status",
+          e -> {
+            var p = params(e.getRequestURI().getRawQuery());
+            String status = p.get("status");
+            if (!Set.of("active", "locked", "deleting").contains(status)) {
+              reply(e, 400, "{}");
+              return;
+            }
+            statusChange.accept(p.get("email"), status);
+            reply(e, 200, "{}");
+          });
       server.createContext(
           "/isolate",
           e -> {

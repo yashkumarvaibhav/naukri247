@@ -282,7 +282,7 @@ export function renderJobs(
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
   const main = `<h1 class="page-title">Browse jobs</h1>
-    <p class="lede">Browse publicly. Personal matching and saved searches are coming later.</p>
+    <p class="lede">Explore the saved jobs. Personal matching and saved searches are coming later.</p>
     <div class="browse">
       <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
       <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
