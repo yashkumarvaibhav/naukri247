@@ -36,10 +36,8 @@ public class Security {
   SecurityFilterChain chain(HttpSecurity http, Accounts accounts, Settings settings)
       throws Exception {
     return http.csrf(
-            c ->
-                c
-                    .disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet
-                                // sessions.
+            c -> c.disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet
+        // sessions.
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .requestCache(c -> c.disable())
         .formLogin(c -> c.disable())

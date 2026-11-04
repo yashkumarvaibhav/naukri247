@@ -25,15 +25,16 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Format Java in CI for review artifact
+      - name: Java format check (CI only)
         run: |
           curl -fsSL https://github.com/google/google-java-format/releases/download/v1.37.0/google-java-format-1.37.0-all-deps.jar -o "$RUNNER_TEMP/naukri247-java-format.jar"
-          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --replace $(find api/src -name '*.java')
+          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --dry-run --set-exit-if-changed $(find api/src -name '*.java')
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: naukri247-formatted-source-${{ github.sha }}
           path: api/src/**/*.java
+          retention-days: 7
       - name: API suites and fresh schema migrations
         run: mvn -B -f api/pom.xml verify
       - name: Production JAR excludes fake providers
@@ -44,6 +45,7 @@ jobs:
         with:
           name: naukri247-api-${{ github.sha }}
           path: api/target/surefire-reports/
+          retention-days: 7
 
       - uses: actions/setup-node@v4
         with:
@@ -77,6 +79,7 @@ jobs:
         if: always()
         with:
           name: naukri247-accounts-browser-${{ github.sha }}
+          retention-days: 7
           path: |
             web/test-results/
             web/playwright-report/

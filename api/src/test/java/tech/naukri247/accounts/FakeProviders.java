@@ -92,7 +92,7 @@ public class FakeProviders implements AutoCloseable {
                                   ? now.minusSeconds(3600)
                                   : now.plusSeconds(300)))
                       .claim("name", q.get("name"))
-                          .claim("email", q.get("email"))
+                      .claim("email", q.get("email"))
                       .claim("email_verified", !mode.equals("unverified"))
                       .claim("nonce", mode.equals("nonce") ? "wrong" : q.get("nonce"));
               if (mode.equals("noexpiry")) claims.expirationTime(null);
