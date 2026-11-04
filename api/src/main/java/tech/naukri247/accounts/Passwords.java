@@ -34,7 +34,7 @@ public class Passwords {
       throw new ApiError(400, "password_mismatch");
     String normalized = password.strip().toLowerCase(Locale.ROOT);
     String base = normalized.replaceFirst("[0-9\\p{Punct}\\s]+$", "");
-    boolean commonVariant = common.contains(Crypto.hash(normalized))
+    boolean commonVariant = normalized.isEmpty() || common.contains(Crypto.hash(normalized))
         || (base.length() >= 4 && common.contains(Crypto.hash(base)));
     if (password.codePointCount(0, password.length()) < 10
         || password.length() > 256

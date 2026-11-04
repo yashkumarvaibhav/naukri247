@@ -55,6 +55,12 @@ test("ordered email signup, optional skip, automatic signin and persistent profi
   await page.getByLabel("Full name", { exact: true }).fill("Test Person"); await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "04-email-verification");
+  await page.reload(); await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await page.getByRole("button", { name: "Wrong email?" }).click();
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Test Person"); await expect(page.getByLabel("Email address")).toHaveValue(email);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue(""); await expect(page.getByLabel("Confirm password")).toHaveValue("");
+  await request.get("http://127.0.0.1:8799/advance?seconds=61");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
   await verify(page, request, email); await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "05-optional-two-step");
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await capture(page, info, "06-profile-nudge");
@@ -70,7 +76,10 @@ test("real TOTP and recovery setup, factor signin and protected password recover
   const { epoch } = await (await request.get("http://127.0.0.1:8799/clock")).json() as { epoch: number };
   await page.getByLabel("Authenticator code", { exact: true }).fill(token(secret, epoch)); await page.getByRole("button", { name: "Confirm authenticator" }).click();
   await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeVisible(); const recovery = (await page.locator("#recovery-codes").textContent())!.split(/\s+/);
-  expect(recovery).toHaveLength(10); await expect(page.getByRole("button", { name: "Finish signup" })).toBeDisabled(); await capture(page, info, "09-recovery-save");
+  expect(recovery).toHaveLength(10);
+  const downloadEvent = page.waitForEvent("download"); await page.getByRole("button", { name: "Download codes" }).click();
+  expect((await downloadEvent).suggestedFilename()).toBe("naukri247-recovery-codes.txt");
+  await expect(page.getByRole("button", { name: "Finish signup" })).toBeDisabled(); await capture(page, info, "09-recovery-save");
   await page.getByLabel("I've saved my recovery codes").check(); await page.getByRole("button", { name: "Finish signup" }).click(); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await signin(page, username);
   await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "10-signin-factor");

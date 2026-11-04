@@ -492,7 +492,7 @@ public class AuthFlows {
         () -> {
           var flow = flow(preauth, id);
           stage(flow, "google", "google_username");
-          String full = fullName(name);
+          String full = fullName(name == null || name.isBlank() ? (String) flow.get("full_name") : name);
           claim(flow, username, preauth, ip);
           a.db.update(
               "UPDATE app.auth_flows SET full_name=?,stage='totp' WHERE id=?",

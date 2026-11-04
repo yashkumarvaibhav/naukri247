@@ -75,6 +75,7 @@ class AccountIntegrationTest {
     provider.email = "google@example.test";
     provider.sub = "stable-sub";
     provider.mode = "valid";
+    provider.name = null;
   }
 
   @AfterAll
@@ -1184,4 +1185,49 @@ class AccountIntegrationTest {
     assertEquals(secret, totp.decrypt(encrypted, "flow:one"));
     assertThrows(IllegalStateException.class, () -> totp.decrypt(encrypted, "flow:two"));
   }
+  @Test
+  void googleProvidedNameAndTotpProtectedExistingIdentityRemainIntact() {
+    provider.name = "Provider Full Name";
+    Browser google = new Browser();
+    assertEquals("/signup", google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
+    google.boot();
+    assertEquals("Provider Full Name", google.state.get("fullName"));
+    google.step("/api/auth/google/onboard", Map.of("username", "provider.name"));
+    google.step("/api/auth/signup/totp/skip", Map.of());
+    assertEquals("Provider Full Name", google.state.get("fullName"));
+    Browser email = new Browser();
+    email.verified("google.factor", "googlefactor@example.test");
+    enable(email, setup(email));
+    String before = db.queryForObject("SELECT totp_secret_enc FROM app.users WHERE email='googlefactor@example.test'", String.class);
+    provider.email = "googlefactor@example.test";
+    provider.sub = "google-factor-sub";
+    Browser linked = new Browser();
+    assertEquals("/accounts", linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());
+    assertNotNull(linked.session);
+    assertEquals(before, db.queryForObject("SELECT totp_secret_enc FROM app.users WHERE email='googlefactor@example.test'", String.class));
+  }
+
+  @Test
+  void missingProviderSecretsFailClosedAndDocumentedGoogleIssuersAreExact() throws Exception {
+    var env = new org.springframework.mock.env.MockEnvironment()
+        .withProperty("NAUKRI247_AUTH_PEPPER", PEPPER).withProperty("NAUKRI247_TOTP_KEY", TOTP_KEY);
+    Settings missing = new Settings(env);
+    assertThrows(IllegalStateException.class, () -> new ResendEmailSender(missing).send("unknown@example.test", "000000"));
+    assertEquals(503, assertThrows(ApiError.class, () -> new GoogleLogin(missing, a, a.crypto, flows).start(a.newPreauth())).status);
+    env.withProperty("NAUKRI247_GOOGLE_CLIENT_ID", "ci-client")
+        .withProperty("NAUKRI247_GOOGLE_CLIENT_SECRET", "ci-only-generated-config")
+        .withProperty("NAUKRI247_GOOGLE_AUTHORIZE", provider.origin()+"/authorize")
+        .withProperty("NAUKRI247_GOOGLE_TOKEN", provider.origin()+"/token")
+        .withProperty("NAUKRI247_GOOGLE_JWKS", provider.origin()+"/jwks");
+    GoogleLogin login = new GoogleLogin(new Settings(env), a, a.crypto, flows);
+    for (String mode : List.of("google_https", "google_bare")) {
+      provider.mode = mode;
+      String preauth = a.newPreauth();
+      var response = http.send(HttpRequest.newBuilder(URI.create(login.start(preauth))).GET().build(), HttpResponse.BodyHandlers.ofString());
+      var params = FakeProviders.params(URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());
+      assertNull(login.callback(preauth, params.get("state"), params.get("code")).session());
+    }
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
 }

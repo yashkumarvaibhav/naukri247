@@ -26,6 +26,7 @@ public class FakeProviders implements AutoCloseable {
   volatile Runnable isolate = () -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();
+  volatile String name;
   volatile String email = "google@example.test", sub = "google-stable-sub", mode = "valid";
 
   FakeProviders(int port) {
@@ -45,6 +46,7 @@ public class FakeProviders implements AutoCloseable {
               return;
             }
             q.put("email", email);
+            if (name != null) q.put("name", name);
             q.put("sub", sub);
             q.put("mode", mode);
             authorizations.put(code, q);
@@ -89,7 +91,8 @@ public class FakeProviders implements AutoCloseable {
                               mode.equals("expired")
                                   ? now.minusSeconds(3600)
                                   : now.plusSeconds(300)))
-                      .claim("email", q.get("email"))
+                      .claim("name", q.get("name"))
+                          .claim("email", q.get("email"))
                       .claim("email_verified", !mode.equals("unverified"))
                       .claim("nonce", mode.equals("nonce") ? "wrong" : q.get("nonce"));
               if (mode.equals("noexpiry")) claims.expirationTime(null);
@@ -151,6 +154,7 @@ public class FakeProviders implements AutoCloseable {
             email = p.getOrDefault("email", "google@example.test");
             sub = p.getOrDefault("sub", "google-stable-sub");
             mode = p.getOrDefault("mode", "valid");
+            name = p.get("name");
             reply(e, 200, "{}");
           });
       server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
