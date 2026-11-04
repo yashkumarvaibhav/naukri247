@@ -313,7 +313,10 @@ public class AccountController {
 
   @ExceptionHandler(ApiError.class)
   ResponseEntity<?> expected(ApiError e) {
-    if (e.retryAfter > 0) return ResponseEntity.status(e.status).header("Retry-After", Long.toString(e.retryAfter)).body(Map.of("code", e.code, "retryAfter", e.retryAfter));
+    if (e.retryAfter > 0)
+      return ResponseEntity.status(e.status)
+          .header("Retry-After", Long.toString(e.retryAfter))
+          .body(Map.of("code", e.code, "retryAfter", e.retryAfter));
     return ResponseEntity.status(e.status).body(Map.of("code", e.code));
   }
 

@@ -127,7 +127,12 @@ public class AuthLimits {
             hash,
             Timestamp.from(a.clock.instant().minus(Duration.ofHours(1))));
     if (count >= 20) {
-      Timestamp first = a.db.queryForObject("SELECT MIN(attempted_at) FROM app.claim_attempts WHERE ip_hash=? AND attempted_at>?", Timestamp.class, hash, Timestamp.from(a.clock.instant().minus(Duration.ofHours(1))));
+      Timestamp first =
+          a.db.queryForObject(
+              "SELECT MIN(attempted_at) FROM app.claim_attempts WHERE ip_hash=? AND attempted_at>?",
+              Timestamp.class,
+              hash,
+              Timestamp.from(a.clock.instant().minus(Duration.ofHours(1))));
       throw new ApiError(429, "rate_limited", a.secondsUntil(first.toInstant().plusSeconds(3600)));
     }
     a.db.update("INSERT INTO app.claim_attempts VALUES (?,?,?)", UUID.randomUUID(), hash, a.now());

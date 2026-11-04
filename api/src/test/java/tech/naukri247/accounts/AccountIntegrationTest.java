@@ -1312,6 +1312,7 @@ class AccountIntegrationTest {
         "second.choice",
         db.queryForObject("SELECT username FROM app.username_claims", String.class));
   }
+
   @Test
   void backAndResubmitCannotBypassPreHashSignupAdmission() {
     Browser b = new Browser();
@@ -1319,15 +1320,39 @@ class AccountIntegrationTest {
     for (int i = 0; i < 18; i++) {
       b.step("/api/auth/signup/back", Map.of());
       clock.advance(Duration.ofSeconds(61));
-      var response = b.tryStep("/api/auth/signup/credentials", Map.of("fullName", "Budget User", "email", "hashbudget@example.test", "password", PASSWORD, "confirmation", PASSWORD));
+      var response =
+          b.tryStep(
+              "/api/auth/signup/credentials",
+              Map.of(
+                  "fullName",
+                  "Budget User",
+                  "email",
+                  "hashbudget@example.test",
+                  "password",
+                  PASSWORD,
+                  "confirmation",
+                  PASSWORD));
       assertTrue(List.of(200, 429).contains(response.statusCode()));
       assertEquals("verify", db.queryForObject("SELECT stage FROM app.auth_flows", String.class));
     }
     b.step("/api/auth/signup/back", Map.of());
-    assertEquals(429, b.tryStep("/api/auth/signup/credentials", Map.of("fullName", "Budget User", "email", "hashbudget@example.test", "password", PASSWORD, "confirmation", PASSWORD)).statusCode());
-    assertEquals("credentials", db.queryForObject("SELECT stage FROM app.auth_flows", String.class));
+    assertEquals(
+        429,
+        b.tryStep(
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "fullName",
+                    "Budget User",
+                    "email",
+                    "hashbudget@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD))
+            .statusCode());
+    assertEquals(
+        "credentials", db.queryForObject("SELECT stage FROM app.auth_flows", String.class));
     assertEquals(20, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
     assertTrue(db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class) <= 5);
   }
-
 }
