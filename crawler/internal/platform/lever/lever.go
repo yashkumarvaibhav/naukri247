@@ -1,0 +1,134 @@
+package lever
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+// Source is the Lever connector. Lists include descriptions.
+type Source struct{}
+
+// Fetch returns every posting for the company.
+func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+	if !b.Valid(platform.Lever) {
+		return platform.Result{}, fmt.Errorf("invalid lever token")
+	}
+	u := platform.BaseURL(ctx, "https://api.lever.co") + "/v0/postings/" + b.Token + "?mode=json"
+	h := map[string]string{}
+	if b.ETag != "" {
+		h["If-None-Match"] = b.ETag
+	}
+	res, err := c.Get(ctx, u, h)
+	if err != nil {
+		return platform.Result{}, err
+	}
+	if res.Status == http.StatusNotModified {
+		return platform.Result{NotModified: true, ETag: or(res.ETag, b.ETag)}, nil
+	}
+	if res.Status != http.StatusOK {
+		return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: "/v0/postings/" + b.Token}
+	}
+	var rows []lvJob
+	if err := json.Unmarshal(res.Body, &rows); err != nil {
+		return platform.Result{}, err
+	}
+	out := make([]platform.Posting, 0, len(rows))
+	for _, j := range rows {
+		out = append(out, j.posting())
+	}
+	return platform.Result{Postings: out, ETag: res.ETag}, nil
+}
+
+// Detail is a no-op; the list already has the description.
+func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
+	return nil
+}
+
+type lvJob struct {
+	ID          string `json:"id"`
+	Text        string `json:"text"`
+	Description string `json:"description"`
+	Plain       string `json:"descriptionPlain"`
+	Additional  string `json:"additionalPlain"`
+	HostedURL   string `json:"hostedUrl"`
+	ApplyURL    string `json:"applyUrl"`
+	CreatedAt   int64  `json:"createdAt"`
+	Country     string `json:"country"`
+	Workplace   string `json:"workplaceType"`
+	Categories  struct {
+		Commitment   string   `json:"commitment"`
+		Department   string   `json:"department"`
+		Team         string   `json:"team"`
+		Location     string   `json:"location"`
+		AllLocations []string `json:"allLocations"`
+	} `json:"categories"`
+	Lists []struct {
+		Text    string `json:"text"`
+		Content string `json:"content"`
+	} `json:"lists"`
+}
+
+func (j lvJob) posting() platform.Posting {
+	var plain strings.Builder
+	if j.Plain != "" {
+		plain.WriteString(j.Plain)
+	} else if j.Description != "" {
+		plain.WriteString(htmltext.ToText(j.Description))
+	}
+	for _, list := range j.Lists {
+		if list.Text != "" {
+			plain.WriteString("\n")
+			plain.WriteString(list.Text)
+		}
+		if list.Content != "" {
+			plain.WriteString("\n")
+			plain.WriteString(htmltext.ToText(list.Content))
+		}
+	}
+	if j.Additional != "" {
+		plain.WriteString("\n")
+		plain.WriteString(j.Additional)
+	}
+	apply := j.ApplyURL
+	if apply == "" {
+		apply = j.HostedURL
+	}
+	p := platform.Posting{
+		SourceJobID:      j.ID,
+		Title:            j.Text,
+		Department:       strings.TrimSpace(j.Categories.Department),
+		Team:             strings.TrimSpace(j.Categories.Team),
+		ApplyURL:         apply,
+		PostedAt:         platform.ParseMillis(j.CreatedAt),
+		DescriptionHTML:  j.Description,
+		DescriptionPlain: strings.TrimSpace(plain.String()),
+		Employment:       j.Categories.Commitment,
+		Workplace:        j.Workplace,
+		NeedsDetail:      false,
+	}
+	locs := j.Categories.AllLocations
+	if len(locs) == 0 && j.Categories.Location != "" {
+		locs = []string{j.Categories.Location}
+	}
+	for _, loc := range locs {
+		p.Locations = append(p.Locations, platform.Location{Text: loc, Country: j.Country})
+	}
+	if len(p.Locations) == 0 && j.Country != "" {
+		p.Locations = []platform.Location{{Country: j.Country}}
+	}
+	return p
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

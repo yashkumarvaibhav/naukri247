@@ -5,20 +5,48 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | ID | Status (todo / partial / done) | Code | Tests | Notes |
 |---|---|---|---|---|
-| CR-1 | todo | | | |
-| CR-2 | todo | | | |
-| CR-3 | todo | | | |
-| CR-4 | todo | | | |
-| CR-5 | todo | | | |
-| CR-6 | todo | | | |
-| CR-7 | todo | | | |
-| CR-8 | todo | | | |
-| CR-9 | todo | | | |
-| CR-10 | todo | | | |
-| CR-11 | todo | | | |
-| CR-12 | todo | | | |
-| CR-14 | todo | | | |
-| DM-1 | todo | | | |
+| CR-1 | done | `crawler/internal/platform/greenhouse`, `lever`, `ashby`, `smartrecruiters`, `workday` | `greenhouse_test.go`, `lever_test.go`, `ashby_test.go`, `smartrecruiters_test.go`, `workday_test.go` | Live crawl used Greenhouse, Lever, Ashby, and Workday. SmartRecruiters is implemented and not called: its API robots.txt disallows every crawler except LinkedIn's. |
+| CR-2 | done | `crawler/internal/httpclient`, `crawler/internal/robots`, `crawler/internal/config` | `client_test.go` (`TestRobots4xxMeansNoRules`, `TestRobots429BacksOffAndSkipsHost`, `TestRobots5xxAndTimeoutSkipHost`, `TestCrawlDelayIsHonoured`), `robots_test.go`, `config_test.go` `TestLoadCapsPoliteness` | RFC 9309. Ashby 401 is no rules. Lever crawl-delay was 1s on both live runs. Host cap stays 2 and 2 req/s. |
+| CR-3 | done | platform fetchers send `If-None-Match`; `crawler/internal/store/apply.go` `NotModified`; `crawler/internal/crawl/run.go` fetches a description for a new India posting that is kept or still ambiguous, and `reuseStoredBody` keeps the stored JD fields when it does not | `greenhouse_test.go` `TestFetchAndDetail`; `store_test.go` `TestHookRollbackAnd304AndTruncation`; `run_test.go` `TestDetailOnlyForNewFiltered`, `TestStoredLabelsSurviveWithoutDetail`, `TestDecisionsFileAndEmptyAttachment` | A `--decisions` run skips `If-None-Match`. On 2026-11-03 the repeat crawl (same binary, default concurrency) got 67 boards at 304 and `updated=0`. Workday has no ETag, so those 43 boards were fetched again and still wrote no rows. |
+| CR-4 | done | `crawler/internal/platform/workday/workday.go` `indiaFacet`, page cap | `TestFacetPaginationAndDetail`, `TestManyCityFacetsStillFilter`, `TestNestedIndiaCityFacet`, `TestPageCapTruncatesWithoutIndiaFacet`, `TestTruncatedBoardIsReported` | Nested facets and city names such as `Bangalore, In`. Second crawl truncated 0 boards. First crawl truncated 5, before this fix. |
+| CR-5 | done | `crawler/internal/filter/location.go` | `location_test.go` `TestLocationTable` | A city or an India country no longer sets work mode to onsite (EX-F1). Onsite, hybrid, and remote are set only from those words or from a remote scope. |
+| CR-6 | done | `crawler/internal/filter/tech.go` `Classify`; `crawler/internal/jd` section splitter (EX-0); `crawler/internal/htmltext` `Normalize`; `crawler/internal/skills` ambiguous aliases (EX-F3) | `tech_test.go` `TestTaxonomyTitles`, `TestJDDecidesAmbiguousAndRefines`, `TestChipsJD`; `tech_bench_test.go` `TestLabeledBenchmark`; `jd/sections_test.go`; `htmltext_test.go` `TestNormalizeEscapedHTMLAndLeavesGenerics`; `skills_test.go` `TestAliases` | 240-row file: precision 100%, recall 99.3% (133/134), domain 99.3%, sub-domain micro-F1 0.953. Bar is 95/95/95/0.90. CI prints the score line (`go test -v -run TestLabeledBenchmark`). |
+| CR-7 | partial | `crawler/internal/extract`, `crawler/internal/parse`, `crawler/internal/crawl/convert.go`, `crawler/internal/store/migrations/006_extraction.sql` | `extract/extract_test.go` `TestFieldSnippets`, `extract/sample_test.go` `TestFixedSample`, `parse_test.go`, `store/extraction_migrate_test.go` | Part 1 of D-039 is on main. Migration 006 adds filter columns and `jobs.details`. Migrations 004 and 005 are not in this tree. Azure migration and backfill are a later rollout. The older salary, plain-text, and domain behaviour remains. |
+| CR-8 | done | `crawler/internal/store/apply.go` `findDup`, same-source update; repeated source id in one batch is kept once | `store_test.go` `TestDedupAndChurn`, `TestDuplicateSourceIDInOneBatch`; `run_test.go` `TestRepeatedSourceIDStoredOnce`; `normalize/url_test.go` | After both crawls `dup_url=0` and `dup_req=0`. Open jobs rose only by the `new` count (2,680 then 3,766). |
+| CR-9 | done | `crawler/internal/store/apply.go` `missUnseen`, `expire` | `store_test.go` `TestExpiryHookAndFingerprint` | Both live runs expired 0. A listing is removed only after two successful misses. |
+| CR-10 | done | `apply.go` updates only when the stored hash or fields differ; `reuseStoredBody` stops a list-only crawl from looking different; `hashPosting` includes extraction fields and canonical `details` | `store_test.go` `TestDedupAndChurn`, `TestExtractionSearchParityAndNoRewrite`; `run_test.go` `TestStoredLabelsSurviveWithoutDetail` | 2026-11-03 repeat crawl: `updated=0`. An unchanged extracted posting keeps the same `jobs` ctid. |
+| CR-11 | done | `data/seed_boards.csv` | `seed_test.go` `TestRoundTrip` | 111 verified boards with an India or India-remote job. Greenhouse 55, Workday 43, Lever 7, Ashby 6. |
+| CR-12 | done | `crawler/cmd/naukri247/main.go` | crawl and store tests cover the commands those tests drive | `migrate`, `crawl`, `stats`, `seeds verify`. `stats` supplied the size and duplicate figures. |
+| CR-13 | todo | | | Scheduling is a later task. |
+| CR-14 | done | `scripts/mudit_run.sh`, `docs/reports/01-crawler.md` | GitHub Actions `crawler` workflow | Two timed crawls on Mudit's server. Second crawl: 6,446 open jobs, 1h47m43s, 77s CPU, 92 MB peak RSS, database 41,342,655 bytes, 3,019.5 bytes average job row. |
+| DM-1 | done | `crawler/internal/store/migrations/001_init.sql`, `migrate.go` | `store_test.go` `TestMigrateLivesInJobsSchema` | Migrated on Azure with the crawler login before the first crawl. Migration 006 is not applied on Azure in this phase. |
+| EX-F1 | done | `filter/location.go`; `extract/extract.go` `workMode` | `location_test.go`; `extract_test.go` `TestFieldSnippets`; `extract/public_sample_test.go` | Work mode needs a role-level policy cue. "Hybrid cloud", "remote support", "remote work is not allowed", "no hybrid work", and a company-wide remote-first sentence do not set a workplace. |
+| EX-F2 | done | `parse/parse.go` `ParsePay`; `crawl/convert.go` | `parse_test.go`; `extract/public_sample_test.go` | A bare lakh amount is not salary. "USD 100k–120" is scaled once. A funding amount such as "$200 million" is not a pay range. |
+| EX-F5 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go` | Minimum, at least, ranges, months, N+ years, and fresher. A service agreement is not experience. "Up to N years" does not mark a fresher. |
+| EX-F6 | done | `skills/skills.go` `LoadExtraction`; `skills/extraction_catalog.go`; `skills/vocab_*.go` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. Extraction vocabulary is 2,005. `filter/tech.go` still calls `skills.Load()`. |
+| EX-2 | done | `extract/extract.go` `seniority` | `extract_test.go` | Title beats years. Years-only seniority is confidence medium. |
+| EX-4 | done | `parse/parse.go` `JobType`; `extract/extract.go` `durationMonths` | `parse_test.go`; `extract_test.go` | Structured employment wins over the title. A full-time "Internship Program Manager" stays full-time. |
+| EX-5 | done | `extract/extract.go` `workMode` | `extract_test.go` | API workplace and structured location mode win over text, including negated text. Office days still fill when the API already set the mode. |
+| EX-6 | done | `extract/extract.go` `shiftOf` | `extract_test.go` | Day, night, US shift, UK shift, rotational, flexible. |
+| EX-10 | done | `parse/parse.go` `ParsePay` | `parse_test.go`; `extract_test.go` | Stipend is not copied into salary. |
+| EX-11 | done | `extract/eligibility.go` `educationLevel` | `extract_test.go` | Several degrees joined by "or" keep the lowest. |
+| EX-12 | done | `extract/eligibility.go` `educationFields` | `extract_test.go` | CS, IT, ECE, EE, any engineering, MCA, any degree. Bare "IT" is not a field. |
+| EX-13 | done | `extract/eligibility.go` `cgpa` | `extract_test.go` | Only when a CGPA is stated. |
+| EX-14 | done | `extract/eligibility.go` `percent` | `extract_test.go` | Only when a percentage is stated. |
+| EX-15 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go` | Minimum, ranges, months, and exact years. |
+| EX-16 | done | `extract/skills_extra.go` `skillYears` | `extract_test.go` | "N years in/with/using a skill". |
+| EX-17 | done | `extract/extract.go` `skillSplit` | `extract_test.go` | Required and preferred only when those headings exist. |
+| EX-18 | done | `extract/eligibility.go` `batchYears` | `extract_test.go` | 2025/2026 batch and class of 2026. |
+| EX-19 | done | `parse/parse.go` `FresherFriendly`; `extract/extract.go` `fresher` | `parse_test.go`; `extract_test.go` | A minimum stated in months uses that month count. 18 months is not fresher-friendly. |
+| EX-21 | done | `extract/eligibility.go` `backlogs` | `extract_test.go` | Only when backlogs are stated. |
+| EX-22 | done | `extract/eligibility.go` `noticeDays` | `extract_test.go` | Immediate joiners are 0 days. |
+| EX-24 | done | `extract/skills_extra.go` `certs`, `spokenLanguages` | `extract_test.go` | Named certificates and spoken languages. |
+| EX-28 | done | `skills/skills.go` `Extract` | `skills/extraction_test.go`; `skills_test.go` `TestAliases` | Go, R, C, and the other ambiguous names stay contextual. |
+| EX-30 | done | `extract/terms.go` `bond` | `extract_test.go` | Months and amount. "No bond" is 0. A service agreement is a bond, not experience. |
+| EX-32 | done | `extract/terms.go` `agency` | `extract_test.go` | Client or third-party wording. The company name itself is not used. |
+| EX-33 | done | `extract/extract.go` `ExplicitInternalOnly`; `crawl/run.go` `finish` | `extract_test.go`; `run_test.go` `TestExplicitInternalOnlyIsDropped` | Explicit internal-only drops the posting. "Internal and external" does not. |
+| EX-34 | done | `extract/terms.go` `dates` | `extract_test.go` | Apply-by and start date when a date is written. |
+| EX-35 | done | `extract/extract.go` `jdLength`, `jdLanguage`; `jd.EmptyWithAttachment` | `extract_test.go` | Length, English or Hindi, and an attachment link. |
 | WE-1 | partial | `web/src/http.ts`, `web/src/render.ts` | `web/src/http.test.ts` | Preview always returns a branded page. A missing snapshot says the packaged list is unavailable. Per-user saved lists are a later milestone. |
 | WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts` | Preview pages work from 360px, controls are keyboard reachable, and motion stops for `prefers-reduced-motion`. There is no pause-motion control. Not a formal WCAG audit. |
 | WE-3 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts` | Homepage scroll scenes are content-sized. The second card joins the first, and each section has its own moving background. Off on small screens and for reduced motion. Browse and job pages stay static. Phone LCP was not measured. |

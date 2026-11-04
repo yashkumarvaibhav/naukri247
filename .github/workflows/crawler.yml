@@ -1,0 +1,57 @@
+name: crawler
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: naukri247
+          POSTGRES_PASSWORD: naukri247
+          POSTGRES_DB: naukri247
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U naukri247 -d naukri247"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://naukri247:naukri247@localhost:5432/naukri247?sslmode=disable
+    defaults:
+      run:
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: crawler/go.sum
+      - name: install linters
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: vet
+        run: go vet ./...
+      - name: staticcheck
+        run: staticcheck ./...
+      - name: gosec
+        run: gosec ./...
+      - name: govulncheck
+        run: govulncheck ./...
+      - name: test
+        run: go test -race ./...
+      - name: classifier benchmark
+        run: go test -count=1 -v -run '^TestLabeledBenchmark$' ./internal/filter
+      - name: extraction sample
+        run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
+      - name: build linux/amd64
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
+      - name: build linux/arm64
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/naukri247-arm64 ./cmd/naukri247

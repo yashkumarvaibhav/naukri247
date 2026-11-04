@@ -1,0 +1,180 @@
+package workday
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+func TestFacetPaginationAndDetail(t *testing.T) {
+	var posts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		if strings.Contains(r.URL.Path, "/job/") {
+			_, _ = w.Write([]byte(`{"jobPostingInfo":{"title":"Software Engineer","jobDescription":"<p>Build GPUs</p><ul><li>CUDA</li></ul>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time","externalUrl":"https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Bengaluru/Software-Engineer_JR1","jobReqId":"JR1"}}`))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		posts.Add(1)
+		if !strings.Contains(string(body), "INDIA") && posts.Load() == 1 {
+			_, _ = w.Write([]byte(`{"total":40,"jobPostings":[],"facets":[{"facetParameter":"locationCountry","values":[{"descriptor":"India","id":"INDIA","count":21},{"descriptor":"United States","id":"US","count":19}]}]}`))
+			return
+		}
+		if strings.Contains(string(body), `"offset":0`) || strings.Contains(string(body), `"offset": 0`) {
+			_, _ = w.Write([]byte(`{"total":21,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Software-Engineer_JR1","locationsText":"Bengaluru","postedOn":"Posted 3 Days Ago","bulletFields":["JR1","Full time"]}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":21,"jobPostings":[{"title":"QA Engineer","externalPath":"/job/Hyderabad/QA_JR2","locationsText":"Hyderabad","postedOn":"Posted Today","bulletFields":["JR2"]}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "nvidia", Site: "NVIDIAExternalCareerSite", WD: "wd5", PageCap: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 2 || res.Truncated {
+		t.Fatalf("n=%d trunc=%v posts=%d", len(res.Postings), res.Truncated, posts.Load())
+	}
+	if res.Postings[0].RequisitionID != "JR1" || !res.Postings[0].NeedsDetail || res.Postings[0].Employment != "Full time" {
+		t.Fatalf("%+v", res.Postings[0])
+	}
+	if res.Postings[1].Employment != "" {
+		t.Fatalf("req id is not a time type: %q", res.Postings[1].Employment)
+	}
+	p := res.Postings[0]
+	if err := (Source{}).Detail(ctx, c, platform.Board{Tenant: "nvidia", Site: "NVIDIAExternalCareerSite", WD: "wd5"}, &p); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" || p.Employment != "Full time" {
+		t.Fatalf("%+v plain %q", p, p.DescriptionPlain)
+	}
+}
+
+func TestManyCityFacetsStillFilter(t *testing.T) {
+	var values strings.Builder
+	values.WriteString(`{"total":400,"jobPostings":[],"facets":[{"facetParameter":"locations","values":[`)
+	for i := 0; i < 30; i++ {
+		if i > 0 {
+			values.WriteString(",")
+		}
+		fmt.Fprintf(&values, `{"descriptor":"Office %d, India","facetId":"city-%d"}`, i, i)
+	}
+	values.WriteString(`]}]}`)
+	first := values.String()
+	var sawFacet atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "city-0") {
+			_, _ = w.Write([]byte(first))
+			return
+		}
+		if !strings.Contains(string(body), "city-29") {
+			t.Errorf("facet body missing the last city id: %s", body)
+		}
+		sawFacet.Store(true)
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Software-Engineer_JR1","locationsText":"Bengaluru, India"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "acme", Site: "Careers", WD: "wd5", PageCap: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sawFacet.Load() || len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("facet=%v n=%d trunc=%v", sawFacet.Load(), len(res.Postings), res.Truncated)
+	}
+}
+
+func TestPageCapTruncatesWithoutIndiaFacet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":100,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Austin/Software-Engineer_JR1","locationsText":"Austin","postedOn":"Posted Today"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "acme", Site: "Careers", WD: "wd5", PageCap: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Truncated || len(res.Postings) != 1 {
+		t.Fatalf("trunc=%v n=%d", res.Truncated, len(res.Postings))
+	}
+}
+
+func TestNestedIndiaCityFacet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "blr") {
+			_, _ = w.Write([]byte(`{"total":2000,"jobPostings":[],"facets":[{"facetParameter":"locationMainGroup","values":[{"descriptor":"Locations","facetParameter":"locations","values":[
+				{"descriptor":"Austin, TX","id":"austin"},
+				{"descriptor":"Bangalore, In","id":"blr"},
+				{"descriptor":"Indianapolis, IN","id":"indy"}
+			]}]}]}`))
+			return
+		}
+		if strings.Contains(string(body), "indy") || strings.Contains(string(body), "austin") {
+			t.Errorf("non-India location id in facet: %s", body)
+		}
+		_, _ = w.Write([]byte(`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bangalore/Software-Engineer_JR1","locationsText":"Bangalore, In"}]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "capitalone", Site: "Capital_One", WD: "wd12", PageCap: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+}
+
+func TestDuplicateExternalPathKeptOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total":2,"jobPostings":[
+			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"},
+			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"}
+		]}`))
+	}))
+	defer srv.Close()
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 2, GlobalConcurrency: 4, MaxRetries: 3, RetryAfterMax: 30 * time.Second, Timeout: 5 * time.Second})
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	res, err := Source{}.Fetch(ctx, c, platform.Board{Tenant: "browserstack", Site: "External", WD: "wd3", PageCap: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Postings) != 1 || res.Truncated {
+		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+}

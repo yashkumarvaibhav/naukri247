@@ -2,9 +2,33 @@
 
 Job search for India: collects tech job postings (India and India-eligible remote) from company career
 sites and hiring systems, refreshes them several times a day, removes duplicates, and gives each user a
-curated list. Website: `naukri247.tech` (not live yet).
+curated list. Website preview: `naukri247.tech`.
 
 - Agents: read [`AGENTS.md`](AGENTS.md) first.
 - Task reports: [`docs/reports/`](docs/reports/).
-- Crawler: [`crawler/`](crawler/).
-- Website preview: [`web/`](web/).
+- Crawler (Go): [`crawler/`](crawler/). Settings: [`.env.example`](.env.example).
+- Website preview: [`web/`](web/). Live at `naukri247.tech`.
+
+## Crawler
+
+From a machine that may run tests (GitHub Actions does this; the laptop does not):
+
+```bash
+cd crawler
+export DATABASE_URL='postgres://naukri247:naukri247@localhost:5432/naukri247?sslmode=disable'
+go test -race ./...
+go build -o naukri247 ./cmd/naukri247
+./naukri247 migrate
+./naukri247 crawl --limit 2
+./naukri247 stats
+./naukri247 seeds verify
+```
+
+On Mudit's server, stay inside `~/Crypto_Paper_2/naukri247/`. From the laptop repo root:
+
+```bash
+scripts/mudit_run.sh build
+scripts/mudit_run.sh crawl
+```
+
+That sources `env.sh`, builds with the Go toolchain in `go/`, and reads `config/crawler.env`. Live crawls use `nice -n 19`. CI (`.github/workflows/crawler.yml`) runs vet, staticcheck, gosec, govulncheck, and `go test -race` against Postgres 18.

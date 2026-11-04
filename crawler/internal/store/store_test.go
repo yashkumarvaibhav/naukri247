@@ -1,0 +1,507 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testStore(t *testing.T) *Store {
+	t.Helper()
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	s, err := Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.reset(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (s *Store) reset(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `
+		TRUNCATE jobs.companies, jobs.cities, jobs.expired_jobs, jobs.crawl_runs
+		RESTART IDENTITY CASCADE`)
+	return err
+}
+
+func (s *Store) jobCTID(ctx context.Context, id int64) (string, error) {
+	var ctid string
+	err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.jobs WHERE id = $1`, id).Scan(&ctid)
+	return ctid, err
+}
+
+func (s *Store) sourceCTID(ctx context.Context, boardID int64, sourceID string) (string, error) {
+	var ctid string
+	err := s.pool.QueryRow(ctx, `
+		SELECT ctid::text FROM jobs.job_sources
+		WHERE board_id = $1 AND source_job_id = $2`, boardID, sourceID).Scan(&ctid)
+	return ctid, err
+}
+
+func sample(id, url, req string) Posting {
+	min := int32(2000000)
+	max := int32(4000000)
+	expMin := int16(2)
+	expMax := int16(4)
+	return Posting{
+		SourceJobID:    id,
+		RequisitionID:  req,
+		Title:          "Software Engineer",
+		Locations:      []string{"Bengaluru"},
+		CountryCodes:   []string{"IN"},
+		WorkMode:       "onsite",
+		JobType:        "full-time",
+		ExpMin:         &expMin,
+		ExpMax:         &expMax,
+		SalaryMin:      &min,
+		SalaryMax:      &max,
+		SalaryCurrency: "INR",
+		SalaryPeriod:   "year",
+		ApplyURL:       url,
+		ApplyNorm:      "https://example.com/jobs/1",
+		Plain:          "We use Go and PostgreSQL. 2-4 years. 20-40 LPA.",
+		HasPlain:       true,
+		Domains:        []string{"software_it"},
+		Subdomains:     []string{"software_general"},
+		Fresher:        false,
+	}
+}
+
+func TestMigrateLivesInJobsSchema(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	var schema string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT table_schema FROM information_schema.tables
+		WHERE table_name = 'jobs' AND table_schema = 'jobs'`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('companies', 'boards', 'jobs', 'job_sources', 'expired_jobs')`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("public schema has job tables: %d", n)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var effort bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'jobs' AND table_name = 'boards' AND column_name = 'last_request_count'
+		)`).Scan(&effort); err != nil {
+		t.Fatal(err)
+	}
+	if !effort {
+		t.Fatal("missing last_request_count")
+	}
+}
+
+func TestDedupAndChurn(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, board1, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, board2, err := s.EnsureBoard(ctx, "Acme", "acme.test", "lever", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1 := sample("g1", "https://example.com/jobs/1?utm_source=x", "REQ-1")
+	res, err := s.ApplyBoard(ctx, ApplyInput{BoardID: board1, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "a", Postings: []Posting{p1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.New != 1 {
+		t.Fatalf("new=%d", res.New)
+	}
+	var jobID int64
+	if err := s.pool.QueryRow(ctx, `SELECT id FROM jobs.jobs`).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	jobCTID, err := s.jobCTID(ctx, jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcCTID, err := s.sourceCTID(ctx, board1, "g1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: board1, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "a", Postings: []Posting{p1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Unchanged != 1 || res.Updated != 0 || res.New != 0 {
+		t.Fatalf("second apply %+v", res)
+	}
+	jobCTID2, _ := s.jobCTID(ctx, jobID)
+	srcCTID2, _ := s.sourceCTID(ctx, board1, "g1")
+	if jobCTID != jobCTID2 || srcCTID != srcCTID2 {
+		t.Fatalf("unchanged posting rewrote rows job %s->%s source %s->%s", jobCTID, jobCTID2, srcCTID, srcCTID2)
+	}
+	p2 := sample("l1", "https://example.com/jobs/1?gh_src=y", "REQ-1")
+	p2.ApplyNorm = "https://example.com/jobs/1"
+	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: board2, CompanyID: companyID, Company: "Acme", Platform: "lever", Postings: []Posting{p2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.New != 0 || res.Updated != 1 {
+		t.Fatalf("dedup %+v", res)
+	}
+	var jobs, sources int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources`).Scan(&sources); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 || sources != 2 {
+		t.Fatalf("jobs=%d sources=%d", jobs, sources)
+	}
+	st, err := s.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.DupURL != 0 || st.DupReq != 0 {
+		t.Fatalf("dups url=%d req=%d", st.DupURL, st.DupReq)
+	}
+	var skills int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_skills WHERE job_id = $1`, jobID).Scan(&skills); err != nil {
+		t.Fatal(err)
+	}
+	if skills < 2 {
+		t.Fatalf("skills=%d", skills)
+	}
+	var header []byte
+	if err := s.pool.QueryRow(ctx, `SELECT substring(description from 1 for 2) FROM jobs.jobs WHERE id = $1`, jobID).Scan(&header); err != nil {
+		t.Fatal(err)
+	}
+	if len(header) != 2 || header[0] != 0x1f || header[1] != 0x8b {
+		t.Fatalf("description is not gzip: %v", header)
+	}
+}
+
+func TestExpiryHookAndFingerprint(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := sample("a", "https://example.com/a", "A")
+	a.ApplyNorm = "https://example.com/a"
+	b := sample("b", "https://example.com/b", "B")
+	b.ApplyNorm = "https://example.com/b"
+	in := ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "1", Postings: []Posting{a, b}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Postings = []Posting{a}
+	in.ETag = "2"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var missed int
+	if err := s.pool.QueryRow(ctx, `SELECT missed_runs FROM jobs.job_sources WHERE source_job_id = 'b'`).Scan(&missed); err != nil {
+		t.Fatal(err)
+	}
+	if missed != 1 {
+		t.Fatalf("missed=%d", missed)
+	}
+	var jobs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 2 {
+		t.Fatalf("jobs after one miss=%d", jobs)
+	}
+	if err := s.MarkBoardFailure(ctx, boardID, "error", "boom"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT missed_runs FROM jobs.job_sources WHERE source_job_id = 'b'`).Scan(&missed); err != nil {
+		t.Fatal(err)
+	}
+	if missed != 1 {
+		t.Fatalf("failed crawl advanced missed to %d", missed)
+	}
+	hooked := 0
+	s.SetPreDeleteHook(func(ctx context.Context, snaps []Snapshot) error {
+		hooked = len(snaps)
+		if len(snaps) != 1 || snaps[0].Title == "" || snaps[0].Company != "Acme" {
+			t.Errorf("snapshot %+v", snaps)
+		}
+		return nil
+	})
+	res, err := s.ApplyBoard(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Expired != 1 || hooked != 1 {
+		t.Fatalf("expired=%d hooked=%d", res.Expired, hooked)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 {
+		t.Fatalf("jobs=%d", jobs)
+	}
+	var prints int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id = 'b'`).Scan(&prints); err != nil {
+		t.Fatal(err)
+	}
+	if prints != 1 {
+		t.Fatalf("fingerprints=%d", prints)
+	}
+	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", Postings: []Posting{a, b}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.SkippedFingerprint != 1 || res.New != 0 {
+		t.Fatalf("re-add %+v", res)
+	}
+}
+
+func TestHookRollbackAnd304AndTruncation(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "ashby", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := sample("a", "https://example.com/a", "")
+	a.ApplyNorm = "https://example.com/a"
+	b := sample("b", "https://example.com/b", "")
+	b.ApplyNorm = "https://example.com/b"
+	full := ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "ashby", ETag: "v1", Postings: []Posting{a, b}}
+	if _, err := s.ApplyBoard(ctx, full); err != nil {
+		t.Fatal(err)
+	}
+	var jobID int64
+	if err := s.pool.QueryRow(ctx, `SELECT id FROM jobs.jobs WHERE apply_url LIKE '%/a'`).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	ctid, err := s.jobCTID(ctx, jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "ashby", ETag: "v1", NotModified: true}); err != nil {
+		t.Fatal(err)
+	}
+	ctid2, err := s.jobCTID(ctx, jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctid != ctid2 {
+		t.Fatalf("304 rewrote a present job %s -> %s", ctid, ctid2)
+	}
+	onlyA := full
+	onlyA.Postings = []Posting{a}
+	onlyA.ETag = "v2"
+	if _, err := s.ApplyBoard(ctx, onlyA); err != nil {
+		t.Fatal(err)
+	}
+	onlyA.Truncated = true
+	onlyA.ETag = "v3"
+	if _, err := s.ApplyBoard(ctx, onlyA); err != nil {
+		t.Fatal(err)
+	}
+	var missed int
+	if err := s.pool.QueryRow(ctx, `SELECT missed_runs FROM jobs.job_sources WHERE source_job_id = 'b'`).Scan(&missed); err != nil {
+		t.Fatal(err)
+	}
+	if missed != 1 {
+		t.Fatalf("truncated crawl changed missed to %d", missed)
+	}
+	s.SetPreDeleteHook(func(context.Context, []Snapshot) error { return errors.New("stop") })
+	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "ashby", ETag: "v2", NotModified: true}); err == nil {
+		t.Fatal("expected hook error")
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT missed_runs FROM jobs.job_sources WHERE source_job_id = 'b'`).Scan(&missed); err != nil {
+		t.Fatal(err)
+	}
+	if missed != 1 {
+		t.Fatalf("rolled back miss is %d", missed)
+	}
+	var jobs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 2 {
+		t.Fatalf("hook rollback left %d jobs", jobs)
+	}
+}
+
+func TestFingerprintPurge(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, expired_at)
+		VALUES ('Old', 'greenhouse', 'old', now() - interval '91 days'),
+		       ('New', 'greenhouse', 'new', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.crawl_runs (started_at) VALUES (now() - interval '15 days'), (now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Housekeep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var oldLeft, runs int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id = 'old'`).Scan(&oldLeft); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.crawl_runs`).Scan(&runs); err != nil {
+		t.Fatal(err)
+	}
+	if oldLeft != 0 || runs != 1 {
+		t.Fatalf("old fingerprints=%d crawl_runs=%d", oldLeft, runs)
+	}
+}
+
+func TestDuplicateSourceIDInOneBatch(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "BrowserStack", "browserstack.com", "workday", "", "browserstack", "External", "wd3", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("/job/Mumbai/Engineer_JR1", "https://example.com/jobs/1", "JR1")
+	copy := p
+	copy.Title = "Engineer listed twice"
+	res, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "BrowserStack", Platform: "workday",
+		Postings: []Posting{p, copy},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.New != 1 || res.Updated != 0 {
+		t.Fatalf("new=%d updated=%d", res.New, res.Updated)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE board_id = $1`, boardID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("sources=%d", n)
+	}
+}
+
+func TestMarkBoardFailureSetsLastError(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	_, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkBoardFailure(ctx, boardID, "error", "apply: duplicate source"); err != nil {
+		t.Fatal(err)
+	}
+	var status, msg string
+	var failing bool
+	var n int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT last_status, last_error, failing, consecutive_failures
+		FROM jobs.boards WHERE id = $1`, boardID).Scan(&status, &msg, &failing, &n); err != nil {
+		t.Fatal(err)
+	}
+	if status != "error" || msg != "apply: duplicate source" || failing || n != 1 {
+		t.Fatalf("status=%s error=%s failing=%v n=%d", status, msg, failing, n)
+	}
+}
+
+func TestReclassifyAndBoardEffort(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.NoteBoardEffort(ctx, boardID, 1500*time.Millisecond, 4); err != nil {
+		t.Fatal(err)
+	}
+	var ms, requests int
+	if err := s.pool.QueryRow(ctx, `SELECT last_duration_ms, last_request_count FROM jobs.boards WHERE id = $1`, boardID).Scan(&ms, &requests); err != nil {
+		t.Fatal(err)
+	}
+	if ms != 1500 || requests != 4 {
+		t.Fatalf("ms=%d requests=%d", ms, requests)
+	}
+	keep := sample("eng", "https://example.com/a", "A")
+	keep.ApplyNorm = "https://example.com/a"
+	drop := sample("pharm", "https://example.com/b", "B")
+	drop.Title = "Pharmacy Intern"
+	drop.TechUnsure = true
+	drop.ApplyURL = "https://example.com/b"
+	drop.ApplyNorm = "https://example.com/b"
+	unsure := sample("con", "https://example.com/c", "C")
+	unsure.Title = "Consultant"
+	unsure.TechUnsure = false
+	unsure.ApplyURL = "https://example.com/c"
+	unsure.ApplyNorm = "https://example.com/c"
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		Postings: []Posting{keep, drop, unsure},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.ReclassifyTech(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Deleted != 2 {
+		t.Fatalf("deleted=%d\n%s", res.Deleted, res.Format())
+	}
+	var jobs, prints int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
+	}
+	if jobs != 1 {
+		t.Fatalf("jobs=%d", jobs)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs`).Scan(&prints); err != nil {
+		t.Fatal(err)
+	}
+	if prints != 0 {
+		t.Fatalf("fingerprints=%d", prints)
+	}
+	var subs []string
+	var uns bool
+	if err := s.pool.QueryRow(ctx, `SELECT subdomains, tech_unsure FROM jobs.jobs WHERE title = 'Software Engineer'`).Scan(&subs, &uns); err != nil {
+		t.Fatal(err)
+	}
+	if uns || len(subs) != 1 || subs[0] != "software_general" {
+		t.Fatalf("software engineer subs=%v unsure=%v", subs, uns)
+	}
+	text := res.Format()
+	if !strings.Contains(text, "deleted=2") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
+		t.Fatalf("format %s", text)
+	}
+	stats, err := s.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stats.Format(), "board greenhouse/acme duration_ms=1500 requests=4") {
+		t.Fatalf("stats %s", stats.Format())
+	}
+}

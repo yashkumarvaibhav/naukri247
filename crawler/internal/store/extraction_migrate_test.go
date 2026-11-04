@@ -1,0 +1,249 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
+)
+
+func TestFreshExtractionMigration(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var versions []string
+	rows, err := s.pool.Query(ctx, `SELECT version FROM jobs.schema_migrations ORDER BY version`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, v)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	got := stringsJoin(versions, ",")
+	if got != "001,002,003,006" {
+		t.Fatalf("versions %s", got)
+	}
+	var details bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'jobs' AND table_name = 'jobs' AND column_name = 'details'
+		)`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if !details {
+		t.Fatal("missing details")
+	}
+}
+
+func TestUpgradeFrom003PreservesRows(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `CREATE SCHEMA jobs`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"001_init.sql", "002_board_effort.sql", "003_domains.sql"} {
+		sqlText, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := s.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = execSQL(ctx, conn.Conn(), string(sqlText))
+		conn.Release()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		ver := name[:3]
+		if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.schema_migrations (version) VALUES ($1)`, ver); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var companyID int64
+	if err := s.pool.QueryRow(ctx, `INSERT INTO jobs.companies (name, domain) VALUES ('Acme', 'acme.example') RETURNING id`).Scan(&companyID); err != nil {
+		t.Fatal(err)
+	}
+	desc := []byte{1, 2, 3, 4}
+	hash := []byte{9, 9, 9, 9}
+	var jobID int64
+	if err := s.pool.QueryRow(ctx, `
+		INSERT INTO jobs.jobs (
+			company_id, title, work_mode, job_type, salary_min, salary_currency,
+			description, description_hash, content_hash, domains, subdomains, fresher_friendly)
+		VALUES ($1, 'Keep me', 'onsite', 'full-time', 100, 'INR', $2, $3, $3, '{software_it}', '{software_general}', false)
+		RETURNING id`, companyID, desc, hash).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.job_search (job_id, subdomains, job_type, work_mode, fresher_friendly, salary_min)
+		VALUES ($1, '{software_general}', 'full-time', 'onsite', false, 100)`, jobID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var title string
+	var salary int
+	var gotDesc []byte
+	var seniority, details string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT title, salary_min, description, seniority, details::text
+		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&title, &salary, &gotDesc, &seniority, &details); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Keep me" || salary != 100 || string(gotDesc) != string(desc) || seniority != "" || details != "{}" {
+		t.Fatalf("preserved title=%s salary=%d seniority=%q details=%s desc=%v", title, salary, seniority, details, gotDesc)
+	}
+	var searchSeniority string
+	var searchSalary int
+	if err := s.pool.QueryRow(ctx, `SELECT seniority, salary_min FROM jobs.job_search WHERE job_id = $1`, jobID).Scan(&searchSeniority, &searchSalary); err != nil {
+		t.Fatal(err)
+	}
+	if searchSeniority != "" || searchSalary != 100 {
+		t.Fatalf("search seniority=%q salary=%d", searchSeniority, searchSalary)
+	}
+}
+
+func TestExtractionSearchParityAndNoRewrite(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.extract", "greenhouse", "acme-extract", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := int16(3)
+	cgpa := 7.5
+	notice := int16(30)
+	stipend := int32(25000)
+	bond := int16(0)
+	apply := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
+	p := sample("ex1", "https://example.com/jobs/9", "REQ-9")
+	p.WorkMode = "hybrid"
+	p.Seniority = "senior"
+	p.OfficeDays = &days
+	p.Shift = "US shift"
+	p.EducationLevel = "bachelor's"
+	p.MinCGPA = &cgpa
+	p.BatchYears = []int16{2025, 2026}
+	p.NoticeDays = &notice
+	p.StipendMin = &stipend
+	p.StipendMax = &stipend
+	p.BondMonths = &bond
+	p.ViaAgency = true
+	p.ApplyBy = &apply
+	p.Details = []byte(`{"work_mode":{"value":"hybrid","source":"rules","confidence":"high"}}`)
+	res, err := s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "e", Postings: []Posting{p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.New != 1 {
+		t.Fatalf("new %+v", res)
+	}
+	var jobID int64
+	if err := s.pool.QueryRow(ctx, `SELECT id FROM jobs.jobs WHERE title = 'Software Engineer' AND seniority = 'senior'`).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	jobCTID, err := s.jobCTID(ctx, jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertParity(t, ctx, s, jobID)
+	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "e", Postings: []Posting{p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Unchanged != 1 || res.Updated != 0 {
+		t.Fatalf("second %+v", res)
+	}
+	jobCTID2, _ := s.jobCTID(ctx, jobID)
+	if jobCTID != jobCTID2 {
+		t.Fatalf("rewrote %s -> %s", jobCTID, jobCTID2)
+	}
+}
+
+func assertParity(t *testing.T, ctx context.Context, s *Store, jobID int64) {
+	t.Helper()
+	var jSeniority, sSeniority, jShift, sShift, jEdu, sEdu, jMode, sMode string
+	var jDays, sDays *int16
+	var jCGPA, sCGPA *float64
+	var jBatch, sBatch []int16
+	var jNotice, sNotice *int16
+	var jStipend, sStipend *int32
+	var jBond, sBond *int16
+	var jAgency, sAgency bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.seniority, s.seniority, j.office_days, s.office_days, j.shift, s.shift,
+		       j.education_level, s.education_level, j.min_cgpa, s.min_cgpa,
+		       j.batch_years, s.batch_years, j.notice_period_max_days, s.notice_period_max_days,
+		       j.stipend_min, s.stipend_min, j.bond_months, s.bond_months,
+		       j.via_agency, s.via_agency, j.work_mode, s.work_mode
+		FROM jobs.jobs j
+		JOIN jobs.job_search s ON s.job_id = j.id
+		WHERE j.id = $1`, jobID).Scan(
+		&jSeniority, &sSeniority, &jDays, &sDays, &jShift, &sShift,
+		&jEdu, &sEdu, &jCGPA, &sCGPA, &jBatch, &sBatch, &jNotice, &sNotice,
+		&jStipend, &sStipend, &jBond, &sBond, &jAgency, &sAgency, &jMode, &sMode,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if jSeniority != sSeniority || jShift != sShift || jEdu != sEdu || jMode != sMode || jAgency != sAgency {
+		t.Fatalf("text mismatch job %s/%s/%s search %s/%s/%s", jSeniority, jShift, jEdu, sSeniority, sShift, sEdu)
+	}
+	if !sameI16(jDays, sDays) || !sameF(jCGPA, sCGPA) || !sameI16(jNotice, sNotice) || !sameI32(jStipend, sStipend) || !sameI16(jBond, sBond) {
+		t.Fatal("numeric mismatch")
+	}
+	if len(jBatch) != 2 || len(sBatch) != 2 || jBatch[0] != 2025 || sBatch[0] != 2025 {
+		t.Fatalf("batch %v %v", jBatch, sBatch)
+	}
+}
+
+func sameI16(a, b *int16) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func sameI32(a, b *int32) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func sameF(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func stringsJoin(v []string, sep string) string {
+	out := ""
+	for i, s := range v {
+		if i > 0 {
+			out += sep
+		}
+		out += s
+	}
+	return out
+}
