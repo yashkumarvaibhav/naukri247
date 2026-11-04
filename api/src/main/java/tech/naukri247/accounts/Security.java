@@ -21,6 +21,9 @@ public class Security {
         }
         return found;
     }
+    @Bean org.springframework.security.core.userdetails.UserDetailsService noPasswordLogin() {
+        return _ -> { throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Password login is not enabled"); };
+    }
     @Bean SecurityFilterChain chain(HttpSecurity http, Accounts accounts, Settings settings) throws Exception {
         return http.csrf(c -> c.disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet sessions.
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

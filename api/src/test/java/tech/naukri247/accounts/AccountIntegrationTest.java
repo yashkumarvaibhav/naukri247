@@ -116,6 +116,7 @@ class AccountIntegrationTest {
         Instant expires=db.queryForObject("SELECT expires_at FROM app.sessions WHERE token_hash=?",java.sql.Timestamp.class,Crypto.hash(aToken)).toInstant();assertEquals(clock.instant().plus(Duration.ofDays(30)).getEpochSecond(),expires.getEpochSecond());
         Browser b=new Browser();b.login("other@example.test");b.username("other");
         String otherId=db.queryForObject("SELECT id FROM app.sessions WHERE token_hash=?",UUID.class,Crypto.hash(b.session)).toString();
+        assertFalse(a.call("GET","/api/account/sessions",null).body().contains(otherId));
         assertEquals(200,a.call("DELETE","/api/account/sessions/"+otherId,Map.of()).statusCode());assertEquals(200,b.call("GET","/api/auth/me",null).statusCode());
         db.update("UPDATE app.users SET status='locked' WHERE email='owner@example.test'");assertEquals(403,a.call("GET","/api/auth/me",null).statusCode());
         db.update("UPDATE app.users SET status='deleting' WHERE email='owner@example.test'");assertEquals(403,a.call("GET","/api/auth/me",null).statusCode());
@@ -219,6 +220,16 @@ class AccountIntegrationTest {
         var sessions=accounts.sessions(token);assertTrue(sessions.size()>=1);
         String own=(String)sessions.stream().filter(row->Boolean.TRUE.equals(row.get("current"))).findFirst().orElseThrow().get("id");
         assertTrue(accounts.revoke(token,own));assertThrows(ApiError.class,()->accounts.me(token));
+    }
+
+    @Test void concurrentGoogleCallbackOnlyExchangesOnceAndPkceCannotBeReplaced()throws Exception{
+        Browser b=new Browser();String[] auth=b.authorization();int before=provider.exchanges.get();
+        var locations=race(()->b.callback(auth).headers().firstValue("location").orElseThrow(),8);
+        assertEquals(1,locations.stream().filter("/accounts"::equals).count());assertEquals(before+1,provider.exchanges.get());
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+        Browser bad=new Browser();String[] altered=bad.authorization();db.update("UPDATE app.google_flows SET verifier=? WHERE state_hash=?",accounts.crypto.token(),Crypto.hash(altered[0]));
+        assertTrue(bad.callback(altered).headers().firstValue("location").orElseThrow().contains("notice="));assertNull(bad.session);
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
     }
 
 }

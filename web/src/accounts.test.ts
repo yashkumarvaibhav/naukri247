@@ -25,3 +25,7 @@ test("unknown API routes never forward and callback failures land calmly", async
   const r = await forwardAccount(new Request("https://naukri247.tech/api/auth/google/callback?code=secret"), {});
   assert.equal(r.status, 303); assert.equal(r.headers.get("location"), "/accounts?notice=unavailable");
 });
+test("unreachable upstream cannot authenticate an arbitrary cookie", async () => {
+  const r = await forwardAccount(new Request("https://naukri247.tech/api/auth/bootstrap", { headers: { cookie: "__Host-naukri247_session=forged" } }), { NAUKRI247_API_ORIGIN: "https://fixed-api.test" }, async () => { throw new Error("offline"); });
+  assert.equal(r.status, 503); assert.equal(r.headers.has("set-cookie"), false); assert.deepEqual(await r.json(), { code: "unavailable" });
+});
