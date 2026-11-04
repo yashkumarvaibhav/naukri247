@@ -4,6 +4,7 @@ const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
 test.skip(!connected, "Connected API job supplies ephemeral providers and Postgres");
 async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   const path = info.outputPath(`${name}-${info.project.name}.png`);
   await page.screenshot({ path, fullPage: true }); await info.attach(name, { path, contentType: "image/png" });
@@ -22,7 +23,7 @@ test("real Worker → API email, username, sessions and signout", async ({ page,
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
   await expect(page.getByText("Available ✓")).toBeVisible(); await capture(page, info, "03-username");
-  await page.getByLabel("Username", { exact: true }).fill(`member-${info.project.name}`);
+  await page.getByLabel("Username", { exact: true }).fill(info.project.name === "mobile-360" ? "member".repeat(5) : `member-${info.project.name}`);
   await page.getByRole("button", { name: "Choose username", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
   await expect(page.getByText("This session", { exact: true })).toBeVisible(); await capture(page, info, "04-sessions");

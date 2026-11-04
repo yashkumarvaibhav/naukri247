@@ -76,7 +76,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
   var csrf="", state=null, email="", resendAt=0, interval=null;
   function el(tag,text,attrs){var n=document.createElement(tag);if(text)n.textContent=text;Object.entries(attrs||{}).forEach(function(p){n.setAttribute(p[0],p[1]);});return n;}
   function button(text,handler,cls){var b=el("button",text,{type:"button",class:cls||"btn primary"});b.addEventListener("click",handler);return b;}
-  function clear(title){if(interval)clearInterval(interval);panel.replaceChildren(el("h2",title));panel.setAttribute("aria-busy","false");}
+  function clear(title){if(interval)clearInterval(interval);var heading=el("h2",title,{tabindex:"-1"});panel.replaceChildren(heading);heading.focus({preventScroll:true});panel.setAttribute("aria-busy","false");}
   function status(text){var node=panel.querySelector("[role=status]");if(!node){node=el("p","",{role:"status",class:"account-message"});panel.append(node);}node.textContent=text;}
   function message(data){
     if(data.code==="invalid_code")return "That code doesn't match. You have "+(data.triesLeft||0)+" tries left.";
