@@ -1,0 +1,97 @@
+name: api
+on: [push, pull_request]
+jobs:
+  accounts:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: naukri247_test
+          POSTGRES_USER: naukri247_test
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U naukri247_test -d naukri247_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NAUKRI247_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/naukri247_test
+      NAUKRI247_DATABASE_USER: naukri247_test
+      NAUKRI247_DATABASE_PASSWORD: ephemeral-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Java format check (CI only)
+        run: |
+          curl -fsSL https://github.com/google/google-java-format/releases/download/v1.37.0/google-java-format-1.37.0-all-deps.jar -o "$RUNNER_TEMP/naukri247-java-format.jar"
+          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --dry-run --set-exit-if-changed $(find api/src -name '*.java')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-formatted-source-${{ github.sha }}
+          path: api/src/**/*.java
+          retention-days: 7
+      - name: API suites and fresh schema migrations
+        run: mvn -B -f api/pom.xml verify
+      - name: Production JAR excludes fake providers
+        run: |
+          if jar tf api/target/naukri247-api-0.1.0.jar | grep -E '(FakeProviders|CiServer|AccountIntegrationTest)'; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-api-${{ github.sha }}
+          path: api/target/surefire-reports/
+          retention-days: 7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Start isolated API with test-only email and OIDC providers
+        run: |
+          mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
+          PGPASSWORD="$NAUKRI247_DATABASE_PASSWORD" psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
+          NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
+          printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          tail -n 40 "$RUNNER_TEMP/naukri247-ci-api.log"
+          exit 1
+      - name: Connected Worker browser setup
+        working-directory: web
+        run: |
+          npm ci
+          npm run prepare:fixture
+          printf 'NAUKRI247_API_ORIGIN="http://127.0.0.1:8788"\nNAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
+          npx playwright install --with-deps chromium
+      - name: Connected Worker-to-API account flows at 360px and desktop
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected
+        run: npm run test:browser -- --output=test-results/connected
+      - name: Save a valid account session, then prove the stopped API fails closed
+        working-directory: web
+        run: |
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/outage-setup
+          kill "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")"
+          for i in $(seq 1 20); do
+            if ! curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then break; fi
+            sleep 1
+          done
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-accounts-browser-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/
+            web/playwright-report/

@@ -1,3 +1,5 @@
+import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
+import type { AccountEnv } from "./accounts.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
   FAVICON_SVG,
@@ -24,6 +26,23 @@ export function safeNext(raw: string | null, fallback: string): string {
   return url.pathname + url.search;
 }
 
+export function safeJobNext(raw: string | null): string {
+  const next = safeNext(raw, "/jobs");
+  const path = new URL(next, BASE).pathname;
+  return /^\/jobs(?:\/[A-Za-z0-9_-]{1,64})?$/.test(path) ? next : "/jobs";
+}
+
+function nextCookie(next: string, secure: boolean): string {
+  return `naukri247_next=${encodeURIComponent(next)}; Path=/; Max-Age=1800; SameSite=Lax; HttpOnly${secure ? "; Secure" : ""}`;
+}
+
+function intendedJob(url: URL, cookies: Map<string, string>): string {
+  const supplied = url.searchParams.get("next");
+  if (supplied !== null) return safeJobNext(supplied);
+  try { return safeJobNext(decodeURIComponent(cookies.get("naukri247_next") ?? "/jobs")); }
+  catch { return "/jobs"; }
+}
+
 function readCookies(header: string | null): Map<string, string> {
   const cookies = new Map<string, string>();
   if (header === null || header === "") return cookies;
@@ -44,6 +63,10 @@ function cookieHeader(name: string, value: string, secure: boolean): string {
 }
 
 const PAGE_SCRIPT = `(function(){
+  if(location.pathname==="/jobs"||location.pathname.startsWith("/jobs/")){
+    window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri247";});
+    window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
+  }
   var form=document.querySelector("form.filters");
   if(form){
     var timer=0;
@@ -104,7 +127,7 @@ const PAGE_SCRIPT = `(function(){
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}</script></body>`);
+  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -112,9 +135,10 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("x-robots-tag", "noindex");
   headers.set(
     "content-security-policy",
-    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+    `default-src 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   );
-  headers.set("cache-control", "no-store");
+  headers.set("cache-control", "private, no-store");
+  headers.set("vary", "Cookie");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(html, { status, headers });
 }
@@ -134,13 +158,16 @@ function pageReturn(path: string, url: URL): string {
 }
 
 export function renderFailure(): Response {
-  const body = renderStatus(null, null, { theme: "dark", returnTo: "/" }, "This page didn't load", "Something went wrong while drawing this page. Browse the job list again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a><a class="btn" href="/">Home</a>`);
+  const body = renderStatus(null, null, { theme: "dark", returnTo: "/" }, "This page didn't load", "Something went wrong while drawing this page. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a><a class="btn" href="/">Home</a>`);
   return htmlResponse(body, 500);
 }
 
-export async function handleRequest(request: Request, loaded: LoadedPreview): Promise<Response> {
+export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch): Promise<Response> {
+  const canonical = canonicalOriginResponse(request, env);
+  if (canonical) return canonical;
   const url = new URL(request.url);
   let path = url.pathname;
+  if (path.startsWith("/api/")) return forwardAccount(request, env, accountFetch);
   if (path.length > 1 && path.endsWith("/")) {
     path = path.slice(0, -1);
     return Response.redirect(new URL(path + url.search, url).toString(), 301);
@@ -159,8 +186,39 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   const cookies = readCookies(request.headers.get("cookie"));
   const chrome = chromeOf(cookies, pageReturn(path, url));
   const secure = url.protocol === "https:";
+  const intended = intendedJob(url, cookies);
+  const sessionCookies: string[] = [];
+  const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
+  if (path === "/jobs" || path.startsWith("/jobs/")) {
+    // Validate the opaque session on EVERY job response before parsing/looking up any job.
+    const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
+    const destination = safeJobNext(url.pathname + url.search);
+    const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
+    for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
+    try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
+    if (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username)) {
+      const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
+      const query = new URLSearchParams({ next: destination });
+      if (notice) query.set("notice", notice);
+      headers.set("location", "/signin?" + query.toString());
+      headers.append("set-cookie", nextCookie(destination, secure));
+      return new Response(null, { status: 303, headers });
+    }
+    if (identity.profilePrompt !== false) {
+      headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
+      headers.append("set-cookie", nextCookie(destination, secure));
+      return new Response(null, { status: 303, headers });
+    }
+    chrome.account = true;
+    sessionCookies.push(...check.headers.getSetCookie());
+  }
+
 
   if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
+    if (request.headers.get("origin") !== url.origin) {
+      return respond(renderStatus(null, null, chrome, "Open the page again", "Open the site again before changing preferences.", `<a class="btn" href="/">Home</a>`), 403);
+    }
     const form = await request.formData();
     const nextRaw = form.get("next");
     const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
@@ -175,7 +233,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
           "That theme isn't available.",
           `<a class="btn" href="/">Home</a>`,
         );
-        return htmlResponse(body, 400);
+        return respond(body, 400);
       }
       return new Response(null, {
         status: 303,
@@ -207,7 +265,11 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       "Use the buttons on the page.",
       `<a class="btn primary" href="/jobs">Browse jobs</a>`,
     );
-    return htmlResponse(body, 405);
+    return respond(body, 405);
+  }
+
+  if (/^\/(?:accounts(?:\/welcome)?|signin(?:\/factor)?|signup(?:\/[a-z_]+)?|reset-password(?:\/[a-z_]+)?)$/.test(path)) {
+    return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
 
   if (!loaded.ok) {
@@ -219,28 +281,25 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       "This preview can't read its job snapshot. The packaged list is missing, so there's nothing older to show.",
       `<a class="btn" href="/">Home</a>`,
     );
-    return htmlResponse(body, 503);
+    return respond(body, 503);
   }
 
   const { snapshot, meta } = loaded;
   if (path === "/") {
     const intro = !cookies.has("naukri247_intro");
     const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
-    return htmlResponse(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
+    return respond(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
   }
   if (path === "/jobs") {
     const query = parseJobQuery(url);
     const result = queryJobs(snapshot.jobs, query);
-    return htmlResponse(renderJobs(snapshot, meta, query, result, chrome), 200);
-  }
-  if (path === "/accounts") {
-    return htmlResponse(renderAccounts(snapshot, meta, chrome), 200);
+    return respond(renderJobs(snapshot, meta, query, result, chrome), 200);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1];
     if (id === undefined) {
-      return htmlResponse(renderStatus(snapshot, meta, chrome, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
+      return respond(renderStatus(snapshot, meta, chrome, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
     }
     const job = snapshot.jobs.find((item) => item.id === id);
     if (job === undefined) {
@@ -252,10 +311,10 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
         "That job isn't in this preview. It may be outside this snapshot, or the link is out of date.",
         `<a class="btn primary" href="/jobs">Browse jobs</a>`,
       );
-      return htmlResponse(body, 404);
+      return respond(body, 404);
     }
     const from = safeNext(url.searchParams.get("from"), "/jobs");
-    return htmlResponse(renderJob(snapshot, meta, job, from, chrome), 200);
+    return respond(renderJob(snapshot, meta, job, from, chrome), 200);
   }
 
   const body = renderStatus(
@@ -266,5 +325,5 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     "That page isn't part of this preview.",
     `<a class="btn primary" href="/">Home</a><a class="btn" href="/jobs">Browse jobs</a>`,
   );
-  return htmlResponse(body, 404);
+  return respond(body, 404);
 }

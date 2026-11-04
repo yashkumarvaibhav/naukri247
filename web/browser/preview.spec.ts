@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./ci-test.ts";
+import { isolatedSession } from "./auth-fixture.ts";
 import type { Page, TestInfo } from "@playwright/test";
 
 async function tabTo(page: Page, selector: string): Promise<void> {
@@ -18,7 +19,9 @@ async function capture(page: Page, testInfo: TestInfo, name: string, fullPage = 
   await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
-test("public routes, keyboard filters and remembered theme", async ({ page, context }, testInfo) => {
+test("authenticated routes, keyboard filters and remembered theme", async ({ page, context, request }, testInfo) => {
+  test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Job data needs the real isolated API");
+  await isolatedSession(page, request, "browse-" + testInfo.project.name);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
@@ -28,6 +31,7 @@ test("public routes, keyboard filters and remembered theme", async ({ page, cont
 
   await page.goto("/jobs");
   await expect(page.locator(".cards > .card")).toHaveCount(14);
+  await expect(page.locator('.nav a[href="/accounts"]')).toHaveText("Account");
   if (testInfo.project.name === "mobile-360") {
     await expect(page.locator(".filters-rail")).toBeHidden();
     await tabTo(page, "#filters-toggle");

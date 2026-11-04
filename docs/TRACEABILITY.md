@@ -50,3 +50,73 @@ the code is and which tests prove it. Auditors check it against the code._
 | WE-1 | partial | `web/src/http.ts`, `web/src/render.ts`, `web/scripts/release-preview.ts`, `web/scripts/prepare-snapshot.ts` | `web/src/http.test.ts`, `web/src/prepare.test.ts`, `web/src/release.test.ts`; CI before/after data hashes | Branded fallback pages remain. Test preparation is isolated; the supported release command refuses missing/fixture/tampered bytes before an uploader is called. Per-user outage lists remain later scope. |
 | WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts`, `web/browser/preview.spec.ts` | CI browser checks at 360px and 1280px cover horizontal overflow, keyboard disclosure/search/apply focus, remembered theme and reduced motion, with screenshots. No pause-motion control per the user's 2026-11-04 choice. Not a full WCAG audit. |
 | WE-3 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts`, `web/browser/preview.spec.ts` | Existing homepage scenes and static browse/detail are unchanged. Reduced-motion cards are checked in Chromium; responsive screenshots are saved in CI. Phone LCP remains unmeasured. |
+
+## 04a-r — separate signup/signin (2026-11-04)
+
+This section supersedes the retained 04a checkpoint description. Status means implementation
+and CI evidence, pending the orchestrator's independent audit of the entire diff from `7c55499`;
+no production rollout or profile/matching completion is claimed.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| DM-1 (app slice) | done | `V001__account_core.sql`, `V002__separate_auth.sql`, API Flyway starter | `freshMigrationsAndLegacyPasswordlessRoutesFailClosed`; fresh CI Postgres 18 | API owns `app`; crawler code/schema unchanged. Azure migration and separate deployed role remain unperformed. |
+| DM-2a | done | V002; `AuthFlows`, `Accounts` | ordered signup, duplicate-email, Google linking, username/claim races | Complete users require immutable username/full name, verified email, numeric ID; pending states are separate expiring flows. Password nullable only for Google accounts. Encrypted TOTP, recovery hashes, auth version and profile-nudge acknowledgement implemented. |
+| AU-1 | done | `AuthFlows`, `GoogleLogin`, `AccountController`; `web/src/accounts.ts` | ordered signup, Google alternative, password/factor API tests; all connected browser cases | Separate screens; email signup username → credentials → OTP → optional TOTP → automatic signin → profile nudge. No legacy passwordless-code entry point. |
+| AU-2 | done | `Passwords`, password/reset handlers, V002 | weak/mismatch rejection, aliases/throttling, protected reset, reset/version races, session invalidation | Argon2id 19 MiB/t2/p1; common-password hashes and common suffix variants; confirmation checked server-side. Reset returns to signin, never creates a session. |
+| AU-3 | done | `AuthFlows.reserve/claim/availability`, `username_claims`, immutable DB trigger | reserved words, scoped/expired claims, collision and final immutability tests; username-first browser screen | 3–30 lowercase allowed chars, live suggestions exclude active claims. Pending claim max 30 minutes, unique final user. Public profile URLs remain future. |
+| AU-4 | done | `Totp`, signup/factor state machine, recovery tables | RFC vector/window/AES context tests, encrypted setup, restricted ticket, replay/cross-user/expiry, concurrent recovery, guessing and rollback tests; TOTP browser flow | Real local QR/manual key, ten hashed recovery codes, explicit save confirmation. No full password-login session before the factor. Google relies on Google's security. |
+| AU-5 | todo | | | Other sensitive settings/step-up (changing email/password in settings, disabling TOTP, deletion) are deferred. Password recovery's required factors are delivered under AU-2. |
+| AU-6 | done | `EmailCodes`, `EmailSender`, `ResendEmailSender` | exact cooldown/hour boundary, attempts, expiry/one-use, send failure, resends/verification races, SQL-failure durability | Signup/reset only. CSPRNG/HMAC codes, purpose/flow binding, five attempts, ten minutes, 60 seconds and rolling five/hour/email/IP; failed sends consume quota and cannot verify. |
+| AU-7 | done | `Accounts`, `Security`, controller, fixed Worker proxy | Origin/CSRF mutation matrix, arbitrary cookie, sliding expiry/status/ownership/revoke/signout tests; connected browser session checks | Hashed opaque 256-bit sessions; sliding secure cookie + DB; server validation and revocation. Restricted flows are not sessions. |
+| AU-8 | partial | `AuthLimits`, durable request/attempt/claim records | password aliases/IP caps/concurrency/growing delays, factor limits across tickets, forwarded-IP rejection | Delivered signup/password/code/TOTP abuse limits. Turnstile remains conditional on observed abuse; later settings step-up is deferred. |
+| AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
+| U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
+| U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
+| AU-10 / PR-1…PR-5 / MA-* | todo | | | Account deletion, profile/resume and matching remain separate slices. |
+
+## 2026-11-04 access revision — jobs require an account
+
+The later explicit user instruction supersedes public browsing for this build. `web/src/http.ts`
+validates `/api/auth/me` before every job list/detail response, requires completed onboarding,
+redirects to separate signin with a safe intended path, and fails closed on API failure. Private
+HTML uses `private, no-store` and `Vary: Cookie`; bfcache restoration reloads through the guard.
+The public landing now contains generic explanation/aggregate counts only, without individual
+snapshot samples or embedded job data. Snapshot data stays inside the Worker bundle; no public
+asset directory or job JSON endpoint is configured.
+
+Tests: guarded HTTP/alternate-route/homepage absence and safe-return tests; full existing
+filter/dataset tests; `private-jobs.spec.ts` actual signup/session/acknowledgement, filtered
+return/detail, invalid cookie, revocation/bfcache, expiry and malicious return target checks.
+`account-unavailable.spec.ts` covers missing configuration and a stopped real CI API with a
+previously validated session. Connected browser filters/detail remain tested under actual auth.
+Production remains undeployed; live-site public preview behavior was not changed by this task.
+
+Password-visibility refinement (2026-11-04): every actual signin/signup/reset password and
+confirmation field has an independent 44px inline eye button, masked by default, clear
+Show/Hide labels and pressed state. Connected tests prove pointer/keyboard toggles, value/
+focus/caret preservation, independent confirmation fields, no submit/URL/storage mutation,
+and masked/empty fields after refresh. Final screenshots are recaptured and checked.
+
+
+## 04a-s — canonical origin and owned signup switching (2026-11-05)
+
+- AU-7 / AU-9: `canonicalOriginResponse` in `web/src/accounts.ts`, called by the Worker
+  handler before rendering/cookies and independently by the API proxy. One configured public
+  origin matches API exact Origin and fixed Google callback. GET/HEAD aliases (www, workers.dev,
+  version previews) redirect 308 with path/query; mutations return 403 without forwarding or
+  cookies. Host-only cookies and API CSRF are unchanged. `http.test.ts` covers aliases,
+  methods/callbacks, no upstream/state, fixed staging/CI origins, invalid config and redirect
+  safety; `accounts.test.ts` covers direct forwarding; `origin-alias.spec.ts` drives a real
+  loopback alias → canonical Worker/API/fake OIDC callback → private job return at both widths.
+- AU-1 / AU-3 / AU-6 / AU-8: signup boot awaits the existing owned `/api/auth/flow/cancel`
+  transaction before clearing a pending reset/restricted-login state. API regressions
+  `switchingResetToSignupRequiresOwnedCsrfCancellationAndInvalidatesOldProof`,
+  `switchingRestrictedLoginToSignupPreservesDurableAttemptsAndClaimExpiry`, and
+  `cancellingConsumedResetProofCannotRestoreRecoveryOrRefundRequestQuota` cover CSRF/ownership,
+  stale IDs, invalid proofs, no-refund attempts/quotas and fixed claim lifetime. New connected
+  `accounts.spec.ts` cases cover reset/factor → signup → credentials/OTP/completion/filtered
+  return, cross-browser/stale cancellation and refresh/resume at 360px/1280px.
+- Existing private-job, outage, ordered signup, Google, real TOTP/recovery, independent password
+  eyes, full-dataset filtering, server-only snapshot and guarded-release checks remain active.
+  No API runtime/schema/crawler/profile implementation changed. Evidence and limits:
+  `docs/reports/04a-s-auth-flow-fixes.md`. Awaiting independent audit; no rollout is claimed.

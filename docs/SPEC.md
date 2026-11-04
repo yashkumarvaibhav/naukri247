@@ -21,7 +21,7 @@ Everything runs on free tiers.
 | Crawler (public job data only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia for now; moves to an India region before real users' data (see QUESTIONS Q-01). |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
-| Website | Cloudflare Workers + static assets on `naukri247.tech` | Keeps a cached copy of each user's list (KV) so the site works when the API is down. |
+| Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
 | Files (resumes) and backups | Cloudflare R2 (private bucket) — see §13a | Users' data never on Mudit's server; public job-data backups may also be kept there. |
 | Tests | GitHub Actions | Never on the user's laptop. |
 
@@ -35,10 +35,23 @@ server: tuned JVM (heap ≤ ~384 MB, virtual threads) or a GraalVM native image 
 
 ## 3. Never show an error page (WE-1)
 
-If the API or database is down, the website shows the user's last saved list from Cloudflare (MA-8) with "updated X
-ago" and disables actions that need the server with a calm message. A missed or failed crawl is invisible to users:
-they keep seeing the existing jobs with the time of the last refresh. Mudit's server is never in the path of a user
-request (it only writes to the database).
+**2026-11-04 user revision: jobs require a verified account session.** The Worker must validate
+an authoritative API session for every `/jobs`, job detail and job-data response. Anonymous,
+invalid/expired/revoked, locked/deleting and restricted signup/username/TOTP flows receive no
+job HTML or metadata; redirect to separate signin with a safe same-origin intended job/search
+path. Finish mandatory auth/onboarding and the profile prompt acknowledgement before job access.
+Missing/unreachable API fails closed with a calm signin/unavailable flow. Never unlock jobs from
+an arbitrary cookie or serve cached job data without current server validation. The public home
+may show generic explanation and aggregate counts, but no individual snapshot samples, company/
+posting metadata or embedded job payloads. This supersedes the previous public-browsing/outage
+fallback rule for the new build; filtering and the release guard remain unchanged.
+
+
+If the identity API or database is unavailable, show the calm signin/unavailable flow without
+individual job data. The generic landing remains available. A missed/failed crawl can be hidden
+from authenticated users by the saved snapshot only after current session validation succeeds.
+Mudit's server is never in the path of a user request. Future cached personalized lists (MA-8)
+cannot bypass this authentication gate.
 
 ## 4. Crawler (milestone M1)
 
@@ -132,9 +145,12 @@ request (it only writes to the database).
   application_snapshots (TR-4), audit_log of security events.
 - **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
   `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
-  (**required**, unique, lowercase, set on first sign-in), `password_hash` (Argon2id, nullable), `google_sub` (unique, nullable),
+  (**required**, unique, lowercase; chosen first in email signup), `full_name`, `password_hash` (Argon2id;
+  required for email signup, nullable for Google-only accounts), `google_sub` (unique, nullable),
   `totp_secret_enc` (encrypted, nullable), `totp_enabled_at`, `created_at`, `last_login_at`, `status` (active / locked /
-  deleting). Related: `recovery_codes`, `sessions`, `email_codes` (AU-6), `security_log`.
+  deleting), first-sign-in profile-prompt state. Related: `recovery_codes`, `sessions`, `email_codes` (AU-6),
+  `security_log`. Pending signup/Google-onboarding records are expiring, restricted authentication state;
+  they are not completed users or ordinary signed-in sessions.
 - **DM-3 Size:** ~10 KB per open job all-in; database ~7–13 GB at 0.5–1M open jobs. Keep under 25 GB (alert).
 - **DM-4 Compact search table:** `jobs.job_search` holds only what filtering and scoring need (job id, domain
   bits, sub-domain ids, experience range, job type, work mode, city ids, location_unknown, fresher_friendly, posted date, salary
@@ -220,31 +236,67 @@ request (it only writes to the database).
 - **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
   only users who opted in, once a day.
 
-## 9. Accounts and security (milestone M4) — D-030
+## 9. Accounts and security (milestone M4) — D-044, revised 2026-11-04
 
-- **AU-1 Ways in (sign up = sign in):** **Continue with Google** (OpenID Connect, scopes `openid email profile`) or
-  **Continue with email** (we send a 6-digit code; no password needed). The account is identified by its **verified
-  email**; a Google sign-in whose verified email matches an existing account signs into that same account and links
-  Google to it.
-- **AU-2 Optional password:** after signing in, a user may set a password (≥ 10 characters, common-password check, no
-  composition rules) and then sign in with **email + password** without waiting for a code. Stored only as Argon2id
-  (Spring Security `Argon2PasswordEncoder`, ~19 MiB, t=2, p=1). Forgot password = an email code.
-- **AU-3 Username (required):** chosen right after the first sign-in (Google or email code), before the profile;
-  pre-filled with a free suggestion from the Google name / email (e.g. `yash.vaibhav`). 3–30 chars, lowercase letters,
-  digits, `.` `_` `-`, unique, reserved words blocked, can't be changed later. Uses: a public profile link
-  (`naukri247.tech/u/<username>`), referral requests between users and community posts — people can be found or
-  credited **without exposing their email**; it can also be used instead of the email for password sign-in.
-- **AU-4 Optional two-step (TOTP):** RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest; QR + manual key;
-  confirm with a code; then **10 one-time recovery codes** (hashed). When on, it's asked after email-code and password
-  sign-ins (Google sign-ins rely on Google's own security).
+D-044 supersedes D-030's combined screen, password-optional email route and post-login username sequence.
+Sign up and sign in are separate. The account identity remains the normalized **verified email**.
+
+- **AU-1 Separate ways in:**
+  - **Email sign up:** choose username → full name, email, password and confirm password → email OTP
+    verification → optional TOTP setup or Skip for now → automatically sign in → first-sign-in profile prompt.
+    Each arrow is a distinct screen/state enforced by the API; URL parameters or an arbitrary cookie cannot
+    skip verification. Pending signup is short-lived server-side state, never a full session.
+  - **Sign in:** username **or** verified email plus password, with **Continue with Google** as an alternative.
+    Passwordless email-code primary sign-in is removed. Codes remain for signup verification and recovery/security.
+  - **Google:** OpenID Connect, scopes `openid email profile`. Google supplies verified email/name; do not ask
+    for a local password or another email OTP. New Google users must complete required username onboarding
+    (and full name if the provider omitted it), then may set up TOTP and are signed in automatically.
+    A verified Google email matching an existing account signs into that same account and links Google.
+  - **First sign-in**, including automatic sign-in after signup, shows **Complete your profile for personalized
+    job matching**, with a working Skip for now path to authenticated jobs. Persist acknowledgement so this first-time
+    prompt is not shown on every page/login. The profile editor/resume flow is PR-1…PR-5, a separately delivered slice;
+    no fabricated parsed/completed profile or matching result is acceptable in account onboarding.
+- **AU-2 Password:** required during email signup, not required for Google-only accounts. Minimum 10 characters,
+  common-password check, no composition rules; confirm password is checked server-side as well as in the UI.
+  Every password/confirmation field starts masked and has an independent accessible local-eye
+  Show/Hide button. Toggling preserves value, focus/caret, never submits, and never persists or
+  sends visibility/password contents through URLs, logs or client storage.
+  Store only Argon2id (Spring Security `Argon2PasswordEncoder`, ~19 MiB, t=2, p=1), never plaintext in pending
+  state, cookies, URLs or logs. Sign-in accepts email or username. Forgot password uses a fresh email code;
+  if TOTP is enabled require its code or a one-time recovery code too (U-6). Reset does not become a hidden
+  passwordless-login route; invalidate existing sessions after a successful reset and return to sign-in.
+- **AU-3 Username (required):** the **first step of email signup**, with availability/suggestion and the immutable
+  warning before credentials are collected. New Google users choose it during restricted onboarding, before
+  normal access. 3–30 chars, lowercase letters, digits, `.` `_` `-`, unique, reserved words blocked, can't be
+  changed later. Expiring signup reservations cannot hold names indefinitely; final claiming and identity
+  creation must be race-safe. Uses: public profile links/referrals/community without exposing email, and password sign-in.
+- **AU-4 Optional two-step (TOTP):** offered after signup email verification and before the automatic full sign-in;
+  **Skip for now** is a real server-validated choice. RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest;
+  generate QR + manual key in-process, confirm with a code, then **10 one-time recovery codes** (hashed), with
+  copy/download and confirmation that they were saved. Never send the secret to an external QR service.
+  When enabled, password sign-in requires the TOTP/recovery factor before any full session. Google sign-ins
+  rely on Google's own security. First-factor/onboarding tickets are short-lived, purpose-bound and cannot
+  access normal account/business routes. Recovery consumption is atomic; TOTP replay and guessing are bounded.
 - **AU-5 Step-up:** changing email, setting/changing the password, turning two-step off and deleting the account need
   a fresh email code (or a TOTP / recovery code when two-step is on).
-- **AU-6 Email codes:** 6 digits, valid 10 minutes, 5 tries, "resend" after 60 s, at most 5 codes per hour per email
+- **AU-6 Email codes:** signup verification and recovery/security only, not primary sign-in. 6 digits, valid
+  10 minutes, 5 tries, "resend" after 60 s, at most 5 codes per hour per email
   and per IP, stored hashed, one active code per purpose. Mail from `no-reply@naukri247.tech` via **Resend** (free plan
   to start) behind a small interface so the provider can be swapped; SPF, DKIM and DMARC set on the domain. Messages
   never reveal whether an account exists ("If this email can be used, we've sent a code").
-- **AU-7 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry (so codes are mostly needed on new
-  devices); list and sign out other sessions; CSRF protection on every state-changing request.
+- **AU-7 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry in cookie and database;
+  list and sign out other sessions; CSRF protection on every state-changing request, including signup,
+  anonymous login initiation and onboarding. Email verification and optional TOTP completion/skip must precede
+  an ordinary signup session; a TOTP-enabled password login has no ordinary session before the second factor.
+  The Worker and API share one configured `NAUKRI247_PUBLIC_ORIGIN` (default apex). Served
+  aliases, including www and enabled workers.dev/version-preview URLs, redirect GET/HEAD
+  before issuing or using browser auth state. Alias mutations are refused without replay;
+  callback GETs reach the canonical cookie-bound endpoint. Safe paths/queries survive while
+  job return targets remain allowlisted; exact Origin and host-only cookies remain required.
+  Entering signup from an owned reset/restricted-login flow first cancels its exact ID through
+  the CSRF-protected server transition. Only successful cancellation clears client state;
+  stale/cross-browser IDs cannot cancel a replacement. Durable quotas/attempts and consumed
+  proofs are retained, and refreshing ordinary signup/Google onboarding resumes its stage.
 - **AU-8 Abuse limits:** per-IP and per-email limits on code requests, password tries and step-up; growing delays;
   Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
 - **AU-9 Google OAuth details:** authorization-code flow with PKCE and `state`/`nonce`; only accept ID tokens whose
@@ -298,6 +350,6 @@ request (it only writes to the database).
 
 ## 14. Milestones
 
-M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
-M4 accounts (Google or email code, required username, optional password/two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
+M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + saved job browsing (account-gated in the new build) →
+M4 accounts (separate email signup/password signin or Google, required username, optional two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
 M7 email alerts.

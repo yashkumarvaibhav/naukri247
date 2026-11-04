@@ -1,0 +1,83 @@
+package tech.naukri247.accounts;
+
+import java.util.Map;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.annotation.*;
+
+/**
+ * Launched only by the CI browser job using target/test-classes; no fake providers in production.
+ */
+public class CiServer {
+  static class Fixtures {
+    @Bean
+    @Primary
+    java.time.Clock ciClock() {
+      return CLOCK;
+    }
+
+    @Bean
+    @Primary
+    EmailSender recordingSender() {
+      return PROVIDERS::send;
+    }
+  }
+
+  static final class AdjustableClock extends java.time.Clock {
+    final java.util.concurrent.atomic.AtomicLong offset =
+        new java.util.concurrent.atomic.AtomicLong();
+
+    public java.time.Instant instant() {
+      return java.time.Instant.now().plusSeconds(offset.get());
+    }
+
+    public java.time.ZoneId getZone() {
+      return java.time.ZoneOffset.UTC;
+    }
+
+    public java.time.Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+  }
+
+  static final AdjustableClock CLOCK = new AdjustableClock();
+  static final FakeProviders PROVIDERS = new FakeProviders(8799);
+
+  public static void main(String[] args) {
+    var app = new SpringApplication(Application.class, Fixtures.class);
+    app.setDefaultProperties(
+        Map.ofEntries(
+            Map.entry("server.port", "8788"),
+            Map.entry("NAUKRI247_PUBLIC_ORIGIN", "http://127.0.0.1:4173"),
+            Map.entry(
+                "NAUKRI247_AUTH_PEPPER",
+                java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID()),
+            Map.entry(
+                "NAUKRI247_TOTP_KEY",
+                java.util.Base64.getEncoder()
+                    .encodeToString(new java.security.SecureRandom().generateSeed(32))),
+            Map.entry("NAUKRI247_GOOGLE_CLIENT_ID", "ci-client"),
+            Map.entry("NAUKRI247_GOOGLE_CLIENT_SECRET", "ci-only-generated-config"),
+            Map.entry("NAUKRI247_GOOGLE_ISSUER", PROVIDERS.origin()),
+            Map.entry("NAUKRI247_GOOGLE_AUTHORIZE", PROVIDERS.origin() + "/authorize"),
+            Map.entry("NAUKRI247_GOOGLE_TOKEN", PROVIDERS.origin() + "/token"),
+            Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks")));
+    var context = app.run(args);
+    PROVIDERS.statusChange =
+        (email, status) ->
+            context
+                .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+                .update("UPDATE app.users SET status=? WHERE email=?", status, email);
+    PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
+    PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
+    PROVIDERS.isolate =
+        () -> {
+          context
+              .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+              .execute(
+                  "TRUNCATE"
+                      + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts"
+                      + " RESTART IDENTITY CASCADE");
+          CLOCK.offset.set(0);
+        };
+  }
+}

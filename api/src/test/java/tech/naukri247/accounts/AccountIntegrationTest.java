@@ -1,0 +1,1517 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.nimbusds.jose.util.JSONObjectUtils;
+import java.net.*;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    classes = {Application.class, AccountIntegrationTest.Fixtures.class})
+class AccountIntegrationTest {
+  static final FakeProviders provider = new FakeProviders(0);
+  static final TestClock clock = new TestClock();
+  static final String PEPPER = UUID.randomUUID().toString() + UUID.randomUUID(),
+      TOTP_KEY =
+          Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32));
+  static final String PASSWORD = "River lanterns in November 2026";
+
+  static class Fixtures {
+    @Bean
+    @Primary
+    Clock testClock() {
+      return clock;
+    }
+
+    @Bean
+    @Primary
+    EmailSender fakeSender() {
+      return provider::send;
+    }
+  }
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry p) {
+    p.add("NAUKRI247_AUTH_PEPPER", () -> PEPPER);
+    p.add("NAUKRI247_TOTP_KEY", () -> TOTP_KEY);
+    p.add("NAUKRI247_PUBLIC_ORIGIN", () -> "https://naukri247.test");
+    p.add("NAUKRI247_GOOGLE_CLIENT_ID", () -> "ci-client");
+    p.add("NAUKRI247_GOOGLE_CLIENT_SECRET", () -> "ci-only-generated-config");
+    p.add("NAUKRI247_GOOGLE_ISSUER", provider::origin);
+    p.add("NAUKRI247_GOOGLE_AUTHORIZE", () -> provider.origin() + "/authorize");
+    p.add("NAUKRI247_GOOGLE_TOKEN", () -> provider.origin() + "/token");
+    p.add("NAUKRI247_GOOGLE_JWKS", () -> provider.origin() + "/jwks");
+  }
+
+  @LocalServerPort int port;
+  @Autowired Accounts a;
+  @Autowired AuthFlows flows;
+  @Autowired EmailCodes codes;
+  @Autowired JdbcTemplate db;
+  @Autowired Totp totp;
+  final HttpClient http =
+      HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+
+  @BeforeEach
+  void reset() {
+    db.execute(
+        "TRUNCATE"
+            + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts"
+            + " RESTART IDENTITY CASCADE");
+    clock.reset();
+    provider.mail.clear();
+    provider.failMail.set(false);
+    provider.email = "google@example.test";
+    provider.sub = "stable-sub";
+    provider.mode = "valid";
+    provider.name = null;
+  }
+
+  @AfterAll
+  static void close() {
+    provider.close();
+  }
+
+  static class TestClock extends Clock {
+    volatile Instant instant = Instant.now();
+
+    void reset() {
+      instant = Instant.now();
+    }
+
+    void advance(Duration d) {
+      instant = instant.plus(d);
+    }
+
+    public Instant instant() {
+      return instant;
+    }
+
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+  }
+
+  class Browser {
+    String preauth, session, csrf, flowId;
+    Map<String, Object> state = new HashMap<>();
+
+    Map<String, Object> json(HttpResponse<String> r) {
+      try {
+        return JSONObjectUtils.parse(r.body());
+      } catch (Exception e) {
+        throw new AssertionError("Non-JSON response status " + r.statusCode());
+      }
+    }
+
+    HttpResponse<String> call(String method, String path, Object body) {
+      return call(method, path, body, "https://naukri247.test", csrf, Map.of());
+    }
+
+    HttpResponse<String> call(
+        String method,
+        String path,
+        Object body,
+        String origin,
+        String token,
+        Map<String, String> extra) {
+      var b =
+          HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+              .timeout(Duration.ofSeconds(30));
+      var cookies = new ArrayList<String>();
+      if (preauth != null) cookies.add("__Host-naukri247_preauth=" + preauth);
+      if (session != null) cookies.add("__Host-naukri247_session=" + session);
+      if (!cookies.isEmpty()) b.header("Cookie", String.join("; ", cookies));
+      if (origin != null) b.header("Origin", origin);
+      if (token != null) b.header("X-CSRF-Token", token);
+      b.header("Content-Type", "application/json");
+      extra.forEach(b::header);
+      b.method(
+          method,
+          body == null
+              ? HttpRequest.BodyPublishers.noBody()
+              : HttpRequest.BodyPublishers.ofString(
+                  JSONObjectUtils.toJSONString((Map<String, Object>) body)));
+      try {
+        var r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        for (String cookie : r.headers().allValues("set-cookie")) {
+          String[] pair = cookie.split(";", 2)[0].split("=", 2);
+          if (pair[0].endsWith("_preauth")) preauth = pair[1];
+          if (pair[0].endsWith("_session")) session = pair[1].isEmpty() ? null : pair[1];
+        }
+        return r;
+      } catch (Exception e) {
+        throw new AssertionError(e);
+      }
+    }
+
+    Map<String, Object> accept(HttpResponse<String> r) {
+      assertEquals(200, r.statusCode(), "API status must be 200");
+      state = json(r);
+      if (state.get("csrf") != null) csrf = (String) state.get("csrf");
+      if (state.get("flowId") != null) flowId = (String) state.get("flowId");
+      return state;
+    }
+
+    Map<String, Object> post(String path, Map<String, Object> fields) {
+      return accept(call("POST", path, fields));
+    }
+
+    Map<String, Object> step(String path, Map<String, Object> fields) {
+      var body = new HashMap<String, Object>(fields);
+      body.put("flowId", flowId);
+      return post(path, body);
+    }
+
+    HttpResponse<String> tryStep(String path, Map<String, Object> fields) {
+      var body = new HashMap<String, Object>(fields);
+      body.put("flowId", flowId);
+      return call("POST", path, body);
+    }
+
+    void boot() {
+      accept(call("GET", "/api/auth/bootstrap", null));
+    }
+
+    void pending(String username, String email) {
+      boot();
+      post("/api/auth/signup/username", Map.of("username", username));
+      step(
+          "/api/auth/signup/credentials",
+          Map.of(
+              "fullName",
+              "Test Person",
+              "email",
+              email,
+              "password",
+              PASSWORD,
+              "confirmation",
+              PASSWORD));
+      assertNull(session);
+    }
+
+    void verified(String username, String email) {
+      pending(username, email);
+      step("/api/auth/flow/verify", Map.of("code", provider.mail.get(email)));
+      assertNull(session);
+      assertEquals("totp", state.get("stage"));
+    }
+
+    void signup(String username, String email) {
+      verified(username, email);
+      step("/api/auth/signup/totp/skip", Map.of());
+      assertNotNull(session);
+    }
+
+    void logout() {
+      post("/api/auth/signout", Map.of());
+      boot();
+    }
+
+    void password(String identifier) {
+      boot();
+      post("/api/auth/password", Map.of("identifier", identifier, "password", PASSWORD));
+    }
+
+    String[] authorization() {
+      boot();
+      var start = post("/api/auth/google/start", Map.of());
+      try {
+        var response =
+            http.send(
+                HttpRequest.newBuilder(URI.create((String) start.get("url"))).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        var params =
+            FakeProviders.params(
+                URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());
+        return new String[] {params.get("state"), params.get("code")};
+      } catch (Exception e) {
+        throw new AssertionError(e);
+      }
+    }
+
+    HttpResponse<String> callback(String[] auth) {
+      return call("GET", "/api/auth/google/callback?state=" + auth[0] + "&code=" + auth[1], null);
+    }
+
+    void googleSignup(String username) {
+      assertEquals(
+          "/signup", callback(authorization()).headers().firstValue("location").orElseThrow());
+      assertNull(session);
+      boot();
+      step("/api/auth/google/onboard", Map.of("username", username, "fullName", "Google Person"));
+      step("/api/auth/signup/totp/skip", Map.of());
+    }
+  }
+
+  String setup(Browser b) {
+    var setup = b.step("/api/auth/signup/totp/setup", Map.of());
+    String secret = (String) setup.get("secret");
+    assertTrue(((List<?>) setup.get("qr")).size() > 20);
+    return secret;
+  }
+
+  List<String> enable(Browser b, String secret) {
+    var data =
+        b.step(
+            "/api/auth/signup/totp/confirm",
+            Map.of("code", Totp.code(secret, clock.instant().getEpochSecond() / 30)));
+    var recovery = (List<String>) data.get("recoveryCodes");
+    assertEquals(10, recovery.size());
+    assertNull(b.session);
+    assertEquals(
+        400, b.tryStep("/api/auth/signup/totp/finish", Map.of("saved", false)).statusCode());
+    b.step("/api/auth/signup/totp/finish", Map.of("saved", true));
+    return recovery;
+  }
+
+  <T> List<T> race(java.util.function.Supplier<T> work, int count) throws Exception {
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var start = new CountDownLatch(1);
+      var list = new ArrayList<Future<T>>();
+      for (int i = 0; i < count; i++)
+        list.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return work.get();
+                }));
+      start.countDown();
+      var result = new ArrayList<T>();
+      for (var item : list) result.add(item.get(40, TimeUnit.SECONDS));
+      return result;
+    }
+  }
+
+  @Test
+  void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
+    assertEquals(
+        2,
+        db.queryForObject(
+            "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
+            Integer.class));
+    Browser b = new Browser();
+    b.boot();
+    for (String path :
+        List.of("/api/auth/email/request", "/api/auth/email/verify", "/api/account/username"))
+      assertNotEquals(
+          200,
+          b.call("POST", path, Map.of("email", "unknown@example.test", "code", "000000"))
+              .statusCode());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+  }
+
+  @Test
+  void orderedSignupArgonConfirmationAndProfileAcknowledgement() {
+    Browser b = new Browser();
+    b.boot();
+    assertEquals(400, b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+    b.post("/api/auth/signup/username", Map.of("username", "ordered.user"));
+    assertEquals(409, b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+    assertEquals(
+        400,
+        b.tryStep(
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "fullName",
+                    "Test Person",
+                    "email",
+                    "ordered@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    "different"))
+            .statusCode());
+    for (String weak : List.of("short", "password123", "1234567890"))
+      assertEquals(
+          400,
+          b.tryStep(
+                  "/api/auth/signup/credentials",
+                  Map.of(
+                      "fullName",
+                      "Test Person",
+                      "email",
+                      "ordered@example.test",
+                      "password",
+                      weak,
+                      "confirmation",
+                      weak))
+              .statusCode());
+    b.step(
+        "/api/auth/signup/credentials",
+        Map.of(
+            "fullName",
+            "  Test Person  ",
+            "email",
+            " ORDERED@EXAMPLE.TEST ",
+            "password",
+            PASSWORD,
+            "confirmation",
+            PASSWORD));
+    assertNull(b.session);
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    String hash = db.queryForObject("SELECT password_hash FROM app.auth_flows", String.class);
+    assertTrue(hash.startsWith("$argon2id$") && hash.contains("m=19456,t=2,p=1"));
+    assertFalse(hash.contains(PASSWORD));
+    assertEquals(409, b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+    b.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("ordered@example.test")));
+    assertNull(b.session);
+    assertEquals(
+        409,
+        b.tryStep(
+                "/api/auth/flow/verify", Map.of("code", provider.mail.get("ordered@example.test")))
+            .statusCode());
+    b.step("/api/auth/signup/totp/skip", Map.of());
+    assertEquals(true, b.state.get("profilePrompt"));
+    assertEquals("Test Person", b.state.get("fullName"));
+    b.post("/api/account/profile-prompt", Map.of());
+    b.boot();
+    assertEquals(false, b.state.get("profilePrompt"));
+    b.logout();
+    b.password("ordered.user");
+    assertNotNull(b.session);
+    assertEquals(false, b.state.get("profilePrompt"));
+  }
+
+  @Test
+  void reservationsAreScopedExpireAndCannotSkipSteps() {
+    Browser a1 = new Browser();
+    a1.boot();
+    a1.post("/api/auth/signup/username", Map.of("username", "reserved.name"));
+    Browser b = new Browser();
+    b.boot();
+    assertEquals(
+        409,
+        b.call("POST", "/api/auth/signup/username", Map.of("username", "reserved.name"))
+            .statusCode());
+    assertEquals(
+        409,
+        b.call(
+                "POST",
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "flowId",
+                    a1.flowId,
+                    "fullName",
+                    "Cross User",
+                    "email",
+                    "cross@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD))
+            .statusCode());
+    clock.advance(Duration.ofMinutes(31));
+    assertEquals(403, a1.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+    b.boot();
+    b.post("/api/auth/signup/username", Map.of("username", "reserved.name"));
+    assertEquals("credentials", b.state.get("stage"));
+  }
+
+  @Test
+  void usernameRulesCollisionAndFinalImmutability() throws Exception {
+    for (String invalid : List.of("ab", "Admin", "admin", "a/b", "a".repeat(31))) {
+      Browser b = new Browser();
+      b.boot();
+      assertEquals(
+          400,
+          b.call("POST", "/api/auth/signup/username", Map.of("username", invalid)).statusCode());
+    }
+    Browser first = new Browser();
+    first.boot();
+    Browser second = new Browser();
+    second.boot();
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var x =
+          pool.submit(
+              () ->
+                  first
+                      .call("POST", "/api/auth/signup/username", Map.of("username", "same.name"))
+                      .statusCode());
+      var y =
+          pool.submit(
+              () ->
+                  second
+                      .call("POST", "/api/auth/signup/username", Map.of("username", "same.name"))
+                      .statusCode());
+      assertEquals(Set.of(200, 409), Set.of(x.get(), y.get()));
+    }
+    Browser complete = new Browser();
+    complete.signup("immutable.name", "immutable@example.test");
+    assertThrows(Exception.class, () -> db.update("UPDATE app.users SET username='changed.name'"));
+    assertThrows(
+        Exception.class, () -> db.update("UPDATE app.users SET email='changed@example.test'"));
+  }
+
+  @Test
+  void emailCodesHaveDurableTriesExpiryCooldownAndOneUse() {
+    Browser b = new Browser();
+    b.pending("codes.member", "codes@example.test");
+    String code = provider.mail.get("codes@example.test");
+    assertNotEquals(code, db.queryForObject("SELECT code_hash FROM app.email_codes", String.class));
+    assertEquals(429, b.tryStep("/api/auth/flow/resend", Map.of()).statusCode());
+    for (int left = 4; left >= 0; left--) {
+      var response =
+          b.tryStep(
+              "/api/auth/flow/verify", Map.of("code", code.equals("000000") ? "000001" : "000000"));
+      assertEquals(left, ((Number) b.json(response).get("triesLeft")).intValue());
+    }
+    assertEquals(400, b.tryStep("/api/auth/flow/verify", Map.of("code", code)).statusCode());
+    assertEquals(5, db.queryForObject("SELECT attempts FROM app.email_codes", Integer.class));
+    clock.advance(Duration.ofSeconds(60));
+    b.step("/api/auth/flow/resend", Map.of());
+    clock.advance(Duration.ofMinutes(10));
+    assertEquals(
+        "code_expired",
+        b.json(
+                b.tryStep(
+                    "/api/auth/flow/verify",
+                    Map.of("code", provider.mail.get("codes@example.test"))))
+            .get("code"));
+    b.step("/api/auth/flow/resend", Map.of());
+    String fresh = provider.mail.get("codes@example.test");
+    b.step("/api/auth/flow/verify", Map.of("code", fresh));
+    assertEquals("used", db.queryForObject("SELECT state FROM app.email_codes", String.class));
+    assertEquals(409, b.tryStep("/api/auth/flow/verify", Map.of("code", fresh)).statusCode());
+  }
+
+  @Test
+  void sendFailureSurvivesAndResendCannotRefundQuota() {
+    provider.failMail.set(true);
+    Browser b = new Browser();
+    b.boot();
+    b.post("/api/auth/signup/username", Map.of("username", "send.failure"));
+    assertEquals(
+        503,
+        b.tryStep(
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "fullName",
+                    "Send Failure",
+                    "email",
+                    "failure@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD))
+            .statusCode());
+    assertEquals("failed", db.queryForObject("SELECT state FROM app.email_codes", String.class));
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertEquals(429, b.tryStep("/api/auth/flow/resend", Map.of()).statusCode());
+    assertEquals(400, b.tryStep("/api/auth/flow/verify", Map.of("code", "000000")).statusCode());
+  }
+
+  @Test
+  void exactRollingLimitsShareEmailIpAndIgnoreForgedForwarding() {
+    Browser b = new Browser();
+    b.pending("limits.member", "limits@example.test");
+    for (int i = 1; i < 5; i++) {
+      clock.advance(Duration.ofSeconds(59));
+      assertEquals(429, b.tryStep("/api/auth/flow/resend", Map.of()).statusCode());
+      clock.advance(Duration.ofSeconds(1));
+      b.step("/api/auth/flow/resend", Map.of());
+    }
+    clock.advance(Duration.ofSeconds(60));
+    assertEquals(429, b.tryStep("/api/auth/flow/resend", Map.of()).statusCode());
+    Browser other = new Browser();
+    other.boot();
+    other.post("/api/auth/signup/username", Map.of("username", "limits.other"));
+    assertEquals(
+        429,
+        other
+            .call(
+                "POST",
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "flowId",
+                    other.flowId,
+                    "fullName",
+                    "Another User",
+                    "email",
+                    "another@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD),
+                "https://naukri247.test",
+                other.csrf,
+                Map.of("X-Forwarded-For", "8.8.8.8", "X-Naukri247-Client-IP", "8.8.8.8"))
+            .statusCode());
+    assertEquals(5, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+  }
+
+  @Test
+  void concurrentVerifyAttemptsAndResendAreAtomic() throws Exception {
+    Browser b = new Browser();
+    b.pending("race.codes", "race@example.test");
+    String code = provider.mail.get("race@example.test");
+    var outcomes =
+        race(() -> b.tryStep("/api/auth/flow/verify", Map.of("code", code)).statusCode(), 8);
+    assertEquals(1, outcomes.stream().filter(v -> v == 200).count());
+    assertNull(b.session);
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    var finish = race(() -> b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode(), 8);
+    assertEquals(1, finish.stream().filter(v -> v == 200).count());
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void duplicateVerifiedEmailCannotReplacePasswordOrCreateSecondIdentity() throws Exception {
+    Browser a1 = new Browser();
+    a1.verified("duplicate.first", "duplicate@example.test");
+    clock.advance(Duration.ofSeconds(60));
+    Browser b = new Browser();
+    b.verified("duplicate.second", "duplicate@example.test");
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var x = pool.submit(() -> a1.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+      var y = pool.submit(() -> b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+      assertEquals(Set.of(200, 409), Set.of(x.get(), y.get()));
+    }
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void passwordFailuresAreGenericAndDurablyThrottledAcrossAliases() {
+    Browser b = new Browser();
+    b.signup("password.member", "password@example.test");
+    b.logout();
+    var unknown =
+        b.call(
+            "POST",
+            "/api/auth/password",
+            Map.of("identifier", "unknown@example.test", "password", PASSWORD));
+    assertEquals("password_invalid", b.json(unknown).get("code"));
+    clock.advance(Duration.ofSeconds(2));
+    var wrong =
+        b.call(
+            "POST",
+            "/api/auth/password",
+            Map.of("identifier", "password.member", "password", "incorrect phrase here"));
+    assertEquals("password_invalid", b.json(wrong).get("code"));
+    assertEquals(
+        429,
+        b.call(
+                "POST",
+                "/api/auth/password",
+                Map.of("identifier", "password@example.test", "password", PASSWORD))
+            .statusCode());
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class));
+    clock.advance(Duration.ofMinutes(1));
+    b.password("PASSWORD@EXAMPLE.TEST");
+    assertNotNull(b.session);
+    b.logout();
+    db.update("UPDATE app.users SET status='locked'");
+    var locked =
+        b.call(
+            "POST",
+            "/api/auth/password",
+            Map.of("identifier", "password.member", "password", PASSWORD));
+    assertEquals("password_invalid", b.json(locked).get("code"));
+    clock.advance(Duration.ofMinutes(1));
+    db.update("UPDATE app.users SET status='deleting'");
+    assertEquals(
+        "password_invalid",
+        b.json(
+                b.call(
+                    "POST",
+                    "/api/auth/password",
+                    Map.of("identifier", "password.member", "password", PASSWORD)))
+            .get("code"));
+  }
+
+  @Test
+  void totpSetupEncryptedRecoverySavedAndRestrictedPasswordTicket() {
+    Browser b = new Browser();
+    b.verified("totp.member", "totp@example.test");
+    String secret = setup(b);
+    assertNotEquals(
+        secret, db.queryForObject("SELECT totp_secret_enc FROM app.auth_flows", String.class));
+    var recovery = enable(b, secret);
+    assertEquals(10, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    assertFalse(
+        db.queryForList("SELECT code_hash FROM app.recovery_codes", String.class)
+            .contains(recovery.getFirst()));
+    String session = b.session;
+    b.logout();
+    b.password("totp.member");
+    assertNull(b.session);
+    assertEquals("login_factor", b.state.get("stage"));
+    assertEquals(401, b.call("GET", "/api/account/sessions", null).statusCode());
+    assertEquals(409, b.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+    assertEquals(
+        400,
+        b.tryStep(
+                "/api/auth/factor",
+                Map.of("code", Totp.code(secret, clock.instant().getEpochSecond() / 30)))
+            .statusCode());
+    clock.advance(Duration.ofSeconds(30));
+    b.step(
+        "/api/auth/factor",
+        Map.of("code", Totp.code(secret, clock.instant().getEpochSecond() / 30)));
+    assertNotNull(b.session);
+    assertNotEquals(session, b.session);
+    b.logout();
+    b.password("totp@example.test");
+    b.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals(9, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    b.logout();
+    b.password("totp.member");
+    assertEquals(
+        400, b.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+  }
+
+  @Test
+  void factorTicketCannotCrossUsersExpireOrReplay() {
+    Browser b = new Browser();
+    b.verified("ticket.member", "ticket@example.test");
+    String secret = setup(b);
+    var recovery = enable(b, secret);
+    b.logout();
+    b.password("ticket.member");
+    String ticket = b.flowId;
+    Browser other = new Browser();
+    other.boot();
+    assertEquals(
+        409,
+        other
+            .call("POST", "/api/auth/factor", Map.of("flowId", ticket, "code", recovery.getFirst()))
+            .statusCode());
+    b.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals(
+        409,
+        b.call("POST", "/api/auth/factor", Map.of("flowId", ticket, "code", recovery.get(1)))
+            .statusCode());
+    b.logout();
+    b.password("ticket.member");
+    clock.advance(Duration.ofMinutes(11));
+    assertEquals(409, b.tryStep("/api/auth/factor", Map.of("code", recovery.get(1))).statusCode());
+  }
+
+  @Test
+  void concurrentRecoveryAndTotpConsumptionAreOneUse() throws Exception {
+    Browser owner = new Browser();
+    owner.verified("recovery.member", "recovery@example.test");
+    String secret = setup(owner);
+    var recovery = enable(owner, secret);
+    owner.logout();
+    Browser a1 = new Browser();
+    a1.password("recovery.member");
+    Browser b = new Browser();
+    b.password("recovery@example.test");
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var x =
+          pool.submit(
+              () ->
+                  a1.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+      var y =
+          pool.submit(
+              () ->
+                  b.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+      var statuses = List.of(x.get(), y.get());
+      assertTrue(statuses.contains(200) && statuses.contains(400));
+    }
+    assertEquals(9, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+  }
+
+  @Test
+  void factorGuessingIsBoundedEvenAcrossFreshTickets() {
+    Browser b = new Browser();
+    b.verified("guess.member", "guess@example.test");
+    enable(b, setup(b));
+    b.logout();
+    for (int i = 0; i < 5; i++) {
+      b.password("guess.member");
+      assertEquals(400, b.tryStep("/api/auth/factor", Map.of("code", "wrong-code")).statusCode());
+    }
+    b.password("guess.member");
+    assertEquals(429, b.tryStep("/api/auth/factor", Map.of("code", "wrong-code")).statusCode());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void resetRequiresEmailThenFactorAndInvalidatesAllSessions() {
+    Browser b = new Browser();
+    b.verified("reset.member", "reset@example.test");
+    var recovery = enable(b, setup(b));
+    String old = b.session;
+    Browser stale = new Browser();
+    stale.password("reset.member");
+    clock.advance(Duration.ofSeconds(60));
+    Browser reset = new Browser();
+    reset.boot();
+    reset.post("/api/auth/reset/start", Map.of("email", "reset@example.test"));
+    assertEquals(
+        409,
+        reset
+            .tryStep(
+                "/api/auth/reset/finish",
+                Map.of("password", PASSWORD + "new", "confirmation", PASSWORD + "new"))
+            .statusCode());
+    reset.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("reset@example.test")));
+    assertEquals("reset_factor", reset.state.get("stage"));
+    assertNull(reset.session);
+    assertEquals(
+        409,
+        reset
+            .tryStep(
+                "/api/auth/reset/finish",
+                Map.of("password", PASSWORD + "new", "confirmation", PASSWORD + "new"))
+            .statusCode());
+    reset.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals("reset_password", reset.state.get("stage"));
+    reset.step(
+        "/api/auth/reset/finish",
+        Map.of("password", PASSWORD + "new", "confirmation", PASSWORD + "new"));
+    assertNull(reset.session);
+    assertEquals(401, b.call("GET", "/api/auth/me", null).statusCode());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+    assertEquals(
+        400, stale.tryStep("/api/auth/factor", Map.of("code", recovery.get(2))).statusCode());
+    reset.boot();
+    reset.post(
+        "/api/auth/password", Map.of("identifier", "reset.member", "password", PASSWORD + "new"));
+    assertNull(reset.session);
+    reset.step("/api/auth/factor", Map.of("code", recovery.get(1)));
+    assertNotNull(reset.session);
+    assertNotEquals(old, reset.session);
+  }
+
+  @Test
+  void resetWithoutTotpStillCreatesNoSessionAndUnknownAccountIsGeneric() {
+    Browser b = new Browser();
+    b.signup("reset.simple", "simple@example.test");
+    clock.advance(Duration.ofSeconds(60));
+    Browser reset = new Browser();
+    reset.boot();
+    reset.post("/api/auth/reset/start", Map.of("email", "simple@example.test"));
+    reset.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("simple@example.test")));
+    assertEquals("reset_password", reset.state.get("stage"));
+    assertNull(reset.session);
+    reset.step(
+        "/api/auth/reset/finish",
+        Map.of("password", PASSWORD + "fresh", "confirmation", PASSWORD + "fresh"));
+    assertNull(reset.session);
+    Browser unknown = new Browser();
+    unknown.boot();
+    unknown.post("/api/auth/reset/start", Map.of("email", "noaccount@example.test"));
+    unknown.step(
+        "/api/auth/flow/verify", Map.of("code", provider.mail.get("noaccount@example.test")));
+    assertEquals(
+        400,
+        unknown
+            .tryStep(
+                "/api/auth/reset/finish", Map.of("password", PASSWORD, "confirmation", PASSWORD))
+            .statusCode());
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+  }
+
+  @Test
+  void googleNewOnboardingAndExistingLinkDoNotRequireLocalPasswordOrOtp() {
+    Browser google = new Browser();
+    google.googleSignup("google.member");
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertNull(db.queryForObject("SELECT password_hash FROM app.users", String.class));
+    google.logout();
+    assertEquals(
+        "/signin",
+        google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
+    assertNotNull(google.session);
+    Browser email = new Browser();
+    email.signup("linked.member", "linked@example.test");
+    provider.email = "linked@example.test";
+    provider.sub = "linked-stable";
+    Browser linked = new Browser();
+    assertEquals(
+        "/signin",
+        linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    assertEquals(
+        "linked-stable",
+        db.queryForObject(
+            "SELECT google_sub FROM app.users WHERE email='linked@example.test'", String.class));
+  }
+
+  @Test
+  void googleRejectsWrongSignatureIssuerAudienceExpiryNonceAndUnverified() {
+    for (String mode :
+        List.of(
+            "signature",
+            "issuer",
+            "audience",
+            "expired",
+            "nonce",
+            "unverified",
+            "unsigned",
+            "noexpiry")) {
+      provider.mode = mode;
+      Browser b = new Browser();
+      assertTrue(
+          b.callback(b.authorization())
+              .headers()
+              .firstValue("location")
+              .orElseThrow()
+              .contains("notice="),
+          mode);
+      assertNull(b.session);
+    }
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+  }
+
+  @Test
+  void googleStateBindingExpiryReplayPkceAndLinkConflict() throws Exception {
+    Browser b = new Browser();
+    String[] auth = b.authorization();
+    Browser other = new Browser();
+    other.boot();
+    assertTrue(
+        other.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));
+    int before = provider.exchanges.get();
+    var outcomes = race(() -> b.callback(auth).headers().firstValue("location").orElseThrow(), 6);
+    assertEquals(1, outcomes.stream().filter("/signup"::equals).count());
+    assertEquals(before + 1, provider.exchanges.get());
+    b.boot();
+    b.step(
+        "/api/auth/google/onboard", Map.of("username", "google.race", "fullName", "Google Race"));
+    b.step("/api/auth/signup/totp/skip", Map.of());
+    provider.email = "conflict@example.test";
+    Browser conflict = new Browser();
+    assertTrue(
+        conflict
+            .callback(conflict.authorization())
+            .headers()
+            .firstValue("location")
+            .orElseThrow()
+            .contains("notice="));
+    provider.email = "google@example.test";
+    Browser pkce = new Browser();
+    String[] altered = pkce.authorization();
+    db.update(
+        "UPDATE app.google_flows SET verifier=? WHERE state_hash=?",
+        a.crypto.token(),
+        Crypto.hash(altered[0]));
+    assertTrue(
+        pkce.callback(altered).headers().firstValue("location").orElseThrow().contains("notice="));
+    Browser expired = new Browser();
+    String[] exp = expired.authorization();
+    clock.advance(Duration.ofMinutes(11));
+    assertTrue(
+        expired.callback(exp).headers().firstValue("location").orElseThrow().contains("notice="));
+  }
+
+  @Test
+  void csrfEveryAnonymousMutationAndArbitraryCookiesCannotAuthenticate() {
+    Browser b = new Browser();
+    b.boot();
+    for (String path :
+        List.of(
+            "/api/auth/signup/username",
+            "/api/auth/password",
+            "/api/auth/reset/start",
+            "/api/auth/google/start",
+            "/api/auth/flow/verify",
+            "/api/auth/signup/totp/skip",
+            "/api/auth/factor",
+            "/api/auth/reset/finish",
+            "/api/auth/flow/resend",
+            "/api/auth/flow/cancel",
+            "/api/auth/signup/back",
+            "/api/auth/signup/totp/setup",
+            "/api/auth/signup/totp/confirm",
+            "/api/auth/signup/totp/recovery",
+            "/api/auth/signup/totp/finish",
+            "/api/auth/google/onboard",
+            "/api/auth/login/complete",
+            "/api/account/profile-prompt",
+            "/api/auth/signout")) {
+      assertEquals(
+          403,
+          b.call("POST", path, Map.of(), "https://evil.test", b.csrf, Map.of()).statusCode(),
+          path);
+      assertEquals(
+          403,
+          b.call("POST", path, Map.of(), "https://naukri247.test", "forged", Map.of()).statusCode(),
+          path);
+    }
+    b.session = "arbitrary-cookie";
+    assertEquals(401, b.call("GET", "/api/auth/me", null).statusCode());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+  }
+
+  @Test
+  void secureSlidingSessionsOwnershipRevocationAndInactiveSignout() throws Exception {
+    Browser b = new Browser();
+    b.signup("session.member", "session@example.test");
+    String raw = b.session;
+    var me = b.call("GET", "/api/auth/me", null);
+    String cookie = me.headers().firstValue("set-cookie").orElseThrow();
+    assertTrue(
+        cookie.contains("Secure")
+            && cookie.contains("HttpOnly")
+            && cookie.contains("SameSite=Lax")
+            && cookie.contains("Max-Age=2592000"));
+    clock.advance(Duration.ofDays(29));
+    b.boot();
+    assertEquals(
+        clock.instant().plus(Duration.ofDays(30)).getEpochSecond(),
+        db.queryForObject(
+                "SELECT expires_at FROM app.sessions WHERE token_hash=?",
+                java.sql.Timestamp.class,
+                Crypto.hash(raw))
+            .toInstant()
+            .getEpochSecond());
+    Browser other = new Browser();
+    other.signup("session.other", "other@example.test");
+    String foreign =
+        db.queryForObject(
+                "SELECT id FROM app.sessions WHERE token_hash=?",
+                UUID.class,
+                Crypto.hash(other.session))
+            .toString();
+    assertFalse(b.call("GET", "/api/account/sessions", null).body().contains(foreign));
+    assertEquals(200, b.call("DELETE", "/api/account/sessions/" + foreign, Map.of()).statusCode());
+    assertEquals(200, other.call("GET", "/api/auth/me", null).statusCode());
+    b.post("/api/auth/signout", Map.of());
+    b.session = raw;
+    assertEquals(401, b.call("GET", "/api/auth/me", null).statusCode());
+    db.update("UPDATE app.users SET status='locked' WHERE email='other@example.test'");
+    assertEquals(403, other.call("GET", "/api/auth/me", null).statusCode());
+    db.update("UPDATE app.users SET status='deleting' WHERE email='other@example.test'");
+    assertEquals(403, other.call("GET", "/api/auth/me", null).statusCode());
+    other.post("/api/auth/signout", Map.of());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void cleanupPreservesLiveQuotaButReleasesExpiredClaims() {
+    Browser b = new Browser();
+    b.pending("cleanup.member", "cleanup@example.test");
+    clock.advance(Duration.ofMinutes(31));
+    new AuthCleanup(a).clean();
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.username_claims", Integer.class));
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    clock.advance(Duration.ofHours(2));
+    new AuthCleanup(a).clean();
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+  }
+
+  @Test
+  void concurrentFailedAttemptsAndResendsCannotResetCounters() throws Exception {
+    Browser b = new Browser();
+    b.pending("attempt.race", "attempt@example.test");
+    String original = provider.mail.get("attempt@example.test"),
+        wrong = original.equals("000000") ? "000001" : "000000";
+    race(() -> b.tryStep("/api/auth/flow/verify", Map.of("code", wrong)).statusCode(), 10);
+    assertEquals(5, db.queryForObject("SELECT attempts FROM app.email_codes", Integer.class));
+    clock.advance(Duration.ofSeconds(60));
+    var statuses = race(() -> b.tryStep("/api/auth/flow/resend", Map.of()).statusCode(), 8);
+    assertEquals(1, statuses.stream().filter(v -> v == 200).count());
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+  }
+
+  @Test
+  void concurrentPasswordAdmissionAndSuccessStillEnforceBothHardLimits() throws Exception {
+    var limited = race(() -> flows.limits.password("one-user", "one-ip").retry(), 10);
+    assertEquals(1, limited.stream().filter(v -> v == 0).count());
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class));
+    for (int i = 0; i < 10; i++) {
+      var admission = flows.limits.password("successful-user", "success-ip");
+      assertEquals(0, admission.retry());
+      flows.limits.success(admission.id());
+    }
+    assertTrue(flows.limits.password("successful-user", "new-ip").retry() > 0);
+    for (int i = 0; i < 20; i++) {
+      var admission = flows.limits.password("shared-user" + i, "shared-ip");
+      assertEquals(0, admission.retry());
+      flows.limits.success(admission.id());
+    }
+    assertTrue(flows.limits.password("new-user", "shared-ip").retry() > 0);
+  }
+
+  @Test
+  void concurrentPasswordResetsHaveOneWinnerAndReplayedResetFails() throws Exception {
+    Browser owner = new Browser();
+    owner.signup("reset.race", "resetrace@example.test");
+    clock.advance(Duration.ofSeconds(60));
+    Browser one = new Browser();
+    one.boot();
+    one.post("/api/auth/reset/start", Map.of("email", "resetrace@example.test"));
+    one.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("resetrace@example.test")));
+    clock.advance(Duration.ofSeconds(60));
+    Browser two = new Browser();
+    two.boot();
+    two.post("/api/auth/reset/start", Map.of("email", "resetrace@example.test"));
+    two.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("resetrace@example.test")));
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var x =
+          pool.submit(
+              () ->
+                  one.tryStep(
+                          "/api/auth/reset/finish",
+                          Map.of("password", PASSWORD + "one", "confirmation", PASSWORD + "one"))
+                      .statusCode());
+      var y =
+          pool.submit(
+              () ->
+                  two.tryStep(
+                          "/api/auth/reset/finish",
+                          Map.of("password", PASSWORD + "two", "confirmation", PASSWORD + "two"))
+                      .statusCode());
+      assertEquals(Set.of(200, 400), Set.of(x.get(), y.get()));
+    }
+    assertEquals(1, db.queryForObject("SELECT auth_version FROM app.users", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void consumedEmailAndRecoveryAreNotRefundedByLaterSessionSqlFailure() {
+    Browser signup = new Browser();
+    signup.verified("durable.signup", "durable@example.test");
+    db.execute(
+        "CREATE FUNCTION app.test_fail_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE"
+            + " EXCEPTION 'test-only session failure'; END $$");
+    db.execute(
+        "CREATE TRIGGER test_fail_session BEFORE INSERT ON app.sessions FOR EACH ROW EXECUTE"
+            + " FUNCTION app.test_fail_session()");
+    try {
+      assertEquals(503, signup.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
+      assertEquals("used", db.queryForObject("SELECT state FROM app.email_codes", String.class));
+    } finally {
+      db.execute("DROP TRIGGER test_fail_session ON app.sessions");
+      db.execute("DROP FUNCTION app.test_fail_session()");
+    }
+    signup.step("/api/auth/signup/totp/skip", Map.of());
+    Browser owner = new Browser();
+    owner.verified("durable.factor", "factor@example.test");
+    var recovery = enable(owner, setup(owner));
+    owner.logout();
+    owner.password("durable.factor");
+    db.execute(
+        "CREATE FUNCTION app.test_fail_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE"
+            + " EXCEPTION 'test-only session failure'; END $$");
+    db.execute(
+        "CREATE TRIGGER test_fail_session BEFORE INSERT ON app.sessions FOR EACH ROW EXECUTE"
+            + " FUNCTION app.test_fail_session()");
+    try {
+      assertEquals(
+          503, owner.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+      assertEquals(9, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+      assertEquals(
+          "login_ready",
+          db.queryForObject(
+              "SELECT stage FROM app.auth_flows WHERE id=?::uuid", String.class, owner.flowId));
+    } finally {
+      db.execute("DROP TRIGGER test_fail_session ON app.sessions");
+      db.execute("DROP FUNCTION app.test_fail_session()");
+    }
+    owner.step("/api/auth/login/complete", Map.of());
+    assertNotNull(owner.session);
+    assertEquals(409, owner.tryStep("/api/auth/login/complete", Map.of()).statusCode());
+  }
+
+  @Test
+  void googleEmailRaceKeepsOneAccountAndNeverReplacesCredentials() {
+    Browser email = new Browser();
+    email.verified("mixed.email", "mixed@example.test");
+    provider.email = "mixed@example.test";
+    Browser google = new Browser();
+    assertEquals(
+        "/signup",
+        google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
+    google.boot();
+    google.step(
+        "/api/auth/google/onboard", Map.of("username", "mixed.google", "fullName", "Google Name"));
+    email.step("/api/auth/signup/totp/skip", Map.of());
+    String hash = db.queryForObject("SELECT password_hash FROM app.users", String.class);
+    google.step("/api/auth/signup/totp/skip", Map.of());
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
+    assertEquals("mixed.email", google.state.get("username"));
+    assertEquals(hash, db.queryForObject("SELECT password_hash FROM app.users", String.class));
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void sessionRevocationAndExpiryCannotBeRaced() throws Exception {
+    Browser b = new Browser();
+    b.signup("revoke.race", "revoke@example.test");
+    String raw = b.session, id = a.sessions(raw).getFirst().get("id").toString();
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var x = pool.submit(() -> a.revoke(raw, id));
+      var y =
+          pool.submit(
+              () -> {
+                try {
+                  a.me(raw);
+                  return 200;
+                } catch (ApiError e) {
+                  return e.status;
+                }
+              });
+      assertTrue(x.get());
+      assertTrue(List.of(200, 401).contains(y.get()));
+    }
+    assertThrows(ApiError.class, () -> a.me(raw));
+    b.session = null;
+    b.boot();
+    b.password("revoke.race");
+    clock.advance(Duration.ofDays(30));
+    assertEquals(401, b.call("GET", "/api/auth/me", null).statusCode());
+  }
+
+  @Test
+  void totpRfcVectorWindowAndEncryptedContextAreStrict() {
+    String secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    assertEquals("287082", Totp.code(secret, 1));
+    Instant now = Instant.ofEpochSecond(60);
+    assertEquals(1, totp.verify(secret, Totp.code(secret, 1), now, -1));
+    assertEquals(3, totp.verify(secret, Totp.code(secret, 3), now, -1));
+    assertEquals(-1, totp.verify(secret, Totp.code(secret, 0), now, -1));
+    assertEquals(-1, totp.verify(secret, Totp.code(secret, 2), now, 2));
+    String encrypted = totp.encrypt(secret, "flow:one");
+    assertEquals(secret, totp.decrypt(encrypted, "flow:one"));
+    assertThrows(IllegalStateException.class, () -> totp.decrypt(encrypted, "flow:two"));
+  }
+
+  @Test
+  void googleProvidedNameAndTotpProtectedExistingIdentityRemainIntact() {
+    provider.name = "Provider Full Name";
+    Browser google = new Browser();
+    assertEquals(
+        "/signup",
+        google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
+    google.boot();
+    assertEquals("Provider Full Name", google.state.get("fullName"));
+    google.step("/api/auth/google/onboard", Map.of("username", "provider.name"));
+    google.step("/api/auth/signup/totp/skip", Map.of());
+    assertEquals("Provider Full Name", google.state.get("fullName"));
+    Browser email = new Browser();
+    email.verified("google.factor", "googlefactor@example.test");
+    enable(email, setup(email));
+    String before =
+        db.queryForObject(
+            "SELECT totp_secret_enc FROM app.users WHERE email='googlefactor@example.test'",
+            String.class);
+    provider.email = "googlefactor@example.test";
+    provider.sub = "google-factor-sub";
+    Browser linked = new Browser();
+    assertEquals(
+        "/signin",
+        linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());
+    assertNotNull(linked.session);
+    assertEquals(
+        before,
+        db.queryForObject(
+            "SELECT totp_secret_enc FROM app.users WHERE email='googlefactor@example.test'",
+            String.class));
+  }
+
+  @Test
+  void missingProviderSecretsFailClosedAndDocumentedGoogleIssuersAreExact() throws Exception {
+    var env =
+        new org.springframework.mock.env.MockEnvironment()
+            .withProperty("NAUKRI247_AUTH_PEPPER", PEPPER)
+            .withProperty("NAUKRI247_TOTP_KEY", TOTP_KEY);
+    Settings missing = new Settings(env);
+    assertThrows(
+        IllegalStateException.class,
+        () -> new ResendEmailSender(missing).send("unknown@example.test", "000000"));
+    assertEquals(
+        503,
+        assertThrows(
+                ApiError.class,
+                () -> new GoogleLogin(missing, a, a.crypto, flows).start(a.newPreauth()))
+            .status);
+    env.withProperty("NAUKRI247_GOOGLE_CLIENT_ID", "ci-client")
+        .withProperty("NAUKRI247_GOOGLE_CLIENT_SECRET", "ci-only-generated-config")
+        .withProperty("NAUKRI247_GOOGLE_AUTHORIZE", provider.origin() + "/authorize")
+        .withProperty("NAUKRI247_GOOGLE_TOKEN", provider.origin() + "/token")
+        .withProperty("NAUKRI247_GOOGLE_JWKS", provider.origin() + "/jwks");
+    GoogleLogin login = new GoogleLogin(new Settings(env), a, a.crypto, flows);
+    for (String mode : List.of("google_https", "google_bare")) {
+      provider.mode = mode;
+      String preauth = a.newPreauth();
+      var response =
+          http.send(
+              HttpRequest.newBuilder(URI.create(login.start(preauth))).GET().build(),
+              HttpResponse.BodyHandlers.ofString());
+      var params =
+          FakeProviders.params(
+              URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());
+      assertNull(login.callback(preauth, params.get("state"), params.get("code")).session());
+    }
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
+  }
+
+  @Test
+  void switchingFromAnExistingSessionRotatesCsrfBeforeRestrictedFactor() {
+    Browser protectedUser = new Browser();
+    protectedUser.verified("switch.target", "target@example.test");
+    var recovery = enable(protectedUser, setup(protectedUser));
+    Browser current = new Browser();
+    current.signup("switch.current", "current@example.test");
+    String old = current.session;
+    current.post("/api/auth/password", Map.of("identifier", "switch.target", "password", PASSWORD));
+    assertNull(current.session);
+    assertEquals("login_factor", current.state.get("stage"));
+    assertEquals(401, current.call("GET", "/api/auth/me", null).statusCode());
+    current.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals("switch.target", current.state.get("username"));
+    assertNotEquals(old, current.session);
+    assertFalse(
+        db.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM app.sessions WHERE token_hash=?)",
+            Boolean.class,
+            Crypto.hash(old)));
+  }
+
+  @Test
+  void choosingAnotherPendingUsernameInvalidatesStaleTabsWithoutRenewingExpiry() {
+    Browser b = new Browser();
+    b.boot();
+    b.post("/api/auth/signup/username", Map.of("username", "first.choice"));
+    String old = b.flowId;
+    Object expiry = b.state.get("expiresAt");
+    clock.advance(Duration.ofMinutes(2));
+    b.post("/api/auth/signup/username", Map.of("username", "second.choice"));
+    assertNotEquals(old, b.flowId);
+    assertEquals(expiry, b.state.get("expiresAt"));
+    assertEquals(
+        409,
+        b.call(
+                "POST",
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "flowId",
+                    old,
+                    "fullName",
+                    "Stale Tab",
+                    "email",
+                    "stale@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD))
+            .statusCode());
+    assertEquals(
+        "second.choice",
+        db.queryForObject("SELECT username FROM app.username_claims", String.class));
+  }
+
+  @Test
+  void backAndResubmitCannotBypassPreHashSignupAdmission() {
+    Browser b = new Browser();
+    b.pending("hash.budget", "hashbudget@example.test");
+    for (int i = 0; i < 18; i++) {
+      b.step("/api/auth/signup/back", Map.of());
+      clock.advance(Duration.ofSeconds(61));
+      var response =
+          b.tryStep(
+              "/api/auth/signup/credentials",
+              Map.of(
+                  "fullName",
+                  "Budget User",
+                  "email",
+                  "hashbudget@example.test",
+                  "password",
+                  PASSWORD,
+                  "confirmation",
+                  PASSWORD));
+      assertTrue(List.of(200, 429).contains(response.statusCode()));
+      assertEquals("verify", db.queryForObject("SELECT stage FROM app.auth_flows", String.class));
+    }
+    b.step("/api/auth/signup/back", Map.of());
+    assertEquals(
+        429,
+        b.tryStep(
+                "/api/auth/signup/credentials",
+                Map.of(
+                    "fullName",
+                    "Budget User",
+                    "email",
+                    "hashbudget@example.test",
+                    "password",
+                    PASSWORD,
+                    "confirmation",
+                    PASSWORD))
+            .statusCode());
+    assertEquals(
+        "credentials", db.queryForObject("SELECT stage FROM app.auth_flows", String.class));
+    assertEquals(20, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
+    assertTrue(db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class) <= 5);
+  }
+
+  @Test
+  void switchingResetToSignupRequiresOwnedCsrfCancellationAndInvalidatesOldProof() {
+    Browser owner = new Browser();
+    owner.signup("switch.reset", "switchreset@example.test");
+    Browser reset = new Browser();
+    reset.boot();
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "switchreset@example.test"));
+    String old = reset.flowId;
+    String proof = provider.mail.get("switchreset@example.test");
+    String wrong = proof.equals("000000") ? "111111" : "000000";
+    assertEquals(400, reset.tryStep("/api/auth/flow/verify", Map.of("code", wrong)).statusCode());
+    Browser other = new Browser();
+    other.boot();
+    other.post("/api/auth/reset/start", Map.of("email", "other@example.test"));
+    String otherId = other.flowId;
+    assertEquals(
+        409, other.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old)).statusCode());
+    assertEquals(
+        403,
+        reset
+            .call(
+                "POST",
+                "/api/auth/flow/cancel",
+                Map.of("flowId", old),
+                "https://evil.test",
+                reset.csrf,
+                Map.of())
+            .statusCode());
+    assertEquals(
+        403,
+        reset
+            .call(
+                "POST",
+                "/api/auth/flow/cancel",
+                Map.of("flowId", old),
+                "https://naukri247.test",
+                "wrong",
+                Map.of())
+            .statusCode());
+    reset.boot();
+    assertEquals(old, reset.flowId);
+    int requests = db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class);
+    int claims = db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class);
+    reset.step("/api/auth/flow/cancel", Map.of());
+    assertEquals(
+        requests, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertEquals(
+        claims, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.email_codes WHERE flow_id=?",
+            Integer.class,
+            UUID.fromString(old)));
+    reset.post("/api/auth/signup/username", Map.of("username", "switch.new"));
+    String replacement = reset.flowId;
+    assertNotEquals(old, replacement);
+    assertEquals("credentials", reset.state.get("stage"));
+    Object expiry = reset.state.get("expiresAt");
+    assertEquals(
+        409, reset.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old)).statusCode());
+    assertEquals(
+        409,
+        reset
+            .call("POST", "/api/auth/flow/verify", Map.of("flowId", old, "code", proof))
+            .statusCode());
+    assertEquals(409, reset.tryStep("/api/auth/flow/verify", Map.of("code", proof)).statusCode());
+    reset.boot();
+    assertEquals(replacement, reset.flowId);
+    assertEquals(expiry, reset.state.get("expiresAt"));
+    other.boot();
+    assertEquals(otherId, other.flowId);
+    reset.step(
+        "/api/auth/signup/credentials",
+        Map.of(
+            "fullName",
+            "New Signup",
+            "email",
+            "newsignup@example.test",
+            "password",
+            PASSWORD,
+            "confirmation",
+            PASSWORD));
+    assertEquals("verify", reset.state.get("stage"));
+    assertNull(reset.session);
+  }
+
+  @Test
+  void switchingRestrictedLoginToSignupPreservesDurableAttemptsAndClaimExpiry() {
+    Browser user = new Browser();
+    user.verified("switch.factor", "switchfactor@example.test");
+    var recovery = enable(user, setup(user));
+    Browser login = new Browser();
+    login.password("switch.factor");
+    String old = login.flowId;
+    assertEquals(400, login.tryStep("/api/auth/factor", Map.of("code", "invalid")).statusCode());
+    int factors = db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class);
+    int passwords = db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class);
+    int recoveries = db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class);
+    login.step("/api/auth/flow/cancel", Map.of());
+    login.post("/api/auth/signup/username", Map.of("username", "factor.new"));
+    Object expiry = login.state.get("expiresAt");
+    assertEquals(
+        factors, db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class));
+    assertEquals(
+        passwords, db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class));
+    assertEquals(
+        recoveries, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    assertEquals(
+        409,
+        login
+            .call("POST", "/api/auth/factor", Map.of("flowId", old, "code", recovery.getFirst()))
+            .statusCode());
+    assertEquals(
+        409, login.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+    assertEquals(401, login.call("GET", "/api/auth/me", null).statusCode());
+    clock.advance(Duration.ofMinutes(2));
+    login.post("/api/auth/signup/username", Map.of("username", "factor.next"));
+    assertEquals(expiry, login.state.get("expiresAt"));
+    int claims = db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class);
+    login.step("/api/auth/flow/cancel", Map.of());
+    assertEquals(
+        claims, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.username_claims", Integer.class));
+  }
+
+  @Test
+  void cancellingConsumedResetProofCannotRestoreRecoveryOrRefundRequestQuota() {
+    Browser user = new Browser();
+    user.verified("cancel.proof", "cancelproof@example.test");
+    var recovery = enable(user, setup(user));
+    Browser reset = new Browser();
+    reset.boot();
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "cancelproof@example.test"));
+    reset.step(
+        "/api/auth/flow/verify", Map.of("code", provider.mail.get("cancelproof@example.test")));
+    reset.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals("reset_password", reset.state.get("stage"));
+    int requests = db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class);
+    int factors = db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class);
+    reset.step("/api/auth/flow/cancel", Map.of());
+    reset.post("/api/auth/signup/username", Map.of("username", "proof.new"));
+    assertEquals(
+        requests, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertEquals(
+        factors, db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class));
+    assertEquals(9, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    reset.step("/api/auth/flow/cancel", Map.of());
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "cancelproof@example.test"));
+    reset.step(
+        "/api/auth/flow/verify", Map.of("code", provider.mail.get("cancelproof@example.test")));
+    assertEquals(
+        400, reset.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+    assertNull(reset.session);
+  }
+}

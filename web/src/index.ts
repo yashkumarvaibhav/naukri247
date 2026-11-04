@@ -1,16 +1,16 @@
-import metaJson from "../data/snapshot-meta.json";
-import snapshotJson from "../data/preview-snapshot.json";
+import metaJson from "virtual:naukri247/meta";
+import snapshotJson from "virtual:naukri247/snapshot";
 import { handleRequest, renderFailure } from "./http.ts";
 import { loadPreview } from "./snapshot.ts";
 
 const loaded = loadPreview(snapshotJson, metaJson);
 
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: import("./accounts.ts").AccountEnv): Promise<Response> {
     const path = new URL(request.url).pathname;
     const started = Date.now();
     try {
-      const response = await handleRequest(request, loaded);
+      const response = await handleRequest(request, loaded, env);
       console.log(JSON.stringify({
         event: "request",
         method: request.method,
@@ -29,4 +29,4 @@ export default {
       return renderFailure();
     }
   },
-} satisfies ExportedHandler;
+} satisfies ExportedHandler<import("./accounts.ts").AccountEnv>;

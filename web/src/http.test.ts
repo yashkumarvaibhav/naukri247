@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { handleRequest, safeNext } from "./http.ts";
+import { handleRequest, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 
@@ -13,8 +13,18 @@ const snapshot = loadPreview(raw, {
   sourceName: "preview-snapshot.json",
 });
 
+const unitCookie = "__Host-naukri247_session=unit-test-session";
+const apiEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test" };
+const publicEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local" };
+const apiFetch: typeof fetch = async (_url, init) => {
+  const valid = new Headers(init?.headers).get("cookie")?.includes(unitCookie);
+  return new Response(JSON.stringify(valid ? { authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false } : { code: "signed_out" }), {
+    status: valid ? 200 : 401, headers: { "content-type": "application/json", "set-cookie": valid ? unitCookie + "; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000" : "" },
+  });
+};
+
 async function get(path: string, cookie = ""): Promise<Response> {
-  return handleRequest(new Request(`https://preview.local${path}`, { headers: cookie ? { cookie } : {} }), snapshot);
+  return handleRequest(new Request(`https://preview.local${path}`, { headers: { cookie: unitCookie + (cookie ? "; " + cookie : "") } }), snapshot, apiEnv, apiFetch);
 }
 
 async function text(response: Response): Promise<string> {
@@ -115,10 +125,11 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const paused = await handleRequest(
     new Request("https://preview.local/motion", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "state=paused&next=/",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(paused.status, 405);
   assert.match(again, /data-theme="dark"/);
@@ -144,10 +155,11 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const themed = await handleRequest(
     new Request("https://preview.local/theme", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "theme=light&next=/jobs%3Ffield%3Dsoftware_it",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(themed.status, 303);
   assert.equal(themed.headers.get("location"), "/jobs?field=software_it");
@@ -159,18 +171,112 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const rejected = await handleRequest(
     new Request("https://preview.local/theme", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "theme=blue&next=https://evil.example",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(rejected.status, 400);
 });
 
 test("a missing snapshot is a calm page, not an empty response", async () => {
-  const response = await handleRequest(new Request("https://preview.local/jobs"), { ok: false });
+  const response = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, apiFetch);
   assert.equal(response.status, 503);
   const body = await response.text();
   assert.match(body, /can&#39;t read its job snapshot/);
   assert.match(body, /<h1>/);
+});
+
+
+test("job list/detail require a freshly validated complete server session", async () => {
+  for (const path of ["/jobs?q=paypal", "/jobs/soft-paypal", "/jobs/missing-job"]) {
+    for (const cookie of ["", "__Host-naukri247_session=arbitrary"]) {
+      const response = await handleRequest(new Request("https://preview.local" + path, { headers: { cookie } }), snapshot, apiEnv, apiFetch);
+      assert.equal(response.status, 303); assert.equal(await response.text(), "");
+      const next = new URL(response.headers.get("location")!, "https://preview.local");
+      assert.equal(next.pathname, "/signin"); assert.equal(next.searchParams.get("next"), path);
+      assert.match(response.headers.get("cache-control")!, /private, no-store/);
+    }
+  }
+  for (const identity of [{ authenticated: true, username: "unit.member", onboarding: true, profilePrompt: false }, { authenticated: false }, { authenticated: true, username: null }]) {
+    const response = await handleRequest(new Request("https://preview.local/jobs"), snapshot, apiEnv, async () => Response.json(identity));
+    assert.equal(response.status, 303); assert.equal(await response.text(), "");
+  }
+  const nudge = await handleRequest(new Request("https://preview.local/jobs?q=paypal"), snapshot, apiEnv, async () => Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true }));
+  assert.match(nudge.headers.get("location")!, /^\/accounts\/welcome\?/);
+  const authed = await get("/jobs"); assert.equal(authed.status, 200); assert.match(authed.headers.get("set-cookie")!, /Max-Age=2592000/); assert.equal(authed.headers.get("vary"), "Cookie");
+});
+
+test("missing/offline backend and safe return targets fail closed without job HTML", async () => {
+  for (const env of [publicEnv, apiEnv]) {
+    const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), snapshot, env, async () => { throw new Error("offline"); });
+    assert.equal(response.status, 303); assert.match(response.headers.get("location")!, /^\/signin\?/); assert.equal(await response.text(), "");
+  }
+  for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
+  assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
+});
+
+test("signed-out landing and alternate routes contain no individual job metadata", async () => {
+  for (const path of ["/", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/api/jobs", "/snapshot.json", "/assets/preview-snapshot.json"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path), snapshot, publicEnv);
+    const body = await response.text();
+    for (const job of raw.jobs) {
+      assert.equal(body.includes(job.id), false, path + " leaked a job ID");
+      assert.equal(body.includes(job.company), false, path + " leaked a company");
+      assert.equal(body.includes(job.title), false, path + " leaked a title");
+    }
+    if (path !== "/") assert.equal(response.status, 404);
+  }
+});
+
+
+test("cross-origin preference posts cannot change cookies", async () => {
+  for (const path of ["/theme", "/skip-intro"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot, publicEnv);
+    assert.equal(response.status, 403); assert.equal(response.headers.has("set-cookie"), false);
+  }
+});
+
+test("served aliases canonicalize before any browser state or upstream lookup", async () => {
+  let calls = 0;
+  const upstream: typeof fetch = async () => { calls++; return Response.json({}); };
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test" };
+  for (const alias of ["www.naukri247.tech", "naukri247-preview.example.workers.dev", "version-naukri247-preview.example.workers.dev"]) {
+    for (const method of ["GET", "HEAD"]) {
+      for (const path of ["/signup?next=%2Fjobs%3Fq%3Dpaypal", "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", "/api/auth/bootstrap", "/api/auth/google/callback?code=fixture&state=fixture", "//evil.test/jobs?next=https%3A%2F%2Fevil.test"]) {
+        const incoming = new URL("https://" + alias + path);
+        const response = await handleRequest(new Request(incoming, { method, headers: { cookie: "__Host-naukri247_preauth=alias-only" } }), snapshot, env, upstream);
+        assert.equal(response.status, 308);
+        assert.equal(response.headers.get("location"), "https://naukri247.tech" + incoming.pathname + incoming.search);
+        assert.equal(response.headers.has("set-cookie"), false);
+        assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+        assert.match(response.headers.get("cache-control")!, /no-store/);
+        assert.equal(await response.text(), "");
+      }
+    }
+    for (const path of ["/api/auth/password", "/api/auth/google/start", "/theme"]) {
+      const response = await handleRequest(new Request("https://" + alias + path, { method: "POST", headers: { origin: "https://" + alias }, body: "{}" }), snapshot, env, upstream);
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.has("location"), false);
+      assert.equal(response.headers.has("set-cookie"), false);
+    }
+  }
+  assert.equal(calls, 0);
+  const canonical = await handleRequest(new Request("https://naukri247.tech/signup?next=%2Fjobs%3Fq%3Dpaypal"), snapshot, env, upstream);
+  assert.equal(canonical.status, 200); assert.equal(canonical.headers.has("location"), false);
+});
+
+test("environment canonical origin is fixed and invalid configuration fails closed", async () => {
+  for (const origin of ["https://staging.example.test", "http://127.0.0.1:4173"]) {
+    const env = { NAUKRI247_PUBLIC_ORIGIN: origin };
+    const alias = await handleRequest(new Request("https://preview.example.workers.dev/signin?next=%2Fjobs%3Fq%3Dx"), snapshot, env);
+    assert.equal(alias.status, 308); assert.equal(alias.headers.get("location"), origin + "/signin?next=%2Fjobs%3Fq%3Dx");
+    const canonical = await handleRequest(new Request(origin + "/signin"), snapshot, env);
+    assert.equal(canonical.status, 200); assert.equal(canonical.headers.has("location"), false);
+  }
+  for (const origin of ["", "https://u:p@site.test", "https://site.test/path", "https://site.test?next=x", "http://site.test", "https://site.test/#fragment"]) {
+    const response = await handleRequest(new Request("https://site.test/api/auth/bootstrap"), snapshot, { NAUKRI247_PUBLIC_ORIGIN: origin, NAUKRI247_API_ORIGIN: "https://api.test" }, async () => { throw new Error("must not forward"); });
+    assert.equal(response.status, 503); assert.equal(response.headers.has("set-cookie"), false); assert.equal(response.headers.has("location"), false);
+  }
 });
