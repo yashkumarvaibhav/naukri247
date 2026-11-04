@@ -1,0 +1,340 @@
+import { employerApplyUrl } from "./apply.ts";
+import { compareJobs, jobsHref, PAGE_SIZE } from "./filter.ts";
+import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } from "./labels.ts";
+import { SITE_CSS } from "./styles.ts";
+import { formatIst } from "./time.ts";
+import type { Domain, JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
+
+export const EMPTY_FILTERS_MESSAGE =
+  "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
+
+const counts = new Intl.NumberFormat("en-IN");
+
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatCount(value: number): string {
+  return counts.format(value);
+}
+
+function sampleJobs(jobs: readonly PreviewJob[]): PreviewJob[] {
+  const sorted = jobs.slice().sort(compareJobs);
+  const picks: PreviewJob[] = [];
+  const single = (domain: Domain) =>
+    sorted.find((job) => job.domains.length === 1 && job.domains[0] === domain);
+  const software = single("software_it");
+  const hardware = single("hardware_electronics");
+  const dual = sorted.find(
+    (job) => job.domains.includes("software_it") && job.domains.includes("hardware_electronics"),
+  );
+  if (software) picks.push(software);
+  if (hardware) picks.push(hardware);
+  if (dual) picks.push(dual);
+  return picks;
+}
+
+function freshness(snapshot: PreviewSnapshot): string {
+  const exported = formatIst(snapshot.exportedAt) ?? "time not stated";
+  const crawled = formatIst(snapshot.lastFullCrawl.finishedAt) ?? "time not stated";
+  const crawl = snapshot.lastFullCrawl;
+  return `<aside class="freshness" aria-label="When this list was saved">
+    <p><b>Snapshot</b> exported ${escapeHtml(exported)}. This is when the preview file was saved.</p>
+    <p><b>Last full crawl</b> finished ${escapeHtml(crawled)}. ${formatCount(crawl.boardsOk)} boards completed, ${formatCount(crawl.boardsNotModified)} unchanged, ${formatCount(crawl.boardsFailed)} failed.</p>
+  </aside>`;
+}
+
+function footer(meta: SnapshotMeta | null): string {
+  const file = meta === null
+    ? ""
+    : `<p>Snapshot file ${escapeHtml(meta.sourceName)}. SHA-256 ${escapeHtml(meta.sha256)}.</p>`;
+  return `<footer class="footer">
+    <p>Review preview of public job metadata. Accounts, live crawling, and naukri247.tech DNS are not part of this build.</p>
+    ${file}
+  </footer>`;
+}
+
+function shell(options: {
+  title: string;
+  motion: "on" | "paused";
+  intro: boolean;
+  current: "home" | "jobs" | "accounts" | "other";
+  snapshot: PreviewSnapshot | null;
+  meta: SnapshotMeta | null;
+  main: string;
+}): string {
+  const current = (name: typeof options.current) => (options.current === name ? ' aria-current="page"' : "");
+  const intro = options.intro
+    ? `<div class="intro">
+        <div class="panel">
+          <p class="kicker">naukri247</p>
+          <h2>Tech jobs in India, without the duplicates.</h2>
+          <div class="bar" aria-hidden="true"><i></i></div>
+          <form method="post" action="/skip-intro">
+            <input type="hidden" name="next" value="/">
+            <button class="btn tiny" type="submit">Skip</button>
+          </form>
+        </div>
+      </div>`
+    : "";
+  const pause = options.current === "home"
+    ? `<form method="post" action="/motion">
+        <input type="hidden" name="next" value="/">
+        <button class="btn tiny" type="submit" name="state" value="${options.motion === "paused" ? "on" : "paused"}">${options.motion === "paused" ? "Play motion" : "Pause motion"}</button>
+      </form>`
+    : "";
+  return `<!DOCTYPE html>
+<html lang="en" data-motion="${options.motion}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15110f">
+  <meta name="robots" content="noindex">
+  <title>${escapeHtml(options.title)}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:wght@400;500;700&amp;family=Instrument+Serif:ital@1&amp;display=swap">
+  <style>${SITE_CSS}</style>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  ${intro}
+  <header class="header">
+    <div class="header-inner">
+      <a class="wordmark" href="/">naukri<span>247</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="/jobs"${current("jobs")}>Browse jobs</a>
+        <a href="/#how">How it works</a>
+        <a href="/accounts"${current("accounts")}>Sign up</a>
+        ${pause}
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    ${options.main}
+  </main>
+  ${footer(options.meta)}
+</body>
+</html>`;
+}
+
+function jobCard(job: PreviewJob, href: string): string {
+  const chips = job.domains
+    .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
+    .join("");
+  return `<a class="card" href="${escapeHtml(href)}">
+    <p class="meta">${escapeHtml(job.company)}</p>
+    <h2>${escapeHtml(job.title)}</h2>
+    <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
+    <div class="chips">${chips}</div>
+  </a>`;
+}
+
+export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, motion: "on" | "paused", intro: boolean): string {
+  const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
+  const samples = sampleJobs(snapshot.jobs)
+    .map((job, index) => `<div><p class="kicker">${String(index + 1).padStart(2, "0")} / snapshot</p>${jobCard(job, `/jobs/${job.id}`)}</div>`)
+    .join("");
+  const main = `${freshness(snapshot)}
+    <section class="grid-2">
+      <div>
+        <p class="kicker">Public preview · India tech jobs</p>
+        <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
+        <p class="lede">This preview is the public list already collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
+        <div class="actions">
+          <a class="btn primary" href="/jobs">Browse jobs</a>
+          <a class="btn" href="/accounts">Sign up</a>
+        </div>
+        <div class="stats">
+          <div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in this snapshot</div>
+          <div><strong>${formatCount(companies)}</strong> companies</div>
+          <div><strong>2</strong> role groups</div>
+        </div>
+      </div>
+      <div class="deck">${samples}</div>
+    </section>
+    <section class="scene" id="how">
+      <div class="scene-pin">
+        <h2>How the list is made</h2>
+        <div class="steps">
+          <article class="step"><p class="kicker">01 / Crawl</p><h3>Every career page</h3><p class="meta">Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. This preview reads one saved public snapshot.</p></article>
+          <article class="step"><p class="kicker">02 / Clean</p><h3>No duplicates</h3><p class="meta">One listing keeps the employer apply link.</p></article>
+          <article class="step"><p class="kicker">03 / Match</p><h3>Matched to you</h3><p class="meta">Personal ranking comes later. Filter by role group and years of experience for now.</p></article>
+        </div>
+      </div>
+    </section>
+    <section class="peach">
+      <h2>Software &amp; IT, and Chips &amp; Electronics.</h2>
+      <p>These are role groups, not degree rules. A job in both groups shows up in both lists. Experience that a posting does not state stays visible as “Experience not stated”.</p>
+      <a class="btn" href="/jobs">Browse the snapshot</a>
+    </section>`;
+  return shell({ title: "naukri247 — tech jobs in India", motion, intro, current: "home", snapshot, meta, main });
+}
+
+function checked(on: boolean): string {
+  return on ? " checked" : "";
+}
+
+function filters(query: JobQuery): string {
+  return `<form class="filters" method="get" action="/jobs">
+    <div>
+      <label for="q">Keywords</label>
+      <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, or city">
+    </div>
+    <fieldset>
+      <legend>Field</legend>
+      <div class="choices">
+        <label><input type="radio" name="field" value="all"${checked(query.field === "all")}> All jobs</label>
+        <label><input type="radio" name="field" value="software_it"${checked(query.field === "software_it")}> Software &amp; IT (CSE/IT)</label>
+        <label><input type="radio" name="field" value="hardware_electronics"${checked(query.field === "hardware_electronics")}> Chips &amp; Electronics (ECE)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Experience in years</legend>
+      <div class="years">
+        <div>
+          <label for="ymin">Minimum</label>
+          <input id="ymin" name="ymin" type="text" inputmode="numeric" maxlength="2" value="${escapeHtml(query.minRaw)}">
+        </div>
+        <div>
+          <label for="ymax">Maximum</label>
+          <input id="ymax" name="ymax" type="text" inputmode="numeric" maxlength="2" value="${escapeHtml(query.maxRaw)}">
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" name="unknown" value="1"${checked(query.includeUnknown)}> Include jobs that don't state experience</label>
+      <input type="hidden" name="unknown" value="0">
+    </fieldset>
+    <div class="actions">
+      <button class="btn primary" type="submit">Show jobs</button>
+      <a class="btn" href="/jobs">Clear</a>
+    </div>
+  </form>
+  <p class="hint">A job matches when its stated years overlap this range. 7+ years is open at the top, and “up to N years” is open at the bottom. Jobs with no stated range stay in the list unless you untick the box.</p>`;
+}
+
+function listState(query: JobQuery, result: QueryResult): string {
+  if (query.yearsInvalid) {
+    return `<div class="empty"><p>Enter whole years from 0 to 60.</p><div class="actions"><a class="btn" href="/jobs">Clear</a></div></div>`;
+  }
+  if (query.orderInvalid) {
+    return `<div class="empty"><p>The minimum years is higher than the maximum. Lower the minimum, or clear one of the boxes.</p><div class="actions"><a class="btn" href="${escapeHtml(jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", page: 1, orderInvalid: false }))}">Clear experience</a></div></div>`;
+  }
+  if (result.total === 0) {
+    const clearExperience = jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", includeUnknown: true, page: 1 });
+    return `<div class="empty"><p>${EMPTY_FILTERS_MESSAGE}</p><div class="actions"><a class="btn primary" href="/jobs">Show all jobs</a><a class="btn" href="${escapeHtml(clearExperience)}">Clear experience</a></div></div>`;
+  }
+  if (result.jobs.length === 0) {
+    const first = jobsHref(query, { page: 1 });
+    const last = jobsHref(query, { page: result.pageCount });
+    return `<div class="empty"><p>This page is past the end of the list.</p><div class="actions"><a class="btn primary" href="${escapeHtml(first)}">First page</a><a class="btn" href="${escapeHtml(last)}">Last page</a></div></div>`;
+  }
+  return "";
+}
+
+function showing(result: QueryResult): string {
+  if (result.problem !== "none") return "";
+  if (result.total === 0) return `<p class="meta">0 jobs</p>`;
+  if (result.jobs.length === 0) {
+    return `<p class="meta">0 jobs on this page. ${formatCount(result.total)} jobs match.</p>`;
+  }
+  const start = (result.page - 1) * PAGE_SIZE + 1;
+  const end = start + result.jobs.length - 1;
+  return `<p class="meta">Showing ${formatCount(start)}–${formatCount(end)} of ${formatCount(result.total)}</p>`;
+}
+
+function pager(query: JobQuery, result: QueryResult): string {
+  if (result.problem !== "none" || result.jobs.length === 0 || result.pageCount < 2) return "";
+  const prev = query.page > 1 ? `<a class="btn" href="${escapeHtml(jobsHref(query, { page: query.page - 1 }))}" rel="prev">Previous</a>` : "";
+  const next = query.page < result.pageCount ? `<a class="btn" href="${escapeHtml(jobsHref(query, { page: query.page + 1 }))}" rel="next">Next</a>` : "";
+  return `<nav class="pager" aria-label="Pages">${prev}<span class="meta">Page ${formatCount(result.page)} of ${formatCount(result.pageCount)}</span>${next}</nav>`;
+}
+
+export function renderJobs(
+  snapshot: PreviewSnapshot,
+  meta: SnapshotMeta,
+  query: JobQuery,
+  result: QueryResult,
+  motion: "on" | "paused",
+): string {
+  const listHref = jobsHref(query);
+  const cards = result.jobs
+    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`))
+    .join("");
+  const note = query.unrecognizedField ? `<p class="hint">That field isn't in this preview. Showing all jobs.</p>` : "";
+  const main = `<h1>Browse jobs</h1>
+    <p class="lede">Public metadata only. No accounts, no match score, and no salary or work-mode claims.</p>
+    ${freshness(snapshot)}
+    ${filters(query)}
+    ${note}
+    ${showing(result)}
+    ${listState(query, result)}
+    <div class="cards">${cards}</div>
+    ${pager(query, result)}`;
+  return shell({ title: "Browse jobs — naukri247", motion, intro: false, current: "jobs", snapshot, meta, main });
+}
+
+export function renderJob(
+  snapshot: PreviewSnapshot,
+  meta: SnapshotMeta,
+  job: PreviewJob,
+  back: string,
+  motion: "on" | "paused",
+): string {
+  const apply = employerApplyUrl(job.applyUrl);
+  const applyBlock = apply === null
+    ? `<p>This preview doesn't have a verified employer link for this job.</p>`
+    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Apply on the company site (opens in a new tab)</a>`;
+  const main = `<p><a href="${escapeHtml(back)}">Back to results</a></p>
+    ${freshness(snapshot)}
+    <article class="detail">
+      <p class="meta">${escapeHtml(job.company)}</p>
+      <h1>${escapeHtml(job.title)}</h1>
+      <dl>
+        <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
+        <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
+        <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
+        <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
+      </dl>
+      ${applyBlock}
+    </article>`;
+  return shell({
+    title: `${job.title} — ${job.company} — naukri247`,
+    motion,
+    intro: false,
+    current: "jobs",
+    snapshot,
+    meta,
+    main,
+  });
+}
+
+export function renderAccounts(snapshot: PreviewSnapshot, meta: SnapshotMeta, motion: "on" | "paused"): string {
+  const main = `${freshness(snapshot)}
+    <article class="panel">
+      <h1>Sign up</h1>
+      <p class="lede">Accounts aren't in this preview. You can browse every job in the current public snapshot. Sign-in, profiles, and saved searches are a later step.</p>
+      <a class="btn primary" href="/jobs">Browse jobs</a>
+    </article>`;
+  return shell({ title: "Sign up — naukri247", motion, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderStatus(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  motion: "on" | "paused",
+  title: string,
+  message: string,
+  actions: string,
+): string {
+  const times = snapshot === null ? "" : freshness(snapshot);
+  const main = `${times}<article class="empty"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions">${actions}</div></article>`;
+  return shell({ title: `${title} — naukri247`, motion, intro: false, current: "other", snapshot, meta, main });
+}
+
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ff9b57">247</text></svg>`;
