@@ -62,6 +62,7 @@ public class CiServer {
             Map.entry("NAUKRI247_GOOGLE_TOKEN", PROVIDERS.origin() + "/token"),
             Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks")));
     var context = app.run(args);
+    PROVIDERS.statusChange=(email,status)->context.getBean(org.springframework.jdbc.core.JdbcTemplate.class).update("UPDATE app.users SET status=? WHERE email=?",status,email);
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     PROVIDERS.isolate =

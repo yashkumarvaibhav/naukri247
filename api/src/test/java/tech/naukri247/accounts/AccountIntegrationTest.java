@@ -992,6 +992,8 @@ class AccountIntegrationTest {
     assertEquals(401, b.call("GET", "/api/auth/me", null).statusCode());
     db.update("UPDATE app.users SET status='locked' WHERE email='other@example.test'");
     assertEquals(403, other.call("GET", "/api/auth/me", null).statusCode());
+    db.update("UPDATE app.users SET status='deleting' WHERE email='other@example.test'");
+    assertEquals(403, other.call("GET", "/api/auth/me", null).statusCode());
     other.post("/api/auth/signout", Map.of());
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
   }

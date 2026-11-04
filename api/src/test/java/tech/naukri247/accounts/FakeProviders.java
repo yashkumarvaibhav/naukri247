@@ -23,6 +23,7 @@ public class FakeProviders implements AutoCloseable {
   final Map<String, String> mail = new ConcurrentHashMap<>();
   final AtomicBoolean failMail = new AtomicBoolean();
   final AtomicInteger exchanges = new AtomicInteger();
+  volatile java.util.function.BiConsumer<String,String> statusChange=(email,status)->{};
   volatile Runnable isolate = () -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();

@@ -1,4 +1,4 @@
-import { expect, test } from "./ci-test.ts";
+import { expect, test, onlyLoopback } from "./ci-test.ts";
 import { isolatedSession, FIXTURE_PASSWORD } from "./auth-fixture.ts";
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Uses the real isolated account API");
 test("server session gates jobs, onboarding, intended paths, revocation and expiry", async ({ page, context, request, browser }, info) => {
@@ -20,8 +20,16 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
     const response = await page.request.get(alternate); html = await response.text();
     expect(response.status(), alternate).not.toBe(200); expect(html.includes("example.com/jobs/paypal")).toBe(false); expect(html.includes("Sr Software Engineer")).toBe(false);
   }
+  const live = await context.storageState();
+  for (const status of ["locked", "deleting"]) {
+    expect((await request.get("http://127.0.0.1:8799/status?email=" + encodeURIComponent(actor.email) + "&status=" + status)).status()).toBe(200);
+    const blocked = await browser.newContext({ storageState: live }); await onlyLoopback(blocked);
+    const denied = await blocked.newPage(); await denied.goto("http://127.0.0.1:4173/jobs/soft-paypal");
+    await expect(denied).toHaveURL(/\/signin\?/); await expect(denied.locator(".detail,.cards .card")).toHaveCount(0); await blocked.close();
+  }
+  await request.get("http://127.0.0.1:8799/status?email=" + encodeURIComponent(actor.email) + "&status=active");
   const stale = await context.storageState(); const other = await browser.newContext({ storageState: stale });
-  await other.route("**/*", async (route) => { const host = new URL(route.request().url()).hostname; if (host === "127.0.0.1" || host === "localhost") await route.continue(); else await route.abort("blockedbyclient"); });
+  await onlyLoopback(other);
   const oldPage = await other.newPage(); await oldPage.goto("http://127.0.0.1:4173/jobs/soft-paypal"); await expect(oldPage.locator(".detail")).toBeVisible(); await oldPage.goto("http://127.0.0.1:4173/");
   const me = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
   expect((await page.request.post("/api/auth/signout", { data: {}, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": me.csrf } })).status()).toBe(200);
