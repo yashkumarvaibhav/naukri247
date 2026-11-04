@@ -89,7 +89,9 @@ Use environment/platform secrets, never markdown/git values; names are in `.env.
 - `NAUKRI247_DATABASE_URL/USER/PASSWORD`: dedicated app role on primary PostgreSQL, TLS required.
 - `NAUKRI247_AUTH_PEPPER`: random stable secret >=32 characters; rotation invalidates code/CSRF/recovery hashes.
 - `NAUKRI247_TOTP_KEY`: base64-encoded random 32-byte AES key, stable and backed up separately. Required; no default/test fallback.
-- `NAUKRI247_PUBLIC_ORIGIN`: exact origin, default `https://naukri247.tech`.
+- `NAUKRI247_PUBLIC_ORIGIN`: exact origin, default `https://naukri247.tech`; configure the same
+  value on the Worker. Served aliases redirect GET/HEAD before auth state; alias mutations
+  are refused. Google callback and exact Origin checks remain bound to this one origin.
 - `NAUKRI247_GOOGLE_CLIENT_ID/CLIENT_SECRET`: real Google OAuth web client, fixed callback
   `${PUBLIC_ORIGIN}/api/auth/google/callback`. Missing configuration fails closed. Production
   endpoints default to Google HTTPS; explicit issuer/authorize/token/JWKS overrides permit
@@ -126,3 +128,10 @@ sessions redirect to signin with a safe job/search return path; an unavailable A
 Only generic landing content and aggregate counts are public. No individual snapshot samples,
 job JSON assets or cached job responses are exposed without validation. Private responses are
 no-store with Cookie variation, and back/forward restoration reloads the server guard.
+
+04a-s uses the existing `/api/auth/flow/cancel` transaction when the browser explicitly enters
+signup from reset/restricted login. It requires the initiating preauth cookie, exact owned flow
+UUID and mutation Origin/CSRF. Deleting the old flow invalidates its email proof and cascades
+pending claims/recovery setup; durable quota/attempt records and consumed user recovery codes
+are retained. A stale UUID cannot delete another or newer flow. No API runtime/schema change
+was needed for this repair; focused API tests exercise those existing guarantees.

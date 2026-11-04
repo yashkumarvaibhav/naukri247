@@ -96,3 +96,27 @@ confirmation field has an independent 44px inline eye button, masked by default,
 Show/Hide labels and pressed state. Connected tests prove pointer/keyboard toggles, value/
 focus/caret preservation, independent confirmation fields, no submit/URL/storage mutation,
 and masked/empty fields after refresh. Final screenshots are recaptured and checked.
+
+
+## 04a-s — canonical origin and owned signup switching (2026-11-05)
+
+- AU-7 / AU-9: `canonicalOriginResponse` in `web/src/accounts.ts`, called by the Worker
+  handler before rendering/cookies and independently by the API proxy. One configured public
+  origin matches API exact Origin and fixed Google callback. GET/HEAD aliases (www, workers.dev,
+  version previews) redirect 308 with path/query; mutations return 403 without forwarding or
+  cookies. Host-only cookies and API CSRF are unchanged. `http.test.ts` covers aliases,
+  methods/callbacks, no upstream/state, fixed staging/CI origins, invalid config and redirect
+  safety; `accounts.test.ts` covers direct forwarding; `origin-alias.spec.ts` drives a real
+  loopback alias → canonical Worker/API/fake OIDC callback → private job return at both widths.
+- AU-1 / AU-3 / AU-6 / AU-8: signup boot awaits the existing owned `/api/auth/flow/cancel`
+  transaction before clearing a pending reset/restricted-login state. API regressions
+  `switchingResetToSignupRequiresOwnedCsrfCancellationAndInvalidatesOldProof`,
+  `switchingRestrictedLoginToSignupPreservesDurableAttemptsAndClaimExpiry`, and
+  `cancellingConsumedResetProofCannotRestoreRecoveryOrRefundRequestQuota` cover CSRF/ownership,
+  stale IDs, invalid proofs, no-refund attempts/quotas and fixed claim lifetime. New connected
+  `accounts.spec.ts` cases cover reset/factor → signup → credentials/OTP/completion/filtered
+  return, cross-browser/stale cancellation and refresh/resume at 360px/1280px.
+- Existing private-job, outage, ordered signup, Google, real TOTP/recovery, independent password
+  eyes, full-dataset filtering, server-only snapshot and guarded-release checks remain active.
+  No API runtime/schema/crawler/profile implementation changed. Evidence and limits:
+  `docs/reports/04a-s-auth-flow-fixes.md`. Awaiting independent audit; no rollout is claimed.

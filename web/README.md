@@ -76,3 +76,32 @@ sessions redirect to signin with a safe job/search return path; an unavailable A
 Only generic landing content and aggregate counts are public. No individual snapshot samples,
 job JSON assets or cached job responses are exposed without validation. Private responses are
 no-store with Cookie variation, and back/forward restoration reloads the server guard.
+
+## Canonical auth origin and changing flows (04a-s, not deployed)
+
+Set `NAUKRI247_PUBLIC_ORIGIN` on both the Worker and API to the same exact origin
+(no path, query, fragment or credentials). Both default to `https://naukri247.tech`.
+The Worker declares the public-origin binding alongside its API/gateway bindings; it is an
+identifier, not a credential. Isolated CI supplies `http://127.0.0.1:4173` through `.dev.vars`;
+only that HTTP loopback host is permitted. Staging may choose its own explicit HTTPS origin
+with a matching API and OAuth callback. Never infer this value from incoming Host/proxy headers.
+
+All served noncanonical origins, including `www`, workers.dev and enabled version-preview
+URLs, redirect GET/HEAD with 308 to the configured origin before rendering, cookies, private
+job validation or API forwarding. Path and query bytes survive the redirect; return-to values
+still pass the job-path allowlist at canonical. Google callback GETs follow the same redirect,
+then only the canonical cookie-bound API callback consumes state. Noncanonical mutations
+(including API, Google initiation and preferences) return 403 without redirect, forwarding or
+cookies: clients must open the canonical page first. Cookies remain host-only and the API's
+exact Origin/CSRF checks are unchanged. Invalid origin configuration fails closed with 503.
+This rule applies to every request to this Worker; preview URLs are canonical aliases rather
+than independent places to hold auth state.
+
+Entering signup with an owned pending password reset or restricted password-login flow first
+POSTs its exact flow ID to the existing CSRF-protected cancellation endpoint. Only success
+replaces client state with username selection. Failure leaves a calm retry screen; retry fetches
+current server state. Existing signup/Google onboarding refreshes resume their saved stage.
+Cancellation invalidates the abandoned flow/code and releases its claim without deleting durable
+code/password/factor/claim admission records or restoring consumed recovery proofs. A stale or
+cross-browser ID cannot cancel a replacement flow. Reselecting an existing signup username
+continues to rotate its ID without extending the original claim expiry.

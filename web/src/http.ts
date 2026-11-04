@@ -1,4 +1,4 @@
-import { ACCOUNT_SCRIPT, forwardAccount } from "./accounts.ts";
+import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
@@ -163,6 +163,8 @@ export function renderFailure(): Response {
 }
 
 export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch): Promise<Response> {
+  const canonical = canonicalOriginResponse(request, env);
+  if (canonical) return canonical;
   const url = new URL(request.url);
   let path = url.pathname;
   if (path.startsWith("/api/")) return forwardAccount(request, env, accountFetch);

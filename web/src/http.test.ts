@@ -14,7 +14,8 @@ const snapshot = loadPreview(raw, {
 });
 
 const unitCookie = "__Host-naukri247_session=unit-test-session";
-const apiEnv = { NAUKRI247_API_ORIGIN: "https://api.test" };
+const apiEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test" };
+const publicEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local" };
 const apiFetch: typeof fetch = async (_url, init) => {
   const valid = new Headers(init?.headers).get("cookie")?.includes(unitCookie);
   return new Response(JSON.stringify(valid ? { authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false } : { code: "signed_out" }), {
@@ -128,6 +129,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
       body: "state=paused&next=/",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(paused.status, 405);
   assert.match(again, /data-theme="dark"/);
@@ -157,6 +159,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
       body: "theme=light&next=/jobs%3Ffield%3Dsoftware_it",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(themed.status, 303);
   assert.equal(themed.headers.get("location"), "/jobs?field=software_it");
@@ -172,6 +175,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
       body: "theme=blue&next=https://evil.example",
     }),
     snapshot,
+    publicEnv,
   );
   assert.equal(rejected.status, 400);
 });
@@ -205,7 +209,7 @@ test("job list/detail require a freshly validated complete server session", asyn
 });
 
 test("missing/offline backend and safe return targets fail closed without job HTML", async () => {
-  for (const env of [{}, apiEnv]) {
+  for (const env of [publicEnv, apiEnv]) {
     const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), snapshot, env, async () => { throw new Error("offline"); });
     assert.equal(response.status, 303); assert.match(response.headers.get("location")!, /^\/signin\?/); assert.equal(await response.text(), "");
   }
@@ -215,7 +219,7 @@ test("missing/offline backend and safe return targets fail closed without job HT
 
 test("signed-out landing and alternate routes contain no individual job metadata", async () => {
   for (const path of ["/", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/api/jobs", "/snapshot.json", "/assets/preview-snapshot.json"]) {
-    const response = await handleRequest(new Request("https://preview.local" + path), snapshot);
+    const response = await handleRequest(new Request("https://preview.local" + path), snapshot, publicEnv);
     const body = await response.text();
     for (const job of raw.jobs) {
       assert.equal(body.includes(job.id), false, path + " leaked a job ID");
@@ -229,7 +233,7 @@ test("signed-out landing and alternate routes contain no individual job metadata
 
 test("cross-origin preference posts cannot change cookies", async () => {
   for (const path of ["/theme", "/skip-intro"]) {
-    const response = await handleRequest(new Request("https://preview.local" + path, { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot);
+    const response = await handleRequest(new Request("https://preview.local" + path, { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot, publicEnv);
     assert.equal(response.status, 403); assert.equal(response.headers.has("set-cookie"), false);
   }
 });

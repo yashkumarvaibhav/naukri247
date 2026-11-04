@@ -288,6 +288,15 @@ Sign up and sign in are separate. The account identity remains the normalized **
   list and sign out other sessions; CSRF protection on every state-changing request, including signup,
   anonymous login initiation and onboarding. Email verification and optional TOTP completion/skip must precede
   an ordinary signup session; a TOTP-enabled password login has no ordinary session before the second factor.
+  The Worker and API share one configured `NAUKRI247_PUBLIC_ORIGIN` (default apex). Served
+  aliases, including www and enabled workers.dev/version-preview URLs, redirect GET/HEAD
+  before issuing or using browser auth state. Alias mutations are refused without replay;
+  callback GETs reach the canonical cookie-bound endpoint. Safe paths/queries survive while
+  job return targets remain allowlisted; exact Origin and host-only cookies remain required.
+  Entering signup from an owned reset/restricted-login flow first cancels its exact ID through
+  the CSRF-protected server transition. Only successful cancellation clears client state;
+  stale/cross-browser IDs cannot cancel a replacement. Durable quotas/attempts and consumed
+  proofs are retained, and refreshing ordinary signup/Google onboarding resumes its stage.
 - **AU-8 Abuse limits:** per-IP and per-email limits on code requests, password tries and step-up; growing delays;
   Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
 - **AU-9 Google OAuth details:** authorization-code flow with PKCE and `state`/`nonce`; only accept ID tokens whose

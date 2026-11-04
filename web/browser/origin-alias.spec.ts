@@ -19,15 +19,22 @@ test("served loopback alias establishes canonical browser origin before Google s
   const boot = await request.get(alias + "/api/auth/bootstrap", { maxRedirects: 0 });
   expect(boot.status()).toBe(308); expect(boot.headers()["location"]).toBe(canonical + "/api/auth/bootstrap"); expect(boot.headers()["set-cookie"]).toBeUndefined();
   await request.get("http://127.0.0.1:8799/configure?email=alias@example.test&sub=alias-google");
-  // Visit the provider's actual callback through the alias. State/cookie is consumed only at canonical.
-  let callbackSeen = false;
-  await page.route(canonical + "/api/auth/google/callback?**", async (route) => {
-    if (!callbackSeen) { callbackSeen = true; await route.fulfill({ status: 302, headers: { location: alias + new URL(route.request().url()).pathname + new URL(route.request().url()).search } }); }
-    else await route.continue();
-  });
-  await page.getByRole("button", { name: "Continue with Google" }).click();
+  const state = await (await page.request.get("/api/auth/bootstrap")).json() as { csrf: string };
+  const started = await page.request.post("/api/auth/google/start", { data: {}, headers: { Origin: canonical, "X-CSRF-Token": state.csrf } });
+  expect(started.status()).toBe(200);
+  const { url } = await started.json() as { url: string };
+  expect(new URL(url).searchParams.get("redirect_uri")).toBe(canonical + "/api/auth/google/callback");
+  const provider = await request.get(url, { maxRedirects: 0 }); expect(provider.status()).toBe(302);
+  const callback = new URL(provider.headers()["location"]!);
+  expect(callback.origin).toBe(canonical);
+  // Deliberately arrive at the enabled alias with the provider's actual code/state. The Worker
+  // forwards neither the callback nor its host-only cookie until the canonical GET is reached.
+  const aliasCallback = await request.get(alias + callback.pathname + callback.search, { maxRedirects: 0 });
+  expect(aliasCallback.status()).toBe(308); expect(aliasCallback.headers()["location"]).toBe(callback.href);
+  expect(aliasCallback.headers()["set-cookie"]).toBeUndefined();
+  await page.goto(alias + callback.pathname + callback.search);
   await expect(page.getByRole("heading", { name: "Finish your Google signup" })).toBeVisible();
-  expect(callbackSeen).toBe(true); expect(new URL(page.url()).origin).toBe(canonical);
+  expect(new URL(page.url()).origin).toBe(canonical);
   await page.getByLabel("Username", { exact: true }).fill("alias.member"); await page.getByLabel("Full name", { exact: true }).fill("Alias Person");
   await page.getByRole("button", { name: "Continue", exact: true }).click(); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(canonical + destination);

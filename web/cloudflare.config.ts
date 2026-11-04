@@ -9,6 +9,7 @@ export default defineConfig({
     compatibilityFlags: ["nodejs_compat"],
     entrypoint: "./src/index.ts",
     env: {
+      NAUKRI247_PUBLIC_ORIGIN: bindings.secret(),
       NAUKRI247_API_ORIGIN: bindings.secret(),
       NAUKRI247_GATEWAY_KEY: bindings.secret(),
     },

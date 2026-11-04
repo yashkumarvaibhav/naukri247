@@ -16,7 +16,31 @@ function unavailable(callback = false): Response {
     headers: { "content-type": "application/json", "cache-control": "private, no-store", ...(callback ? { location: "/signin?notice=unavailable" } : {}) },
   });
 }
+// The public origin is shared with API Origin/Google callback configuration. Never infer it
+// from Host/forwarded headers: every served Worker alias must converge before cookies/state.
+export function canonicalOriginResponse(request: Request, env: AccountEnv): Response | null {
+  let canonical: URL;
+  try {
+    const configured = env.NAUKRI247_PUBLIC_ORIGIN ?? "https://naukri247.tech";
+    canonical = new URL(configured);
+    if (configured !== canonical.origin || canonical.username || canonical.password ||
+      !(canonical.protocol === "https:" || (canonical.protocol === "http:" && canonical.hostname === "127.0.0.1"))) return unavailable();
+  } catch { return unavailable(); }
+  const url = new URL(request.url);
+  if (url.origin === canonical.origin) return null;
+  const headers = new Headers({ "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    // Do not replay a credential-bearing mutation across origins or relax the API's CSRF rule.
+    headers.set("content-type", "application/json");
+    return new Response(JSON.stringify({ code: "canonical_origin" }), { status: 403, headers });
+  }
+  // String concatenation keeps even a //-prefixed path on the fixed canonical origin.
+  headers.set("location", canonical.origin + url.pathname + url.search);
+  return new Response(null, { status: 308, headers });
+}
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
+  const canonical = canonicalOriginResponse(request, env);
+  if (canonical) return canonical;
   const url = new URL(request.url);
   const callback = url.pathname === "/api/auth/google/callback";
   const methods = routes[url.pathname] ?? (/^\/api\/account\/sessions\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
@@ -121,6 +145,6 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  async function signout(){var result=await api("/api/auth/signout",{});if(result.ok){state={};await boot("/signin");}else status(message(result.data));}
  async function account(){clear("Account & sessions","/accounts");panel.append(el("p",state.fullName,{class:"account-name"}),el("p","@"+state.username,{class:"account-handle"}),el("p",state.email,{class:"account-email"}),el("p",state.googleLinked?"Google linked":"Password sign-in",{class:"muted"}),el("p",state.totpEnabled?"Two-step verification enabled":"Two-step verification not enabled",{class:"muted"}),el("p","Your username can't be changed later.",{class:"muted"}),el("h3","Signed-in devices"));var result=await api("/api/account/sessions");if(result.ok)result.data.sessions.forEach(function(session){var row=el("div","",{class:"session-row"});row.append(el("strong",session.current?"This session":"Other session"),el("p","Last active: "+session.lastSeenAt,{class:"muted"}),button(session.current?"Sign out this session":"Sign out session",async function(){var r=await api("/api/account/sessions/"+session.id,{},"DELETE");if(r.ok){if(session.current)await boot("/signin");else account();}else status(message(r.data));},"btn tiny"));panel.append(row);});else status(message(result.data));panel.append(button("Sign out",signout,"btn"));}
  function show(){if(state.authenticated){if(state.profilePrompt&&new URL(location.href).searchParams.get("view")!=="sessions")profile();else account();return;}if(state.stage==="credentials")credentials();else if(state.stage==="google_username")username(true);else if(state.stage==="verify")verification();else if(state.stage==="totp")totpSetup();else if(state.stage==="recovery")recovery();else if(state.stage==="login_factor"||state.stage==="reset_factor")factor();else if(state.stage==="login_ready"){action("/api/auth/login/complete");}else if(state.stage==="reset_password")resetPassword();else if(location.pathname.startsWith("/signup"))username(false);else if(location.pathname.startsWith("/reset-password"))resetStart();else signin();}
- async function boot(target){var notice=new URL(location.href).searchParams.get("notice");var path=target||location.pathname;var result=await api("/api/auth/bootstrap");if(!result.ok){clear("Sign-in is taking a break");status(message(result.data));panel.append(button("Try again",function(){boot();},"btn"));return;}csrf=result.data.csrf;state=result.data;if(state.authenticated){if((path.startsWith("/signin")||path.startsWith("/signup")||path.startsWith("/reset-password"))&&!state.profilePrompt){location.assign(nextPath);return;}show();return;}if(path==="/signin")signin();else if(path==="/reset-password"&&state.kind!=="reset")resetStart();else if(path.startsWith("/signup")&&state.kind&&state.kind!=="signup"&&state.kind!=="google"){state={};username(false);}else show();if(notice)status(message({code:notice}));}
+ async function boot(target){var notice=new URL(location.href).searchParams.get("notice");var path=target||location.pathname;var result=await api("/api/auth/bootstrap");if(!result.ok){clear("Sign-in is taking a break");status(message(result.data));panel.append(button("Try again",function(){boot();},"btn"));return;}csrf=result.data.csrf;state=result.data;if(state.authenticated){if((path.startsWith("/signin")||path.startsWith("/signup")||path.startsWith("/reset-password"))&&!state.profilePrompt){location.assign(nextPath);return;}show();return;}if(path==="/signin")signin();else if(path==="/reset-password"&&state.kind!=="reset")resetStart();else if(path.startsWith("/signup")&&state.kind&&state.kind!=="signup"&&state.kind!=="google"){var cancelled=await api("/api/auth/flow/cancel",flowData());if(!cancelled.ok){clear("Continue securely");status(message(cancelled.data));panel.append(button("Try again",function(){boot(path);},"btn"));return;}state=cancelled.data;username(false);}else show();if(notice)status(message({code:notice}));}
  boot();
 })();`;
