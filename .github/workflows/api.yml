@@ -32,3 +32,38 @@ jobs:
         with:
           name: naukri247-api-${{ github.sha }}
           path: api/target/surefire-reports/
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Start isolated API with test-only email and OIDC providers
+        run: |
+          mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
+          java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          tail -n 40 "$RUNNER_TEMP/naukri247-ci-api.log"
+          exit 1
+      - name: Connected Worker browser setup
+        working-directory: web
+        run: |
+          npm ci
+          npm run prepare:fixture
+          printf 'NAUKRI247_API_ORIGIN="http://127.0.0.1:8788"\n' > .dev.vars
+          npx playwright install --with-deps chromium
+      - name: Connected Worker-to-API account flows at 360px and desktop
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-accounts-browser-${{ github.sha }}
+          path: |
+            web/test-results/
+            web/playwright-report/

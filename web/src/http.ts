@@ -1,3 +1,5 @@
+import { ACCOUNT_SCRIPT, forwardAccount } from "./accounts.ts";
+import type { AccountEnv } from "./accounts.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
   FAVICON_SVG,
@@ -104,7 +106,7 @@ const PAGE_SCRIPT = `(function(){
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}</script></body>`);
+  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -112,7 +114,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("x-robots-tag", "noindex");
   headers.set(
     "content-security-policy",
-    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+    `default-src 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   );
   headers.set("cache-control", "no-store");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
@@ -138,9 +140,10 @@ export function renderFailure(): Response {
   return htmlResponse(body, 500);
 }
 
-export async function handleRequest(request: Request, loaded: LoadedPreview): Promise<Response> {
+export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}): Promise<Response> {
   const url = new URL(request.url);
   let path = url.pathname;
+  if (path.startsWith("/api/")) return forwardAccount(request, env);
   if (path.length > 1 && path.endsWith("/")) {
     path = path.slice(0, -1);
     return Response.redirect(new URL(path + url.search, url).toString(), 301);
@@ -210,6 +213,10 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     return htmlResponse(body, 405);
   }
 
+  if (path === "/accounts") {
+    return htmlResponse(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome), 200);
+  }
+
   if (!loaded.ok) {
     const body = renderStatus(
       null,
@@ -232,9 +239,6 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     const query = parseJobQuery(url);
     const result = queryJobs(snapshot.jobs, query);
     return htmlResponse(renderJobs(snapshot, meta, query, result, chrome), 200);
-  }
-  if (path === "/accounts") {
-    return htmlResponse(renderAccounts(snapshot, meta, chrome), 200);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {

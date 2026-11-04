@@ -1,3 +1,4 @@
+import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { compareJobs, jobsHref, PAGE_SIZE } from "./filter.ts";
 import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } from "./labels.ts";
@@ -297,7 +298,7 @@ export function renderJobs(
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
   const main = `<h1 class="page-title">Browse jobs</h1>
-    <p class="lede">Public metadata only. No accounts, no match score, and no salary or work-mode claims.</p>
+    <p class="lede">Browse publicly. Personal matching and saved searches are coming later.</p>
     <div class="browse">
       <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
       <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
@@ -347,13 +348,8 @@ export function renderJob(
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome): string {
-  const main = `<article class="panel">
-      <h1>Sign up</h1>
-      <p class="lede">Accounts aren't in this preview. You can browse every job in the current public snapshot. Sign-in, profiles, and saved searches are a later step.</p>
-      <a class="btn primary" href="/jobs">Browse jobs</a>
-    </article>`;
-  return shell({ title: "Sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome): string {
+  return shell({ title: "Your account — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN });
 }
 
 export function renderStatus(

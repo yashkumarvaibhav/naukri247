@@ -1,0 +1,27 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { forwardAccount } from "./accounts.ts";
+
+test("missing or malformed API is calm and cannot authenticate", async () => {
+  for (const origin of [undefined, "http://evil.test", "https://u:p@evil.test", "https://api.test/path"]) {
+    const response = await forwardAccount(new Request("https://naukri247.tech/api/auth/bootstrap", { headers: { cookie: "__Host-naukri247_session=anything" } }), { NAUKRI247_API_ORIGIN: origin });
+    assert.equal(response.status, 503); assert.equal(response.headers.has("set-cookie"), false);
+  }
+});
+test("fixed upstream strips forged proxy headers and relays cookies without caching", async () => {
+  let observed: RequestInit | undefined;
+  const response = await forwardAccount(new Request("https://naukri247.tech/api/auth/email/request", {
+    method: "POST", body: JSON.stringify({ email: "a@example.test" }), headers: { origin: "https://evil.test", "x-csrf-token": "wrong", "x-forwarded-for": "1.2.3.4", "x-naukri247-client-ip": "1.2.3.4", "cf-connecting-ip": "1.2.3.4" },
+  }), { NAUKRI247_API_ORIGIN: "https://fixed-api.test", NAUKRI247_GATEWAY_KEY: "ephemeral-ci-boundary" }, async (url, init) => {
+    assert.equal(String(url), "https://fixed-api.test/api/auth/email/request"); observed = init;
+    return new Response("{}", { headers: { "set-cookie": "__Host-naukri247_preauth=sample; Secure; HttpOnly; Path=/; SameSite=Lax" } });
+  });
+  const headers = new Headers(observed!.headers); assert.equal(headers.get("origin"), "https://evil.test");
+  assert.equal(headers.get("x-csrf-token"), "wrong"); assert.equal(headers.has("x-forwarded-for"), false); assert.equal(headers.has("x-naukri247-client-ip"), false);
+  assert.equal(response.headers.get("cache-control"), "private, no-store"); assert.equal(response.headers.getSetCookie().length, 1);
+});
+test("unknown API routes never forward and callback failures land calmly", async () => {
+  assert.equal((await forwardAccount(new Request("https://naukri247.tech/api/test/mail"), {})).status, 404);
+  const r = await forwardAccount(new Request("https://naukri247.tech/api/auth/google/callback?code=secret"), {});
+  assert.equal(r.status, 303); assert.equal(r.headers.get("location"), "/accounts?notice=unavailable");
+});

@@ -1,4 +1,26 @@
 export const SITE_CSS = `
+.account-page { display:grid;grid-template-columns:1fr 1fr;gap:64px;padding:76px 0;align-items:start;min-height:75vh; }
+.account-intro h1 { font-size:clamp(48px,5.6vw,80px); }
+.account-panel { background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px;min-width:0; }
+.account-panel h2 { font-size:32px;line-height:1.12; }
+.account-panel label { display:block;margin:20px 0 6px;font-weight:500; }
+.account-panel input { width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit; }
+.account-panel .btn { margin:10px 0; }
+.account-panel form>.btn,.account-panel>.google { width:100%; }
+.account-panel .consent { font-size:13px;margin-top:20px; }
+.account-email { overflow-wrap:anywhere; }
+.account-divider { text-align:center;color:var(--muted);margin:16px 0; }
+.account-panel .code-boxes { display:flex;gap:6px;margin:10px 0; }
+.account-panel .code-boxes input { text-align:center;padding:12px 0;font:22px "DM Mono",monospace;width:calc((100% - 30px)/6); }
+.account-panel .text-button { background:transparent;border:0;color:var(--accent);cursor:pointer;padding:12px;font:inherit; }
+.account-panel button:disabled { opacity:.65;cursor:wait; }
+.account-message { margin-top:16px; }
+.account-handle { font:24px "DM Mono",monospace;color:var(--accent); }
+.session-row { border-top:1px solid var(--line);padding:14px 0; }
+.session-row p { font-size:13px; }
+.username-suggestions { display:flex;gap:6px;flex-wrap:wrap; }
+@media(max-width:700px){.account-page{grid-template-columns:1fr;gap:28px;padding:32px 0}.account-intro h1{font-size:48px}.account-panel{padding:22px}.account-intro .lede{font-size:16px}}
+
 :root {
   --bg: #15110f;
   --surface: #211813;

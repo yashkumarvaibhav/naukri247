@@ -6,11 +6,11 @@ import { loadPreview } from "./snapshot.ts";
 const loaded = loadPreview(snapshotJson, metaJson);
 
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: import("./accounts.ts").AccountEnv): Promise<Response> {
     const path = new URL(request.url).pathname;
     const started = Date.now();
     try {
-      const response = await handleRequest(request, loaded);
+      const response = await handleRequest(request, loaded, env);
       console.log(JSON.stringify({
         event: "request",
         method: request.method,
