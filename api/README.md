@@ -60,7 +60,8 @@ Identity and verification semantics:
   resend replaces the single code row under the same email lock.
 - Google flows use PKCE S256, nonce and state with a ten-minute server-side flow, bound to
   the secure HttpOnly preauth cookie. Callback consumption commits before token exchange.
-  RS256 signature, exact issuer, single audience/client, authorized party (when present),
+  RS256 signature, the two documented exact Google issuers (or the single configured
+  test issuer), single audience/client, authorized party (when present),
   issued-at, expiry, nonce, verified email and nonempty stable subject are required. Access
   tokens are discarded. Conflicting subject/email links fail closed rather than reassigning
   an identity. State/nonce, provider codes/tokens and raw callbacks are never logged.

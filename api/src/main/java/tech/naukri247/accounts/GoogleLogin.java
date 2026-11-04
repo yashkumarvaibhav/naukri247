@@ -23,8 +23,10 @@ public class GoogleLogin {
     GoogleLogin(Settings settings, Accounts accounts, Crypto crypto) {
         this.settings=settings; this.accounts=accounts; this.crypto=crypto;
         NimbusJwtDecoder nimbus = NimbusJwtDecoder.withJwkSetUri(settings.jwks).jwsAlgorithm(SignatureAlgorithm.RS256).build();
-        nimbus.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(settings.issuer), jwt -> {
-            boolean valid = jwt.getAudience().size()==1 && jwt.getAudience().contains(settings.clientId)
+        Set<String> issuers=settings.issuer.equals("https://accounts.google.com")
+            ? Set.of("https://accounts.google.com","accounts.google.com") : Set.of(settings.issuer);
+        nimbus.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), jwt -> {
+            boolean valid = issuers.contains(jwt.getClaimAsString("iss")) && jwt.getAudience().size()==1 && jwt.getAudience().contains(settings.clientId)
                 && jwt.getExpiresAt()!=null && jwt.getIssuedAt()!=null
                 && !jwt.getIssuedAt().isAfter(accounts.clock.instant().plusSeconds(60))
                 && jwt.getExpiresAt().isAfter(accounts.clock.instant())

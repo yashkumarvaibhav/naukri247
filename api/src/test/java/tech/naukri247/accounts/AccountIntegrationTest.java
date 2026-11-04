@@ -264,4 +264,20 @@ class AccountIntegrationTest {
         assertEquals(503,error.status);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
     }
 
+    @Test void onlyDocumentedGoogleIssuerVariantsAreAccepted()throws Exception{
+        var env=new org.springframework.mock.env.MockEnvironment()
+            .withProperty("NAUKRI247_AUTH_PEPPER",UUID.randomUUID().toString()+UUID.randomUUID())
+            .withProperty("NAUKRI247_GOOGLE_CLIENT_ID","ci-client").withProperty("NAUKRI247_GOOGLE_CLIENT_SECRET","ci-only-generated-config")
+            .withProperty("NAUKRI247_GOOGLE_AUTHORIZE",provider.origin()+"/authorize").withProperty("NAUKRI247_GOOGLE_TOKEN",provider.origin()+"/token")
+            .withProperty("NAUKRI247_GOOGLE_JWKS",provider.origin()+"/jwks");
+        GoogleLogin login=new GoogleLogin(new Settings(env),accounts,accounts.crypto);
+        for(String mode:List.of("google_https","google_bare")){
+            provider.mode=mode;String preauth=accounts.newPreauth();String authorization=login.start(preauth);
+            var response=http.send(HttpRequest.newBuilder(URI.create(authorization)).GET().build(),HttpResponse.BodyHandlers.ofString());
+            var params=FakeProviders.params(URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());
+            assertNotNull(login.callback(preauth,params.get("state"),params.get("code")));
+        }
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
+    }
+
 }

@@ -41,7 +41,7 @@ public class FakeProviders implements AutoCloseable {
                     var q=authorizations.remove(p.get("code"));exchanges.incrementAndGet();
                     if(q==null||!Crypto.equal(Crypto.hash(p.getOrDefault("code_verifier","")),q.get("code_challenge"))||!Objects.equals(q.get("redirect_uri"),p.get("redirect_uri"))||!"ci-client".equals(p.get("client_id"))||!"ci-only-generated-config".equals(p.get("client_secret"))) {reply(e,400,"{}");return;}
                     String mode=q.get("mode");Instant now=Instant.now();
-                    var claims=new JWTClaimsSet.Builder().issuer(mode.equals("issuer")?"https://wrong.invalid":origin()).audience(mode.equals("audience")?"wrong-client":"ci-client")
+                    var claims=new JWTClaimsSet.Builder().issuer(mode.equals("issuer")?"https://wrong.invalid":mode.equals("google_https")?"https://accounts.google.com":mode.equals("google_bare")?"accounts.google.com":origin()).audience(mode.equals("audience")?"wrong-client":"ci-client")
                         .subject(q.get("sub")).issueTime(Date.from(now)).expirationTime(Date.from(mode.equals("expired")?now.minusSeconds(3600):now.plusSeconds(300)))
                         .claim("email",q.get("email")).claim("email_verified",!mode.equals("unverified"))
                         .claim("nonce",mode.equals("nonce")?"wrong":q.get("nonce"));
