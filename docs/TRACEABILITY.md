@@ -90,3 +90,9 @@ return/detail, invalid cookie, revocation/bfcache, expiry and malicious return t
 `account-unavailable.spec.ts` covers missing configuration and a stopped real CI API with a
 previously validated session. Connected browser filters/detail remain tested under actual auth.
 Production remains undeployed; live-site public preview behavior was not changed by this task.
+
+Password-visibility refinement (2026-11-04): every actual signin/signup/reset password and
+confirmation field has an independent 44px inline eye button, masked by default, clear
+Show/Hide labels and pressed state. Connected tests prove pointer/keyboard toggles, value/
+focus/caret preservation, independent confirmation fields, no submit/URL/storage mutation,
+and masked/empty fields after refresh. Final screenshots are recaptured and checked.

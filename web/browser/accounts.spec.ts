@@ -25,6 +25,7 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
 }
 async function checkPasswordEyes(page: Page, labels: string[]): Promise<void> {
   let submissions = 0;
+  const originalUrl = page.url();
   const observe = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && /\/api\/auth\/(password|signup\/credentials|reset\/finish)$/.test(new URL(request.url()).pathname)) submissions++; };
   page.on("request", observe);
   const fields = labels.map((label) => page.getByLabel(label, { exact: true }));
@@ -43,8 +44,12 @@ async function checkPasswordEyes(page: Page, labels: string[]): Promise<void> {
     await show.focus(); await show.press("Space"); await expect(field).toHaveAttribute("type", "text"); await expect(hide).toBeFocused();
     await hide.press("Enter"); await expect(field).toHaveAttribute("type", "password"); await expect(show).toHaveAttribute("aria-pressed", "false"); await expect(field).toHaveValue(PASSWORD);
   }
-  expect(submissions).toBe(0); page.off("request", observe);
-  for (const field of fields) await field.fill("");
+  expect(submissions).toBe(0); expect(page.url()).toBe(originalUrl); page.off("request", observe);
+  expect((await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }))).includes(PASSWORD)).toBe(false);
+  expect(JSON.stringify(await page.context().cookies()).includes(PASSWORD)).toBe(false);
+  await fields[0]!.fill(PASSWORD); await page.getByRole("button", { name: "Show " + labels[0]!.toLowerCase(), exact: true }).click();
+  await expect(fields[0]!).toHaveAttribute("type", "text"); await page.reload();
+  for (const field of fields) { await expect(field).toHaveAttribute("type", "password"); await expect(field).toHaveValue(""); }
 }
 async function verify(page: Page, request: APIRequestContext, email: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
