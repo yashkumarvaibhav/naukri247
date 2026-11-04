@@ -6,4 +6,5 @@ curated list. Website: `naukri247.tech` (not live yet).
 
 - Agents: read [`AGENTS.md`](AGENTS.md) first.
 - Task reports: [`docs/reports/`](docs/reports/).
-- Status: no code yet (2026-11-02). First task: ATS crawler v0.
+- Crawler: [`crawler/`](crawler/).
+- Website preview: [`web/`](web/).
