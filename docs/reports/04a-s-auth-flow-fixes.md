@@ -132,6 +132,49 @@ commit waits for each distinct server-owned heading before clicking. Assertions 
 no runtime relaxation was needed. It also adds a real stale-cancellation failure/retry check
 and captures that new state at both widths. Final run/capture results follow below.
 
+
+All repaired runtime and final browser-test source is validated at
+**`919185f4b3a66199ec4144fc00fcdbf9f32bd62e`**. The subsequent completion commit updates
+this report only; exact completion-head run URLs/SHA are in the final handoff (avoiding a
+self-referential commit hash here).
+
+- [API 41924728267](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728267):
+  **37 tests, zero failures/errors**, fresh migrations, Java format gate and production-JAR
+  fake-provider exclusion passed; **18 connected browser cases passed** at both widths,
+  four purpose skips; **one valid-session setup and two stopped-backend cases passed**.
+- [Web 41924728275](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728275):
+  **36 unit tests passed**, typecheck/build/private output, preserved snapshot hashes and
+  **four default browser cases passed**, 18 purpose skips. Public build asset files: **0**.
+- [Crawler 41924728257](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728257)
+  passed. Crawler source is unchanged.
+- Seven-day artifacts: [connected/accounts/outage captures and HTML reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728267/artifacts/13367809921),
+  [web unavailable captures/report](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728275/artifacts/13368906788),
+  [API suite reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41924728267/artifacts/13368911724).
+  [Expected-failure browser artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41923695665/artifacts/13368710744)
+  preserves the original six failures.
+
+Downloaded/inspected evidence: ignored `out/04a-s-final/` and `out/04a-s-final-web/`.
+There are **46 primary PNG captures** (excluding duplicated attachments/report images):
+30 original account views + four new switch-credentials views + two new cancellation-retry
+views + six home/browse/detail views + four unavailable/outage views. Compared with the 40 already inspected
+04a-r captures, **31 are byte-identical, nine changed and six are new**. All 15 changed/new
+captures were visually inspected in five labelled contact sheets; full-size credential/retry
+views were additionally inspected. Hash manifest: `out/04a-s-capture-manifest.json`; contact
+sheets: `out/04a-s-changed-sheet-1.jpg` through `-5.jpg`.
+
+The views show intact mobile wrapping, complete credential controls and independent eye
+buttons, contained long handles, masked generated QR/manual/recovery values, readable session
+controls and the new calm cancellation-retry state. Changed existing images contain fresh
+session timestamps, generated-secret mask/capture differences or homepage motion timing;
+styles/renderer are unchanged. Browser assertions separately check no horizontal overflow,
+state ownership, actual successful transitions, saved-job destinations and privacy.
+All 31 identical images are accounted for by SHA-256 against the previous inspected set;
+no local browser was run. The screenshots use fallback fonts as before.
+
+Read-only local checks: `git diff --check 9b23535..HEAD` passed. The diff for
+`api/src/main`, `crawler`, `web/scripts`, `web/src/styles.ts` and `web/src/render.ts` is empty.
+All source changes are bounded to F1/F2 plus focused regression/configuration/docs support.
+
 ## Remaining limits
 
 This is CI Chromium on 360px/1280px with external fonts blocked; it does not establish full
