@@ -1,47 +1,79 @@
 package tech.naukri247.accounts;
 
-import java.io.IOException;
-import java.util.*;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+import java.io.IOException;
+import java.util.*;
 import org.springframework.context.annotation.*;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 public class Security {
-    static String cookie(HttpServletRequest request, String name) {
-        String found=null;
-        if (request.getCookies()!=null) for (Cookie cookie: request.getCookies()) if (name.equals(cookie.getName())) {
-            if (found!=null) throw new ApiError(403,"ambiguous_cookie");
-            found=cookie.getValue();
+  static String cookie(HttpServletRequest request, String name) {
+    String found = null;
+    if (request.getCookies() != null)
+      for (Cookie cookie : request.getCookies())
+        if (name.equals(cookie.getName())) {
+          if (found != null) throw new ApiError(403, "ambiguous_cookie");
+          found = cookie.getValue();
         }
-        return found;
-    }
-    @Bean org.springframework.security.core.userdetails.UserDetailsService noPasswordLogin() {
-        return _ -> { throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Password login is not enabled"); };
-    }
-    @Bean SecurityFilterChain chain(HttpSecurity http, Accounts accounts, Settings settings) throws Exception {
-        return http.csrf(c -> c.disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet sessions.
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .requestCache(c -> c.disable()).formLogin(c -> c.disable()).httpBasic(c -> c.disable())
-            .authorizeHttpRequests(a -> a.anyRequest().permitAll())
-            .addFilterBefore(new OncePerRequestFilter() {
-                protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException {
-                    res.setHeader("Cache-Control","private, no-store");
-                    res.setHeader("Referrer-Policy","no-referrer");
-                    try {
-                        if (Set.of("POST","PUT","PATCH","DELETE").contains(req.getMethod())) {
-                            if (!settings.origin.equals(req.getHeader("Origin"))) throw new ApiError(403,"csrf");
-                            if (!"application/json".equalsIgnoreCase(Objects.toString(req.getContentType(),"").split(";")[0].strip())) throw new ApiError(415,"json_required");
-                            accounts.csrfCheck(cookie(req,"__Host-naukri247_session"),cookie(req,"__Host-naukri247_preauth"),req.getHeader("X-CSRF-Token"));
-                        }
-                        chain.doFilter(req,res);
-                    } catch (ApiError e) { res.setStatus(e.status); res.setContentType("application/json"); res.getWriter().write("{\"code\":\""+e.code+"\"}"); }
+    return found;
+  }
+
+  @Bean
+  org.springframework.security.core.userdetails.UserDetailsService noPasswordLogin() {
+    return _ -> {
+      throw new org.springframework.security.core.userdetails.UsernameNotFoundException(
+          "Password login is not enabled");
+    };
+  }
+
+  @Bean
+  SecurityFilterChain chain(HttpSecurity http, Accounts accounts, Settings settings)
+      throws Exception {
+    return http.csrf(
+            c ->
+                c
+                    .disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet
+                                // sessions.
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .requestCache(c -> c.disable())
+        .formLogin(c -> c.disable())
+        .httpBasic(c -> c.disable())
+        .authorizeHttpRequests(a -> a.anyRequest().permitAll())
+        .addFilterBefore(
+            new OncePerRequestFilter() {
+              protected void doFilterInternal(
+                  HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+                  throws ServletException, IOException {
+                res.setHeader("Cache-Control", "private, no-store");
+                res.setHeader("Referrer-Policy", "no-referrer");
+                try {
+                  if (Set.of("POST", "PUT", "PATCH", "DELETE").contains(req.getMethod())) {
+                    if (!settings.origin.equals(req.getHeader("Origin")))
+                      throw new ApiError(403, "csrf");
+                    if (!"application/json"
+                        .equalsIgnoreCase(
+                            Objects.toString(req.getContentType(), "").split(";")[0].strip()))
+                      throw new ApiError(415, "json_required");
+                    accounts.csrfCheck(
+                        cookie(req, "__Host-naukri247_session"),
+                        cookie(req, "__Host-naukri247_preauth"),
+                        req.getHeader("X-CSRF-Token"));
+                  }
+                  chain.doFilter(req, res);
+                } catch (ApiError e) {
+                  res.setStatus(e.status);
+                  res.setContentType("application/json");
+                  res.getWriter().write("{\"code\":\"" + e.code + "\"}");
                 }
-            },CsrfFilter.class).build();
-    }
+              }
+            },
+            CsrfFilter.class)
+        .build();
+  }
 }

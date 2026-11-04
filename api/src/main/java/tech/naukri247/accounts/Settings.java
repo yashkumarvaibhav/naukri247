@@ -6,34 +6,48 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class Settings {
-    final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
-    final String resendKey, from, totpKey;
-    public Settings(Environment env) {
-        origin = env.getProperty("NAUKRI247_PUBLIC_ORIGIN", "https://naukri247.tech");
-        pepper = env.getRequiredProperty("NAUKRI247_AUTH_PEPPER");
-        if (pepper.length() < 32) throw new IllegalStateException("Authentication pepper must be at least 32 characters");
-        URI uri = URI.create(origin);
-        if (uri.getHost() == null || !origin.equals(uri.getScheme() + "://" + uri.getAuthority()) ||
-            !("https".equals(uri.getScheme()) || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()))))
-            throw new IllegalStateException("Invalid public origin");
-        gatewayKey = env.getProperty("NAUKRI247_GATEWAY_KEY", "");
-        clientId = env.getProperty("NAUKRI247_GOOGLE_CLIENT_ID", "");
-        clientSecret = env.getProperty("NAUKRI247_GOOGLE_CLIENT_SECRET", "");
-        issuer = env.getProperty("NAUKRI247_GOOGLE_ISSUER", "https://accounts.google.com");
-        authorize = env.getProperty("NAUKRI247_GOOGLE_AUTHORIZE", "https://accounts.google.com/o/oauth2/v2/auth");
-        token = env.getProperty("NAUKRI247_GOOGLE_TOKEN", "https://oauth2.googleapis.com/token");
-        jwks = env.getProperty("NAUKRI247_GOOGLE_JWKS", "https://www.googleapis.com/oauth2/v3/certs");
-        for (String endpoint : new String[]{issuer, authorize, token, jwks}) {
-            URI e = URI.create(endpoint);
-            if (e.getHost() == null || !("https".equals(e.getScheme()) ||
-                ("http".equals(e.getScheme()) && "127.0.0.1".equals(e.getHost()))))
-                throw new IllegalStateException("OIDC endpoints require HTTPS (or CI loopback)");
-        }
-        totpKey = env.getRequiredProperty("NAUKRI247_TOTP_KEY");
-        try { if (java.util.Base64.getDecoder().decode(totpKey).length!=32) throw new IllegalArgumentException(); }
-        catch(Exception e) { throw new IllegalStateException("TOTP encryption key must be base64-encoded 32 random bytes"); }
-        resendKey = env.getProperty("NAUKRI247_RESEND_KEY", "");
-        from = env.getProperty("NAUKRI247_EMAIL_FROM", "no-reply@naukri247.tech");
+  final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
+  final String resendKey, from, totpKey;
+
+  public Settings(Environment env) {
+    origin = env.getProperty("NAUKRI247_PUBLIC_ORIGIN", "https://naukri247.tech");
+    pepper = env.getRequiredProperty("NAUKRI247_AUTH_PEPPER");
+    if (pepper.length() < 32)
+      throw new IllegalStateException("Authentication pepper must be at least 32 characters");
+    URI uri = URI.create(origin);
+    if (uri.getHost() == null
+        || !origin.equals(uri.getScheme() + "://" + uri.getAuthority())
+        || !("https".equals(uri.getScheme())
+            || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()))))
+      throw new IllegalStateException("Invalid public origin");
+    gatewayKey = env.getProperty("NAUKRI247_GATEWAY_KEY", "");
+    clientId = env.getProperty("NAUKRI247_GOOGLE_CLIENT_ID", "");
+    clientSecret = env.getProperty("NAUKRI247_GOOGLE_CLIENT_SECRET", "");
+    issuer = env.getProperty("NAUKRI247_GOOGLE_ISSUER", "https://accounts.google.com");
+    authorize =
+        env.getProperty(
+            "NAUKRI247_GOOGLE_AUTHORIZE", "https://accounts.google.com/o/oauth2/v2/auth");
+    token = env.getProperty("NAUKRI247_GOOGLE_TOKEN", "https://oauth2.googleapis.com/token");
+    jwks = env.getProperty("NAUKRI247_GOOGLE_JWKS", "https://www.googleapis.com/oauth2/v3/certs");
+    for (String endpoint : new String[] {issuer, authorize, token, jwks}) {
+      URI e = URI.create(endpoint);
+      if (e.getHost() == null
+          || !("https".equals(e.getScheme())
+              || ("http".equals(e.getScheme()) && "127.0.0.1".equals(e.getHost()))))
+        throw new IllegalStateException("OIDC endpoints require HTTPS (or CI loopback)");
     }
-    String callback() { return origin + "/api/auth/google/callback"; }
+    totpKey = env.getRequiredProperty("NAUKRI247_TOTP_KEY");
+    try {
+      if (java.util.Base64.getDecoder().decode(totpKey).length != 32)
+        throw new IllegalArgumentException();
+    } catch (Exception e) {
+      throw new IllegalStateException("TOTP encryption key must be base64-encoded 32 random bytes");
+    }
+    resendKey = env.getProperty("NAUKRI247_RESEND_KEY", "");
+    from = env.getProperty("NAUKRI247_EMAIL_FROM", "no-reply@naukri247.tech");
+  }
+
+  String callback() {
+    return origin + "/api/auth/google/callback";
+  }
 }

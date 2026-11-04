@@ -8,6 +8,12 @@ import org.springframework.context.annotation.Bean;
 @org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication
 public class Application {
-    public static void main(String[] args) { SpringApplication.run(Application.class, args); }
-    @Bean Clock clock() { return Clock.systemUTC(); }
+  public static void main(String[] args) {
+    SpringApplication.run(Application.class, args);
+  }
+
+  @Bean
+  Clock clock() {
+    return Clock.systemUTC();
+  }
 }
