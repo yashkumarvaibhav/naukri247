@@ -2,6 +2,7 @@ export const SITE_CSS = `
 .account-page { display:grid;grid-template-columns:1fr 1fr;gap:64px;padding:76px 0;align-items:start;min-height:75vh; }
 .account-intro h1 { font-size:clamp(48px,5.6vw,80px); }
 .account-panel { overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px;min-width:0; }
+.account-panel h2:focus { outline:none; }
 .account-panel h2 { font-size:32px;line-height:1.12; }
 .account-panel label { display:block;margin:20px 0 6px;font-weight:500; }
 .account-panel input { width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit; }

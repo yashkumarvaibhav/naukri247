@@ -100,8 +100,8 @@ function shell(options: {
         <a href="/#serve">What we serve</a>
         <a href="/#how">How it works</a>
         <a href="/#years">Experience</a>
-        <a href="/signin">Sign in</a>
-        <a href="/signup"${current("accounts")}>Sign up</a>
+        <a href="/signin"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a>
+        <a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>
         ${theme}
       </nav>
     </div>
