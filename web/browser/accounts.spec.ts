@@ -5,11 +5,22 @@ const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
 test.skip(!connected, "Connected API job supplies ephemeral providers and Postgres");
 const PASSWORD = "River lanterns in November 2026";
 async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
+  await expect(page.locator("#account-panel")).toHaveAttribute("aria-busy", "false");
+  if (await page.getByRole("heading", { name: "Account & sessions", exact: true }).isVisible()) {
+    await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  }
+  await page.locator("[data-sensitive]").evaluateAll((elements) => {
+    for (const element of elements) {
+      const filled = element instanceof HTMLInputElement ? element.value.length > 0
+        : element.classList.contains("code-boxes") ? Array.from(element.querySelectorAll("input")).some((input) => input.value.length > 0) : true;
+      element.toggleAttribute("data-qa-mask", filled);
+    }
+  });
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   const path = info.outputPath(`${name}-${info.project.name}.png`);
-  await page.screenshot({ path, fullPage: true, mask: [page.locator("[data-sensitive]")] });
+  await page.screenshot({ path, fullPage: true, mask: [page.locator("[data-qa-mask]")], maskColor: "#59402e" });
   await info.attach(name, { path, contentType: "image/png" });
 }
 async function verify(page: Page, request: APIRequestContext, email: string): Promise<void> {
