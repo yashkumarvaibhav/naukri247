@@ -23,7 +23,8 @@ and exact flow UUID; URL/client state cannot choose a server stage.
   → create complete user + full session. No complete user/session exists before the last step.
 - A username claim lasts at most the original 30-minute flow. One active claim per browser
   flow, unique across pending/completed identities; final claiming is transactional. Admission
-  allows at most 20 successful claims per trusted IP/hour. Abandoned/expired claims are released.
+  allows at most 20 pending-signup actions (username claim or credential submission) per trusted
+  IP/hour, committed before Argon2 so Back/resubmit cannot bypass its work budget. Abandoned/expired claims are released.
   Availability and suggestions account for live reservations as well as completed usernames.
 - Google code/PKCE/state/nonce verification creates only a restricted new-user onboarding flow
   (username + full name when missing, then optional TOTP); no redundant password/email OTP.

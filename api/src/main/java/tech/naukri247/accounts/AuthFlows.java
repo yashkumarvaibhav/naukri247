@@ -210,6 +210,14 @@ public class AuthFlows {
       String ip) {
     passwords.validate(password, confirm);
     String normalized = Accounts.email(email), name = fullName(fullName);
+    // Commit admission before Argon2. Back/resubmit must not bypass the pending-signup budget.
+    a.transaction(
+        () -> {
+          var pending = flow(preauth, id);
+          stage(pending, "signup", "credentials");
+          limits.claim(ip);
+          return null;
+        });
     a.transaction(
         () -> {
           var flow = flow(preauth, id);
