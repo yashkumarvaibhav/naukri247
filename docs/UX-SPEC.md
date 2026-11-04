@@ -26,10 +26,12 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
 | U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; sample job deck; Sign up / Browse jobs |
 | U-2 | Browse jobs (signed out) | Public list with filters, no match % |
-| U-3 | Sign up / sign in (one screen) | **Continue with Google** · **Continue with email** (6-digit code) · "Use a password instead" link for users who set one · consent notice |
-| U-4 | Enter email code | 6 boxes, "resend in 0:59", "wrong email?"; then two-step code if enabled |
-| U-4b | Choose your username (first sign-in only) | Pre-filled suggestion, live "available ✓" check, rules shown, "can't be changed later" |
-| U-5 | Set up two-step (TOTP) | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved) |
+| U-3 | Separate sign-in screen | Username/email + password · **Continue with Google** · Sign up · Forgot password. TOTP/recovery challenge after a valid password when enabled. No passwordless email-code login. |
+| U-3a | Sign-up credentials (after username) | Full name, email, password, confirm password, consent notice; Back preserves non-secret choices, passwords never enter URLs/cookies |
+| U-4 | Signup email verification | 6-digit code, "resend in 0:59", "wrong email?"; success leads to optional TOTP setup, not directly to a full session |
+| U-4b | Choose username (first signup step) | Availability/suggestion, rules and "can't be changed later"; then credentials. New Google accounts also require username before ordinary access. |
+| U-5 | Optional two-step setup after verification | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved); **Skip for now**. Completion/skip signs in automatically. |
+| U-5a | First-sign-in profile prompt | **Complete your profile for personalized job matching**; includes automatic sign-in after signup, working Skip for now to public jobs, acknowledgement persisted |
 | U-6 | Forgot password | Email → code → new password (two-step code too if enabled) |
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
 | U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |
@@ -44,6 +46,13 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 
 ## 3. Profile flow (PR-1…PR-5)
+
+Account entry order (user, 2026-11-04 / D-044): username → full name/email/password/confirmation →
+email OTP → optional TOTP → automatic sign-in → first-sign-in profile prompt. Existing users have a
+separate username/email + password screen with Google as an alternative. Google supplies verified identity;
+new Google users choose username without a redundant local password or email OTP. This supersedes the old
+combined signup/signin screen. The account slice may deliver the prompt and Skip for now before the full
+profile editor/parser; it must not pretend to have parsed or saved a completed profile.
 
 1. U-7: two big choices. Upload accepts PDF/DOCX up to 2 MB (drag and drop or picker).
 2. U-8: parsed sections appear as cards marked **Found**, **Check this** (low confidence) or **Empty**; skills appear
@@ -90,7 +99,9 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 | Wrong code | "That code doesn't match. You have 3 tries left." |
 | Username taken | "That username is taken. Try `yash.vaibhav2` or another one." |
 | Code expired | "This code has expired. We've sent you a new one." |
-| Password sign-in failed | "That email and password don't match. Try again, or sign in with an email code." |
+| Password sign-in failed | "That username/email and password don't match. Try again, or reset your password." |
+| Password confirmation mismatch | "Those passwords don't match. Please enter them again." |
+| First-sign-in profile prompt | "Complete your profile for personalized job matching" |
 | Google email not verified | "Your Google account's email isn't verified, so we can't use it. Continue with email instead." |
 | Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
 | Step-up needed | "To change this, enter the code we just emailed you (or your authenticator code if two-step is on)." |
