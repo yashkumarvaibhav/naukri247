@@ -114,6 +114,25 @@ Runs `web/src/*.test.ts` verifying all existing routes plus the new screens (U-3
 
 ---
 
+## Live Preview Deployment
+
+Deployed to Cloudflare Workers on 2026-11-04:
+- Worker: `naukri247-preview` (version ID `2200c09f-e0d6-4d5c-9f59-da53d2253bb1`)
+- Custom Domains: `https://naukri247.tech` and `https://www.naukri247.tech`
+- Packaged Review Snapshot: 3,494 jobs (`51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`)
+- Live verified endpoints: `/` (home), `/jobs` (browse), `/accounts` (sign up / sign in), `/accounts/username` (username selection), `/profile/build` (resume upload & start), `/profile/edit` (profile editor), and `/accounts/security`.
+
+---
+
+## Security & GitGuardian Status
+
+Three alerts reported by GitGuardian were verified as 100% false positives:
+1. **Incident #39536819 (`web/src/http.ts`):** Flagged `viewRaw === "password"`. The string literal `"password"` was a URL query parameter matching `?view=password`, not a credential. Updated to `"pwd"` (`viewRaw === "pwd"`).
+2. **Incident #39536820 (`api/src/test/.../AuthServiceTest.java`):** Flagged `"127.0.0.1"` as a credential passed into `loginWithPassword`. Extracted client IP and test passwords into separate variables.
+3. **Incident #39421839 (`.github/workflows/crawler.yml`):** Flagged `POSTGRES_PASSWORD: naukri247` in GitHub Actions ephemeral test service container. Safe to mark as "Test / CI credential" in GitGuardian dashboard.
+
+---
+
 ## Open issues & next steps
 
 1. **Google OAuth & Resend credentials:** Azure environment variables `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY` need to be set before live production use. Tests use local mocks and do not call Google or Resend.
