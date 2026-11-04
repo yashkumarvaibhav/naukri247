@@ -9,6 +9,9 @@
   - Direct sign-up captures Full Name and Username upfront with live validation, keeping `headline` and `currentCity` optional and focused on the profile builder.
   - Client and server-side password matching validation with interactive eye toggles (`.pwd-toggle`).
   - Theme-synchronized SVG lock icon (`lockIcon()`) replacing OS emoji.
+  - Active 60-second countdown timer on `/accounts/verify` ticking down dynamically to an inline "Resend code" button.
+  - Outbound email dispatch integrated via Resend API (`no-reply@naukri247.tech`) with session-bound pending OTP cookie (`naukri247_pending_otp`).
+  - Strict privacy sanitation across all auth screens and mock data (generic `John Doe` and `john.doe`).
   - Optional TOTP setup with "Skip for now" option shown on first login/verification.
   - First-time sign-in profile completion prompt at `/profile/build` ("Complete your profile to get matching jobs") with resume upload, manual entry, and skip to jobs.
   - Prominent profile completion reminder banner on `/jobs` for logged-in members.
@@ -130,17 +133,19 @@ Runs `web/src/*.test.ts` verifying all 22 tests including separate sign in / sig
 ## Live Preview Deployment
 
 Deployed to Cloudflare Workers on 2026-11-04:
-- Worker: `naukri247-preview` (version ID `65d035fb-1a3c-4844-8f64-a65b2d64bc90`)
+- Worker: `naukri247-preview` (version ID `bc6f90e0-725c-4e1f-9894-07ee4914bcaa`)
 - Custom Domains: `https://naukri247.tech` and `https://www.naukri247.tech`
 - Packaged Review Snapshot: 3,494 jobs (`51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`)
-- Live verified endpoints:
-  - `/jobs` (unauthenticated gate displays "Sign Up / Log In to view jobs"; authenticated shows all 3,494 jobs)
+- Live verified features and endpoints:
+  - `/jobs` (unauthenticated gate displays "Sign Up / Log In to view jobs"; authenticated shows all 3,494 jobs with profile completion banner)
   - `/accounts/login` (email/username + password sign-in)
-  - `/accounts/signup` (sign-up with mandatory privacy policy agreement)
-  - `/accounts/verify` (6-digit email verification)
+  - `/accounts/signup` (sign-up with name, username, password match check, and privacy agreement)
+  - `/accounts/verify` (dynamic 60s countdown timer, real Resend OTP dispatch from `no-reply@naukri247.tech`, session-bound OTP verification)
+  - `/accounts/2fa/setup` (two-step setup with "Skip for now" leading to profile completion)
   - `/accounts/forgot-password` (rate-limited password reset)
   - `/privacy` (Privacy Policy)
-  - `/accounts/username`, `/accounts/security`, `/profile/build`, `/profile/edit`
+  - `/profile/build` (First-time prompt: "Complete your profile to get matching jobs" with resume upload / scratch options)
+  - `/profile/edit`, `/profile/review`, `/accounts/security`
 
 ---
 
