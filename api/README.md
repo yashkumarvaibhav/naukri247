@@ -68,7 +68,8 @@ Identity and verification semantics:
 - Opaque 256-bit sessions are hashed at rest. Cookies are host-only, Secure, HttpOnly,
   SameSite=Lax, Path=/ with 30-day Max-Age. Every accepted session access slides both DB
   expiry and cookie expiry. Revocation and signout remove server state; locked/deleting
-  users cannot use or create sessions. CSRF uses an HMAC bound to the opaque session or
+  users cannot authenticate or create sessions; signout remains available to invalidate their
+  own server session even when inactive/expired, and is idempotent. CSRF uses an HMAC bound to the opaque session or
   expiring preauth token plus an exact Origin check on **every API mutation**, including
   anonymous send/verify/Google initiation. Callback GET has its one-use state/cookie binding.
 - Numeric internal user IDs, unique normalized email/sub/username, email/sub advisory

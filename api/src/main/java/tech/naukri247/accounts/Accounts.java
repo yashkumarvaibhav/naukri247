@@ -201,6 +201,15 @@ public class Accounts {
         return transaction(() -> { Session s=session(raw,true); db.update("DELETE FROM app.sessions WHERE id=? AND user_id=?",sessionId,s.user.id); log(s.user.id,"session_revoked"); return s.id.equals(id); });
     }
     void logout(String raw) {
-        transaction(() -> { Session s=session(raw,false); db.update("DELETE FROM app.sessions WHERE token_hash=?",Crypto.hash(raw)); log(s.user.id,"signout"); return null; });
+        if (raw==null || !raw.matches("[A-Za-z0-9_-]{43}")) return;
+        transaction(() -> {
+            var rows=db.queryForList("SELECT user_id FROM app.sessions WHERE token_hash=?",Crypto.hash(raw));
+            if (rows.isEmpty()) return null;
+            long id=((Number)rows.getFirst().get("user_id")).longValue();
+            db.queryForList("SELECT id FROM app.users WHERE id=? FOR UPDATE",id);
+            // Signing out is safe even when the identity is locked, deleting or expired.
+            if (db.update("DELETE FROM app.sessions WHERE token_hash=? AND user_id=?",Crypto.hash(raw),id)>0) log(id,"signout");
+            return null;
+        });
     }
 }

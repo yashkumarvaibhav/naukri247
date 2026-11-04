@@ -280,4 +280,16 @@ class AccountIntegrationTest {
         assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
     }
 
+    @Test void lockedAndDeletingUsersCanStillInvalidateTheirOwnSession(){
+        for(String status:List.of("locked","deleting")){
+            Browser b=new Browser();String email=status+"signout@example.test";b.login(email);String raw=b.session;
+            db.update("UPDATE app.users SET status=? WHERE email=?",status,email);
+            assertEquals(403,b.call("GET","/api/auth/me",null).statusCode());
+            assertEquals(200,b.call("POST","/api/auth/signout",Map.of()).statusCode());
+            b.session=raw;assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());
+            assertEquals(200,b.call("POST","/api/auth/signout",Map.of()).statusCode());
+        }
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+    }
+
 }
