@@ -18,6 +18,7 @@ type Experience struct {
 	MonthsMax   int
 	MonthsKnown bool
 	MaxOnly     bool
+	FromTitle   bool
 }
 
 var (
@@ -66,7 +67,7 @@ func ParseExperience(title, text string) Experience {
 		return e
 	}
 	if internRe.MatchString(title) || juniorRe.MatchString(title) {
-		return Experience{Min: 0, Max: 1, Known: true}
+		return Experience{Min: 0, Max: 1, Known: true, FromTitle: true}
 	}
 	return Experience{}
 }
@@ -170,25 +171,20 @@ func notFresher(blob string) bool {
 var (
 	internWord  = regexp.MustCompile(`(?i)\bintern(?:ship|s)?\b`)
 	regularWord = regexp.MustCompile(`(?i)\bregular\b`)
+	payWord     = regexp.MustCompile(`(?i)\bpay\b`)
 )
 
 // JobType is one of full-time, internship, contract, part-time, unknown.
 // Employment values from the boards are not consistent: "Full time",
 // "Full-time", "FullTime", "Regular", "Intern (Fixed Term)", "Temporary".
+// A structured employment value wins over the title, so a full-time
+// "Internship Program Manager" stays full-time.
 func JobType(employment, title, text string) string {
-	blob := strings.ToLower(employment + " " + title)
-	compact := strings.NewReplacer("-", "", " ", "", "_", "").Replace(blob)
-	switch {
-	case strings.Contains(blob, "apprentice"):
-		return "apprenticeship"
-	case internWord.MatchString(blob):
-		return "internship"
-	case strings.Contains(compact, "parttime"):
-		return "part-time"
-	case strings.Contains(blob, "contract") || strings.Contains(blob, "contractor") || strings.Contains(blob, "temporary") || strings.Contains(blob, "contingent") || strings.Contains(compact, "fixedterm"):
-		return "contract"
-	case strings.Contains(compact, "fulltime") || strings.Contains(blob, "permanent") || regularWord.MatchString(blob):
-		return "full-time"
+	if t := classifyType(employment); t != "" {
+		return t
+	}
+	if t := classifyType(title); t != "" {
+		return t
 	}
 	low := strings.ToLower(text)
 	switch {
@@ -201,13 +197,54 @@ func JobType(employment, title, text string) string {
 	}
 }
 
+func classifyType(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	blob := strings.ToLower(s)
+	compact := strings.NewReplacer("-", "", " ", "", "_", "").Replace(blob)
+	switch {
+	case strings.Contains(blob, "apprentice"):
+		return "apprenticeship"
+	case internWord.MatchString(blob):
+		return "internship"
+	case strings.Contains(compact, "parttime"):
+		return "part-time"
+	case strings.Contains(blob, "contract") || strings.Contains(blob, "contractor") || strings.Contains(blob, "temporary") || strings.Contains(blob, "contingent") || strings.Contains(compact, "fixedterm"):
+		return "contract"
+	case strings.Contains(compact, "fulltime") || strings.Contains(blob, "permanent") || regularWord.MatchString(blob):
+		return "full-time"
+	default:
+		return ""
+	}
+}
+
 // FresherFriendly follows MA-5: minimum ≤ 1 year, or intern/fresher/junior wording, or "0-1 years".
 func FresherFriendly(title, text string, exp Experience) bool {
-	if exp.Known && !exp.MaxOnly && exp.Min <= 1 {
-		return true
+	return fresherFriendly(title, text, exp, true)
+}
+
+// FresherFriendlyRole is FresherFriendly for a role whose structured job type
+// is already known. A full-time title that merely contains "Internship" is
+// not a fresher signal.
+func FresherFriendlyRole(title, text string, exp Experience, jobType string) bool {
+	allowIntern := jobType == "" || jobType == "unknown" || jobType == "internship" || jobType == "apprenticeship"
+	return fresherFriendly(title, text, exp, allowIntern)
+}
+
+func fresherFriendly(title, text string, exp Experience, allowIntern bool) bool {
+	if exp.Known && !exp.MaxOnly {
+		if exp.MonthsKnown {
+			if exp.MonthsMin <= 12 {
+				return true
+			}
+		} else if exp.Min <= 1 && (allowIntern || !exp.FromTitle) {
+			return true
+		}
 	}
 	blob := title + "\n" + text
-	if fresherRe.MatchString(blob) || internRe.MatchString(blob) || juniorRe.MatchString(blob) {
+	if fresherRe.MatchString(blob) || juniorRe.MatchString(blob) || (allowIntern && internRe.MatchString(blob)) {
 		return true
 	}
 	if rangeYears.MatchString(blob) {
@@ -282,16 +319,11 @@ func fillIndia(blob string, p *Pay, source string) bool {
 	if strings.TrimSpace(blob) == "" {
 		return false
 	}
-	if m := lpaRange.FindStringSubmatchIndex(blob); m != nil {
-		sub := lpaRange.FindStringSubmatch(blob)
-		p.SalaryMin = lakh(sub[1])
-		p.SalaryMax = lakh(sub[2])
-		if p.SalaryMin > p.SalaryMax {
-			p.SalaryMin, p.SalaryMax = p.SalaryMax, p.SalaryMin
-		}
+	if min, max, start, end, ok := firstLakh(blob); ok {
+		p.SalaryMin, p.SalaryMax = min, max
 		p.SalaryKnown = true
 		p.SalarySource = source
-		p.Basis = basisNear(blob, m[0], m[1])
+		p.Basis = basisNear(blob, start, end)
 		return true
 	}
 	if m := inrYear.FindStringSubmatchIndex(blob); m != nil {
@@ -304,15 +336,6 @@ func fillIndia(blob string, p *Pay, source string) bool {
 		if p.SalaryMin > p.SalaryMax {
 			p.SalaryMin, p.SalaryMax = p.SalaryMax, p.SalaryMin
 		}
-		p.SalaryKnown = true
-		p.SalarySource = source
-		p.Basis = basisNear(blob, m[0], m[1])
-		return true
-	}
-	if m := lpaOne.FindStringSubmatchIndex(blob); m != nil {
-		sub := lpaOne.FindStringSubmatch(blob)
-		v := lakh(sub[1])
-		p.SalaryMin, p.SalaryMax = v, v
 		p.SalaryKnown = true
 		p.SalarySource = source
 		p.Basis = basisNear(blob, m[0], m[1])
@@ -371,43 +394,104 @@ func fillStipend(blob string, p *Pay, source string) bool {
 	return true
 }
 
+func firstLakh(blob string) (min, max, start, end int, ok bool) {
+	for _, m := range lpaRange.FindAllStringSubmatchIndex(blob, -1) {
+		matched := blob[m[0]:m[1]]
+		if !lakhIsPay(blob, m[0], m[1], matched) {
+			continue
+		}
+		sub := lpaRange.FindStringSubmatch(matched)
+		a, b := lakh(sub[1]), lakh(sub[2])
+		if a > b {
+			a, b = b, a
+		}
+		return a, b, m[0], m[1], true
+	}
+	for _, m := range lpaOne.FindAllStringSubmatchIndex(blob, -1) {
+		matched := blob[m[0]:m[1]]
+		if !lakhIsPay(blob, m[0], m[1], matched) {
+			continue
+		}
+		sub := lpaOne.FindStringSubmatch(matched)
+		v := lakh(sub[1])
+		return v, v, m[0], m[1], true
+	}
+	return 0, 0, 0, 0, false
+}
+
+func lakhIsPay(blob string, start, end int, matched string) bool {
+	low := strings.ToLower(matched)
+	if strings.Contains(low, "lpa") || strings.Contains(low, "per annum") {
+		return true
+	}
+	return payCue(windowAround(blob, start, end))
+}
+
+func payCue(window string) bool {
+	w := strings.ToLower(window)
+	w = strings.ReplaceAll(w, "pay-later", " ")
+	w = strings.ReplaceAll(w, "pay later", " ")
+	if strings.Contains(w, "salary") || strings.Contains(w, "ctc") || strings.Contains(w, "package") || strings.Contains(w, "compensation") || strings.Contains(w, "stipend") || strings.Contains(w, "gross") || strings.Contains(w, "lpa") || strings.Contains(w, "per annum") {
+		return true
+	}
+	return payWord.MatchString(w)
+}
+
 func foreignPay(blob string) string {
-	if m := usdRange.FindStringSubmatch(blob); m != nil && (strings.Contains(m[0], "$") || strings.Contains(strings.ToLower(m[0]), "usd")) {
+	if s := firstForeign(blob, usdRange, func(m []string) string {
+		if !(strings.Contains(m[0], "$") || strings.Contains(strings.ToLower(m[0]), "usd")) {
+			return ""
+		}
 		return formatForeign("USD", m[1], m[2], m[3], m[4])
+	}); s != "" {
+		return s
 	}
-	if m := eurRange.FindStringSubmatch(blob); m != nil {
+	if s := firstForeign(blob, eurRange, func(m []string) string {
 		return formatForeign("EUR", m[1], m[2], m[3], m[4])
+	}); s != "" {
+		return s
 	}
-	if m := gbpRange.FindStringSubmatch(blob); m != nil {
+	if s := firstForeign(blob, gbpRange, func(m []string) string {
 		return formatForeign("GBP", m[1], m[2], m[3], m[4])
+	}); s != "" {
+		return s
 	}
-	if m := codeRange.FindStringSubmatch(blob); m != nil {
+	return firstForeign(blob, codeRange, func(m []string) string {
 		return formatForeign(strings.ToUpper(m[1]), m[2], m[3], m[4], m[5])
+	})
+}
+
+func firstForeign(blob string, re *regexp.Regexp, fn func([]string) string) string {
+	for _, m := range re.FindAllStringSubmatch(blob, -1) {
+		if s := fn(m); s != "" {
+			return s
+		}
 	}
 	return ""
 }
 
 func formatForeign(code, a, ak, b, bk string) string {
-	av := money(a)
-	if strings.EqualFold(ak, "k") {
-		av *= 1000
-	}
+	av := foreignAmount(a, ak, false)
 	if b == "" {
+		if av < 10000 && !strings.EqualFold(ak, "k") {
+			return ""
+		}
 		return code + " " + strconv.Itoa(av)
 	}
-	bv := money(b)
-	if strings.EqualFold(bk, "k") || strings.EqualFold(ak, "k") {
-		if strings.EqualFold(bk, "k") || (bk == "" && strings.EqualFold(ak, "k")) {
-			bv *= 1000
-		}
-	}
-	if strings.EqualFold(ak, "k") && !strings.EqualFold(bk, "k") && bk == "" {
-		bv *= 1000
-	}
+	inherit := strings.EqualFold(ak, "k") && strings.TrimSpace(bk) == ""
+	bv := foreignAmount(b, bk, inherit)
 	if av > bv {
 		av, bv = bv, av
 	}
 	return code + " " + strconv.Itoa(av) + "-" + strconv.Itoa(bv)
+}
+
+func foreignAmount(num, suffix string, inheritK bool) int {
+	v := money(num)
+	if strings.EqualFold(suffix, "k") || (inheritK && suffix == "" && v > 0 && v < 1000) {
+		return v * 1000
+	}
+	return v
 }
 
 func basisNear(blob string, start, end int) string {

@@ -7,8 +7,8 @@ import (
 )
 
 func TestFieldSnippets(t *testing.T) {
-	// Pattern fixtures for the edge cases in EXTRACTION.md. The repo has no
-	// saved public JD corpus; real-snippet coverage is reported as missing.
+	// Pattern fixtures for the edge cases in EXTRACTION.md. Public excerpts
+	// are in public_sample_test.go. These stay as regressions.
 	cases := []struct {
 		name string
 		in   Input
@@ -17,6 +17,21 @@ func TestFieldSnippets(t *testing.T) {
 		{"work city unknown", Input{Title: "Software Engineer", Text: "Build APIs in Java.", LocationMode: "unknown"}, func(t *testing.T, r Result) {
 			if r.WorkMode != "unknown" || r.OfficeDays != nil {
 				t.Fatalf("%+v", r)
+			}
+		}},
+		{"work hybrid cloud", Input{Title: "DevOps Engineer", Text: "optimizing our hybrid cloud infrastructure"}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
+		{"work remote support", Input{Title: "Support Analyst", Text: "Familiarity with remote support tools."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
+		{"work not remote", Input{Title: "Engineer", Text: "This role is not a remote role."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
 			}
 		}},
 		{"work onsite word", Input{Title: "Software Engineer", Text: "This role is onsite in Bengaluru."}, func(t *testing.T, r Result) {
@@ -97,6 +112,16 @@ func TestFieldSnippets(t *testing.T) {
 		{"job full time", Input{Employment: "Full-time", Title: "Engineer"}, func(t *testing.T, r Result) {
 			if r.JobType != "full-time" {
 				t.Fatal(r.JobType)
+			}
+		}},
+		{"internship program manager", Input{Employment: "Full-time", Title: "Internship Program Manager"}, func(t *testing.T, r Result) {
+			if r.JobType != "full-time" || r.Seniority != "manager" || r.Fresher {
+				t.Fatalf("%s %s fresher=%v", r.JobType, r.Seniority, r.Fresher)
+			}
+		}},
+		{"eighteen month minimum", Input{Title: "Engineer", Text: "minimum of 18 months of experience"}, func(t *testing.T, r Result) {
+			if r.Fresher || !r.Exp.MonthsKnown || r.Exp.MonthsMin != 18 {
+				t.Fatalf("%+v fresher=%v", r.Exp, r.Fresher)
 			}
 		}},
 		{"job contract", Input{Employment: "Contract", Title: "Engineer"}, func(t *testing.T, r Result) {

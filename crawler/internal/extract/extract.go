@@ -68,7 +68,7 @@ func Run(in Input) Result {
 	}
 	r.Exp = parse.ParseExperience(in.Title, text)
 	r.WorkMode, r.OfficeDays, r.WorkSource = workMode(in)
-	r.Seniority, r.SeniorityConfidence = seniority(in.Title, r.Exp)
+	r.Seniority, r.SeniorityConfidence = seniority(in.Title, r.JobType, r.Exp)
 	r.Shift = shiftOf(in.Title + "\n" + text)
 	edu, fields, batches := eligibility(text)
 	r.EducationLevel = edu.Level
@@ -130,16 +130,38 @@ func workMode(in Input) (string, *int16, string) {
 			return "hybrid", days, "rules"
 		}
 	}
+	hybrid := hybridPolicy.MatchString(blob)
+	onsite := onsiteWord.MatchString(blob)
+	remote := statedRemote(blob)
 	switch {
-	case hybridWord.MatchString(blob):
+	case hybrid || (remote && onsite):
 		return "hybrid", days, "rules"
-	case onsiteWord.MatchString(blob):
+	case onsite:
 		return "onsite", days, "rules"
-	case remoteWord.MatchString(blob) && !remoteSensing.MatchString(blob):
+	case remote:
 		return "remote", days, "rules"
 	default:
 		return "unknown", days, ""
 	}
+}
+
+// statedRemote is a work-policy sentence. "Remote support" and "not a remote
+// role" are not a workplace.
+func statedRemote(blob string) bool {
+	for _, loc := range remotePolicy.FindAllStringIndex(blob, -1) {
+		if !negatedBefore(blob, loc[0]) {
+			return true
+		}
+	}
+	return false
+}
+
+func negatedBefore(blob string, start int) bool {
+	from := start - 40
+	if from < 0 {
+		from = 0
+	}
+	return negBefore.MatchString(blob[from:start])
 }
 
 func normWorkplace(s string) (string, bool) {
@@ -160,11 +182,11 @@ func normWorkplace(s string) (string, bool) {
 }
 
 var (
-	officeDaysRe  = regexp.MustCompile(`(?i)\b(\d+)\s+days?\s+(?:(?:a|per)\s+week\s+)?in\s+(?:the\s+)?office\b`)
-	hybridWord    = regexp.MustCompile(`(?i)\bhybrid\b`)
-	onsiteWord    = regexp.MustCompile(`(?i)\b(?:on-?site|on site|work from (?:the )?office|in-office)\b`)
-	remoteWord    = regexp.MustCompile(`(?i)\b(?:fully remote|work from home|remote role|this role is remote|remote)\b`)
-	remoteSensing = regexp.MustCompile(`(?i)\bremote sensing\b`)
+	officeDaysRe = regexp.MustCompile(`(?i)\b(\d+)\s+days?\s+(?:(?:a|per)\s+week\s+)?(?:[“"']\s*)?(?:in|from)\s+(?:the\s+|an?\s+)?(?:[A-Za-z.]+\s+){0,3}office\b`)
+	hybridPolicy = regexp.MustCompile(`(?i)\bhybrid\s+(?:role|work|working|workplace|model|setup|schedule|arrangement|position|mode|policy)\b|\bwork(?:ing)?\s+hybrid\b|\bwork\s+mode\s*:\s*hybrid\b|\bdesigned as\s+['"“”]hybrid['"“”]`)
+	onsiteWord   = regexp.MustCompile(`(?i)\b(?:on-?site|on site|work from (?:the )?office|in-office)\b`)
+	remotePolicy = regexp.MustCompile(`(?i)\b(?:fully remote|100%\s+remote|remote-first|work from home|remote role|this role is remote|remote position|remote work|work remotely|working remotely)\b`)
+	negBefore    = regexp.MustCompile(`(?i)(?:\bnot\b|\bno\b|\bnon-|\bisn'?t\b|\bis not\b|\bcannot\b|\bcan'?t\b|\bwithout\b)(?:\s+(?:a|an))?\s*$`)
 )
 
 func officeDays(text string) (int, bool) {
@@ -179,8 +201,8 @@ func officeDays(text string) (int, bool) {
 	return n, true
 }
 
-func seniority(title string, exp parse.Experience) (string, string) {
-	if s, ok := seniorityTitle(title); ok {
+func seniority(title, jobType string, exp parse.Experience) (string, string) {
+	if s, ok := seniorityTitle(title, jobType); ok {
 		return s, "high"
 	}
 	if !exp.Known || exp.MaxOnly {
@@ -198,10 +220,11 @@ func seniority(title string, exp parse.Experience) (string, string) {
 	}
 }
 
-func seniorityTitle(title string) (string, bool) {
+func seniorityTitle(title, jobType string) (string, bool) {
 	t := strings.ToLower(title)
+	skipIntern := jobType == "full-time" || jobType == "contract" || jobType == "part-time"
 	switch {
-	case internRe.MatchString(t):
+	case !skipIntern && internRe.MatchString(t):
 		return "intern", true
 	case directorRe.MatchString(t):
 		return "director+", true
@@ -280,13 +303,20 @@ var (
 )
 
 func fresher(title, text string, r Result) bool {
-	if r.Seniority == "intern" || r.Seniority == "entry" {
+	if r.JobType == "internship" || r.JobType == "apprenticeship" {
+		return true
+	}
+	structured := r.JobType == "full-time" || r.JobType == "contract" || r.JobType == "part-time"
+	if r.Seniority == "intern" && !structured {
+		return true
+	}
+	if r.Seniority == "entry" && !(r.Exp.MonthsKnown && r.Exp.MonthsMin > 12) {
 		return true
 	}
 	if len(r.BatchYears) > 0 {
 		return true
 	}
-	return parse.FresherFriendly(title, text, r.Exp)
+	return parse.FresherFriendlyRole(title, text, r.Exp, r.JobType)
 }
 
 func jdLength(text string) int {

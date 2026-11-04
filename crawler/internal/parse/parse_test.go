@@ -54,6 +54,13 @@ func TestExperience(t *testing.T) {
 	if JobType("", "International Marketing Manager", "") != "unknown" {
 		t.Fatal("international is not an internship")
 	}
+	if JobType("Full-time", "Internship Program Manager", "") != "full-time" {
+		t.Fatal("api employment wins")
+	}
+	e18 := ParseExperience("", "minimum of 18 months of experience")
+	if !e18.MonthsKnown || e18.MonthsMin != 18 || FresherFriendly("", "minimum of 18 months of experience", e18) {
+		t.Fatalf("18 months %+v fresher", e18)
+	}
 	if !FresherFriendly("Junior Engineer", "", Experience{}) {
 		t.Fatal("junior")
 	}
@@ -86,6 +93,19 @@ func TestSalary(t *testing.T) {
 	pay = ParsePay("Stipend ₹30,000 per month", "")
 	if !pay.StipendKnown || pay.StipendMin != 30000 {
 		t.Fatalf("stipend %+v", pay)
+	}
+	if pay = ParsePay("Serving 10 lakh customers", ""); pay.SalaryKnown {
+		t.Fatalf("customers %+v", pay)
+	}
+	if pay = ParsePay("loan offerings ranging from ₹50,000 to ₹5 Lakh", ""); pay.SalaryKnown {
+		t.Fatalf("loan %+v", pay)
+	}
+	pay = ParsePay("USD 100k-120", "")
+	if pay.SalaryKnown || pay.Foreign != "USD 100000-120000" {
+		t.Fatalf("shorthand %+v", pay)
+	}
+	if pay = ParsePay("secured $200 million in Series B funding", ""); pay.Foreign != "" || pay.SalaryKnown {
+		t.Fatalf("funding %+v", pay)
 	}
 	e := ParseExperience("", "minimum 5 years of experience")
 	if !e.Known || e.Min != 5 || !e.MaxNil {

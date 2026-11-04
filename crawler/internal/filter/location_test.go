@@ -64,6 +64,9 @@ func TestLocationTable(t *testing.T) {
 		{"city and sg", "Bangalore / Singapore", "", nil, false, true, "Bengaluru", "unknown", "", false},
 		{"remote bool structured", "Bengaluru", "IN", boolPtr(true), false, true, "Bengaluru", "hybrid", "india", false},
 		{"onsite word", "Onsite - Bengaluru", "", nil, false, true, "Bengaluru", "onsite", "", false},
+		{"hybrid cloud", "hybrid cloud", "", nil, true, true, "", "unknown", "", true},
+		{"remote support", "remote support", "", nil, true, true, "", "unknown", "", true},
+		{"not remote", "not remote", "", nil, true, true, "", "unknown", "", true},
 	}
 	if len(cases) < 40 {
 		t.Fatalf("need >=40 cases, have %d", len(cases))

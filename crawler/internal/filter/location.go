@@ -2,6 +2,7 @@
 package filter
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -309,7 +310,7 @@ func readLoc(loc Loc) signal {
 		s.remote = true
 		s.recognized = true
 	}
-	if strings.Contains(low, "hybrid") {
+	if hybridIsWorkplace(low) {
 		s.hybrid = true
 		s.remote = true
 		s.recognized = true
@@ -318,7 +319,7 @@ func readLoc(loc Loc) signal {
 		s.onsite = true
 		s.recognized = true
 	}
-	if hasRemoteWord(low) {
+	if hasRemoteWord(workplaceRemote(low)) {
 		s.remote = true
 		s.recognized = true
 	}
@@ -498,6 +499,24 @@ func canonicalCountry(v string) string {
 	}
 	return ""
 }
+
+func hybridIsWorkplace(low string) bool {
+	if !strings.Contains(low, "hybrid") {
+		return false
+	}
+	return strings.Contains(hybridTech.ReplaceAllString(low, " "), "hybrid")
+}
+
+func workplaceRemote(low string) string {
+	low = incidentalRemote.ReplaceAllString(low, " ")
+	return negatedRemote.ReplaceAllString(low, " ")
+}
+
+var (
+	hybridTech       = regexp.MustCompile(`(?i)\bhybrid\s+(?:cloud|infrastructure|infra|environment|architecture|application|applications|app|mobile|multi-cloud|kubernetes|network|deployment|solution|platform|system|systems|storage|identity|workload|workloads|connectivity|integration|integrations)\b`)
+	incidentalRemote = regexp.MustCompile(`(?i)\bremote\s+(?:support|sensing|access|desktop)\b`)
+	negatedRemote    = regexp.MustCompile(`(?i)\b(?:not|no|non-?|isn'?t|is not|cannot|can't)\s*(?:a\s+|an\s+)?remote\b`)
+)
 
 func hasRemoteWord(low string) bool {
 	return strings.Contains(low, "remote") || strings.Contains(low, "work from home") || containsTerm(low, "wfh") ||

@@ -71,7 +71,7 @@ func levelName(n int) string {
 var (
 	phdRe         = regexp.MustCompile(`(?i)\b(ph\.?d|doctorate)\b`)
 	mastersRe     = regexp.MustCompile(`(?i)\b(master'?s|m\.?\s?tech|m\.sc|mba|mca|m\.s\.)\b`)
-	bachelorsRe   = regexp.MustCompile(`(?i)\b(bachelor'?s|b\.?\s?tech|b\.e\.|b\.tech|b\.sc)\b`)
+	bachelorsRe   = regexp.MustCompile(`(?i)\b(bachelor['’]?s|b\.?\s?tech|b\.e\.|b\.tech|b\.sc)\b`)
 	diplomaRe     = regexp.MustCompile(`(?i)\bdiploma\b`)
 	orDegrees     = regexp.MustCompile(`(?i)\b(bachelor|b\.?\s?tech|b\.?\s?e|master|m\.?\s?tech|mba|mca|ph\.?d|diploma)\b.{0,40}\bor\b.{0,40}\b(bachelor|b\.?\s?tech|master|m\.?\s?tech|mba|mca|ph\.?d|diploma|ms)\b`)
 	equivalentExp = regexp.MustCompile(`(?i)\bor equivalent(?: experience)?\b`)
