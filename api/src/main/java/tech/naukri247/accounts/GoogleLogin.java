@@ -65,7 +65,7 @@ public class GoogleLogin {
             String sub=jwt.getSubject();
             if (sub==null || sub.isBlank() || sub.length()>255) throw new ApiError(400,"google_failed");
             String email=Accounts.email(jwt.getClaimAsString("email"));
-            return flows.google(preauth,email,sub,jwt.getClaimAsString("name"));
+            return this.flows.google(preauth,email,sub,jwt.getClaimAsString("name"));
         } catch (ApiError e) { throw e; }
         catch (Exception e) { throw new ApiError(400,"google_failed"); }
     }
