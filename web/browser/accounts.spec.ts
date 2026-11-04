@@ -13,6 +13,7 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   await info.attach(name, { path, contentType: "image/png" });
 }
 async function verify(page: Page, request: APIRequestContext, email: string): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
   const response = await request.get(`http://127.0.0.1:8799/mail?email=${encodeURIComponent(email)}`);
   const { code } = await response.json() as { code: string };
   for (let i = 0; i < 6; i++) await page.getByLabel(`Digit ${i + 1}`, { exact: true }).fill(code[i]!);
