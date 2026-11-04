@@ -34,6 +34,51 @@ func TestFieldSnippets(t *testing.T) {
 				t.Fatal(r.WorkMode)
 			}
 		}},
+		{"work remote not allowed", Input{Title: "Engineer", Text: "Remote work is not allowed."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
+		{"work remote allowed", Input{Title: "Engineer", Text: "Remote work is allowed."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "remote" || r.WorkSource != "rules" {
+				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)
+			}
+		}},
+		{"work no hybrid", Input{Title: "Engineer", Text: "No hybrid work."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
+		{"work hybrid affirmed", Input{Title: "Engineer", Text: "This role follows a hybrid work model."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "hybrid" || r.WorkSource != "rules" {
+				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)
+			}
+		}},
+		{"work api beats negation", Input{Workplace: "hybrid", LocationMode: "onsite", Text: "Remote work is not allowed. No hybrid work."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "hybrid" || r.WorkSource != "api" {
+				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)
+			}
+		}},
+		{"work location api beats negation", Input{LocationMode: "remote", Text: "No hybrid work. Remote work is not allowed."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "remote" || r.WorkSource != "api" {
+				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)
+			}
+		}},
+		{"work remote-first boilerplate", Input{Title: "Engineer- Datacenter Operations", Text: "With over 1,200 employees and a remote-first approach, BrowserStack operates at the intersection of scale."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
+		{"work remote-first role", Input{Title: "Engineer", Text: "This role is remote-first."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "remote" || r.WorkSource != "rules" {
+				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)
+			}
+		}},
+		{"work remote-first company tail", Input{Text: "We follow a 100% remote-first approach."}, func(t *testing.T, r Result) {
+			if r.WorkMode != "unknown" {
+				t.Fatal(r.WorkMode)
+			}
+		}},
 		{"work onsite word", Input{Title: "Software Engineer", Text: "This role is onsite in Bengaluru."}, func(t *testing.T, r Result) {
 			if r.WorkMode != "onsite" || r.WorkSource != "rules" {
 				t.Fatalf("%s %s", r.WorkMode, r.WorkSource)

@@ -10,8 +10,9 @@ import (
 // Public excerpts were copied from saved postings on Mudit's server
 // (~/Crypto_Paper_2/naukri247/out/decisions.csv, browserstack.jsonl,
 // meesho.jsonl) on 2026-11-04. Labels below were written from the text
-// before this test ran the parser. decisions.csv stores an 800-character
-// requirements excerpt, not the full description.
+// before this test ran the parser, except browserstack-datacenter-boilerplate,
+// which was corrected the same day from the archived posting. decisions.csv
+// stores an 800-character requirements excerpt, not the full description.
 type publicRow struct {
 	name      string
 	company   string
@@ -206,7 +207,11 @@ func publicSample() []publicRow {
 		{name: "hpe-office-days", company: "HPE", url: "https://hpe.wd5.myworkdayjobs.com/Jobsathpe/job/Bengaluru-Karntaka-India/CX-Team-member_1217661", title: "CX Team member", text: "has been designed as 'Hybrid' with a requirement that you will work on average 2 days per week from an HPE office.", mode: "hybrid", days: 2},
 		{name: "grafana-remote", company: "Grafana Labs", url: "https://job-boards.greenhouse.io/grafanalabs/jobs/6221032004", title: "Strategic Channel Manager | India | Remote", text: "We are a 100% remote company with team members across 40+ countries.", mode: "remote", days: none, seniority: "manager"},
 		{name: "avoca-remote", company: "Avoca", url: "https://jobs.ashbyhq.com/avoca/6758ee84-51b4-4d0d-a3a6-d40ec164de49/application", title: "Deployment Engineer", text: "Ability to work remotely while collaborating with a high-performing team across US time zones.", mode: "remote", days: none},
-		{name: "browserstack-remote-first", company: "BrowserStack", url: "https://browserstack.wd3.myworkdayjobs.com/External/job/Newport-WFO/Engineer--Datacenter-Operations_JR103748", title: "Engineer- Datacenter Operations", text: "With over 1,200 employees and a remote-first approach, BrowserStack operates at the intersection of scale.", mode: "remote", days: none},
+		// Archived browserstack.jsonl row JR103748, read 2026-11-04: WorkMode
+		// "unknown", Locations null, CountryCodes empty, LocationUnknown true,
+		// RemoteScope empty. The sentence below is the company boilerplate at
+		// plain offset 474. It is not this data-centre role's arrangement.
+		{name: "browserstack-datacenter-boilerplate", company: "BrowserStack", url: "https://browserstack.wd3.myworkdayjobs.com/External/job/Newport-WFO/Engineer--Datacenter-Operations_JR103748", title: "Engineer- Datacenter Operations", text: "With over 1,200 employees and a remote-first approach, BrowserStack operates at the intersection of scale.", mode: "unknown", days: none},
 		{name: "blackrock-hybrid", company: "BlackRock", url: "https://blackrock.wd1.myworkdayjobs.com/BlackRock_Professional/job/Mumbai-India/Associate--Private-Valuations-Team--Asset-Management----Associate_R265369", title: "Private Valuations Team (Asset Management) - Associate", text: "Hybrid Work Schedule. 4/1 split (M-Th in office, Friday optional work from home).", mode: "hybrid", days: none},
 		{name: "elastic-either", company: "Elastic", url: "https://jobs.elastic.co/jobs?gh_jid=7447246&gh_jid=7447246", title: "Consulting Architect - Observability", text: "Comfortability working remotely or on-site in a highly distributed team.", mode: "hybrid", days: none},
 		{name: "cred-lakh-loan", company: "CRED", url: "https://jobs.lever.co/cred/aa98a938-af3a-45f5-851d-966b2b5bad33/apply", title: "accounts payable manager", text: "with loan offerings ranging from ₹50,000 to ₹5 Lakh, we’re enabling instant personal loans and flexible pay-later credit lines", mode: "unknown", days: none, seniority: "manager"},

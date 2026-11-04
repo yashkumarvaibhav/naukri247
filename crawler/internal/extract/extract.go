@@ -130,7 +130,7 @@ func workMode(in Input) (string, *int16, string) {
 			return "hybrid", days, "rules"
 		}
 	}
-	hybrid := hybridPolicy.MatchString(blob)
+	hybrid := affirmed(hybridPolicy, blob)
 	onsite := onsiteWord.MatchString(blob)
 	remote := statedRemote(blob)
 	switch {
@@ -145,13 +145,29 @@ func workMode(in Input) (string, *int16, string) {
 	}
 }
 
-// statedRemote is a work-policy sentence. "Remote support" and "not a remote
-// role" are not a workplace.
+// statedRemote is a work-policy sentence about this role. "Remote support",
+// "not a remote role", and "remote work is not allowed" are not a workplace.
+// A company-wide "remote-first approach" is not one either.
 func statedRemote(blob string) bool {
 	for _, loc := range remotePolicy.FindAllStringIndex(blob, -1) {
-		if !negatedBefore(blob, loc[0]) {
-			return true
+		if negatedBefore(blob, loc[0]) || negatedAfter(blob, loc[1]) {
+			continue
 		}
+		if companyRemoteFirstTail(blob, loc[0], loc[1]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// affirmed is a policy phrase that is not cancelled just before or just after it.
+func affirmed(re *regexp.Regexp, blob string) bool {
+	for _, loc := range re.FindAllStringIndex(blob, -1) {
+		if negatedBefore(blob, loc[0]) || negatedAfter(blob, loc[1]) {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -162,6 +178,39 @@ func negatedBefore(blob string, start int) bool {
 		from = 0
 	}
 	return negBefore.MatchString(blob[from:start])
+}
+
+func negatedAfter(blob string, end int) bool {
+	to := end + 48
+	if to > len(blob) {
+		to = len(blob)
+	}
+	return negAfter.MatchString(blob[end:to])
+}
+
+// companyRemoteFirstTail reports a hit that is only the company boilerplate
+// "remote-first", including "100% remote-first approach". "This role is
+// remote-first" and "remote-first role" stay role statements.
+func companyRemoteFirstTail(blob string, start, end int) bool {
+	rest := blob[end:]
+	if !hasPrefixFold(rest, "-first") {
+		return false
+	}
+	windowFrom := start - 24
+	if windowFrom < 0 {
+		windowFrom = 0
+	}
+	if roleScopedRemote.MatchString(blob[windowFrom:end]) {
+		return false
+	}
+	return !roleAfterRemoteFirst.MatchString(rest[len("-first"):])
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	if len(s) < len(prefix) {
+		return false
+	}
+	return strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 func normWorkplace(s string) (string, bool) {
@@ -182,11 +231,14 @@ func normWorkplace(s string) (string, bool) {
 }
 
 var (
-	officeDaysRe = regexp.MustCompile(`(?i)\b(\d+)\s+days?\s+(?:(?:a|per)\s+week\s+)?(?:[“"']\s*)?(?:in|from)\s+(?:the\s+|an?\s+)?(?:[A-Za-z.]+\s+){0,3}office\b`)
-	hybridPolicy = regexp.MustCompile(`(?i)\bhybrid\s+(?:role|work|working|workplace|model|setup|schedule|arrangement|position|mode|policy)\b|\bwork(?:ing)?\s+hybrid\b|\bwork\s+mode\s*:\s*hybrid\b|\bdesigned as\s+['"“”]hybrid['"“”]`)
-	onsiteWord   = regexp.MustCompile(`(?i)\b(?:on-?site|on site|work from (?:the )?office|in-office)\b`)
-	remotePolicy = regexp.MustCompile(`(?i)\b(?:fully remote|100%\s+remote|remote-first|work from home|remote role|this role is remote|remote position|remote work|work remotely|working remotely)\b`)
-	negBefore    = regexp.MustCompile(`(?i)(?:\bnot\b|\bno\b|\bnon-|\bisn'?t\b|\bis not\b|\bcannot\b|\bcan'?t\b|\bwithout\b)(?:\s+(?:a|an))?\s*$`)
+	officeDaysRe         = regexp.MustCompile(`(?i)\b(\d+)\s+days?\s+(?:(?:a|per)\s+week\s+)?(?:[“"']\s*)?(?:in|from)\s+(?:the\s+|an?\s+)?(?:[A-Za-z.]+\s+){0,3}office\b`)
+	hybridPolicy         = regexp.MustCompile(`(?i)\bhybrid\s+(?:role|work|working|workplace|model|setup|schedule|arrangement|position|mode|policy)\b|\bwork(?:ing)?\s+hybrid\b|\bwork\s+mode\s*:\s*hybrid\b|\bdesigned as\s+['"“”]hybrid['"“”]`)
+	onsiteWord           = regexp.MustCompile(`(?i)\b(?:on-?site|on site|work from (?:the )?office|in-office)\b`)
+	remotePolicy         = regexp.MustCompile(`(?i)\b(?:fully remote|100%\s+remote|work from home|remote role|this role is remote|remote position|remote work|work remotely|working remotely)\b|\bremote-first\s+(?:role|position|job)\b|\b(?:role|position|job)\s+is\s+remote-first\b`)
+	negBefore            = regexp.MustCompile(`(?i)(?:\bnot\b|\bno\b|\bnon-|\bisn'?t\b|\bis not\b|\bcannot\b|\bcan'?t\b|\bwithout\b)(?:\s+(?:a|an))?\s*$`)
+	negAfter             = regexp.MustCompile(`(?i)^\s*(?:(?:is|are|was|were)\s+(?:not|no)|isn'?t|aren'?t|wasn'?t|weren'?t|cannot|can'?t|won'?t|will\s+not)\s+(?:be\s+)?(?:allowed|permitted|possible|available|offered|accepted|supported|acceptable|an\s+option)\b|^\s*(?:is|are|was|were)\s+(?:prohibited|forbidden|unavailable|disallowed)\b|^\s*not\s+(?:be\s+)?(?:allowed|permitted|possible|available|offered|accepted|supported|acceptable)\b`)
+	roleScopedRemote     = regexp.MustCompile(`(?i)\b(?:role|position|job)\s+is\s+(?:fully\s+|100%\s+)?remote$`)
+	roleAfterRemoteFirst = regexp.MustCompile(`(?i)^\s+(?:role|position|job)\b`)
 )
 
 func officeDays(text string) (int, bool) {
