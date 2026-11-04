@@ -50,6 +50,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   }
   try {
     const response = await upstream(new URL(url.pathname + url.search, origin), { method: request.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(15000) });
+    if (callback && response.status !== 303) return unavailable(true);
     const out = new Headers({ "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
     for (const name of ["content-type", "retry-after"]) { const value = response.headers.get(name); if (value) out.set(name, value); }
     for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);

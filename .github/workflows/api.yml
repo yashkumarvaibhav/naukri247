@@ -27,6 +27,9 @@ jobs:
           cache: maven
       - name: API suites and fresh schema migrations
         run: mvn -B -f api/pom.xml verify
+      - name: Production JAR excludes fake providers
+        run: |
+          if jar tf api/target/naukri247-api-0.1.0.jar | grep -E '(FakeProviders|CiServer|AccountIntegrationTest)'; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

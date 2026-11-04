@@ -76,7 +76,11 @@ Identity and verification semantics:
 
 Before real users: approved primary hosting/India region, schema-role provisioning and migration,
 TLS/Tunnel boundary, Worker binding/secrets, verified Google redirect/client and mail domain,
-free-tier monitoring, backup/retention jobs for expired auth rows, arm64 memory measurement
+free-tier monitoring, backups and arm64 memory measurement
 (`-Xmx384m` / virtual threads), and production delivery/cookie/abuse verification. None of
 those infrastructure changes are part of 04a. No user data may be stored on Mudit's server.
 Passwords, TOTP/recovery, step-up/account deletion, profiles/resumes and matching are deferred.
+
+`AuthCleanup` runs every ten minutes: expired preauth/Google flows/sessions, email codes
+expired for a full day, code request records older than two hours, and security events
+older than 90 days. It never deletes a request within the rolling-hour quota window.

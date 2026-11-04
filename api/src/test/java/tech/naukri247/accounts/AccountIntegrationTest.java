@@ -232,4 +232,28 @@ class AccountIntegrationTest {
         assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
     }
 
+    @Test void revokeAndSessionValidationAreLinearized()throws Exception{
+        Browser b=new Browser();b.login("revoke@example.test");b.username("revoke.member");String raw=b.session;
+        String id=accounts.sessions(raw).getFirst().get("id").toString();
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
+            var start=new CountDownLatch(1);var revoke=pool.submit(()->{start.await();return accounts.revoke(raw,id);});
+            var reads=new ArrayList<Future<Integer>>();for(int i=0;i<10;i++)reads.add(pool.submit(()->{start.await();try{accounts.me(raw);return 200;}catch(ApiError e){return e.status;}}));
+            start.countDown();assertTrue(revoke.get());for(var read:reads)assertTrue(List.of(200,401).contains(read.get()));
+        }
+        assertThrows(ApiError.class,()->accounts.me(raw));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+    }
+
+    @Test void cleanupNeverRefundsRollingWindowOrDeletesActiveSession(){
+        Browser b=new Browser();b.login("cleanup@example.test");String token=b.session;
+        clock.advance(Duration.ofMinutes(59));new AuthCleanup(accounts).clean();
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
+        assertNotNull(accounts.me(token));
+        clock.advance(Duration.ofHours(2));new AuthCleanup(accounts).clean();
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));assertNotNull(accounts.me(token));
+        clock.advance(Duration.ofDays(31));new AuthCleanup(accounts).clean();
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.preauth",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.email_codes",Integer.class));
+    }
+
 }
