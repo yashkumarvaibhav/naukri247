@@ -24,6 +24,8 @@ build/
 node_modules/
 .wrangler/
 .dev.vars
+web/.cloudflare/
+web/data/*.json
 
 # run outputs
 out/

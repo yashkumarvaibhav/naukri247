@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": "2026-11-04T01:01:53.92181+00:00",
+  "lastFullCrawl": {
+    "finishedAt": "2026-11-03T02:56:21.941665+00:00",
+    "boardsOk": 44,
+    "boardsFailed": 0,
+    "boardsNotModified": 67
+  },
+  "jobs": [
+    {
+      "id": "soft-paypal",
+      "title": "Sr Software Engineer",
+      "company": "PayPal",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/paypal",
+      "postedAt": "2026-11-03T02:38:08.440745+00:00",
+      "locations": ["Bengaluru"],
+      "experienceMin": 4,
+      "experienceMax": 7
+    },
+    {
+      "id": "soft-open",
+      "title": "Platform Engineer",
+      "company": "Cisco",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/cisco",
+      "postedAt": "2026-11-03T02:35:25.108009+00:00",
+      "locations": ["Bengaluru"],
+      "experienceMin": 7,
+      "experienceMax": null
+    },
+    {
+      "id": "soft-upto",
+      "title": "Junior Tester",
+      "company": "Fresh Co",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/junior",
+      "postedAt": "2026-11-02T00:00:00Z",
+      "locations": ["Hyderabad"],
+      "experienceMin": null,
+      "experienceMax": 2
+    },
+    {
+      "id": "soft-unknown",
+      "title": "AI Scientist",
+      "company": "BlackRock",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/blackrock",
+      "postedAt": "2026-11-03T02:34:53.619965+00:00",
+      "locations": ["Mumbai"],
+      "experienceMin": null,
+      "experienceMax": null
+    },
+    {
+      "id": "hard-closed",
+      "title": "RTL Design Engineer",
+      "company": "Intel",
+      "domains": ["hardware_electronics"],
+      "applyUrl": "https://example.com/jobs/intel",
+      "postedAt": "2026-11-01T00:00:00Z",
+      "locations": ["Bengaluru", "Hyderabad"],
+      "experienceMin": 2,
+      "experienceMax": 5
+    },
+    {
+      "id": "dual-unknown",
+      "title": "Firmware Engineer",
+      "company": "Pure Storage",
+      "domains": ["hardware_electronics", "software_it"],
+      "applyUrl": "https://example.com/jobs/pure",
+      "postedAt": "2026-11-01T08:54:00Z",
+      "locations": ["Bengaluru"],
+      "experienceMin": null,
+      "experienceMax": null
+    },
+    {
+      "id": "soft-noloc",
+      "title": "Site Reliability Engineer",
+      "company": "PhonePe",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/a/zz-token-only-in-url",
+      "postedAt": "2026-11-02T12:00:00Z",
+      "locations": [],
+      "experienceMin": 3,
+      "experienceMax": 5
+    },
+    {
+      "id": "soft-nopost",
+      "title": "Data Analyst",
+      "company": "Razorpay",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/razorpay",
+      "postedAt": null,
+      "locations": ["Pune"],
+      "experienceMin": 1,
+      "experienceMax": 3
+    },
+    {
+      "id": "soft-html",
+      "title": "Designer <b>bold</b>",
+      "company": "Safe Co",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/safe",
+      "postedAt": "2026-10-01T00:00:00Z",
+      "locations": ["Delhi NCR"],
+      "experienceMin": 0,
+      "experienceMax": 1
+    },
+    {
+      "id": "soft-js",
+      "title": "Broken Link Role",
+      "company": "Odd Co",
+      "domains": ["software_it"],
+      "applyUrl": "javascript:alert(1)",
+      "postedAt": "2026-10-02T00:00:00Z",
+      "locations": ["Chennai"],
+      "experienceMin": 1,
+      "experienceMax": 2
+    },
+    {
+      "id": "soft-http",
+      "title": "Http Link Role",
+      "company": "Odd Co",
+      "domains": ["software_it"],
+      "applyUrl": "http://example.com/jobs/1",
+      "postedAt": "2026-10-02T00:00:00Z",
+      "locations": ["Chennai"],
+      "experienceMin": 1,
+      "experienceMax": 2
+    },
+    {
+      "id": "soft-user",
+      "title": "Userinfo Link Role",
+      "company": "Odd Co",
+      "domains": ["software_it"],
+      "applyUrl": "https://user:pass@example.com/job",
+      "postedAt": "2026-10-02T00:00:00Z",
+      "locations": ["Chennai"],
+      "experienceMin": 1,
+      "experienceMax": 2
+    },
+    {
+      "id": "hard-open",
+      "title": "PCB Layout Engineer",
+      "company": "Texas Instruments",
+      "domains": ["hardware_electronics"],
+      "applyUrl": "https://example.com/jobs/ti",
+      "postedAt": "2026-10-03T00:00:00Z",
+      "locations": ["Bengaluru"],
+      "experienceMin": 7,
+      "experienceMax": null
+    },
+    {
+      "id": "soft-unclear",
+      "title": "Unclear Range Role",
+      "company": "Odd Co",
+      "domains": ["software_it"],
+      "applyUrl": "https://example.com/jobs/unclear",
+      "postedAt": "2026-10-04T00:00:00Z",
+      "locations": ["Pune"],
+      "experienceMin": 8,
+      "experienceMax": 3
+    }
+  ]
+}

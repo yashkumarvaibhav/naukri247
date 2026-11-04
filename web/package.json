@@ -1,0 +1,23 @@
+{
+  "name": "naukri247-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prepare:fixture": "node --experimental-strip-types scripts/prepare-snapshot.ts --fixture",
+    "prepare:review": "node --experimental-strip-types scripts/prepare-snapshot.ts --review",
+    "test": "node --experimental-strip-types --test src/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "cf build",
+    "deploy:preview": "cf deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-beta.v.11",
+    "@cloudflare/workers-types": "^5.20261104.1",
+    "cf": "^0.15.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5"
+  }
+}
