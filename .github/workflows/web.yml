@@ -1,0 +1,29 @@
+name: web
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: install
+        run: npm ci
+      - name: package the CI fixture
+        run: npm run prepare:fixture
+      - name: test
+        run: npm test
+      - name: typecheck
+        run: npm run typecheck
+      - name: build
+        run: npm run build
