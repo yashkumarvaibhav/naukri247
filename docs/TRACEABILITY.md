@@ -53,8 +53,10 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## 04a — identity and session core (2026-11-04)
 
-These rows describe implementation and CI evidence, pending the orchestrator's audit; they do
-not claim production deployment or completion of all M4 requirements.
+Checkpoint: the user superseded the original single-screen/optional-password flow on
+2026-11-04. These rows describe preserved implementation under the original 04a prompt,
+pending audit and replacement specifications. They do not claim the changed signup/signin
+flow, production deployment or completion of all M4 requirements.
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
