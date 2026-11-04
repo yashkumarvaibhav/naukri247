@@ -10,6 +10,8 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
 }
 test("real Worker → API email, username, sessions and signout", async ({ page, request }, info) => {
   const email = `browser-${info.project.name}@example.test`;
+  const bootstrap = await page.request.get("/api/auth/bootstrap");
+  expect(bootstrap.status(), "Worker must reach the real isolated API before rendering sign-in").toBe(200);
   await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Sign up or sign in" })).toBeVisible();
   await capture(page, info, "01-signin");
   await page.getByLabel("Email address").fill(email); await page.getByRole("button", { name: "Continue with email" }).click();

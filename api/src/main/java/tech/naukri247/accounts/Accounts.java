@@ -21,8 +21,8 @@ public class Accounts {
         this.db = db; this.tx = tx; this.clock = clock; this.crypto = crypto; this.sender = sender;
     }
     <T> T transaction(Supplier<T> work) { return tx.execute(_ -> work.get()); }
-    Timestamp now() { return Timestamp.from(clock.instant()); }
-    Timestamp after(Duration duration) { return Timestamp.from(clock.instant().plus(duration)); }
+    Timestamp now() { return Timestamp.from(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)); }
+    Timestamp after(Duration duration) { return Timestamp.from(clock.instant().plus(duration).truncatedTo(java.time.temporal.ChronoUnit.MICROS)); }
     void lock(String... keys) {
         // Deterministic ordering across email, IP and identity locks. Hash collisions only serialize work.
         Arrays.stream(keys).map(k -> java.nio.ByteBuffer.wrap(java.util.Base64.getUrlDecoder().decode(Crypto.hash(k))).getLong())

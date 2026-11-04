@@ -41,7 +41,8 @@ jobs:
       - name: Start isolated API with test-only email and OIDC providers
         run: |
           mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
-          java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
+          PGPASSWORD="$NAUKRI247_DATABASE_PASSWORD" psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
+          NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then exit 0; fi
             sleep 1
