@@ -5,7 +5,15 @@
 - **Date:** 2026-11-04
 - **Branch:** `task/04-accounts` from `origin/main` at `69f977b`.
 - **Status:** Complete. Spring Boot API implemented in `api/` covering Accounts & Security (AU-1 to AU-10), Profile & Resume Parsing (PR-1 to PR-5), and Data Model (DM-2a). Signed-in screens implemented in `web/` covering UX-SPEC U-3, U-4b, U-5, U-7, U-8, U-9, U-16, and the message copy in §6.
-- **CI Workflows:** Added `.github/workflows/api.yml` (Java 21, PostgreSQL 18 service container, Maven test & package). Existing `web.yml` tests updated to cover all new screens and routes.
+- **Recent Updates (2026-11-04):**
+  - Direct sign-up captures Full Name and Username upfront with live validation, keeping `headline` and `currentCity` optional and focused on the profile builder.
+  - Client and server-side password matching validation with interactive eye toggles (`.pwd-toggle`).
+  - Theme-synchronized SVG lock icon (`lockIcon()`) replacing OS emoji.
+  - Optional TOTP setup with "Skip for now" option shown on first login/verification.
+  - First-time sign-in profile completion prompt at `/profile/build` ("Complete your profile to get matching jobs") with resume upload, manual entry, and skip to jobs.
+  - Prominent profile completion reminder banner on `/jobs` for logged-in members.
+  - Spring Boot backend updated with `POST /api/auth/signup` and `POST /api/auth/signup/verify` creating initial user profile with Argon2id password hash.
+- **CI Workflows:** Added `.github/workflows/api.yml` (Java 21, PostgreSQL 18 service container, Maven test & package). Existing `web.yml` tests updated to cover all new screens and routes (23/23 tests passing).
 - **Traceability:** `docs/TRACEABILITY.md` updated with rows for AU-1…AU-10, PR-1…PR-5, DM-2a, SE-1, and SE-4.
 
 ---
@@ -122,7 +130,7 @@ Runs `web/src/*.test.ts` verifying all 22 tests including separate sign in / sig
 ## Live Preview Deployment
 
 Deployed to Cloudflare Workers on 2026-11-04:
-- Worker: `naukri247-preview` (version ID `bf89401e-5a10-41d8-bee0-b1ad61665e90`)
+- Worker: `naukri247-preview` (version ID `65d035fb-1a3c-4844-8f64-a65b2d64bc90`)
 - Custom Domains: `https://naukri247.tech` and `https://www.naukri247.tech`
 - Packaged Review Snapshot: 3,494 jobs (`51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`)
 - Live verified endpoints:

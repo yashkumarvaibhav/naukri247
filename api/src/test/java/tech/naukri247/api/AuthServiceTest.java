@@ -7,9 +7,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tech.naukri247.api.entity.Profile;
 import tech.naukri247.api.entity.RecoveryCode;
 import tech.naukri247.api.entity.Session;
 import tech.naukri247.api.entity.User;
+import tech.naukri247.api.repository.ProfileRepository;
 import tech.naukri247.api.repository.RecoveryCodeRepository;
 import tech.naukri247.api.repository.SecurityLogRepository;
 import tech.naukri247.api.repository.UserRepository;
@@ -35,6 +37,7 @@ class AuthServiceTest {
     @Mock private GoogleAuthService googleAuthService;
     @Mock private SecurityLogRepository securityLogRepository;
     @Mock private UsernameService usernameService;
+    @Mock private ProfileRepository profileRepository;
 
     private Argon2Service argon2Service;
     private TotpService totpService;
@@ -53,7 +56,8 @@ class AuthServiceTest {
                 sessionService,
                 googleAuthService,
                 securityLogRepository,
-                usernameService
+                usernameService,
+                profileRepository
         );
     }
 
@@ -238,5 +242,204 @@ class AuthServiceTest {
 
         assertThat(result.success()).isFalse();
         assertThat(result.message()).isEqualTo("Your Google account's email isn't verified, so we can't use it. Continue with email instead.");
+    }
+
+    @Test
+    @DisplayName("Signup fails when agreePrivacy is false")
+    void testSignupValidationAgreePrivacy() {
+        assertThatThrownBy(() -> authService.signup(
+                "yash@example.com",
+                "ValidPassword123!",
+                "yash.dev",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru",
+                false,
+                "127.0.0.1",
+                "UA"
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("agree to the Privacy Policy");
+    }
+
+    @Test
+    @DisplayName("Signup fails when password is under 8 characters")
+    void testSignupValidationPasswordTooShort() {
+        assertThatThrownBy(() -> authService.signup(
+                "yash@example.com",
+                "short",
+                "yash.dev",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru",
+                true,
+                "127.0.0.1",
+                "UA"
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("at least 8 characters");
+    }
+
+    @Test
+    @DisplayName("Signup fails when fullName is empty or blank")
+    void testSignupValidationFullNameEmpty() {
+        assertThatThrownBy(() -> authService.signup(
+                "yash@example.com",
+                "ValidPassword123!",
+                "yash.dev",
+                "   ",
+                "Backend Engineer",
+                "Bengaluru",
+                true,
+                "127.0.0.1",
+                "UA"
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("Full name cannot be empty");
+    }
+
+    @Test
+    @DisplayName("Signup fails when username is unavailable")
+    void testSignupValidationInvalidUsername() {
+        when(usernameService.checkAvailability("taken.user"))
+                .thenReturn(new UsernameService.UsernameCheckResult(false, "That username is taken.", "taken.user2"));
+
+        assertThatThrownBy(() -> authService.signup(
+                "yash@example.com",
+                "ValidPassword123!",
+                "taken.user",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru",
+                true,
+                "127.0.0.1",
+                "UA"
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("That username is taken");
+    }
+
+    @Test
+    @DisplayName("Signup sends code for purpose sign_up and verify creates user with password hash, username, and Profile entity")
+    void testSignupSuccessAndVerifyCreatesUserAndProfile() {
+        String email = "newuser@example.com";
+        String password = "SecurePassword123!";
+        String username = "new.user";
+        String fullName = "New User";
+        String headline = "Software Engineer";
+        String city = "Bengaluru";
+
+        when(usernameService.checkAvailability(username))
+                .thenReturn(new UsernameService.UsernameCheckResult(true, "Username is available.", username));
+        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+        when(emailCodeService.sendCode(email, "sign_up", "127.0.0.1"))
+                .thenReturn(new EmailCodeService.SendResult(true, "Code sent.", 60));
+
+        var signupRes = authService.signup(
+                email,
+                password,
+                username,
+                fullName,
+                headline,
+                city,
+                true,
+                "127.0.0.1",
+                "UA"
+        );
+
+        assertThat(signupRes.success()).isTrue();
+        assertThat(signupRes.cooldownRemainingSeconds()).isEqualTo(60);
+        verify(emailCodeService).sendCode(email, "sign_up", "127.0.0.1");
+
+        // Now verify with code
+        when(emailCodeService.verifyCode(email, "sign_in", "654321"))
+                .thenReturn(new EmailCodeService.VerifyResult(false, "Failed", 0));
+        when(emailCodeService.verifyCode(email, "sign_up", "654321"))
+                .thenReturn(new EmailCodeService.VerifyResult(true, "Verified successfully.", 5));
+
+        User createdUser = new User();
+        createdUser.setId(42L);
+        createdUser.setEmail(email);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(42L);
+            return u;
+        });
+
+        Session session = new Session();
+        session.setId("sess-signup-123");
+        session.setUserId(42L);
+        when(sessionService.createSession(eq(42L), any(), any())).thenReturn(session);
+        when(profileRepository.findByUserId(42L)).thenReturn(Optional.empty());
+
+        var verifyRes = authService.verifyEmailCodeLogin(email, "654321", "127.0.0.1", "UA");
+
+        assertThat(verifyRes.success()).isTrue();
+        assertThat(verifyRes.session().getId()).isEqualTo("sess-signup-123");
+        assertThat(verifyRes.user().getUsername()).isEqualTo(username);
+        assertThat(argon2Service.matches(password, verifyRes.user().getPasswordHash())).isTrue();
+
+        // Verify profile was saved
+        ArgumentCaptor<Profile> profileCaptor = ArgumentCaptor.forClass(Profile.class);
+        verify(profileRepository).save(profileCaptor.capture());
+        Profile savedProfile = profileCaptor.getValue();
+        assertThat(savedProfile.getUserId()).isEqualTo(42L);
+        assertThat(savedProfile.getFullName()).isEqualTo(fullName);
+        assertThat(savedProfile.getHeadline()).isEqualTo(headline);
+        assertThat(savedProfile.getCurrentCity()).isEqualTo(city);
+    }
+
+    @Test
+    @DisplayName("Signup allows optional headline and currentCity to be null")
+    void testSignupWithOptionalProfileFieldsNull() {
+        String email = "minimal@example.com";
+        String password = "SecurePassword123!";
+        String username = "minimal.user";
+        String fullName = "Minimal User";
+
+        when(usernameService.checkAvailability(username))
+                .thenReturn(new UsernameService.UsernameCheckResult(true, "Username is available.", username));
+        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+        when(emailCodeService.sendCode(email, "sign_up", "127.0.0.1"))
+                .thenReturn(new EmailCodeService.SendResult(true, "Code sent.", 60));
+
+        var signupRes = authService.signup(
+                email,
+                password,
+                username,
+                fullName,
+                null,
+                null,
+                true,
+                "127.0.0.1",
+                "UA"
+        );
+
+        assertThat(signupRes.success()).isTrue();
+
+        // Verify
+        when(emailCodeService.verifyCode(email, "sign_in", "112233"))
+                .thenReturn(new EmailCodeService.VerifyResult(false, "Failed", 0));
+        when(emailCodeService.verifyCode(email, "sign_up", "112233"))
+                .thenReturn(new EmailCodeService.VerifyResult(true, "Verified successfully.", 5));
+
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId(100L);
+            return u;
+        });
+
+        Session session = new Session();
+        session.setId("sess-100");
+        session.setUserId(100L);
+        when(sessionService.createSession(eq(100L), any(), any())).thenReturn(session);
+        when(profileRepository.findByUserId(100L)).thenReturn(Optional.empty());
+
+        var verifyRes = authService.verifyEmailCodeLogin(email, "112233", "127.0.0.1", "UA");
+
+        assertThat(verifyRes.success()).isTrue();
+        ArgumentCaptor<Profile> profileCaptor = ArgumentCaptor.forClass(Profile.class);
+        verify(profileRepository).save(profileCaptor.capture());
+        Profile savedProfile = profileCaptor.getValue();
+        assertThat(savedProfile.getUserId()).isEqualTo(100L);
+        assertThat(savedProfile.getFullName()).isEqualTo(fullName);
+        assertThat(savedProfile.getHeadline()).isNull();
+        assertThat(savedProfile.getCurrentCity()).isNull();
     }
 }

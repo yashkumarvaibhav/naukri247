@@ -220,7 +220,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
 }
 .auth-box {
   width: 100%;
-  max-width: 460px;
+  max-width: 500px;
   margin: 0 auto;
   padding: 36px 32px 32px;
   background: var(--surface);
@@ -328,8 +328,54 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
   border-radius: 16px;
 }
 .locked-icon {
-  font-size: 32px;
-  margin-bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #ff9b5718;
+  color: var(--accent);
+  border: 1px solid #ff9b5733;
+  margin: 0 auto 16px;
+}
+.locked-icon svg {
+  width: 28px;
+  height: 28px;
+  stroke: var(--accent);
+}
+.pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.pwd-wrap input {
+  padding-right: 48px;
+}
+.pwd-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  padding: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pwd-toggle:hover {
+  color: var(--text);
+  background: var(--line);
+}
+.pwd-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .locked-card h3 {
   font-size: 20px;
@@ -348,7 +394,24 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
 .profile-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .profile-tab { background: transparent; border: 0; color: var(--muted); padding: 6px 12px; border-radius: 20px; font: inherit; cursor: pointer; }
 .profile-tab.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
-.field { margin-bottom: 16px; }
+.field { margin-bottom: 16px; width: 100%; }
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 600px) {
+  .field-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+.field-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.35;
+}
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .peach { background: var(--peach); color: var(--peach-text); border-radius: 16px; padding: 28px; margin-top: 28px; }
 .peach p, .peach .meta { color: var(--peach-muted); }

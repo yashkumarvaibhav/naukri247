@@ -32,6 +32,8 @@ public class SecurityConfig {
                                 "/api/auth/google",
                                 "/api/auth/2fa/verify",
                                 "/api/auth/username/check",
+                                "/api/auth/signup",
+                                "/api/auth/signup/**",
                                 "/api/profile/taxonomy",
                                 "/api/profile/skills/search",
                                 "/error"

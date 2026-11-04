@@ -191,9 +191,15 @@ test("accounts and profile screens render with copy and controls", async () => {
   assert.match(signin, /Forgot password\?/);
   assert.match(signin, /href="\/accounts\/signup/);
 
-  // Sign up (separate step)
+  // Sign up (separate step with username and profile name)
   const signup = await text(await get("/accounts/signup"));
   assert.match(signup, /Create your account/);
+  assert.match(signup, /name="full_name"/);
+  assert.match(signup, /name="username"/);
+  assert.equal(signup.includes('name="headline"'), false);
+  assert.equal(signup.includes('name="current_city"'), false);
+  assert.match(signup, /name="password_confirm"/);
+  assert.match(signup, /class="pwd-toggle"/);
   assert.match(signup, /Continue with Google/);
   assert.match(signup, /name="agree_privacy"/);
   assert.match(signup, /href="\/privacy"/);
@@ -223,14 +229,18 @@ test("accounts and profile screens render with copy and controls", async () => {
   assert.match(usernameScreen, /yash\.vaibhav/);
   assert.match(usernameScreen, /cannot be changed later/);
 
-  // U-5: Two-step setup
+  // U-5: Two-step setup with Skip option
   const totpScreen = await text(await get("/accounts/2fa/setup"));
   assert.match(totpScreen, /Set up two-step verification/);
   assert.match(totpScreen, /JBSW Y3DP EHPK 3PXP/);
+  assert.match(totpScreen, /Skip for now/);
 
-  // U-7: Profile build start
+  // U-7: Profile build start with prompt for matching jobs
   const buildStart = await text(await get("/profile/build"));
-  assert.match(buildStart, /Build your profile/);
+  assert.match(buildStart, /Complete your profile to get matching jobs/);
+  assert.match(buildStart, /Drop your resume here, or browse/);
+  assert.match(buildStart, /Fill profile by hand/);
+  assert.match(buildStart, /Skip to jobs for now/);
   assert.match(buildStart, /Drop your resume here, or browse/);
   assert.match(buildStart, /Start from scratch/);
 
@@ -277,4 +287,48 @@ test("jobs page gates unauthenticated users with message and links", async () =>
   assert.match(detailBody, /Sign Up \/ Log In to view jobs/);
   assert.match(detailBody, /href="\/accounts\/login/);
   assert.match(detailBody, /href="\/accounts\/signup/);
+});
+
+test("signup form validates password matching and redirects to verify and 2fa setup", async () => {
+  // Mismatched passwords return 400
+  const mismatchForm = new FormData();
+  mismatchForm.set("full_name", "Yash Vaibhav");
+  mismatchForm.set("username", "yash.dev");
+  mismatchForm.set("email", "yash@example.com");
+  mismatchForm.set("password", "secretpassword1");
+  mismatchForm.set("password_confirm", "differentpassword2");
+  mismatchForm.set("agree_privacy", "on");
+
+  const mismatchRes = await handleRequest(
+    new Request("https://preview.local/accounts/signup", { method: "POST", body: mismatchForm }),
+    snapshot
+  );
+  assert.equal(mismatchRes.status, 400);
+  assert.match(await text(mismatchRes), /Passwords do not match/);
+
+  // Valid signup redirects to verify
+  mismatchForm.set("password_confirm", "secretpassword1");
+  const validRes = await handleRequest(
+    new Request("https://preview.local/accounts/signup", { method: "POST", body: mismatchForm }),
+    snapshot
+  );
+  assert.equal(validRes.status, 303);
+  const loc = validRes.headers.get("location") || "";
+  assert.match(loc, /\/accounts\/verify\?email=yash%40example\.com/);
+  assert.match(loc, /username=yash\.dev/);
+  assert.match(loc, /name=Yash%20Vaibhav/);
+
+  // Verifying code redirects to 2FA setup with session cookie and profile build target
+  const verifyForm = new FormData();
+  verifyForm.set("email", "yash@example.com");
+  verifyForm.set("code", "123456");
+  verifyForm.set("next", "/jobs");
+
+  const verifyRes = await handleRequest(
+    new Request("https://preview.local/accounts/verify", { method: "POST", body: verifyForm }),
+    snapshot
+  );
+  assert.equal(verifyRes.status, 303);
+  assert.match(verifyRes.headers.get("location") || "", /\/accounts\/2fa\/setup\?next=%2Fprofile%2Fbuild/);
+  assert.match(verifyRes.headers.get("set-cookie") || "", /naukri247_session=/);
 });

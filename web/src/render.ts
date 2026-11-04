@@ -146,6 +146,17 @@ function jobCard(job: PreviewJob, href: string): string {
   </a>`;
 }
 
+function lockIcon(): string {
+  return `<span class="locked-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>`;
+}
+
+function passwordToggle(): string {
+  return `<button type="button" class="pwd-toggle" aria-label="Show password" title="Toggle password visibility">
+    <svg class="eye-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    <svg class="eye-closed" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="m9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+  </button>`;
+}
+
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean): string {
   const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
   const samples = chrome.loggedIn
@@ -153,7 +164,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
         .map((job) => jobCard(job, `/jobs/${job.id}`))
         .join("")
     : `<div class="card locked-card">
-        <div class="locked-icon" aria-hidden="true">🔒</div>
+        ${lockIcon()}
         <h3>Sign in to view jobs</h3>
         <p class="meta">3,494 verified tech jobs from company career sites across India & remote.</p>
         <div class="chips" style="margin:16px 0 20px">
@@ -161,7 +172,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
           <span class="chip">Chips & Electronics</span>
           <span class="chip">India & Remote</span>
         </div>
-        <a class="btn primary" href="/accounts?next=/jobs">Sign in or sign up to view</a>
+        <a class="btn primary" href="/accounts/login?next=/jobs">Sign in or sign up to view</a>
       </div>`;
   const main = `<section class="grid-2">
       <div>
@@ -331,6 +342,15 @@ export function renderJobs(
   const filtersOn = query.text !== "" || query.field !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
+  const profilePrompt = chrome.loggedIn
+    ? `<div class="note info" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <b style="color:var(--text)">Complete your profile for matching jobs</b>
+          <div class="meta" style="font-size:13px;margin-top:2px">Upload your resume or fill your details to get match % scores and personalized recommendations.</div>
+        </div>
+        <a class="btn sm primary" href="/profile/build" style="white-space:nowrap">Complete profile</a>
+      </div>`
+    : "";
   const main = `<h1 class="page-title">Browse jobs</h1>
     <p class="lede">Public metadata only. No accounts, no match score, and no salary or work-mode claims.</p>
     <div class="browse">
@@ -338,6 +358,7 @@ export function renderJobs(
       <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
       <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
       <div class="results">
+        ${profilePrompt}
         ${note}
         ${showing(result)}
         ${listState(query, result)}
@@ -423,7 +444,10 @@ export function renderSignIn(
               <label for="password" style="margin:0">Password</label>
               <a href="/accounts/forgot-password?next=${encodeURIComponent(nextVal)}" style="font-size:12.5px;color:var(--accent);text-decoration:none">Forgot password?</a>
             </div>
-            <input type="password" id="password" name="password" required autocomplete="current-password">
+            <div class="pwd-wrap">
+              <input type="password" id="password" name="password" required autocomplete="current-password">
+              ${passwordToggle()}
+            </div>
           </div>
           <button class="btn primary block" type="submit">Sign in</button>
         </form>
@@ -442,6 +466,8 @@ export function renderSignUp(
   meta: SnapshotMeta | null,
   chrome: Chrome,
   options: {
+    fullName?: string;
+    username?: string;
     email?: string;
     error?: string;
     message?: string;
@@ -449,6 +475,8 @@ export function renderSignUp(
   } = {}
 ): string {
   const emailVal = options.email ? escapeHtml(options.email) : "";
+  const nameVal = options.fullName ? escapeHtml(options.fullName) : "";
+  const usernameVal = options.username ? escapeHtml(options.username) : "";
   const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
   const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
@@ -458,7 +486,7 @@ export function renderSignUp(
       <article class="panel auth-box">
         <p class="kicker">Sign Up</p>
         <h1 class="page-title">Create your account</h1>
-        <p class="lede">Sign up to unlock verified tech jobs across India. You will verify your email with a 6-digit code.</p>
+        <p class="lede">Sign up to build your profile and unlock verified tech jobs across India.</p>
         ${msgBox}
         ${errBox}
         <button class="btn block btn-google disabled" disabled type="button" aria-disabled="true" title="Google sign-in is coming soon (OAuth setup in progress)">
@@ -467,21 +495,48 @@ export function renderSignUp(
           <span class="chip-soon">Coming soon</span>
         </button>
         <div class="auth-divider"><span>OR</span></div>
-        <form method="post" action="/accounts/signup" class="stack">
+        <form method="post" action="/accounts/signup" class="stack" oninput="if(password_confirm.value &amp;&amp; password.value !== password_confirm.value){password_confirm.setCustomValidity('Passwords do not match')}else{password_confirm.setCustomValidity('')}">
           <input type="hidden" name="next" value="${nextVal}">
+          
+          <div class="field-row">
+            <div class="field">
+              <label for="full_name">Full name</label>
+              <input type="text" id="full_name" name="full_name" value="${nameVal}" required autocomplete="name" placeholder="e.g. Yash Vaibhav" autofocus>
+            </div>
+            <div class="field">
+              <label for="username">Username</label>
+              <input type="text" id="username" name="username" value="${usernameVal}" required pattern="^[a-zA-Z0-9._-]{3,30}$" autocomplete="username" placeholder="e.g. yash.dev">
+              <div class="field-hint">3–30 lowercase chars, ., _, -. Permanent.</div>
+            </div>
+          </div>
+
           <div class="field">
             <label for="email">Email</label>
-            <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com" autofocus>
+            <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com">
           </div>
-          <div class="field">
-            <label for="password">Password</label>
-            <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+
+          <div class="field-row">
+            <div class="field">
+              <label for="password">Password</label>
+              <div class="pwd-wrap">
+                <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 chars">
+                ${passwordToggle()}
+              </div>
+            </div>
+            <div class="field">
+              <label for="password_confirm">Confirm password</label>
+              <div class="pwd-wrap">
+                <input type="password" id="password_confirm" name="password_confirm" required minlength="8" autocomplete="new-password" placeholder="Re-enter password">
+                ${passwordToggle()}
+              </div>
+            </div>
           </div>
-          <label class="check" style="margin:16px 0 20px;font-size:13.5px;align-items:flex-start;gap:10px">
+
+          <label class="check" style="margin:8px 0 16px;font-size:13.5px;align-items:flex-start;gap:10px">
             <input type="checkbox" name="agree_privacy" required style="margin-top:3px">
             <span>I agree to the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></span>
           </label>
-          <button class="btn primary block" type="submit">Continue &amp; verify email</button>
+          <button class="btn primary block" type="submit">Create account &amp; verify email</button>
         </form>
         <div class="divider" style="margin:22px 0 16px;border-top:1px solid var(--line)"></div>
         <p class="auth-hint">
@@ -593,7 +648,7 @@ export function renderJobsGate(
   const main = `
     <div class="auth-wrapper">
       <article class="panel auth-box" style="text-align:center">
-        <div class="locked-icon" aria-hidden="true" style="font-size:36px;margin-bottom:12px">🔒</div>
+        ${lockIcon()}
         <h1 class="page-title" style="margin:0 0 10px">Sign Up / Log In to view jobs</h1>
         <p class="lede" style="margin:0 auto 24px;max-width:38ch">
           Open tech jobs from company career sites across India &amp; remote are available to members. Sign in or create a free account to view and search jobs.
@@ -739,8 +794,9 @@ export function renderTwoStepSetup(
   snapshot: PreviewSnapshot | null,
   meta: SnapshotMeta | null,
   chrome: Chrome,
-  options: { secretKey: string; otpauthUri: string; recoveryCodes?: string[]; error?: string }
+  options: { secretKey: string; otpauthUri: string; recoveryCodes?: string[]; error?: string; next?: string }
 ): string {
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
   let recoveryCodesSection = "";
 
@@ -751,16 +807,16 @@ export function renderTwoStepSetup(
         <b>Two-step verification is active!</b>
         <p>Save these 10 one-time recovery codes in a safe place. Each code works once if you lose access to your authenticator app.</p>
         <div class="codes" style="margin:12px 0">${codeSpans}</div>
-        <a class="btn primary block" href="/accounts/security">Done</a>
+        <a class="btn primary block" href="${nextVal}">Done</a>
       </div>`;
   }
 
   const main = `
     <div class="auth-wrapper">
       <article class="panel auth-box">
-      <p class="kicker">Security</p>
+      <p class="kicker">Security · Optional</p>
       <h1 class="page-title">Set up two-step verification</h1>
-      <p class="lede">Scan the QR code with Google Authenticator, Authy, or 1Password.</p>
+      <p class="lede">Protect your account with an authenticator app (Google Authenticator, Authy, 1Password).</p>
       ${errBox}
       <div style="display:flex;gap:16px;align-items:center;margin:18px 0">
         <div class="qr" aria-label="Authenticator setup key">
@@ -783,6 +839,7 @@ export function renderTwoStepSetup(
       </div>
       <form method="post" action="/accounts/2fa/confirm" class="stack">
         <input type="hidden" name="secretKey" value="${escapeHtml(options.secretKey)}">
+        <input type="hidden" name="next" value="${nextVal}">
         <div class="field">
           <label for="code">Enter the 6-digit code shown in your app</label>
           <div class="otp">
@@ -791,6 +848,10 @@ export function renderTwoStepSetup(
         </div>
         <button class="btn primary block" type="submit">Verify and enable</button>
       </form>
+      <div style="margin-top:16px;text-align:center">
+        <a class="btn block" href="${nextVal}">Skip for now</a>
+        <p class="auth-hint" style="margin-top:8px">You can always set up two-step verification later in Account &amp; Security.</p>
+      </div>
       ${recoveryCodesSection}
     </article>
   </div>`;
@@ -802,28 +863,33 @@ export function renderProfileBuildStart(
   snapshot: PreviewSnapshot | null,
   meta: SnapshotMeta | null,
   chrome: Chrome,
-  options: { error?: string } = {}
+  options: { error?: string; next?: string } = {}
 ): string {
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
 
   const main = `
     <div class="auth-wrapper">
       <article class="panel auth-box">
-      <p class="kicker">Profile · 1 of 4</p>
-      <h1 class="page-title">Build your profile</h1>
-      <p class="lede">A complete profile unlocks matching % scores and personalized search.</p>
+      <p class="kicker">Profile · Getting Started</p>
+      <h1 class="page-title">Complete your profile to get matching jobs</h1>
+      <p class="lede">A complete profile unlocks personalized match % scores, tailored recommendations, and custom search across 3,494+ tech jobs.</p>
       ${errBox}
       <form method="post" action="/profile/upload" enctype="multipart/form-data" class="stack" style="margin-top:20px">
         <div class="drop">
-          <p class="kicker" style="margin-bottom:6px">UPLOAD RESUME</p>
+          <p class="kicker" style="margin-bottom:6px">AUTOFILL FROM RESUME</p>
           <p style="font-weight:600">Drop your resume here, or browse</p>
-          <p class="meta" style="font-size:13px">PDF or Word (.docx) · Up to 2 MB</p>
+          <p class="meta" style="font-size:13px">PDF or Word (.docx) · Up to 2 MB · Autofills draft for review</p>
           <input type="file" name="resume" id="resume-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="this.form.submit()">
           <button class="btn sm" type="button" onclick="document.getElementById('resume-file').click()" style="margin-top:12px">Choose file</button>
         </div>
       </form>
       <div class="auth-divider"><span>OR</span></div>
-      <a class="btn block" href="/profile/edit" style="text-align:center">Start from scratch</a>
+      <div class="stack">
+        <a class="btn primary block" href="/profile/edit" style="text-align:center">Fill profile by hand (Start from scratch)</a>
+        <a class="btn block" href="${nextVal}" style="text-align:center">Skip to jobs for now</a>
+      </div>
+      <p class="auth-hint" style="margin-top:16px">You can always complete or edit your profile later from the navigation bar.</p>
     </article>
   </div>`;
 

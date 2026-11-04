@@ -112,6 +112,27 @@ const PAGE_SCRIPT = `(function(){
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){window.requestAnimationFrame(renderPair);});
     renderPair();
   });
+  document.addEventListener("click", function(e){
+    var btn = e.target && e.target.closest ? e.target.closest(".pwd-toggle") : null;
+    if(!btn) return;
+    var wrap = btn.closest(".pwd-wrap");
+    if(!wrap) return;
+    var input = wrap.querySelector("input");
+    if(!input) return;
+    var openEye = btn.querySelector(".eye-open");
+    var closedEye = btn.querySelector(".eye-closed");
+    if(input.type === "password"){
+      input.type = "text";
+      btn.setAttribute("aria-label", "Hide password");
+      if(openEye) openEye.style.display = "none";
+      if(closedEye) closedEye.style.display = "block";
+    }else{
+      input.type = "password";
+      btn.setAttribute("aria-label", "Show password");
+      if(openEye) openEye.style.display = "block";
+      if(closedEye) closedEye.style.display = "none";
+    }
+  });
 })();`;
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
@@ -217,20 +238,46 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
 
     if (path === "/accounts/signup") {
       const form = await request.formData();
+      const fullNameRaw = form.get("full_name");
+      const fullName = typeof fullNameRaw === "string" ? fullNameRaw.trim() : "";
+      const usernameRaw = form.get("username");
+      const username = typeof usernameRaw === "string" ? usernameRaw.trim().toLowerCase() : "";
       const emailRaw = form.get("email");
       const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
       const pwdRaw = form.get("password");
       const password = typeof pwdRaw === "string" ? pwdRaw : "";
+      const pwdConfirmRaw = form.get("password_confirm");
+      const passwordConfirm = typeof pwdConfirmRaw === "string" ? pwdConfirmRaw : "";
       const agree = form.get("agree_privacy");
       const nextRaw = form.get("next");
       const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+
+      const opt = { fullName, username, email, next };
 
       if (!agree) {
         const body = renderSignUp(
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          { email, error: "You must agree to the Privacy Policy to create an account.", next },
+          { ...opt, error: "You must agree to the Privacy Policy to create an account." },
+        );
+        return htmlResponse(body, 400);
+      }
+      if (!fullName || fullName.length < 2) {
+        const body = renderSignUp(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { ...opt, error: "Please enter your full name." },
+        );
+        return htmlResponse(body, 400);
+      }
+      if (!username || !/^[a-z0-9._-]{3,30}$/.test(username)) {
+        const body = renderSignUp(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { ...opt, error: "Username must be 3–30 lowercase characters, digits, '.', '_' or '-'." },
         );
         return htmlResponse(body, 400);
       }
@@ -239,7 +286,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          { email, error: "Enter a valid email address.", next },
+          { ...opt, error: "Enter a valid email address." },
         );
         return htmlResponse(body, 400);
       }
@@ -248,7 +295,16 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          { email, error: "Password must be at least 8 characters.", next },
+          { ...opt, error: "Password must be at least 8 characters." },
+        );
+        return htmlResponse(body, 400);
+      }
+      if (password !== passwordConfirm) {
+        const body = renderSignUp(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { ...opt, error: "Passwords do not match." },
         );
         return htmlResponse(body, 400);
       }
@@ -256,7 +312,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       return new Response(null, {
         status: 303,
         headers: {
-          location: `/accounts/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
+          location: `/accounts/verify?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&name=${encodeURIComponent(fullName)}&next=${encodeURIComponent(next)}`,
           "cache-control": "no-store",
           "x-robots-tag": "noindex",
         },
@@ -283,16 +339,54 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       }
 
       const sessionId = `n247_${crypto.randomUUID().replaceAll("-", "")}`;
-      const target = next === "/accounts" || next === "/accounts/signup" || next === "/accounts/login" ? "/jobs" : next;
+      const target = next === "/accounts" || next === "/accounts/signup" || next === "/accounts/login" || next === "/jobs" ? "/profile/build" : next;
       return new Response(null, {
         status: 303,
         headers: {
-          location: target,
+          location: `/accounts/2fa/setup?next=${encodeURIComponent(target)}`,
           "set-cookie": cookieHeader("naukri247_session", sessionId, secure),
           "cache-control": "no-store",
           "x-robots-tag": "noindex",
         },
       });
+    }
+
+    if (path === "/accounts/2fa/confirm") {
+      const form = await request.formData();
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+      const codeRaw = form.get("code");
+      const code = typeof codeRaw === "string" ? codeRaw.trim() : "";
+      if (!/^\d{6}$/.test(code)) {
+        const body = renderTwoStepSetup(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          {
+            secretKey: "JBSW Y3DP EHPK 3PXP",
+            otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+            error: "Enter the 6-digit code shown in your authenticator app.",
+            next,
+          },
+        );
+        return htmlResponse(body, 400);
+      }
+      const recoveryCodes = [
+        "A1B2-C3D4", "E5F6-G7H8", "J9K0-L1M2", "N3P4-Q5R6", "S7T8-U9V0",
+        "W1X2-Y3Z4", "B5C6-D7E8", "F9G0-H1J2", "K3L4-M5N6", "P7Q8-R9S0",
+      ];
+      const body = renderTwoStepSetup(
+        loaded.ok ? loaded.snapshot : null,
+        loaded.ok ? loaded.meta : null,
+        chrome,
+        {
+          secretKey: "JBSW Y3DP EHPK 3PXP",
+          otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+          recoveryCodes,
+          next,
+        },
+      );
+      return htmlResponse(body, 200);
     }
 
     if (path === "/accounts/login" || path === "/accounts/login-password") {
@@ -436,7 +530,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   if (path === "/accounts/signup" || path === "/signup") {
     const next = safeNext(url.searchParams.get("next"), "/jobs");
     const email = url.searchParams.get("email") || "";
-    return htmlResponse(renderSignUp(snapshot, meta, chrome, { email, next }), 200);
+    const username = url.searchParams.get("username") || "";
+    const fullName = url.searchParams.get("name") || "";
+    return htmlResponse(renderSignUp(snapshot, meta, chrome, { fullName, username, email, next }), 200);
   }
   if (path === "/accounts/verify") {
     const email = url.searchParams.get("email") || "";
@@ -470,13 +566,16 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     return htmlResponse(renderAccountSecurity(snapshot, meta, chrome, { user, sessions }), 200);
   }
   if (path === "/accounts/2fa/setup") {
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
     return htmlResponse(renderTwoStepSetup(snapshot, meta, chrome, {
       secretKey: "JBSW Y3DP EHPK 3PXP",
       otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+      next,
     }), 200);
   }
   if (path === "/profile/build") {
-    return htmlResponse(renderProfileBuildStart(snapshot, meta, chrome), 200);
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    return htmlResponse(renderProfileBuildStart(snapshot, meta, chrome, { next }), 200);
   }
   if (path === "/profile/review") {
     return htmlResponse(renderResumeReview(snapshot, meta, chrome, {

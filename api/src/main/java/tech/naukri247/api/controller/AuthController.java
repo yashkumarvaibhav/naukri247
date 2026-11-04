@@ -40,7 +40,37 @@ public class AuthController {
     }
 
     public record SendCodeRequest(String email, String purpose) {}
-    public record VerifyCodeRequest(String email, String code) {}
+    public record VerifyCodeRequest(
+            String email,
+            String code,
+            String username,
+            String password,
+            String fullName,
+            String headline,
+            String currentCity
+    ) {
+        public VerifyCodeRequest(String email, String code) {
+            this(email, code, null, null, null, null, null);
+        }
+    }
+    public record SignupRequest(
+            String email,
+            String password,
+            String username,
+            String fullName,
+            String headline,
+            String currentCity,
+            Boolean agreePrivacy
+    ) {}
+    public record VerifySignupRequest(
+            String email,
+            String code,
+            String username,
+            String password,
+            String fullName,
+            String headline,
+            String currentCity
+    ) {}
     public record PasswordLoginRequest(String identifier, String password) {}
     public record GoogleLoginRequest(String idToken) {}
     public record Verify2faRequest(String email, String code) {}
@@ -71,6 +101,75 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/signup")
+    public ResponseEntity<?> signup(@RequestBody SignupRequest req, HttpServletRequest request) {
+        String ip = extractClientIp(request);
+        String ua = request.getHeader("User-Agent");
+        boolean agree = Boolean.TRUE.equals(req.agreePrivacy());
+        try {
+            var res = authService.signup(
+                    req.email(),
+                    req.password(),
+                    req.username(),
+                    req.fullName(),
+                    req.headline(),
+                    req.currentCity(),
+                    agree,
+                    ip,
+                    ua
+            );
+            if (!res.success()) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                        "message", res.message(),
+                        "cooldownRemaining", res.cooldownRemainingSeconds(),
+                        "cooldown", res.cooldownRemainingSeconds()
+                ));
+            }
+            return ResponseEntity.ok(Map.of(
+                    "message", res.message(),
+                    "cooldownRemaining", res.cooldownRemainingSeconds(),
+                    "cooldown", res.cooldownRemainingSeconds()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/signup/verify")
+    public ResponseEntity<?> verifySignup(@RequestBody VerifySignupRequest req, HttpServletRequest request, HttpServletResponse response) {
+        String ip = extractClientIp(request);
+        String ua = request.getHeader("User-Agent");
+        var res = authService.verifySignup(
+                req.email(),
+                req.code(),
+                req.username(),
+                req.password(),
+                req.fullName(),
+                req.headline(),
+                req.currentCity(),
+                ip,
+                ua
+        );
+        if (!res.success()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", res.message()));
+        }
+
+        if (res.requires2fa()) {
+            return ResponseEntity.ok(Map.of(
+                    "requires2fa", true,
+                    "email", res.tempAuthToken(),
+                    "message", res.message()
+            ));
+        }
+
+        setSessionCookie(response, res.session().getId());
+        return ResponseEntity.ok(Map.of(
+                "requires2fa", false,
+                "user", UserDto.from(res.user()),
+                "message", res.message()
+        ));
+    }
+
     @PostMapping("/email/send-code")
     public ResponseEntity<?> sendEmailCode(@RequestBody SendCodeRequest req, HttpServletRequest request) {
         String purpose = req.purpose() != null ? req.purpose() : "sign_in";
@@ -86,7 +185,14 @@ public class AuthController {
     public ResponseEntity<?> verifyEmailCode(@RequestBody VerifyCodeRequest req, HttpServletRequest request, HttpServletResponse response) {
         String ip = extractClientIp(request);
         String ua = request.getHeader("User-Agent");
-        var res = authService.verifyEmailCodeLogin(req.email(), req.code(), ip, ua);
+        boolean hasProfileFields = (req.username() != null && !req.username().isBlank())
+                || (req.password() != null && !req.password().isBlank())
+                || (req.fullName() != null && !req.fullName().isBlank())
+                || (req.headline() != null && !req.headline().isBlank())
+                || (req.currentCity() != null && !req.currentCity().isBlank());
+        var res = hasProfileFields
+                ? authService.verifyEmailCodeLogin(req.email(), req.code(), req.username(), req.password(), req.fullName(), req.headline(), req.currentCity(), ip, ua)
+                : authService.verifyEmailCodeLogin(req.email(), req.code(), ip, ua);
         if (!res.success()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", res.message()));
         }

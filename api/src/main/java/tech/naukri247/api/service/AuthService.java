@@ -2,17 +2,22 @@ package tech.naukri247.api.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tech.naukri247.api.entity.Profile;
 import tech.naukri247.api.entity.RecoveryCode;
 import tech.naukri247.api.entity.SecurityLog;
 import tech.naukri247.api.entity.Session;
 import tech.naukri247.api.entity.User;
+import tech.naukri247.api.repository.ProfileRepository;
 import tech.naukri247.api.repository.RecoveryCodeRepository;
 import tech.naukri247.api.repository.SecurityLogRepository;
 import tech.naukri247.api.repository.UserRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
@@ -26,6 +31,9 @@ public class AuthService {
     private final GoogleAuthService googleAuthService;
     private final SecurityLogRepository securityLogRepository;
     private final UsernameService usernameService;
+    private final ProfileRepository profileRepository;
+
+    private final Map<String, PendingSignup> pendingSignups = new ConcurrentHashMap<>();
 
     public record LoginResult(
             boolean success,
@@ -35,6 +43,18 @@ public class AuthService {
             boolean requires2fa,
             String tempAuthToken,
             boolean requiresUsername
+    ) {}
+
+    public record SignupResult(boolean success, String message, int cooldownRemainingSeconds) {}
+
+    public record PendingSignup(
+            String email,
+            String passwordHash,
+            String username,
+            String fullName,
+            String headline,
+            String currentCity,
+            Instant createdAt
     ) {}
 
     public record Setup2faResult(String secretKey, String otpauthUri) {}
@@ -49,7 +69,8 @@ public class AuthService {
             SessionService sessionService,
             GoogleAuthService googleAuthService,
             SecurityLogRepository securityLogRepository,
-            UsernameService usernameService) {
+            UsernameService usernameService,
+            ProfileRepository profileRepository) {
         this.userRepository = userRepository;
         this.emailCodeService = emailCodeService;
         this.argon2Service = argon2Service;
@@ -59,15 +80,143 @@ public class AuthService {
         this.googleAuthService = googleAuthService;
         this.securityLogRepository = securityLogRepository;
         this.usernameService = usernameService;
+        this.profileRepository = profileRepository;
+    }
+
+    @Transactional
+    public SignupResult signup(
+            String email,
+            String password,
+            String username,
+            String fullName,
+            String headline,
+            String currentCity,
+            boolean agreePrivacy,
+            String ipAddress,
+            String userAgent) {
+        if (!agreePrivacy) {
+            throw new IllegalArgumentException("You must agree to the Privacy Policy to create an account.");
+        }
+        if (email == null || email.isBlank() || !email.contains("@") || !email.contains(".")) {
+            throw new IllegalArgumentException("Enter a valid email address.");
+        }
+        String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        if (password == null || password.length() < 8) {
+            throw new IllegalArgumentException("Password must be at least 8 characters long.");
+        }
+
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be empty.");
+        }
+        var check = usernameService.checkAvailability(username);
+        if (!check.available()) {
+            throw new IllegalArgumentException(check.reason());
+        }
+        String cleanUsername = username.trim().toLowerCase(Locale.ROOT);
+
+        if (fullName == null || fullName.trim().isBlank()) {
+            throw new IllegalArgumentException("Full name cannot be empty.");
+        }
+
+        Optional<User> existing = userRepository.findByEmail(cleanEmail);
+        if (existing.isPresent() && existing.get().getPasswordHash() != null) {
+            throw new IllegalArgumentException("An account with this email already exists. Please sign in.");
+        }
+
+        var sendResult = emailCodeService.sendCode(cleanEmail, "sign_up", ipAddress);
+        if (!sendResult.success()) {
+            return new SignupResult(false, sendResult.message(), sendResult.cooldownRemainingSeconds());
+        }
+
+        String passwordHash = argon2Service.hash(password);
+        pendingSignups.put(cleanEmail, new PendingSignup(
+                cleanEmail,
+                passwordHash,
+                cleanUsername,
+                fullName != null && !fullName.isBlank() ? fullName.trim() : null,
+                headline != null && !headline.isBlank() ? headline.trim() : null,
+                currentCity != null && !currentCity.isBlank() ? currentCity.trim() : null,
+                Instant.now()
+        ));
+
+        logSecurity(null, "SIGNUP_INITIATED", ipAddress, userAgent, "Signup code sent to " + cleanEmail);
+        return new SignupResult(true, sendResult.message(), sendResult.cooldownRemainingSeconds());
+    }
+
+    @Transactional
+    public LoginResult verifySignup(String rawEmail, String code, String ipAddress, String userAgent) {
+        return verifyEmailCodeLogin(rawEmail, code, null, null, null, null, null, ipAddress, userAgent);
+    }
+
+    @Transactional
+    public LoginResult verifySignup(
+            String rawEmail,
+            String code,
+            String username,
+            String password,
+            String fullName,
+            String headline,
+            String currentCity,
+            String ipAddress,
+            String userAgent) {
+        return verifyEmailCodeLogin(rawEmail, code, username, password, fullName, headline, currentCity, ipAddress, userAgent);
     }
 
     @Transactional
     public LoginResult verifyEmailCodeLogin(String rawEmail, String code, String ipAddress, String userAgent) {
-        String email = rawEmail.trim().toLowerCase();
+        return verifyEmailCodeLogin(rawEmail, code, null, null, null, null, null, ipAddress, userAgent);
+    }
+
+    @Transactional
+    public LoginResult verifyEmailCodeLogin(
+            String rawEmail,
+            String code,
+            String username,
+            String password,
+            String fullName,
+            String headline,
+            String currentCity,
+            String ipAddress,
+            String userAgent) {
+        if (rawEmail == null || code == null) {
+            return new LoginResult(false, "Email and code are required.", null, null, false, null, false);
+        }
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+
+        // Verify code: try sign_in first, then sign_up
         var verify = emailCodeService.verifyCode(email, "sign_in", code);
+        if (!verify.success()) {
+            verify = emailCodeService.verifyCode(email, "sign_up", code);
+        }
         if (!verify.success()) {
             return new LoginResult(false, verify.message(), null, null, false, null, false);
         }
+
+        PendingSignup pending = pendingSignups.remove(email);
+
+        String finalUsername = (username != null && !username.isBlank())
+                ? username.trim().toLowerCase(Locale.ROOT)
+                : (pending != null ? pending.username() : null);
+
+        String finalPasswordHash = null;
+        if (password != null && !password.isBlank()) {
+            finalPasswordHash = argon2Service.hash(password);
+        } else if (pending != null) {
+            finalPasswordHash = pending.passwordHash();
+        }
+
+        String finalFullName = (fullName != null && !fullName.isBlank())
+                ? fullName.trim()
+                : (pending != null ? pending.fullName() : null);
+
+        String finalHeadline = (headline != null && !headline.isBlank())
+                ? headline.trim()
+                : (pending != null ? pending.headline() : null);
+
+        String finalCurrentCity = (currentCity != null && !currentCity.isBlank())
+                ? currentCity.trim()
+                : (pending != null ? pending.currentCity() : null);
 
         // Find or create user (AU-1)
         Instant now = Instant.now();
@@ -76,14 +225,37 @@ public class AuthService {
             newUser.setEmail(email);
             newUser.setEmailVerifiedAt(now);
             newUser.setStatus("active");
-            return userRepository.save(newUser);
+            return newUser;
         });
 
         if (user.getEmailVerifiedAt() == null) {
             user.setEmailVerifiedAt(now);
         }
         user.setLastLoginAt(now);
-        userRepository.save(user);
+        user.setStatus("active");
+
+        if (finalUsername != null && (user.getUsername() == null || user.getUsername().isBlank())) {
+            user.setUsername(finalUsername);
+        }
+        if (finalPasswordHash != null && user.getPasswordHash() == null) {
+            user.setPasswordHash(finalPasswordHash);
+        }
+        user = userRepository.save(user);
+
+        // Create or update initial Profile entity in app.profiles
+        if (finalFullName != null && !finalFullName.isBlank()) {
+            final Long userId = user.getId();
+            Profile profile = profileRepository.findByUserId(userId)
+                    .orElseGet(() -> new Profile(userId, finalFullName));
+            profile.setFullName(finalFullName);
+            if (finalHeadline != null && !finalHeadline.isBlank()) {
+                profile.setHeadline(finalHeadline);
+            }
+            if (finalCurrentCity != null && !finalCurrentCity.isBlank()) {
+                profile.setCurrentCity(finalCurrentCity);
+            }
+            profileRepository.save(profile);
+        }
 
         // Check if 2FA is required (AU-4)
         if (user.hasTotpEnabled()) {
@@ -93,7 +265,9 @@ public class AuthService {
         }
 
         Session session = sessionService.createSession(user.getId(), ipAddress, userAgent);
-        logSecurity(user.getId(), "LOGIN_EMAIL_CODE", ipAddress, userAgent, "Signed in via email code");
+        String logAction = (pending != null || finalPasswordHash != null) ? "SIGNUP_VERIFIED" : "LOGIN_EMAIL_CODE";
+        String logDetail = (pending != null || finalPasswordHash != null) ? "Signed up and verified email" : "Signed in via email code";
+        logSecurity(user.getId(), logAction, ipAddress, userAgent, logDetail);
 
         return new LoginResult(true, "Signed in successfully.", session, user, false, null, user.getUsername() == null);
     }

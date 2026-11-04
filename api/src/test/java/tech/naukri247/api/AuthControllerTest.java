@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -89,5 +90,88 @@ class AuthControllerTest {
         mockMvc.perform(get("/api/auth/username/check").param("username", "yash.dev"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(true));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/signup calls authService.signup and returns 200 OK")
+    void testSignupSuccess() throws Exception {
+        when(authService.signup(any(), any(), any(), any(), any(), any(), eq(true), any(), any()))
+                .thenReturn(new AuthService.SignupResult(true, "If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes.", 60));
+
+        var req = new AuthController.SignupRequest(
+                "yash@example.com",
+                "StrongPassword123!",
+                "yash.dev",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru",
+                true
+        );
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes."))
+                .andExpect(jsonPath("$.cooldownRemaining").value(60));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/signup returns 400 Bad Request on validation error")
+    void testSignupValidationError() throws Exception {
+        when(authService.signup(any(), any(), any(), any(), any(), any(), eq(false), any(), any()))
+                .thenThrow(new IllegalArgumentException("You must agree to the Privacy Policy to create an account."));
+
+        var req = new AuthController.SignupRequest(
+                "yash@example.com",
+                "StrongPassword123!",
+                "yash.dev",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru",
+                false
+        );
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("You must agree to the Privacy Policy to create an account."));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/signup/verify completes signup and sets cookie")
+    void testSignupVerifySuccess() throws Exception {
+        User user = new User();
+        user.setEmail("yash@example.com");
+        user.setUsername("yash.dev");
+
+        Session session = new Session();
+        session.setId("test-signup-session-999");
+        session.setUserId(2L);
+
+        when(sessionService.getCookieName()).thenReturn("naukri247_session");
+        when(sessionService.isCookieSecure()).thenReturn(false);
+
+        when(authService.verifySignup(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new AuthService.LoginResult(true, "Signed in successfully.", session, user, false, null, false));
+
+        var req = new AuthController.VerifySignupRequest(
+                "yash@example.com",
+                "123456",
+                "yash.dev",
+                "StrongPassword123!",
+                "Yash Vaibhav",
+                "Backend Engineer",
+                "Bengaluru"
+        );
+
+        mockMvc.perform(post("/api/auth/signup/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("Set-Cookie"))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("naukri247_session=test-signup-session-999")))
+                .andExpect(jsonPath("$.user.username").value("yash.dev"));
     }
 }
