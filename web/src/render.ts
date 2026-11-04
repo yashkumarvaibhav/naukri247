@@ -347,13 +347,476 @@ export function renderJob(
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome): string {
-  const main = `<article class="panel">
-      <h1>Sign up</h1>
-      <p class="lede">Accounts aren't in this preview. You can browse every job in the current public snapshot. Sign-in, profiles, and saved searches are a later step.</p>
-      <a class="btn primary" href="/jobs">Browse jobs</a>
+export function renderAccounts(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    view?: "email" | "code" | "password" | "forgot";
+    email?: string;
+    error?: string;
+    message?: string;
+    cooldown?: number;
+  } = {}
+): string {
+  const view = options.view || "email";
+  const emailVal = options.email ? escapeHtml(options.email) : "";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+
+  let formContent = "";
+
+  if (view === "code") {
+    formContent = `
+      ${msgBox}
+      ${errBox}
+      <form method="post" action="/accounts/verify-code" class="stack">
+        <input type="hidden" name="email" value="${emailVal}">
+        <div class="field">
+          <label for="code">Enter the 6-digit code we sent</label>
+          <div class="otp">
+            <input type="text" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="000000">
+          </div>
+          <div class="meta" style="text-align:center;margin-top:8px">
+            Resend in <span id="cooldown">${options.cooldown || 60}s</span> · <a href="/accounts">Wrong email?</a>
+          </div>
+        </div>
+        <button class="btn primary block" type="submit">Verify and continue</button>
+      </form>`;
+  } else if (view === "password") {
+    formContent = `
+      ${msgBox}
+      ${errBox}
+      <form method="post" action="/accounts/login-password" class="stack">
+        <div class="field">
+          <label for="identifier">Email or username</label>
+          <input type="text" id="identifier" name="identifier" value="${emailVal}" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required autocomplete="current-password">
+        </div>
+        <button class="btn primary block" type="submit">Sign in</button>
+        <div class="meta" style="text-align:center;margin-top:10px">
+          <a href="/accounts">Sign in with an email code instead</a> · <a href="/accounts?view=forgot">Forgot password?</a>
+        </div>
+      </form>`;
+  } else if (view === "forgot") {
+    formContent = `
+      ${msgBox}
+      ${errBox}
+      <form method="post" action="/accounts/send-code" class="stack">
+        <input type="hidden" name="purpose" value="reset_password">
+        <div class="field">
+          <label for="email">Enter your verified email</label>
+          <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com">
+        </div>
+        <button class="btn primary block" type="submit">Send password reset code</button>
+        <div class="meta" style="text-align:center;margin-top:10px">
+          <a href="/accounts">Back to sign in</a>
+        </div>
+      </form>`;
+  } else {
+    // Default view: Email or Google (U-3)
+    formContent = `
+      ${msgBox}
+      ${errBox}
+      <a class="btn block" href="/api/auth/google/login" style="background:#f5eee7;color:#15110f;border-color:#f5eee7;font-weight:600">
+        <svg width="18" height="18" viewBox="0 0 18 18" style="margin-right:8px;vertical-align:middle"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>
+        Continue with Google
+      </a>
+      <div class="auth-divider"><span>OR</span></div>
+      <form method="post" action="/accounts/send-code" class="stack">
+        <input type="hidden" name="purpose" value="sign_in">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com">
+        </div>
+        <button class="btn primary block" type="submit">Continue with email</button>
+        <div class="meta" style="text-align:center;margin-top:10px">
+          We'll email you a 6-digit code · <a href="/accounts?view=password">Use a password instead</a>
+        </div>
+      </form>`;
+  }
+
+  const main = `
+    <article class="panel auth-box">
+      <h1 class="page-title">Find jobs that <em class="serif">fit you</em></h1>
+      <p class="lede">Sign up or sign in — it's the same step.</p>
+      ${formContent}
+      <p class="meta" style="font-size:12px;margin-top:20px;text-align:center">
+        By continuing you agree to the privacy notice — your profile is used only to match jobs, and you can delete it any time.
+      </p>
     </article>`;
-  return shell({ title: "Sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+
+  return shell({ title: "Sign in or sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderUsernameChoice(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: { suggestion?: string; error?: string } = {}
+): string {
+  const suggestion = options.suggestion ? escapeHtml(options.suggestion) : "yash.vaibhav";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+
+  const main = `
+    <article class="panel auth-box">
+      <p class="kicker">Step 1 of 2</p>
+      <h1 class="page-title">Choose your username</h1>
+      <p class="lede">Choose a handle for your public link (naukri247.tech/u/username). It cannot be changed later.</p>
+      ${errBox}
+      <form method="post" action="/accounts/username" class="stack">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" value="${suggestion}" required pattern="[a-z0-9._-]{3,30}" autocomplete="off" autofocus>
+          <p class="meta" style="margin-top:6px">3–30 characters, lowercase letters, numbers, '.', '_', and '-'.</p>
+        </div>
+        <button class="btn primary block" type="submit">Confirm username</button>
+      </form>
+    </article>`;
+
+  return shell({ title: "Choose your username — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderTwoStepSetup(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: { secretKey: string; otpauthUri: string; recoveryCodes?: string[]; error?: string }
+): string {
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  let recoveryCodesSection = "";
+
+  if (options.recoveryCodes && options.recoveryCodes.length > 0) {
+    const codeSpans = options.recoveryCodes.map(c => `<span>${escapeHtml(c)}</span>`).join("");
+    recoveryCodesSection = `
+      <div class="note ok" style="margin-top:20px">
+        <b>Two-step verification is active!</b>
+        <p>Save these 10 one-time recovery codes in a safe place. Each code works once if you lose access to your authenticator app.</p>
+        <div class="codes" style="margin:12px 0">${codeSpans}</div>
+        <a class="btn primary block" href="/accounts/security">Done</a>
+      </div>`;
+  }
+
+  const main = `
+    <article class="panel auth-box">
+      <p class="kicker">Security</p>
+      <h1 class="page-title">Set up two-step verification</h1>
+      <p class="lede">Scan the QR code with Google Authenticator, Authy, or 1Password.</p>
+      ${errBox}
+      <div style="display:flex;gap:16px;align-items:center;margin:18px 0">
+        <div class="qr" aria-label="Authenticator setup key">
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i><i></i>
+          <i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i><i></i>
+          <i class="w"></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i>
+          <i></i><i class="w"></i><i></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i>
+          <i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i>
+          <i></i><i class="w"></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i></i>
+          <i class="w"></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i><i></i>
+          <i></i><i class="w"></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="w"></i><i></i><i class="w"></i><i></i><i></i>
+          <i></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i><i></i>
+        </div>
+        <div>
+          <div class="meta">Or enter this key manually:</div>
+          <div class="mono" style="font-weight:600;font-size:15px;margin-top:4px;color:var(--accent)">${escapeHtml(options.secretKey)}</div>
+        </div>
+      </div>
+      <form method="post" action="/accounts/2fa/confirm" class="stack">
+        <input type="hidden" name="secretKey" value="${escapeHtml(options.secretKey)}">
+        <div class="field">
+          <label for="code">Enter the 6-digit code shown in your app</label>
+          <div class="otp">
+            <input type="text" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" required placeholder="000000">
+          </div>
+        </div>
+        <button class="btn primary block" type="submit">Verify and enable</button>
+      </form>
+      ${recoveryCodesSection}
+    </article>`;
+
+  return shell({ title: "Two-step verification — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderProfileBuildStart(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: { error?: string } = {}
+): string {
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+
+  const main = `
+    <article class="panel auth-box">
+      <p class="kicker">Profile · 1 of 4</p>
+      <h1 class="page-title">Build your profile</h1>
+      <p class="lede">A complete profile unlocks matching % scores and personalized search.</p>
+      ${errBox}
+      <form method="post" action="/profile/upload" enctype="multipart/form-data" class="stack" style="margin-top:20px">
+        <div class="drop">
+          <p class="kicker" style="margin-bottom:6px">UPLOAD RESUME</p>
+          <p style="font-weight:600">Drop your resume here, or browse</p>
+          <p class="meta" style="font-size:13px">PDF or Word (.docx) · Up to 2 MB</p>
+          <input type="file" name="resume" id="resume-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="this.form.submit()">
+          <button class="btn sm" type="button" onclick="document.getElementById('resume-file').click()" style="margin-top:12px">Choose file</button>
+        </div>
+      </form>
+      <div class="auth-divider"><span>OR</span></div>
+      <a class="btn block" href="/profile/edit" style="text-align:center">Start from scratch</a>
+    </article>`;
+
+  return shell({ title: "Build profile — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderResumeReview(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    filename: string;
+    fileSize: number;
+    statuses: Record<string, string>;
+    skills: string[];
+    message: string;
+    error?: string;
+  }
+): string {
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const secEntries = Object.entries(options.statuses).map(([name, status]) => {
+    let chipClass = "chip";
+    if (status === "Found") chipClass += " ok";
+    else if (status === "Check this") chipClass += " warn";
+    else chipClass += " err";
+    return `<div class="sec"><b>${escapeHtml(name)}</b><span class="${chipClass}">${escapeHtml(status)}</span></div>`;
+  }).join("");
+
+  const skillChips = options.skills.map(s => `<span class="chip on">${escapeHtml(s)}</span>`).join("");
+
+  const main = `
+    <article class="panel auth-box">
+      <p class="kicker">Profile · 2 of 4</p>
+      <h1 class="page-title">Resume parse review</h1>
+      <div class="drop" style="margin-bottom:14px;padding:12px">
+        <div class="meta" style="font-size:12px">UPLOADED</div>
+        <b>${escapeHtml(options.filename)}</b>
+        <div class="meta" style="font-size:13px">${Math.round(options.fileSize / 1024)} KB</div>
+      </div>
+      <div class="note info">${escapeHtml(options.message)}</div>
+      ${errBox}
+      <div class="stack" style="margin-bottom:18px">
+        ${secEntries}
+      </div>
+      <div style="margin-bottom:18px">
+        <div class="meta" style="margin-bottom:8px">Skills we recognized (${options.skills.length})</div>
+        <div class="chips">${skillChips}</div>
+      </div>
+      <a class="btn primary block" href="/profile/edit" style="text-align:center">Looks good — save and edit</a>
+    </article>`;
+
+  return shell({ title: "Resume review — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderProfileEditor(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    profile: any;
+    taxonomy: any[];
+    saved?: boolean;
+    error?: string;
+  }
+): string {
+  const p = options.profile || {};
+  const msgBox = options.saved ? `<div class="note ok">Profile saved successfully.</div>` : "";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+
+  // Target roles chips from taxonomy sub-domains
+  let subDomainChips = "";
+  if (options.taxonomy && options.taxonomy.length > 0) {
+    for (const domain of options.taxonomy) {
+      subDomainChips += `<div class="meta" style="font-weight:600;margin-top:10px">${escapeHtml(domain.name)}</div><div class="chips">`;
+      for (const sub of domain.subdomains || []) {
+        const isSelected = p.preferences?.targetRoles?.includes(sub.id);
+        subDomainChips += `<label class="chip${isSelected ? " on" : ""}" style="cursor:pointer">
+          <input type="checkbox" name="targetRoles" value="${escapeHtml(sub.id)}"${isSelected ? " checked" : ""}>
+          ${escapeHtml(sub.name)}
+        </label>`;
+      }
+      subDomainChips += `</div>`;
+    }
+  }
+
+  const main = `
+    <article class="panel" style="max-width:800px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <div>
+          <p class="kicker">Profile</p>
+          <h1 class="page-title" style="margin:0">Profile editor</h1>
+        </div>
+        <span class="chip${p.complete ? " ok" : " warn"}">${p.complete ? "Complete ✓" : "Incomplete"}</span>
+      </div>
+      ${msgBox}
+      ${errBox}
+
+      <div class="profile-tabs">
+        <a class="profile-tab active" href="#basics">Basics</a>
+        <a class="profile-tab" href="#education">Education</a>
+        <a class="profile-tab" href="#experience">Experience</a>
+        <a class="profile-tab" href="#projects">Projects</a>
+        <a class="profile-tab" href="#skills">Skills</a>
+        <a class="profile-tab" href="#preferences">Work Preferences</a>
+      </div>
+
+      <form method="post" action="/profile/save" class="stack">
+        <!-- Basics -->
+        <fieldset id="basics">
+          <legend><b>Basics</b></legend>
+          <div class="field">
+            <label for="fullName">Full Name *</label>
+            <input type="text" id="fullName" name="fullName" value="${escapeHtml(p.fullName || "")}" required>
+          </div>
+          <div class="field">
+            <label for="headline">Headline</label>
+            <input type="text" id="headline" name="headline" value="${escapeHtml(p.headline || "")}" placeholder="e.g. SDE II · Distributed Systems">
+          </div>
+          <div class="field">
+            <label for="currentCity">Current City</label>
+            <input type="text" id="currentCity" name="currentCity" value="${escapeHtml(p.currentCity || "")}" placeholder="Bengaluru, Delhi NCR, etc.">
+          </div>
+          <div class="field">
+            <label for="summary">Summary</label>
+            <textarea id="summary" name="summary" rows="3" style="width:100%;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px">${escapeHtml(p.summary || "")}</textarea>
+          </div>
+        </fieldset>
+
+        <!-- Experience & YOE (PR-2) -->
+        <fieldset id="experience">
+          <legend><b>Experience & Years of Experience (PR-2)</b></legend>
+          <p class="meta">Years of experience is computed automatically from full-time jobs. Internships are tracked separately.</p>
+          <div style="display:flex;gap:16px;align-items:center;margin-bottom:14px">
+            <div class="field" style="margin:0">
+              <label for="yoe">Years of Experience</label>
+              <input type="number" step="0.1" id="yoe" name="yearsOfExperience" value="${p.yearsOfExperience || "0.0"}" style="width:120px">
+            </div>
+            <label class="check" style="margin-top:20px">
+              <input type="checkbox" name="yoeOverride" value="true"${p.yoeOverride ? " checked" : ""}>
+              <span>Override automatic calculation</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- Skills (PR-1) -->
+        <fieldset id="skills">
+          <legend><b>Skills (exhaustive)</b></legend>
+          <p class="meta">Add skills grouped by category. A profile needs at least 5 skills to be complete.</p>
+          <div class="field">
+            <label for="skillsInput">Skills (comma-separated)</label>
+            <input type="text" id="skillsInput" name="skillsRaw" value="${escapeHtml((p.skills || []).map((s: any) => s.skillName).join(", "))}">
+          </div>
+        </fieldset>
+
+        <!-- Preferences (PR-1, Taxonomy sub-domains) -->
+        <fieldset id="preferences">
+          <legend><b>Work Preferences</b></legend>
+          <div class="field">
+            <label>Target Roles (Sub-domains from Taxonomy)</label>
+            ${subDomainChips}
+          </div>
+          <div class="field" style="margin-top:14px">
+            <label for="prefLocations">Preferred Locations (comma-separated)</label>
+            <input type="text" id="prefLocations" name="preferredLocationsRaw" value="${escapeHtml((p.preferences?.preferredLocations || []).join(", "))}" placeholder="Bengaluru, Hyderabad, Remote">
+          </div>
+        </fieldset>
+
+        <button class="btn primary block" type="submit" style="margin-top:20px">Save profile</button>
+      </form>
+    </article>`;
+
+  return shell({ title: "Profile editor — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderAccountSecurity(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    user: any;
+    sessions: any[];
+    message?: string;
+    error?: string;
+  }
+): string {
+  const u = options.user || {};
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+
+  const sessionItems = (options.sessions || []).map((s: any) => `
+    <div class="sec">
+      <div>
+        <b>${escapeHtml(s.userAgent || "Browser")}</b>
+        <div class="meta" style="font-size:12px">${escapeHtml(s.ipAddress || "")} · ${s.current ? '<span style="color:var(--accent)">Current session</span>' : 'Active'}</div>
+      </div>
+      ${s.current ? '' : `<form method="post" action="/accounts/sessions/revoke"><input type="hidden" name="sessionId" value="${escapeHtml(s.id)}"><button class="btn tiny" type="submit">Revoke</button></form>`}
+    </div>`).join("");
+
+  const main = `
+    <article class="panel auth-box">
+      <p class="kicker">Account</p>
+      <h1 class="page-title">Account & Security</h1>
+      ${msgBox}
+      ${errBox}
+
+      <div class="stack" style="margin-bottom:20px">
+        <div class="sec">
+          <div><div class="meta">Email</div><b>${escapeHtml(u.email || "")}</b></div>
+          <span class="chip ok">Verified ✓</span>
+        </div>
+        <div class="sec">
+          <div><div class="meta">Username</div><b>${escapeHtml(u.username || "Not set")}</b></div>
+          <span class="chip">Immutable</span>
+        </div>
+        <div class="sec">
+          <div><div class="meta">Two-step verification (TOTP)</div><b>${u.has2fa ? "Enabled" : "Off"}</b></div>
+          <a class="btn tiny" href="${u.has2fa ? '/accounts/2fa/disable' : '/accounts/2fa/setup'}">${u.has2fa ? 'Turn off' : 'Set up'}</a>
+        </div>
+      </div>
+
+      <fieldset style="margin-bottom:20px">
+        <legend><b>Password</b></legend>
+        <p class="meta">${u.hasPassword ? "Change your existing password." : "Optional password: sign in without waiting for an email code."}</p>
+        <form method="post" action="/accounts/password/set" class="stack">
+          <div class="field">
+            <label for="newPassword">New Password (10+ characters)</label>
+            <input type="password" id="newPassword" name="password" minlength="10" required>
+          </div>
+          <button class="btn sm" type="submit">Set password</button>
+        </form>
+      </fieldset>
+
+      <fieldset style="margin-bottom:20px">
+        <legend><b>Active Sessions</b></legend>
+        <div class="stack">${sessionItems}</div>
+        <form method="post" action="/accounts/sessions/revoke-others" style="margin-top:12px">
+          <button class="btn tiny" type="submit">Sign out of other sessions</button>
+        </form>
+      </fieldset>
+
+      <div class="divider"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <form method="post" action="/accounts/logout">
+          <button class="btn" type="submit">Sign out</button>
+        </form>
+        <form method="post" action="/accounts/delete" onsubmit="return confirm('Are you sure you want to delete your account? This action cannot be undone.')">
+          <button class="btn" style="color:#ff7a6b;border-color:#ff7a6b44" type="submit">Delete account</button>
+        </form>
+      </div>
+    </article>`;
+
+  return shell({ title: "Account & security — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
 
 export function renderStatus(

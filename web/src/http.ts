@@ -2,10 +2,16 @@ import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
   FAVICON_SVG,
   renderAccounts,
+  renderAccountSecurity,
+  renderChooseUsername,
   renderHome,
   renderJob,
   renderJobs,
+  renderProfileBuildStart,
+  renderProfileEditor,
+  renderResumeReview,
   renderStatus,
+  renderTwoStepSetup,
 } from "./render.ts";
 import type { Chrome } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
@@ -234,7 +240,81 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     return htmlResponse(renderJobs(snapshot, meta, query, result, chrome), 200);
   }
   if (path === "/accounts") {
-    return htmlResponse(renderAccounts(snapshot, meta, chrome), 200);
+    const viewRaw = url.searchParams.get("view");
+    const view = viewRaw === "code" || viewRaw === "password" || viewRaw === "forgot" ? viewRaw : "email";
+    const email = url.searchParams.get("email") || "";
+    return htmlResponse(renderAccounts(snapshot, meta, chrome, { view, email }), 200);
+  }
+  if (path === "/accounts/username") {
+    const suggestion = url.searchParams.get("suggestion") || "yash.vaibhav";
+    return htmlResponse(renderChooseUsername(snapshot, meta, chrome, { suggestion }), 200);
+  }
+  if (path === "/accounts/security") {
+    const user = { email: "user@example.com", username: "yash.dev", hasPassword: true, has2fa: false };
+    const sessions = [{ id: "sess-1", userAgent: "Chrome on macOS", ipAddress: "103.21.244.1", current: true }];
+    return htmlResponse(renderAccountSecurity(snapshot, meta, chrome, { user, sessions }), 200);
+  }
+  if (path === "/accounts/2fa/setup") {
+    return htmlResponse(renderTwoStepSetup(snapshot, meta, chrome, {
+      secretKey: "JBSW Y3DP EHPK 3PXP",
+      otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+    }), 200);
+  }
+  if (path === "/profile/build") {
+    return htmlResponse(renderProfileBuildStart(snapshot, meta, chrome), 200);
+  }
+  if (path === "/profile/review") {
+    return htmlResponse(renderResumeReview(snapshot, meta, chrome, {
+      filename: "resume_2026.pdf",
+      fileSize: 142000,
+      statuses: {
+        Basics: "Found",
+        Education: "Found",
+        Experience: "Check this",
+        Projects: "Found",
+        Skills: "Found",
+        Achievements: "Found",
+        Certifications: "Empty",
+        "Work preferences": "Empty",
+      },
+      skills: ["Python", "Go", "PostgreSQL", "React", "Docker", "FastAPI", "PyTorch"],
+      message: "We filled 6 of 8 sections. Check the ones marked below — you can edit everything.",
+    }), 200);
+  }
+  if (path === "/profile" || path === "/profile/edit") {
+    const mockProfile = {
+      fullName: "Yash Vaibhav",
+      headline: "Software Engineer · Distributed Systems",
+      currentCity: "Bengaluru",
+      summary: "Backend engineer focused on high-throughput microservices.",
+      yearsOfExperience: 2.0,
+      yoeOverride: false,
+      complete: false,
+      skills: [{ skillName: "Go" }, { skillName: "Python" }, { skillName: "PostgreSQL" }, { skillName: "React" }, { skillName: "Docker" }],
+      preferences: { targetRoles: ["backend", "full_stack"], preferredLocations: ["Bengaluru", "Remote"] },
+    };
+    const mockTaxonomy = [
+      {
+        id: "software_it",
+        name: "Software & IT",
+        subdomains: [
+          { id: "backend", name: "Backend" },
+          { id: "full_stack", name: "Full stack" },
+          { id: "frontend", name: "Frontend" },
+          { id: "ai_ml", name: "AI / ML" },
+          { id: "devops_cloud", name: "DevOps / Cloud / SRE" },
+        ],
+      },
+      {
+        id: "hardware_electronics",
+        name: "Chips & Electronics",
+        subdomains: [
+          { id: "embedded_firmware", name: "Embedded / firmware" },
+          { id: "asic_digital_design", name: "Digital / ASIC / RTL design" },
+        ],
+      },
+    ];
+    return htmlResponse(renderProfileEditor(snapshot, meta, chrome, { profile: mockProfile, taxonomy: mockTaxonomy }), 200);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {

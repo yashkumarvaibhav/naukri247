@@ -174,3 +174,60 @@ test("a missing snapshot is a calm page, not an empty response", async () => {
   assert.match(body, /can&#39;t read its job snapshot/);
   assert.match(body, /<h1>/);
 });
+
+test("accounts and profile screens render with copy and controls", async () => {
+  // U-3: Sign up / sign in
+  const accounts = await text(await get("/accounts"));
+  assert.match(accounts, /Continue with Google/);
+  assert.match(accounts, /Continue with email/);
+  assert.match(accounts, /Use a password instead/);
+  assert.match(accounts, /By continuing you agree to the privacy notice/);
+
+  // U-3 code view
+  const codeView = await text(await get("/accounts?view=code&email=yash%40example.com"));
+  assert.match(codeView, /Enter the 6-digit code we sent/);
+  assert.match(codeView, /Wrong email\?/);
+
+  // U-4b: Choose username
+  const usernameScreen = await text(await get("/accounts/username?suggestion=yash.vaibhav"));
+  assert.match(usernameScreen, /Choose your username/);
+  assert.match(usernameScreen, /yash\.vaibhav/);
+  assert.match(usernameScreen, /cannot be changed later/);
+
+  // U-5: Two-step setup
+  const totpScreen = await text(await get("/accounts/2fa/setup"));
+  assert.match(totpScreen, /Set up two-step verification/);
+  assert.match(totpScreen, /JBSW Y3DP EHPK 3PXP/);
+
+  // U-7: Profile build start
+  const buildStart = await text(await get("/profile/build"));
+  assert.match(buildStart, /Build your profile/);
+  assert.match(buildStart, /Drop your resume here, or browse/);
+  assert.match(buildStart, /Start from scratch/);
+
+  // U-8: Resume parse review
+  const reviewScreen = await text(await get("/profile/review"));
+  assert.match(reviewScreen, /Resume parse review/);
+  assert.match(reviewScreen, /resume_2026\.pdf/);
+  assert.match(reviewScreen, /Found/);
+  assert.match(reviewScreen, /Check this/);
+  assert.match(reviewScreen, /Empty/);
+  assert.match(reviewScreen, /Skills we recognized/);
+  assert.match(reviewScreen, /Looks good — save and edit/);
+
+  // U-9: Profile editor
+  const profileEditor = await text(await get("/profile"));
+  assert.match(profileEditor, /Profile editor/);
+  assert.match(profileEditor, /Years of Experience/);
+  assert.match(profileEditor, /Override automatic calculation/);
+  assert.match(profileEditor, /Target Roles \(Sub-domains from Taxonomy\)/);
+  assert.match(profileEditor, /Software &amp; IT/);
+
+  // U-16: Account & security
+  const securityScreen = await text(await get("/accounts/security"));
+  assert.match(securityScreen, /Account &amp; Security/);
+  assert.match(securityScreen, /Verified ✓/);
+  assert.match(securityScreen, /Immutable/);
+  assert.match(securityScreen, /Active Sessions/);
+  assert.match(securityScreen, /Delete account/);
+});
