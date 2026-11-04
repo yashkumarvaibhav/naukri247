@@ -94,7 +94,7 @@ benchmark precision=1.000 recall=0.993 domain=0.993 subdomain_f1=0.953 keep_tp=1
 
 ## CI
 
-The link for the final pushed SHA is added after that run is green.
+`36f5f7c` is green: [41747030469](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41747030469). That run is vet, staticcheck, gosec, govulncheck, `go test -race` with CI Postgres, the frozen classifier benchmark, the extraction sample, and both Linux builds.
 
 ## Open
 
