@@ -16,7 +16,7 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   await expect(page.locator(".cards > .card")).toHaveCount(1); await expect(page.locator(".cards")).toContainText("PayPal");
   await page.goto("/jobs/soft-paypal"); await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await page.goto("/signin?next=https%3A%2F%2Fevil.test%2Fjobs"); await expect(page).toHaveURL(/127\.0\.0\.1:4173\/jobs$/);
-  for (const alternate of ["/api/jobs", "/snapshot.json", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/assets/preview-snapshot.json", "/data/preview-snapshot.json?raw", "/@fs" + process.cwd() + "/data/preview-snapshot.json"]) {
+  for (const alternate of ["/api/jobs", "/snapshot.json", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/assets/preview-snapshot.json", "/data/preview-snapshot.json?raw", "/@id/__x00__virtual:naukri247/snapshot", "/@fs" + process.cwd() + "/data/preview-snapshot.json"]) {
     const response = await page.request.get(alternate); html = await response.text();
     expect(response.status(), alternate).not.toBe(200); expect(html.includes("example.com/jobs/paypal")).toBe(false); expect(html.includes("Sr Software Engineer")).toBe(false);
   }

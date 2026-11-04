@@ -129,6 +129,7 @@ public class FakeProviders implements AutoCloseable {
                 value == null ? 404 : 200,
                 JSONObjectUtils.toJSONString(Map.of("code", value == null ? "" : value)));
           });
+      server.createContext("/status", e -> {var p=params(e.getRequestURI().getRawQuery());String status=p.get("status");if(!Set.of("active","locked","deleting").contains(status)){reply(e,400,"{}");return;}statusChange.accept(p.get("email"),status);reply(e,200,"{}");});
       server.createContext(
           "/isolate",
           e -> {

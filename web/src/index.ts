@@ -1,5 +1,5 @@
-import metaJson from "../data/snapshot-meta.json";
-import snapshotJson from "../data/preview-snapshot.json";
+import metaJson from "virtual:naukri247/meta";
+import snapshotJson from "virtual:naukri247/snapshot";
 import { handleRequest, renderFailure } from "./http.ts";
 import { loadPreview } from "./snapshot.ts";
 
