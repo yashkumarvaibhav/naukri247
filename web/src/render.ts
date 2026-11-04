@@ -13,6 +13,7 @@ const counts = new Intl.NumberFormat("en-IN");
 export type Chrome = {
   theme: "dark" | "light";
   returnTo: string;
+  account?: boolean;
 };
 
 export function escapeHtml(value: string): string {
@@ -84,8 +85,8 @@ function shell(options: {
         <a href="/#serve">What we serve</a>
         <a href="/#how">How it works</a>
         <a href="/#years">Experience</a>
-        <a href="/signin"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a>
-        <a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>
+        <a href="${options.chrome.account ? "/accounts" : "/signin"}"${options.chrome.account ? current("accounts") : options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>${options.chrome.account ? "Account" : "Sign in"}</a>
+        ${options.chrome.account ? "" : `<a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>

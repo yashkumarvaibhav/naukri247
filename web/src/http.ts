@@ -208,6 +208,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
+    chrome.account = true;
     sessionCookies.push(...check.headers.getSetCookie());
   }
 

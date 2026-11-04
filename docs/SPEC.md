@@ -21,7 +21,7 @@ Everything runs on free tiers.
 | Crawler (public job data only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia for now; moves to an India region before real users' data (see QUESTIONS Q-01). |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
-| Website | Cloudflare Workers + static assets on `naukri247.tech` | Keeps a cached copy of each user's list (KV) so the site works when the API is down. |
+| Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
 | Files (resumes) and backups | Cloudflare R2 (private bucket) — see §13a | Users' data never on Mudit's server; public job-data backups may also be kept there. |
 | Tests | GitHub Actions | Never on the user's laptop. |
 
@@ -47,10 +47,11 @@ posting metadata or embedded job payloads. This supersedes the previous public-b
 fallback rule for the new build; filtering and the release guard remain unchanged.
 
 
-If the API or database is down, the website shows the user's last saved list from Cloudflare (MA-8) with "updated X
-ago" and disables actions that need the server with a calm message. A missed or failed crawl is invisible to users:
-they keep seeing the existing jobs with the time of the last refresh. Mudit's server is never in the path of a user
-request (it only writes to the database).
+If the identity API or database is unavailable, show the calm signin/unavailable flow without
+individual job data. The generic landing remains available. A missed/failed crawl can be hidden
+from authenticated users by the saved snapshot only after current session validation succeeds.
+Mudit's server is never in the path of a user request. Future cached personalized lists (MA-8)
+cannot bypass this authentication gate.
 
 ## 4. Crawler (milestone M1)
 
@@ -252,7 +253,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
     (and full name if the provider omitted it), then may set up TOTP and are signed in automatically.
     A verified Google email matching an existing account signs into that same account and links Google.
   - **First sign-in**, including automatic sign-in after signup, shows **Complete your profile for personalized
-    job matching**, with a working Skip for now path to public jobs. Persist acknowledgement so this first-time
+    job matching**, with a working Skip for now path to authenticated jobs. Persist acknowledgement so this first-time
     prompt is not shown on every page/login. The profile editor/resume flow is PR-1…PR-5, a separately delivered slice;
     no fabricated parsed/completed profile or matching result is acceptable in account onboarding.
 - **AU-2 Password:** required during email signup, not required for Google-only accounts. Minimum 10 characters,
@@ -337,6 +338,6 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 ## 14. Milestones
 
-M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
+M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + saved job browsing (account-gated in the new build) →
 M4 accounts (separate email signup/password signin or Google, required username, optional two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
 M7 email alerts.

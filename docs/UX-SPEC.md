@@ -32,7 +32,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | ID | Screen | Purpose |
 |---|---|---|
 | U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
-| U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; sample job deck; Sign up / Browse jobs |
+| U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; generic concept deck and aggregate counts; Sign up / Sign in to browse jobs |
 | U-2 | Browse jobs (signed in) | Verified session required; filters and no match % in this slice |
 | U-3 | Separate sign-in screen | Username/email + password · **Continue with Google** · Sign up · Forgot password. TOTP/recovery challenge after a valid password when enabled. No passwordless email-code login. |
 | U-3a | Sign-up credentials (after username) | Full name, email, password, confirm password, consent notice; Back preserves non-secret choices, passwords never enter URLs/cookies |

@@ -31,6 +31,7 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
 
   await page.goto("/jobs");
   await expect(page.locator(".cards > .card")).toHaveCount(14);
+  await expect(page.locator('.nav a[href="/accounts"]')).toHaveText("Account");
   if (testInfo.project.name === "mobile-360") {
     await expect(page.locator(".filters-rail")).toBeHidden();
     await tabTo(page, "#filters-toggle");
