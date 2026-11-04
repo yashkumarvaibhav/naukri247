@@ -1,0 +1,57 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: naukri247-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/naukri247}
+    username: ${DATABASE_USERNAME:naukri247}
+    password: ${DATABASE_PASSWORD:naukri247}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 20000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: app
+        jdbc:
+          lob:
+            non_contextual_creation: true
+  flyway:
+    enabled: true
+    default-schema: app
+    schemas:
+      - app
+    locations:
+      - classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
+
+app:
+  cookie:
+    name: naukri247_session
+    secure: ${COOKIE_SECURE:false}
+    same-site: Lax
+  totp:
+    encryption-key: ${TOTP_ENCRYPTION_KEY:0123456789abcdef0123456789abcdef}
+  email:
+    rate-limit-per-hour: 5
+    cooldown-seconds: 60
+    expiry-minutes: 10
+    max-attempts: 5
+    from: "no-reply@naukri247.tech"
+  resend:
+    api-key: ${RESEND_API_KEY:}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
