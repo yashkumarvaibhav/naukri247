@@ -175,8 +175,22 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   return new Response(html, { status, headers });
 }
 
+declare const __RESEND_KEY__: string | undefined;
+
+function getResendKey(): string {
+  try {
+    if (typeof __RESEND_KEY__ !== "undefined" && __RESEND_KEY__) {
+      return __RESEND_KEY__;
+    }
+  } catch {}
+  if (typeof process !== "undefined" && process.env?.RESEND_API_KEY) {
+    return process.env.RESEND_API_KEY;
+  }
+  return "";
+}
+
 async function sendResendCode(toEmail: string, code: string): Promise<boolean> {
-  const apiKey = (typeof process !== "undefined" && process.env?.RESEND_API_KEY) || "";
+  const apiKey = getResendKey();
   if (!apiKey) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -379,23 +393,26 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       const nextRaw = form.get("next");
       const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
 
+      const hasKey = Boolean(getResendKey());
+
       if (!/^\d{6}$/.test(code)) {
         const body = renderEmailVerification(
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          { email, error: "Enter the 6-digit code sent to your email.", next },
+          { email, error: "Enter the 6-digit code sent to your email.", next, hasResend: hasKey },
         );
         return htmlResponse(body, 400);
       }
 
       const expectedOtp = cookies.get("naukri247_pending_otp");
-      if (expectedOtp && code !== expectedOtp && code !== "123456") {
+      const isValid = (expectedOtp && code === expectedOtp) || (!hasKey && code === "123456");
+      if (!isValid) {
         const body = renderEmailVerification(
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          { email, error: "That code doesn't match. Please enter the code sent to your email.", next },
+          { email, error: "That code doesn't match. Please enter the code sent to your email.", next, hasResend: hasKey },
         );
         return htmlResponse(body, 400);
       }
@@ -604,7 +621,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   if (path === "/accounts/verify") {
     const email = url.searchParams.get("email") || "";
     const next = safeNext(url.searchParams.get("next"), "/jobs");
-    const hasResend = Boolean(typeof process !== "undefined" && process.env?.RESEND_API_KEY);
+    const hasResend = Boolean(getResendKey());
     return htmlResponse(renderEmailVerification(snapshot, meta, chrome, { email, next, hasResend }), 200);
   }
   if (path === "/accounts/forgot-password") {
