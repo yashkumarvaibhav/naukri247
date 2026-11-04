@@ -22,8 +22,24 @@ jobs:
       - name: package the CI fixture
         run: npm run prepare:fixture
       - name: test
-        run: npm test
+        run: |
+          sha256sum data/preview-snapshot.json data/snapshot-meta.json > "$RUNNER_TEMP/naukri247-snapshot-before-tests.sha256"
+          npm test
+          sha256sum --check "$RUNNER_TEMP/naukri247-snapshot-before-tests.sha256"
       - name: typecheck
         run: npm run typecheck
       - name: build
         run: npm run build
+      - name: install CI browser
+        run: npx playwright install --with-deps chromium
+      - name: browser checks and screenshots
+        run: npm run test:browser
+      - name: save browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-preview-browser-${{ github.sha }}
+          path: |
+            web/test-results/
+            web/playwright-report/
+          retention-days: 7

@@ -26,6 +26,8 @@ node_modules/
 .dev.vars
 web/.cloudflare/
 web/data/*.json
+web/test-results/
+web/playwright-report/
 
 # run outputs
 out/

@@ -13,6 +13,12 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 4. Calm app, rich homepage: motion lives on the homepage only (BRAND §5).
 5. Works on a phone first.
 
+**Current public preview (2026-11-04, D-040/D-041):** U-1/U-2 and basic public job detail use one approved saved
+metadata snapshot, without accounts or personalized matching. Keep desktop cards, collapsible mobile filters,
+orange controls and the remembered light theme. The user removed the detailed snapshot/crawl/hash panel and the
+visible pause-motion control. Preserve both data timestamps internally and reduced-motion support; do not describe
+the export time as a fresh source crawl. Later signed-in screens and matching below remain future scope.
+
 ## 2. Screens
 
 | ID | Screen | Purpose |
@@ -95,5 +101,5 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 ## 7. Accessibility and motion
 
 WCAG 2.2 AA contrast on the warm dark palette; focus rings in accent glow; all actions keyboard reachable;
-`prefers-reduced-motion` and a visible "Pause motion" switch on the homepage; no motion on app pages beyond small
-fades.
+`prefers-reduced-motion`; no motion on app pages beyond small fades. The current preview has no visible
+"Pause motion" switch, as requested by the user on 2026-11-04 (D-041).

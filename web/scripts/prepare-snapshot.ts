@@ -9,12 +9,21 @@ const webRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const repoRoot = resolve(webRoot, "..");
 const fixturePath = resolve(webRoot, "fixtures/preview-snapshot.json");
 const defaultReview = resolve(repoRoot, "../research/preview/naukri247-jobs-preview-2026-11-04.json");
-const outDir = resolve(webRoot, "data");
+const args = process.argv.slice(2);
+const outputIndex = args.indexOf("--out-dir");
+const output = outputIndex === -1 ? undefined : args[outputIndex + 1];
+const modes = args.filter((arg, index) => outputIndex === -1 || (index !== outputIndex && index !== outputIndex + 1));
+if ((outputIndex !== -1 && (!output || output.startsWith("--"))) ||
+    modes.some((arg) => arg !== "--fixture" && arg !== "--review")) {
+  console.error("Use --fixture or --review, with an optional --out-dir path");
+  process.exit(1);
+}
+const outDir = output ? resolve(output) : resolve(webRoot, "data");
 const outSnapshot = resolve(outDir, "preview-snapshot.json");
 const outMeta = resolve(outDir, "snapshot-meta.json");
 
-const fixture = process.argv.includes("--fixture");
-const review = process.argv.includes("--review");
+const fixture = modes.includes("--fixture");
+const review = modes.includes("--review");
 if (fixture === review) {
   console.error("Use exactly one of --fixture or --review");
   process.exit(1);

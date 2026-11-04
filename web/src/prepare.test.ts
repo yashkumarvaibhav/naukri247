@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -18,12 +20,19 @@ function run(args: string[], env: NodeJS.ProcessEnv = process.env): ReturnType<t
   });
 }
 
-test("fixture mode writes the small file and ignores the review override", () => {
-  const wrote = run(["--fixture"], { ...process.env, NAUKRI247_SNAPSHOT: "/tmp/naukri247-missing-snapshot.json" });
+test("fixture preparation and failed review only touch their isolated output", (t) => {
+  const outDir = mkdtempSync(join(tmpdir(), "naukri247-prepare-"));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  const liveSnapshot = new URL("../data/preview-snapshot.json", import.meta.url);
+  const liveMeta = new URL("../data/snapshot-meta.json", import.meta.url);
+  const readExisting = (path: URL) => existsSync(path) ? readFileSync(path) : null;
+  const beforeSnapshot = readExisting(liveSnapshot);
+  const beforeMeta = readExisting(liveMeta);
+  const wrote = run(["--fixture", "--out-dir", outDir], { ...process.env, NAUKRI247_SNAPSHOT: "/tmp/naukri247-missing-snapshot.json" });
   assert.equal(wrote.status, 0, wrote.stderr);
-  const bytes = readFileSync(new URL("../data/preview-snapshot.json", import.meta.url));
+  const bytes = readFileSync(join(outDir, "preview-snapshot.json"));
   const digest = createHash("sha256").update(bytes).digest("hex");
-  const meta = JSON.parse(readFileSync(new URL("../data/snapshot-meta.json", import.meta.url), "utf8")) as {
+  const meta = JSON.parse(readFileSync(join(outDir, "snapshot-meta.json"), "utf8")) as {
     sha256: string;
     jobCount: number;
     sourceName: string;
@@ -31,10 +40,15 @@ test("fixture mode writes the small file and ignores the review override", () =>
   assert.equal(meta.sha256, digest);
   assert.equal(meta.jobCount, 14);
   assert.equal(meta.sourceName, "preview-snapshot.json");
-  const rejected = run(["--review"], { ...process.env, NAUKRI247_SNAPSHOT: fixturePath });
+  // Failure must preserve existing output, even when it is not the fixture we just prepared.
+  const sentinel = Buffer.from("previously prepared review bytes\n");
+  writeFileSync(join(outDir, "preview-snapshot.json"), sentinel);
+  const rejected = run(["--review", "--out-dir", outDir], { ...process.env, NAUKRI247_SNAPSHOT: fixturePath });
   assert.notEqual(rejected.status, 0);
-  const after = JSON.parse(readFileSync(new URL("../data/snapshot-meta.json", import.meta.url), "utf8")) as { jobCount: number };
-  assert.equal(after.jobCount, 14);
+  assert.deepEqual(readFileSync(join(outDir, "preview-snapshot.json")), sentinel);
+  assert.deepEqual(readFileSync(join(outDir, "snapshot-meta.json"), "utf8"), JSON.stringify(meta, null, 2) + "\n");
+  assert.deepEqual(readExisting(liveSnapshot), beforeSnapshot);
+  assert.deepEqual(readExisting(liveMeta), beforeMeta);
 });
 
 test("generated snapshot data is not tracked", () => {
