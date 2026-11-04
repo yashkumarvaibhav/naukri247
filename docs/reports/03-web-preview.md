@@ -63,9 +63,13 @@ npm run typecheck
 npm run build
 ```
 
-That run, on `9e1e9e8bba7c7cab38db96120c4756e27bbfb8eb`, succeeded:
+The preview code at `9e1e9e8bba7c7cab38db96120c4756e27bbfb8eb` succeeded:
 
 https://github.com/yashkumarvaibhav/naukri247/actions/runs/41755370239
+
+The same workflow on the report commit `ebb4fa0ca0437d41bb69c62810dde57e850b9fd9` also succeeded:
+
+https://github.com/yashkumarvaibhav/naukri247/actions/runs/41755531449
 
 CI does not produce screenshots. The browser was not opened on this machine.
 
