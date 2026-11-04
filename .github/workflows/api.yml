@@ -1,0 +1,43 @@
+name: api
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: naukri247
+          POSTGRES_PASSWORD: naukri247
+          POSTGRES_DB: naukri247
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U naukri247 -d naukri247"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: jdbc:postgresql://localhost:5432/naukri247
+      DATABASE_USERNAME: naukri247
+      DATABASE_PASSWORD: naukri247
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
+      COOKIE_SECURE: false
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+      - name: test
+        run: mvn -B test
+      - name: package
+        run: mvn -B package -DskipTests
