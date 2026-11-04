@@ -31,7 +31,7 @@ jobs:
       - name: build
         run: npm run build
       - name: inspect server-only build output
-        run: find .cloudflare/output -maxdepth 4 -type f | sort
+        run: node --experimental-strip-types scripts/check-private-output.ts
       - name: install CI browser
         run: npx playwright install --with-deps chromium
       - name: browser checks and screenshots

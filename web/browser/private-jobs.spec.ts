@@ -16,11 +16,12 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   await expect(page.locator(".cards > .card")).toHaveCount(1); await expect(page.locator(".cards")).toContainText("PayPal");
   await page.goto("/jobs/soft-paypal"); await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await page.goto("/signin?next=https%3A%2F%2Fevil.test%2Fjobs"); await expect(page).toHaveURL(/127\.0\.0\.1:4173\/jobs$/);
-  for (const alternate of ["/api/jobs", "/snapshot.json", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/assets/preview-snapshot.json"]) {
+  for (const alternate of ["/api/jobs", "/snapshot.json", "/data/preview-snapshot.json", "/fixtures/preview-snapshot.json", "/assets/preview-snapshot.json", "/data/preview-snapshot.json?raw", "/@fs" + process.cwd() + "/data/preview-snapshot.json"]) {
     const response = await page.request.get(alternate); html = await response.text();
-    expect(response.status()).not.toBe(200); expect(html.includes("example.com/jobs/paypal")).toBe(false); expect(html.includes("Sr Software Engineer")).toBe(false);
+    expect(response.status(), alternate).not.toBe(200); expect(html.includes("example.com/jobs/paypal")).toBe(false); expect(html.includes("Sr Software Engineer")).toBe(false);
   }
   const stale = await context.storageState(); const other = await browser.newContext({ storageState: stale });
+  await other.route("**/*", async (route) => { const host = new URL(route.request().url()).hostname; if (host === "127.0.0.1" || host === "localhost") await route.continue(); else await route.abort("blockedbyclient"); });
   const oldPage = await other.newPage(); await oldPage.goto("http://127.0.0.1:4173/jobs/soft-paypal"); await expect(oldPage.locator(".detail")).toBeVisible(); await oldPage.goto("http://127.0.0.1:4173/");
   const me = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
   expect((await page.request.post("/api/auth/signout", { data: {}, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": me.csrf } })).status()).toBe(200);
