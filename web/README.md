@@ -50,3 +50,22 @@ record. The recovered public-only Worker stays serving until a later authorized 
 The current UI retains cards, mobile filter disclosure, orange controls, reduced motion and a remembered light
 theme. The detailed timestamp/hash panel and pause button remain removed per the user's 2026-11-04 choices.
 Export time and last full crawl remain separate in the snapshot; the list is not a live feed or personalized search.
+
+
+## Separate authentication (04a-r, not deployed)
+
+`/signup` starts with username, then credentials, email verification, optional real TOTP and
+recovery-code save, automatic signin and the first-signin profile nudge. `/signin` accepts
+username/email + password or Google; `/reset-password` performs protected recovery. All state
+comes from the API; legacy passwordless email-code login routes are not forwarded.
+
+Configure fixed `NAUKRI247_API_ORIGIN` and matching `NAUKRI247_GATEWAY_KEY` through the declared
+Worker secret bindings at a separately authorized deployment. Missing API configuration is a
+calm unavailable auth screen, while public `/jobs` needs no API. See `api/README.md` for state,
+CSRF, code/password/factor limits, encryption and rollout prerequisites.
+
+The API workflow additionally drives the real Worker → Spring → isolated Postgres flow with
+a recording sender/local OIDC provider. Test-only loopback isolation/time endpoints reset each
+browser case and advance clocks; production JAR exclusion is checked. External browser page
+requests, including Google/fonts, are blocked. Account screenshots mask generated test secrets,
+passwords and recovery codes while preserving actual UI/state. No static mock account pages.
