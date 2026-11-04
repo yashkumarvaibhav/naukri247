@@ -124,7 +124,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const paused = await handleRequest(
     new Request("https://preview.local/motion", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "state=paused&next=/",
     }),
     snapshot,
@@ -153,7 +153,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const themed = await handleRequest(
     new Request("https://preview.local/theme", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "theme=light&next=/jobs%3Ffield%3Dsoftware_it",
     }),
     snapshot,
@@ -168,7 +168,7 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   const rejected = await handleRequest(
     new Request("https://preview.local/theme", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
       body: "theme=blue&next=https://evil.example",
     }),
     snapshot,
@@ -223,5 +223,13 @@ test("signed-out landing and alternate routes contain no individual job metadata
       assert.equal(body.includes(job.title), false, path + " leaked a title");
     }
     if (path !== "/") assert.equal(response.status, 404);
+  }
+});
+
+
+test("cross-origin preference posts cannot change cookies", async () => {
+  for (const path of ["/theme", "/skip-intro"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot);
+    assert.equal(response.status, 403); assert.equal(response.headers.has("set-cookie"), false);
   }
 });

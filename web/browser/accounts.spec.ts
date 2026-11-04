@@ -65,6 +65,8 @@ test("ordered email signup, optional skip, automatic signin and persistent profi
   await page.getByLabel("Username", { exact: true }).fill(username); await expect(page.getByText("Available ✓")).toBeVisible(); await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible(); await capture(page, info, "03-signup-credentials");
   await page.getByLabel("Full name", { exact: true }).fill("Test Person"); await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD + " mismatch"); await page.getByRole("button", { name: "Send verification code" }).click();
+  await expect(page.getByText("Those passwords don't match. Please enter them again.", { exact: true })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); expect((await page.request.get("/jobs", { maxRedirects: 0 })).status()).toBe(303); await capture(page, info, "04-email-verification");
   await page.reload(); await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();

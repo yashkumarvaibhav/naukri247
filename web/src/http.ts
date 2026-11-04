@@ -214,6 +214,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
 
   if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
+    if (request.headers.get("origin") !== url.origin) {
+      return respond(renderStatus(null, null, chrome, "Open the page again", "Open the site again before changing preferences.", `<a class="btn" href="/">Home</a>`), 403);
+    }
     const form = await request.formData();
     const nextRaw = form.get("next");
     const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");

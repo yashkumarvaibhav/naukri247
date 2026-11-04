@@ -13,9 +13,9 @@ export default defineConfig({
   plugins: [
     {
       name: "naukri247-private-snapshot",
-      resolveId(id) { return privateInputs[id] ? "\0" + id : null; },
+      resolveId(id) { return Object.hasOwn(privateInputs, id) ? "\0" + id : null; },
       async load(id) {
-        const file = privateInputs[id.slice(1)];
+        const file = Object.hasOwn(privateInputs, id.slice(1)) ? privateInputs[id.slice(1)] : undefined;
         if (!id.startsWith("\0") || !file) return null;
         if (this.environment.name !== "ssr") throw new Error("Snapshot data is private to the Worker");
         const path = resolve(process.cwd(), file); this.addWatchFile(path);
