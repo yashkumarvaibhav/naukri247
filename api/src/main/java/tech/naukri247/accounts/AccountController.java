@@ -264,7 +264,7 @@ public class AccountController {
             "__Host-naukri247_session",
             result.session().token(),
             Accounts.SESSION_LIFE.toSeconds());
-        return ResponseEntity.status(303).header("Location", "/accounts").build();
+        return ResponseEntity.status(303).header("Location", "/signin").build();
       }
       return ResponseEntity.status(303).header("Location", "/signup").build();
     } catch (ApiError e) {

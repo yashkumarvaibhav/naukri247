@@ -1,9 +1,9 @@
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
-import { compareJobs, jobsHref, PAGE_SIZE } from "./filter.ts";
+import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
-import type { Domain, JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
+import type { JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
 
 export const EMPTY_FILTERS_MESSAGE =
   "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
@@ -26,22 +26,6 @@ export function escapeHtml(value: string): string {
 
 function formatCount(value: number): string {
   return counts.format(value);
-}
-
-function sampleJobs(jobs: readonly PreviewJob[]): PreviewJob[] {
-  const sorted = jobs.slice().sort(compareJobs);
-  const picks: PreviewJob[] = [];
-  const single = (domain: Domain) =>
-    sorted.find((job) => job.domains.length === 1 && job.domains[0] === domain);
-  const software = single("software_it");
-  const hardware = single("hardware_electronics");
-  const dual = sorted.find(
-    (job) => job.domains.includes("software_it") && job.domains.includes("hardware_electronics"),
-  );
-  if (software) picks.push(software);
-  if (hardware) picks.push(hardware);
-  if (dual) picks.push(dual);
-  return picks;
 }
 
 function shell(options: {
@@ -127,13 +111,11 @@ function jobCard(job: PreviewJob, href: string): string {
 
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean): string {
   const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
-  const samples = sampleJobs(snapshot.jobs)
-    .map((job) => jobCard(job, `/jobs/${job.id}`))
-    .join("");
+  const samples = `<article class="card"><p class="kicker">01 / Discover</p><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><p class="kicker">02 / Refine</p><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><p class="kicker">03 / Apply</p><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
   const main = `<section class="grid-2">
       <div>
         <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
-        <p class="lede">This preview is the public list already collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
+        <p class="lede">Sign in to browse jobs collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
           <a class="btn" href="/signup">Sign up</a>
@@ -147,11 +129,11 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       <div class="deck">${samples}</div>
     </section>
     ${pairScene("serve", "rings", "What we serve", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
-      ["Software & IT", "CSE and IT roles from the public snapshot.", ["Software & IT"]],
+      ["Software & IT", "CSE and IT roles across company career pages.", ["Software & IT"]],
       ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
     ])}
     ${pairScene("how", "sheets", "How the list is made", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
-      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. This preview reads one saved public snapshot.", ["Career sites"]],
+      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. Signed-in browsing reads the saved snapshot.", ["Career sites"]],
       ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
     ])}
     ${pairScene("years", "panels", "Experience", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
@@ -161,7 +143,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
     <section class="peach">
       <h2>Software &amp; IT, and Chips &amp; Electronics.</h2>
       <p>These are role groups, not degree rules. A job in both groups shows up in both lists. Experience that a posting does not state stays visible as “Experience not stated”.</p>
-      <a class="btn" href="/jobs">Browse the snapshot</a>
+      <a class="btn" href="/jobs">Sign in and browse jobs</a>
     </section>`;
   return shell({ title: "naukri247 — tech jobs in India", chrome, intro, current: "home", snapshot, meta, main });
 }
@@ -349,8 +331,8 @@ export function renderJob(
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome): string {
-  return shell({ title: "Your account — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN });
+export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs"): string {
+  return shell({ title: "Your account — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
 }
 
 export function renderStatus(

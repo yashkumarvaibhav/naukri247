@@ -13,7 +13,15 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 4. Calm app, rich homepage: motion lives on the homepage only (BRAND §5).
 5. Works on a phone first.
 
-**Current public preview (2026-11-04, D-040/D-041):** U-1/U-2 and basic public job detail use one approved saved
+**New-build access revision (user, 2026-11-04):** signed-out visitors see generic landing content
+and aggregate counts only. `/jobs` and job details redirect to separate signin, preserving a
+validated same-origin intended job/search path. API failure stays calm and fails closed. Complete
+signup/username/TOTP and acknowledge the first-signin prompt before entering jobs. Profile Skip
+for now leads to authenticated jobs, not an anonymous list. Never include real snapshot sample
+cards/metadata in signed-out HTML or embedded data. The deployed preview is unchanged until a
+separate release authorization.
+
+**Earlier public preview (2026-11-04, D-040/D-041), superseded for the new build:** U-1/U-2 and basic public job detail use one approved saved
 metadata snapshot, without accounts or personalized matching. Keep desktop cards, collapsible mobile filters,
 orange controls and the remembered light theme. The user removed the detailed snapshot/crawl/hash panel and the
 visible pause-motion control. Preserve both data timestamps internally and reduced-motion support; do not describe
@@ -25,13 +33,13 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 |---|---|---|
 | U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
 | U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; sample job deck; Sign up / Browse jobs |
-| U-2 | Browse jobs (signed out) | Public list with filters, no match % |
+| U-2 | Browse jobs (signed in) | Verified session required; filters and no match % in this slice |
 | U-3 | Separate sign-in screen | Username/email + password · **Continue with Google** · Sign up · Forgot password. TOTP/recovery challenge after a valid password when enabled. No passwordless email-code login. |
 | U-3a | Sign-up credentials (after username) | Full name, email, password, confirm password, consent notice; Back preserves non-secret choices, passwords never enter URLs/cookies |
 | U-4 | Signup email verification | 6-digit code, "resend in 0:59", "wrong email?"; success leads to optional TOTP setup, not directly to a full session |
 | U-4b | Choose username (first signup step) | Availability/suggestion, rules and "can't be changed later"; then credentials. New Google accounts also require username before ordinary access. |
 | U-5 | Optional two-step setup after verification | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved); **Skip for now**. Completion/skip signs in automatically. |
-| U-5a | First-sign-in profile prompt | **Complete your profile for personalized job matching**; includes automatic sign-in after signup, working Skip for now to public jobs, acknowledgement persisted |
+| U-5a | First-sign-in profile prompt | **Complete your profile for personalized job matching**; includes automatic sign-in after signup, working Skip for now to authenticated jobs, acknowledgement persisted |
 | U-6 | Forgot password | Email → code → new password (two-step code too if enabled) |
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
 | U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |

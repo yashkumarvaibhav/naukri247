@@ -35,6 +35,18 @@ server: tuned JVM (heap ≤ ~384 MB, virtual threads) or a GraalVM native image 
 
 ## 3. Never show an error page (WE-1)
 
+**2026-11-04 user revision: jobs require a verified account session.** The Worker must validate
+an authoritative API session for every `/jobs`, job detail and job-data response. Anonymous,
+invalid/expired/revoked, locked/deleting and restricted signup/username/TOTP flows receive no
+job HTML or metadata; redirect to separate signin with a safe same-origin intended job/search
+path. Finish mandatory auth/onboarding and the profile prompt acknowledgement before job access.
+Missing/unreachable API fails closed with a calm signin/unavailable flow. Never unlock jobs from
+an arbitrary cookie or serve cached job data without current server validation. The public home
+may show generic explanation and aggregate counts, but no individual snapshot samples, company/
+posting metadata or embedded job payloads. This supersedes the previous public-browsing/outage
+fallback rule for the new build; filtering and the release guard remain unchanged.
+
+
 If the API or database is down, the website shows the user's last saved list from Cloudflare (MA-8) with "updated X
 ago" and disables actions that need the server with a calm message. A missed or failed crawl is invisible to users:
 they keep seeing the existing jobs with the time of the last refresh. Mudit's server is never in the path of a user
@@ -326,5 +338,5 @@ Sign up and sign in are separate. The account identity remains the normalized **
 ## 14. Milestones
 
 M1 crawler (prompt 01) → M2 schedule + backups (BK-) + monitoring + more sources → M3 website shell + public job browsing →
-M4 accounts (Google or email code, required username, optional password/two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
+M4 accounts (separate email signup/password signin or Google, required username, optional two-step) + profile + resume parsing → M5 search preferences + matching → M6 tracker →
 M7 email alerts.

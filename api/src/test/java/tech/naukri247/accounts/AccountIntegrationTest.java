@@ -830,7 +830,7 @@ class AccountIntegrationTest {
     assertNull(db.queryForObject("SELECT password_hash FROM app.users", String.class));
     google.logout();
     assertEquals(
-        "/accounts",
+        "/signin",
         google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
     assertNotNull(google.session);
     Browser email = new Browser();
@@ -839,7 +839,7 @@ class AccountIntegrationTest {
     provider.sub = "linked-stable";
     Browser linked = new Browser();
     assertEquals(
-        "/accounts",
+        "/signin",
         linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());
     assertEquals(2, db.queryForObject("SELECT count(*) FROM app.users", Integer.class));
     assertEquals(
@@ -1209,7 +1209,7 @@ class AccountIntegrationTest {
     provider.sub = "google-factor-sub";
     Browser linked = new Browser();
     assertEquals(
-        "/accounts",
+        "/signin",
         linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());
     assertNotNull(linked.session);
     assertEquals(
