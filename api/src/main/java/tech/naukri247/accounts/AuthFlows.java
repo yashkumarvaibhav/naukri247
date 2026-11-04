@@ -175,6 +175,12 @@ public class AuthFlows {
           if (!existing.isEmpty()) {
             flow = existing.getFirst();
             stage(flow, "signup", "credentials");
+            // Invalidate stale tabs without extending the original reservation lifetime.
+            UUID replacement = UUID.randomUUID();
+            a.db.update("DELETE FROM app.username_claims WHERE flow_id=?", flow.get("id"));
+            a.db.update("UPDATE app.auth_flows SET id=?,username=NULL,password_hash=NULL WHERE id=?", replacement, flow.get("id"));
+            flow.put("id", replacement);
+            flow.put("username", null);
           } else flow = create(preauth, "signup", "credentials", Duration.ofMinutes(30));
           claim(flow, username, preauth, ip);
           return snapshot(flow);

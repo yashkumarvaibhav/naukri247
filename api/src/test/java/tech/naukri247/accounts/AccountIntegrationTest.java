@@ -1248,4 +1248,19 @@ class AccountIntegrationTest {
     assertFalse(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.sessions WHERE token_hash=?)", Boolean.class, Crypto.hash(old)));
   }
 
+  @Test
+  void choosingAnotherPendingUsernameInvalidatesStaleTabsWithoutRenewingExpiry() {
+    Browser b = new Browser();
+    b.boot();
+    b.post("/api/auth/signup/username", Map.of("username", "first.choice"));
+    String old = b.flowId;
+    Object expiry = b.state.get("expiresAt");
+    clock.advance(Duration.ofMinutes(2));
+    b.post("/api/auth/signup/username", Map.of("username", "second.choice"));
+    assertNotEquals(old, b.flowId);
+    assertEquals(expiry, b.state.get("expiresAt"));
+    assertEquals(409, b.call("POST", "/api/auth/signup/credentials", Map.of("flowId", old, "fullName", "Stale Tab", "email", "stale@example.test", "password", PASSWORD, "confirmation", PASSWORD)).statusCode());
+    assertEquals("second.choice", db.queryForObject("SELECT username FROM app.username_claims", String.class));
+  }
+
 }
