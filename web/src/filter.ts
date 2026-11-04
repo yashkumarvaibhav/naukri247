@@ -1,0 +1,135 @@
+import type { Field, JobQuery, PreviewJob, QueryResult } from "./types.ts";
+
+export const PAGE_SIZE = 20;
+
+const FIELD_ALIASES: Record<string, Field> = {
+  all: "all",
+  software_it: "software_it",
+  "software-it": "software_it",
+  cse: "software_it",
+  "cse-it": "software_it",
+  cse_it: "software_it",
+  hardware_electronics: "hardware_electronics",
+  ece: "hardware_electronics",
+  "chips-electronics": "hardware_electronics",
+};
+
+function parseYear(raw: string | null): { kind: "empty" } | { kind: "ok"; value: number; raw: string } | { kind: "bad"; raw: string } {
+  if (raw === null) return { kind: "empty" };
+  const trimmed = raw.trim();
+  if (trimmed === "") return { kind: "empty" };
+  const shown = trimmed.slice(0, 16);
+  if (!/^(?:0|[1-9]\d?)$/.test(trimmed)) return { kind: "bad", raw: shown };
+  const value = Number(trimmed);
+  if (value > 60) return { kind: "bad", raw: shown };
+  return { kind: "ok", value, raw: String(value) };
+}
+
+function parsePage(raw: string | null): number {
+  if (raw === null || raw === "") return 1;
+  if (!/^[1-9]\d{0,4}$/.test(raw)) return 1;
+  return Number(raw);
+}
+
+export function parseJobQuery(url: URL): JobQuery {
+  const fieldRaw = (url.searchParams.get("field") ?? "").trim().toLowerCase();
+  const aliased = fieldRaw === "" ? "all" : FIELD_ALIASES[fieldRaw];
+  const field: Field = aliased ?? "all";
+  const minParsed = parseYear(url.searchParams.get("ymin"));
+  const maxParsed = parseYear(url.searchParams.get("ymax"));
+  const yearsInvalid = minParsed.kind === "bad" || maxParsed.kind === "bad";
+  const min = minParsed.kind === "ok" ? minParsed.value : null;
+  const max = maxParsed.kind === "ok" ? maxParsed.value : null;
+  const unknownValues = url.searchParams.getAll("unknown");
+  const firstUnknown = unknownValues[0];
+  return {
+    text: (url.searchParams.get("q") ?? "").trim().slice(0, 200),
+    field,
+    unrecognizedField: fieldRaw !== "" && aliased === undefined,
+    min,
+    max,
+    minRaw: minParsed.kind === "empty" ? "" : minParsed.raw,
+    maxRaw: maxParsed.kind === "empty" ? "" : maxParsed.raw,
+    includeUnknown: firstUnknown === undefined ? true : firstUnknown !== "0",
+    page: parsePage(url.searchParams.get("page")),
+    yearsInvalid,
+    orderInvalid: !yearsInvalid && min !== null && max !== null && min > max,
+  };
+}
+
+export function jobsHref(query: JobQuery, patch: Partial<JobQuery> = {}): string {
+  const next: JobQuery = { ...query, ...patch };
+  const params = new URLSearchParams();
+  if (next.text !== "") params.set("q", next.text);
+  if (next.field !== "all") params.set("field", next.field);
+  if (next.min !== null && !next.yearsInvalid) params.set("ymin", String(next.min));
+  if (next.max !== null && !next.yearsInvalid) params.set("ymax", String(next.max));
+  if (!next.includeUnknown) params.set("unknown", "0");
+  if (next.page > 1) params.set("page", String(next.page));
+  const search = params.toString();
+  return search === "" ? "/jobs" : `/jobs?${search}`;
+}
+
+export function compareJobs(a: PreviewJob, b: PreviewJob): number {
+  const aPosted = a.postedAt ?? "";
+  const bPosted = b.postedAt ?? "";
+  if (aPosted !== bPosted) return aPosted < bPosted ? 1 : -1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+}
+
+function matchesText(job: PreviewJob, text: string): boolean {
+  const terms = text.toLowerCase().split(/\s+/).filter((term) => term.length > 0);
+  if (terms.length === 0) return true;
+  const haystack = `${job.title}\n${job.company}\n${job.locations.join("\n")}`.toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+function matchesExperience(job: PreviewJob, query: JobQuery): boolean {
+  const unknown = job.experienceMin === null && job.experienceMax === null;
+  if (unknown) return query.includeUnknown;
+  const numeric = query.min !== null || query.max !== null;
+  if (!numeric) return true;
+  if (job.experienceMin !== null && job.experienceMax !== null && job.experienceMin > job.experienceMax) {
+    return false;
+  }
+  const low = job.experienceMin ?? Number.NEGATIVE_INFINITY;
+  const high = job.experienceMax ?? Number.POSITIVE_INFINITY;
+  const wantLow = query.min ?? Number.NEGATIVE_INFINITY;
+  const wantHigh = query.max ?? Number.POSITIVE_INFINITY;
+  return low <= wantHigh && wantLow <= high;
+}
+
+function matches(job: PreviewJob, query: JobQuery): boolean {
+  if (query.field !== "all" && !job.domains.includes(query.field)) return false;
+  if (!matchesText(job, query.text)) return false;
+  return matchesExperience(job, query);
+}
+
+export function queryJobs(jobs: readonly PreviewJob[], query: JobQuery, pageSize = PAGE_SIZE): QueryResult {
+  if (query.yearsInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "years" };
+  if (query.orderInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "order" };
+  const matched = jobs.filter((job) => matches(job, query));
+  matched.sort(compareJobs);
+  const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
+  const start = (query.page - 1) * pageSize;
+  const pageJobs = start >= matched.length ? [] : matched.slice(start, start + pageSize);
+  return { total: matched.length, page: query.page, pageCount, jobs: pageJobs, problem: "none" };
+}
+
+export function emptyQuery(patch: Partial<JobQuery> = {}): JobQuery {
+  return {
+    text: "",
+    field: "all",
+    unrecognizedField: false,
+    min: null,
+    max: null,
+    minRaw: "",
+    maxRaw: "",
+    includeUnknown: true,
+    page: 1,
+    yearsInvalid: false,
+    orderInvalid: false,
+    ...patch,
+  };
+}
