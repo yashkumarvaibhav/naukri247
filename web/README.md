@@ -1,10 +1,11 @@
 # naukri247 website preview
 
-Public job browsing for the review build. The Worker reads one snapshot that `prepare:review` copies into `web/data/` at build time. That copy is gitignored. GitHub Actions uses `fixtures/preview-snapshot.json` instead of the 3,494-job file.
+Public browsing uses one approved snapshot, packaged into the Worker from gitignored `web/data/`. GitHub Actions
+uses the 14-job `fixtures/preview-snapshot.json`; the 3,494-job review snapshot is never committed.
 
-## Checks
+## Validation — GitHub Actions only
 
-From `web/`:
+Do not run builds, test suites or browsers on the laptop. `.github/workflows/web.yml` runs these in `web/`:
 
 ```sh
 npm ci
@@ -12,12 +13,40 @@ npm run prepare:fixture
 npm test
 npm run typecheck
 npm run build
+npx playwright install --with-deps chromium
+npm run test:browser
 ```
 
-The same steps run in `.github/workflows/web.yml`.
+The workflow hashes `data/preview-snapshot.json` and `data/snapshot-meta.json` before/after unit tests. Snapshot
+preparation tests use their own temporary directories through `--out-dir`; they preserve normal review inputs,
+including on a rejected preparation. Browser tests run the actual Worker handler through the local Cloudflare
+Vite environment in CI and save six screenshots plus the Playwright report as a seven-day Actions artifact.
+These cover 360px/1280px layouts, keyboard filtering/apply focus, remembered theme and reduced motion. They do not
+establish full WCAG compliance or a phone LCP measurement.
 
-## Review snapshot
+## Review and later release
 
-The allowlisted file is `../research/preview/naukri247-jobs-preview-2026-11-04.json` relative to this repo (override with `NAUKRI247_SNAPSHOT`). `npm run prepare:review` accepts it only when the SHA-256 is `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`, `schemaVersion` is 1, and there are 3,494 jobs.
+The allowlisted source is `../research/preview/naukri247-jobs-preview-2026-11-04.json` relative to the repo root
+(override the source path with `NAUKRI247_SNAPSHOT`). `npm run prepare:review` accepts only schemaVersion 1,
+3,494 jobs and SHA-256 `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`.
 
-Publishing waits for review. The command, when that review says to publish, is `npm run deploy:preview` (`cf deploy`). It targets worker `naukri247-preview` on the account `606d0096e033a770d2bf92ce8e4501b4` workers.dev hostname. It does not add a route for `naukri247.tech`.
+After review and a separate publishing authorization, use the guarded command in an authorized release environment:
+
+```sh
+npm run prepare:review
+npm run deploy:preview
+```
+
+`deploy:preview` recomputes the actual packaged input's digest, parses its schema and counts its jobs, then checks
+the metadata sidecar against those bytes. Missing files, fixtures, tampered bytes or stale metadata are refused
+before invoking `cf deploy`. There are no policy override flags. CI tests refusal with an injected stub uploader;
+CI never uploads and needs no Cloudflare credentials. A raw `cf deploy` bypasses this supported release entry point
+and must not be used as the release procedure.
+
+The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with
+`https://naukri247.tech` and `https://www.naukri247.tech`. This task does not deploy or change any route/DNS/email
+record. The recovered public-only Worker stays serving until a later authorized release.
+
+The current UI retains cards, mobile filter disclosure, orange controls, reduced motion and a remembered light
+theme. The detailed timestamp/hash panel and pause button remain removed per the user's 2026-11-04 choices.
+Export time and last full crawl remain separate in the snapshot; the list is not a live feed or personalized search.

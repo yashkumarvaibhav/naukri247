@@ -65,7 +65,7 @@ The source site's homepage uses:
 5. Smooth scrolling for in-page links; a **pause-motion** switch; all motion turned off for
    `prefers-reduced-motion`, and on small screens (width ≤ 1050px or height < 740–800px) scenes become static.
 
-**For naukri247 (proposed):**
+**For the current naukri247 public preview (user choices, 2026-11-04 / D-041):**
 - **Homepage only** gets scroll storytelling: e.g. a pinned scene "We crawl every career page → remove duplicates →
   match to you" with progress-driven cards, and a stacked deck of sample matched jobs.
 - Intro screen: **first visit only, ≤ 1.2s, skippable, never blocks content**; skip it entirely for returning users.
@@ -73,7 +73,10 @@ The source site's homepage uses:
 - **App pages (job list, job page, tracker, settings) stay calm and fast:** no scroll hijacking, only small fades and
   hover states.
 - Keep the source site's rules: `requestAnimationFrame` with passive scroll listeners, static fallback on small
-  screens, honour `prefers-reduced-motion`, and a visible "pause motion" toggle.
+  screens and honour `prefers-reduced-motion`. The user removed the visible pause-motion toggle from this preview.
+- Keep desktop job cards, a collapsible mobile filter bar and orange form controls. The detailed export/crawl/hash
+  panel is omitted at the user's request. Both timestamps remain in the packaged snapshot; its export time must
+  never be described as a fresh source crawl. Personal matching is a later milestone.
 - Performance budget: homepage Largest Contentful Paint under 2.5s on mid-range phones; animation code loaded after
   the first render. The site must never show an error page (see `docs/SPEC.md` WE-1).
 
@@ -84,4 +87,5 @@ or dot on `--bg`. To be confirmed with the user.
 
 ## 7. Theme
 
-Dark by default (matches the source site). A light theme can come later, built from the peach palette.
+Dark by default (matches the source site). The current preview also has a remembered light theme, switched from
+the header and built from the peach palette (user request, 2026-11-04).

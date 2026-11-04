@@ -2,6 +2,11 @@
 
 ## Progress
 
+2026-11-04 follow-up: `03a-preview-release-guard.md` supersedes this report's old test-output warning and raw
+deployment procedure. Tests now use isolated output, and future approved releases use `npm run deploy:preview`,
+which validates the actual packaged snapshot before invoking the uploader. The original publication commands
+below are historical evidence, not the current supported procedure. All new builds, tests and browsers run in CI.
+
 2026-11-04. The preview is live on `https://naukri247.tech` and `https://www.naukri247.tech` as worker `naukri247-preview`, version `71644a0a-8c91-4663-ac65-3d1c795976fd`. Email MX, TXT, DKIM, and Resend records were not changed. The packaged list is still the 3,494-job review snapshot (`51eac8f6f64776b7…`).
 
 Since the last report commit the site gained a remembered light theme (`POST /theme`, dark stays the default), filters that submit as they change, a collapsible filter bar on narrow screens, orange controls, and a first-visit intro with Skip intro. There is no pause-motion control; `POST /motion` returns 405. The homepage has three content-sized scroll sections. The second card slides in beside the first, and the next section meets the first when that scroll finishes. Backgrounds differ by section: rings, tilted sheets, and rounded panels, each driven by that section’s scroll.
@@ -91,7 +96,7 @@ npm run prepare:review
 
 `prepare:review` on the allowlisted file wrote 3,494 jobs and the hash above. A local `cf build` of that package was about 1,417 kB of script, gzip about 172 kB. CI builds the fixture instead (about 47 kB, gzip about 14 kB), so the Actions log is not the review bundle.
 
-## Publish
+## Historical 03 publication
 
 Deployed 2026-11-04 from `web/` after `prepare:review`. Worker `naukri247-preview`, account `606d0096e033a770d2bf92ce8e4501b4`, version `71644a0a-8c91-4663-ac65-3d1c795976fd`. Custom domains `naukri247.tech` and `www.naukri247.tech`. `workers.dev` stays on. Email DNS was left as it was.
 
