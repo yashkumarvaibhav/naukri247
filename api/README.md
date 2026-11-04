@@ -1,88 +1,120 @@
-# naukri247 API — 04a
+# naukri247 account API — 04a-r
 
-Java 25 LTS / Spring Boot 4.1.2, Spring Security, JDBC, PostgreSQL 18 and Flyway.
-`mvn -B -f api/pom.xml verify` is run **only in GitHub Actions**. The API workflow uses a
-fresh ephemeral Postgres and test-only email/OIDC providers with freshly generated RSA keys.
-The production JAR contains no fixture endpoints, mock tokens or mail-reading endpoint.
+Java 25 LTS / Spring Boot 4.1.2, Spring Security/JDBC/Flyway and PostgreSQL 18.
+All builds, migrations, suites and browsers run only in GitHub Actions. Run command there:
+`mvn -B -f api/pom.xml verify`. Never run the API/database/tests on the user's laptop or Mudit.
 
-The `app` schema is owned by this API, independently of the crawler's `jobs` schema.
-`V001__account_core.sql` creates identity, code counters, sessions, expiring preauth/Google
-flows and security event rows. `app.users.username = NULL` is an explicit temporary
-exception to DM-2a: verified but incomplete onboarding. API session lists/revocation require
-a chosen username; username availability/choice, session validation and signout are the
-only account operations available during onboarding. No profile/business APIs exist in this slice.
-Every future private business handler must use `Accounts.session(token, true)` inside its
-transaction. Account status is checked and the user row locked before session use.
+The final account flow is separate email signup and password/Google signin. No legacy
+passwordless email-code signin route remains. The `app` schema belongs to a dedicated primary
+API login; the crawler's `jobs` schema/code stays independent. V002 follows V001 and requires
+complete users to have immutable username and full name. It intentionally fails rather than
+inventing names for any legacy incomplete checkpoint users. This API has never been deployed;
+authorized rollout must start with reviewed data/schema, not silently migrate old demo accounts.
 
-Configure eventual deployment using environment/secrets, never committed values:
+## Authority and states
 
-- `NAUKRI247_DATABASE_URL`, `NAUKRI247_DATABASE_USER`, `NAUKRI247_DATABASE_PASSWORD`:
-  JDBC primary PostgreSQL; require TLS in deployment and a dedicated app-schema role.
-- `NAUKRI247_AUTH_PEPPER`: mandatory random secret of at least 32 characters, stable across
-  restarts/instances. Rotation invalidates code hashes and CSRF values (refresh pages).
-- `NAUKRI247_PUBLIC_ORIGIN`: exact origin, defaults to `https://naukri247.tech`.
-- `NAUKRI247_GOOGLE_CLIENT_ID`, `NAUKRI247_GOOGLE_CLIENT_SECRET`: Google web OAuth client.
-  Callback is `${PUBLIC_ORIGIN}/api/auth/google/callback`. Missing either makes Google
-  unavailable. Production defaults use Google's HTTPS authorization, token and JWK endpoints;
-  `NAUKRI247_GOOGLE_ISSUER/AUTHORIZE/TOKEN/JWKS` permit explicit provider configuration,
-  with HTTP allowed only for loopback CI. No unsigned tokens or alternate mock token parser.
-- `NAUKRI247_RESEND_KEY`, optional `NAUKRI247_EMAIL_FROM` (default `no-reply@naukri247.tech`):
-  Resend through `EmailSender`; absent sending configuration fails closed. Deployment must
-  verify domain ownership, SPF/DKIM/DMARC and free-tier delivery limits separately.
-- `NAUKRI247_GATEWAY_KEY`: optional shared random secret with the Worker. Without it all
-  forwarded IP headers are ignored and the socket peer is used (safe, stricter shared limits).
-  With it only an exact constant-time authenticated `X-Naukri247-Gateway` header admits
-  `X-Naukri247-Client-IP`; the Worker strips client-supplied headers and sources that value
-  only from Cloudflare ingress metadata. Do not expose the backend through an untrusted
-  intermediary that can read/replace this secret. Origin, gateway and TLS checks must be
-  verified on the eventual Tunnel route before launch.
+`__Host-naukri247_preauth` is an opaque, HttpOnly/Secure/Lax 30-minute initiating-browser
+cookie. It is not a session. One server-owned `auth_flows` record per preauth cookie has a
+random UUID, purpose, fixed expiry and stage. Mutations require both the initiating cookie
+and exact flow UUID; URL/client state cannot choose a server stage.
 
-Worker secret/config: `NAUKRI247_API_ORIGIN` is one fixed HTTPS API origin;
-`NAUKRI247_GATEWAY_KEY` matches the API. Authenticated responses are never cached; only
-allowlisted account routes are forwarded. No API config leaves sign-in calmly unavailable
-and the packaged public job list independent of the API.
+- Email signup: reserve username → full name/email/password/confirmation (Argon2id hash only)
+  → email code → optional TOTP → explicit skip, or confirmed TOTP + recovery save acknowledgement
+  → create complete user + full session. No complete user/session exists before the last step.
+- A username claim lasts at most the original 30-minute flow. One active claim per browser
+  flow, unique across pending/completed identities; final claiming is transactional. Admission
+  allows at most 20 successful claims per trusted IP/hour. Abandoned/expired claims are released.
+  Availability and suggestions account for live reservations as well as completed usernames.
+- Google code/PKCE/state/nonce verification creates only a restricted new-user onboarding flow
+  (username + full name when missing, then optional TOTP); no redundant password/email OTP.
+  An already completed verified-email identity is linked/signed in without overwriting its
+  username/password/TOTP. If that identity appears during concurrent Google onboarding, final
+  completion links to it safely. Stable subject/email conflicts fail closed.
+- Password signin accepts normalized username/email. Argon2id uses 19,456 KiB, t=2, p=1;
+  two simultaneous hash operations bound memory. Minimum 10 code points, maximum 256 UTF-16
+  units, confirmation checked server-side, no composition rules. A local 10k common-password
+  denylist is stored as SHA-256 hashes; no online password-checking request is needed.
+- When TOTP is on, a correct password yields only a ten-minute, purpose-bound first-factor
+  flow. TOTP/recovery is consumed before a full session is issued. A transient session-creation
+  failure leaves a restricted `login_ready` flow to retry once; it does not refund the factor.
+- Password recovery: generic email → fresh code → TOTP/recovery if enabled → new password +
+  confirmation. It never creates a session. Reset increments `auth_version`, invalidates older
+  first-factor/reset tickets and deletes all existing sessions in the same transaction.
+- First full signin, including automatic signup signin, returns the profile nudge until the
+  user acknowledges Skip for now. This acknowledgement is persisted; no profile/matching
+  state is fabricated. Profile building remains a separate slice.
 
-Identity and verification semantics:
+## Verification, abuse and sessions
 
-- Email normalization is trim + lowercase; no provider-specific alias collapsing. Codes use
-  CSPRNG six digits and a keyed HMAC bound to the request UUID; raw codes go only to the
-  sender, never into responses/cookies/logs. Both normalized-email and trusted-IP admission
-  locks protect durable rolling-hour records. At most five accepted requests/hour, with an
-  exact 60-second email cooldown, ten-minute expiry and five failed tries.
-- Admission and pending-code records commit **before** sending. Failed/ambiguous delivery
-  consumes its quota and cooldown; its code is not active. There is no automatic provider
-  retry. After 60 seconds the user may request a new code, within the hourly quota. A crash
-  before activation leaves a non-verifiable pending code; resend replaces it. Codes and
-  failures never disclose account existence.
-- Verification failures commit their attempt increments. Successful consumption commits
-  before identity/session work, so a later SQL failure cannot refund or replay a code.
-  A failed final sign-in may require a new code. Concurrent verification can accept once;
-  resend replaces the single code row under the same email lock.
-- Google flows use PKCE S256, nonce and state with a ten-minute server-side flow, bound to
-  the secure HttpOnly preauth cookie. Callback consumption commits before token exchange.
-  RS256 signature, the two documented exact Google issuers (or the single configured
-  test issuer), single audience/client, authorized party (when present),
-  issued-at, expiry, nonce, verified email and nonempty stable subject are required. Access
-  tokens are discarded. Conflicting subject/email links fail closed rather than reassigning
-  an identity. State/nonce, provider codes/tokens and raw callbacks are never logged.
-- Opaque 256-bit sessions are hashed at rest. Cookies are host-only, Secure, HttpOnly,
-  SameSite=Lax, Path=/ with 30-day Max-Age. Every accepted session access slides both DB
-  expiry and cookie expiry. Revocation and signout remove server state; locked/deleting
-  users cannot authenticate or create sessions; signout remains available to invalidate their
-  own server session even when inactive/expired, and is idempotent. CSRF uses an HMAC bound to the opaque session or
-  expiring preauth token plus an exact Origin check on **every API mutation**, including
-  anonymous send/verify/Google initiation. Callback GET has its one-use state/cookie binding.
-- Numeric internal user IDs, unique normalized email/sub/username, email/sub advisory
-  locks and user row locks serialize identity linking, username choice and revocation.
-  A DB trigger additionally rejects changing an already chosen username or email.
+Codes use CSPRNG six digits and keyed HMAC hashes bound to request UUID, ten-minute expiry,
+five failed tries, a 60-second resend cooldown and rolling five requests/hour per normalized
+email and trusted IP (shared across signup/reset purposes). The single active code for each
+email/purpose is additionally bound to its flow. Admission commits before sending; failed or
+ambiguous delivery consumes quota/cooldown and leaves an unverifiable code. No provider retry
+is automatic. A new request after cooldown invalidates the previous code. Attempts and code
+consumption commit with the restricted transition, before later user/session work, so later
+failures do not refund them. Every admission/attempt is DB-backed, not an in-memory counter.
 
-Before real users: approved primary hosting/India region, schema-role provisioning and migration,
-TLS/Tunnel boundary, Worker binding/secrets, verified Google redirect/client and mail domain,
-free-tier monitoring, backups and arm64 memory measurement
-(`-Xmx384m` / virtual threads), and production delivery/cookie/abuse verification. None of
-those infrastructure changes are part of 04a. No user data may be stored on Mudit's server.
-Passwords, TOTP/recovery, step-up/account deletion, profiles/resumes and matching are deferred.
+Password admission commits before Argon2: at most 10 tries per identity and 20 per trusted IP
+per rolling hour; pending/failed attempts impose growing 2,4,8,...,900-second delays. Username
+and email aliases share a completed user's counter; unknown/locked/deleting/wrong-password
+responses stay generic. A dummy Argon2 hash is used for unknown or Google-only accounts.
 
-`AuthCleanup` runs every ten minutes: expired preauth/Google flows/sessions, email codes
-expired for a full day, code request records older than two hours, and security events
-older than 90 days. It never deletes a request within the rolling-hour quota window.
+TOTP is RFC 6238 SHA1, six digits, 30 seconds and ±1 step. AES-256-GCM encryption uses a
+separate deployment key and authenticated flow/user context. QR matrices are generated by
+ZXing in-process and drawn locally by the Worker; no external QR service sees the secret.
+Confirmed TOTP steps cannot replay. Ten random recovery codes are stored only as HMAC hashes;
+consumption is transactional. Each flow has five factor tries; all fresh tickets also share
+five tries/identity and 20/trusted-IP per ten minutes. Codes are shown once; refreshing requires
+explicit regeneration before save confirmation. A setup skip is accepted only before TOTP
+confirmation, not from the recovery-save stage.
+
+Opaque 256-bit sessions are hashed at rest. Host-only Secure/HttpOnly/SameSite=Lax cookies
+and DB expiry both slide by 30 days. Status is rechecked under a user row lock; caller-owned
+listing/revocation and server-side signout are implemented. Locked/deleting/expired users can
+still invalidate their own session via idempotent signout. Every mutation requires exact
+Origin, JSON and a CSRF HMAC bound to the preauth/session cookie; callback GET instead requires
+its one-use expiring state/cookie binding. Logs omit credentials, passwords, codes, secrets,
+provider tokens and raw callback queries.
+
+Cleanup every ten minutes removes expired flows/preauth/sessions, codes expired for a day,
+quota records older than two hours, and security events older than 90 days. Cleanup never
+refunds a live quota window. Personal data exists only in the primary DB/Cloudflare design.
+
+## Deployment configuration (not deployed)
+
+Use environment/platform secrets, never markdown/git values; names are in `.env.example`:
+
+- `NAUKRI247_DATABASE_URL/USER/PASSWORD`: dedicated app role on primary PostgreSQL, TLS required.
+- `NAUKRI247_AUTH_PEPPER`: random stable secret >=32 characters; rotation invalidates code/CSRF/recovery hashes.
+- `NAUKRI247_TOTP_KEY`: base64-encoded random 32-byte AES key, stable and backed up separately. Required; no default/test fallback.
+- `NAUKRI247_PUBLIC_ORIGIN`: exact origin, default `https://naukri247.tech`.
+- `NAUKRI247_GOOGLE_CLIENT_ID/CLIENT_SECRET`: real Google OAuth web client, fixed callback
+  `${PUBLIC_ORIGIN}/api/auth/google/callback`. Missing configuration fails closed. Production
+  endpoints default to Google HTTPS; explicit issuer/authorize/token/JWKS overrides permit
+  loopback HTTP only for isolated CI. RS256, the two documented exact Google issuers (or exact
+  configured test issuer), single audience/client, authorized party, issued-at, expiry, verified
+  email, nonce and stable sub are validated. Access tokens are discarded.
+- `NAUKRI247_RESEND_KEY`, optional `NAUKRI247_EMAIL_FROM`: production sender interface uses
+  Resend; absent configuration fails closed. Domain verification/SPF/DKIM/DMARC remain rollout work.
+- `NAUKRI247_GATEWAY_KEY`: shared random secret with Worker. Default ignores all forwarded IPs
+  and uses socket peer (safe, stricter shared limits). When configured, exact authenticated
+  `X-Naukri247-Gateway` admits `X-Naukri247-Client-IP`. Worker strips supplied forwarding headers
+  and only forwards Cloudflare ingress metadata. Verify this boundary on the eventual Tunnel route.
+
+Worker declares `NAUKRI247_API_ORIGIN` and `NAUKRI247_GATEWAY_KEY` as secret bindings. Only
+fixed-origin allowlisted API routes forward, private/no-store with correct cookies/CSRF.
+Missing/unreachable API leaves auth calmly unavailable; public snapshot browsing is independent.
+No provider credentials are read/reused for CI. CI uses a separate fresh browser database,
+recording sender/local OIDC with generated keys, and test-only isolation/time-control endpoints
+on loopback. These classes/endpoints are excluded from the production JAR and checked in CI.
+
+Before launch: approved primary/India-region hosting, reviewed migration/roles, encryption key
+backup/rotation plan, TLS/Tunnel/IP boundary, Google/mail domain setup, free-tier monitoring and
+backup restore, arm64/1 GB footprint measurement and real delivery/cookie verification. No such
+infrastructure changes occur in this task. Later sensitive settings/step-up/deletion and profile/
+resume/matching are deferred; do not imply those controls are implemented.
+
+Common-password data: SHA-256 transforms of the public
+[SecLists 10k list](https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/10k-most-common.txt),
+retrieved 2026-11-04; MIT attribution/license bundled under `resources/security/`.
