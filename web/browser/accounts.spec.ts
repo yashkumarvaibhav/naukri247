@@ -157,6 +157,7 @@ for (const pending of ["reset", "factor"] as const) {
       await page.getByRole("button", { name: "Confirm authenticator" }).click();
       await page.getByLabel("I've saved my recovery codes").check(); await page.getByRole("button", { name: "Finish signup" }).click();
     } else await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
     await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
     await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click();
     const destination = "/jobs?q=paypal&field=software_it";
@@ -177,7 +178,18 @@ for (const pending of ["reset", "factor"] as const) {
       const otherBoot = await (await other.request.get("/api/auth/bootstrap")).json() as { csrf: string };
       const cross = await other.request.post("/api/auth/flow/cancel", { data: { flowId: before.flowId }, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": otherBoot.csrf } });
       expect(cross.status()).toBe(409);
-      await page.locator('.nav a[href="/signup"]').click();
+      if (pending === "factor") {
+        // A stale tab submits an obsolete UUID to the real endpoint. Failure must retain
+        // the pending flow and offer retry before username/credential state is shown.
+        await page.route("**/api/auth/flow/cancel", (route) => route.continue({ postData: JSON.stringify({ flowId: "00000000-0000-0000-0000-000000000000" }) }));
+        await page.locator('.nav a[href="/signup"]').click();
+        await expect(page.getByRole("heading", { name: "Continue securely" })).toBeVisible();
+        expect((await (await page.request.get("/api/auth/bootstrap")).json()).flowId).toBe(before.flowId);
+        await expect(page.getByLabel("Username", { exact: true })).toHaveCount(0);
+        await capture(page, info, "17-switch-factor-retry");
+        await page.unroute("**/api/auth/flow/cancel");
+        await page.getByRole("button", { name: "Try again", exact: true }).click();
+      } else await page.locator('.nav a[href="/signup"]').click();
       await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
       expect((await (await page.request.get("/api/auth/bootstrap")).json()).flowId).toBeUndefined();
       await page.getByLabel("Username", { exact: true }).fill(`new-${pending}-${info.project.name}`);
@@ -196,7 +208,10 @@ for (const pending of ["reset", "factor"] as const) {
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
       await page.getByRole("button", { name: "Send verification code" }).click();
       await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
-      await verify(page, request, `new-${email}`); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      await verify(page, request, `new-${email}`);
+      await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible();
+      await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
       await page.getByRole("button", { name: "Skip for now", exact: true }).click();
       await expect(page).toHaveURL("http://127.0.0.1:4173" + destination);
     } finally { await other.close(); }
