@@ -7,6 +7,7 @@ curated list. Website preview: `naukri247.tech`.
 - Agents: read [`AGENTS.md`](AGENTS.md) first.
 - Task reports: [`docs/reports/`](docs/reports/).
 - Crawler (Go): [`crawler/`](crawler/). Settings: [`.env.example`](.env.example).
+- API account core (Java/Spring Boot): [`api/`](api/README.md), CI only; deployment pending.
 - Website preview: [`web/`](web/). Live at `naukri247.tech`.
 
 ## Crawler

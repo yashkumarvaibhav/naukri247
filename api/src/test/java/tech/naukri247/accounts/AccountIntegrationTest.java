@@ -167,4 +167,58 @@ class AccountIntegrationTest {
         }
         assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users WHERE username='same.name'",Integer.class));
     }
+    @Test void exactCooldownExpiryAndRollingHourBoundaries(){
+        String email="boundaries@example.test";
+        assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
+        clock.advance(Duration.ofSeconds(59));assertEquals(429,accounts.requestCode(email,"boundary-ip").status());
+        clock.advance(Duration.ofSeconds(1));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
+        for(int n=0;n<3;n++){clock.advance(Duration.ofSeconds(60));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());}
+        clock.advance(Duration.ofSeconds(60));assertEquals(429,accounts.requestCode(email,"boundary-ip").status());
+        clock.advance(Duration.ofSeconds(3300));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
+        String code=provider.mail.get(email);clock.advance(Duration.ofMinutes(10));assertEquals("code_expired",accounts.verifyCode(email,code).body().get("code"));
+    }
+    @Test void concurrentDistinctEmailRequestsShareIpLimit()throws Exception{
+        var sequence=new java.util.concurrent.atomic.AtomicInteger();
+        var outcomes=race(()->accounts.requestCode("ip"+sequence.incrementAndGet()+"@example.test","one-ip").status(),12);
+        assertEquals(5,outcomes.stream().filter(v->v==200).count());
+        assertEquals(5,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
+    }
+    @Test void lockedAndDeletingSigninsNeverCreateSessionsAndConsumeVerification(){
+        Browser existing=new Browser();existing.login("locked@example.test");
+        for(String status:List.of("locked","deleting")){
+            db.update("UPDATE app.users SET status=? WHERE email='locked@example.test'",status);
+            clock.advance(Duration.ofSeconds(60));assertEquals(200,accounts.requestCode("locked@example.test","separate-ip").status());
+            String code=provider.mail.get("locked@example.test");assertEquals(403,accounts.verifyCode("locked@example.test",code).status());
+            assertEquals("used",db.queryForObject("SELECT state FROM app.email_codes WHERE email='locked@example.test'",String.class));
+            provider.email="locked@example.test";Browser google=new Browser();assertTrue(google.callback(google.authorization()).headers().firstValue("location").orElseThrow().contains("notice="));assertNull(google.session);
+        }
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+    }
+    @Test void failedSessionTransactionCannotRefundConsumedVerification(){
+        String email="commit@example.test";accounts.requestCode(email,"commit-ip");String code=provider.mail.get(email);
+        db.execute("CREATE FUNCTION app.test_fail_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test-only session failure'; END $$");
+        db.execute("CREATE TRIGGER test_fail_session BEFORE INSERT ON app.sessions FOR EACH ROW EXECUTE FUNCTION app.test_fail_session()");
+        try {assertThrows(Exception.class,()->accounts.verifyCode(email,code));}
+        finally {db.execute("DROP TRIGGER test_fail_session ON app.sessions");db.execute("DROP FUNCTION app.test_fail_session()");}
+        // A fresh service instance reads the durable one-use state, without an in-memory replay flag.
+        Accounts restarted=new Accounts(accounts.db,accounts.tx,accounts.clock,accounts.crypto,accounts.sender);
+        assertEquals(400,restarted.verifyCode(email,code).status());assertEquals("used",db.queryForObject("SELECT state FROM app.email_codes",String.class));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+    }
+    @Test void concurrentResendAndVerificationAndImmutableUsername()throws Exception{
+        String email="resend@example.test";accounts.requestCode(email,"resend-ip");String code=provider.mail.get(email);clock.advance(Duration.ofSeconds(60));
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
+            var first=pool.submit(()->accounts.verifyCode(email,code));var second=pool.submit(()->accounts.requestCode(email,"resend-ip"));
+            assertTrue(List.of(200,400).contains(first.get().status()));assertEquals(200,second.get().status());
+        }
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.email_codes",Integer.class));
+        var verified=accounts.verifyCode(email,provider.mail.get(email));assertEquals(200,verified.status());String token=verified.session().token();
+        var names=new java.util.concurrent.atomic.AtomicInteger();
+        var results=race(()->{try{accounts.chooseUsername(token,"immutable"+names.incrementAndGet());return 200;}catch(ApiError e){return e.status;}},6);
+        assertEquals(1,results.stream().filter(v->v==200).count());assertEquals(5,results.stream().filter(v->v==409).count());
+        var sessions=accounts.sessions(token);assertTrue(sessions.size()>=1);
+        String own=(String)sessions.stream().filter(row->Boolean.TRUE.equals(row.get("current"))).findFirst().orElseThrow().get("id");
+        assertTrue(accounts.revoke(token,own));assertThrows(ApiError.class,()->accounts.me(token));
+    }
+
 }
