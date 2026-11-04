@@ -103,6 +103,13 @@ public class AccountController {
     return builder.body(result.body());
   }
 
+  Accounts.Result preauthCsrf(Accounts.Result result, HttpServletRequest req) {
+    if (result.session() != null) return result;
+    var body = new LinkedHashMap<>(result.body());
+    body.put("csrf", accounts.csrf(preauth(req)));
+    return new Accounts.Result(result.status(), body, null);
+  }
+
   record Reserve(String username) {}
 
   record Credentials(
@@ -130,8 +137,10 @@ public class AccountController {
   @PostMapping("/auth/signup/username")
   Map<String, Object> reserve(
       @RequestBody Reserve body, HttpServletRequest req, HttpServletResponse res) {
+    var bodyState = new LinkedHashMap<>(flows.reserve(preauth(req), body.username, ip(req)));
     clearExisting(req, res);
-    return flows.reserve(preauth(req), body.username, ip(req));
+    bodyState.put("csrf", accounts.csrf(preauth(req)));
+    return bodyState;
   }
 
   @PostMapping("/auth/signup/credentials")
@@ -201,8 +210,12 @@ public class AccountController {
   @PostMapping("/auth/password")
   ResponseEntity<?> password(
       @RequestBody Password body, HttpServletRequest req, HttpServletResponse res) {
-    clearExisting(req, res);
-    return result(flows.password(preauth(req), body.identifier, body.password, ip(req)), res);
+    var outcome = flows.password(preauth(req), body.identifier, body.password, ip(req));
+    if (outcome.status() == 200) {
+      clearExisting(req, res);
+      outcome = preauthCsrf(outcome, req);
+    }
+    return result(outcome, res);
   }
 
   @PostMapping("/auth/factor")
@@ -220,8 +233,9 @@ public class AccountController {
   @PostMapping("/auth/reset/start")
   ResponseEntity<?> reset(
       @RequestBody ResetStart body, HttpServletRequest req, HttpServletResponse res) {
+    var outcome = flows.startReset(preauth(req), body.email, ip(req));
     clearExisting(req, res);
-    return result(flows.startReset(preauth(req), body.email, ip(req)), res);
+    return result(preauthCsrf(outcome, req), res);
   }
 
   @PostMapping("/auth/reset/finish")
@@ -231,8 +245,9 @@ public class AccountController {
 
   @PostMapping("/auth/google/start")
   Map<String, String> start(HttpServletRequest req, HttpServletResponse res) {
+    String url = google.start(preauth(req));
     clearExisting(req, res);
-    return Map.of("url", google.start(preauth(req)));
+    return Map.of("url", url);
   }
 
   @GetMapping("/auth/google/callback")

@@ -1230,4 +1230,22 @@ class AccountIntegrationTest {
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.sessions", Integer.class));
   }
 
+  @Test
+  void switchingFromAnExistingSessionRotatesCsrfBeforeRestrictedFactor() {
+    Browser protectedUser = new Browser();
+    protectedUser.verified("switch.target", "target@example.test");
+    var recovery = enable(protectedUser, setup(protectedUser));
+    Browser current = new Browser();
+    current.signup("switch.current", "current@example.test");
+    String old = current.session;
+    current.post("/api/auth/password", Map.of("identifier", "switch.target", "password", PASSWORD));
+    assertNull(current.session);
+    assertEquals("login_factor", current.state.get("stage"));
+    assertEquals(401, current.call("GET", "/api/auth/me", null).statusCode());
+    current.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals("switch.target", current.state.get("username"));
+    assertNotEquals(old, current.session);
+    assertFalse(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.sessions WHERE token_hash=?)", Boolean.class, Crypto.hash(old)));
+  }
+
 }
