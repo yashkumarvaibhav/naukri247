@@ -38,7 +38,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       if (ip) headers.set("x-naukri247-client-ip", ip);
     }
   }
-  let body: Uint8Array | undefined;
+  let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const reader = request.body.getReader(); const chunks: Uint8Array[] = []; let length = 0;
     for (;;) { const part = await reader.read(); if (part.done) break; length += part.value.length;

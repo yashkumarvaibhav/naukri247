@@ -58,7 +58,7 @@ public class AccountController {
     @GetMapping("/account/username") Map<String,Object> availability(@RequestParam String name,HttpServletRequest req,HttpServletResponse res) { var value=accounts.availability(session(req),name); refresh(req,res); return value; }
     @PostMapping("/account/username") Map<String,Object> username(@RequestBody UsernameBody body,HttpServletRequest req,HttpServletResponse res) { var value=accounts.chooseUsername(session(req),body.username); refresh(req,res); return value; }
     @GetMapping("/account/sessions") Map<String,Object> sessions(HttpServletRequest req,HttpServletResponse res) { var value=accounts.sessions(session(req)); refresh(req,res); return Map.of("sessions",value); }
-    @DeleteMapping("/account/sessions/{id}") Map<String,Object> revoke(@PathVariable String id,HttpServletRequest req,HttpServletResponse res) { accounts.revoke(session(req),id); return Map.of("ok",true); }
+    @DeleteMapping("/account/sessions/{id}") Map<String,Object> revoke(@PathVariable String id,HttpServletRequest req,HttpServletResponse res) { if (accounts.revoke(session(req),id)) cookie(res,"__Host-naukri247_session","",0); else refresh(req,res); return Map.of("ok",true); }
     @PostMapping("/auth/signout") Map<String,Object> logout(HttpServletRequest req,HttpServletResponse res) { accounts.logout(session(req)); cookie(res,"__Host-naukri247_session","",0); return Map.of("ok",true); }
     @ExceptionHandler(ApiError.class) ResponseEntity<?> expected(ApiError e) { return ResponseEntity.status(e.status).body(Map.of("code",e.code)); }
     @ExceptionHandler(Exception.class) ResponseEntity<?> unexpected(Exception e) { return ResponseEntity.status(503).body(Map.of("code","unavailable")); }

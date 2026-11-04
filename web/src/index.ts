@@ -29,4 +29,4 @@ export default {
       return renderFailure();
     }
   },
-} satisfies ExportedHandler;
+} satisfies ExportedHandler<import("./accounts.ts").AccountEnv>;

@@ -6,7 +6,6 @@ import org.springframework.context.annotation.*;
 
 /** Launched only by the CI browser job using target/test-classes; no fake providers in production. */
 public class CiServer {
-    @Configuration(proxyBeanMethods=false)
     static class Fixtures {
         @Bean @Primary EmailSender recordingSender(){return PROVIDERS::send;}
     }

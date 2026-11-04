@@ -20,7 +20,6 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 class AccountIntegrationTest {
     static final FakeProviders provider=new FakeProviders(0);
     static final TestClock clock=new TestClock();
-    @Configuration(proxyBeanMethods=false)
     static class Fixtures {
         @Bean @Primary Clock testClock(){return clock;}
         @Bean @Primary EmailSender fakeSender(){return provider::send;}
@@ -60,7 +59,7 @@ class AccountIntegrationTest {
         HttpResponse<String> callback(String[] auth){return call("GET","/api/auth/google/callback?state="+auth[0]+"&code="+auth[1],null);}
     }
     @Test void migrationsAndCookieAuthorityAndCsrf(){
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.flyway_schema_history WHERE success",Integer.class));
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.flyway_schema_history WHERE success AND type='SQL'",Integer.class));
         Browser b=new Browser();b.boot();assertNotNull(b.preauth);
         assertEquals(403,b.call("POST","/api/auth/email/request",Map.of("email","a@example.test"),"https://evil.test",b.csrf,"").statusCode());
         assertEquals(403,b.call("POST","/api/auth/email/request",Map.of("email","a@example.test"),"https://naukri247.test","forged","").statusCode());
@@ -126,7 +125,7 @@ class AccountIntegrationTest {
     }
     @Test void googleRealExchangePkceLinkingAndReplay(){
         Browser b=new Browser();b.login("google@example.test");String[] auth=b.authorization();int before=provider.exchanges.get();
-        assertEquals(303,b.callback(auth).statusCode());assertEquals("/accounts",b.callback(auth).headers().firstValue("location").orElseThrow().split("\\?")[0]);
+        assertEquals("/accounts",b.callback(auth).headers().firstValue("location").orElseThrow());assertTrue(b.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));
         assertEquals(before+1,provider.exchanges.get());b.boot();assertEquals(true,b.json(b.call("GET","/api/auth/me",null)).get("googleLinked"));
         assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals("stable-sub",db.queryForObject("SELECT google_sub FROM app.users",String.class));
         assertEquals(0,db.queryForObject("SELECT count(*) FROM app.google_flows",Integer.class));

@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class Accounts {
     static final Duration SESSION_LIFE = Duration.ofDays(30);
-    static final Set<String> RESERVED = Set.of("admin", "administrator", "api", "auth", "accounts", "support", "help", "root", "naukri247", "www", "mail", "security", "null", "undefined", "jobs", "about", "login", "signup", "signin", "settings", "system", "u", "me");
+    static final Set<String> RESERVED = Set.of("admin", "administrator", "api", "auth", "accounts", "support", "help", "root", "naukri247", "www", "mail", "security", "null", "undefined", "jobs", "about", "login", "signup", "signin", "settings", "system", "u", "me", "terms", "privacy", "moderator", "staff", "contact", "abuse", "postmaster", "billing", "team", "oauth", "callback");
     final JdbcTemplate db;
     final TransactionTemplate tx;
     final Clock clock;
@@ -103,20 +103,20 @@ public class Accounts {
         log(id,"signin");
         return new Session(user,sessionId,token);
     }
+    long secondsUntil(Instant boundary) { return Math.max(0,(Duration.between(clock.instant(),boundary).toMillis()+999)/1000); }
     record CodeIssue(UUID id, String email, String code, long retry) {}
     record Result(int status, Map<String,Object> body, Session session) {}
     Result requestCode(String input, String ip) {
         String email = email(input); String ipHash = crypto.mac("ip:" + ip);
         CodeIssue issued = transaction(() -> {
             lock("email:" + email, "ip:" + ipHash);
-            var history = db.queryForList("SELECT requested_at FROM app.code_requests WHERE (email=? OR ip_hash=?) AND requested_at>? ORDER BY requested_at", email,ipHash,Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
             var emailTimes = db.queryForList("SELECT requested_at FROM app.code_requests WHERE email=? AND requested_at>? ORDER BY requested_at",email,Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
             long retry = 0;
-            if (!emailTimes.isEmpty()) retry = Math.max(0, Duration.between(clock.instant(), ((Timestamp)emailTimes.getLast().get("requested_at")).toInstant().plusSeconds(60)).toSeconds()+1);
+            if (!emailTimes.isEmpty()) retry = secondsUntil(((Timestamp)emailTimes.getLast().get("requested_at")).toInstant().plusSeconds(60));
             long emailCount = emailTimes.size();
             var ipTimes = db.queryForList("SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND requested_at>? ORDER BY requested_at",ipHash,Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
-            if (emailCount >= 5) retry = Math.max(retry, Duration.between(clock.instant(), ((Timestamp)emailTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)).toSeconds()+1);
-            if (ipTimes.size() >= 5) retry = Math.max(retry, Duration.between(clock.instant(), ((Timestamp)ipTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)).toSeconds()+1);
+            if (emailCount >= 5) retry = Math.max(retry, secondsUntil(((Timestamp)emailTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)));
+            if (ipTimes.size() >= 5) retry = Math.max(retry, secondsUntil(((Timestamp)ipTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)));
             if (retry > 0) return new CodeIssue(null,email,null,retry);
             UUID id = UUID.randomUUID(); String code = crypto.code();
             db.update("INSERT INTO app.code_requests VALUES (?,?,?,?)",id,email,ipHash,now());
@@ -134,7 +134,7 @@ public class Accounts {
     }
     Result verifyCode(String input, String code) {
         String email = email(input);
-        return transaction(() -> {
+        Result consumed = transaction(() -> {
             lock("email:" + email);
             var rows = db.queryForList("SELECT * FROM app.email_codes WHERE email=? FOR UPDATE",email);
             if (rows.isEmpty()) return new Result(400,Map.of("code","invalid_code","triesLeft",0),null);
@@ -145,12 +145,18 @@ public class Accounts {
                 db.update("UPDATE app.email_codes SET attempts=attempts+1 WHERE email=?",email);
                 return new Result(400,Map.of("code","invalid_code","triesLeft",4-attempts),null);
             }
-            // Consume even if a locked/deleting identity cannot sign in. No thrown exception refunds the code.
+            // Commit one-use consumption before account/session work, including a later database/provider failure.
             db.update("UPDATE app.email_codes SET state='used' WHERE email=?",email);
+            return new Result(200,Map.of(),null);
+        });
+        if (consumed.status != 200) return consumed;
+        return transaction(() -> {
+            lock("email:" + email);
             try { Session session = login(email,null); return new Result(200,view(session),session); }
             catch (ApiError e) { return new Result(e.status,Map.of("code",e.code),null); }
         });
     }
+
     boolean validUsername(String name) { return name != null && name.matches("[a-z0-9._-]{3,30}") && !RESERVED.contains(name); }
     List<String> suggestions(String seed) {
         String base = seed.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
@@ -160,6 +166,10 @@ public class Accounts {
         for (int i=0; i<100 && list.size()<3; i++) {
             String candidate = base + (i==0 ? "" : Integer.toString(i));
             if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE username=?)",Boolean.class,candidate))) list.add(candidate);
+        }
+        while (list.size()<3) {
+            String candidate=base+"-"+crypto.token().substring(0,6).toLowerCase(Locale.ROOT);
+            if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE username=?)",Boolean.class,candidate)) && !list.contains(candidate)) list.add(candidate);
         }
         return list;
     }
@@ -185,10 +195,10 @@ public class Accounts {
                 "id",row.get("id").toString(),"current",s.id.equals(row.get("id").toString()),"createdAt",row.get("created_at").toString(),"lastSeenAt",row.get("last_seen_at").toString(),"expiresAt",row.get("expires_at").toString())).toList();
         });
     }
-    void revoke(String raw, String id) {
+    boolean revoke(String raw, String id) {
         UUID sessionId;
         try { sessionId=UUID.fromString(id); } catch (Exception e) { throw new ApiError(400,"invalid_session"); }
-        transaction(() -> { Session s=session(raw,true); db.update("DELETE FROM app.sessions WHERE id=? AND user_id=?",sessionId,s.user.id); log(s.user.id,"session_revoked"); return null; });
+        return transaction(() -> { Session s=session(raw,true); db.update("DELETE FROM app.sessions WHERE id=? AND user_id=?",sessionId,s.user.id); log(s.user.id,"session_revoked"); return s.id.equals(id); });
     }
     void logout(String raw) {
         transaction(() -> { Session s=session(raw,false); db.update("DELETE FROM app.sessions WHERE token_hash=?",Crypto.hash(raw)); log(s.user.id,"signout"); return null; });
