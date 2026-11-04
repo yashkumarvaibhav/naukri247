@@ -1,6 +1,14 @@
 # 03 — website preview
 
-Date: 2026-11-04. Branch `task/03-web-preview`, from `origin/main` at `7e33044`. Worktree `naukri247-03`. This does not publish the Worker, change DNS, touch accounts, roll out Azure, crawl, or widen sources.
+## Progress
+
+2026-11-04. The preview is live on `https://naukri247.tech` and `https://www.naukri247.tech` as worker `naukri247-preview`, version `71644a0a-8c91-4663-ac65-3d1c795976fd`. Email MX, TXT, DKIM, and Resend records were not changed. The packaged list is still the 3,494-job review snapshot (`51eac8f6f64776b7…`).
+
+Since the last report commit the site gained a remembered light theme (`POST /theme`, dark stays the default), filters that submit as they change, a collapsible filter bar on narrow screens, orange controls, and a first-visit intro with Skip intro. There is no pause-motion control; `POST /motion` returns 405. The homepage has three content-sized scroll sections. The second card slides in beside the first, and the next section meets the first when that scroll finishes. Backgrounds differ by section: rings, tilted sheets, and rounded panels, each driven by that section’s scroll.
+
+Local check before that deploy, from `web/`: `npm test` (20 passed), then `npm run prepare:review` (3,494 jobs, hash above), then `CI=1 ./node_modules/.bin/cf deploy`. Tests rewrite `web/data/` to the 14-job fixture, so `prepare:review` has to run again before a deploy.
+
+Date: 2026-11-04. Branch `task/03-web-preview`, from `origin/main` at `7e33044`. Worktree `naukri247-03`. This does not change email DNS, touch accounts, roll out Azure, crawl, or widen sources.
 
 ## What changed
 
@@ -17,7 +25,7 @@ Allowlisted review file: `../research/preview/naukri247-jobs-preview-2026-11-04.
 | Last full crawl finished | 2026-11-03 08:26 IST (`finishedAt` `2026-11-03T02:56:21.941665+00:00`) |
 | Crawl counts | 44 boards completed, 67 unchanged, 0 failed |
 
-The page labels those two times separately. The export is when the preview file was saved. The crawl is the last recorded full crawl. The preview does not call that a refresh of the employers.
+Those two times stay in the snapshot file. The site does not print the export time, the crawl log, the file hash, or the preview disclaimer.
 
 `npm run prepare:review` writes the file only when the hash, schema, and job count all match. A salary field, a work-mode field, or any other extra field is rejected. Generated copies live in gitignored `web/data/`.
 
@@ -25,11 +33,12 @@ The page labels those two times separately. The export is when the preview file 
 
 | Route | What it does |
 |---|---|
-| `GET /` | Homepage. First visit shows a 1.2s intro that can be skipped and does not block the page. Returning visits and reduced motion skip it. |
+| `GET /` | Homepage. First visit plays the intro, with Skip intro. Returning visits and reduced motion skip it. |
 | `GET /jobs` | Browse. Keyword, field, and experience filters, then pages of 20. |
 | `GET /jobs/:id` | Title, company, location, experience, field, posted date, and the employer apply link when the URL is valid https. |
 | `GET /accounts` | Calm note that accounts are not in this preview. |
-| `POST /motion` | Sets the pause-motion cookie and returns to the homepage. |
+| `POST /theme` | Sets `naukri247_theme` to `light` or `dark` and returns to the same site path. |
+| `POST /motion` | 405. Pause motion is not a control. |
 | `POST /skip-intro` | Skips the intro. |
 | `GET /favicon.svg` | Orange `247` mark. |
 | anything else | Branded “that page isn’t part of this preview”. A missing job is the same kind of page. A snapshot that fails to load says the packaged list is missing. |
@@ -82,19 +91,13 @@ npm run prepare:review
 
 `prepare:review` on the allowlisted file wrote 3,494 jobs and the hash above. A local `cf build` of that package was about 1,417 kB of script, gzip about 172 kB. CI builds the fixture instead (about 47 kB, gzip about 14 kB), so the Actions log is not the review bundle.
 
-## Publish later
+## Publish
 
-Not run. When review says to publish:
+Deployed 2026-11-04 from `web/` after `prepare:review`. Worker `naukri247-preview`, account `606d0096e033a770d2bf92ce8e4501b4`, version `71644a0a-8c91-4663-ac65-3d1c795976fd`. Custom domains `naukri247.tech` and `www.naukri247.tech`. `workers.dev` stays on. Email DNS was left as it was.
 
 ```sh
 cd web
-npm ci
+npm test
 npm run prepare:review
-npm run deploy:preview
+CI=1 ./node_modules/.bin/cf deploy
 ```
-
-`deploy:preview` is `cf deploy`. Worker name `naukri247-preview`. Account `606d0096e033a770d2bf92ce8e4501b4`. `workers.dev` is on and there is no route for `naukri247.tech`.
-
-Expected hostname: `https://naukri247-preview.<workers-subdomain>.workers.dev`
-
-The workers.dev subdomain is the one already chosen on that Cloudflare account. This task does not look it up, does not log in, and does not change DNS. `cf` on this machine was not authenticated.

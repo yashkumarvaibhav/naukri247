@@ -21,13 +21,15 @@ async function text(response: Response): Promise<string> {
   return response.text();
 }
 
-test("home, browse, and detail show the snapshot and the crawl separately", async () => {
+test("pages leave the export log, crawl log, and file hash off the screen", async () => {
   for (const path of ["/", "/jobs", "/jobs/soft-paypal"]) {
     const body = await text(await get(path));
-    assert.match(body, /Snapshot/);
-    assert.match(body, /2026-11-04 06:31 IST/);
-    assert.match(body, /Last full crawl/);
-    assert.match(body, /2026-11-03 08:26 IST/);
+    assert.equal(body.includes("Last full crawl"), false);
+    assert.equal(body.includes("Snapshot exported"), false);
+    assert.equal(body.includes("Review preview"), false);
+    assert.equal(body.includes("SHA-256"), false);
+    assert.equal(body.includes("Public preview"), false);
+    assert.equal(body.includes("/ snapshot"), false);
     assert.equal(body.includes("last refresh"), false);
     assert.equal(body.toLowerCase().includes("updated"), false);
   }
@@ -74,8 +76,18 @@ test("browse filters, empty copy, escaping, and the employer link", async () => 
 });
 
 test("keyboard-reachable controls and a bad next path stay on this site", async () => {
-  const browse = await text(await get("/jobs"));
+  const jobs = await get("/jobs");
+  const browse = await text(jobs);
+  assert.match(browse, /id="filters-toggle"/);
+  assert.match(browse, /class="filters-rail"/);
+  assert.equal(browse.includes('id="filters-toggle" type="checkbox" checked'), false);
   assert.match(browse, /<label for="q">/);
+  assert.match(browse, /<h1 class="page-title">Browse jobs<\/h1>/);
+  assert.match(browse, /\.cards \.card h2 \{ font-size: 16px; \}/);
+  assert.match(browse, /requestSubmit/);
+  const nonce = /script-src 'nonce-([^']+)'/.exec(jobs.headers.get("content-security-policy") ?? "")?.[1] ?? "";
+  assert.notEqual(nonce, "");
+  assert.match(browse, new RegExp(`<script nonce="${nonce}">`));
   assert.match(browse, /name="field"/);
   assert.match(browse, /Include jobs that don't state experience/);
   assert.match(browse, /href="#content"/);
@@ -86,13 +98,19 @@ test("keyboard-reachable controls and a bad next path stay on this site", async 
   assert.equal(detail.includes("evil.example"), false);
 });
 
-test("intro is first visit only and motion can be paused", async () => {
+test("intro is first visit only and the how steps play in sequence", async () => {
   const first = await get("/");
   const firstBody = await text(first);
   assert.match(firstBody, /class="intro"/);
   assert.match(first.headers.get("set-cookie") ?? "", /naukri247_intro=1/);
   const again = await text(await get("/", "naukri247_intro=1"));
   assert.equal(again.includes('class="intro"'), false);
+  assert.equal(again.includes("Pause motion"), false);
+  assert.equal(again.includes("Play motion"), false);
+  assert.equal(again.includes('action="/motion"'), false);
+  assert.equal(again.includes("170vh"), false);
+  assert.match(again, /id="how"/);
+  assert.match(again, /prefers-reduced-motion/);
 
   const paused = await handleRequest(
     new Request("https://preview.local/motion", {
@@ -102,13 +120,51 @@ test("intro is first visit only and motion can be paused", async () => {
     }),
     snapshot,
   );
-  assert.equal(paused.status, 303);
-  assert.equal(paused.headers.get("location"), "/");
-  assert.match(paused.headers.get("set-cookie") ?? "", /naukri247_motion=paused/);
-  const home = await text(await get("/", "naukri247_intro=1; naukri247_motion=paused"));
-  assert.match(home, /data-motion="paused"/);
-  assert.match(home, /Play motion/);
-  assert.match(home, /prefers-reduced-motion/);
+  assert.equal(paused.status, 405);
+  assert.match(again, /data-theme="dark"/);
+  assert.match(again, /Light theme/);
+  assert.match(firstBody, /Skip intro/);
+  assert.equal(again.includes("Skip intro"), false);
+  assert.equal(again.includes('id="skills"'), false);
+  assert.equal(again.includes('id="experience"'), false);
+  assert.equal(again.includes('id="sources"'), false);
+  assert.match(again, /id="serve"/);
+  assert.match(again, /id="how"/);
+  assert.match(again, /id="years"/);
+  assert.match(again, /class="pair-card"/);
+  assert.match(again, /scene-art-rings/);
+  assert.match(again, /scene-art-sheets/);
+  assert.match(again, /scene-art-panels/);
+  assert.match(again, /--scene-height/);
+  assert.equal(again.includes("100svh"), false);
+  assert.match(again, /Every career page/);
+  assert.match(again, /No duplicates/);
+  assert.match(again, /Matched to you/);
+
+  const themed = await handleRequest(
+    new Request("https://preview.local/theme", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "theme=light&next=/jobs%3Ffield%3Dsoftware_it",
+    }),
+    snapshot,
+  );
+  assert.equal(themed.status, 303);
+  assert.equal(themed.headers.get("location"), "/jobs?field=software_it");
+  assert.match(themed.headers.get("set-cookie") ?? "", /naukri247_theme=light/);
+  const light = await text(await get("/jobs?field=software_it", "naukri247_theme=light"));
+  assert.match(light, /data-theme="light"/);
+  assert.match(light, /Dark theme/);
+  assert.match(light, /name="next" value="\/jobs\?field=software_it"/);
+  const rejected = await handleRequest(
+    new Request("https://preview.local/theme", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "theme=blue&next=https://evil.example",
+    }),
+    snapshot,
+  );
+  assert.equal(rejected.status, 400);
 });
 
 test("a missing snapshot is a calm page, not an empty response", async () => {

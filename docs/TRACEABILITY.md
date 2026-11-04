@@ -20,5 +20,5 @@ the code is and which tests prove it. Auditors check it against the code._
 | CR-14 | todo | | | |
 | DM-1 | todo | | | |
 | WE-1 | partial | `web/src/http.ts`, `web/src/render.ts` | `web/src/http.test.ts` | Preview always returns a branded page. A missing snapshot says the packaged list is unavailable. Per-user saved lists are a later milestone. |
-| WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts` | Preview pages work from 360px, controls are keyboard reachable, and motion stops for `prefers-reduced-motion` or Pause motion. Not a formal WCAG audit. |
-| WE-3 | partial | `web/src/styles.ts`, `web/src/render.ts` | `web/src/http.test.ts` | Scroll motion is homepage-only, CSS, and off on small screens. Browse and job pages stay static. Phone LCP was not measured. |
+| WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts` | Preview pages work from 360px, controls are keyboard reachable, and motion stops for `prefers-reduced-motion`. There is no pause-motion control. Not a formal WCAG audit. |
+| WE-3 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts` | Homepage scroll scenes are content-sized. The second card joins the first, and each section has its own moving background. Off on small screens and for reduced motion. Browse and job pages stay static. Phone LCP was not measured. |

@@ -1,6 +1,6 @@
 import { defineConfig } from "cf/config";
 
-// Preview worker only. No route on naukri247.tech — DNS stays for a later review.
+// Live preview on naukri247.tech. Email Routing MX/TXT and Resend records stay as they are.
 export default defineConfig({
   accountId: "606d0096e033a770d2bf92ce8e4501b4",
   worker: {
@@ -10,6 +10,7 @@ export default defineConfig({
     entrypoint: "./src/index.ts",
     workersDev: true,
     previewUrls: true,
+    domains: ["naukri247.tech", "www.naukri247.tech"],
     observability: {
       enabled: true,
       headSamplingRate: 1,

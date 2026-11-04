@@ -2,13 +2,17 @@ import { employerApplyUrl } from "./apply.ts";
 import { compareJobs, jobsHref, PAGE_SIZE } from "./filter.ts";
 import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
-import { formatIst } from "./time.ts";
 import type { Domain, JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
 
 export const EMPTY_FILTERS_MESSAGE =
   "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
 
 const counts = new Intl.NumberFormat("en-IN");
+
+export type Chrome = {
+  theme: "dark" | "light";
+  returnTo: string;
+};
 
 export function escapeHtml(value: string): string {
   return value
@@ -39,29 +43,9 @@ function sampleJobs(jobs: readonly PreviewJob[]): PreviewJob[] {
   return picks;
 }
 
-function freshness(snapshot: PreviewSnapshot): string {
-  const exported = formatIst(snapshot.exportedAt) ?? "time not stated";
-  const crawled = formatIst(snapshot.lastFullCrawl.finishedAt) ?? "time not stated";
-  const crawl = snapshot.lastFullCrawl;
-  return `<aside class="freshness" aria-label="When this list was saved">
-    <p><b>Snapshot</b> exported ${escapeHtml(exported)}. This is when the preview file was saved.</p>
-    <p><b>Last full crawl</b> finished ${escapeHtml(crawled)}. ${formatCount(crawl.boardsOk)} boards completed, ${formatCount(crawl.boardsNotModified)} unchanged, ${formatCount(crawl.boardsFailed)} failed.</p>
-  </aside>`;
-}
-
-function footer(meta: SnapshotMeta | null): string {
-  const file = meta === null
-    ? ""
-    : `<p>Snapshot file ${escapeHtml(meta.sourceName)}. SHA-256 ${escapeHtml(meta.sha256)}.</p>`;
-  return `<footer class="footer">
-    <p>Review preview of public job metadata. Accounts, live crawling, and naukri247.tech DNS are not part of this build.</p>
-    ${file}
-  </footer>`;
-}
-
 function shell(options: {
   title: string;
-  motion: "on" | "paused";
+  chrome: Chrome;
   intro: boolean;
   current: "home" | "jobs" | "accounts" | "other";
   snapshot: PreviewSnapshot | null;
@@ -71,29 +55,31 @@ function shell(options: {
   const current = (name: typeof options.current) => (options.current === name ? ' aria-current="page"' : "");
   const intro = options.intro
     ? `<div class="intro">
-        <div class="panel">
+        <div class="intro-copy">
           <p class="kicker">naukri247</p>
-          <h2>Tech jobs in India, without the duplicates.</h2>
+          <h2>Tech jobs in India.<span>Without the duplicates.</span></h2>
+          <p>One list, kept from company career sites.</p>
           <div class="bar" aria-hidden="true"><i></i></div>
-          <form method="post" action="/skip-intro">
-            <input type="hidden" name="next" value="/">
-            <button class="btn tiny" type="submit">Skip</button>
-          </form>
         </div>
+        <form method="post" action="/skip-intro" class="intro-skip">
+          <input type="hidden" name="next" value="/">
+          <button class="btn tiny" type="submit">Skip intro</button>
+        </form>
       </div>`
     : "";
-  const pause = options.current === "home"
-    ? `<form method="post" action="/motion">
-        <input type="hidden" name="next" value="/">
-        <button class="btn tiny" type="submit" name="state" value="${options.motion === "paused" ? "on" : "paused"}">${options.motion === "paused" ? "Play motion" : "Pause motion"}</button>
-      </form>`
-    : "";
+  const themeValue = options.chrome.theme === "dark" ? "light" : "dark";
+  const themeLabel = options.chrome.theme === "dark" ? "Light theme" : "Dark theme";
+  const theme = `<form method="post" action="/theme">
+        <input type="hidden" name="next" value="${escapeHtml(options.chrome.returnTo)}">
+        <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
+      </form>`;
+  const themeColor = options.chrome.theme === "light" ? "#f6efe8" : "#15110f";
   return `<!DOCTYPE html>
-<html lang="en" data-motion="${options.motion}">
+<html lang="en" data-theme="${options.chrome.theme}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#15110f">
+  <meta name="theme-color" content="${themeColor}">
   <meta name="robots" content="noindex">
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -110,16 +96,17 @@ function shell(options: {
       <a class="wordmark" href="/">naukri<span>247</span></a>
       <nav class="nav" aria-label="Primary">
         <a href="/jobs"${current("jobs")}>Browse jobs</a>
+        <a href="/#serve">What we serve</a>
         <a href="/#how">How it works</a>
+        <a href="/#years">Experience</a>
         <a href="/accounts"${current("accounts")}>Sign up</a>
-        ${pause}
+        ${theme}
       </nav>
     </div>
   </header>
   <main id="content" class="wrap">
     ${options.main}
   </main>
-  ${footer(options.meta)}
 </body>
 </html>`;
 }
@@ -136,15 +123,13 @@ function jobCard(job: PreviewJob, href: string): string {
   </a>`;
 }
 
-export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, motion: "on" | "paused", intro: boolean): string {
+export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean): string {
   const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
   const samples = sampleJobs(snapshot.jobs)
-    .map((job, index) => `<div><p class="kicker">${String(index + 1).padStart(2, "0")} / snapshot</p>${jobCard(job, `/jobs/${job.id}`)}</div>`)
+    .map((job) => jobCard(job, `/jobs/${job.id}`))
     .join("");
-  const main = `${freshness(snapshot)}
-    <section class="grid-2">
+  const main = `<section class="grid-2">
       <div>
-        <p class="kicker">Public preview · India tech jobs</p>
         <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
         <p class="lede">This preview is the public list already collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
@@ -159,22 +144,63 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, motion
       </div>
       <div class="deck">${samples}</div>
     </section>
-    <section class="scene" id="how">
-      <div class="scene-pin">
-        <h2>How the list is made</h2>
-        <div class="steps">
-          <article class="step"><p class="kicker">01 / Crawl</p><h3>Every career page</h3><p class="meta">Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. This preview reads one saved public snapshot.</p></article>
-          <article class="step"><p class="kicker">02 / Clean</p><h3>No duplicates</h3><p class="meta">One listing keeps the employer apply link.</p></article>
-          <article class="step"><p class="kicker">03 / Match</p><h3>Matched to you</h3><p class="meta">Personal ranking comes later. Filter by role group and years of experience for now.</p></article>
-        </div>
-      </div>
-    </section>
+    ${pairScene("serve", "rings", "What we serve", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
+      ["Software & IT", "CSE and IT roles from the public snapshot.", ["Software & IT"]],
+      ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
+    ])}
+    ${pairScene("how", "sheets", "How the list is made", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
+      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. This preview reads one saved public snapshot.", ["Career sites"]],
+      ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
+    ])}
+    ${pairScene("years", "panels", "Experience", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
+      ["A stated range", "Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.", ["4–7 years"]],
+      ["Not stated", "Jobs with no stated range stay in the list unless you untick that box.", ["Not stated"]],
+    ])}
     <section class="peach">
       <h2>Software &amp; IT, and Chips &amp; Electronics.</h2>
       <p>These are role groups, not degree rules. A job in both groups shows up in both lists. Experience that a posting does not state stays visible as “Experience not stated”.</p>
       <a class="btn" href="/jobs">Browse the snapshot</a>
     </section>`;
-  return shell({ title: "naukri247 — tech jobs in India", motion, intro, current: "home", snapshot, meta, main });
+  return shell({ title: "naukri247 — tech jobs in India", chrome, intro, current: "home", snapshot, meta, main });
+}
+
+function pairScene(
+  id: string,
+  art: "rings" | "sheets" | "panels",
+  kicker: string,
+  title: string,
+  lede: string,
+  cards: readonly (readonly [string, string, readonly string[]])[],
+): string {
+  const steps = cards
+    .map(([label], index) => {
+      const number = String(index + 1).padStart(2, "0");
+      const pressed = index === 0 ? "true" : "false";
+      return `<button type="button" data-phase="${index}" aria-pressed="${pressed}"><span>${number}</span> ${escapeHtml(label)}</button>`;
+    })
+    .join("");
+  const articles = cards
+    .map(([label, body, chips], index) => {
+      const number = String(index + 1).padStart(2, "0");
+      const chipHtml = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
+      return `<article class="pair-card"><p class="kicker">${number} / ${String(cards.length).padStart(2, "0")}</p><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
+    })
+    .join("");
+  return `<section class="pair" id="${id}">
+      <div class="pair-stage">
+        <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
+        <div class="pair-grid">
+          <div class="pair-copy">
+            <p class="kicker">${escapeHtml(kicker)}</p>
+            <h2>${escapeHtml(title)}</h2>
+            <p>${escapeHtml(lede)}</p>
+            <div class="pair-steps">${steps}</div>
+          </div>
+          <div class="pair-cards">${articles}</div>
+        </div>
+        <div class="pair-progress" aria-hidden="true"><i></i></div>
+      </div>
+    </section>`;
 }
 
 function checked(on: boolean): string {
@@ -260,23 +286,31 @@ export function renderJobs(
   meta: SnapshotMeta,
   query: JobQuery,
   result: QueryResult,
-  motion: "on" | "paused",
+  chrome: Chrome,
 ): string {
   const listHref = jobsHref(query);
   const cards = result.jobs
     .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`))
     .join("");
   const note = query.unrecognizedField ? `<p class="hint">That field isn't in this preview. Showing all jobs.</p>` : "";
-  const main = `<h1>Browse jobs</h1>
+  const filtersOn = query.text !== "" || query.field !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField;
+  const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
+  const filtersMark = filtersOn ? " · on" : "";
+  const main = `<h1 class="page-title">Browse jobs</h1>
     <p class="lede">Public metadata only. No accounts, no match score, and no salary or work-mode claims.</p>
-    ${freshness(snapshot)}
-    ${filters(query)}
-    ${note}
-    ${showing(result)}
-    ${listState(query, result)}
-    <div class="cards">${cards}</div>
-    ${pager(query, result)}`;
-  return shell({ title: "Browse jobs — naukri247", motion, intro: false, current: "jobs", snapshot, meta, main });
+    <div class="browse">
+      <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
+      <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
+      <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
+      <div class="results">
+        ${note}
+        ${showing(result)}
+        ${listState(query, result)}
+        <div class="cards">${cards}</div>
+        ${pager(query, result)}
+      </div>
+    </div>`;
+  return shell({ title: "Browse jobs — naukri247", chrome, intro: false, current: "jobs", snapshot, meta, main });
 }
 
 export function renderJob(
@@ -284,14 +318,13 @@ export function renderJob(
   meta: SnapshotMeta,
   job: PreviewJob,
   back: string,
-  motion: "on" | "paused",
+  chrome: Chrome,
 ): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p>This preview doesn't have a verified employer link for this job.</p>`
     : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Apply on the company site (opens in a new tab)</a>`;
   const main = `<p><a href="${escapeHtml(back)}">Back to results</a></p>
-    ${freshness(snapshot)}
     <article class="detail">
       <p class="meta">${escapeHtml(job.company)}</p>
       <h1>${escapeHtml(job.title)}</h1>
@@ -305,7 +338,7 @@ export function renderJob(
     </article>`;
   return shell({
     title: `${job.title} — ${job.company} — naukri247`,
-    motion,
+    chrome,
     intro: false,
     current: "jobs",
     snapshot,
@@ -314,27 +347,25 @@ export function renderJob(
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot, meta: SnapshotMeta, motion: "on" | "paused"): string {
-  const main = `${freshness(snapshot)}
-    <article class="panel">
+export function renderAccounts(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome): string {
+  const main = `<article class="panel">
       <h1>Sign up</h1>
       <p class="lede">Accounts aren't in this preview. You can browse every job in the current public snapshot. Sign-in, profiles, and saved searches are a later step.</p>
       <a class="btn primary" href="/jobs">Browse jobs</a>
     </article>`;
-  return shell({ title: "Sign up — naukri247", motion, intro: false, current: "accounts", snapshot, meta, main });
+  return shell({ title: "Sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
 
 export function renderStatus(
   snapshot: PreviewSnapshot | null,
   meta: SnapshotMeta | null,
-  motion: "on" | "paused",
+  chrome: Chrome,
   title: string,
   message: string,
   actions: string,
 ): string {
-  const times = snapshot === null ? "" : freshness(snapshot);
-  const main = `${times}<article class="empty"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions">${actions}</div></article>`;
-  return shell({ title: `${title} — naukri247`, motion, intro: false, current: "other", snapshot, meta, main });
+  const main = `<article class="empty"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions">${actions}</div></article>`;
+  return shell({ title: `${title} — naukri247`, chrome, intro: false, current: "other", snapshot, meta, main });
 }
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ff9b57">247</text></svg>`;

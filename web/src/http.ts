@@ -7,6 +7,7 @@ import {
   renderJobs,
   renderStatus,
 } from "./render.ts";
+import type { Chrome } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
 
 const BASE = "https://preview.local";
@@ -42,7 +43,68 @@ function cookieHeader(name: string, value: string, secure: boolean): string {
   return parts.join("; ");
 }
 
+const PAGE_SCRIPT = `(function(){
+  var form=document.querySelector("form.filters");
+  if(form){
+    var timer=0;
+    form.addEventListener("change",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox")form.requestSubmit();});
+    form.addEventListener("input",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox"||t.type==="hidden")return;window.clearTimeout(timer);timer=window.setTimeout(function(){form.requestSubmit();},350);});
+  }
+  var intro=document.querySelector(".intro");
+  var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
+  if(intro && !reduce.matches){
+    document.documentElement.classList.add("intro-on");
+    intro.addEventListener("animationend",function(){document.documentElement.classList.remove("intro-on");intro.remove();});
+  }
+  document.querySelectorAll(".pair").forEach(function(scene){
+    var stage=scene.querySelector(".pair-stage");
+    var copy=scene.querySelector(".pair-copy");
+    var cards=[].slice.call(scene.querySelectorAll(".pair-card"));
+    var steps=[].slice.call(scene.querySelectorAll("[data-phase]"));
+    var bar=scene.querySelector(".pair-progress i");
+    function renderPair(){
+      var still=reduce.matches||window.innerWidth<960||window.innerHeight<740;
+      scene.classList.toggle("is-static", still);
+      if(still){
+        scene.style.removeProperty("--scene-height");
+        cards.forEach(function(card){card.style.opacity="";card.style.transform="";});
+        if(bar)bar.style.transform="";
+        return;
+      }
+      var tall=330;
+      if(copy)tall=Math.max(tall, copy.offsetHeight);
+      cards.forEach(function(card){tall=Math.max(tall, card.offsetHeight);});
+      scene.style.setProperty("--scene-height", Math.ceil(tall+88)+"px");
+      var rect=scene.getBoundingClientRect();
+      var p=Math.min(1, Math.max(0,(88-rect.top)/Math.max(1, scene.offsetHeight-stage.offsetHeight)));
+      stage.style.setProperty("--scene-progress", p.toFixed(4));
+      var mix=Math.min(1, Math.max(0,(p-0.12)/0.72));
+      cards.forEach(function(card,i){
+        card.style.opacity=i===0?"1":String(mix);
+        card.style.transform=i===0?"translateY(-50%)":"translateY(-50%) translateX("+((1-mix)*180).toFixed(1)+"px)";
+      });
+      steps.forEach(function(btn,i){btn.setAttribute("aria-pressed", i===(mix>0.5?1:0)?"true":"false");});
+      if(bar)bar.style.transform="scaleX("+Math.max(0.08,p).toFixed(3)+")";
+    }
+    steps.forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(scene.classList.contains("is-static"))return;
+        var phase=Number(btn.getAttribute("data-phase"))||0;
+        var top=scene.getBoundingClientRect().top+window.scrollY;
+        var distance=scene.offsetHeight-stage.offsetHeight;
+        window.scrollTo({top:top-88+distance*(phase?0.92:0.06), behavior:"smooth"});
+      });
+    });
+    window.addEventListener("scroll", function(){window.requestAnimationFrame(renderPair);}, {passive:true});
+    window.addEventListener("resize", function(){window.requestAnimationFrame(renderPair);});
+    if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){window.requestAnimationFrame(renderPair);});
+    renderPair();
+  });
+})();`;
+
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -50,19 +112,29 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("x-robots-tag", "noindex");
   headers.set(
     "content-security-policy",
-    "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   );
   headers.set("cache-control", "no-store");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(body, { status, headers });
+  return new Response(html, { status, headers });
 }
 
-function motionOf(cookies: Map<string, string>): "on" | "paused" {
-  return cookies.get("naukri247_motion") === "paused" ? "paused" : "on";
+function themeOf(cookies: Map<string, string>): "dark" | "light" {
+  return cookies.get("naukri247_theme") === "light" ? "light" : "dark";
+}
+
+function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
+  return { theme: themeOf(cookies), returnTo };
+}
+
+function pageReturn(path: string, url: URL): string {
+  const job = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+  if (job) return `${path}?from=${encodeURIComponent(safeNext(url.searchParams.get("from"), "/jobs"))}`;
+  return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
 export function renderFailure(): Response {
-  const body = renderStatus(null, null, "on", "This page didn't load", "Something went wrong while drawing this page. Browse the job list again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a><a class="btn" href="/">Home</a>`);
+  const body = renderStatus(null, null, { theme: "dark", returnTo: "/" }, "This page didn't load", "Something went wrong while drawing this page. Browse the job list again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a><a class="btn" href="/">Home</a>`);
   return htmlResponse(body, 500);
 }
 
@@ -85,41 +157,41 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   }
 
   const cookies = readCookies(request.headers.get("cookie"));
-  const motion = motionOf(cookies);
+  const chrome = chromeOf(cookies, pageReturn(path, url));
   const secure = url.protocol === "https:";
 
-  if (request.method === "POST" && (path === "/motion" || path === "/skip-intro")) {
+  if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
     const form = await request.formData();
     const nextRaw = form.get("next");
     const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
-    if (path === "/skip-intro") {
+    if (path === "/theme") {
+      const theme = form.get("theme");
+      if (theme !== "light" && theme !== "dark") {
+        const body = renderStatus(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          "Theme",
+          "That theme isn't available.",
+          `<a class="btn" href="/">Home</a>`,
+        );
+        return htmlResponse(body, 400);
+      }
       return new Response(null, {
         status: 303,
         headers: {
           location: next,
-          "set-cookie": cookieHeader("naukri247_intro", "1", secure),
+          "set-cookie": cookieHeader("naukri247_theme", theme, secure),
           "cache-control": "no-store",
           "x-robots-tag": "noindex",
         },
       });
     }
-    const state = form.get("state");
-    if (state !== "paused" && state !== "on") {
-      const body = renderStatus(
-        loaded.ok ? loaded.snapshot : null,
-        loaded.ok ? loaded.meta : null,
-        motion,
-        "Motion",
-        "That motion setting isn't available.",
-        `<a class="btn" href="/">Home</a>`,
-      );
-      return htmlResponse(body, 400);
-    }
     return new Response(null, {
       status: 303,
       headers: {
         location: next,
-        "set-cookie": cookieHeader("naukri247_motion", state, secure),
+        "set-cookie": cookieHeader("naukri247_intro", "1", secure),
         "cache-control": "no-store",
         "x-robots-tag": "noindex",
       },
@@ -130,7 +202,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     const body = renderStatus(
       loaded.ok ? loaded.snapshot : null,
       loaded.ok ? loaded.meta : null,
-      motion,
+      chrome,
       "That action isn't available",
       "Use the buttons on the page.",
       `<a class="btn primary" href="/jobs">Browse jobs</a>`,
@@ -142,7 +214,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     const body = renderStatus(
       null,
       null,
-      motion,
+      chrome,
       "Job list unavailable",
       "This preview can't read its job snapshot. The packaged list is missing, so there's nothing older to show.",
       `<a class="btn" href="/">Home</a>`,
@@ -154,28 +226,28 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   if (path === "/") {
     const intro = !cookies.has("naukri247_intro");
     const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
-    return htmlResponse(renderHome(snapshot, meta, motion, intro), 200, setCookies);
+    return htmlResponse(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
   }
   if (path === "/jobs") {
     const query = parseJobQuery(url);
     const result = queryJobs(snapshot.jobs, query);
-    return htmlResponse(renderJobs(snapshot, meta, query, result, motion), 200);
+    return htmlResponse(renderJobs(snapshot, meta, query, result, chrome), 200);
   }
   if (path === "/accounts") {
-    return htmlResponse(renderAccounts(snapshot, meta, motion), 200);
+    return htmlResponse(renderAccounts(snapshot, meta, chrome), 200);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1];
     if (id === undefined) {
-      return htmlResponse(renderStatus(snapshot, meta, motion, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
+      return htmlResponse(renderStatus(snapshot, meta, chrome, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
     }
     const job = snapshot.jobs.find((item) => item.id === id);
     if (job === undefined) {
       const body = renderStatus(
         snapshot,
         meta,
-        motion,
+        chrome,
         "Job not found",
         "That job isn't in this preview. It may be outside this snapshot, or the link is out of date.",
         `<a class="btn primary" href="/jobs">Browse jobs</a>`,
@@ -183,13 +255,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       return htmlResponse(body, 404);
     }
     const from = safeNext(url.searchParams.get("from"), "/jobs");
-    return htmlResponse(renderJob(snapshot, meta, job, from, motion), 200);
+    return htmlResponse(renderJob(snapshot, meta, job, from, chrome), 200);
   }
 
   const body = renderStatus(
     snapshot,
     meta,
-    motion,
+    chrome,
     "Page not found",
     "That page isn't part of this preview.",
     `<a class="btn primary" href="/">Home</a><a class="btn" href="/jobs">Browse jobs</a>`,
