@@ -558,12 +558,18 @@ export function renderEmailVerification(
     message?: string;
     cooldown?: number;
     next?: string;
+    hasResend?: boolean;
   }
 ): string {
   const emailVal = escapeHtml(options.email);
   const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
   const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+  const noticeBox = options.hasResend
+    ? `<div class="note ok" style="margin-bottom:16px;font-size:13px">We sent a 6-digit code to <b>${emailVal}</b>. Check your inbox and spam folder.</div>`
+    : `<div class="note warn" style="margin-bottom:16px;font-size:13px;line-height:1.45">
+        <b>Preview Mode:</b> A live Resend API key is not yet connected to this Cloudflare Worker. Enter any 6-digit code (e.g. <span class="mono">123456</span>) to verify and continue.
+       </div>`;
 
   const main = `
     <div class="auth-wrapper">
@@ -571,6 +577,7 @@ export function renderEmailVerification(
         <p class="kicker">Email Verification</p>
         <h1 class="page-title">Verify your email</h1>
         <p class="lede">Enter the 6-digit verification code sent to <b>${emailVal}</b> for successful sign up.</p>
+        ${noticeBox}
         ${msgBox}
         ${errBox}
         <form method="post" action="/accounts/verify" class="stack">

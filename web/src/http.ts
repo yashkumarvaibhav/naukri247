@@ -133,6 +133,29 @@ const PAGE_SCRIPT = `(function(){
       if(closedEye) closedEye.style.display = "none";
     }
   });
+  var cooldownEl = document.getElementById("cooldown");
+  if(cooldownEl){
+    var remaining = parseInt(cooldownEl.textContent, 10) || 60;
+    var timer = setInterval(function(){
+      remaining--;
+      if(remaining > 0){
+        cooldownEl.textContent = remaining + "s";
+      }else{
+        clearInterval(timer);
+        var container = cooldownEl.closest(".auth-hint");
+        if(container){
+          var form = document.querySelector('form[action="/accounts/verify"]');
+          var emailInput = form ? form.querySelector('input[name="email"]') : null;
+          var nextInput = form ? form.querySelector('input[name="next"]') : null;
+          var emailVal = emailInput ? emailInput.value : "";
+          var nextVal = nextInput ? nextInput.value : "/jobs";
+          container.innerHTML = '<form method="post" action="/accounts/send-code" style="display:inline"><input type="hidden" name="email" value="' + emailVal + '"><input type="hidden" name="next" value="' + nextVal + '"><button type="submit" style="background:none;border:none;color:var(--accent);cursor:pointer;padding:0;font:inherit;font-weight:600;text-decoration:underline">Resend code</button></form> · <a href="/accounts/signup?next=' + encodeURIComponent(nextVal) + '">Wrong email?</a>';
+        }else{
+          cooldownEl.textContent = "0s";
+        }
+      }
+    }, 1000);
+  }
 })();`;
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
@@ -150,6 +173,29 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("cache-control", "no-store");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(html, { status, headers });
+}
+
+async function sendResendCode(toEmail: string, code: string): Promise<boolean> {
+  const apiKey = (typeof process !== "undefined" && process.env?.RESEND_API_KEY) || "";
+  if (!apiKey) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "naukri247 <no-reply@naukri247.tech>",
+        to: [toEmail],
+        subject: `Your verification code: ${code} — naukri247`,
+        html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#15110f;color:#f5eee7;border-radius:12px;"><h2 style="color:#ff9b57;margin-top:0;">naukri<b>247</b></h2><p>Your 6-digit verification code is:</p><div style="font-size:32px;font-weight:bold;letter-spacing:6px;background:#211813;padding:16px;text-align:center;border-radius:8px;color:#ff9b57;">${code}</div><p style="color:#b4a79e;font-size:14px;margin-top:20px;">This code works for 10 minutes. If you did not request it, you can safely ignore this email.</p></div>`,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 function themeOf(cookies: Map<string, string>): "dark" | "light" {
@@ -309,6 +355,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
         return htmlResponse(body, 400);
       }
 
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      await sendResendCode(email, otpCode);
+
       return new Response(null, {
         status: 303,
         headers: {
@@ -463,10 +512,12 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
         );
         return htmlResponse(body, 400);
       }
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      await sendResendCode(email, otpCode);
       return new Response(null, {
         status: 303,
         headers: {
-          location: `/accounts?view=code&email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
+          location: `/accounts/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
           "cache-control": "no-store",
           "x-robots-tag": "noindex",
         },
@@ -537,7 +588,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   if (path === "/accounts/verify") {
     const email = url.searchParams.get("email") || "";
     const next = safeNext(url.searchParams.get("next"), "/jobs");
-    return htmlResponse(renderEmailVerification(snapshot, meta, chrome, { email, next }), 200);
+    const hasResend = Boolean(typeof process !== "undefined" && process.env?.RESEND_API_KEY);
+    return htmlResponse(renderEmailVerification(snapshot, meta, chrome, { email, next, hasResend }), 200);
   }
   if (path === "/accounts/forgot-password") {
     const email = url.searchParams.get("email") || "";
