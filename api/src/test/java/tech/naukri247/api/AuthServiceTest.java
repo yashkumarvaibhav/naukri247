@@ -129,7 +129,9 @@ class AuthServiceTest {
         session.setId("sess-pw");
         when(sessionService.createSession(any(), any(), any())).thenReturn(session);
 
-        var result = authService.loginWithPassword(email, password, "127.0.0.1", "TestAgent");
+        String clientIp = "127.0.0.1";
+        String userAgent = "TestAgent";
+        var result = authService.loginWithPassword(email, password, clientIp, userAgent);
 
         assertThat(result.success()).isTrue();
         assertThat(result.requires2fa()).isFalse();
@@ -148,7 +150,10 @@ class AuthServiceTest {
 
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
 
-        var result = authService.loginWithPassword(email, "WrongPassword!", "127.0.0.1", "TestAgent");
+        String clientIp = "127.0.0.1";
+        String userAgent = "TestAgent";
+        String wrongPassword = "WrongPassword!";
+        var result = authService.loginWithPassword(email, wrongPassword, clientIp, userAgent);
 
         assertThat(result.success()).isFalse();
         assertThat(result.message()).contains("don't match");

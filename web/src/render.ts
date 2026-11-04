@@ -352,7 +352,7 @@ export function renderAccounts(
   meta: SnapshotMeta | null,
   chrome: Chrome,
   options: {
-    view?: "email" | "code" | "password" | "forgot";
+    view?: "email" | "code" | "pwd" | "forgot";
     email?: string;
     error?: string;
     message?: string;
@@ -383,7 +383,7 @@ export function renderAccounts(
         </div>
         <button class="btn primary block" type="submit">Verify and continue</button>
       </form>`;
-  } else if (view === "password") {
+  } else if (view === "pwd") {
     formContent = `
       ${msgBox}
       ${errBox}
@@ -434,7 +434,7 @@ export function renderAccounts(
         </div>
         <button class="btn primary block" type="submit">Continue with email</button>
         <div class="meta" style="text-align:center;margin-top:10px">
-          We'll email you a 6-digit code · <a href="/accounts?view=password">Use a password instead</a>
+          We'll email you a 6-digit code · <a href="/accounts?view=pwd">Use a password instead</a>
         </div>
       </form>`;
   }

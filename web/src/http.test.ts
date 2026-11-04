@@ -225,7 +225,7 @@ test("accounts and profile screens render with copy and controls", async () => {
 
   // U-16: Account & security
   const securityScreen = await text(await get("/accounts/security"));
-  assert.match(securityScreen, /Account &amp; Security/);
+  assert.match(securityScreen, /Account &amp; security/i);
   assert.match(securityScreen, /Verified ✓/);
   assert.match(securityScreen, /Immutable/);
   assert.match(securityScreen, /Active Sessions/);

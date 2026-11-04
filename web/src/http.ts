@@ -3,7 +3,6 @@ import {
   FAVICON_SVG,
   renderAccounts,
   renderAccountSecurity,
-  renderChooseUsername,
   renderHome,
   renderJob,
   renderJobs,
@@ -12,6 +11,7 @@ import {
   renderResumeReview,
   renderStatus,
   renderTwoStepSetup,
+  renderUsernameChoice,
 } from "./render.ts";
 import type { Chrome } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
@@ -241,13 +241,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   }
   if (path === "/accounts") {
     const viewRaw = url.searchParams.get("view");
-    const view = viewRaw === "code" || viewRaw === "password" || viewRaw === "forgot" ? viewRaw : "email";
+    const view = viewRaw === "code" || viewRaw === "pwd" || viewRaw === "forgot" ? viewRaw : "email";
     const email = url.searchParams.get("email") || "";
     return htmlResponse(renderAccounts(snapshot, meta, chrome, { view, email }), 200);
   }
   if (path === "/accounts/username") {
     const suggestion = url.searchParams.get("suggestion") || "yash.vaibhav";
-    return htmlResponse(renderChooseUsername(snapshot, meta, chrome, { suggestion }), 200);
+    return htmlResponse(renderUsernameChoice(snapshot, meta, chrome, { suggestion }), 200);
   }
   if (path === "/accounts/security") {
     const user = { email: "user@example.com", username: "yash.dev", hasPassword: true, has2fa: false };
