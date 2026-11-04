@@ -69,6 +69,10 @@ public class AuthFlows {
         var flow=flow(preauth,id);onboarding(flow,skip?"totp":"recovery");if(!skip&&!saved)throw new ApiError(400,"recovery_not_saved");
         String email=(String)flow.get("email"),username=(String)flow.get("username"),sub=(String)flow.get("google_sub");
         a.lock("email:"+email,"username:"+username,"google:"+Objects.toString(sub,""));
+        if("google".equals(flow.get("kind"))) {
+            var linked=linkExistingGoogle(email,sub);
+            if(linked!=null){a.db.update("DELETE FROM app.auth_flows WHERE id=?",flow.get("id"));return new Accounts.Result(200,a.view(linked),linked);}
+        }
         boolean claimed=Boolean.TRUE.equals(a.db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.username_claims WHERE username=? AND flow_id=? AND expires_at>?)",Boolean.class,username,flow.get("id"),a.now()));
         if(!claimed)throw new ApiError(409,"claim_expired");
         if(Boolean.TRUE.equals(a.db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE email=? OR username=? OR (?::text IS NOT NULL AND google_sub=?))",Boolean.class,email,username,sub,sub)))throw new ApiError(409,"signup_unavailable");
@@ -76,8 +80,15 @@ public class AuthFlows {
         if(!skip){String secret=totp.decrypt((String)flow.get("totp_secret_enc"),"flow:"+id);a.db.update("UPDATE app.users SET totp_secret_enc=?,totp_enabled_at=?,last_totp_step=? WHERE id=?",totp.encrypt(secret,"user:"+userId),a.now(),flow.get("confirmed_step"),userId);a.db.update("INSERT INTO app.recovery_codes SELECT ?,code_hash FROM app.pending_recovery_codes WHERE flow_id=?",userId,flow.get("id"));}
         a.db.update("DELETE FROM app.auth_flows WHERE id=?",flow.get("id"));var session=a.issueSession(userId);return new Accounts.Result(200,a.view(session),session);
     });}
-    Accounts.Result google(String preauth,String email,String sub,String name){return a.transaction(()->{guard(preauth);a.lock("email:"+email,"google:"+sub);var rows=a.db.queryForList("SELECT * FROM app.users WHERE email=? OR google_sub=?",email,sub);
-        if(!rows.isEmpty()){if(rows.size()!=1)throw new ApiError(409,"identity_conflict");var row=rows.getFirst();if(!email.equals(row.get("email"))||(row.get("google_sub")!=null&&!sub.equals(row.get("google_sub"))))throw new ApiError(409,"identity_conflict");long id=((Number)row.get("id")).longValue();a.lockedUser(id);a.db.update("UPDATE app.users SET google_sub=? WHERE id=?",sub,id);var session=a.issueSession(id);return new Accounts.Result(200,a.view(session),session);}
+    Accounts.Session linkExistingGoogle(String email,String sub){
+        var rows=a.db.queryForList("SELECT * FROM app.users WHERE email=? OR google_sub=?",email,sub);
+        if(rows.isEmpty())return null;
+        if(rows.size()!=1)throw new ApiError(409,"identity_conflict");var row=rows.getFirst();
+        if(!email.equals(row.get("email"))||(row.get("google_sub")!=null&&!sub.equals(row.get("google_sub"))))throw new ApiError(409,"identity_conflict");
+        long id=((Number)row.get("id")).longValue();a.lockedUser(id);a.db.update("UPDATE app.users SET google_sub=? WHERE id=?",sub,id);return a.issueSession(id);
+    }
+    Accounts.Result google(String preauth,String email,String sub,String name){return a.transaction(()->{guard(preauth);a.lock("email:"+email,"google:"+sub);
+        var linked=linkExistingGoogle(email,sub);if(linked!=null){a.db.update("DELETE FROM app.auth_flows WHERE preauth_hash=?",Crypto.hash(preauth));return new Accounts.Result(200,a.view(linked),linked);}
         var flow=create(preauth,"google","google_username",Duration.ofMinutes(30));String full=null;try{full=fullName(name);}catch(ApiError ignored){}
         a.db.update("UPDATE app.auth_flows SET email=?,google_sub=?,full_name=? WHERE id=?",email,sub,full,flow.get("id"));flow.put("email",email);flow.put("google_sub",sub);flow.put("full_name",full);return new Accounts.Result(200,snapshot(flow),null);
     });}
