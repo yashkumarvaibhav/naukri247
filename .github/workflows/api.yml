@@ -75,17 +75,18 @@ jobs:
         working-directory: web
         env:
           NAUKRI247_ACCOUNT_CI: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected
         run: npm run test:browser -- --output=test-results/connected
       - name: Save a valid account session, then prove the stopped API fails closed
         working-directory: web
         run: |
-          NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/outage-setup
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/outage-setup
           kill "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")"
           for i in $(seq 1 20); do
             if ! curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then break; fi
             sleep 1
           done
-          NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -73,3 +73,20 @@ no production rollout or profile/matching completion is claimed.
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
 | AU-10 / PR-1…PR-5 / MA-* | todo | | | Account deletion, profile/resume and matching remain separate slices. |
+
+## 2026-11-04 access revision — jobs require an account
+
+The later explicit user instruction supersedes public browsing for this build. `web/src/http.ts`
+validates `/api/auth/me` before every job list/detail response, requires completed onboarding,
+redirects to separate signin with a safe intended path, and fails closed on API failure. Private
+HTML uses `private, no-store` and `Vary: Cookie`; bfcache restoration reloads through the guard.
+The public landing now contains generic explanation/aggregate counts only, without individual
+snapshot samples or embedded job data. Snapshot data stays inside the Worker bundle; no public
+asset directory or job JSON endpoint is configured.
+
+Tests: guarded HTTP/alternate-route/homepage absence and safe-return tests; full existing
+filter/dataset tests; `private-jobs.spec.ts` actual signup/session/acknowledgement, filtered
+return/detail, invalid cookie, revocation/bfcache, expiry and malicious return target checks.
+`account-unavailable.spec.ts` covers missing configuration and a stopped real CI API with a
+previously validated session. Connected browser filters/detail remain tested under actual auth.
+Production remains undeployed; live-site public preview behavior was not changed by this task.

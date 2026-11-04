@@ -1,6 +1,6 @@
 # naukri247 website preview
 
-Public browsing uses one approved snapshot, packaged into the Worker from gitignored `web/data/`. GitHub Actions
+Authenticated browsing uses one approved snapshot, packaged into the Worker from gitignored `web/data/`. GitHub Actions
 uses the 14-job `fixtures/preview-snapshot.json`; the 3,494-job review snapshot is never committed.
 
 ## Validation — GitHub Actions only
@@ -61,7 +61,7 @@ comes from the API; legacy passwordless email-code login routes are not forwarde
 
 Configure fixed `NAUKRI247_API_ORIGIN` and matching `NAUKRI247_GATEWAY_KEY` through the declared
 Worker secret bindings at a separately authorized deployment. Missing API configuration is a
-calm unavailable auth screen, while public `/jobs` needs no API. See `api/README.md` for state,
+calm unavailable auth screen, while `/jobs` requires live API session validation. See `api/README.md` for state,
 CSRF, code/password/factor limits, encryption and rollout prerequisites.
 
 The API workflow additionally drives the real Worker → Spring → isolated Postgres flow with
@@ -69,3 +69,10 @@ a recording sender/local OIDC provider. Test-only loopback isolation/time endpoi
 browser case and advance clocks; production JAR exclusion is checked. External browser page
 requests, including Google/fonts, are blocked. Account screenshots mask generated test secrets,
 passwords and recovery codes while preserving actual UI/state. No static mock account pages.
+
+Later access revision (2026-11-04): actual job lists/details/data require authoritative API
+session validation and completed onboarding on every response. Anonymous/stale/revoked/blocked
+sessions redirect to signin with a safe job/search return path; an unavailable API fails closed.
+Only generic landing content and aggregate counts are public. No individual snapshot samples,
+job JSON assets or cached job responses are exposed without validation. Private responses are
+no-store with Cookie variation, and back/forward restoration reloads the server guard.

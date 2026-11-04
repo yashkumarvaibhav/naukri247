@@ -104,7 +104,7 @@ Use environment/platform secrets, never markdown/git values; names are in `.env.
 
 Worker declares `NAUKRI247_API_ORIGIN` and `NAUKRI247_GATEWAY_KEY` as secret bindings. Only
 fixed-origin allowlisted API routes forward, private/no-store with correct cookies/CSRF.
-Missing/unreachable API leaves auth calmly unavailable; public snapshot browsing is independent.
+Missing/unreachable API leaves auth calmly unavailable; job responses require a current validated session.
 No provider credentials are read/reused for CI. CI uses a separate fresh browser database,
 recording sender/local OIDC with generated keys, and test-only isolation/time-control endpoints
 on loopback. These classes/endpoints are excluded from the production JAR and checked in CI.
@@ -118,3 +118,10 @@ resume/matching are deferred; do not imply those controls are implemented.
 Common-password data: SHA-256 transforms of the public
 [SecLists 10k list](https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/10k-most-common.txt),
 retrieved 2026-11-04; MIT attribution/license bundled under `resources/security/`.
+
+Later access revision (2026-11-04): actual job lists/details/data require authoritative API
+session validation and completed onboarding on every response. Anonymous/stale/revoked/blocked
+sessions redirect to signin with a safe job/search return path; an unavailable API fails closed.
+Only generic landing content and aggregate counts are public. No individual snapshot samples,
+job JSON assets or cached job responses are exposed without validation. Private responses are
+no-store with Cookie variation, and back/forward restoration reloads the server guard.

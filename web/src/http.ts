@@ -63,6 +63,10 @@ function cookieHeader(name: string, value: string, secure: boolean): string {
 }
 
 const PAGE_SCRIPT = `(function(){
+  if(location.pathname==="/jobs"||location.pathname.startsWith("/jobs/")){
+    window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content)content.style.visibility="hidden";});
+    window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
+  }
   var form=document.querySelector("form.filters");
   if(form){
     var timer=0;

@@ -21,9 +21,10 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
     expect(response.status()).not.toBe(200); expect(html.includes("example.com/jobs/paypal")).toBe(false); expect(html.includes("Sr Software Engineer")).toBe(false);
   }
   const stale = await context.storageState(); const other = await browser.newContext({ storageState: stale });
+  const oldPage = await other.newPage(); await oldPage.goto("http://127.0.0.1:4173/jobs/soft-paypal"); await expect(oldPage.locator(".detail")).toBeVisible(); await oldPage.goto("http://127.0.0.1:4173/");
   const me = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
   expect((await page.request.post("/api/auth/signout", { data: {}, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": me.csrf } })).status()).toBe(200);
-  const oldPage = await other.newPage(); await oldPage.goto("http://127.0.0.1:4173/jobs/soft-paypal"); await expect(oldPage).toHaveURL(/\/signin\?/); await other.close();
+  await oldPage.goBack(); await expect(oldPage).toHaveURL(/\/signin\?/); await expect(oldPage.locator(".detail")).toHaveCount(0); await other.close();
   await page.goto("/signin"); await page.getByLabel("Username or email").fill(actor.username); await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD); await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await request.get("http://127.0.0.1:8799/advance?seconds=2678400");
   await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/); await expect(page.locator(".cards .card")).toHaveCount(0);
