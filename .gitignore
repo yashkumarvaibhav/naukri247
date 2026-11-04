@@ -39,3 +39,6 @@ logs/
 .idea/
 .vscode/
 .DS_Store
+
+# API CI output
+api/target/
