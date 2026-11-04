@@ -1355,4 +1355,107 @@ class AccountIntegrationTest {
     assertEquals(20, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
     assertTrue(db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class) <= 5);
   }
+
+  @Test
+  void switchingResetToSignupRequiresOwnedCsrfCancellationAndInvalidatesOldProof() {
+    Browser owner = new Browser();
+    owner.signup("switch.reset", "switchreset@example.test");
+    Browser reset = new Browser();
+    reset.boot();
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "switchreset@example.test"));
+    String old = reset.flowId;
+    String proof = provider.mail.get("switchreset@example.test");
+    String wrong = proof.equals("000000") ? "111111" : "000000";
+    assertEquals(400, reset.tryStep("/api/auth/flow/verify", Map.of("code", wrong)).statusCode());
+    Browser other = new Browser();
+    other.boot();
+    other.post("/api/auth/reset/start", Map.of("email", "other@example.test"));
+    String otherId = other.flowId;
+    assertEquals(409, other.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old)).statusCode());
+    assertEquals(403, reset.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old), "https://evil.test", reset.csrf, Map.of()).statusCode());
+    assertEquals(403, reset.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old), "https://naukri247.test", "wrong", Map.of()).statusCode());
+    reset.boot();
+    assertEquals(old, reset.flowId);
+    int requests = db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class);
+    int claims = db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class);
+    reset.step("/api/auth/flow/cancel", Map.of());
+    assertEquals(requests, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertEquals(claims, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.email_codes WHERE flow_id=?", Integer.class, UUID.fromString(old)));
+    reset.post("/api/auth/signup/username", Map.of("username", "switch.new"));
+    String replacement = reset.flowId;
+    assertNotEquals(old, replacement);
+    assertEquals("credentials", reset.state.get("stage"));
+    Object expiry = reset.state.get("expiresAt");
+    assertEquals(409, reset.call("POST", "/api/auth/flow/cancel", Map.of("flowId", old)).statusCode());
+    assertEquals(409, reset.call("POST", "/api/auth/flow/verify", Map.of("flowId", old, "code", proof)).statusCode());
+    assertEquals(409, reset.tryStep("/api/auth/flow/verify", Map.of("code", proof)).statusCode());
+    reset.boot();
+    assertEquals(replacement, reset.flowId);
+    assertEquals(expiry, reset.state.get("expiresAt"));
+    other.boot();
+    assertEquals(otherId, other.flowId);
+    reset.step("/api/auth/signup/credentials", Map.of("fullName", "New Signup", "email", "newsignup@example.test", "password", PASSWORD, "confirmation", PASSWORD));
+    assertEquals("verify", reset.state.get("stage"));
+    assertNull(reset.session);
+  }
+
+  @Test
+  void switchingRestrictedLoginToSignupPreservesDurableAttemptsAndClaimExpiry() {
+    Browser user = new Browser();
+    user.verified("switch.factor", "switchfactor@example.test");
+    var recovery = enable(user, setup(user));
+    Browser login = new Browser();
+    login.password("switch.factor");
+    String old = login.flowId;
+    assertEquals(400, login.tryStep("/api/auth/factor", Map.of("code", "invalid")).statusCode());
+    int factors = db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class);
+    int passwords = db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class);
+    int recoveries = db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class);
+    login.step("/api/auth/flow/cancel", Map.of());
+    login.post("/api/auth/signup/username", Map.of("username", "factor.new"));
+    Object expiry = login.state.get("expiresAt");
+    assertEquals(factors, db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class));
+    assertEquals(passwords, db.queryForObject("SELECT count(*) FROM app.password_attempts", Integer.class));
+    assertEquals(recoveries, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    assertEquals(409, login.call("POST", "/api/auth/factor", Map.of("flowId", old, "code", recovery.getFirst())).statusCode());
+    assertEquals(409, login.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+    assertEquals(401, login.call("GET", "/api/auth/me", null).statusCode());
+    clock.advance(Duration.ofMinutes(2));
+    login.post("/api/auth/signup/username", Map.of("username", "factor.next"));
+    assertEquals(expiry, login.state.get("expiresAt"));
+    int claims = db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class);
+    login.step("/api/auth/flow/cancel", Map.of());
+    assertEquals(claims, db.queryForObject("SELECT count(*) FROM app.claim_attempts", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.username_claims", Integer.class));
+  }
+
+  @Test
+  void cancellingConsumedResetProofCannotRestoreRecoveryOrRefundRequestQuota() {
+    Browser user = new Browser();
+    user.verified("cancel.proof", "cancelproof@example.test");
+    var recovery = enable(user, setup(user));
+    Browser reset = new Browser();
+    reset.boot();
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "cancelproof@example.test"));
+    reset.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("cancelproof@example.test")));
+    reset.step("/api/auth/factor", Map.of("code", recovery.getFirst()));
+    assertEquals("reset_password", reset.state.get("stage"));
+    int requests = db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class);
+    int factors = db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class);
+    reset.step("/api/auth/flow/cancel", Map.of());
+    reset.post("/api/auth/signup/username", Map.of("username", "proof.new"));
+    assertEquals(requests, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
+    assertEquals(factors, db.queryForObject("SELECT count(*) FROM app.factor_attempts", Integer.class));
+    assertEquals(9, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+    reset.step("/api/auth/flow/cancel", Map.of());
+    clock.advance(Duration.ofSeconds(61));
+    reset.post("/api/auth/reset/start", Map.of("email", "cancelproof@example.test"));
+    reset.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("cancelproof@example.test")));
+    assertEquals(400, reset.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
+    assertNull(reset.session);
+  }
+
 }

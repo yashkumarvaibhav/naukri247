@@ -1,4 +1,4 @@
-export interface AccountEnv { NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
+export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
   "/api/auth/bootstrap": ["GET"], "/api/auth/me": ["GET"], "/api/auth/username": ["GET"],
   "/api/auth/signup/username": ["POST"], "/api/auth/signup/credentials": ["POST"], "/api/auth/signup/back": ["POST"],

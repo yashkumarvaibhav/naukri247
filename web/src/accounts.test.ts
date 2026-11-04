@@ -35,3 +35,14 @@ test("superseded passwordless entry points never forward", async () => {
     assert.equal(response.status, 404);
   }
 });
+
+test("direct API forwarding refuses alias mutations and canonicalizes callback before upstream", async () => {
+  let calls = 0;
+  const upstream: typeof fetch = async () => { calls++; return Response.json({}); };
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test" };
+  const mutation = await forwardAccount(new Request("https://www.naukri247.tech/api/auth/signup/username", { method: "POST", body: "{}" }), env, upstream);
+  assert.equal(mutation.status, 403); assert.equal(mutation.headers.has("location"), false);
+  const callback = await forwardAccount(new Request("https://preview.example.workers.dev/api/auth/google/callback?code=fixture&state=fixture"), env, upstream);
+  assert.equal(callback.status, 308); assert.equal(callback.headers.get("location"), "https://naukri247.tech/api/auth/google/callback?code=fixture&state=fixture");
+  assert.equal(callback.headers.has("set-cookie"), false); assert.equal(calls, 0);
+});

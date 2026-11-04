@@ -34,6 +34,8 @@ jobs:
         run: node --experimental-strip-types scripts/check-private-output.ts
       - name: install CI browser
         run: npx playwright install --with-deps chromium
+      - name: Configure canonical loopback origin for CI browser
+        run: printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
       - name: browser checks and screenshots
         run: npm run test:browser
       - name: save browser evidence

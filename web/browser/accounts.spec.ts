@@ -144,3 +144,61 @@ test("Google verified identity uses username and full name without password or r
   await page.goto("/accounts"); await expect(page.getByText("Google linked", { exact: true })).toBeVisible(); await capture(page, info, "15-google-account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Continue with Google" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
 });
+
+for (const pending of ["reset", "factor"] as const) {
+  test(`switching pending ${pending} to signup cancels owned server flow before credentials`, async ({ page, request, browser }, info) => {
+    const username = `switch-${pending}-${info.project.name}`, email = username + "@example.test";
+    await signup(page, email, username); await verify(page, request, email);
+    if (pending === "factor") {
+      await page.getByRole("button", { name: "Set up authenticator" }).click();
+      const secret = (await page.locator("#totp-key").textContent())!;
+      const { epoch } = await (await request.get("http://127.0.0.1:8799/clock")).json() as { epoch: number };
+      await page.getByLabel("Authenticator code", { exact: true }).fill(token(secret, epoch));
+      await page.getByRole("button", { name: "Confirm authenticator" }).click();
+      await page.getByLabel("I've saved my recovery codes").check(); await page.getByRole("button", { name: "Finish signup" }).click();
+    } else await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
+    await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    const destination = "/jobs?q=paypal&field=software_it";
+    await page.goto("/signin?next=" + encodeURIComponent(destination));
+    if (pending === "reset") {
+      await page.getByRole("link", { name: "Forgot password?" }).click();
+      await request.get("http://127.0.0.1:8799/advance?seconds=61");
+      await page.getByLabel("Email address", { exact: true }).fill(email); await page.getByRole("button", { name: "Send recovery code" }).click();
+      await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+    } else await signin(page, username);
+    if (pending === "factor") await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible();
+    const before = await (await page.request.get("/api/auth/bootstrap")).json() as { flowId: string; csrf: string; expiresAt: string };
+    await page.reload();
+    expect((await (await page.request.get("/api/auth/bootstrap")).json()).flowId).toBe(before.flowId);
+    // Another browser cannot cancel the owned pending flow, even with its own valid CSRF.
+    const other = await browser.newContext({ baseURL: "http://127.0.0.1:4173" });
+    try {
+      const otherBoot = await (await other.request.get("/api/auth/bootstrap")).json() as { csrf: string };
+      const cross = await other.request.post("/api/auth/flow/cancel", { data: { flowId: before.flowId }, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": otherBoot.csrf } });
+      expect(cross.status()).toBe(409);
+      await page.locator('.nav a[href="/signup"]').click();
+      await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
+      expect((await (await page.request.get("/api/auth/bootstrap")).json()).flowId).toBeUndefined();
+      await page.getByLabel("Username", { exact: true }).fill(`new-${pending}-${info.project.name}`);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+      const after = await (await page.request.get("/api/auth/bootstrap")).json() as { flowId: string; csrf: string; expiresAt: string };
+      expect(after.flowId).not.toBe(before.flowId);
+      const stale = await page.request.post("/api/auth/flow/cancel", { data: { flowId: before.flowId }, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": after.csrf } });
+      expect(stale.status()).toBe(409);
+      expect((await (await page.request.get("/api/auth/bootstrap")).json()).flowId).toBe(after.flowId);
+      expect((await page.request.get("/api/auth/me")).status()).toBe(401);
+      await page.reload(); await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+      expect((await (await page.request.get("/api/auth/bootstrap")).json()).expiresAt).toBe(after.expiresAt);
+      await capture(page, info, `16-switch-${pending}-credentials`);
+      await page.getByLabel("Full name", { exact: true }).fill("Switched Person"); await page.getByLabel("Email address", { exact: true }).fill(`new-${email}`);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
+      await page.getByRole("button", { name: "Send verification code" }).click();
+      await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+      await verify(page, request, `new-${email}`); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      await expect(page).toHaveURL("http://127.0.0.1:4173" + destination);
+    } finally { await other.close(); }
+  });
+}

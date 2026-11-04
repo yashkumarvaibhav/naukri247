@@ -233,3 +233,46 @@ test("cross-origin preference posts cannot change cookies", async () => {
     assert.equal(response.status, 403); assert.equal(response.headers.has("set-cookie"), false);
   }
 });
+
+test("served aliases canonicalize before any browser state or upstream lookup", async () => {
+  let calls = 0;
+  const upstream: typeof fetch = async () => { calls++; return Response.json({}); };
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test" };
+  for (const alias of ["www.naukri247.tech", "naukri247-preview.example.workers.dev", "version-naukri247-preview.example.workers.dev"]) {
+    for (const method of ["GET", "HEAD"]) {
+      for (const path of ["/signup?next=%2Fjobs%3Fq%3Dpaypal", "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", "/api/auth/bootstrap", "/api/auth/google/callback?code=fixture&state=fixture", "//evil.test/jobs?next=https%3A%2F%2Fevil.test"]) {
+        const incoming = new URL("https://" + alias + path);
+        const response = await handleRequest(new Request(incoming, { method, headers: { cookie: "__Host-naukri247_preauth=alias-only" } }), snapshot, env, upstream);
+        assert.equal(response.status, 308);
+        assert.equal(response.headers.get("location"), "https://naukri247.tech" + incoming.pathname + incoming.search);
+        assert.equal(response.headers.has("set-cookie"), false);
+        assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+        assert.match(response.headers.get("cache-control")!, /no-store/);
+        assert.equal(await response.text(), "");
+      }
+    }
+    for (const path of ["/api/auth/password", "/api/auth/google/start", "/theme"]) {
+      const response = await handleRequest(new Request("https://" + alias + path, { method: "POST", headers: { origin: "https://" + alias }, body: "{}" }), snapshot, env, upstream);
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.has("location"), false);
+      assert.equal(response.headers.has("set-cookie"), false);
+    }
+  }
+  assert.equal(calls, 0);
+  const canonical = await handleRequest(new Request("https://naukri247.tech/signup?next=%2Fjobs%3Fq%3Dpaypal"), snapshot, env, upstream);
+  assert.equal(canonical.status, 200); assert.equal(canonical.headers.has("location"), false);
+});
+
+test("environment canonical origin is fixed and invalid configuration fails closed", async () => {
+  for (const origin of ["https://staging.example.test", "http://127.0.0.1:4173"]) {
+    const env = { NAUKRI247_PUBLIC_ORIGIN: origin };
+    const alias = await handleRequest(new Request("https://preview.example.workers.dev/signin?next=%2Fjobs%3Fq%3Dx"), snapshot, env);
+    assert.equal(alias.status, 308); assert.equal(alias.headers.get("location"), origin + "/signin?next=%2Fjobs%3Fq%3Dx");
+    const canonical = await handleRequest(new Request(origin + "/signin"), snapshot, env);
+    assert.equal(canonical.status, 200); assert.equal(canonical.headers.has("location"), false);
+  }
+  for (const origin of ["", "https://u:p@site.test", "https://site.test/path", "https://site.test?next=x", "http://site.test", "https://site.test/#fragment"]) {
+    const response = await handleRequest(new Request("https://site.test/api/auth/bootstrap"), snapshot, { NAUKRI247_PUBLIC_ORIGIN: origin, NAUKRI247_API_ORIGIN: "https://api.test" }, async () => { throw new Error("must not forward"); });
+    assert.equal(response.status, 503); assert.equal(response.headers.has("set-cookie"), false); assert.equal(response.headers.has("location"), false);
+  }
+});
