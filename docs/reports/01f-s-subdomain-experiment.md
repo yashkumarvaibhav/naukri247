@@ -28,7 +28,26 @@ The benchmark edit clears 0.90. Precision and recall are unchanged. Domain accur
 
 Remaining extras on that file: `it_systems` 3, `full_stack` 2, `software_general` 2, and one each of `analog_mixed_signal`, `board_hardware`, `data_engineering`, `data_science`, `devops_cloud`, `devrel_techwriting`, `physical_design`. Remaining misses: `software_general` 3, `ai_ml` 2, `backend` 2, `devops_cloud` 2, `it_systems` 2, and one each of `data_engineering`, `data_science`, `design_verification`, `full_stack`, `product_management`, `technical_program`.
 
-The development sets stay under 0.90 (0.821 and 0.861). The edit removes extras there and also removes some second tags that were correct. The hidden set and the fresh sample were not opened.
+The development sets stay under 0.90 (0.821 and 0.861). The edit removes extras there and also removes some second tags that were correct.
+
+## Blind set
+
+A separate 35-row sample was drawn with seed `20261105` from `out/decisions.csv`, excluding titles in the 240-row file and both earlier development files. Labels were written in `78f4e89` before this run. The auditor's hidden set was not opened. p3 was run once, then `EditSavedTags` was applied to those saved answers. GPU 0, 40.99 seconds, 29 prompts, outcome ok.
+
+| Method | Coverage | Precision | Recall | Domain | Sub-domain F1 | Keep TP / FP / FN | Sub TP / FP / FN |
+|---|---:|---:|---:|---:|---:|---|---|
+| p3 | 29/29 | 0.964 | 0.964 | 0.929 | 0.769 | 27 / 1 / 1 | 25 / 8 / 7 |
+| edit | 29/29 | 0.964 | 0.964 | 0.929 | 0.781 | 27 / 1 / 1 | 25 / 7 / 7 |
+
+The 0.910 benchmark figure does not hold on this blind set. The edit removes one extra tag and leaves the seven misses. Domain accuracy is 0.929, under 95%. The false keep is a presales solution architect. The missed keep is an information architect whose work is technical content. Other misses are a second tag the edit drops (`it_systems`, `ai_ml`, `solutions_architecture`) and chip tags that move between physical design, CAD, and verification.
+
+| File | SHA-256 |
+|---|---|
+| `docs/reports/01f-s-blind-labelled.csv` | `72083e0c29dfdf55d78c2a756524040b2a9cbd2b89321d262cf6180d98a89c17` |
+| blind prompts | `aa47cdc1ad8a639811ddf2c5e1682a729151bbc60aaeb021b19dcebdc549e3bd` |
+| blind results | `afaa6b57cd19d47ec7d6c3ed2ead110a6f3abd4cae7dc84596fd14ad2f5e8171` |
+| blind summary | `cdb1785ba1359a48bfde4b368849eab6bdd5b0a30bb2dd5a69fe30ae8f4ee5ae` |
+| blind manifest | `09e1647ccea86cb29cb90d3ee4f54573f29245ed83a6b57279230aebbfa6b258` |
 
 ## Result
 

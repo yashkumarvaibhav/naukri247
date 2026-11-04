@@ -232,6 +232,45 @@ func TestEditSavedTagsOnBenchmark(t *testing.T) {
 	t.Logf("edit extra=%v miss=%v", extra, miss)
 }
 
+func TestBlindEdit(t *testing.T) {
+	if os.Getenv("N247_BLIND") == "" {
+		t.Skip("N247_BLIND is not set")
+	}
+	root := os.Getenv("N247_REPLAY_ROOT")
+	base := filepath.Join(root, "01f-s")
+	csvPath := filepath.Join(base, "docs/reports/01f-s-blind-labelled.csv")
+	promptPath := filepath.Join(base, "out/blind/prompts.jsonl")
+	resultPath := filepath.Join(base, "out/blind/results.jsonl")
+	if sha256File(t, csvPath) != "72083e0c29dfdf55d78c2a756524040b2a9cbd2b89321d262cf6180d98a89c17" {
+		t.Fatal("blind csv hash")
+	}
+	rows := loadReplayRows(t, csvPath)
+	prompts := loadReplayPrompts(t, promptPath)
+	answers, valid := loadReplayAnswers(t, resultPath)
+	const model = "Qwen/Qwen2.5-14B-Instruct-AWQ@539535859b135b0244c91f3e59816150c8056698+p3+2026-11-03"
+	if err := ValidatePromptSet(rows, model, DatasetSHA(mustRead(t, csvPath)), prompts); err != nil {
+		t.Fatal(err)
+	}
+	decisions := decisionsOf(rows, answers, valid)
+	p3 := map[int][]string{}
+	edited := map[int][]string{}
+	for _, row := range rows {
+		baseDec := decisions[row.Index]
+		p3[row.Index] = append([]string(nil), baseDec.Subdomains...)
+		edited[row.Index] = EditSavedTags(row.Title, row.Requirements, baseDec).Subdomains
+	}
+	t.Logf("blind p3 %s", scoreTagMap(rows, decisions, p3).String())
+	t.Logf("blind edit %s", scoreTagMap(rows, decisions, edited).String())
+	for _, row := range rows {
+		base := decisions[row.Index]
+		got := EditSavedTags(row.Title, row.Requirements, base)
+		if row.WantKeep == got.Keep && sameSet(got.Subdomains, row.WantSubs) && (!row.WantKeep || sameSet(got.Domains, row.WantDomains)) {
+			continue
+		}
+		t.Logf("blind id=%d keep %v->%v gold=%s pred=%s | %s", row.Index, row.WantKeep, got.Keep, join(row.WantSubs), join(got.Subdomains), row.Title)
+	}
+}
+
 func TestEditSavedTagsOnDevelopment(t *testing.T) {
 	if os.Getenv("N247_EDIT") == "" {
 		t.Skip("N247_EDIT is not set")
