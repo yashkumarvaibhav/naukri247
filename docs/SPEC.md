@@ -258,6 +258,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
     no fabricated parsed/completed profile or matching result is acceptable in account onboarding.
 - **AU-2 Password:** required during email signup, not required for Google-only accounts. Minimum 10 characters,
   common-password check, no composition rules; confirm password is checked server-side as well as in the UI.
+  Every password/confirmation field starts masked and has an independent accessible local-eye
+  Show/Hide button. Toggling preserves value, focus/caret, never submits, and never persists or
+  sends visibility/password contents through URLs, logs or client storage.
   Store only Argon2id (Spring Security `Argon2PasswordEncoder`, ~19 MiB, t=2, p=1), never plaintext in pending
   state, cookies, URLs or logs. Sign-in accepts email or username. Forgot password uses a fresh email code;
   if TOTP is enabled require its code or a one-time recovery code too (U-6). Reset does not become a hidden

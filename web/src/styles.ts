@@ -13,6 +13,12 @@ export const SITE_CSS = `
 .account-divider { text-align:center;color:var(--muted);margin:16px 0; }
 .account-panel .code-boxes { display:flex;gap:6px;margin:10px 0; }
 .account-panel .code-boxes input { text-align:center;padding:12px 0;font:22px "DM Mono",monospace;width:calc((100% - 30px)/6); }
+.password-field { position:relative; }
+.account-panel .password-field input { padding-right:58px; }
+.password-toggle { position:absolute;right:3px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-width:44px;min-height:44px;padding:10px;border:0;border-radius:8px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--accent);cursor:pointer; }
+.password-toggle svg { width:22px;height:22px;pointer-events:none; }
+.password-toggle:hover { background:var(--surface-2); }
+.password-toggle:focus-visible { outline-offset:1px; }
 .account-panel .text-button { background:transparent;border:0;color:var(--accent);cursor:pointer;padding:12px;font:inherit; }
 .account-panel button:disabled { opacity:.65;cursor:wait; }
 .account-link { display:block;margin:16px 0; }

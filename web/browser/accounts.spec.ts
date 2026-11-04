@@ -23,6 +23,29 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   await page.screenshot({ path, fullPage: true, mask: [page.locator("[data-qa-mask]")], maskColor: "#59402e" });
   await info.attach(name, { path, contentType: "image/png" });
 }
+async function checkPasswordEyes(page: Page, labels: string[]): Promise<void> {
+  let submissions = 0;
+  const observe = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && /\/api\/auth\/(password|signup\/credentials|reset\/finish)$/.test(new URL(request.url()).pathname)) submissions++; };
+  page.on("request", observe);
+  const fields = labels.map((label) => page.getByLabel(label, { exact: true }));
+  for (const field of fields) { await expect(field).toHaveAttribute("type", "password"); await field.fill(PASSWORD); }
+  for (let index = 0; index < labels.length; index++) {
+    const field = fields[index]!, label = labels[index]!.toLowerCase();
+    const show = page.getByRole("button", { name: "Show " + label, exact: true });
+    await expect(show).toHaveAttribute("type", "button"); await expect(show).toHaveAttribute("aria-pressed", "false");
+    const size = await show.boundingBox(); expect(size!.width).toBeGreaterThanOrEqual(44); expect(size!.height).toBeGreaterThanOrEqual(44);
+    await field.focus(); await field.evaluate((element) => (element as HTMLInputElement).setSelectionRange(2, 7, "forward"));
+    await show.click(); await expect(field).toHaveAttribute("type", "text"); await expect(field).toHaveValue(PASSWORD); await expect(field).toBeFocused();
+    expect(await field.evaluate((element) => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd])).toEqual([2, 7]);
+    for (let other = 0; other < fields.length; other++) if (other !== index) { await expect(fields[other]!).toHaveAttribute("type", "password"); await expect(fields[other]!).toHaveValue(PASSWORD); }
+    const hide = page.getByRole("button", { name: "Hide " + label, exact: true }); await expect(hide).toHaveAttribute("aria-pressed", "true");
+    await hide.click(); await expect(field).toHaveAttribute("type", "password"); await expect(field).toHaveValue(PASSWORD);
+    await show.focus(); await show.press("Space"); await expect(field).toHaveAttribute("type", "text"); await expect(hide).toBeFocused();
+    await hide.press("Enter"); await expect(field).toHaveAttribute("type", "password"); await expect(show).toHaveAttribute("aria-pressed", "false"); await expect(field).toHaveValue(PASSWORD);
+  }
+  expect(submissions).toBe(0); page.off("request", observe);
+  for (const field of fields) await field.fill("");
+}
 async function verify(page: Page, request: APIRequestContext, email: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
   const response = await request.get(`http://127.0.0.1:8799/mail?email=${encodeURIComponent(email)}`);
@@ -57,13 +80,13 @@ function token(secret: string, epoch: number): string {
 }
 test.beforeEach(async ({ request }) => { expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200); });
 test("ordered email signup, optional skip, automatic signin and persistent profile nudge", async ({ page, request }, info) => {
-  await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await expect(page.locator('.nav a[href="/signin"]')).toHaveAttribute("aria-current", "page"); await capture(page, info, "01-signin");
+  await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await expect(page.locator('.nav a[href="/signin"]')).toHaveAttribute("aria-current", "page"); await checkPasswordEyes(page, ["Password"]); await capture(page, info, "01-signin");
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible(); await expect(page.locator('.nav a[href="/signup"]')).toHaveAttribute("aria-current", "page"); await capture(page, info, "02-signup-username");
   const username = info.project.name === "mobile-360" ? "member".repeat(5) : `member-${info.project.name}`;
   const email = `ordered-${info.project.name}@example.test`;
   await page.getByLabel("Username", { exact: true }).fill(username); await expect(page.getByText("Available ✓")).toBeVisible(); await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible(); await capture(page, info, "03-signup-credentials");
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible(); await checkPasswordEyes(page, ["Password", "Confirm password"]); await capture(page, info, "03-signup-credentials");
   await page.getByLabel("Full name", { exact: true }).fill("Test Person"); await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD + " mismatch"); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByText("Those passwords don't match. Please enter them again.", { exact: true })).toBeVisible();
@@ -102,7 +125,7 @@ test("real TOTP and recovery setup, factor signin and protected password recover
   await request.get("http://127.0.0.1:8799/advance?seconds=61"); await page.getByLabel("Email address").fill(email); await page.getByRole("button", { name: "Send recovery code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); await verify(page, request, email); await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); await capture(page, info, "12-reset-factor");
   await page.getByLabel("Authenticator or recovery code").fill(recovery[1]!); await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible(); await capture(page, info, "13-reset-password");
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible(); await checkPasswordEyes(page, ["New password", "Confirm new password"]); await capture(page, info, "13-reset-password");
   await page.getByLabel("New password", { exact: true }).fill(PASSWORD + " fresh"); await page.getByLabel("Confirm new password").fill(PASSWORD + " fresh"); await page.getByRole("button", { name: "Reset password", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401);
   await signin(page, email, PASSWORD + " fresh"); await page.getByLabel("Authenticator or recovery code").fill(recovery[2]!); await page.getByRole("button", { name: "Verify and continue" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();

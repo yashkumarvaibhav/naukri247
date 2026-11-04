@@ -117,6 +117,11 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 
+Password inputs (user refinement, 2026-11-04): signin, signup password/confirmation and reset
+new password/confirmation each have a 44px local eye button. Default masked on every load;
+Show/Hide labels and pressed state are accessible. Each toggles independently, keeps the typed
+value/focus/caret and supports mouse/keyboard without submitting or persisting visibility.
+
 ## 7. Accessibility and motion
 
 WCAG 2.2 AA contrast on the warm dark palette; focus rings in accent glow; all actions keyboard reachable;
