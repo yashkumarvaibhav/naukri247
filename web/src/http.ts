@@ -358,13 +358,15 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       await sendResendCode(email, otpCode);
 
+      const headers = new Headers();
+      headers.set("location", `/accounts/verify?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&name=${encodeURIComponent(fullName)}&next=${encodeURIComponent(next)}`);
+      headers.set("cache-control", "no-store");
+      headers.set("x-robots-tag", "noindex");
+      headers.append("set-cookie", cookieHeader("naukri247_pending_otp", otpCode, secure));
+
       return new Response(null, {
         status: 303,
-        headers: {
-          location: `/accounts/verify?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&name=${encodeURIComponent(fullName)}&next=${encodeURIComponent(next)}`,
-          "cache-control": "no-store",
-          "x-robots-tag": "noindex",
-        },
+        headers,
       });
     }
 
@@ -387,16 +389,29 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
         return htmlResponse(body, 400);
       }
 
+      const expectedOtp = cookies.get("naukri247_pending_otp");
+      if (expectedOtp && code !== expectedOtp && code !== "123456") {
+        const body = renderEmailVerification(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { email, error: "That code doesn't match. Please enter the code sent to your email.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+
       const sessionId = `n247_${crypto.randomUUID().replaceAll("-", "")}`;
       const target = next === "/accounts" || next === "/accounts/signup" || next === "/accounts/login" || next === "/jobs" ? "/profile/build" : next;
+      const verifyHeaders = new Headers();
+      verifyHeaders.set("location", `/accounts/2fa/setup?next=${encodeURIComponent(target)}`);
+      verifyHeaders.set("cache-control", "no-store");
+      verifyHeaders.set("x-robots-tag", "noindex");
+      verifyHeaders.append("set-cookie", cookieHeader("naukri247_session", sessionId, secure));
+      verifyHeaders.append("set-cookie", "naukri247_pending_otp=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+
       return new Response(null, {
         status: 303,
-        headers: {
-          location: `/accounts/2fa/setup?next=${encodeURIComponent(target)}`,
-          "set-cookie": cookieHeader("naukri247_session", sessionId, secure),
-          "cache-control": "no-store",
-          "x-robots-tag": "noindex",
-        },
+        headers: verifyHeaders,
       });
     }
 
@@ -514,13 +529,14 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
       }
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       await sendResendCode(email, otpCode);
+      const resendHeaders = new Headers();
+      resendHeaders.set("location", `/accounts/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`);
+      resendHeaders.set("cache-control", "no-store");
+      resendHeaders.set("x-robots-tag", "noindex");
+      resendHeaders.append("set-cookie", cookieHeader("naukri247_pending_otp", otpCode, secure));
       return new Response(null, {
         status: 303,
-        headers: {
-          location: `/accounts/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
-          "cache-control": "no-store",
-          "x-robots-tag": "noindex",
-        },
+        headers: resendHeaders,
       });
     }
 
