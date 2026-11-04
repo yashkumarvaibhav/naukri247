@@ -12,6 +12,7 @@ const counts = new Intl.NumberFormat("en-IN");
 export type Chrome = {
   theme: "dark" | "light";
   returnTo: string;
+  loggedIn?: boolean;
 };
 
 export function escapeHtml(value: string): string {
@@ -74,6 +75,32 @@ function shell(options: {
         <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
       </form>`;
   const themeColor = options.chrome.theme === "light" ? "#f6efe8" : "#15110f";
+  const authLink = options.chrome.loggedIn
+    ? `<a href="/profile">Profile</a><a href="/accounts/logout">Sign out</a>`
+    : `<a href="/accounts"${current("accounts")}>Sign in</a>`;
+
+  let navItems = "";
+  if (options.current === "home") {
+    navItems = `
+        <a href="/jobs">Browse jobs</a>
+        <a href="/#serve">What we serve</a>
+        <a href="/#how">How it works</a>
+        <a href="/#years">Experience</a>
+        ${authLink}`;
+  } else if (options.current === "accounts") {
+    navItems = `
+        <a href="/jobs">Browse jobs</a>
+        ${options.chrome.loggedIn ? `<a href="/profile">Profile</a><a href="/accounts/logout">Sign out</a>` : ""}`;
+  } else if (options.current === "jobs") {
+    navItems = `
+        <a href="/jobs"${current("jobs")}>Browse jobs</a>
+        ${authLink}`;
+  } else {
+    navItems = `
+        <a href="/jobs">Browse jobs</a>
+        ${authLink}`;
+  }
+
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${options.chrome.theme}">
 <head>
@@ -95,11 +122,7 @@ function shell(options: {
     <div class="header-inner">
       <a class="wordmark" href="/">naukri<span>247</span></a>
       <nav class="nav" aria-label="Primary">
-        <a href="/jobs"${current("jobs")}>Browse jobs</a>
-        <a href="/#serve">What we serve</a>
-        <a href="/#how">How it works</a>
-        <a href="/#years">Experience</a>
-        <a href="/accounts"${current("accounts")}>Sign up</a>
+        ${navItems}
         ${theme}
       </nav>
     </div>
@@ -125,16 +148,28 @@ function jobCard(job: PreviewJob, href: string): string {
 
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean): string {
   const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
-  const samples = sampleJobs(snapshot.jobs)
-    .map((job) => jobCard(job, `/jobs/${job.id}`))
-    .join("");
+  const samples = chrome.loggedIn
+    ? sampleJobs(snapshot.jobs)
+        .map((job) => jobCard(job, `/jobs/${job.id}`))
+        .join("")
+    : `<div class="card locked-card">
+        <div class="locked-icon" aria-hidden="true">🔒</div>
+        <h3>Sign in to view jobs</h3>
+        <p class="meta">3,494 verified tech jobs from company career sites across India & remote.</p>
+        <div class="chips" style="margin:16px 0 20px">
+          <span class="chip">Software & IT</span>
+          <span class="chip">Chips & Electronics</span>
+          <span class="chip">India & Remote</span>
+        </div>
+        <a class="btn primary" href="/accounts?next=/jobs">Sign in or sign up to view</a>
+      </div>`;
   const main = `<section class="grid-2">
       <div>
         <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
         <p class="lede">This preview is the public list already collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
-          <a class="btn" href="/accounts">Sign up</a>
+          ${chrome.loggedIn ? `<a class="btn" href="/profile">My profile</a>` : `<a class="btn" href="/accounts">Sign up</a>`}
         </div>
         <div class="stats">
           <div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in this snapshot</div>
@@ -347,109 +382,327 @@ export function renderJob(
   });
 }
 
+export function renderSignIn(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    identifier?: string;
+    error?: string;
+    message?: string;
+    next?: string;
+  } = {}
+): string {
+  const identVal = options.identifier ? escapeHtml(options.identifier) : "";
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+
+  const main = `
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
+        <p class="kicker">Sign In</p>
+        <h1 class="page-title">Sign in to your account</h1>
+        <p class="lede">Enter your email or username and password.</p>
+        ${msgBox}
+        ${errBox}
+        <button class="btn block btn-google disabled" disabled type="button" aria-disabled="true" title="Google sign-in is coming soon (OAuth setup in progress)">
+          <svg class="google-icon" width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>
+          <span>Continue with Google</span>
+          <span class="chip-soon">Coming soon</span>
+        </button>
+        <div class="auth-divider"><span>OR</span></div>
+        <form method="post" action="/accounts/login" class="stack">
+          <input type="hidden" name="next" value="${nextVal}">
+          <div class="field">
+            <label for="identifier">Email or username</label>
+            <input type="text" id="identifier" name="identifier" value="${identVal}" required autocomplete="username" autofocus>
+          </div>
+          <div class="field">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <label for="password" style="margin:0">Password</label>
+              <a href="/accounts/forgot-password?next=${encodeURIComponent(nextVal)}" style="font-size:12.5px;color:var(--accent);text-decoration:none">Forgot password?</a>
+            </div>
+            <input type="password" id="password" name="password" required autocomplete="current-password">
+          </div>
+          <button class="btn primary block" type="submit">Sign in</button>
+        </form>
+        <div class="divider" style="margin:22px 0 16px;border-top:1px solid var(--line)"></div>
+        <p class="auth-hint">
+          Don't have an account? <a href="/accounts/signup?next=${encodeURIComponent(nextVal)}">Sign up</a>
+        </p>
+      </article>
+    </div>`;
+
+  return shell({ title: "Sign in — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderSignUp(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    email?: string;
+    error?: string;
+    message?: string;
+    next?: string;
+  } = {}
+): string {
+  const emailVal = options.email ? escapeHtml(options.email) : "";
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+
+  const main = `
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
+        <p class="kicker">Sign Up</p>
+        <h1 class="page-title">Create your account</h1>
+        <p class="lede">Sign up to unlock verified tech jobs across India. You will verify your email with a 6-digit code.</p>
+        ${msgBox}
+        ${errBox}
+        <button class="btn block btn-google disabled" disabled type="button" aria-disabled="true" title="Google sign-in is coming soon (OAuth setup in progress)">
+          <svg class="google-icon" width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>
+          <span>Continue with Google</span>
+          <span class="chip-soon">Coming soon</span>
+        </button>
+        <div class="auth-divider"><span>OR</span></div>
+        <form method="post" action="/accounts/signup" class="stack">
+          <input type="hidden" name="next" value="${nextVal}">
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com" autofocus>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+          </div>
+          <label class="check" style="margin:16px 0 20px;font-size:13.5px;align-items:flex-start;gap:10px">
+            <input type="checkbox" name="agree_privacy" required style="margin-top:3px">
+            <span>I agree to the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></span>
+          </label>
+          <button class="btn primary block" type="submit">Continue &amp; verify email</button>
+        </form>
+        <div class="divider" style="margin:22px 0 16px;border-top:1px solid var(--line)"></div>
+        <p class="auth-hint">
+          Already have an account? <a href="/accounts/login?next=${encodeURIComponent(nextVal)}">Sign in</a>
+        </p>
+      </article>
+    </div>`;
+
+  return shell({ title: "Sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderEmailVerification(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    email: string;
+    error?: string;
+    message?: string;
+    cooldown?: number;
+    next?: string;
+  }
+): string {
+  const emailVal = escapeHtml(options.email);
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+
+  const main = `
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
+        <p class="kicker">Email Verification</p>
+        <h1 class="page-title">Verify your email</h1>
+        <p class="lede">Enter the 6-digit verification code sent to <b>${emailVal}</b> for successful sign up.</p>
+        ${msgBox}
+        ${errBox}
+        <form method="post" action="/accounts/verify" class="stack">
+          <input type="hidden" name="email" value="${emailVal}">
+          <input type="hidden" name="next" value="${nextVal}">
+          <div class="field">
+            <label for="code">6-digit verification code</label>
+            <div class="otp">
+              <input type="text" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="000000">
+            </div>
+            <p class="auth-hint">
+              Resend in <span id="cooldown" class="mono">${options.cooldown || 60}s</span> (limits apply) · <a href="/accounts/signup?next=${encodeURIComponent(nextVal)}">Wrong email?</a>
+            </p>
+          </div>
+          <button class="btn primary block" type="submit">Verify email &amp; complete signup</button>
+        </form>
+      </article>
+    </div>`;
+
+  return shell({ title: "Verify email — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderForgotPassword(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  options: {
+    email?: string;
+    error?: string;
+    message?: string;
+    next?: string;
+  } = {}
+): string {
+  const emailVal = options.email ? escapeHtml(options.email) : "";
+  const nextVal = options.next ? escapeHtml(options.next) : "/jobs";
+  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
+  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
+
+  const main = `
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
+        <p class="kicker">Password Reset</p>
+        <h1 class="page-title">Reset your password</h1>
+        <p class="lede">Enter your verified email. We'll send a 6-digit code to reset your password.</p>
+        <div class="note info" style="font-size:13px;line-height:1.45;margin-bottom:18px">
+          <b>Rate limits:</b> Up to 5 requests per hour. Daily and weekly limits enforced to protect your account. TOTP two-step verification can also be used if enabled.
+        </div>
+        ${msgBox}
+        ${errBox}
+        <form method="post" action="/accounts/forgot-password" class="stack">
+          <input type="hidden" name="next" value="${nextVal}">
+          <div class="field">
+            <label for="email">Verified email</label>
+            <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com" autofocus>
+          </div>
+          <button class="btn primary block" type="submit">Send password reset code</button>
+        </form>
+        <div class="divider" style="margin:22px 0 16px;border-top:1px solid var(--line)"></div>
+        <p class="auth-hint">
+          <a href="/accounts/login?next=${encodeURIComponent(nextVal)}">Back to sign in</a>
+        </p>
+      </article>
+    </div>`;
+
+  return shell({ title: "Reset password — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderJobsGate(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome,
+  target: string = "/jobs"
+): string {
+  const targetVal = escapeHtml(target);
+  const main = `
+    <div class="auth-wrapper">
+      <article class="panel auth-box" style="text-align:center">
+        <div class="locked-icon" aria-hidden="true" style="font-size:36px;margin-bottom:12px">🔒</div>
+        <h1 class="page-title" style="margin:0 0 10px">Sign Up / Log In to view jobs</h1>
+        <p class="lede" style="margin:0 auto 24px;max-width:38ch">
+          Open tech jobs from company career sites across India &amp; remote are available to members. Sign in or create a free account to view and search jobs.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <a class="btn primary block" href="/accounts/login?next=${encodeURIComponent(targetVal)}">Log in</a>
+          <a class="btn block" href="/accounts/signup?next=${encodeURIComponent(targetVal)}">Sign up</a>
+        </div>
+        <div class="divider" style="margin:22px 0 16px;border-top:1px solid var(--line)"></div>
+        <p class="auth-hint">
+          <a href="/">Back to home</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>
+        </p>
+      </article>
+    </div>`;
+
+  return shell({ title: "Sign Up / Log In to view jobs — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+}
+
+export function renderPrivacy(
+  snapshot: PreviewSnapshot | null,
+  meta: SnapshotMeta | null,
+  chrome: Chrome
+): string {
+  const main = `
+    <div style="max-width:760px;margin:0 auto;padding:24px 0 64px">
+      <p class="kicker">Legal &amp; Privacy</p>
+      <h1 class="page-title" style="font-size:clamp(32px, 4vw, 44px);margin-bottom:16px">Privacy Policy</h1>
+      <p class="lede" style="margin-bottom:32px">naukri247 is committed to honest, privacy-first job discovery. Here is exactly how your data is handled.</p>
+
+      <section class="panel stack" style="gap:24px;padding:32px">
+        <div>
+          <h3>1. Public Job Data Collection</h3>
+          <p class="meta" style="color:var(--text);font-family:inherit;font-size:15px;line-height:1.6">
+            We crawl publicly accessible company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, SmartRecruiters, Workday, etc.) politely and transparently, respecting robots.txt and rate limits. No private or behind-login job portals are scraped.
+          </p>
+        </div>
+
+        <div>
+          <h3>2. Your Account &amp; Profile Data</h3>
+          <p class="meta" style="color:var(--text);font-family:inherit;font-size:15px;line-height:1.6">
+            When you sign up, we collect only your verified email, chosen username, and password (securely hashed with Argon2id). Any profile information you provide (education, experience, projects, skills, preferences) is used strictly to match you with relevant tech job postings.
+          </p>
+        </div>
+
+        <div>
+          <h3>3. Where Personal Data Lives</h3>
+          <p class="meta" style="color:var(--text);font-family:inherit;font-size:15px;line-height:1.6">
+            All personal profile and account data is stored securely in our primary PostgreSQL database with TLS encryption at rest and in transit. Personal data never leaves our primary systems and is never stored on auxiliary crawling or worker servers.
+          </p>
+        </div>
+
+        <div>
+          <h3>4. No Third-Party Tracking or Data Selling</h3>
+          <p class="meta" style="color:var(--text);font-family:inherit;font-size:15px;line-height:1.6">
+            We do not sell, rent, or trade your personal data. We do not use third-party advertising cookies or cross-site tracking scripts.
+          </p>
+        </div>
+
+        <div>
+          <h3>5. Account Deletion &amp; Data Rights</h3>
+          <p class="meta" style="color:var(--text);font-family:inherit;font-size:15px;line-height:1.6">
+            You can delete your account at any time from your Account &amp; Security page. Deletion is instantaneous and permanent: it immediately cascades to delete your profile, preferences, credentials, and active sessions.
+          </p>
+        </div>
+      </section>
+
+      <div style="margin-top:24px;text-align:center">
+        <a class="btn primary" href="/accounts/signup">Sign up</a>
+        <a class="btn" href="/accounts/login" style="margin-left:10px">Sign in</a>
+      </div>
+    </div>`;
+
+  return shell({ title: "Privacy Policy — naukri247", chrome, intro: false, current: "other", snapshot, meta, main });
+}
+
 export function renderAccounts(
   snapshot: PreviewSnapshot | null,
   meta: SnapshotMeta | null,
   chrome: Chrome,
   options: {
-    view?: "email" | "code" | "pwd" | "forgot";
+    view?: "email" | "code" | "pwd" | "forgot" | "signup" | "verify";
     email?: string;
     error?: string;
     message?: string;
     cooldown?: number;
+    next?: string;
   } = {}
 ): string {
-  const view = options.view || "email";
-  const emailVal = options.email ? escapeHtml(options.email) : "";
-  const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
-  const msgBox = options.message ? `<div class="note info">${escapeHtml(options.message)}</div>` : "";
-
-  let formContent = "";
-
-  if (view === "code") {
-    formContent = `
-      ${msgBox}
-      ${errBox}
-      <form method="post" action="/accounts/verify-code" class="stack">
-        <input type="hidden" name="email" value="${emailVal}">
-        <div class="field">
-          <label for="code">Enter the 6-digit code we sent</label>
-          <div class="otp">
-            <input type="text" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="000000">
-          </div>
-          <div class="meta" style="text-align:center;margin-top:8px">
-            Resend in <span id="cooldown">${options.cooldown || 60}s</span> · <a href="/accounts">Wrong email?</a>
-          </div>
-        </div>
-        <button class="btn primary block" type="submit">Verify and continue</button>
-      </form>`;
-  } else if (view === "pwd") {
-    formContent = `
-      ${msgBox}
-      ${errBox}
-      <form method="post" action="/accounts/login-password" class="stack">
-        <div class="field">
-          <label for="identifier">Email or username</label>
-          <input type="text" id="identifier" name="identifier" value="${emailVal}" required autocomplete="username">
-        </div>
-        <div class="field">
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" required autocomplete="current-password">
-        </div>
-        <button class="btn primary block" type="submit">Sign in</button>
-        <div class="meta" style="text-align:center;margin-top:10px">
-          <a href="/accounts">Sign in with an email code instead</a> · <a href="/accounts?view=forgot">Forgot password?</a>
-        </div>
-      </form>`;
-  } else if (view === "forgot") {
-    formContent = `
-      ${msgBox}
-      ${errBox}
-      <form method="post" action="/accounts/send-code" class="stack">
-        <input type="hidden" name="purpose" value="reset_password">
-        <div class="field">
-          <label for="email">Enter your verified email</label>
-          <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com">
-        </div>
-        <button class="btn primary block" type="submit">Send password reset code</button>
-        <div class="meta" style="text-align:center;margin-top:10px">
-          <a href="/accounts">Back to sign in</a>
-        </div>
-      </form>`;
-  } else {
-    // Default view: Email or Google (U-3)
-    formContent = `
-      ${msgBox}
-      ${errBox}
-      <a class="btn block" href="/api/auth/google/login" style="background:#f5eee7;color:#15110f;border-color:#f5eee7;font-weight:600">
-        <svg width="18" height="18" viewBox="0 0 18 18" style="margin-right:8px;vertical-align:middle"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>
-        Continue with Google
-      </a>
-      <div class="auth-divider"><span>OR</span></div>
-      <form method="post" action="/accounts/send-code" class="stack">
-        <input type="hidden" name="purpose" value="sign_in">
-        <div class="field">
-          <label for="email">Email</label>
-          <input type="email" id="email" name="email" value="${emailVal}" required autocomplete="email" placeholder="name@example.com">
-        </div>
-        <button class="btn primary block" type="submit">Continue with email</button>
-        <div class="meta" style="text-align:center;margin-top:10px">
-          We'll email you a 6-digit code · <a href="/accounts?view=pwd">Use a password instead</a>
-        </div>
-      </form>`;
+  if (options.view === "signup") {
+    return renderSignUp(snapshot, meta, chrome, options);
   }
-
-  const main = `
-    <article class="panel auth-box">
-      <h1 class="page-title">Find jobs that <em class="serif">fit you</em></h1>
-      <p class="lede">Sign up or sign in — it's the same step.</p>
-      ${formContent}
-      <p class="meta" style="font-size:12px;margin-top:20px;text-align:center">
-        By continuing you agree to the privacy notice — your profile is used only to match jobs, and you can delete it any time.
-      </p>
-    </article>`;
-
-  return shell({ title: "Sign in or sign up — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
+  if (options.view === "verify" || options.view === "code") {
+    return renderEmailVerification(snapshot, meta, chrome, {
+      email: options.email || "user@example.com",
+      error: options.error,
+      message: options.message,
+      cooldown: options.cooldown,
+      next: options.next,
+    });
+  }
+  if (options.view === "forgot") {
+    return renderForgotPassword(snapshot, meta, chrome, options);
+  }
+  return renderSignIn(snapshot, meta, chrome, {
+    identifier: options.email,
+    error: options.error,
+    message: options.message,
+    next: options.next,
+  });
 }
 
 export function renderUsernameChoice(
@@ -462,20 +715,22 @@ export function renderUsernameChoice(
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
 
   const main = `
-    <article class="panel auth-box">
-      <p class="kicker">Step 1 of 2</p>
-      <h1 class="page-title">Choose your username</h1>
-      <p class="lede">Choose a handle for your public link (naukri247.tech/u/username). It cannot be changed later.</p>
-      ${errBox}
-      <form method="post" action="/accounts/username" class="stack">
-        <div class="field">
-          <label for="username">Username</label>
-          <input type="text" id="username" name="username" value="${suggestion}" required pattern="[a-z0-9._-]{3,30}" autocomplete="off" autofocus>
-          <p class="meta" style="margin-top:6px">3–30 characters, lowercase letters, numbers, '.', '_', and '-'.</p>
-        </div>
-        <button class="btn primary block" type="submit">Confirm username</button>
-      </form>
-    </article>`;
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
+        <p class="kicker">Step 1 of 2</p>
+        <h1 class="page-title">Choose your username</h1>
+        <p class="lede">Choose a handle for your public link (naukri247.tech/u/username). It cannot be changed later.</p>
+        ${errBox}
+        <form method="post" action="/accounts/username" class="stack">
+          <div class="field">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" value="${suggestion}" required pattern="[a-z0-9._-]{3,30}" autocomplete="off" autofocus>
+            <p class="auth-hint" style="text-align:left;font-size:12px;margin-top:6px">3–30 characters, lowercase letters, numbers, '.', '_', and '-'.</p>
+          </div>
+          <button class="btn primary block" type="submit">Confirm username</button>
+        </form>
+      </article>
+    </div>`;
 
   return shell({ title: "Choose your username — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
@@ -501,7 +756,8 @@ export function renderTwoStepSetup(
   }
 
   const main = `
-    <article class="panel auth-box">
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
       <p class="kicker">Security</p>
       <h1 class="page-title">Set up two-step verification</h1>
       <p class="lede">Scan the QR code with Google Authenticator, Authy, or 1Password.</p>
@@ -536,7 +792,8 @@ export function renderTwoStepSetup(
         <button class="btn primary block" type="submit">Verify and enable</button>
       </form>
       ${recoveryCodesSection}
-    </article>`;
+    </article>
+  </div>`;
 
   return shell({ title: "Two-step verification — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
@@ -550,7 +807,8 @@ export function renderProfileBuildStart(
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
 
   const main = `
-    <article class="panel auth-box">
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
       <p class="kicker">Profile · 1 of 4</p>
       <h1 class="page-title">Build your profile</h1>
       <p class="lede">A complete profile unlocks matching % scores and personalized search.</p>
@@ -566,7 +824,8 @@ export function renderProfileBuildStart(
       </form>
       <div class="auth-divider"><span>OR</span></div>
       <a class="btn block" href="/profile/edit" style="text-align:center">Start from scratch</a>
-    </article>`;
+    </article>
+  </div>`;
 
   return shell({ title: "Build profile — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
@@ -596,7 +855,8 @@ export function renderResumeReview(
   const skillChips = options.skills.map(s => `<span class="chip on">${escapeHtml(s)}</span>`).join("");
 
   const main = `
-    <article class="panel auth-box">
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
       <p class="kicker">Profile · 2 of 4</p>
       <h1 class="page-title">Resume parse review</h1>
       <div class="drop" style="margin-bottom:14px;padding:12px">
@@ -614,7 +874,8 @@ export function renderResumeReview(
         <div class="chips">${skillChips}</div>
       </div>
       <a class="btn primary block" href="/profile/edit" style="text-align:center">Looks good — save and edit</a>
-    </article>`;
+    </article>
+  </div>`;
 
   return shell({ title: "Resume review — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }
@@ -764,7 +1025,8 @@ export function renderAccountSecurity(
     </div>`).join("");
 
   const main = `
-    <article class="panel auth-box">
+    <div class="auth-wrapper">
+      <article class="panel auth-box">
       <p class="kicker">Account</p>
       <h1 class="page-title">Account & Security</h1>
       ${msgBox}
@@ -814,7 +1076,8 @@ export function renderAccountSecurity(
           <button class="btn" style="color:#ff7a6b;border-color:#ff7a6b44" type="submit">Delete account</button>
         </form>
       </div>
-    </article>`;
+    </article>
+  </div>`;
 
   return shell({ title: "Account & security — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main });
 }

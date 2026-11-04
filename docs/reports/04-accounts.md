@@ -79,7 +79,12 @@ A new Maven-based Spring Boot service (Java 21 LTS, Spring Boot 3.3.5, virtual t
 
 Updated `web/src/render.ts`, `web/src/http.ts`, and `web/src/styles.ts` with responsive, accessible (WCAG AA, 360px-first) screens conforming to `docs/design/screens.html`:
 
-- **U-3 (`/accounts`):** Single screen for sign up and sign in. "Continue with Google", "Continue with email" (6-digit code), OTP 6-box input with 60s cooldown timer and "Wrong email?", "Use a password instead" link for users with passwords, and consent notice.
+- **Sign In (`/accounts/login`):** Separate sign-in step with email/username + password, greyed-out Google OAuth option marked "(Coming soon)", forgot password link, and link to sign up.
+- **Sign Up (`/accounts/signup`):** Separate sign-up step with email, password, and mandatory agreement checkbox for the Privacy Policy (`/privacy`), initiating email verification.
+- **Email Verification (`/accounts/verify`):** 6-digit verification code input to complete signup, with rate limit notes and resend cooldown.
+- **Forgot Password (`/accounts/forgot-password`):** Password reset flow with explicit rate limits (5 requests/hour, daily/weekly limits enforced) and TOTP alternative.
+- **Privacy Policy (`/privacy`):** Standalone page detailing public crawl boundaries, encrypted personal data isolation, and cascading account deletion.
+- **Jobs Access Gate (`/jobs`):** Unauthenticated visitors cannot view open jobs; they receive a calm message ("Sign Up / Log In to view jobs") with direct Log in and Sign up buttons.
 - **U-4b (`/accounts/username`):** Choose username right after first sign-in. Pre-filled suggestion, live availability check, validation rules, and "cannot be changed later" notice.
 - **U-5 (`/accounts/2fa/setup`):** Two-step setup with QR placeholder, manual key display, 6-digit confirmation code input, and 10 recovery codes grid with download button and confirmation checkbox.
 - **U-7 (`/profile/build`):** Choice to upload resume (PDF / DOCX ≤ 2 MB) or "Start from scratch".
@@ -110,17 +115,24 @@ In `web/`:
 ```bash
 npm test
 ```
-Runs `web/src/*.test.ts` verifying all existing routes plus the new screens (U-3, U-4b, U-5, U-7, U-8, U-9, U-16).
+Runs `web/src/*.test.ts` verifying all 22 tests including separate sign in / sign up, email verification, privacy policy, and unauthenticated jobs gating.
 
 ---
 
 ## Live Preview Deployment
 
 Deployed to Cloudflare Workers on 2026-11-04:
-- Worker: `naukri247-preview` (version ID `2200c09f-e0d6-4d5c-9f59-da53d2253bb1`)
+- Worker: `naukri247-preview` (version ID `bf89401e-5a10-41d8-bee0-b1ad61665e90`)
 - Custom Domains: `https://naukri247.tech` and `https://www.naukri247.tech`
 - Packaged Review Snapshot: 3,494 jobs (`51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`)
-- Live verified endpoints: `/` (home), `/jobs` (browse), `/accounts` (sign up / sign in), `/accounts/username` (username selection), `/profile/build` (resume upload & start), `/profile/edit` (profile editor), and `/accounts/security`.
+- Live verified endpoints:
+  - `/jobs` (unauthenticated gate displays "Sign Up / Log In to view jobs"; authenticated shows all 3,494 jobs)
+  - `/accounts/login` (email/username + password sign-in)
+  - `/accounts/signup` (sign-up with mandatory privacy policy agreement)
+  - `/accounts/verify` (6-digit email verification)
+  - `/accounts/forgot-password` (rate-limited password reset)
+  - `/privacy` (Privacy Policy)
+  - `/accounts/username`, `/accounts/security`, `/profile/build`, `/profile/edit`
 
 ---
 

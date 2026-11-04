@@ -13,8 +13,15 @@ const snapshot = loadPreview(raw, {
   sourceName: "preview-snapshot.json",
 });
 
+const AUTH_COOKIE = "naukri247_session=mock_sess_1";
+
 async function get(path: string, cookie = ""): Promise<Response> {
-  return handleRequest(new Request(`https://preview.local${path}`, { headers: cookie ? { cookie } : {} }), snapshot);
+  const parts = cookie ? [cookie] : [];
+  if (path.startsWith("/jobs") && !cookie.includes("naukri247_session")) {
+    parts.push(AUTH_COOKIE);
+  }
+  const headers = parts.length > 0 ? { cookie: parts.join("; ") } : {};
+  return handleRequest(new Request(`https://preview.local${path}`, { headers }), snapshot);
 }
 
 async function text(response: Response): Promise<string> {
@@ -176,17 +183,39 @@ test("a missing snapshot is a calm page, not an empty response", async () => {
 });
 
 test("accounts and profile screens render with copy and controls", async () => {
-  // U-3: Sign up / sign in
-  const accounts = await text(await get("/accounts"));
-  assert.match(accounts, /Continue with Google/);
-  assert.match(accounts, /Continue with email/);
-  assert.match(accounts, /Use a password instead/);
-  assert.match(accounts, /By continuing you agree to the privacy notice/);
+  // Sign in (U-3)
+  const signin = await text(await get("/accounts/login"));
+  assert.match(signin, /Sign in to your account/);
+  assert.match(signin, /Continue with Google/);
+  assert.match(signin, /Email or username/);
+  assert.match(signin, /Forgot password\?/);
+  assert.match(signin, /href="\/accounts\/signup/);
 
-  // U-3 code view
-  const codeView = await text(await get("/accounts?view=code&email=yash%40example.com"));
-  assert.match(codeView, /Enter the 6-digit code we sent/);
-  assert.match(codeView, /Wrong email\?/);
+  // Sign up (separate step)
+  const signup = await text(await get("/accounts/signup"));
+  assert.match(signup, /Create your account/);
+  assert.match(signup, /Continue with Google/);
+  assert.match(signup, /name="agree_privacy"/);
+  assert.match(signup, /href="\/privacy"/);
+  assert.match(signup, /href="\/accounts\/login/);
+
+  // Email verification for signup
+  const verifyScreen = await text(await get("/accounts/verify?email=yash%40example.com"));
+  assert.match(verifyScreen, /Verify your email/);
+  assert.match(verifyScreen, /yash@example.com/);
+  assert.match(verifyScreen, /6-digit verification code/);
+
+  // Forgot password with rate limits note
+  const forgotScreen = await text(await get("/accounts/forgot-password"));
+  assert.match(forgotScreen, /Reset your password/);
+  assert.match(forgotScreen, /Rate limits/);
+  assert.match(forgotScreen, /5 requests per hour/);
+
+  // Privacy policy page
+  const privacyScreen = await text(await get("/privacy"));
+  assert.match(privacyScreen, /Privacy Policy/);
+  assert.match(privacyScreen, /Public Job Data Collection/);
+  assert.match(privacyScreen, /Account Deletion/);
 
   // U-4b: Choose username
   const usernameScreen = await text(await get("/accounts/username?suggestion=yash.vaibhav"));
@@ -230,4 +259,22 @@ test("accounts and profile screens render with copy and controls", async () => {
   assert.match(securityScreen, /Immutable/);
   assert.match(securityScreen, /Active Sessions/);
   assert.match(securityScreen, /Delete account/);
+});
+
+test("jobs page gates unauthenticated users with message and links", async () => {
+  // Unauthenticated GET /jobs shows gate message with login and signup links
+  const unauthJobs = await handleRequest(new Request("https://preview.local/jobs"), snapshot);
+  assert.equal(unauthJobs.status, 200);
+  const jobsBody = await text(unauthJobs);
+  assert.match(jobsBody, /Sign Up \/ Log In to view jobs/);
+  assert.match(jobsBody, /href="\/accounts\/login\?next=%2Fjobs"/);
+  assert.match(jobsBody, /href="\/accounts\/signup\?next=%2Fjobs"/);
+
+  // Unauthenticated GET /jobs/:id also shows gate message
+  const unauthDetail = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot);
+  assert.equal(unauthDetail.status, 200);
+  const detailBody = await text(unauthDetail);
+  assert.match(detailBody, /Sign Up \/ Log In to view jobs/);
+  assert.match(detailBody, /href="\/accounts\/login/);
+  assert.match(detailBody, /href="\/accounts\/signup/);
 });

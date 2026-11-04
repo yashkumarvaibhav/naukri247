@@ -3,12 +3,18 @@ import {
   FAVICON_SVG,
   renderAccounts,
   renderAccountSecurity,
+  renderEmailVerification,
+  renderForgotPassword,
   renderHome,
   renderJob,
   renderJobs,
+  renderJobsGate,
+  renderPrivacy,
   renderProfileBuildStart,
   renderProfileEditor,
   renderResumeReview,
+  renderSignIn,
+  renderSignUp,
   renderStatus,
   renderTwoStepSetup,
   renderUsernameChoice,
@@ -129,8 +135,12 @@ function themeOf(cookies: Map<string, string>): "dark" | "light" {
   return cookies.get("naukri247_theme") === "light" ? "light" : "dark";
 }
 
+function isLoggedIn(cookies: Map<string, string>): boolean {
+  return cookies.has("naukri247_session") && (cookies.get("naukri247_session") ?? "").length > 0;
+}
+
 function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
-  return { theme: themeOf(cookies), returnTo };
+  return { theme: themeOf(cookies), returnTo, loggedIn: isLoggedIn(cookies) };
 }
 
 function pageReturn(path: string, url: URL): string {
@@ -166,42 +176,220 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   const chrome = chromeOf(cookies, pageReturn(path, url));
   const secure = url.protocol === "https:";
 
-  if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
-    const form = await request.formData();
-    const nextRaw = form.get("next");
-    const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
-    if (path === "/theme") {
-      const theme = form.get("theme");
-      if (theme !== "light" && theme !== "dark") {
-        const body = renderStatus(
+  if (request.method === "POST") {
+    if (path === "/skip-intro" || path === "/theme") {
+      const form = await request.formData();
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
+      if (path === "/theme") {
+        const theme = form.get("theme");
+        if (theme !== "light" && theme !== "dark") {
+          const body = renderStatus(
+            loaded.ok ? loaded.snapshot : null,
+            loaded.ok ? loaded.meta : null,
+            chrome,
+            "Theme",
+            "That theme isn't available.",
+            `<a class="btn" href="/">Home</a>`,
+          );
+          return htmlResponse(body, 400);
+        }
+        return new Response(null, {
+          status: 303,
+          headers: {
+            location: next,
+            "set-cookie": cookieHeader("naukri247_theme", theme, secure),
+            "cache-control": "no-store",
+            "x-robots-tag": "noindex",
+          },
+        });
+      }
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: next,
+          "set-cookie": cookieHeader("naukri247_intro", "1", secure),
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
+
+    if (path === "/accounts/signup") {
+      const form = await request.formData();
+      const emailRaw = form.get("email");
+      const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
+      const pwdRaw = form.get("password");
+      const password = typeof pwdRaw === "string" ? pwdRaw : "";
+      const agree = form.get("agree_privacy");
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+
+      if (!agree) {
+        const body = renderSignUp(
           loaded.ok ? loaded.snapshot : null,
           loaded.ok ? loaded.meta : null,
           chrome,
-          "Theme",
-          "That theme isn't available.",
-          `<a class="btn" href="/">Home</a>`,
+          { email, error: "You must agree to the Privacy Policy to create an account.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+      if (!email || !email.includes("@") || !email.includes(".")) {
+        const body = renderSignUp(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { email, error: "Enter a valid email address.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+      if (password.length < 8) {
+        const body = renderSignUp(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { email, error: "Password must be at least 8 characters.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: `/accounts/verify?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
+
+    if (path === "/accounts/verify" || path === "/accounts/verify-code") {
+      const form = await request.formData();
+      const emailRaw = form.get("email");
+      const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
+      const codeRaw = form.get("code");
+      const code = typeof codeRaw === "string" ? codeRaw.trim() : "";
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+
+      if (!/^\d{6}$/.test(code)) {
+        const body = renderEmailVerification(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { email, error: "Enter the 6-digit code sent to your email.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+
+      const sessionId = `n247_${crypto.randomUUID().replaceAll("-", "")}`;
+      const target = next === "/accounts" || next === "/accounts/signup" || next === "/accounts/login" ? "/jobs" : next;
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: target,
+          "set-cookie": cookieHeader("naukri247_session", sessionId, secure),
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
+
+    if (path === "/accounts/login" || path === "/accounts/login-password") {
+      const form = await request.formData();
+      const identRaw = form.get("identifier");
+      const identifier = typeof identRaw === "string" ? identRaw.trim() : "";
+      const pwdRaw = form.get("password");
+      const password = typeof pwdRaw === "string" ? pwdRaw : "";
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+
+      if (!identifier || password.length < 8) {
+        const body = renderSignIn(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { identifier, error: "Invalid email/username or password (must be at least 8 characters).", next },
+        );
+        return htmlResponse(body, 400);
+      }
+
+      const sessionId = `n247_${crypto.randomUUID().replaceAll("-", "")}`;
+      const target = next === "/accounts" || next === "/accounts/login" ? "/jobs" : next;
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: target,
+          "set-cookie": cookieHeader("naukri247_session", sessionId, secure),
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
+
+    if (path === "/accounts/forgot-password") {
+      const form = await request.formData();
+      const emailRaw = form.get("email");
+      const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+
+      if (!email || !email.includes("@") || !email.includes(".")) {
+        const body = renderForgotPassword(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { email, error: "Enter a valid email address.", next },
+        );
+        return htmlResponse(body, 400);
+      }
+
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: `/accounts/login?msg=${encodeURIComponent("Password reset code sent to your email (rate limits apply).")}&next=${encodeURIComponent(next)}`,
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
+
+    if (path === "/accounts/send-code") {
+      const form = await request.formData();
+      const emailRaw = form.get("email");
+      const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
+      const nextRaw = form.get("next");
+      const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/jobs");
+      if (!email || !email.includes("@") || !email.includes(".")) {
+        const body = renderAccounts(
+          loaded.ok ? loaded.snapshot : null,
+          loaded.ok ? loaded.meta : null,
+          chrome,
+          { view: "email", email, error: "Enter a valid email address.", next },
         );
         return htmlResponse(body, 400);
       }
       return new Response(null, {
         status: 303,
         headers: {
-          location: next,
-          "set-cookie": cookieHeader("naukri247_theme", theme, secure),
+          location: `/accounts?view=code&email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`,
           "cache-control": "no-store",
           "x-robots-tag": "noindex",
         },
       });
     }
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: next,
-        "set-cookie": cookieHeader("naukri247_intro", "1", secure),
-        "cache-control": "no-store",
-        "x-robots-tag": "noindex",
-      },
-    });
+
+    if (path === "/accounts/logout" || path === "/accounts/delete") {
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: "/accounts/login",
+          "set-cookie": "naukri247_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex",
+        },
+      });
+    }
   }
 
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -234,16 +422,43 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
     return htmlResponse(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
   }
+  if (path === "/privacy") {
+    return htmlResponse(renderPrivacy(snapshot, meta, chrome), 200);
+  }
   if (path === "/jobs") {
+    if (!isLoggedIn(cookies)) {
+      return htmlResponse(renderJobsGate(snapshot, meta, chrome, pageReturn(path, url)), 200);
+    }
     const query = parseJobQuery(url);
     const result = queryJobs(snapshot.jobs, query);
     return htmlResponse(renderJobs(snapshot, meta, query, result, chrome), 200);
   }
+  if (path === "/accounts/signup" || path === "/signup") {
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    const email = url.searchParams.get("email") || "";
+    return htmlResponse(renderSignUp(snapshot, meta, chrome, { email, next }), 200);
+  }
+  if (path === "/accounts/verify") {
+    const email = url.searchParams.get("email") || "";
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    return htmlResponse(renderEmailVerification(snapshot, meta, chrome, { email, next }), 200);
+  }
+  if (path === "/accounts/forgot-password") {
+    const email = url.searchParams.get("email") || "";
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    return htmlResponse(renderForgotPassword(snapshot, meta, chrome, { email, next }), 200);
+  }
+  if (path === "/accounts/login" || path === "/login") {
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    const msg = url.searchParams.get("msg") || "";
+    return htmlResponse(renderSignIn(snapshot, meta, chrome, { next, message: msg }), 200);
+  }
   if (path === "/accounts") {
     const viewRaw = url.searchParams.get("view");
-    const view = viewRaw === "code" || viewRaw === "pwd" || viewRaw === "forgot" ? viewRaw : "email";
+    const view = viewRaw === "code" || viewRaw === "pwd" || viewRaw === "forgot" || viewRaw === "signup" || viewRaw === "verify" ? viewRaw : "email";
     const email = url.searchParams.get("email") || "";
-    return htmlResponse(renderAccounts(snapshot, meta, chrome, { view, email }), 200);
+    const next = safeNext(url.searchParams.get("next"), "/jobs");
+    return htmlResponse(renderAccounts(snapshot, meta, chrome, { view, email, next }), 200);
   }
   if (path === "/accounts/username") {
     const suggestion = url.searchParams.get("suggestion") || "yash.vaibhav";
@@ -318,6 +533,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
+    if (!isLoggedIn(cookies)) {
+      return htmlResponse(renderJobsGate(snapshot, meta, chrome, pageReturn(path, url)), 200);
+    }
     const id = jobMatch[1];
     if (id === undefined) {
       return htmlResponse(renderStatus(snapshot, meta, chrome, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
