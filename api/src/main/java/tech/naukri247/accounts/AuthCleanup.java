@@ -15,9 +15,14 @@ public class AuthCleanup {
         db.update("DELETE FROM app.preauth WHERE expires_at<=?",accounts.now());
         db.update("DELETE FROM app.google_flows WHERE expires_at<=?",accounts.now());
         db.update("DELETE FROM app.sessions WHERE expires_at<=?",accounts.now());
+        db.update("DELETE FROM app.auth_flows WHERE expires_at<=?",accounts.now());
         db.update("DELETE FROM app.email_codes WHERE expires_at<=?",Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(1))));
         // Keep twice the rate window; cleanup never refunds a request in the rolling hour.
         db.update("DELETE FROM app.code_requests WHERE requested_at<=?",Timestamp.from(accounts.clock.instant().minus(Duration.ofHours(2))));
+        Timestamp old=Timestamp.from(accounts.clock.instant().minus(Duration.ofHours(2)));
+        db.update("DELETE FROM app.password_attempts WHERE attempted_at<=?",old);
+        db.update("DELETE FROM app.factor_attempts WHERE attempted_at<=?",old);
+        db.update("DELETE FROM app.claim_attempts WHERE attempted_at<=?",old);
         db.update("DELETE FROM app.security_log WHERE created_at<=?",Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(90))));
     }
 }

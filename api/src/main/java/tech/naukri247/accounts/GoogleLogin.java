@@ -18,10 +18,11 @@ public class GoogleLogin {
     private final Settings settings;
     private final Accounts accounts;
     private final Crypto crypto;
+    private final AuthFlows flows;
     private final JwtDecoder decoder;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
-    GoogleLogin(Settings settings, Accounts accounts, Crypto crypto) {
-        this.settings=settings; this.accounts=accounts; this.crypto=crypto;
+    GoogleLogin(Settings settings, Accounts accounts, Crypto crypto, AuthFlows flows) {
+        this.settings=settings; this.accounts=accounts; this.crypto=crypto; this.flows=flows;
         NimbusJwtDecoder nimbus = NimbusJwtDecoder.withJwkSetUri(settings.jwks).jwsAlgorithm(SignatureAlgorithm.RS256).build();
         Set<String> issuers=settings.issuer.equals("https://accounts.google.com")
             ? Set.of("https://accounts.google.com","accounts.google.com") : Set.of(settings.issuer);
@@ -45,7 +46,7 @@ public class GoogleLogin {
         return settings.authorize + "?" + form(Map.of("client_id",settings.clientId,"redirect_uri",settings.callback(),"response_type","code",
             "scope","openid email profile","state",state,"nonce",nonce,"code_challenge",Crypto.hash(verifier),"code_challenge_method","S256"));
     }
-    Accounts.Session callback(String preauth, String state, String code) {
+    Accounts.Result callback(String preauth, String state, String code) {
         if (preauth==null || state==null || !state.matches("[A-Za-z0-9_-]{43}") || code==null || code.length()>2048) throw new ApiError(400,"google_failed");
         // DELETE ... RETURNING commits consumption before network work. Every failure and concurrent callback burns the flow.
         var flows = accounts.transaction(() -> accounts.db.queryForList("DELETE FROM app.google_flows WHERE state_hash=? AND preauth_hash=? AND expires_at>? RETURNING *",Crypto.hash(state),Crypto.hash(preauth),accounts.now()));
@@ -64,7 +65,7 @@ public class GoogleLogin {
             String sub=jwt.getSubject();
             if (sub==null || sub.isBlank() || sub.length()>255) throw new ApiError(400,"google_failed");
             String email=Accounts.email(jwt.getClaimAsString("email"));
-            return accounts.transaction(() -> { accounts.lock("email:"+email,"google:"+sub); return accounts.login(email,sub); });
+            return flows.google(preauth,email,sub,jwt.getClaimAsString("name"));
         } catch (ApiError e) { throw e; }
         catch (Exception e) { throw new ApiError(400,"google_failed"); }
     }

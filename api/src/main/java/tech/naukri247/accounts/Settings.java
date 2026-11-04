@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class Settings {
     final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
-    final String resendKey, from;
+    final String resendKey, from, totpKey;
     public Settings(Environment env) {
         origin = env.getProperty("NAUKRI247_PUBLIC_ORIGIN", "https://naukri247.tech");
         pepper = env.getRequiredProperty("NAUKRI247_AUTH_PEPPER");
@@ -29,6 +29,9 @@ public class Settings {
                 ("http".equals(e.getScheme()) && "127.0.0.1".equals(e.getHost()))))
                 throw new IllegalStateException("OIDC endpoints require HTTPS (or CI loopback)");
         }
+        totpKey = env.getRequiredProperty("NAUKRI247_TOTP_KEY");
+        try { if (java.util.Base64.getDecoder().decode(totpKey).length!=32) throw new IllegalArgumentException(); }
+        catch(Exception e) { throw new IllegalStateException("TOTP encryption key must be base64-encoded 32 random bytes"); }
         resendKey = env.getProperty("NAUKRI247_RESEND_KEY", "");
         from = env.getProperty("NAUKRI247_EMAIL_FROM", "no-reply@naukri247.tech");
     }

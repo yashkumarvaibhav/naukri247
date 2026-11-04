@@ -5,8 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.net.*;
@@ -18,278 +17,58 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes={Application.class,AccountIntegrationTest.Fixtures.class})
 class AccountIntegrationTest {
-    static final FakeProviders provider=new FakeProviders(0);
-    static final TestClock clock=new TestClock();
-    static class Fixtures {
-        @Bean @Primary Clock testClock(){return clock;}
-        @Bean @Primary EmailSender fakeSender(){return provider::send;}
-    }
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry p){
-        p.add("NAUKRI247_AUTH_PEPPER",()->UUID.randomUUID().toString()+UUID.randomUUID());
-        p.add("NAUKRI247_PUBLIC_ORIGIN",()->"https://naukri247.test");
-        p.add("NAUKRI247_GOOGLE_CLIENT_ID",()->"ci-client");p.add("NAUKRI247_GOOGLE_CLIENT_SECRET",()->"ci-only-generated-config");
-        p.add("NAUKRI247_GOOGLE_ISSUER",provider::origin);p.add("NAUKRI247_GOOGLE_AUTHORIZE",()->provider.origin()+"/authorize");
-        p.add("NAUKRI247_GOOGLE_TOKEN",()->provider.origin()+"/token");p.add("NAUKRI247_GOOGLE_JWKS",()->provider.origin()+"/jwks");
-    }
-    @LocalServerPort int port;
-    @Autowired Accounts accounts;
-    @Autowired JdbcTemplate db;
-    @Autowired Settings settings;
-    final HttpClient http=HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-    @BeforeEach void reset(){db.execute("TRUNCATE app.security_log,app.sessions,app.users,app.email_codes,app.code_requests,app.google_flows,app.preauth RESTART IDENTITY CASCADE");clock.reset();provider.mail.clear();provider.failMail.set(false);provider.email="google@example.test";provider.sub="stable-sub";provider.mode="valid";}
-    @AfterAll static void close(){provider.close();}
-    static class TestClock extends Clock {volatile Instant instant=Instant.now();void reset(){instant=Instant.now();}void advance(Duration d){instant=instant.plus(d);}public Instant instant(){return instant;}public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}}
-    class Browser {
-        String preauth,session,csrf;
-        HttpResponse<String> call(String method,String path,Object body){return call(method,path,body,"https://naukri247.test",csrf,"");}
-        HttpResponse<String> call(String method,String path,Object body,String origin,String csrfOverride,String extra){
-            var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).timeout(Duration.ofSeconds(20));
-            var cookies=new ArrayList<String>();if(preauth!=null)cookies.add("__Host-naukri247_preauth="+preauth);if(session!=null)cookies.add("__Host-naukri247_session="+session);
-            if(!cookies.isEmpty())b.header("Cookie",String.join("; ",cookies));
-            if(origin!=null)b.header("Origin",origin);if(csrfOverride!=null)b.header("X-CSRF-Token",csrfOverride);
-            b.header("Content-Type","application/json");if(!extra.isBlank())b.header("X-Forwarded-For",extra);
-            b.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(JSONObjectUtils.toJSONString((Map<String,Object>)body)));
-            try {var r=http.send(b.build(),HttpResponse.BodyHandlers.ofString());for(String cookie:r.headers().allValues("set-cookie")){String first=cookie.split(";",2)[0];String[] p=first.split("=",2);if(p[0].endsWith("_preauth"))preauth=p[1];if(p[0].endsWith("_session"))session=p[1].isEmpty()?null:p[1];}return r;}catch(Exception e){throw new AssertionError(e);}
-        }
-        Map<String,Object> json(HttpResponse<String> r){try{return JSONObjectUtils.parse(r.body());}catch(Exception e){throw new AssertionError(r.body());}}
-        void boot(){var r=call("GET","/api/auth/bootstrap",null);assertEquals(200,r.statusCode());csrf=(String)json(r).get("csrf");}
-        void login(String email){boot();assertEquals(200,call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());var r=call("POST","/api/auth/email/verify",Map.of("email",email,"code",provider.mail.get(email)));assertEquals(200,r.statusCode(),r.body());csrf=(String)json(r).get("csrf");}
-        void username(String name){assertEquals(200,call("POST","/api/account/username",Map.of("username",name)).statusCode());}
-        String[] authorization(){boot();var start=call("POST","/api/auth/google/start",Map.of());assertEquals(200,start.statusCode(),start.body());try{var auth=http.send(HttpRequest.newBuilder(URI.create((String)json(start).get("url"))).GET().build(),HttpResponse.BodyHandlers.ofString());var params=FakeProviders.params(URI.create(auth.headers().firstValue("location").orElseThrow()).getRawQuery());return new String[]{params.get("state"),params.get("code")};}catch(Exception e){throw new AssertionError(e);}}
-        HttpResponse<String> callback(String[] auth){return call("GET","/api/auth/google/callback?state="+auth[0]+"&code="+auth[1],null);}
-    }
-    @Test void migrationsAndCookieAuthorityAndCsrf(){
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.flyway_schema_history WHERE success AND type='SQL'",Integer.class));
-        Browser b=new Browser();b.boot();assertNotNull(b.preauth);
-        assertEquals(403,b.call("POST","/api/auth/email/request",Map.of("email","a@example.test"),"https://evil.test",b.csrf,"").statusCode());
-        assertEquals(403,b.call("POST","/api/auth/email/request",Map.of("email","a@example.test"),"https://naukri247.test","forged","").statusCode());
-        assertEquals(403,b.call("POST","/api/auth/google/start",Map.of(),null,b.csrf,"").statusCode());
-        b.session="arbitrary";assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
-        b.session=null;b.login("a@example.test");
-        var me=b.call("GET","/api/auth/me",null);String cookie=me.headers().firstValue("set-cookie").orElseThrow();
-        assertTrue(cookie.contains("Secure")&&cookie.contains("HttpOnly")&&cookie.contains("SameSite=Lax")&&cookie.contains("Max-Age=2592000"));
-        assertEquals(403,b.call("POST","/api/auth/signout",Map.of(),"https://naukri247.test","wrong","").statusCode());
-        assertEquals(403,b.call("POST","/api/account/username",Map.of("username","forged"),"https://evil.test",b.csrf,"").statusCode());
-        assertEquals(403,b.call("DELETE","/api/account/sessions/"+UUID.randomUUID(),Map.of(),"https://naukri247.test","wrong","").statusCode());
-    }
-    @Test void normalizedEmailRequiredUsernameSuggestionsAndImmutable(){
-        Browser b=new Browser();b.boot();assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email","  YASH@Example.Test ")).statusCode());
-        var r=b.call("POST","/api/auth/email/verify",Map.of("email","yash@example.test","code",provider.mail.get("yash@example.test")));assertEquals(200,r.statusCode());b.csrf=(String)b.json(r).get("csrf");
-        assertEquals(true,b.json(r).get("onboarding"));assertEquals(409,b.call("GET","/api/account/sessions",null).statusCode());
-        for(String bad:List.of("ab","UPPER","admin","a/b","a".repeat(31)))assertEquals(400,b.call("POST","/api/account/username",Map.of("username",bad)).statusCode(),bad);
-        assertEquals(true,b.json(b.call("GET","/api/account/username?name=yash.vaibhav",null)).get("available"));
-        b.username("yash.vaibhav");assertEquals(409,b.call("POST","/api/account/username",Map.of("username","other.name")).statusCode());
-        assertThrows(Exception.class,()->db.update("UPDATE app.users SET username='different'"));
-        assertEquals(false,b.json(b.call("GET","/api/account/username?name=yash.vaibhav",null)).get("available"));
-    }
-    @Test void emailCooldownRollingLimitsAndForwardedHeadersAreIgnored(){
-        Browser b=new Browser();b.boot();String email="limit@example.test";
-        for(int i=0;i<5;i++){assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());assertEquals(429,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());clock.advance(Duration.ofSeconds(61));}
-        assertEquals(429,b.call("POST","/api/auth/email/request",Map.of("email","other@example.test"),"https://naukri247.test",b.csrf,"8.8.8.8").statusCode());
-        assertEquals(429,accounts.requestCode(email,"different-trusted-ip").status()); // independent email cap
-        clock.advance(Duration.ofHours(1));b.boot();assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());
-    }
-    @Test void codeAttemptsDurableResendOneUseExpiryAndNoPlaintext(){
-        Browser b=new Browser();b.boot();String email="code@example.test";
-        assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());String original=provider.mail.get(email);
-        assertNotEquals(original,db.queryForObject("SELECT code_hash FROM app.email_codes",String.class));
-        for(int i=4;i>=0;i--){String wrong=original.equals("000000")?"000001":"000000";var r=b.call("POST","/api/auth/email/verify",Map.of("email",email,"code",wrong));assertEquals(400,r.statusCode());assertEquals(i,((Number)b.json(r).get("triesLeft")).intValue());}
-        assertEquals(400,b.call("POST","/api/auth/email/verify",Map.of("email",email,"code",original)).statusCode());
-        assertEquals(5,db.queryForObject("SELECT attempts FROM app.email_codes",Integer.class));
-        clock.advance(Duration.ofSeconds(61));assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());
-        clock.advance(Duration.ofMinutes(10));assertEquals("code_expired",b.json(b.call("POST","/api/auth/email/verify",Map.of("email",email,"code",provider.mail.get(email)))).get("code"));
-        b.boot();assertEquals(200,b.call("POST","/api/auth/email/request",Map.of("email",email)).statusCode());
-        String fresh=provider.mail.get(email);var accepted=b.call("POST","/api/auth/email/verify",Map.of("email",email,"code",fresh));assertEquals(200,accepted.statusCode());b.csrf=(String)b.json(accepted).get("csrf");
-        assertEquals(400,b.call("POST","/api/auth/email/verify",Map.of("email",email,"code",fresh)).statusCode());
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-    @Test void sendFailureConsumesLimitAndCannotVerify(){
-        provider.failMail.set(true);Browser b=new Browser();b.boot();var r=b.call("POST","/api/auth/email/request",Map.of("email","fail@example.test"));assertEquals(503,r.statusCode());
-        assertEquals("failed",db.queryForObject("SELECT state FROM app.email_codes",String.class));assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
-        assertEquals(429,b.call("POST","/api/auth/email/request",Map.of("email","fail@example.test")).statusCode());
-        assertEquals(400,b.call("POST","/api/auth/email/verify",Map.of("email","fail@example.test","code","000000")).statusCode());
-    }
-    @Test void slidingExpiryStatusSignoutAndOwnership(){
-        Browser a=new Browser();a.login("owner@example.test");a.username("owner");
-        String aToken=a.session;clock.advance(Duration.ofDays(29));a.boot();
-        Instant expires=db.queryForObject("SELECT expires_at FROM app.sessions WHERE token_hash=?",java.sql.Timestamp.class,Crypto.hash(aToken)).toInstant();assertEquals(clock.instant().plus(Duration.ofDays(30)).getEpochSecond(),expires.getEpochSecond());
-        Browser b=new Browser();b.login("other@example.test");b.username("other");
-        String otherId=db.queryForObject("SELECT id FROM app.sessions WHERE token_hash=?",UUID.class,Crypto.hash(b.session)).toString();
-        assertFalse(a.call("GET","/api/account/sessions",null).body().contains(otherId));
-        assertEquals(200,a.call("DELETE","/api/account/sessions/"+otherId,Map.of()).statusCode());assertEquals(200,b.call("GET","/api/auth/me",null).statusCode());
-        db.update("UPDATE app.users SET status='locked' WHERE email='owner@example.test'");assertEquals(403,a.call("GET","/api/auth/me",null).statusCode());
-        db.update("UPDATE app.users SET status='deleting' WHERE email='owner@example.test'");assertEquals(403,a.call("GET","/api/auth/me",null).statusCode());
-        db.update("UPDATE app.users SET status='active' WHERE email='owner@example.test'");
-        assertEquals(200,a.call("POST","/api/auth/signout",Map.of()).statusCode());a.session=aToken;assertEquals(401,a.call("GET","/api/auth/me",null).statusCode());
-        clock.advance(Duration.ofDays(31));assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());
-    }
-    @Test void googleRealExchangePkceLinkingAndReplay(){
-        Browser b=new Browser();b.login("google@example.test");String[] auth=b.authorization();int before=provider.exchanges.get();
-        assertEquals("/accounts",b.callback(auth).headers().firstValue("location").orElseThrow());assertTrue(b.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));
-        assertEquals(before+1,provider.exchanges.get());b.boot();assertEquals(true,b.json(b.call("GET","/api/auth/me",null)).get("googleLinked"));
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals("stable-sub",db.queryForObject("SELECT google_sub FROM app.users",String.class));
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.google_flows",Integer.class));
-    }
-    @Test void googleRejectsSignatureIssuerAudienceExpiryNonceUnverifiedUnsignedAndMissingExpiry(){
-        for(String mode:List.of("signature","issuer","audience","expired","nonce","unverified","unsigned","noexpiry")){
-            provider.mode=mode;Browser b=new Browser();String[] auth=b.authorization();var r=b.callback(auth);assertTrue(r.headers().firstValue("location").orElseThrow().contains("notice="),mode);assertNull(b.session,mode);
-        }
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
-    }
-    @Test void googleStateCookieExpiryAndIdentityConflict(){
-        Browser a=new Browser();String[] auth=a.authorization();Browser b=new Browser();b.boot();assertTrue(b.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));
-        String saved=auth[0];auth[0]=Crypto.hash("wrong-state");assertTrue(a.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));auth[0]=saved;
-        clock.advance(Duration.ofMinutes(11));assertTrue(a.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));
-        clock.reset();a=new Browser();assertEquals("/accounts",a.callback(a.authorization()).headers().firstValue("location").orElseThrow());
-        provider.email="different@example.test";Browser c=new Browser();assertTrue(c.callback(c.authorization()).headers().firstValue("location").orElseThrow().contains("notice="));
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
-        provider.email="google@example.test";provider.sub="different-sub";Browser d=new Browser();assertTrue(d.callback(d.authorization()).headers().firstValue("location").orElseThrow().contains("notice="));
-    }
-    <T> List<T> race(java.util.function.Supplier<T> work,int count)throws Exception{
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var start=new CountDownLatch(1);var futures=new ArrayList<Future<T>>();for(int i=0;i<count;i++)futures.add(pool.submit(()->{start.await();return work.get();}));start.countDown();var results=new ArrayList<T>();for(var future:futures)results.add(future.get(30,TimeUnit.SECONDS));return results;}
-    }
-    @Test void concurrentRequestsAndVerifyAndFailedAttemptsAreAtomic()throws Exception{
-        var requested=race(()->accounts.requestCode("race@example.test","same-ip").status(),8);assertEquals(1,requested.stream().filter(s->s==200).count());assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
-        String code=provider.mail.get("race@example.test");String wrong=code.equals("000000")?"000001":"000000";
-        race(()->accounts.verifyCode("race@example.test",wrong).status(),10);assertEquals(5,db.queryForObject("SELECT attempts FROM app.email_codes",Integer.class));
-        clock.advance(Duration.ofSeconds(61));accounts.requestCode("race@example.test","same-ip");String fresh=provider.mail.get("race@example.test");
-        var verified=race(()->accounts.verifyCode("race@example.test",fresh).status(),8);assertEquals(1,verified.stream().filter(s->s==200).count());assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
-    }
-    @Test void concurrentGoogleEmailLinkAndUsernameCollision()throws Exception{
-        accounts.requestCode("google@example.test","same-ip");String code=provider.mail.get("google@example.test");Browser google=new Browser();String[] auth=google.authorization();
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
-            var f1=pool.submit(()->accounts.verifyCode("google@example.test",code));var f2=pool.submit(()->google.callback(auth));assertEquals(200,f1.get().status());assertEquals("/accounts",f2.get().headers().firstValue("location").orElseThrow());
-        }
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals(2,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-        Browser other=new Browser();other.login("second@example.test");var me=google.call("GET","/api/auth/me",null);google.csrf=(String)google.json(me).get("csrf");
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
-            var f1=pool.submit(()->google.call("POST","/api/account/username",Map.of("username","same.name")).statusCode());var f2=pool.submit(()->other.call("POST","/api/account/username",Map.of("username","same.name")).statusCode());var values=List.of(f1.get(),f2.get());assertTrue(values.contains(200)&&values.contains(409),values.toString());
-        }
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users WHERE username='same.name'",Integer.class));
-    }
-    @Test void exactCooldownExpiryAndRollingHourBoundaries(){
-        String email="boundaries@example.test";
-        assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
-        clock.advance(Duration.ofSeconds(59));assertEquals(429,accounts.requestCode(email,"boundary-ip").status());
-        clock.advance(Duration.ofSeconds(1));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
-        for(int n=0;n<3;n++){clock.advance(Duration.ofSeconds(60));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());}
-        clock.advance(Duration.ofSeconds(60));assertEquals(429,accounts.requestCode(email,"boundary-ip").status());
-        clock.advance(Duration.ofSeconds(3300));assertEquals(200,accounts.requestCode(email,"boundary-ip").status());
-        String code=provider.mail.get(email);clock.advance(Duration.ofMinutes(10));assertEquals("code_expired",accounts.verifyCode(email,code).body().get("code"));
-    }
-    @Test void concurrentDistinctEmailRequestsShareIpLimit()throws Exception{
-        var sequence=new java.util.concurrent.atomic.AtomicInteger();
-        var outcomes=race(()->accounts.requestCode("ip"+sequence.incrementAndGet()+"@example.test","one-ip").status(),12);
-        assertEquals(5,outcomes.stream().filter(v->v==200).count());
-        assertEquals(5,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
-    }
-    @Test void lockedAndDeletingSigninsNeverCreateSessionsAndConsumeVerification(){
-        Browser existing=new Browser();existing.login("locked@example.test");
-        for(String status:List.of("locked","deleting")){
-            db.update("UPDATE app.users SET status=? WHERE email='locked@example.test'",status);
-            clock.advance(Duration.ofSeconds(60));assertEquals(200,accounts.requestCode("locked@example.test","separate-ip").status());
-            String code=provider.mail.get("locked@example.test");assertEquals(403,accounts.verifyCode("locked@example.test",code).status());
-            assertEquals("used",db.queryForObject("SELECT state FROM app.email_codes WHERE email='locked@example.test'",String.class));
-            provider.email="locked@example.test";Browser google=new Browser();assertTrue(google.callback(google.authorization()).headers().firstValue("location").orElseThrow().contains("notice="));assertNull(google.session);
-        }
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-    @Test void failedSessionTransactionCannotRefundConsumedVerification(){
-        String email="commit@example.test";accounts.requestCode(email,"commit-ip");String code=provider.mail.get(email);
-        db.execute("CREATE FUNCTION app.test_fail_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test-only session failure'; END $$");
-        db.execute("CREATE TRIGGER test_fail_session BEFORE INSERT ON app.sessions FOR EACH ROW EXECUTE FUNCTION app.test_fail_session()");
-        try {assertThrows(Exception.class,()->accounts.verifyCode(email,code));}
-        finally {db.execute("DROP TRIGGER test_fail_session ON app.sessions");db.execute("DROP FUNCTION app.test_fail_session()");}
-        // A fresh service instance reads the durable one-use state, without an in-memory replay flag.
-        Accounts restarted=new Accounts(accounts.db,accounts.tx,accounts.clock,accounts.crypto,accounts.sender);
-        assertEquals(400,restarted.verifyCode(email,code).status());assertEquals("used",db.queryForObject("SELECT state FROM app.email_codes",String.class));
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-    @Test void concurrentResendAndVerificationAndImmutableUsername()throws Exception{
-        String email="resend@example.test";accounts.requestCode(email,"resend-ip");String code=provider.mail.get(email);clock.advance(Duration.ofSeconds(60));
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
-            var first=pool.submit(()->accounts.verifyCode(email,code));var second=pool.submit(()->accounts.requestCode(email,"resend-ip"));
-            assertTrue(List.of(200,400).contains(first.get().status()));assertEquals(200,second.get().status());
-        }
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.email_codes",Integer.class));
-        var verified=accounts.verifyCode(email,provider.mail.get(email));assertEquals(200,verified.status());String token=verified.session().token();
-        var names=new java.util.concurrent.atomic.AtomicInteger();
-        var results=race(()->{try{accounts.chooseUsername(token,"immutable"+names.incrementAndGet());return 200;}catch(ApiError e){return e.status;}},6);
-        assertEquals(1,results.stream().filter(v->v==200).count());assertEquals(5,results.stream().filter(v->v==409).count());
-        var sessions=accounts.sessions(token);assertTrue(sessions.size()>=1);
-        String own=(String)sessions.stream().filter(row->Boolean.TRUE.equals(row.get("current"))).findFirst().orElseThrow().get("id");
-        assertTrue(accounts.revoke(token,own));assertThrows(ApiError.class,()->accounts.me(token));
-    }
-
-    @Test void concurrentGoogleCallbackOnlyExchangesOnceAndPkceCannotBeReplaced()throws Exception{
-        Browser b=new Browser();String[] auth=b.authorization();int before=provider.exchanges.get();
-        var locations=race(()->b.callback(auth).headers().firstValue("location").orElseThrow(),8);
-        assertEquals(1,locations.stream().filter("/accounts"::equals).count());assertEquals(before+1,provider.exchanges.get());
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-        Browser bad=new Browser();String[] altered=bad.authorization();db.update("UPDATE app.google_flows SET verifier=? WHERE state_hash=?",accounts.crypto.token(),Crypto.hash(altered[0]));
-        assertTrue(bad.callback(altered).headers().firstValue("location").orElseThrow().contains("notice="));assertNull(bad.session);
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-
-    @Test void revokeAndSessionValidationAreLinearized()throws Exception{
-        Browser b=new Browser();b.login("revoke@example.test");b.username("revoke.member");String raw=b.session;
-        String id=accounts.sessions(raw).getFirst().get("id").toString();
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
-            var start=new CountDownLatch(1);var revoke=pool.submit(()->{start.await();return accounts.revoke(raw,id);});
-            var reads=new ArrayList<Future<Integer>>();for(int i=0;i<10;i++)reads.add(pool.submit(()->{start.await();try{accounts.me(raw);return 200;}catch(ApiError e){return e.status;}}));
-            start.countDown();assertTrue(revoke.get());for(var read:reads)assertTrue(List.of(200,401).contains(read.get()));
-        }
-        assertThrows(ApiError.class,()->accounts.me(raw));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-
-    @Test void cleanupNeverRefundsRollingWindowOrDeletesActiveSession(){
-        Browser b=new Browser();b.login("cleanup@example.test");String token=b.session;
-        clock.advance(Duration.ofMinutes(59));new AuthCleanup(accounts).clean();
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));
-        assertNotNull(accounts.me(token));
-        clock.advance(Duration.ofHours(2));new AuthCleanup(accounts).clean();
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));assertNotNull(accounts.me(token));
-        clock.advance(Duration.ofDays(31));new AuthCleanup(accounts).clean();
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.preauth",Integer.class));
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.email_codes",Integer.class));
-    }
-
-    @Test void missingProductionProvidersFailClosedWithoutNetwork(){
-        var env=new org.springframework.mock.env.MockEnvironment().withProperty("NAUKRI247_AUTH_PEPPER",UUID.randomUUID().toString()+UUID.randomUUID());
-        Settings missing=new Settings(env);
-        assertThrows(IllegalStateException.class,()->new ResendEmailSender(missing).send("unconfigured@example.test","000000"));
-        ApiError error=assertThrows(ApiError.class,()->new GoogleLogin(missing,accounts,accounts.crypto).start(accounts.newPreauth()));
-        assertEquals(503,error.status);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-
-    @Test void onlyDocumentedGoogleIssuerVariantsAreAccepted()throws Exception{
-        var env=new org.springframework.mock.env.MockEnvironment()
-            .withProperty("NAUKRI247_AUTH_PEPPER",UUID.randomUUID().toString()+UUID.randomUUID())
-            .withProperty("NAUKRI247_GOOGLE_CLIENT_ID","ci-client").withProperty("NAUKRI247_GOOGLE_CLIENT_SECRET","ci-only-generated-config")
-            .withProperty("NAUKRI247_GOOGLE_AUTHORIZE",provider.origin()+"/authorize").withProperty("NAUKRI247_GOOGLE_TOKEN",provider.origin()+"/token")
-            .withProperty("NAUKRI247_GOOGLE_JWKS",provider.origin()+"/jwks");
-        GoogleLogin login=new GoogleLogin(new Settings(env),accounts,accounts.crypto);
-        for(String mode:List.of("google_https","google_bare")){
-            provider.mode=mode;String preauth=accounts.newPreauth();String authorization=login.start(preauth);
-            var response=http.send(HttpRequest.newBuilder(URI.create(authorization)).GET().build(),HttpResponse.BodyHandlers.ofString());
-            var params=FakeProviders.params(URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());
-            assertNotNull(login.callback(preauth,params.get("state"),params.get("code")));
-        }
-        assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));
-    }
-
-    @Test void lockedAndDeletingUsersCanStillInvalidateTheirOwnSession(){
-        for(String status:List.of("locked","deleting")){
-            Browser b=new Browser();String email=status+"signout@example.test";b.login(email);String raw=b.session;
-            db.update("UPDATE app.users SET status=? WHERE email=?",status,email);
-            assertEquals(403,b.call("GET","/api/auth/me",null).statusCode());
-            assertEquals(200,b.call("POST","/api/auth/signout",Map.of()).statusCode());
-            b.session=raw;assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());
-            assertEquals(200,b.call("POST","/api/auth/signout",Map.of()).statusCode());
-        }
-        assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
-    }
-
+ static final FakeProviders provider=new FakeProviders(0);static final TestClock clock=new TestClock();
+ static final String PEPPER=UUID.randomUUID().toString()+UUID.randomUUID(),TOTP_KEY=Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32));
+ static final String PASSWORD="River lanterns in November 2026";
+ static class Fixtures{@Bean @Primary Clock testClock(){return clock;}@Bean @Primary EmailSender fakeSender(){return provider::send;}}
+ @DynamicPropertySource static void properties(DynamicPropertyRegistry p){p.add("NAUKRI247_AUTH_PEPPER",()->PEPPER);p.add("NAUKRI247_TOTP_KEY",()->TOTP_KEY);p.add("NAUKRI247_PUBLIC_ORIGIN",()->"https://naukri247.test");p.add("NAUKRI247_GOOGLE_CLIENT_ID",()->"ci-client");p.add("NAUKRI247_GOOGLE_CLIENT_SECRET",()->"ci-only-generated-config");p.add("NAUKRI247_GOOGLE_ISSUER",provider::origin);p.add("NAUKRI247_GOOGLE_AUTHORIZE",()->provider.origin()+"/authorize");p.add("NAUKRI247_GOOGLE_TOKEN",()->provider.origin()+"/token");p.add("NAUKRI247_GOOGLE_JWKS",()->provider.origin()+"/jwks");}
+ @LocalServerPort int port;@Autowired Accounts a;@Autowired AuthFlows flows;@Autowired EmailCodes codes;@Autowired JdbcTemplate db;@Autowired Totp totp;
+ final HttpClient http=HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+ @BeforeEach void reset(){db.execute("TRUNCATE app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts RESTART IDENTITY CASCADE");clock.reset();provider.mail.clear();provider.failMail.set(false);provider.email="google@example.test";provider.sub="stable-sub";provider.mode="valid";}
+ @AfterAll static void close(){provider.close();}
+ static class TestClock extends Clock{volatile Instant instant=Instant.now();void reset(){instant=Instant.now();}void advance(Duration d){instant=instant.plus(d);}public Instant instant(){return instant;}public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}}
+ class Browser{
+  String preauth,session,csrf,flowId;Map<String,Object> state=new HashMap<>();
+  Map<String,Object> json(HttpResponse<String> r){try{return JSONObjectUtils.parse(r.body());}catch(Exception e){throw new AssertionError("Non-JSON response status "+r.statusCode());}}
+  HttpResponse<String> call(String method,String path,Object body){return call(method,path,body,"https://naukri247.test",csrf,Map.of());}
+  HttpResponse<String> call(String method,String path,Object body,String origin,String token,Map<String,String> extra){var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).timeout(Duration.ofSeconds(30));var cookies=new ArrayList<String>();if(preauth!=null)cookies.add("__Host-naukri247_preauth="+preauth);if(session!=null)cookies.add("__Host-naukri247_session="+session);if(!cookies.isEmpty())b.header("Cookie",String.join("; ",cookies));if(origin!=null)b.header("Origin",origin);if(token!=null)b.header("X-CSRF-Token",token);b.header("Content-Type","application/json");extra.forEach(b::header);b.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(JSONObjectUtils.toJSONString((Map<String,Object>)body)));try{var r=http.send(b.build(),HttpResponse.BodyHandlers.ofString());for(String cookie:r.headers().allValues("set-cookie")){String[] pair=cookie.split(";",2)[0].split("=",2);if(pair[0].endsWith("_preauth"))preauth=pair[1];if(pair[0].endsWith("_session"))session=pair[1].isEmpty()?null:pair[1];}return r;}catch(Exception e){throw new AssertionError(e);}}
+  Map<String,Object> accept(HttpResponse<String> r){assertEquals(200,r.statusCode(),"API status must be 200");state=json(r);if(state.get("csrf")!=null)csrf=(String)state.get("csrf");if(state.get("flowId")!=null)flowId=(String)state.get("flowId");return state;}
+  Map<String,Object> post(String path,Map<String,Object> fields){return accept(call("POST",path,fields));}
+  Map<String,Object> step(String path,Map<String,Object> fields){var body=new HashMap<String,Object>(fields);body.put("flowId",flowId);return post(path,body);}
+  HttpResponse<String> tryStep(String path,Map<String,Object> fields){var body=new HashMap<String,Object>(fields);body.put("flowId",flowId);return call("POST",path,body);}
+  void boot(){accept(call("GET","/api/auth/bootstrap",null));}
+  void pending(String username,String email){boot();post("/api/auth/signup/username",Map.of("username",username));step("/api/auth/signup/credentials",Map.of("fullName","Test Person","email",email,"password",PASSWORD,"confirmation",PASSWORD));assertNull(session);}
+  void verified(String username,String email){pending(username,email);step("/api/auth/flow/verify",Map.of("code",provider.mail.get(email)));assertNull(session);assertEquals("totp",state.get("stage"));}
+  void signup(String username,String email){verified(username,email);step("/api/auth/signup/totp/skip",Map.of());assertNotNull(session);}
+  void logout(){post("/api/auth/signout",Map.of());boot();}
+  void password(String identifier){boot();post("/api/auth/password",Map.of("identifier",identifier,"password",PASSWORD));}
+  String[] authorization(){boot();var start=post("/api/auth/google/start",Map.of());try{var response=http.send(HttpRequest.newBuilder(URI.create((String)start.get("url"))).GET().build(),HttpResponse.BodyHandlers.ofString());var params=FakeProviders.params(URI.create(response.headers().firstValue("location").orElseThrow()).getRawQuery());return new String[]{params.get("state"),params.get("code")};}catch(Exception e){throw new AssertionError(e);}}
+  HttpResponse<String> callback(String[] auth){return call("GET","/api/auth/google/callback?state="+auth[0]+"&code="+auth[1],null);}
+  void googleSignup(String username){assertEquals("/signup",callback(authorization()).headers().firstValue("location").orElseThrow());assertNull(session);boot();step("/api/auth/google/onboard",Map.of("username",username,"fullName","Google Person"));step("/api/auth/signup/totp/skip",Map.of());}
+ }
+ String setup(Browser b){var setup=b.step("/api/auth/signup/totp/setup",Map.of());String secret=(String)setup.get("secret");assertTrue(((List<?>)setup.get("qr")).size()>20);return secret;}
+ List<String> enable(Browser b,String secret){var data=b.step("/api/auth/signup/totp/confirm",Map.of("code",Totp.code(secret,clock.instant().getEpochSecond()/30)));var recovery=(List<String>)data.get("recoveryCodes");assertEquals(10,recovery.size());assertNull(b.session);assertEquals(400,b.tryStep("/api/auth/signup/totp/finish",Map.of("saved",false)).statusCode());b.step("/api/auth/signup/totp/finish",Map.of("saved",true));return recovery;}
+ <T> List<T> race(java.util.function.Supplier<T> work,int count)throws Exception{try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var start=new CountDownLatch(1);var list=new ArrayList<Future<T>>();for(int i=0;i<count;i++)list.add(pool.submit(()->{start.await();return work.get();}));start.countDown();var result=new ArrayList<T>();for(var item:list)result.add(item.get(40,TimeUnit.SECONDS));return result;}}
+ @Test void freshMigrationsAndLegacyPasswordlessRoutesFailClosed(){assertEquals(2,db.queryForObject("SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",Integer.class));Browser b=new Browser();b.boot();for(String path:List.of("/api/auth/email/request","/api/auth/email/verify","/api/account/username"))assertNotEquals(200,b.call("POST",path,Map.of("email","unknown@example.test","code","000000")).statusCode());assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));}
+ @Test void orderedSignupArgonConfirmationAndProfileAcknowledgement(){Browser b=new Browser();b.boot();assertEquals(409,b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());b.post("/api/auth/signup/username",Map.of("username","ordered.user"));assertEquals(409,b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());assertEquals(400,b.tryStep("/api/auth/signup/credentials",Map.of("fullName","Test Person","email","ordered@example.test","password",PASSWORD,"confirmation","different")).statusCode());for(String weak:List.of("short","password123","1234567890"))assertEquals(400,b.tryStep("/api/auth/signup/credentials",Map.of("fullName","Test Person","email","ordered@example.test","password",weak,"confirmation",weak)).statusCode());b.step("/api/auth/signup/credentials",Map.of("fullName","  Test Person  ","email"," ORDERED@EXAMPLE.TEST ","password",PASSWORD,"confirmation",PASSWORD));assertNull(b.session);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));String hash=db.queryForObject("SELECT password_hash FROM app.auth_flows",String.class);assertTrue(hash.startsWith("$argon2id$")&&hash.contains("m=19456,t=2,p=1"));assertFalse(hash.contains(PASSWORD));assertEquals(409,b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());b.step("/api/auth/flow/verify",Map.of("code",provider.mail.get("ordered@example.test")));assertNull(b.session);assertEquals(409,b.tryStep("/api/auth/flow/verify",Map.of("code",provider.mail.get("ordered@example.test"))).statusCode());b.step("/api/auth/signup/totp/skip",Map.of());assertEquals(true,b.state.get("profilePrompt"));assertEquals("Test Person",b.state.get("fullName"));b.post("/api/account/profile-prompt",Map.of());b.boot();assertEquals(false,b.state.get("profilePrompt"));b.logout();b.password("ordered.user");assertNotNull(b.session);assertEquals(false,b.state.get("profilePrompt"));}
+ @Test void reservationsAreScopedExpireAndCannotSkipSteps(){Browser a1=new Browser();a1.boot();a1.post("/api/auth/signup/username",Map.of("username","reserved.name"));Browser b=new Browser();b.boot();assertEquals(409,b.call("POST","/api/auth/signup/username",Map.of("username","reserved.name")).statusCode());assertEquals(409,b.call("POST","/api/auth/signup/credentials",Map.of("flowId",a1.flowId,"fullName","Cross User","email","cross@example.test","password",PASSWORD,"confirmation",PASSWORD)).statusCode());clock.advance(Duration.ofMinutes(31));assertEquals(409,a1.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());b.boot();b.post("/api/auth/signup/username",Map.of("username","reserved.name"));assertEquals("credentials",b.state.get("stage"));}
+ @Test void usernameRulesCollisionAndFinalImmutability()throws Exception{for(String invalid:List.of("ab","Admin","admin","a/b","a".repeat(31))){Browser b=new Browser();b.boot();assertEquals(400,b.call("POST","/api/auth/signup/username",Map.of("username",invalid)).statusCode());}Browser first=new Browser();first.boot();Browser second=new Browser();second.boot();try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var x=pool.submit(()->first.call("POST","/api/auth/signup/username",Map.of("username","same.name")).statusCode());var y=pool.submit(()->second.call("POST","/api/auth/signup/username",Map.of("username","same.name")).statusCode());assertEquals(Set.of(200,409),Set.of(x.get(),y.get()));}Browser complete=new Browser();complete.signup("immutable.name","immutable@example.test");assertThrows(Exception.class,()->db.update("UPDATE app.users SET username='changed.name'"));assertThrows(Exception.class,()->db.update("UPDATE app.users SET email='changed@example.test'"));}
+ @Test void emailCodesHaveDurableTriesExpiryCooldownAndOneUse(){Browser b=new Browser();b.pending("codes.member","codes@example.test");String code=provider.mail.get("codes@example.test");assertNotEquals(code,db.queryForObject("SELECT code_hash FROM app.email_codes",String.class));assertEquals(429,b.tryStep("/api/auth/flow/resend",Map.of()).statusCode());for(int left=4;left>=0;left--){var response=b.tryStep("/api/auth/flow/verify",Map.of("code",code.equals("000000")?"000001":"000000"));assertEquals(left,((Number)b.json(response).get("triesLeft")).intValue());}assertEquals(400,b.tryStep("/api/auth/flow/verify",Map.of("code",code)).statusCode());assertEquals(5,db.queryForObject("SELECT attempts FROM app.email_codes",Integer.class));clock.advance(Duration.ofSeconds(60));b.step("/api/auth/flow/resend",Map.of());clock.advance(Duration.ofMinutes(10));assertEquals("code_expired",b.json(b.tryStep("/api/auth/flow/verify",Map.of("code",provider.mail.get("codes@example.test")))).get("code"));b.step("/api/auth/flow/resend",Map.of());String fresh=provider.mail.get("codes@example.test");b.step("/api/auth/flow/verify",Map.of("code",fresh));assertEquals("used",db.queryForObject("SELECT state FROM app.email_codes",String.class));assertEquals(409,b.tryStep("/api/auth/flow/verify",Map.of("code",fresh)).statusCode());}
+ @Test void sendFailureSurvivesAndResendCannotRefundQuota(){provider.failMail.set(true);Browser b=new Browser();b.boot();b.post("/api/auth/signup/username",Map.of("username","send.failure"));assertEquals(503,b.tryStep("/api/auth/signup/credentials",Map.of("fullName","Send Failure","email","failure@example.test","password",PASSWORD,"confirmation",PASSWORD)).statusCode());assertEquals("failed",db.queryForObject("SELECT state FROM app.email_codes",String.class));assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));assertEquals(429,b.tryStep("/api/auth/flow/resend",Map.of()).statusCode());assertEquals(400,b.tryStep("/api/auth/flow/verify",Map.of("code","000000")).statusCode());}
+ @Test void exactRollingLimitsShareEmailIpAndIgnoreForgedForwarding(){Browser b=new Browser();b.pending("limits.member","limits@example.test");for(int i=1;i<5;i++){clock.advance(Duration.ofSeconds(59));assertEquals(429,b.tryStep("/api/auth/flow/resend",Map.of()).statusCode());clock.advance(Duration.ofSeconds(1));b.step("/api/auth/flow/resend",Map.of());}clock.advance(Duration.ofSeconds(60));assertEquals(429,b.tryStep("/api/auth/flow/resend",Map.of()).statusCode());Browser other=new Browser();other.boot();other.post("/api/auth/signup/username",Map.of("username","limits.other"));assertEquals(429,other.call("POST","/api/auth/signup/credentials",Map.of("flowId",other.flowId,"fullName","Another User","email","another@example.test","password",PASSWORD,"confirmation",PASSWORD),"https://naukri247.test",other.csrf,Map.of("X-Forwarded-For","8.8.8.8","X-Naukri247-Client-IP","8.8.8.8")).statusCode());assertEquals(5,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));}
+ @Test void concurrentVerifyAttemptsAndResendAreAtomic()throws Exception{Browser b=new Browser();b.pending("race.codes","race@example.test");String code=provider.mail.get("race@example.test");var outcomes=race(()->b.tryStep("/api/auth/flow/verify",Map.of("code",code)).statusCode(),8);assertEquals(1,outcomes.stream().filter(v->v==200).count());assertNull(b.session);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));var finish=race(()->b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode(),8);assertEquals(1,finish.stream().filter(v->v==200).count());assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));}
+ @Test void duplicateVerifiedEmailCannotReplacePasswordOrCreateSecondIdentity()throws Exception{Browser a1=new Browser();a1.verified("duplicate.first","duplicate@example.test");clock.advance(Duration.ofSeconds(60));Browser b=new Browser();b.verified("duplicate.second","duplicate@example.test");try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var x=pool.submit(()->a1.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());var y=pool.submit(()->b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());assertEquals(Set.of(200,409),Set.of(x.get(),y.get()));}assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals(1,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));}
+ @Test void passwordFailuresAreGenericAndDurablyThrottledAcrossAliases(){Browser b=new Browser();b.signup("password.member","password@example.test");b.logout();var unknown=b.call("POST","/api/auth/password",Map.of("identifier","unknown@example.test","password",PASSWORD));assertEquals("password_invalid",b.json(unknown).get("code"));clock.advance(Duration.ofSeconds(2));var wrong=b.call("POST","/api/auth/password",Map.of("identifier","password.member","password","incorrect phrase here"));assertEquals("password_invalid",b.json(wrong).get("code"));assertEquals(429,b.call("POST","/api/auth/password",Map.of("identifier","password@example.test","password",PASSWORD)).statusCode());assertEquals(2,db.queryForObject("SELECT count(*) FROM app.password_attempts",Integer.class));clock.advance(Duration.ofMinutes(1));b.password("PASSWORD@EXAMPLE.TEST");assertNotNull(b.session);b.logout();db.update("UPDATE app.users SET status='locked'");var locked=b.call("POST","/api/auth/password",Map.of("identifier","password.member","password",PASSWORD));assertEquals("password_invalid",b.json(locked).get("code"));clock.advance(Duration.ofMinutes(1));db.update("UPDATE app.users SET status='deleting'");assertEquals("password_invalid",b.json(b.call("POST","/api/auth/password",Map.of("identifier","password.member","password",PASSWORD)))).get("code"));}
+ @Test void totpSetupEncryptedRecoverySavedAndRestrictedPasswordTicket(){Browser b=new Browser();b.verified("totp.member","totp@example.test");String secret=setup(b);assertNotEquals(secret,db.queryForObject("SELECT totp_secret_enc FROM app.auth_flows",String.class));var recovery=enable(b,secret);assertEquals(10,db.queryForObject("SELECT count(*) FROM app.recovery_codes",Integer.class));assertFalse(db.queryForList("SELECT code_hash FROM app.recovery_codes",String.class).contains(recovery.getFirst()));String session=b.session;b.logout();b.password("totp.member");assertNull(b.session);assertEquals("login_factor",b.state.get("stage"));assertEquals(401,b.call("GET","/api/account/sessions",null).statusCode());assertEquals(409,b.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());assertEquals(400,b.tryStep("/api/auth/factor",Map.of("code",Totp.code(secret,clock.instant().getEpochSecond()/30))).statusCode());clock.advance(Duration.ofSeconds(30));b.step("/api/auth/factor",Map.of("code",Totp.code(secret,clock.instant().getEpochSecond()/30)));assertNotNull(b.session);assertNotEquals(session,b.session);b.logout();b.password("totp@example.test");b.step("/api/auth/factor",Map.of("code",recovery.getFirst()));assertEquals(9,db.queryForObject("SELECT count(*) FROM app.recovery_codes",Integer.class));b.logout();b.password("totp.member");assertEquals(400,b.tryStep("/api/auth/factor",Map.of("code",recovery.getFirst())).statusCode());}
+ @Test void factorTicketCannotCrossUsersExpireOrReplay(){Browser b=new Browser();b.verified("ticket.member","ticket@example.test");String secret=setup(b);var recovery=enable(b,secret);b.logout();b.password("ticket.member");String ticket=b.flowId;Browser other=new Browser();other.boot();assertEquals(409,other.call("POST","/api/auth/factor",Map.of("flowId",ticket,"code",recovery.getFirst())).statusCode());b.step("/api/auth/factor",Map.of("code",recovery.getFirst()));assertEquals(409,b.call("POST","/api/auth/factor",Map.of("flowId",ticket,"code",recovery.get(1))).statusCode());b.logout();b.password("ticket.member");clock.advance(Duration.ofMinutes(11));assertEquals(409,b.tryStep("/api/auth/factor",Map.of("code",recovery.get(1))).statusCode());}
+ @Test void concurrentRecoveryAndTotpConsumptionAreOneUse()throws Exception{Browser owner=new Browser();owner.verified("recovery.member","recovery@example.test");String secret=setup(owner);var recovery=enable(owner,secret);owner.logout();Browser a1=new Browser();a1.password("recovery.member");Browser b=new Browser();b.password("recovery@example.test");try(var pool=Executors.newVirtualThreadPerTaskExecutor()){var x=pool.submit(()->a1.tryStep("/api/auth/factor",Map.of("code",recovery.getFirst())).statusCode());var y=pool.submit(()->b.tryStep("/api/auth/factor",Map.of("code",recovery.getFirst())).statusCode());var statuses=List.of(x.get(),y.get());assertTrue(statuses.contains(200)&&statuses.contains(400));}assertEquals(9,db.queryForObject("SELECT count(*) FROM app.recovery_codes",Integer.class));}
+ @Test void factorGuessingIsBoundedEvenAcrossFreshTickets(){Browser b=new Browser();b.verified("guess.member","guess@example.test");enable(b,setup(b));b.logout();for(int i=0;i<5;i++){b.password("guess.member");assertEquals(400,b.tryStep("/api/auth/factor",Map.of("code","wrong-code")).statusCode());}b.password("guess.member");assertEquals(429,b.tryStep("/api/auth/factor",Map.of("code","wrong-code")).statusCode());assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));}
+ @Test void resetRequiresEmailThenFactorAndInvalidatesAllSessions(){Browser b=new Browser();b.verified("reset.member","reset@example.test");var recovery=enable(b,setup(b));String old=b.session;Browser reset=new Browser();reset.boot();reset.post("/api/auth/reset/start",Map.of("email","reset@example.test"));assertEquals(409,reset.tryStep("/api/auth/reset/finish",Map.of("password",PASSWORD+"new","confirmation",PASSWORD+"new")).statusCode());reset.step("/api/auth/flow/verify",Map.of("code",provider.mail.get("reset@example.test")));assertEquals("reset_factor",reset.state.get("stage"));assertNull(reset.session);assertEquals(409,reset.tryStep("/api/auth/reset/finish",Map.of("password",PASSWORD+"new","confirmation",PASSWORD+"new")).statusCode());reset.step("/api/auth/factor",Map.of("code",recovery.getFirst()));assertEquals("reset_password",reset.state.get("stage"));reset.step("/api/auth/reset/finish",Map.of("password",PASSWORD+"new","confirmation",PASSWORD+"new"));assertNull(reset.session);assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));reset.boot();reset.post("/api/auth/password",Map.of("identifier","reset.member","password",PASSWORD+"new"));assertNull(reset.session);reset.step("/api/auth/factor",Map.of("code",recovery.get(1)));assertNotNull(reset.session);assertNotEquals(old,reset.session);}
+ @Test void resetWithoutTotpStillCreatesNoSessionAndUnknownAccountIsGeneric(){Browser b=new Browser();b.signup("reset.simple","simple@example.test");Browser reset=new Browser();reset.boot();reset.post("/api/auth/reset/start",Map.of("email","simple@example.test"));reset.step("/api/auth/flow/verify",Map.of("code",provider.mail.get("simple@example.test")));assertEquals("reset_password",reset.state.get("stage"));assertNull(reset.session);reset.step("/api/auth/reset/finish",Map.of("password",PASSWORD+"fresh","confirmation",PASSWORD+"fresh"));assertNull(reset.session);Browser unknown=new Browser();unknown.boot();unknown.post("/api/auth/reset/start",Map.of("email","noaccount@example.test"));unknown.step("/api/auth/flow/verify",Map.of("code",provider.mail.get("noaccount@example.test")));assertEquals(400,unknown.tryStep("/api/auth/reset/finish",Map.of("password",PASSWORD,"confirmation",PASSWORD)).statusCode());assertEquals(1,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));}
+ @Test void googleNewOnboardingAndExistingLinkDoNotRequireLocalPasswordOrOtp(){Browser google=new Browser();google.googleSignup("google.member");assertEquals(0,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));assertNull(db.queryForObject("SELECT password_hash FROM app.users",String.class));google.logout();assertEquals("/accounts",google.callback(google.authorization()).headers().firstValue("location").orElseThrow());assertNotNull(google.session);Browser email=new Browser();email.signup("linked.member","linked@example.test");provider.email="linked@example.test";provider.sub="linked-stable";Browser linked=new Browser();assertEquals("/accounts",linked.callback(linked.authorization()).headers().firstValue("location").orElseThrow());assertEquals(2,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));assertEquals("linked-stable",db.queryForObject("SELECT google_sub FROM app.users WHERE email='linked@example.test'",String.class));}
+ @Test void googleRejectsWrongSignatureIssuerAudienceExpiryNonceAndUnverified(){for(String mode:List.of("signature","issuer","audience","expired","nonce","unverified","unsigned","noexpiry")){provider.mode=mode;Browser b=new Browser();assertTrue(b.callback(b.authorization()).headers().firstValue("location").orElseThrow().contains("notice="),mode);assertNull(b.session);}assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));}
+ @Test void googleStateBindingExpiryReplayPkceAndLinkConflict()throws Exception{Browser b=new Browser();String[] auth=b.authorization();Browser other=new Browser();other.boot();assertTrue(other.callback(auth).headers().firstValue("location").orElseThrow().contains("notice="));int before=provider.exchanges.get();var outcomes=race(()->b.callback(auth).headers().firstValue("location").orElseThrow(),6);assertEquals(1,outcomes.stream().filter("/signup"::equals).count());assertEquals(before+1,provider.exchanges.get());b.boot();b.step("/api/auth/google/onboard",Map.of("username","google.race","fullName","Google Race"));b.step("/api/auth/signup/totp/skip",Map.of());provider.email="conflict@example.test";Browser conflict=new Browser();assertTrue(conflict.callback(conflict.authorization()).headers().firstValue("location").orElseThrow().contains("notice="));provider.email="google@example.test";Browser pkce=new Browser();String[] altered=pkce.authorization();db.update("UPDATE app.google_flows SET verifier=? WHERE state_hash=?",a.crypto.token(),Crypto.hash(altered[0]));assertTrue(pkce.callback(altered).headers().firstValue("location").orElseThrow().contains("notice="));Browser expired=new Browser();String[] exp=expired.authorization();clock.advance(Duration.ofMinutes(11));assertTrue(expired.callback(exp).headers().firstValue("location").orElseThrow().contains("notice="));}
+ @Test void csrfEveryAnonymousMutationAndArbitraryCookiesCannotAuthenticate(){Browser b=new Browser();b.boot();for(String path:List.of("/api/auth/signup/username","/api/auth/password","/api/auth/reset/start","/api/auth/google/start","/api/auth/flow/verify","/api/auth/signup/totp/skip","/api/auth/factor","/api/auth/reset/finish")){assertEquals(403,b.call("POST",path,Map.of(),"https://evil.test",b.csrf,Map.of()).statusCode(),path);assertEquals(403,b.call("POST",path,Map.of(),"https://naukri247.test","forged",Map.of()).statusCode(),path);}b.session="arbitrary-cookie";assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());assertEquals(0,db.queryForObject("SELECT count(*) FROM app.users",Integer.class));}
+ @Test void secureSlidingSessionsOwnershipRevocationAndInactiveSignout()throws Exception{Browser b=new Browser();b.signup("session.member","session@example.test");String raw=b.session;var me=b.call("GET","/api/auth/me",null);String cookie=me.headers().firstValue("set-cookie").orElseThrow();assertTrue(cookie.contains("Secure")&&cookie.contains("HttpOnly")&&cookie.contains("SameSite=Lax")&&cookie.contains("Max-Age=2592000"));clock.advance(Duration.ofDays(29));b.boot();assertEquals(clock.instant().plus(Duration.ofDays(30)).getEpochSecond(),db.queryForObject("SELECT expires_at FROM app.sessions WHERE token_hash=?",java.sql.Timestamp.class,Crypto.hash(raw)).toInstant().getEpochSecond());Browser other=new Browser();other.signup("session.other","other@example.test");String foreign=db.queryForObject("SELECT id FROM app.sessions WHERE token_hash=?",UUID.class,Crypto.hash(other.session)).toString();assertFalse(b.call("GET","/api/account/sessions",null).body().contains(foreign));b.post("/api/auth/signout",Map.of());b.session=raw;assertEquals(401,b.call("GET","/api/auth/me",null).statusCode());db.update("UPDATE app.users SET status='locked' WHERE email='other@example.test'");assertEquals(403,other.call("GET","/api/auth/me",null).statusCode());other.post("/api/auth/signout",Map.of());assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));}
+ @Test void cleanupPreservesLiveQuotaButReleasesExpiredClaims(){Browser b=new Browser();b.pending("cleanup.member","cleanup@example.test");clock.advance(Duration.ofMinutes(31));new AuthCleanup(a).clean();assertEquals(0,db.queryForObject("SELECT count(*) FROM app.username_claims",Integer.class));assertEquals(1,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));clock.advance(Duration.ofHours(2));new AuthCleanup(a).clean();assertEquals(0,db.queryForObject("SELECT count(*) FROM app.code_requests",Integer.class));}
 }

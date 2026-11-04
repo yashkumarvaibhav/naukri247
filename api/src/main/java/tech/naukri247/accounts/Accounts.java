@@ -80,83 +80,23 @@ public class Accounts {
         data.put("authenticated", true); data.put("email",session.user.email); data.put("username",session.user.username);
         data.put("googleLinked",session.user.googleSub != null); data.put("onboarding",session.user.username == null);
         data.put("csrf", csrf(session.token)); data.put("sessionId",session.id);
-        if (session.user.username == null) data.put("suggestions", suggestions(session.user.email.split("@")[0]));
+        var extra=db.queryForMap("SELECT full_name,totp_enabled_at,profile_prompt_ack_at FROM app.users WHERE id=?",session.user.id);
+        data.put("fullName",extra.get("full_name"));data.put("totpEnabled",extra.get("totp_enabled_at")!=null);
+        data.put("profilePrompt",extra.get("profile_prompt_ack_at")==null);
         return data;
     }
     Map<String,Object> me(String raw) { return transaction(() -> view(session(raw, false))); }
     void log(long id, String event) { db.update("INSERT INTO app.security_log(user_id,event,created_at) VALUES (?,?,?)", id,event,now()); }
-    Session login(String normalizedEmail, String sub) {
-        // Caller holds email lock. The sub lock additionally prevents two verified emails racing for one sub.
-        if (sub != null) {
-            var linked = db.queryForList("SELECT * FROM app.users WHERE google_sub=?", sub);
-            if (!linked.isEmpty() && !normalizedEmail.equals(linked.getFirst().get("email"))) throw new ApiError(409,"identity_conflict");
-        }
-        db.update("INSERT INTO app.users(email,email_verified_at,created_at,last_login_at) VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING", normalizedEmail,now(),now(),now());
-        long id = db.queryForObject("SELECT id FROM app.users WHERE email=?", Long.class, normalizedEmail);
-        User user = lockedUser(id);
-        if (sub != null && user.googleSub != null && !sub.equals(user.googleSub)) throw new ApiError(409,"identity_conflict");
-        if (sub != null) db.update("UPDATE app.users SET google_sub=? WHERE id=?", sub,id);
-        db.update("UPDATE app.users SET last_login_at=? WHERE id=?", now(),id);
-        user = lockedUser(id);
-        String token = crypto.token(); String sessionId = UUID.randomUUID().toString();
-        db.update("INSERT INTO app.sessions VALUES (?,?::uuid,?,?,?,?)", Crypto.hash(token),sessionId,id,now(),now(),after(SESSION_LIFE));
-        log(id,"signin");
-        return new Session(user,sessionId,token);
+    Session issueSession(long id) {
+        User user=lockedUser(id);
+        if(user.username==null)throw new ApiError(409,"username_required");
+        db.update("UPDATE app.users SET last_login_at=? WHERE id=?",now(),id);
+        String token=crypto.token(), sessionId=UUID.randomUUID().toString();
+        db.update("INSERT INTO app.sessions VALUES (?,?::uuid,?,?,?,?)",Crypto.hash(token),sessionId,id,now(),now(),after(SESSION_LIFE));
+        log(id,"signin");return new Session(user,sessionId,token);
     }
     long secondsUntil(Instant boundary) { return Math.max(0,(Duration.between(clock.instant(),boundary).toMillis()+999)/1000); }
-    record CodeIssue(UUID id, String email, String code, long retry) {}
     record Result(int status, Map<String,Object> body, Session session) {}
-    Result requestCode(String input, String ip) {
-        String email = email(input); String ipHash = crypto.mac("ip:" + ip);
-        CodeIssue issued = transaction(() -> {
-            lock("email:" + email, "ip:" + ipHash);
-            var emailTimes = db.queryForList("SELECT requested_at FROM app.code_requests WHERE email=? AND requested_at>? ORDER BY requested_at",email,Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
-            long retry = 0;
-            if (!emailTimes.isEmpty()) retry = secondsUntil(((Timestamp)emailTimes.getLast().get("requested_at")).toInstant().plusSeconds(60));
-            long emailCount = emailTimes.size();
-            var ipTimes = db.queryForList("SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND requested_at>? ORDER BY requested_at",ipHash,Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
-            if (emailCount >= 5) retry = Math.max(retry, secondsUntil(((Timestamp)emailTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)));
-            if (ipTimes.size() >= 5) retry = Math.max(retry, secondsUntil(((Timestamp)ipTimes.getFirst().get("requested_at")).toInstant().plusSeconds(3600)));
-            if (retry > 0) return new CodeIssue(null,email,null,retry);
-            UUID id = UUID.randomUUID(); String code = crypto.code();
-            db.update("INSERT INTO app.code_requests VALUES (?,?,?,?)",id,email,ipHash,now());
-            db.update("INSERT INTO app.email_codes VALUES (?,'signin',?,?,?,0,'pending') ON CONFLICT(email) DO UPDATE SET request_id=EXCLUDED.request_id,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,state='pending'",email,id,crypto.mac("code:" + id + ":" + code),after(Duration.ofMinutes(10)));
-            return new CodeIssue(id,email,code,0);
-        });
-        if (issued.retry > 0) return new Result(429,Map.of("code","rate_limited","retryAfter",issued.retry),null);
-        try { sender.send(issued.email,issued.code); }
-        catch (Exception e) {
-            db.update("UPDATE app.email_codes SET state='failed' WHERE request_id=? AND state='pending'", issued.id);
-            return new Result(503,Map.of("code","email_unavailable","retryAfter",60),null);
-        }
-        db.update("UPDATE app.email_codes SET state='active' WHERE request_id=? AND state='pending'", issued.id);
-        return new Result(200,Map.of("code","code_sent","retryAfter",60),null);
-    }
-    Result verifyCode(String input, String code) {
-        String email = email(input);
-        Result consumed = transaction(() -> {
-            lock("email:" + email);
-            var rows = db.queryForList("SELECT * FROM app.email_codes WHERE email=? FOR UPDATE",email);
-            if (rows.isEmpty()) return new Result(400,Map.of("code","invalid_code","triesLeft",0),null);
-            var row = rows.getFirst(); int attempts = ((Number)row.get("attempts")).intValue();
-            if (!"active".equals(row.get("state")) || attempts >= 5) return new Result(400,Map.of("code","invalid_code","triesLeft",0),null);
-            if (!((Timestamp)row.get("expires_at")).toInstant().isAfter(clock.instant())) return new Result(400,Map.of("code","code_expired"),null);
-            if (code == null || !code.matches("[0-9]{6}") || !Crypto.equal((String)row.get("code_hash"),crypto.mac("code:" + row.get("request_id") + ":" + code))) {
-                db.update("UPDATE app.email_codes SET attempts=attempts+1 WHERE email=?",email);
-                return new Result(400,Map.of("code","invalid_code","triesLeft",4-attempts),null);
-            }
-            // Commit one-use consumption before account/session work, including a later database/provider failure.
-            db.update("UPDATE app.email_codes SET state='used' WHERE email=?",email);
-            return new Result(200,Map.of(),null);
-        });
-        if (consumed.status != 200) return consumed;
-        return transaction(() -> {
-            lock("email:" + email);
-            try { Session session = login(email,null); return new Result(200,view(session),session); }
-            catch (ApiError e) { return new Result(e.status,Map.of("code",e.code),null); }
-        });
-    }
-
     boolean validUsername(String name) { return name != null && name.matches("[a-z0-9._-]{3,30}") && !RESERVED.contains(name); }
     List<String> suggestions(String seed) {
         String base = seed.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
@@ -172,22 +112,6 @@ public class Accounts {
             if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE username=?)",Boolean.class,candidate)) && !list.contains(candidate)) list.add(candidate);
         }
         return list;
-    }
-    Map<String,Object> availability(String raw, String name) {
-        return transaction(() -> { Session s=session(raw,false); boolean available = validUsername(name) && !Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE username=?)",Boolean.class,name));
-            return Map.of("available",available,"suggestions",suggestions(s.user.email.split("@")[0])); });
-    }
-    Map<String,Object> chooseUsername(String raw, String name) {
-        if (!validUsername(name)) throw new ApiError(400,"invalid_username");
-        return transaction(() -> {
-            Session s=session(raw,false);
-            if (s.user.username != null) throw new ApiError(409,"username_immutable");
-            // Cross-user lock prevents unique violations aborting this transaction under a collision.
-            lock("username:" + name);
-            if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app.users WHERE username=?)",Boolean.class,name))) throw new ApiError(409,"username_taken");
-            db.update("UPDATE app.users SET username=? WHERE id=?",name,s.user.id); log(s.user.id,"username_chosen");
-            return view(new Session(lockedUser(s.user.id),s.id,s.token));
-        });
     }
     List<Map<String,Object>> sessions(String raw) {
         return transaction(() -> { Session s=session(raw,true);
