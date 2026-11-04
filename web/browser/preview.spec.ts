@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./ci-test.ts";
 import type { Page, TestInfo } from "@playwright/test";
 
 async function tabTo(page: Page, selector: string): Promise<void> {

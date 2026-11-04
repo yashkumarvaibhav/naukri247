@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./ci-test.ts";
 test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Missing-config evidence runs in the normal preview job");
 test("missing API configuration stays calm and public jobs stay available", async ({ page, context }, info) => {
   await context.addCookies([{ name: "__Host-naukri247_session", value: "arbitrary-cookie-cannot-authenticate", domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);

@@ -256,4 +256,12 @@ class AccountIntegrationTest {
         assertEquals(0,db.queryForObject("SELECT count(*) FROM app.email_codes",Integer.class));
     }
 
+    @Test void missingProductionProvidersFailClosedWithoutNetwork(){
+        var env=new org.springframework.mock.env.MockEnvironment().withProperty("NAUKRI247_AUTH_PEPPER",UUID.randomUUID().toString()+UUID.randomUUID());
+        Settings missing=new Settings(env);
+        assertThrows(IllegalStateException.class,()->new ResendEmailSender(missing).send("unconfigured@example.test","000000"));
+        ApiError error=assertThrows(ApiError.class,()->new GoogleLogin(missing,accounts,accounts.crypto).start(accounts.newPreauth()));
+        assertEquals(503,error.status);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.sessions",Integer.class));
+    }
+
 }
