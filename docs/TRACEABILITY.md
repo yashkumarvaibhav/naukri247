@@ -20,12 +20,12 @@ the code is and which tests prove it. Auditors check it against the code._
 | CR-13 | todo | | | Scheduling is a later task. |
 | CR-14 | done | `scripts/mudit_run.sh`, `docs/reports/01-crawler.md` | GitHub Actions `crawler` workflow | Two timed crawls on Mudit's server. Second crawl: 6,446 open jobs, 1h47m43s, 77s CPU, 92 MB peak RSS, database 41,342,655 bytes, 3,019.5 bytes average job row. |
 | DM-1 | done | `crawler/internal/store/migrations/001_init.sql`, `migrate.go` | `store_test.go` `TestMigrateLivesInJobsSchema` | Migrated on Azure with the crawler login before the first crawl. Migration 006 is not applied on Azure in this phase. |
-| EX-F1 | done | `filter/location.go`; `extract/extract.go` `workMode` | `location_test.go`; `extract_test.go` `TestFieldSnippets` | Work mode and office days only when the API or the text states them. |
-| EX-F2 | done | `parse/parse.go` `ParsePay`; `crawl/convert.go` | `parse_test.go`; `extract_test.go` | India yearly pay stays in the salary columns. A stipend is separate. USD, EUR, GBP, SGD, CAD, AUD, and AED go to `foreign_pay_range`. |
+| EX-F1 | done | `filter/location.go`; `extract/extract.go` `workMode` | `location_test.go`; `extract_test.go` `TestFieldSnippets`; `extract/public_sample_test.go` | Work mode needs a work-policy cue. "Hybrid cloud", "remote support", and negated remote text do not set a workplace. |
+| EX-F2 | done | `parse/parse.go` `ParsePay`; `crawl/convert.go` | `parse_test.go`; `extract/public_sample_test.go` | A bare lakh amount is not salary. "USD 100k–120" is scaled once. A funding amount such as "$200 million" is not a pay range. |
 | EX-F5 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go` | Minimum, at least, ranges, months, N+ years, and fresher. A service agreement is not experience. "Up to N years" does not mark a fresher. |
 | EX-F6 | done | `skills/skills.go` `LoadExtraction`; `skills/extraction_catalog.go`; `skills/vocab_*.go` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. Extraction vocabulary is 2,005. `filter/tech.go` still calls `skills.Load()`. |
 | EX-2 | done | `extract/extract.go` `seniority` | `extract_test.go` | Title beats years. Years-only seniority is confidence medium. |
-| EX-4 | done | `parse/parse.go` `JobType`; `extract/extract.go` `durationMonths` | `parse_test.go`; `extract_test.go` | Internship and apprenticeship length in months. |
+| EX-4 | done | `parse/parse.go` `JobType`; `extract/extract.go` `durationMonths` | `parse_test.go`; `extract_test.go` | Structured employment wins over the title. A full-time "Internship Program Manager" stays full-time. |
 | EX-5 | done | `extract/extract.go` `workMode` | `extract_test.go` | API workplace wins. Office days still fill when the API already set the mode. |
 | EX-6 | done | `extract/extract.go` `shiftOf` | `extract_test.go` | Day, night, US shift, UK shift, rotational, flexible. |
 | EX-10 | done | `parse/parse.go` `ParsePay` | `parse_test.go`; `extract_test.go` | Stipend is not copied into salary. |
@@ -37,7 +37,7 @@ the code is and which tests prove it. Auditors check it against the code._
 | EX-16 | done | `extract/skills_extra.go` `skillYears` | `extract_test.go` | "N years in/with/using a skill". |
 | EX-17 | done | `extract/extract.go` `skillSplit` | `extract_test.go` | Required and preferred only when those headings exist. |
 | EX-18 | done | `extract/eligibility.go` `batchYears` | `extract_test.go` | 2025/2026 batch and class of 2026. |
-| EX-19 | done | `parse/parse.go` `FresherFriendly`; `extract/extract.go` `fresher` | `extract_test.go` | Batch years or a minimum of at most one year. "Up to N" and staff 10+ are not freshers. |
+| EX-19 | done | `parse/parse.go` `FresherFriendly`; `extract/extract.go` `fresher` | `parse_test.go`; `extract_test.go` | A minimum stated in months uses that month count. 18 months is not fresher-friendly. |
 | EX-21 | done | `extract/eligibility.go` `backlogs` | `extract_test.go` | Only when backlogs are stated. |
 | EX-22 | done | `extract/eligibility.go` `noticeDays` | `extract_test.go` | Immediate joiners are 0 days. |
 | EX-24 | done | `extract/skills_extra.go` `certs`, `spokenLanguages` | `extract_test.go` | Named certificates and spoken languages. |
