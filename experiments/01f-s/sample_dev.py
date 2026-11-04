@@ -8,6 +8,7 @@ file are not copied. The seed is fixed. This does not call a model.
 
 import csv
 import hashlib
+import os
 import random
 import re
 import sys
@@ -53,10 +54,14 @@ def length_class(text):
 
 
 def main():
-    if len(sys.argv) != 5:
-        sys.exit("usage: sample_dev.py decisions.csv exclude_a.csv exclude_b.csv out.csv")
-    decisions, exclude_a, exclude_b, dest = sys.argv[1:]
-    banned = load_titles(exclude_a) | load_titles(exclude_b)
+    if len(sys.argv) < 5:
+        sys.exit("usage: sample_dev.py decisions.csv exclude.csv ... out.csv")
+    decisions, dest = sys.argv[1], sys.argv[-1]
+    excludes = sys.argv[2:-1]
+    banned = set()
+    for path in excludes:
+        banned |= load_titles(path)
+    seed = int(os.environ.get("N247_SAMPLE_SEED", "20261104"))
     with open(decisions, newline="") as f:
         rows = list(csv.DictReader(f))
     seen = set()
@@ -78,7 +83,7 @@ def main():
             if pat.search(title):
                 pool[name].append(item)
                 break
-    rng = random.Random(20261104)
+    rng = random.Random(seed)
     picked = []
     used = set()
     for name, _ in BUCKETS:
@@ -105,7 +110,7 @@ def main():
         w.writeheader()
         w.writerows(picked)
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
-    print(f"rows={len(picked)} sha256={digest} bytes={out.stat().st_size}")
+    print(f"rows={len(picked)} seed={seed} sha256={digest} bytes={out.stat().st_size}")
 
 
 if __name__ == "__main__":
