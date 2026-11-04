@@ -23,6 +23,9 @@ public class FakeProviders implements AutoCloseable {
     final Map<String,String> mail=new ConcurrentHashMap<>();
     final AtomicBoolean failMail=new AtomicBoolean();
     final AtomicInteger exchanges=new AtomicInteger();
+    volatile Runnable isolate=()->{};
+    volatile java.util.function.LongConsumer advance=seconds->{};
+    volatile java.util.function.LongSupplier epoch=()->java.time.Instant.now().getEpochSecond();
     volatile String email="google@example.test", sub="google-stable-sub", mode="valid";
     FakeProviders(int port) {
         try {
@@ -55,6 +58,9 @@ public class FakeProviders implements AutoCloseable {
             });
             // Runner-side fixture interface only; never included in the production application JAR.
             server.createContext("/mail",e -> {String value=mail.get(params(e.getRequestURI().getRawQuery()).get("email"));reply(e,value==null?404:200,JSONObjectUtils.toJSONString(Map.of("code",value==null?"":value)));});
+            server.createContext("/isolate",e -> {isolate.run();mail.clear();mode="valid";reply(e,200,"{}");});
+            server.createContext("/advance",e -> {advance.accept(Long.parseLong(params(e.getRequestURI().getRawQuery()).getOrDefault("seconds","0")));reply(e,200,"{}");});
+            server.createContext("/clock",e -> reply(e,200,JSONObjectUtils.toJSONString(Map.of("epoch",epoch.getAsLong()))));
             server.createContext("/configure",e -> {var p=params(e.getRequestURI().getRawQuery());email=p.getOrDefault("email","google@example.test");sub=p.getOrDefault("sub","google-stable-sub");mode=p.getOrDefault("mode","valid");reply(e,200,"{}");});
             server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());server.start();
         }catch(Exception e){throw new IllegalStateException(e);}

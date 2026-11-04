@@ -1,44 +1,95 @@
 import { expect, test } from "./ci-test.ts";
-import type { Page, TestInfo } from "@playwright/test";
+import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
+import { createHmac } from "node:crypto";
 const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
 test.skip(!connected, "Connected API job supplies ephemeral providers and Postgres");
+const PASSWORD = "River lanterns in November 2026";
 async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   const path = info.outputPath(`${name}-${info.project.name}.png`);
-  await page.screenshot({ path, fullPage: true }); await info.attach(name, { path, contentType: "image/png" });
+  await page.screenshot({ path, fullPage: true, mask: [page.locator("[data-sensitive]")] });
+  await info.attach(name, { path, contentType: "image/png" });
 }
-test("real Worker → API email, username, sessions and signout", async ({ page, request }, info) => {
-  const email = `browser-${info.project.name}@example.test`;
-  const bootstrap = await page.request.get("/api/auth/bootstrap");
-  expect(bootstrap.status(), "Worker must reach the real isolated API before rendering sign-in").toBe(200);
-  await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Sign up or sign in" })).toBeVisible();
-  await capture(page, info, "01-signin");
-  await page.getByLabel("Email address").fill(email); await page.getByRole("button", { name: "Continue with email" }).click();
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible(); await capture(page, info, "02-code");
+async function verify(page: Page, request: APIRequestContext, email: string): Promise<void> {
   const response = await request.get(`http://127.0.0.1:8799/mail?email=${encodeURIComponent(email)}`);
   const { code } = await response.json() as { code: string };
   for (let i = 0; i < 6; i++) await page.getByLabel(`Digit ${i + 1}`, { exact: true }).fill(code[i]!);
-  await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
-  await expect(page.getByText("Available ✓")).toBeVisible(); await capture(page, info, "03-username");
-  await page.getByLabel("Username", { exact: true }).fill(info.project.name === "mobile-360" ? "member".repeat(5) : `member-${info.project.name}`);
-  await page.getByRole("button", { name: "Choose username", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
-  await expect(page.getByText("This session", { exact: true })).toBeVisible(); await capture(page, info, "04-sessions");
-  await page.reload(); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign up or sign in" })).toBeVisible();
-  expect((await page.request.get("/api/auth/me")).status()).toBe(401);
+  await page.getByRole("button", { name: "Verify email", exact: true }).click();
+}
+async function signup(page: Page, email: string, username: string): Promise<void> {
+  await page.goto("/signup");
+  await page.getByLabel("Username", { exact: true }).fill(username);
+  await expect(page.getByText("Available ✓")).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Full name", { exact: true }).fill("Test Person");
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Send verification code" }).click();
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+}
+async function signin(page: Page, identifier: string, password = PASSWORD): Promise<void> {
+  await page.goto("/signin");
+  await page.getByLabel("Username or email").fill(identifier);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+function token(secret: string, epoch: number): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; const bytes: number[] = []; let bits = 0, buffer = 0;
+  for (const c of secret.trim()) { buffer = (buffer << 5) | alphabet.indexOf(c); bits += 5; if (bits >= 8) { bits -= 8; bytes.push((buffer >> bits) & 255); } }
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(epoch / 30)));
+  const hmac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest(); const offset = hmac[hmac.length - 1]! & 15;
+  return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1000000).toString().padStart(6, "0");
+}
+test.beforeEach(async ({ request }) => { expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200); });
+test("ordered email signup, optional skip, automatic signin and persistent profile nudge", async ({ page, request }, info) => {
+  await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await capture(page, info, "01-signin");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible(); await capture(page, info, "02-signup-username");
+  const username = info.project.name === "mobile-360" ? "member".repeat(5) : `member-${info.project.name}`;
+  const email = `ordered-${info.project.name}@example.test`;
+  await page.getByLabel("Username", { exact: true }).fill(username); await expect(page.getByText("Available ✓")).toBeVisible(); await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible(); await capture(page, info, "03-signup-credentials");
+  await page.getByLabel("Full name", { exact: true }).fill("Test Person"); await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password").fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "04-email-verification");
+  await verify(page, request, email); await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "05-optional-two-step");
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await capture(page, info, "06-profile-nudge");
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
+  await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible(); await capture(page, info, "07-account-sessions");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await signin(page, username); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 });
-test("real local OIDC redirects and verified Google account", async ({ page, request }, info) => {
+test("real TOTP and recovery setup, factor signin and protected password recovery", async ({ page, request }, info) => {
+  const email = `totp-${info.project.name}@example.test`, username = `totp-${info.project.name}`;
+  await signup(page, email, username); await verify(page, request, email); await page.getByRole("button", { name: "Set up authenticator" }).click();
+  await expect(page.locator("#totp-key")).toBeVisible(); const secret = (await page.locator("#totp-key").textContent())!; await capture(page, info, "08-totp-qr-manual");
+  const { epoch } = await (await request.get("http://127.0.0.1:8799/clock")).json() as { epoch: number };
+  await page.getByLabel("Authenticator code", { exact: true }).fill(token(secret, epoch)); await page.getByRole("button", { name: "Confirm authenticator" }).click();
+  await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeVisible(); const recovery = (await page.locator("#recovery-codes").textContent())!.split(/\s+/);
+  expect(recovery).toHaveLength(10); await expect(page.getByRole("button", { name: "Finish signup" })).toBeDisabled(); await capture(page, info, "09-recovery-save");
+  await page.getByLabel("I've saved my recovery codes").check(); await page.getByRole("button", { name: "Finish signup" }).click(); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+  await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await signin(page, username);
+  await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); await capture(page, info, "10-signin-factor");
+  await page.getByLabel("Authenticator or recovery code").fill(recovery[0]!); await page.getByRole("button", { name: "Verify and continue" }).click(); await expect(page.getByText("Two-step verification enabled", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await page.getByRole("link", { name: "Forgot password?" }).click(); await capture(page, info, "11-reset-start");
+  await request.get("http://127.0.0.1:8799/advance?seconds=61"); await page.getByLabel("Email address").fill(email); await page.getByRole("button", { name: "Send recovery code" }).click();
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); await verify(page, request, email); await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); await capture(page, info, "12-reset-factor");
+  await page.getByLabel("Authenticator or recovery code").fill(recovery[1]!); await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible(); await capture(page, info, "13-reset-password");
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD + " fresh"); await page.getByLabel("Confirm new password").fill(PASSWORD + " fresh"); await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401);
+  await signin(page, email, PASSWORD + " fresh"); await page.getByLabel("Authenticator or recovery code").fill(recovery[2]!); await page.getByRole("button", { name: "Verify and continue" }).click(); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
+});
+test("Google verified identity uses username and full name without password or redundant OTP", async ({ page, request }, info) => {
   await request.get(`http://127.0.0.1:8799/configure?email=google-${info.project.name}@example.test&sub=google-${info.project.name}`);
-  await page.goto("/accounts"); await page.getByRole("button", { name: "Continue with Google" }).click();
-  await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible();
-  await page.getByLabel("Username", { exact: true }).fill(`google-${info.project.name}`);
-  await page.getByRole("button", { name: "Choose username", exact: true }).click();
-  await expect(page.getByText("Google linked · Email-code sign-in")).toBeVisible(); await capture(page, info, "05-google");
-  await page.getByRole("button", { name: "Sign out this session", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign up or sign in" })).toBeVisible();
+  await page.goto("/signin"); await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("heading", { name: "Finish your Google signup" })).toBeVisible(); await capture(page, info, "14-google-onboarding");
+  await page.getByLabel("Username", { exact: true }).fill(`google-${info.project.name}`); await page.getByLabel("Full name", { exact: true }).fill("Google Person"); await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+  await page.goto("/accounts"); await expect(page.getByText("Google linked", { exact: true })).toBeVisible(); await capture(page, info, "15-google-account");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await page.getByRole("button", { name: "Continue with Google" }).click(); await expect(page.getByRole("heading", { name: "Account & sessions" })).toBeVisible();
 });

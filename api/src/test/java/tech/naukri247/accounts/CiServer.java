@@ -7,8 +7,16 @@ import org.springframework.context.annotation.*;
 /** Launched only by the CI browser job using target/test-classes; no fake providers in production. */
 public class CiServer {
     static class Fixtures {
+        @Bean @Primary java.time.Clock ciClock(){return CLOCK;}
         @Bean @Primary EmailSender recordingSender(){return PROVIDERS::send;}
     }
+    static final class AdjustableClock extends java.time.Clock {
+        final java.util.concurrent.atomic.AtomicLong offset=new java.util.concurrent.atomic.AtomicLong();
+        public java.time.Instant instant(){return java.time.Instant.now().plusSeconds(offset.get());}
+        public java.time.ZoneId getZone(){return java.time.ZoneOffset.UTC;}
+        public java.time.Clock withZone(java.time.ZoneId zone){return this;}
+    }
+    static final AdjustableClock CLOCK=new AdjustableClock();
     static final FakeProviders PROVIDERS=new FakeProviders(8799);
     public static void main(String[] args){
         var app=new SpringApplication(Application.class,Fixtures.class);
@@ -19,6 +27,8 @@ public class CiServer {
             Map.entry("NAUKRI247_GOOGLE_CLIENT_ID","ci-client"),Map.entry("NAUKRI247_GOOGLE_CLIENT_SECRET","ci-only-generated-config"),
             Map.entry("NAUKRI247_GOOGLE_ISSUER",PROVIDERS.origin()),Map.entry("NAUKRI247_GOOGLE_AUTHORIZE",PROVIDERS.origin()+"/authorize"),
             Map.entry("NAUKRI247_GOOGLE_TOKEN",PROVIDERS.origin()+"/token"),Map.entry("NAUKRI247_GOOGLE_JWKS",PROVIDERS.origin()+"/jwks")));
-        app.run(args);
+        var context=app.run(args);
+        PROVIDERS.epoch=()->CLOCK.instant().getEpochSecond();PROVIDERS.advance=seconds->CLOCK.offset.addAndGet(seconds);
+        PROVIDERS.isolate=()->{context.getBean(org.springframework.jdbc.core.JdbcTemplate.class).execute("TRUNCATE app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts RESTART IDENTITY CASCADE");CLOCK.offset.set(0);};
     }
 }

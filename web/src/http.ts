@@ -213,7 +213,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return htmlResponse(body, 405);
   }
 
-  if (path === "/accounts") {
+  if (/^\/(?:accounts(?:\/welcome)?|signin(?:\/factor)?|signup(?:\/[a-z_]+)?|reset-password(?:\/[a-z_]+)?)$/.test(path)) {
     return htmlResponse(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome), 200);
   }
 

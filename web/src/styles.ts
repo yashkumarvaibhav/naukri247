@@ -14,6 +14,11 @@ export const SITE_CSS = `
 .account-panel .code-boxes input { text-align:center;padding:12px 0;font:22px "DM Mono",monospace;width:calc((100% - 30px)/6); }
 .account-panel .text-button { background:transparent;border:0;color:var(--accent);cursor:pointer;padding:12px;font:inherit; }
 .account-panel button:disabled { opacity:.65;cursor:wait; }
+.account-link { display:block;margin:16px 0; }
+.account-panel canvas { max-width:100%;height:auto;display:block;margin:20px auto;background:white;image-rendering:pixelated; }
+.totp-key,.recovery-codes { overflow-wrap:anywhere;white-space:pre-wrap;font-family:"DM Mono",monospace; }
+.account-panel .save-recovery { display:flex;align-items:center;gap:8px; }
+.account-panel .save-recovery input { width:20px;height:20px; }
 .account-message { margin-top:16px; }
 .account-handle { font:24px "DM Mono",monospace;color:var(--accent); }
 .session-row { border-top:1px solid var(--line);padding:14px 0; }

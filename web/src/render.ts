@@ -100,7 +100,8 @@ function shell(options: {
         <a href="/#serve">What we serve</a>
         <a href="/#how">How it works</a>
         <a href="/#years">Experience</a>
-        <a href="/accounts"${current("accounts")}>Sign up</a>
+        <a href="/signin">Sign in</a>
+        <a href="/signup"${current("accounts")}>Sign up</a>
         ${theme}
       </nav>
     </div>
@@ -135,7 +136,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
         <p class="lede">This preview is the public list already collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
-          <a class="btn" href="/accounts">Sign up</a>
+          <a class="btn" href="/signup">Sign up</a>
         </div>
         <div class="stats">
           <div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in this snapshot</div>

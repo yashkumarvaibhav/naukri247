@@ -10,10 +10,10 @@ test("missing or malformed API is calm and cannot authenticate", async () => {
 });
 test("fixed upstream strips forged proxy headers and relays cookies without caching", async () => {
   let observed: RequestInit | undefined;
-  const response = await forwardAccount(new Request("https://naukri247.tech/api/auth/email/request", {
+  const response = await forwardAccount(new Request("https://naukri247.tech/api/auth/password", {
     method: "POST", body: JSON.stringify({ email: "a@example.test" }), headers: { origin: "https://evil.test", "x-csrf-token": "wrong", "x-forwarded-for": "1.2.3.4", "x-naukri247-client-ip": "1.2.3.4", "cf-connecting-ip": "1.2.3.4" },
   }), { NAUKRI247_API_ORIGIN: "https://fixed-api.test", NAUKRI247_GATEWAY_KEY: "ephemeral-ci-boundary" }, async (url, init) => {
-    assert.equal(String(url), "https://fixed-api.test/api/auth/email/request"); observed = init;
+    assert.equal(String(url), "https://fixed-api.test/api/auth/password"); observed = init;
     return new Response("{}", { headers: { "set-cookie": "__Host-naukri247_preauth=sample; Secure; HttpOnly; Path=/; SameSite=Lax" } });
   });
   const headers = new Headers(observed!.headers); assert.equal(headers.get("origin"), "https://evil.test");
@@ -23,9 +23,15 @@ test("fixed upstream strips forged proxy headers and relays cookies without cach
 test("unknown API routes never forward and callback failures land calmly", async () => {
   assert.equal((await forwardAccount(new Request("https://naukri247.tech/api/test/mail"), {})).status, 404);
   const r = await forwardAccount(new Request("https://naukri247.tech/api/auth/google/callback?code=secret"), {});
-  assert.equal(r.status, 303); assert.equal(r.headers.get("location"), "/accounts?notice=unavailable");
+  assert.equal(r.status, 303); assert.equal(r.headers.get("location"), "/signin?notice=unavailable");
 });
 test("unreachable upstream cannot authenticate an arbitrary cookie", async () => {
   const r = await forwardAccount(new Request("https://naukri247.tech/api/auth/bootstrap", { headers: { cookie: "__Host-naukri247_session=forged" } }), { NAUKRI247_API_ORIGIN: "https://fixed-api.test" }, async () => { throw new Error("offline"); });
   assert.equal(r.status, 503); assert.equal(r.headers.has("set-cookie"), false); assert.deepEqual(await r.json(), { code: "unavailable" });
+});
+test("superseded passwordless entry points never forward", async () => {
+  for (const route of ["request", "verify"]) {
+    const response = await forwardAccount(new Request(`https://naukri247.tech/api/auth/email/${route}`, { method: "POST", body: "{}" }), { NAUKRI247_API_ORIGIN: "https://fixed-api.test" }, async () => { throw new Error("must not forward"); });
+    assert.equal(response.status, 404);
+  }
 });
