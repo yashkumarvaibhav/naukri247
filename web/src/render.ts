@@ -501,11 +501,11 @@ export function renderSignUp(
           <div class="field-row">
             <div class="field">
               <label for="full_name">Full name</label>
-              <input type="text" id="full_name" name="full_name" value="${nameVal}" required autocomplete="name" placeholder="e.g. Yash Vaibhav" autofocus>
+              <input type="text" id="full_name" name="full_name" value="${nameVal}" required autocomplete="name" placeholder="e.g. John Doe" autofocus>
             </div>
             <div class="field">
               <label for="username">Username</label>
-              <input type="text" id="username" name="username" value="${usernameVal}" required pattern="^[a-zA-Z0-9._-]{3,30}$" autocomplete="username" placeholder="e.g. yash.dev">
+              <input type="text" id="username" name="username" value="${usernameVal}" required pattern="^[a-zA-Z0-9._-]{3,30}$" autocomplete="username" placeholder="e.g. john.doe">
               <div class="field-hint">3–30 lowercase chars, ., _, -. Permanent.</div>
             </div>
           </div>
@@ -773,7 +773,7 @@ export function renderUsernameChoice(
   chrome: Chrome,
   options: { suggestion?: string; error?: string } = {}
 ): string {
-  const suggestion = options.suggestion ? escapeHtml(options.suggestion) : "yash.vaibhav";
+  const suggestion = options.suggestion ? escapeHtml(options.suggestion) : "john.doe";
   const errBox = options.error ? `<div class="note err">${escapeHtml(options.error)}</div>` : "";
 
   const main = `

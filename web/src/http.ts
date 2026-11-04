@@ -413,7 +413,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
           chrome,
           {
             secretKey: "JBSW Y3DP EHPK 3PXP",
-            otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+            otpauthUri: "otpauth://totp/naukri247:john.doe?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
             error: "Enter the 6-digit code shown in your authenticator app.",
             next,
           },
@@ -430,7 +430,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
         chrome,
         {
           secretKey: "JBSW Y3DP EHPK 3PXP",
-          otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+          otpauthUri: "otpauth://totp/naukri247:john.doe?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
           recoveryCodes,
           next,
         },
@@ -609,11 +609,11 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     return htmlResponse(renderAccounts(snapshot, meta, chrome, { view, email, next }), 200);
   }
   if (path === "/accounts/username") {
-    const suggestion = url.searchParams.get("suggestion") || "yash.vaibhav";
+    const suggestion = url.searchParams.get("suggestion") || "john.doe";
     return htmlResponse(renderUsernameChoice(snapshot, meta, chrome, { suggestion }), 200);
   }
   if (path === "/accounts/security") {
-    const user = { email: "user@example.com", username: "yash.dev", hasPassword: true, has2fa: false };
+    const user = { email: "user@example.com", username: "john.doe", hasPassword: true, has2fa: false };
     const sessions = [{ id: "sess-1", userAgent: "Chrome on macOS", ipAddress: "103.21.244.1", current: true }];
     return htmlResponse(renderAccountSecurity(snapshot, meta, chrome, { user, sessions }), 200);
   }
@@ -621,7 +621,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
     const next = safeNext(url.searchParams.get("next"), "/jobs");
     return htmlResponse(renderTwoStepSetup(snapshot, meta, chrome, {
       secretKey: "JBSW Y3DP EHPK 3PXP",
-      otpauthUri: "otpauth://totp/naukri247:yash.dev?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
+      otpauthUri: "otpauth://totp/naukri247:john.doe?secret=JBSWY3DPEHPK3PXP&issuer=naukri247",
       next,
     }), 200);
   }
@@ -649,7 +649,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview): Pr
   }
   if (path === "/profile" || path === "/profile/edit") {
     const mockProfile = {
-      fullName: "Yash Vaibhav",
+      fullName: "John Doe",
       headline: "Software Engineer · Distributed Systems",
       currentCity: "Bengaluru",
       summary: "Backend engineer focused on high-throughput microservices.",

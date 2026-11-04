@@ -206,9 +206,9 @@ test("accounts and profile screens render with copy and controls", async () => {
   assert.match(signup, /href="\/accounts\/login/);
 
   // Email verification for signup
-  const verifyScreen = await text(await get("/accounts/verify?email=yash%40example.com"));
+  const verifyScreen = await text(await get("/accounts/verify?email=alex%40example.com"));
   assert.match(verifyScreen, /Verify your email/);
-  assert.match(verifyScreen, /yash@example.com/);
+  assert.match(verifyScreen, /alex@example.com/);
   assert.match(verifyScreen, /6-digit verification code/);
 
   // Forgot password with rate limits note
@@ -224,9 +224,9 @@ test("accounts and profile screens render with copy and controls", async () => {
   assert.match(privacyScreen, /Account Deletion/);
 
   // U-4b: Choose username
-  const usernameScreen = await text(await get("/accounts/username?suggestion=yash.vaibhav"));
+  const usernameScreen = await text(await get("/accounts/username?suggestion=john.doe"));
   assert.match(usernameScreen, /Choose your username/);
-  assert.match(usernameScreen, /yash\.vaibhav/);
+  assert.match(usernameScreen, /john\.doe/);
   assert.match(usernameScreen, /cannot be changed later/);
 
   // U-5: Two-step setup with Skip option
@@ -292,9 +292,9 @@ test("jobs page gates unauthenticated users with message and links", async () =>
 test("signup form validates password matching and redirects to verify and 2fa setup", async () => {
   // Mismatched passwords return 400
   const mismatchForm = new FormData();
-  mismatchForm.set("full_name", "Yash Vaibhav");
-  mismatchForm.set("username", "yash.dev");
-  mismatchForm.set("email", "yash@example.com");
+  mismatchForm.set("full_name", "John Doe");
+  mismatchForm.set("username", "john.doe");
+  mismatchForm.set("email", "alex@example.com");
   mismatchForm.set("password", "secretpassword1");
   mismatchForm.set("password_confirm", "differentpassword2");
   mismatchForm.set("agree_privacy", "on");
@@ -314,13 +314,13 @@ test("signup form validates password matching and redirects to verify and 2fa se
   );
   assert.equal(validRes.status, 303);
   const loc = validRes.headers.get("location") || "";
-  assert.match(loc, /\/accounts\/verify\?email=yash%40example\.com/);
-  assert.match(loc, /username=yash\.dev/);
-  assert.match(loc, /name=Yash%20Vaibhav/);
+  assert.match(loc, /\/accounts\/verify\?email=alex%40example\.com/);
+  assert.match(loc, /username=john\.doe/);
+  assert.match(loc, /name=John%20Doe/);
 
   // Verifying code redirects to 2FA setup with session cookie and profile build target
   const verifyForm = new FormData();
-  verifyForm.set("email", "yash@example.com");
+  verifyForm.set("email", "alex@example.com");
   verifyForm.set("code", "123456");
   verifyForm.set("next", "/jobs");
 
