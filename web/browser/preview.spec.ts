@@ -83,7 +83,7 @@ test("D-051 header fits and uses the theme text and orange accent", async ({ pag
     expect(await page.locator(".wordmark").evaluate((element) => {
       const root = getComputedStyle(document.documentElement);
       const probe = document.createElement("span");
-      element.append(probe);
+      element.appendChild(probe);
       probe.style.color = root.getPropertyValue("--text");
       const text = getComputedStyle(probe).color;
       probe.style.color = root.getPropertyValue("--accent");

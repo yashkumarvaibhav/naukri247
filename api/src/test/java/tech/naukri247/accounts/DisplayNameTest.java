@@ -10,7 +10,10 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.Flow;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
@@ -39,12 +42,34 @@ class DisplayNameTest {
     verify(client).send(request.capture(), any(HttpResponse.BodyHandler.class));
     assertEquals(URI.create("https://api.resend.com/emails"), request.getValue().uri());
     var subscriber = HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
-    request.getValue().bodyPublisher().orElseThrow().subscribe(subscriber);
+    request
+        .getValue()
+        .bodyPublisher()
+        .orElseThrow()
+        .subscribe(
+            new Flow.Subscriber<ByteBuffer>() {
+              public void onSubscribe(Flow.Subscription subscription) {
+                subscriber.onSubscribe(subscription);
+              }
+
+              public void onNext(ByteBuffer bytes) {
+                subscriber.onNext(List.of(bytes));
+              }
+
+              public void onError(Throwable error) {
+                subscriber.onError(error);
+              }
+
+              public void onComplete() {
+                subscriber.onComplete();
+              }
+            });
     var body = JSONObjectUtils.parse(subscriber.getBody().toCompletableFuture().get());
     assertEquals("no-reply@naukri247.tech", body.get("from"));
     assertEquals("Your naukri24x7 sign-in code", body.get("subject"));
     assertEquals(
-        "Your naukri24x7 code is 123456. It works for 10 minutes. If you did not ask for this, ignore this email.",
+        "Your naukri24x7 code is 123456. It works for 10 minutes. If you did not ask for this,"
+            + " ignore this email.",
         body.get("text"));
   }
 
@@ -55,8 +80,7 @@ class DisplayNameTest {
     int size = rows.size() - 8;
     var matrix = new BitMatrix(size);
     for (int y = 0; y < size; y++)
-      for (int x = 0; x < size; x++)
-        if (rows.get(y + 4).charAt(x + 4) == '1') matrix.set(x, y);
+      for (int x = 0; x < size; x++) if (rows.get(y + 4).charAt(x + 4) == '1') matrix.set(x, y);
     var uri = URI.create(new Decoder().decode(matrix).getText());
     assertEquals("otpauth", uri.getScheme());
     assertEquals("totp", uri.getHost());

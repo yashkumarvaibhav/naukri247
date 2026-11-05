@@ -441,7 +441,8 @@ class AccountIntegrationTest {
 
   @Test
   void usernameRulesCollisionAndFinalImmutability() throws Exception {
-    for (String invalid : List.of("ab", "Admin", "admin", "naukri247", "naukri24x7", "a/b", "a".repeat(31))) {
+    for (String invalid :
+        List.of("ab", "Admin", "admin", "naukri247", "naukri24x7", "a/b", "a".repeat(31))) {
       Browser b = new Browser();
       b.boot();
       assertEquals(

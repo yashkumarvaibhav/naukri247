@@ -292,7 +292,7 @@ test("D-051 display name stays in every page title and header, including unavail
       assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
     }
   }
-  const unavailable = await handleRequest(new Request("https://preview.local/"), { ok: false, reason: "missing" }, publicEnv);
+  const unavailable = await handleRequest(new Request("https://preview.local/"), { ok: false }, publicEnv);
   assert.equal(unavailable.status, 503);
   assert.match(await renderFailure().text(), /<title>[^<]*naukri24x7[^<]*<\/title>/);
   const html = await unavailable.text();
