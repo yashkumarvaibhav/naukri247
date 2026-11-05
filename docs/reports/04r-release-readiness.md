@@ -2,6 +2,39 @@
 
 2026-11-05. Branch `task/04r-release-readiness`, accepted base `ca4695b` on 04b `4afb3c5`.
 
+## 04r-a progress — audit follow-up
+
+2026-11-05. Audit `../audits/04r-release-readiness.md` marked `dec0e97` Changes needed; checklist
+`../audit-checklists/04r-a-rollout-blockers.md`. Fixes implemented on the same branch; final CI evidence pending.
+
+- Provisioning now runs as database-owning `naukri247admin`, NOSUPERUSER + CREATEROLE/CREATEDB, with a separate
+  crawler login owning jobs and PUBLIC CONNECT revoked. The image superuser only constructs that fixture.
+  API-role provisioning never mutates jobs ACLs: it checks effective schema/relation/sequence/function rights
+  and aborts atomically on unsafe grants. CI injects PUBLIC schema/table exposure, proves no partial role/schema,
+  then provisions safely; the crawler still reads/writes afterwards. Existing API migration/isolation proof stays.
+- Only temporary SET membership is added (INHERIT FALSE), used for CREATE SCHEMA AUTHORIZATION and revoked before
+  commit. PostgreSQL's automatic bootstrap ADMIN-only membership cannot be revoked by a non-superuser; it remains
+  SET FALSE / INHERIT FALSE, documented and tested. Optional owner-only `ops/jobs-isolation.sql` is separate.
+- Checked-in manual `release-worker.yml` and `rollback-worker.yml` use `naukri247-production` with owner approval.
+  Read-only preflight refuses absent/unsupported reviewer protection or admin bypass; release requires exact-SHA
+  green API/web/crawler push CI and pins one unexpired sealed Worker artifact ID. Approval precedes environment
+  secrets. Trusted code guards snapshot/output hashes, fixed account/Worker, SHA and live health, uploads only
+  prebuilt bytes, prints the Worker UUID and scrubs a 0600 RUNNER_TEMP binding file outside the checkouts. Rollback
+  takes only a UUID and targets the fixed Worker/account at 100% using the same environment.
+- Environment secrets have four exact names in RELEASE §6; the token is process-only and never in the three-binding
+  JSON. Refusal/policy/workflow/runner tests use fixtures and injected transports, never real credentials or dispatch.
+- Production requires `sslmode=verify-full`, rejects require/custom factory/hostname verifier URL overrides, and
+  uses `org.postgresql.ssl.DefaultJavaSSLFactory` with the JRE CA trust store. The unit pins `--server.port=8788`;
+  SERVER_PORT is removed from the production env example. RELEASE/README/TRACEABILITY updated.
+
+No GitHub environment/secrets/settings, provider/DNS resources, deploy, rollback or merge was created/run here.
+GitHub documents private-repository required-reviewer plan restrictions; the owner must verify availability
+before the later setup. No paid plan/public visibility/weaker approval fallback is authorized or selected.
+Actual Azure privileged-role behavior, certificate chain, GitHub approval/API permissions and live CLI/token
+permissions remain unverified; CI models/tests the contracts without touching them.
+
+## Original 04r evidence (historical; superseded by 04r-a above)
+
 ## Progress / handoff
 
 **Ready for independent audit.** Implementation/test SHA `39f7bc5964e3a9f274d1ed12fbc5851adf82e79e` has green

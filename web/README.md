@@ -30,21 +30,18 @@ The allowlisted source is `../research/preview/naukri247-jobs-preview-2026-11-04
 (override the source path with `NAUKRI247_SNAPSHOT`). `npm run prepare:review` accepts only schemaVersion 1,
 3,494 jobs and SHA-256 `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`.
 
-After review and a separate publishing authorization, use the guarded command in an authorized release environment:
+After audit, merge and separate environment/provider rollout approval, use the checked-in manual Actions runner:
 
 ```sh
-# Restore the SHA-matched Actions Worker release artifact (including hidden .cloudflare output).
-# Set NAUKRI247_RELEASE_SHA and the external secrets file per docs/RELEASE.md.
-npm run deploy:preview
+gh workflow run release-worker.yml --ref main -f sha=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
+# Approve naukri247-production through the run's Review deployments UI.
 ```
 
-`deploy:preview` now releases only a SHA-sealed **prebuilt Actions artifact**. It recomputes the approved
-snapshot digest/schema/count and output-file hashes, then requires a healthy live API reporting the same SHA.
-`NAUKRI247_RELEASE_SHA` and an external `NAUKRI247_WORKER_SECRETS_FILE` (JSON, absolute path outside the repo)
-are required. The same API origin/key are used for health and uploaded bindings; `cf deploy --prebuilt --mode
-production --no-provision` never rebuilds. The command prints the deployed Worker version ID. Tests use stub
-uploaders/providers; ordinary CI never uploads. See `docs/RELEASE.md` (repository root) for the future approved
-runner procedure, artifact layout, secret locations and rollback. Raw `cf deploy` bypasses this release guard.
+It pins that SHA's sealed artifact and requires green API/web/crawler CI, owner-only environment approval,
+snapshot/file hashes and same-SHA live API health. Actions installs the locked CLI and runs `cf deploy --prebuilt`;
+nothing is installed or executed on the laptop. `rollback-worker.yml` accepts only a version UUID under the same
+environment. Full prerequisites, exact secret names, token permissions, GitHub private-plan limits and commands
+are in root `docs/RELEASE.md`. No environment or production secret was created by this source task.
 
 The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with
 `https://naukri247.tech` and `https://www.naukri247.tech`. This task does not deploy or change any route/DNS/email

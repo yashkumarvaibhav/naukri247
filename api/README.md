@@ -141,11 +141,13 @@ was needed for this repair; focused API tests exercise those existing guarantees
 
 Use the root `docs/RELEASE.md` runbook and `ops/` templates only after separate rollout approval. Actions embeds
 `-Drelease.sha="$GITHUB_SHA"` via Maven build-info and publishes the jar + SHA256. The production Spring profile
-requires the gateway key, TLS database URL and full build SHA. All `/api` paths, including `/api/health`, reject
+requires the gateway key, verify-full database URL and full build SHA. The production pool uses
+`org.postgresql.ssl.DefaultJavaSSLFactory` and the JRE CA trust store; require/nonvalidating overrides are refused. All `/api` paths, including `/api/health`, reject
 missing/wrong/duplicate gateway headers before CSRF/account/database logic. Keyed health returns only `sha` and
 `databaseReachable` (200 or 503); the Worker browser proxy intentionally does not expose that route.
 
 The API login owns only `app`; Actions runs fresh V001–V003 and all persistence tests as that role, then proves
-jobs read/write/DDL and database/public CREATE are denied. V001's pre-live schema check changed checksum to avoid
+jobs read/write/DDL and database/public CREATE are denied. The provisioning admin is non-superuser and
+`jobs` has a separate crawler owner; temporary SET membership is removed, and crawler access survives. V001's pre-live schema check changed checksum to avoid
 database CREATE privilege; never repair an older applied V001 without review. Pool max 4, minimum idle 1; the
 systemd JVM heap is 384 MiB. The same jar runs with JRE 25 on arm64/x86_64; host memory is unmeasured until rollout.

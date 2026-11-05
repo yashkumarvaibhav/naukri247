@@ -115,6 +115,19 @@ class GatewaySecurityTest {
     verifyNoInteractions(accounts, database);
   }
 
+  @Autowired org.springframework.core.env.Environment environment;
+
+  @Test
+  void productionPoolUsesTheJreVerifyingTrustFactory() throws Exception {
+    assertEquals(
+        "verify-full",
+        environment.getRequiredProperty("spring.datasource.hikari.data-source-properties.sslmode"));
+    String factory =
+        environment.getRequiredProperty("spring.datasource.hikari.data-source-properties.sslfactory");
+    assertEquals("org.postgresql.ssl.DefaultJavaSSLFactory", factory);
+    assertNotNull(Class.forName(factory).asSubclass(javax.net.ssl.SSLSocketFactory.class));
+  }
+
   @Test
   void productionRequiresKeyAndTlsWhileDevelopmentRemainsUsable() {
     var env =
@@ -133,13 +146,18 @@ class GatewaySecurityTest {
         "NAUKRI247_DATABASE_URL",
         "jdbc:postgresql://127.0.0.1/test?sslmode=require&sslmode=disable");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
-    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full");
+    env.setProperty(
+        "NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full");
     assertTrue(new Settings(env).production);
     env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
-    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslfactory=org.postgresql.ssl.NonValidatingFactory");
+    env.setProperty(
+        "NAUKRI247_DATABASE_URL",
+        "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslfactory=org.postgresql.ssl.NonValidatingFactory");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
-    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslhostnameverifier=unsafe");
+    env.setProperty(
+        "NAUKRI247_DATABASE_URL",
+        "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslhostnameverifier=unsafe");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
   }
 }

@@ -1,6 +1,6 @@
 # Account + manual profile pilot release
 
-Prepared 2026-11-05 for RL-1–RL-8, D-047/D-048. **This is an operator runbook, not deployment approval.**
+Prepared 2026-11-05 for RL-1–RL-8, D-047/D-048; updated for audit follow-up 04r-a. **This is an operator runbook, not deployment approval.**
 04r changes code and documentation only. The owner and orchestrator perform these steps after independent
 audit and explicit approval to create resources, merge and deploy. Q-02's proposed VM still needs that approval.
 Sign-up is open; real personal data will be stored in Azure East Asia (Hong Kong) during this pilot (Q-01).
@@ -22,12 +22,12 @@ export NAUKRI247_RELEASE_SHA=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
 gh run list --commit "$NAUKRI247_RELEASE_SHA" --json databaseId,name,headSha,conclusion,url
 # Replace these numeric run IDs from that output.
 gh run download API_RUN_ID -n "naukri247-api-release-$NAUKRI247_RELEASE_SHA" -D /tmp/naukri247-release/api
-gh run download WEB_RUN_ID -n "naukri247-worker-release-$NAUKRI247_RELEASE_SHA" -D /tmp/naukri247-release/worker
 (cd /tmp/naukri247-release/api && sha256sum --check naukri247-api-0.1.0.jar.sha256)
 cat /tmp/naukri247-release/api/release-sha.txt
 ```
 
-Expected: checksum OK; release-sha.txt equals the audited SHA. Worker artifact restores `data/` and
+Expected: checksum OK; release-sha.txt equals the audited SHA. The manual `release-worker.yml` workflow (§6)
+selects and downloads the exact Worker artifact in Actions; do not install npm tooling on the laptop. It restores `data/` and
 `.cloudflare/output/v0/` relative to `web/` (include hidden files). `data/release-candidate.json` records its
 SHA and every output-file hash. The compressed `web/release/approved-snapshot.json.gz` contains public job
 records only, copied from the accepted 2026-11-04 review snapshot. Actions checks the original digest
@@ -95,12 +95,38 @@ rm /etc/naukri247/api-role-input.sql
 exit
 ```
 
-The login owns `app`, has CONNECT but no database CREATE/TEMP, superuser, role creation, replication, RLS bypass
-or inherited roles. PUBLIC loses CREATE/TEMP on this database and privileges on `public`/`jobs`; existing
-explicit crawler grants and schema ownership remain. Inspect any other clients depending on PUBLIC first.
-Run the default-privilege revokes as the actual `jobs` object owner too if it differs from the administrator.
-The API still cannot use `jobs` even if a future table accidentally gets a table-level PUBLIC grant, because
-it has no schema USAGE. Keep the pool at **4** (minimum idle 1), API role connection limit 6.
+Run `ops/api-role.sql` as **naukri247admin**, the database-owning non-superuser admin with CREATEROLE/CREATEDB.
+The script never assumes it owns `jobs` (owned by `naukri247_crawler`) and never issues jobs REVOKEs. It checks
+schema, relation, sequence and function privileges of the new API login and aborts its entire transaction if
+isolation is unsafe. The real database already has CONNECT revoked from PUBLIC; the script grants API CONNECT
+explicitly. PUBLIC loses database CREATE/TEMP and `public` schema privileges, as before; crawler-owned grants
+and objects remain untouched.
+
+PostgreSQL 16+ gives the creator an implicit **ADMIN TRUE / SET FALSE / INHERIT FALSE** membership in a new role.
+The script adds only temporary SET access (never INHERIT), which CREATE SCHEMA AUTHORIZATION needs. It uses
+SET ROLE briefly to revoke PUBLIC on its new `app` schema, resets, and revokes that explicit SET grant before
+commit. The bootstrap-created ADMIN-only membership remains: a non-superuser cannot revoke it. That is ordinary
+admin role-management authority, not standing app-object access. See [PostgreSQL role attributes](https://www.postgresql.org/docs/18/role-attributes.html).
+CI proves the final admin cannot SET ROLE/inherit app access and is neither superuser nor jobs owner.
+
+If isolation fails, do **not** give the admin ownership/membership in the crawler role. Stop and review the
+existing grants. A separately authenticated crawler owner may run the optional remediation snippet, using a
+protected psql service on the approved management host:
+
+```sh
+PGSERVICE=naukri247-crawler psql -X -v ON_ERROR_STOP=1 -f /opt/naukri247/ops/jobs-isolation.sql
+```
+
+This owner-only file revokes PUBLIC schema/table/sequence/function access and relevant defaults. Run it only
+after reviewing clients relying on those grants, then retry the admin template. Never run it through the API
+login. No such live changes were made in 04r-a.
+
+The API login owns `app`, has no database CREATE/TEMP, superuser, role creation, replication, RLS bypass or
+inherited roles, and cannot touch `jobs`. Pool maximum **4**, minimum idle **1**, role connection limit **6**.
+Actions mirrors Azure with a separate non-superuser admin/database owner, crawler-owned jobs table and PUBLIC
+CONNECT revoked. The image superuser only builds the fixture. Provisioning, unsafe-grant refusal tests and
+admin membership proof run as that admin; crawler SELECT/INSERT/UPDATE/DELETE still work afterwards; migrations
+V001–V003 and account/profile tests run as the API login.
 
 **Pre-live migration correction:** V001 now checks `to_regnamespace('app')` before CREATE SCHEMA, because even
 `CREATE SCHEMA IF NOT EXISTS` needs database CREATE. This changes V001's checksum from 04b. No production app
@@ -128,9 +154,14 @@ before launch so deletion requests have a working destination. Keep the free pla
 provider dashboard. Any real email/Google smoke test happens only in the later approved rollout.
 
 Create `/etc/naukri247/api.env` with a protected editor, root-owned **0600**, outside every checkout/artifact.
-Use `api/.env.example` as the names-only checklist. Set `SPRING_PROFILES_ACTIVE=production`, `SERVER_PORT=8788`,
+Use `api/.env.example` as the names-only checklist. Set `SPRING_PROFILES_ACTIVE=production`,
 public origin `https://naukri247.tech`, database user `naukri247_api` and JDBC URL
-`jdbc:postgresql://DB_HOST:5432/DB_NAME?sslmode=require`. Fill the private database password, >=32-character random
+`jdbc:postgresql://DB_HOST:5432/DB_NAME?sslmode=verify-full`. Use Azure's canonical PostgreSQL FQDN for DB_HOST, never an IP or tunnel alias. The production profile fixes
+`sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`, so pgjdbc uses the maintained **JRE trust store** and checks
+the server hostname. Do not add a custom SSL factory/hostname verifier to the URL; production rejects those
+overrides and all modes except verify-full. Update Temurin's CA store through its supported package updates if
+Azure's certificate chain changes; never fall back to require or a nonvalidating factory. See [pgjdbc SSL](https://jdbc.postgresql.org/documentation/ssl/).
+Fill the private database password, >=32-character random
 stable auth pepper, independent base64 32-byte TOTP key, >=32-character random gateway key, Google client ID/secret,
 Resend key and from-address. Keep Google's four optional endpoint variables absent to use their official defaults
 (or set their documented official HTTPS values); blank values are not defaults. No fake providers in production.
@@ -160,7 +191,7 @@ sudo systemctl show naukri247-api -p MemoryCurrent -p MemoryHigh -p MemoryMax
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8788/api/health
 ```
 
-The unit pins the production profile and loopback address on its command line, so missing profile configuration
+The unit pins the production profile, loopback address and **port 8788** on its command line, so missing profile configuration
 cannot silently start the service in development mode. Expected: active, **127.0.0.1:8788 only**, memory within unit budget; unauthenticated health **403**. Heap 384 MiB,
 metaspace 128 MiB, code cache 64 MiB, direct memory 32 MiB; service high/max 640/720 MiB leaves headroom on 1 GB for
 OS/tunnel. These are limits, not a measured capacity claim. Watch pressure/restarts under the later pilot; do not
@@ -194,37 +225,79 @@ the broader login certificate belongs only in the owner's secure administration 
 Use the protected curl config against `https://api.naukri247.tech/api/health`: expect 200/same SHA/true. A public
 request without it must be 403. Do not open port 8788 or add an apex/wildcard tunnel ingress to fix failures.
 
-## 6. Worker secrets, then the prebuilt Worker
+## 6. Owner-approved manual Worker release (Actions only)
 
-Order is **database role → API → keyed live health → Worker secrets → Worker**. Keep the prior public preview
-serving until these gates pass. In a separately approved Actions release job/runner (never a local laptop build),
-restore the audited checkout and Worker artifact to `web/`, use `npm ci` with the lockfile, and stage a protected
-JSON file **outside the checkout**, containing exactly the three binding names
-`NAUKRI247_PUBLIC_ORIGIN`, `NAUKRI247_API_ORIGIN`, `NAUKRI247_GATEWAY_KEY`. Values are the canonical apex,
-`https://api.naukri247.tech` and the same gateway key as the API. Source it from reviewed GitHub environment secrets
-or the owner's secure credential store; do not upload it as an artifact. Use a narrowly scoped Cloudflare API token
-for the existing Worker in the release process environment, never in the jar or Worker bundle.
+Order remains **database role → API → keyed live health → environment secrets → Worker**. Keep the public preview
+serving until these pass. The checked-in manual workflows are `.github/workflows/release-worker.yml` and
+`.github/workflows/rollback-worker.yml`; neither runs on push/PR. They use the same non-cancelling production
+concurrency group, the fixed account `606d0096e033a770d2bf92ce8e4501b4`, and Worker `naukri247-preview`.
+
+**Owner setup later, not performed by the implementor:** after audit/merge/resource approval, repository
+Settings → Environments → create **`naukri247-production`**. Set **Required reviewers** to **only
+`yashkumarvaibhav`** and disable administrator bypass. Allow the owner to approve a run they initiated (do not
+select Prevent self-review if the sole reviewer initiates it). Restrict deployment branches to **main**.
+Do not put these production values in repository/organization secrets or Actions variables. Create exactly
+these **environment secrets** directly through the protected settings UI, never in chat or command arguments:
+
+- `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN`: narrowly scoped token described below.
+- `NAUKRI247_RELEASE_PUBLIC_ORIGIN`: `https://naukri247.tech`.
+- `NAUKRI247_RELEASE_API_ORIGIN`: `https://api.naukri247.tech`.
+- `NAUKRI247_RELEASE_GATEWAY_KEY`: the same private gateway key as `/etc/naukri247/api.env`.
+
+**Plan prerequisite:** [GitHub documents required-reviewer protections for private repositories as plan-restricted](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+This repository is private. Verify that this account/repository can configure that rule before creating the
+environment or token. Free/Pro/Team private repositories may lack it; do not buy a plan, make the repo public,
+remove approval, or substitute repository secrets automatically. If unavailable, stop for the owner's separate
+hosting/approval-plan decision. Preflight fails closed on missing/unreadable/unsupported protection, other
+reviewers or administrator bypass, before the environment job can run; the workflows cannot supply a missing
+GitHub platform capability. No settings or subscription changes are authorized by 04r-a.
+
+**Cloudflare token minimum for the current build configuration:** use the existing account only, and restrict
+the Worker resource to `naukri247-preview` where granular resource selection is offered. Grant **Workers Scripts:
+Edit** (the Workers **Editor** equivalent) for script/versions/deployments and secrets. Because the sealed config
+also declares the existing apex/www custom domains, the deploy CLI needs **Zone: Workers Routes: Edit** and
+**Zone: Zone: Read**, restricted to **naukri247.tech only**, to reconcile/resolve them. Rollback itself needs only
+Worker deployment Edit, so the same environment token suffices. No DNS Edit, Account Settings Edit, KV/R2,
+Access, billing or other-account permissions. Do not use a Global API Key or a broad all-account token. See
+[Workers permission rules](https://developers.cloudflare.com/workers/authorization/workers/) and
+[Workers granular authorization](https://blog.cloudflare.com/workers-granular-authorization/).
+These minimum permissions are source/documentation-based; no real-token operation has been tested here.
+
+After the owner has separately approved actual rollout, dispatch from the laptop using only the existing `gh`
+CLI (or Actions UI → release-worker → Run workflow → main → audited SHA):
 
 ```sh
-# Future approved release runner only. No new build: restore the Actions artifact's hidden .cloudflare too.
-cd web
 export NAUKRI247_RELEASE_SHA=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
-export NAUKRI247_WORKER_SECRETS_FILE=/ABSOLUTE/PROTECTED/PATH/worker-secrets.json
-npm run deploy:preview
+gh workflow run release-worker.yml --ref main -f sha="$NAUKRI247_RELEASE_SHA"
+gh run list --workflow release-worker.yml --event workflow_dispatch --json databaseId,headSha,status,url
+# Inspect preflight output: audited SHA, successful API/web/crawler run IDs and immutable artifact ID.
+# Open the run URL -> Review deployments -> approve naukri247-production as the owner.
+gh run watch RELEASE_RUN_ID --exit-status
 ```
 
-The existing script name is retained for compatibility; it is now the supported pilot release entry point.
-It checks the approved 3,494-job input, sealed SHA and output hashes, then probes the **same API origin and gateway
-key** that will be installed as Worker secrets. Non-200, false DB health, different SHA, malformed response,
-redirect or timeout refuses upload. It invokes `cf deploy --prebuilt --mode production --no-provision
---secrets-file PATH`, never rebuilds, and prints `Released SHA …; deployed Worker version ID: …`. Record the ID;
-if upload succeeds but the version ID is missing, inspect Cloudflare deployments before retrying. No raw `cf deploy`
-bypass is supported. No provider credentials are needed to build/test ordinary push CI.
+The input SHA is the **candidate**; the workflow's own headSha is the trusted main revision implementing the
+runner, which may be newer. Record both. Preflight (`ops/release_policy.py`) requires manual dispatch on main,
+verifies the environment rule and the latest exact-SHA API/web/crawler **push** runs are successful, then selects
+one unexpired `naukri247-worker-release-SHA` artifact from that web run. It pins its immutable artifact ID and
+run ID before approval; there is no branch-name, fixture, artifact override, build or deployment-mode input.
+If the artifact expired, rerun that SHA's ordinary Actions workflows and use the newly successful artifacts.
 
-[Cloudflare's prebuilt deployment contract](https://developers.cloudflare.com/cf/projects/#deploy-a-prebuilt-build)
-requires the recorded production mode. [Worker rollback documentation](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
-describes restoring an existing version. These commands were checked against official documentation; no deployment
-or provider operation was executed in 04r.
+After approval, Actions checks out that candidate SHA, restores its artifact (including hidden `.cloudflare`),
+and installs its locked CLI with `npm ci --ignore-scripts` **there**. Trusted runner code rechecks environment
+protection, then verifies the sealed output targets the fixed account/Worker/production mode. It writes only
+the three Worker binding values to a 0600 file in RUNNER_TEMP outside both checkouts, and removes it in `finally`.
+The Cloudflare token is a process environment value only, never in the binding file, arguments or bundle.
+
+`approved-release.ts` calls the existing snapshot/file-hash/SHA guard and live API health/SHA probe, using the
+same API origin/key as the uploaded bindings. Wrong SHA, tampering, redirect, false DB, non-200, timeout or
+malformed response refuses before invoking `cf deploy --prebuilt --mode production --no-provision --secrets-file`.
+It never rebuilds or prints credentials/CLI failure bodies. Successful upload must yield a Worker UUID, which is
+printed with the candidate SHA. Record it with the jar SHA256 and workflow run URLs. If upload happened but the
+UUID is missing, inspect deployments before retrying. Build and test CI use no environment or provider secrets.
+
+No npm/npx/install/build/upload command runs on the laptop. The older `deploy:preview` script remains the
+underlying guard entry point for compatibility, not an alternative operator approval path. Do not bypass the
+manual workflow with raw `cf deploy`.
 
 ## 7. Live smoke checks and release record (later approved rollout)
 
@@ -249,12 +322,23 @@ or provider operation was executed in 04r.
 
 ## 8. Rollback commands and first-release caveat
 
-Roll back Worker traffic first, then API, retaining the newer schema and stable secrets. From an approved
-administration runner with Cloudflare credentials (not a laptop build), use the exact recorded previous version:
+Roll back Worker traffic first, then API, retaining the newer schema and stable secrets. Use the matching
+manual workflow from the laptop's existing `gh` CLI (or Actions UI). It has one input: a version UUID, uses the
+same owner-approved environment and main-only preflight, and never needs a laptop npm/npx installation:
 
 ```sh
-npx wrangler rollback 71644a0a-8c91-4663-ac65-3d1c795976fd --name naukri247-preview --yes
+gh workflow run rollback-worker.yml --ref main -f version_id=71644a0a-8c91-4663-ac65-3d1c795976fd
+gh run list --workflow rollback-worker.yml --event workflow_dispatch --json databaseId,status,url
+# Open the run URL -> Review deployments -> approve naukri247-production as the owner.
+gh run watch ROLLBACK_RUN_ID --exit-status
 ```
+
+The approved runner invokes the locked `cf workers deployments create --worker naukri247-preview --strategy
+percentage --versions` with that UUID at 100%, the account fixed in code and token only in process environment.
+It prints the deployed target version ID. It does not run the new-candidate health/SHA gate, which would defeat
+an emergency rollback to the previous API/Worker pair. Invalid UUIDs, missing token or unprotected environments
+refuse without a provider call. The provider must accept the version for this Worker; no other Worker/account
+or arbitrary command can be passed as input.
 
 That ID is the documented recovered **public-only preview**, not a live re-verification in 04r. Refresh the
 previous deployment ID before rollout and substitute it for subsequent releases. This first rollback restores
@@ -287,10 +371,10 @@ restore is disaster recovery into a new server, followed by separate reviewed re
 
 - API database password, pepper, TOTP encryption key, gateway key, Google client secret and Resend sending key:
   `/etc/naukri247/api.env`, root 0600 on the Azure VM; recoverable copies in the owner's secure credential store.
-  Database/public origins, user, client ID, from-address and production profile/port live there too as configuration.
+  Database/public origins, user, client ID, from-address and production profile live there too as configuration; the unit pins port 8788.
 - Worker gateway/public/API origins: Cloudflare Worker secret bindings, supplied through a protected external
-  release-runner JSON file and removed after release; if automated later, reviewed GitHub environment secrets.
-- Cloudflare deployment API token: approved release-runner secret environment only; never committed or bundled.
+  Actions RUNNER_TEMP JSON file (0600) and removed after release; source is only the three named GitHub environment secrets.
+- Cloudflare deployment API token: `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN` in `naukri247-production`, mapped only to the approved step's process environment; never committed or bundled.
 - Tunnel credential JSON: `/etc/cloudflared/UUID.json`, root 0600; config there 0600, no token in unit arguments.
   Tunnel login certificate: owner's private admin credential store/location only.
 - Database administrator password/service: protected operator VM administration files during provisioning only;
