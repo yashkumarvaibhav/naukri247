@@ -113,4 +113,17 @@ class ResumeExtractionTest {
             ResumeExtraction.read(
                 ResumeFixtures.zip("word/document.xml", "<a x='" + "v".repeat(5000) + "'/>")));
   }
+
+  @Test
+  void inlineDocxPageBreaksAreCappedWithoutTrustingPageCountMetadata() throws Exception {
+    try (var doc = new org.apache.poi.xwpf.usermodel.XWPFDocument();
+        var out = new ByteArrayOutputStream()) {
+      var run = doc.createParagraph().createRun();
+      run.setText("Synthetic many-page document");
+      for (int i = 0; i < 20; i++) run.addBreak(org.apache.poi.xwpf.usermodel.BreakType.PAGE);
+      doc.write(out);
+      code("resume_limit", () -> ResumeExtraction.read(out.toByteArray()));
+    }
+  }
+
 }

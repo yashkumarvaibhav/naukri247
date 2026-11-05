@@ -98,7 +98,7 @@ final class ResumeExtraction {
   }
 
   static void preflight(byte[] bytes) {
-    int[] xmlNodes = {0};
+    int[] xmlNodes = {0, 0};
     int count = 0, total = 0;
     boolean main = false, content = false;
     Set<String> names = new HashSet<>();
@@ -168,6 +168,12 @@ final class ResumeExtraction {
                 || ++nodes[0] > 20000
                 || ++depth > 40
                 || attributes.getLength() > 64) throw new ApiError(422, "resume_limit");
+            boolean word = uri.endsWith("/wordprocessingml/2006/main")
+                || uri.equals("http://purl.oclc.org/ooxml/wordprocessingml/main");
+            if (word && (local.equals("lastRenderedPageBreak")
+                || local.equals("br") && "page".equals(attributes.getValue(uri, "type")))) {
+              if (++nodes[1] >= PAGES) throw new ApiError(422, "resume_limit");
+            }
             for (int i = 0; i < attributes.getLength(); i++)
               if (attributes.getValue(i).length() > 4096) throw new ApiError(422, "resume_limit");
           }
