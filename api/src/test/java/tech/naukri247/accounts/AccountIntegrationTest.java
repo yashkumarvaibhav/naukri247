@@ -60,6 +60,8 @@ class AccountIntegrationTest {
   @Autowired EmailCodes codes;
   @Autowired JdbcTemplate db;
   @Autowired Totp totp;
+  @Autowired Profiles profiles;
+  @Autowired Resumes resumes;
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -317,7 +319,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        3,
+        4,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));
@@ -2090,4 +2092,30 @@ class AccountIntegrationTest {
     assertEquals(before.get("version"), after.get("version"));
     assertEquals(profile(before), profile(after));
   }
+  @Test
+  void resumeAdmissionIsDurablePerUserAndStorageDefaultsToNone() {
+    var one=new Browser();one.signup("resume-owner","resume-owner@example.test");
+    assertEquals(false,resumes.list(one.session).get("storageEnabled"));
+    for(int i=0;i<10;i++)resumes.admit(one.session);
+    var limit=assertThrows(ApiError.class,()->resumes.admit(one.session));assertEquals(429,limit.status);assertEquals("resume_rate_limited",limit.code);assertTrue(limit.retryAfter>0);
+    assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));
+    var other=new Browser();other.signup("resume-other","resume-other@example.test");resumes.admit(other.session);
+    clock.advance(Duration.ofHours(1));resumes.admit(one.session);
+    assertEquals(1,db.queryForObject("SELECT attempts FROM app.resume_limits WHERE user_id=(SELECT id FROM app.users WHERE username='resume-owner')",Integer.class));
+  }
+  @Test
+  void resumeCopiesRequireSavedVersionAndOwnershipWithRealS3Adapter() throws Exception {
+    var one=new Browser();one.signup("copy-owner","copy-owner@example.test");var two=new Browser();two.signup("copy-other","copy-other@example.test");
+    try(var fake=new FakeResumeS3();var store=(ResumeStorageConfig.S3)fake.storage()){
+      var service=new Resumes(a,profiles,store);long owner=service.admit(one.session);byte[] bytes=ResumeFixtures.pdf("Synthetic",1,false);
+      assertEquals("profile_conflict",assertThrows(ApiError.class,()->service.keep(one.session,owner,1,bytes,"application/pdf")).code);assertTrue(fake.objects.isEmpty());
+      one.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of("summary","Synthetic saved")));
+      var kept=service.keep(one.session,owner,1,bytes,"application/pdf");var id=UUID.fromString((String)kept.get("copyId"));assertEquals(1,fake.objects.size());assertEquals(1,((List<?>)service.list(one.session).get("copies")).size());assertTrue(((List<?>)service.list(two.session).get("copies")).isEmpty());
+      assertEquals("resume_not_found",assertThrows(ApiError.class,()->service.delete(two.session,id)).code);assertEquals(1,fake.objects.size());service.delete(one.session,id);assertTrue(fake.objects.isEmpty());assertEquals("resume_not_found",assertThrows(ApiError.class,()->service.delete(one.session,id)).code);
+      assertEquals("Synthetic saved",profile(readProfile(one)).get("summary"));
+      assertEquals("resume_storage_disabled",assertThrows(ApiError.class,()->resumes.keep(one.session,owner,1,bytes,"application/pdf")).code);
+      for(int i=0;i<5;i++)service.keep(one.session,owner,1,bytes,"application/pdf");assertEquals("resume_copy_limit",assertThrows(ApiError.class,()->service.keep(one.session,owner,1,bytes,"application/pdf")).code);
+    }
+  }
+
 }

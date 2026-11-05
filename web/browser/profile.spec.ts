@@ -61,7 +61,7 @@ test("unsaved draft warns on links and unload, saves cleanly and still scrubs on
   await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   await save(page);await page.reload();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   await page.getByLabel("Headline",{exact:true}).fill("Discarded only on confirmation");
-  const accepted=page.waitForEvent("dialog");const leave=page.locator('.nav a[href="/accounts"]').click();
+  await page.locator(".account-menu summary").click();const accepted=page.waitForEvent("dialog");const leave=page.locator('.nav a[href="/accounts"]').click();
   const acceptWarning=await accepted;expect(acceptWarning.type()).toBe("confirm");await acceptWarning.accept();await leave;
   await expect(page).toHaveURL(/\/accounts/);await page.goto("/profile");
   await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
