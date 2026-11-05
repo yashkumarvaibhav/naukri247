@@ -1,0 +1,71 @@
+name: ops
+# Safety-net tools (SPEC BK-2, BK-4, BK-5): shellcheck, retention, heartbeat and a real backup/restore
+# round trip. Only ephemeral CI values; no provider secrets, no deploys.
+on:
+  push:
+    paths: ['ops/**', '.github/workflows/ops.yml']
+  pull_request:
+    paths: ['ops/**', '.github/workflows/ops.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ops-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  safety-net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: naukri247_test
+          POSTGRES_USER: naukri247_test
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U naukri247_test -d naukri247_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
+      CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
+      CI_API_URL: postgresql://naukri247_api:ephemeral-ci-api-only@127.0.0.1:5432/naukri247_test
+      PGCLIENTENCODING: UTF8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 18 client (PGDG), age, rclone, jq, shellcheck
+        run: |
+          if ! grep -rqs 'apt.postgresql.org' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+            sudo install -d -m 755 /usr/share/postgresql-common/pgdg
+            sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+            echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+              | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-client-18 age rclone jq shellcheck mawk > /dev/null
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/18/bin/pg_dump --version; age --version; rclone version | head -n 1; shellcheck --version | sed -n 2p
+      - name: shellcheck
+        run: shellcheck -x -S warning ops/bin/naukri247-backup ops/bin/naukri247-restore-drill ops/bin/naukri247-heartbeat ops/bin/naukri247-ops-lib.sh ops/tests/*.sh
+      - name: Retention (14 daily + 8 weekly) on dated fake backups
+        run: bash ops/tests/test-retention.sh
+      - name: Heartbeat with fake API, site and ntfy endpoints
+        run: bash ops/tests/test-heartbeat.sh
+      - name: Azure-like roles, API login, migrations V001-V003 and synthetic rows
+        run: |
+          psql "$CI_SUPERUSER_URL" -X -q -v ON_ERROR_STOP=1 -f ops/ci-azure-roles.sql
+          psql "$CI_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
+          for f in api/src/main/resources/db/migration/V001__*.sql api/src/main/resources/db/migration/V002__*.sql api/src/main/resources/db/migration/V003__*.sql; do
+            psql "$CI_API_URL" -X -q -v ON_ERROR_STOP=1 --single-transaction -f "$f"
+          done
+          psql "$CI_API_URL" -X -q -v ON_ERROR_STOP=1 -f ops/tests/synthetic-app-rows.sql
+          psql "$CI_API_URL" -X -At -c "SELECT 'app tables: ' || count(*) FROM pg_tables WHERE schemaname = 'app'"
+      - name: Backup -> restore drill round trip as the API login and the non-superuser admin
+        run: bash ops/tests/test-backup-roundtrip.sh
+      - name: systemd units verify (ExecStart swapped for /bin/true, files are not installed)
+        run: |
+          d="$RUNNER_TEMP/units"; mkdir -p "$d"
+          cp ops/systemd/naukri247-* "$d/"
+          sed -i 's|^ExecStart=.*|ExecStart=/bin/true|' "$d"/*.service
+          systemd-analyze verify --man=no "$d"/naukri247-backup.service "$d"/naukri247-backup.timer "$d"/naukri247-heartbeat.service "$d"/naukri247-heartbeat.timer
+          systemd-analyze calendar --iterations=2 '*-*-* 02:30:00 Asia/Kolkata' '*:0/5'
