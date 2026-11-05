@@ -1514,4 +1514,98 @@ class AccountIntegrationTest {
         400, reset.tryStep("/api/auth/factor", Map.of("code", recovery.getFirst())).statusCode());
     assertNull(reset.session);
   }
+
+  @Autowired Profiles profiles;
+  @Autowired ProfileCatalog profileCatalog;
+
+  @SuppressWarnings("unchecked")
+  Map<String,Object> profile(Map<String,Object> response) { return (Map<String,Object>)response.get("profile"); }
+  Map<String,Object> readProfile(Browser b) {return b.accept(b.call("GET","/api/profile",null));}
+  Map<String,Object> saveProfile(Browser b,long version,Map<String,Object> p) {return b.accept(b.call("PUT","/api/profile",Map.of("version",version,"profile",p)));}
+  Map<String,Object> skill(String name) {return new HashMap<>(Map.of("name",name,"custom",false,"group","languages","level","advanced","years",2));}
+  Map<String,Object> richProfile() {
+    var p = new HashMap<String,Object>();
+    p.put("basics",Map.of("name","Synthetic Person","headline","Embedded developer","city","Delhi NCR","contactEmail","profile@example.test","phone","+91 synthetic","links",List.of(Map.of("label","Portfolio","url","https://example.test/person"))));
+    p.put("summary","I build test systems. <script>never executable</script>");
+    p.put("education",List.of(Map.of("institute","Synthetic Institute","degree","BTech","branch","ECE","start","2020-08","end","2024-06","expectedGraduation",false,"grade","8.5/10","coursework",List.of("Circuits","Operating systems"))));
+    p.put("experience",List.of(Map.of("company","Synthetic One","role","Engineer","type","full_time","start","2024-01","end","2024-12","location","Delhi","workMode","hybrid","skills",List.of(skill("Golang")),"bullets",List.of("Built devices"))));
+    p.put("projects",List.of(Map.of("title","Synthetic sensor","oneLiner","A sensor emulator","role","Developer","teamSize",1,"start","2023-01","end","2023-06","links",List.of(Map.of("label","Code","url","https://example.test/code")),"skills",List.of(skill("Verilog")),"bullets",List.of("Tested hardware"))));
+    p.put("skills",List.of(skill("JS"),skill("JavaScript"),skill("Python"),skill("k8s"),skill("Postgres"),skill("Go"),Map.of("name","Synthetic custom tool","custom",true,"group","tools","years",1)));
+    p.put("achievements",List.of(Map.of("title","Synthetic award","issuer","Test institute","date","2023-02-03","description","First place","link","https://example.test/award")));
+    p.put("certifications",List.of(Map.of("title","Synthetic cert","issuer","Test issuer","date","2023-02-03","expiry","2028-01-01","credentialId","TEST-ID","description","Practice certificate","link","https://example.test/cert")));
+    p.put("publications",List.of(Map.of("title","Synthetic paper","publisher","Test journal","authors","A and B","date","2024-01-01","description","A test paper","link","https://example.test/paper")));
+    p.put("availability",Map.of("noticeDays",30,"earliestJoining","2027-01-01","graduation","2024-06-01"));
+    p.put("preferences",Map.of("roles",List.of("embedded_firmware","backend","design_verification"),"jobTypes",List.of("full_time","internship"),"workModes",List.of("remote","hybrid"),"locations",List.of("Delhi NCR"),"remoteIndia",true,"relocate",false,"salaryMin",1000000,"salaryMax",2000000,"stipendMin",30000,"companyTypes",List.of("startup","gcc")));
+    return p;
+  }
+
+  @Test void profileEverySectionPersistsCanonicalAliasesAndIdentityIsSeparate() {
+    var b=new Browser();b.signup("profile-one","identity@example.test");
+    var draft=readProfile(b);assertEquals(0,((Number)draft.get("version")).intValue());
+    assertEquals("Test Person",((Map<?,?>)profile(draft).get("basics")).get("name"));
+    assertEquals(0,db.queryForObject("SELECT count(*) FROM app.profiles",Integer.class));
+    var saved=saveProfile(b,0,richProfile());assertEquals(profile(saved),profile(readProfile(b)));
+    var json=JSONObjectUtils.toJSONString(profile(saved));assertTrue(json.contains("Kubernetes"));assertTrue(json.contains("PostgreSQL"));assertFalse(json.contains("Golang"));assertTrue(json.contains("Synthetic custom tool"));
+    assertEquals(6,((List<?>)profile(saved).get("skills")).size());
+    assertEquals("identity@example.test",db.queryForObject("SELECT email FROM app.users",String.class));
+    assertEquals("profile-one",db.queryForObject("SELECT username FROM app.users",String.class));
+    assertEquals(true,((Map<?,?>)saved.get("computed")).get("complete"));
+    assertTrue(b.call("GET","/api/profile",null).headers().firstValue("cache-control").orElse("").contains("no-store"));
+    assertFalse(JSONObjectUtils.toJSONString(saved).contains("password_hash"));
+  }
+  @Test void profileRepeatedEditsReorderRemoveClearAndIntentionalBlanks() {
+    var b=new Browser();b.signup("profile-edit","edit@example.test");var p=richProfile();
+    p.put("projects",List.of(Map.of("title","First"),Map.of("title","Second"),Map.of("title","Third")));
+    saveProfile(b,0,p);p.put("projects",List.of(Map.of("title","Third"),Map.of("title","First edited")));
+    var second=saveProfile(b,1,p);assertEquals(p.get("projects"),profile(second).get("projects") instanceof List<?> rows?rows.stream().map(r->{var m=new HashMap<>((Map<String,Object>)r);m.remove("skills");return m;}).toList():null);
+    for(var key:List.of("education","experience","projects","skills","achievements","certifications","publications"))p.put(key,List.of());
+    p.put("basics",Map.of("name","","contactEmail",""));p.put("summary","");p.put("availability",Map.of());p.put("preferences",Map.of());
+    var empty=saveProfile(b,2,p);assertEquals(profile(empty),profile(readProfile(b)));assertEquals("",((Map<?,?>)profile(empty).get("basics")).get("name"));assertEquals(0,((Number)((Map<?,?>)empty.get("computed")).get("completionPercent")).intValue());
+    b.post("/api/account/profile-prompt",Map.of());assertEquals(false,b.accept(b.call("GET","/api/auth/me",null)).get("profilePrompt"));
+  }
+  @Test void profileExperienceUsesInclusiveUnionMonthsFixedClockAndExplicitOverride() {
+    clock.instant=Instant.parse("2026-11-05T00:00:00Z");var b=new Browser();b.signup("profile-years","years@example.test");clock.instant=Instant.parse("2026-11-05T00:00:00Z");
+    var p=richProfile();p.put("experience",List.of(Map.of("type","full_time","start","2024-01","end","2024-12"),Map.of("type","full_time","start","2024-07","end","2025-06"),Map.of("type","full_time","start","2026-10","ongoing",true),Map.of("type","full_time","start","2025-01"),Map.of("type","internship","start","2023-01","end","2023-06"),Map.of("type","internship"),Map.of("type","contract","start","2020-01","end","2021-12")));
+    var c=(Map<?,?>)saveProfile(b,0,p).get("computed");assertEquals(20,((Number)c.get("fullTimeMonths")).intValue());assertEquals(6,((Number)c.get("internshipMonths")).intValue());assertEquals(1,((Number)c.get("unknownFullTimePeriods")).intValue());assertEquals(1,((Number)c.get("unknownInternshipPeriods")).intValue());assertEquals(1.7,((Number)c.get("fullTimeYears")).doubleValue());
+    p.put("experienceOverride",4.5);c=(Map<?,?>)saveProfile(b,1,p).get("computed");assertEquals(4.5,((Number)c.get("effectiveYears")).doubleValue());assertEquals(true,c.get("overridden"));p.put("experienceOverride",null);c=(Map<?,?>)saveProfile(b,2,p).get("computed");assertEquals(1.7,((Number)c.get("effectiveYears")).doubleValue());
+  }
+  @Test void profileEmptyPlaceholdersCannotCompleteAndCustomDistinctSkillsCount() {
+    var b=new Browser();b.signup("profile-empty","empty@example.test");var p=new HashMap<String,Object>();p.put("basics",Map.of("name"," ","headline"," ","city"," "));p.put("projects",List.of(Map.of("title"," ","oneLiner"," ")));p.put("skills",List.of(skill("JS"),skill("JavaScript")));p.put("preferences",Map.of("locations",List.of(" ")));
+    var saved=saveProfile(b,0,p);assertEquals(0,((Number)((Map<?,?>)saved.get("computed")).get("completionPercent")).intValue());assertEquals(1,((List<?>)profile(saved).get("skills")).size());
+  }
+  @Test void profileCatalogCoversAllSourceSkillsRolesAndAliases() {
+    var b=new Browser();b.signup("profile-catalog","catalog@example.test");var c=b.accept(b.call("GET","/api/profile/catalog",null));assertEquals(2005,((Number)c.get("skillCount")).intValue());assertEquals(31,((List<?>)c.get("roles")).size());assertEquals("Kubernetes",profileCatalog.resolve("k8s"));assertEquals("JavaScript",profileCatalog.resolve("js"));assertEquals("PostgreSQL",profileCatalog.resolve("Postgres"));assertNotNull(profileCatalog.resolve("UVM"));
+    var p=richProfile();p.put("preferences",Map.of("roles",new ArrayList<>(profileCatalog.roles)));saveProfile(b,0,p);
+    for(String id:profileCatalog.roles)assertTrue(JSONObjectUtils.toJSONString(readProfile(b)).contains(id));
+    assertFalse(profileCatalog.document.get("sources").isEmpty());
+  }
+  HttpResponse<String> rawProfile(Browser b,String body) throws Exception {return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/profile")).header("Cookie","__Host-naukri247_session="+b.session).header("Origin","https://naukri247.test").header("X-CSRF-Token",b.csrf).header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());}
+  @Test void profileLargePayloadStrictBoundsMalformedAndInvalidDataRollBack() throws Exception {
+    var b=new Browser();b.signup("profile-bounds","bounds@example.test");var p=richProfile();p.put("summary","Synthetic description ".repeat(200));p.put("projects",List.of(Map.of("title","Large project","oneLiner","A real larger manual profile","bullets",Collections.nCopies(20,"Synthetic bullet ".repeat(40)))));
+    String body=JSONObjectUtils.toJSONString(Map.of("version",0,"profile",p));assertTrue(body.length()>8192);var saved=saveProfile(b,0,p);var before=readProfile(b);
+    assertEquals(413,rawProfile(b," ".repeat(Profiles.LIMIT+1)).statusCode());
+    for(String raw:List.of("{", "{}{}", "[]", "{\"version\":1,\"profile\":null}"))assertEquals(400,rawProfile(b,raw).statusCode());
+    for(var bad:List.<Map<String,Object>>of(Map.of("ownerId",2),Map.of("computed",Map.of("complete",true)),Map.of("basics",Map.of("userId",2)),Map.of("basics",Map.of("links",List.of(Map.of("url","javascript:alert(1)")))),Map.of("preferences",Map.of("roles",List.of("fake-role"))),Map.of("experienceOverride",-1),Map.of("availability",Map.of("noticeDays",1.5)),Map.of("experience",List.of(Map.of("start","2025-12","end","2025-01"))),Map.of("experience",List.of(Map.of("start","2025-01","end","2025-02","ongoing",true))),Map.of("projects",Collections.nCopies(41,Map.of())),Map.of("summary","x".repeat(5001)),Map.of("skills",List.of(Map.of("name","Unlisted","custom",false))))) {
+      assertEquals(400,b.call("PUT","/api/profile",Map.of("version",1,"profile",bad)).statusCode());assertEquals(profile(before),profile(readProfile(b)));
+    }
+    assertEquals(400,b.call("PUT","/api/profile",Map.of("version",1,"profile",p,"userId",99)).statusCode());
+    assertEquals(1,db.queryForObject("SELECT version FROM app.profiles",Integer.class));
+  }
+  @Test void profileStaleVersionsAndConcurrentFirstSaveNeverLoseUpdates() throws Exception {
+    var b=new Browser();b.signup("profile-race","race-profile@example.test");var other=new Browser();other.session=b.session;other.csrf=b.csrf;
+    var one=CompletableFuture.supplyAsync(()->b.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of("summary","One"))));
+    var two=CompletableFuture.supplyAsync(()->other.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of("summary","Two"))));
+    var statuses=List.of(one.get().statusCode(),two.get().statusCode());assertTrue(statuses.contains(200));assertTrue(statuses.contains(409));
+    assertEquals(409,b.call("PUT","/api/profile",Map.of("version",0,"profile",richProfile())).statusCode());assertEquals(1,db.queryForObject("SELECT version FROM app.profiles",Integer.class));
+  }
+  @Test void profileOwnershipCurrentSessionsOriginAndRestrictedFlowsFailClosed() {
+    var one=new Browser();one.signup("profile-owner","owner-profile@example.test");saveProfile(one,0,richProfile());
+    var two=new Browser();two.signup("profile-other","other-profile@example.test");assertEquals(0,((Number)readProfile(two).get("version")).intValue());saveProfile(two,0,Map.of("summary","Other user only"));assertEquals("Other user only",profile(readProfile(two)).get("summary"));assertNotEquals(profile(readProfile(one)),profile(readProfile(two)));
+    assertEquals(404,one.call("GET","/api/profile/2",null).statusCode());
+    assertEquals(403,one.call("PUT","/api/profile",Map.of("version",1,"profile",richProfile()),"https://evil.test",one.csrf,Map.of()).statusCode());assertEquals(403,one.call("PUT","/api/profile",Map.of(),"https://naukri247.test","wrong",Map.of()).statusCode());
+    var pending=new Browser();pending.verified("profile-pending","pending-profile@example.test");assertEquals(401,pending.call("GET","/api/profile",null).statusCode());assertEquals(401,pending.call("GET","/api/profile/catalog",null).statusCode());assertEquals(401,pending.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of())).statusCode());
+    for(String status:List.of("locked","deleting")){db.update("UPDATE app.users SET status=? WHERE username='profile-owner'",status);assertEquals(403,one.call("GET","/api/profile",null).statusCode());assertEquals(403,one.call("PUT","/api/profile",Map.of("version",1,"profile",richProfile())).statusCode());}
+    db.update("UPDATE app.users SET status='active' WHERE username='profile-owner'");db.update("UPDATE app.sessions SET expires_at=? WHERE token_hash=?",a.now(),Crypto.hash(one.session));assertEquals(401,one.call("GET","/api/profile",null).statusCode());assertEquals(401,one.call("PUT","/api/profile",Map.of("version",1,"profile",Map.of())).statusCode());
+    two.post("/api/auth/signout",Map.of());assertEquals(401,two.call("GET","/api/profile",null).statusCode());
+  }
 }
