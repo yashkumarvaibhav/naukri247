@@ -19,18 +19,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: install
         run: npm ci
-      - name: Resolve self-hosted font dependencies (CI-only preparation)
-        run: |
-          npm install --save-dev --save-exact @fontsource-variable/bricolage-grotesque @fontsource-variable/dm-sans @fontsource/dm-mono @fontsource/instrument-serif
-          find node_modules/@fontsource* -type f -name '*latin*.woff2' > font-files.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: naukri247-font-lock-${{ github.sha }}
-          path: |
-            web/package.json
-            web/package-lock.json
-            web/font-files.txt
-          retention-days: 1
       - name: package the CI fixture
         run: npm run prepare:fixture
       - name: test

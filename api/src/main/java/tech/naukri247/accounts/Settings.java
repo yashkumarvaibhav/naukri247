@@ -28,9 +28,13 @@ public class Settings {
     if (production) {
       String databaseUrl = env.getRequiredProperty("NAUKRI247_DATABASE_URL");
       String query = URI.create(databaseUrl.replaceFirst("^jdbc:", "")).getRawQuery();
-      var sslModes = java.util.Arrays.stream((query == null ? "" : query).split("&"))
-          .filter(value -> value.startsWith("sslmode=" )).toList();
-      if (sslModes.size() != 1 || !java.util.Set.of("sslmode=require", "sslmode=verify-full").contains(sslModes.getFirst()))
+      var sslModes =
+          java.util.Arrays.stream((query == null ? "" : query).split("&"))
+              .filter(value -> value.startsWith("sslmode="))
+              .toList();
+      if (sslModes.size() != 1
+          || !java.util.Set.of("sslmode=require", "sslmode=verify-full")
+              .contains(sslModes.getFirst()))
         throw new IllegalStateException("Production database requires TLS");
     }
     clientId = env.getProperty("NAUKRI247_GOOGLE_CLIENT_ID", "");

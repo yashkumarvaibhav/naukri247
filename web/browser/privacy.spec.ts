@@ -2,13 +2,19 @@ import { expect, test } from "./ci-test.ts";
 
 test("privacy is public during API outages and linked from the footer", async ({page}, info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+  const remote:string[]=[];page.on("request",request=>{if(!["127.0.0.1","localhost"].includes(new URL(request.url()).hostname))remote.push(request.url());});
   await page.goto("/privacy");await expect(page.getByRole("heading",{name:"Privacy notice",exact:true})).toBeVisible();
   for(const text of ["Hong Kong","Resend","Google","do not sell","privacy@naukri247.tech","7 days"])
     await expect(page.locator("article")).toContainText(text);
   await expect(page.locator('footer a[href="/privacy"]')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const path=info.outputPath(`privacy-${info.project.name}.png`);await page.screenshot({path,fullPage:true});await info.attach("privacy",{path,contentType:"image/png"});
-  expect(errors).toEqual([]);
+  await page.evaluate(()=>document.fonts.ready);
+  expect(await page.evaluate(()=>document.fonts.check('16px "DM Sans"'))).toBe(true);
+  for(const name of ["bricolage-grotesque","dm-sans","dm-mono-400","dm-mono-500","instrument-serif-italic"]){
+    const response=await page.request.get("/fonts/"+name+".woff2");expect(response.status()).toBe(200);expect((await response.body()).subarray(0,4).toString()).toBe("wOF2");
+  }
+  expect(remote).toEqual([]);expect(errors).toEqual([]);
 });
 
 test("signup states acceptance and links the notice",async({page})=>{

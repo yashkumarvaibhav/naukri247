@@ -98,7 +98,16 @@ class GatewaySecurityTest {
 
   @Test
   void correctKeyReachesRoutingAcrossApiRoutes() throws Exception {
-    for (String path : new String[] {"/api", "/api/auth/bootstrap", "/api/auth/google/callback", "/api/profile", "/api/profile/catalog", "/api/account/sessions", "/api/unknown"}) {
+    for (String path :
+        new String[] {
+          "/api",
+          "/api/auth/bootstrap",
+          "/api/auth/google/callback",
+          "/api/profile",
+          "/api/profile/catalog",
+          "/api/account/sessions",
+          "/api/unknown"
+        }) {
       // This MVC slice has only the health controller. Other routes reach routing (404),
       // proving the gateway admitted them instead of invoking account logic in this test.
       mvc.perform(get(path).header("X-Naukri247-Gateway", KEY)).andExpect(status().isNotFound());
@@ -120,7 +129,9 @@ class GatewaySecurityTest {
     env.setProperty("NAUKRI247_GATEWAY_KEY", KEY);
     env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
-    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require&sslmode=disable");
+    env.setProperty(
+        "NAUKRI247_DATABASE_URL",
+        "jdbc:postgresql://127.0.0.1/test?sslmode=require&sslmode=disable");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
     env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require");
     assertTrue(new Settings(env).production);

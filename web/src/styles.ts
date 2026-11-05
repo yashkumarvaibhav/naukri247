@@ -1,4 +1,10 @@
 export const SITE_CSS = `
+@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:400 800;font-display:swap;src:url("/fonts/bricolage-grotesque.woff2") format("woff2")}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:100 1000;font-display:swap;src:url("/fonts/dm-sans.woff2") format("woff2")}
+@font-face{font-family:"DM Mono";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/dm-mono-400.woff2") format("woff2")}
+@font-face{font-family:"DM Mono";font-style:normal;font-weight:500;font-display:swap;src:url("/fonts/dm-mono-500.woff2") format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url("/fonts/instrument-serif-italic.woff2") format("woff2")}
+
 .account-page { display:grid;grid-template-columns:1fr 1fr;gap:64px;padding:76px 0;align-items:start;min-height:75vh; }
 .account-intro h1 { font-size:clamp(48px,5.6vw,80px); }
 .account-panel { overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px;min-width:0; }

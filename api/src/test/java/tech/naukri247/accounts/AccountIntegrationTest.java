@@ -80,7 +80,12 @@ class AccountIntegrationTest {
 
   @Test
   void healthReportsEmbeddedActionsShaAndActualDatabaseOnly() throws Exception {
-    var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/health")).GET().build(), HttpResponse.BodyHandlers.ofString());
+    var response =
+        http.send(
+            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/health"))
+                .GET()
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
     assertEquals(200, response.statusCode());
     var payload = JSONObjectUtils.parse(response.body());
     assertEquals(Set.of("sha", "databaseReachable"), payload.keySet());

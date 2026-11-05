@@ -33,6 +33,8 @@ SHA and every output-file hash. The compressed `web/release/approved-snapshot.js
 records only, copied from the accepted 2026-11-04 review snapshot. Actions checks the original digest
 `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2` and 3,494 jobs before building it.
 Connected browsers use synthetic jobs/accounts with fake loopback providers in both dev and production builds.
+Brand fonts are bundled from pinned Fontsource packages and served on Cloudflare; ordinary page views make no
+Google Fonts requests. `/fonts/licenses.txt` preserves the SIL Open Font License notices.
 
 ## 2. Azure free-tier host and database network
 

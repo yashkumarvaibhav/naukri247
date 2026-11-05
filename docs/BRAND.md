@@ -44,7 +44,9 @@ success `#7fcf9a`, warning `#ffd166`, error `#ff7a6b`, info `#9cc3ff`. Check WCA
 | Labels, metadata, numbers | **DM Mono** (400–500) | Small uppercase labels ("PROJECT 01 OF 05"), job IDs, dates, salary figures, counters |
 | Emphasis | **Instrument Serif** italic (400) | One or two words inside a heading, often in `--accent` (e.g. "jobs that *fit you*") |
 
-Load only the weights used. Self-host or preconnect for speed.
+Load only the weights used. Self-host or preconnect for speed. For the open pilot (RL-5), serve the same
+fonts through the Worker from pinned Fontsource packages; no visitor requests go to Google Fonts. Licenses
+are available at `/fonts/licenses.txt`. Google sign-in remains an explicit choice.
 
 ## 4. Shapes and layout
 
