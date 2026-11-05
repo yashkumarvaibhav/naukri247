@@ -4,11 +4,19 @@ test("privacy is public during API outages and linked from the footer", async ({
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   const remote:string[]=[];page.on("request",request=>{if(!["127.0.0.1","localhost"].includes(new URL(request.url()).hostname))remote.push(request.url());});
   await page.goto("/privacy");await expect(page.getByRole("heading",{name:"Privacy notice",exact:true})).toBeVisible();
-  for(const text of ["Hong Kong","Resend","Google","do not sell","privacy@naukri247.tech","7 days"])
+  for(const text of ["Hong Kong","Resend","Google","do not sell","privacy@naukri247.tech","7 days","encrypted nightly backups","up to about 8 weeks (14 daily + 8 weekly copies)","API server in the same Azure region (East Asia)","Removed records can remain in these encrypted backups until they age out."])
     await expect(page.locator("article")).toContainText(text);
+  await expect(page.locator("article")).not.toContainText("does not accept résumé");
+  await expect(page.locator("article")).not.toContainText("Separate R2 backups");
   await expect(page.locator('footer a[href="/privacy"]')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const path=info.outputPath(`privacy-${info.project.name}.png`);await page.screenshot({path,fullPage:true});await info.attach("privacy",{path,contentType:"image/png"});
+  for (const theme of ["dark", "light"]) {
+    if (await page.locator("html").getAttribute("data-theme") !== theme)
+      await page.getByRole("button", {name:/theme/i}).click();
+    await page.evaluate(()=>document.fonts.ready);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const path=info.outputPath(`privacy-${theme}-${info.project.name}.png`);await page.screenshot({path,fullPage:true});await info.attach("privacy-"+theme,{path,contentType:"image/png"});
+  }
   await page.evaluate(()=>document.fonts.ready);
   expect(await page.evaluate(()=>document.fonts.check('16px "DM Sans"'))).toBe(true);
   for(const name of ["bricolage-grotesque","dm-sans","dm-mono-400","dm-mono-500","instrument-serif-italic"]){

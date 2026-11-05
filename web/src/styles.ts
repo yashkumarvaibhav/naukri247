@@ -2,6 +2,7 @@ export const SITE_CSS = `
 .resume-import { border:1px solid var(--line);padding:20px;border-radius:16px;margin:24px 0; }
 .resume-import>input[type=file][hidden] { display:none; }
 .resume-import>input[type=file] { display:block;max-width:100%;margin:12px 0; }
+.resume-import>.resume-review-heading { margin-top:24px; }
 .resume-review-cards { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0; }
 .resume-review-cards .resume-card { margin:0; }
 @media(max-width:700px){.resume-review-cards{grid-template-columns:minmax(0,1fr)}}
@@ -14,8 +15,10 @@ export const SITE_CSS = `
 .privacy-ending { white-space:nowrap; }
 .account-panel .privacy-consent a { display:inline; }
 .account-menu { position:relative; }
-.account-menu summary { cursor:pointer; color:var(--muted); }
-.account-menu>div { position:absolute;right:0;top:32px;min-width:180px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;z-index:50; }
+.account-menu summary { list-style:none; }
+.account-menu summary::-webkit-details-marker { display:none; }
+.account-menu summary:hover,.account-menu[open] summary { border-color:var(--accent); }
+.account-menu>div { position:absolute;right:0;top:calc(100% + 8px);min-width:180px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;z-index:50; }
 .account-menu>div a { display:block; margin-bottom:10px; }
 .header:has(.account-menu) .nav { font-size:14px;gap:10px; }
 @media(max-width:500px){.header:has(.account-menu) .header-inner{gap:12px;flex-wrap:wrap;padding:12px 0}.header:has(.account-menu) .nav{width:100%;justify-content:space-between}.header:has(.account-menu) .wordmark{font-size:23px}}

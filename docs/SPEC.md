@@ -60,7 +60,12 @@ the database stays in East Asia until Q-01's move before broad launch.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
   that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
-  in-app deletion (AU-8/AU-10) ships. Sign-up states that creating an account accepts this notice.
+  in-app deletion (AU-8/AU-10) ships. State backup retention: Azure automatic restore points for 7 days
+  and our encrypted nightly account/profile backups on the API server in the same Azure region for up to
+  about 8 weeks (14 daily + 8 weekly copies); removed records may remain until backups age out.
+  The résumé notice must match the storage setting: read in memory, nothing saved before confirmation,
+  and an optional private R2 copy only when storage is configured and the user opts in (off by default);
+  otherwise discard the file after reading. Sign-up states that creating an account accepts this notice.
 - **RL-6 Rollback.** Worker: roll back to the previous version ID (currently public preview `71644a0a…`).
   API: keep the previous jar and restart it. Migrations are forward-only and additive, so the previous jar
   still works on the newer schema. The runbook states the exact commands.

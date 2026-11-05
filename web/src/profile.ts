@@ -14,7 +14,15 @@ const fields: Record<string, Field[]> = {
   preferences: [["roles","Target roles","roles"],["jobTypes","Job types","checks","full_time:Full-time|internship:Internship|contract:Contract|part_time:Part-time"],["workModes","Work modes","checks","remote:Remote|hybrid:Hybrid|onsite:Onsite"],["locations","Preferred locations (one per line)","lines"],["relocate","Open to relocate","checkbox"],["remoteIndia","Include remote roles open to India","checkbox"],["salaryMin","Expected annual salary minimum (INR)","number"],["salaryMax","Expected annual salary maximum (INR)","number"],["stipendMin","Expected monthly stipend minimum (INR)","number"],["companyTypes","Company types","checks","product:Product|services:Services|gcc:GCC|startup:Startup|consulting:Consulting"]],
 };
 
-function profileClient(schema: Record<string, Field[]>): void {
+export function resumeReviewSummary(sections: Record<string, string>): string {
+  const states = Object.values(sections);
+  const empty = states.filter(state => state === "Empty").length;
+  return empty === 0
+    ? `We filled all ${states.length} sections. Check each one before saving.`
+    : `We filled ${states.length - empty} of ${states.length} sections. ${empty} ${empty === 1 ? "section is marked Empty and needs" : "sections are marked Empty and need"} your help.`;
+}
+
+function profileClient(schema: Record<string, Field[]>, reviewSummary: typeof resumeReviewSummary): void {
   const root=document.getElementById("profile-editor");if(!root)return;
   type Row=Record<string, any>;
   let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, dirty=false, conflicted=false, active="basics", generation=0, revalidation=0;
@@ -88,7 +96,7 @@ function profileClient(schema: Record<string, Field[]>): void {
     busy=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
     let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
     if(!response.ok){importError=resumeError(data.code,response.status);render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
-    original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=data.message;
+    original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=data.message.startsWith("We filled ")?reviewSummary(data.sections):data.message;
     const incoming=data.profile as Row;
     for(const key of Object.keys(incoming)){choices[key]=version?"keep":"use";if(!version && (key!=="basics"||Object.keys(incoming.basics||{}).length))draft[key]=structuredClone(incoming[key]);}
     changed();render();window.scrollTo({top:0,left:0,behavior:"instant"});
@@ -99,7 +107,7 @@ function profileClient(schema: Record<string, Field[]>): void {
     const label=node("label","Upload résumé",{for:"resume-file",class:"btn primary",tabindex:"0",role:"button"});label.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});append(panel,label,picker,button("Start from scratch",()=>{if(busy)return;if(original){draft=structuredClone(original);dirty=originalDirty;}clearImport();render();root!.querySelector<HTMLInputElement>("#profile-basics-name")?.focus();},"btn"));
     panel.addEventListener("dragover",e=>e.preventDefault());panel.addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer?.files[0];if(f)void readResume(f);});
     if(busy)append(panel,node("p","Reading your résumé…",{role:"status"}));if(importError)append(panel,node("p",importError,{role:"alert"}));
-    if(imported){const cards=node("div","",{class:"resume-review-cards"});append(panel,node("h2","Review your résumé draft"),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
+    if(imported){const cards=node("div","",{class:"resume-review-cards"});append(panel,node("h2","Review your résumé draft",{class:"resume-review-heading"}),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
       for(const [key,title]of [["basics","Contact & links"],...sections.filter(([id])=>!["basics"].includes(id!))]){
         const card=node("article","",{class:"resume-card"});const value=imported.profile[key!];const status=imported.sections[key!]||(Object.values(value||{}).some(item=>Array.isArray(item)?item.length>0:item!==""&&item!==null&&item!==undefined&&item!==false)?"Check this":"Empty");append(card,node("h3",title!),node("span",status,{class:"chip"}));
         const preview=typeof value==="string"?value:Array.isArray(value)?value.map((x:Row)=>x.name||x.title||x.institute||x.company||"").filter(Boolean).join(" · "):Object.values(value||{}).filter(x=>typeof x==="string").join(" · ");append(card,node("p",preview||"Add what matters to you.",{class:"muted"}));
@@ -147,4 +155,4 @@ function profileClient(schema: Record<string, Field[]>): void {
   const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",()=>ended());
   void load();
 }
-export const PROFILE_SCRIPT = `(${profileClient.toString()})(${JSON.stringify(fields)});`;
+export const PROFILE_SCRIPT = `(${profileClient.toString()})(${JSON.stringify(fields)},${resumeReviewSummary.toString()});`;

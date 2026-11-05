@@ -165,3 +165,21 @@ widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
 Timeout cancellation is cooperative in the requested in-process design. A stuck parser holds the one slot until
 it exits or the API restarts; it cannot spawn replacement parses. This limitation and the optional child-JVM
 isolation question are explicit in docs/PROFILE.md and the report; CI is not proof against every hostile file.
+
+
+## 04c-a privacy copy and résumé polish (2026-11-05)
+
+- RL-5 / SE-3: `web/src/render.ts` removes the stale upload prohibition and states Azure's
+  7-day restore points plus encrypted nightly account/profile backups on the API server in
+  East Asia, up to about 8 weeks (14 daily + 8 weekly), including deleted-record persistence.
+  The résumé storage/consent notice and all other privacy claims are preserved. SPEC RL-5
+  now requires accurate backup retention and a notice matching the résumé storage setting.
+- U-8 / PR-4: `web/src/profile.ts` formats review counts from parser section states; no Empty
+  advice when all eight are filled, an explicit count otherwise. The unsupported-layout warning
+  remains unchanged. `web/src/styles.ts` gives the review heading 24px above the upload actions.
+- WE-2 / D-051 / D-052: the native Account disclosure uses the existing button style, with
+  browser markers suppressed and the dropdown positioned below it; keyboard behavior retained.
+- Coverage: `web/src/profile.test.ts` privacy/storage assertions and zero/some/singular Empty
+  summaries; `web/browser/privacy.spec.ts` and `resume.spec.ts` capture both themes at 360/1280,
+  check layout/overflow, summary text, menu appearance and keyboard open/Escape.
+  CI and visual review evidence: `docs/reports/04c-a-privacy-copy.md`. No deploy or merge.
