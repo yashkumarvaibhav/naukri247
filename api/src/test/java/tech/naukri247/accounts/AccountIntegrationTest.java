@@ -2035,4 +2035,25 @@ class AccountIntegrationTest {
       db.execute("ALTER TABLE app.profiles DROP CONSTRAINT ci_profile_failure");
     }
   }
+
+  @Test
+  void profileStoredJsonbBudgetIsCheckedBeforeConstraintFailure() throws Exception {
+    var b = new Browser();
+    b.signup("profile-storage", "storage-profile@example.test");
+    var before = saveProfile(b, 0, richProfile());
+    var p = new HashMap<String, Object>();
+    p.put("summary", "");
+    p.put("projects", Collections.nCopies(40, Map.of("title", "t".repeat(160), "role", "r".repeat(160), "oneLiner", "d".repeat(80), "bullets", Collections.nCopies(6, "b".repeat(1000)))));
+    var normalized = profiles.validate(Profiles.JSON.readTree(JSONObjectUtils.toJSONString(p)));
+    int padding = Profiles.LIMIT - 100 - Profiles.JSON.writeValueAsBytes(normalized).length;
+    assertTrue(padding > 0 && padding <= 5000);
+    normalized.put("summary", "s".repeat(padding));
+    String body = Profiles.JSON.writeValueAsString(Map.of("version", 1, "profile", normalized));
+    assertTrue(body.length() <= Profiles.LIMIT);
+    assertTrue(db.queryForObject("SELECT octet_length(?::jsonb::text)", Integer.class, Profiles.JSON.writeValueAsString(normalized)) > Profiles.LIMIT);
+    assertEquals(413, rawProfile(b, body).statusCode());
+    var after = readProfile(b);
+    assertEquals(before.get("version"), after.get("version"));
+    assertEquals(profile(before), profile(after));
+  }
 }
