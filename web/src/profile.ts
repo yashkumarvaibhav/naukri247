@@ -283,7 +283,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
         custom.addEventListener("input",()=>{autoLabel.delete(link);link.label=custom.value;names();changed();});
         url.addEventListener("input",()=>{link.url=url.value;const suggestion=h.suggestLinkLabel(url.value);if(suggestion&&suggestion!==link.label&&((!txt(link.label)&&!otherLabel.has(link))||autoLabel.has(link))){link.label=suggestion;autoLabel.add(link);select.value=suggestion;custom.hidden=true;names();}check(false);changed();});
         url.addEventListener("change",()=>{const v=url.value.trim();if(v&&!/^[a-z][a-z0-9+.-]*:/i.test(v)&&/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(v)){url.value="https://"+v;link.url=url.value;changed();}check(true);});
-        names();check(true);append(urlBox,urlLabel,url);append(row,select,urlBox,remove,custom,hint);append(box,row);
+        names();check(true);append(urlBox,urlLabel,url);append(row,select,custom,urlBox,remove,hint);append(box,row);
       });
       const add=button("+ Add link",()=>{list.push({label:"",url:""});changed();draw(true);},"btn");add.disabled=list.length>=10;append(box,add);
       if(list.length>=10)append(box,node("p","Up to 10 links.",{class:"meta"}));

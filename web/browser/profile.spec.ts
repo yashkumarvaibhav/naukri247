@@ -155,7 +155,7 @@ test("rail, editor and live structured preview at 360, 1024 and 1280 in both the
   await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");
   for(const theme of ["dark","light"]){
     if(await page.locator("html").getAttribute("data-theme")!==theme)await page.getByRole("button",{name:/theme/i}).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme",theme);await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme",theme);await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");await expect(page.locator(".profile-main .profile-section")).toBeVisible();
     for(const width of mobile?[360]:[1280,1024]){
       await page.setViewportSize({width,height:900});await page.evaluate(()=>document.fonts.ready);
       const box=async(selector:string)=>(await page.locator(selector).boundingBox())!;

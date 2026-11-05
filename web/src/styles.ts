@@ -470,7 +470,7 @@ html.intro-on { overflow: hidden; }
 .profile-rail,.profile-main,.profile-preview{min-width:0}
 .profile-rail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
 .profile-rail>*{min-width:0}
-.profile-completion,.profile-resume{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.profile-completion,.profile-resume{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .profile-completion strong{display:block;font:500 15px "DM Mono",ui-monospace,monospace}
 .profile-meter{height:6px;margin:10px 0 0;border-radius:6px;background:var(--surface-2);overflow:hidden}
 .profile-meter i{display:block;height:100%;width:0;background:var(--control);border-radius:6px;transition:width .2s ease}
@@ -478,8 +478,8 @@ html.intro-on { overflow: hidden; }
 .profile-checklist li{display:flex;gap:8px}
 .profile-checklist li.done{color:var(--text)}
 .profile-checklist li.done>span:first-child{color:var(--accent)}
-.profile-sections{display:flex;flex-direction:column;gap:4px}
-.profile-app .profile-sections .btn{justify-content:space-between;gap:10px;text-align:left;border-radius:10px;min-height:38px;padding:0 12px;font-size:14px;white-space:nowrap}
+.profile-sections{display:flex;flex-direction:column;gap:2px}
+.profile-app .profile-sections .btn{justify-content:space-between;gap:10px;text-align:left;border-radius:10px;min-height:34px;padding:0 12px;font-size:14px;white-space:nowrap}
 .profile-sections [aria-pressed=true]{background:var(--control);border-color:transparent;color:var(--peach-text);font-weight:600}
 .nav-count{font:12px "DM Mono",ui-monospace,monospace;color:var(--muted)}
 .profile-sections [aria-pressed=true] .nav-count{color:var(--peach-text)}
@@ -487,6 +487,8 @@ html.intro-on { overflow: hidden; }
 .profile-resume{display:flex;flex-direction:column;gap:8px}
 .profile-resume .btn{width:100%}
 .profile-resume p{margin:0}
+.profile-resume>.meta{font:12px "DM Sans","Segoe UI",sans-serif}
+.profile-app .profile-resume .btn{min-height:40px}
 .profile-resume .kicker{margin:8px 0 0}
 .profile-copy{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
 .profile-app .profile-copy .btn{width:auto;min-height:36px}
@@ -515,6 +517,9 @@ html.intro-on { overflow: hidden; }
 .profile-actions [role=status]:empty{display:none}
 .profile-links{margin:4px 0 8px}
 .profile-link{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) auto;gap:8px;align-items:center;margin:0 0 12px}
+.profile-link>select{grid-area:1/1}
+.profile-link>.link-url{grid-area:1/2}
+.profile-link>.btn{grid-area:1/3}
 .profile-link .link-custom,.profile-link .field-hint{grid-column:1/-1}
 .profile-link .link-custom[hidden]{display:none}
 .field-hint{margin:0;color:var(--accent);font-size:13px}
@@ -575,12 +580,13 @@ html.intro-on { overflow: hidden; }
   .profile-app[data-view=preview] .profile-main{display:none}
   .profile-app:not([data-view=preview]) .profile-preview{display:none}
   .profile-sections{flex-direction:row;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
-  .profile-app .profile-sections .btn{flex:0 0 auto}
+  .profile-app .profile-sections .btn{flex:0 0 auto;min-height:40px}
+  .profile-app .profile-resume .btn{min-height:44px}
   .profile-resume{flex-direction:row;flex-wrap:wrap;align-items:center}
   .profile-resume .btn{width:auto;flex:1 1 140px}
   .profile-resume p,.profile-copy{flex-basis:100%}
 }
 @media(min-width:700px) and (max-width:1023px){.profile-rail{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.profile-sections{grid-column:1/-1}.profile-checklist{grid-template-columns:1fr 1fr}}
-@media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1}.profile-link{grid-template-columns:minmax(0,1fr) auto}.profile-link .link-url{grid-column:1/-1;grid-row:2}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
+@media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1}.profile-link{grid-template-columns:minmax(0,1fr) auto}.profile-link>.btn{grid-area:1/2}.profile-link>.link-url{grid-area:auto/1/auto/-1}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
 
 `.trim();
