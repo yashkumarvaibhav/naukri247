@@ -56,7 +56,7 @@ final class ResumeExtraction {
     }catch(ApiError e){throw e;}catch(Exception e){throw new ApiError(422,"resume_invalid");}
   }
   static void preflight(byte[] bytes){
-    int count=0,total=0;boolean main=false,content=false;Set<String> names=new HashSet<>();
+    int[] xmlNodes={0};int count=0,total=0;boolean main=false,content=false;Set<String> names=new HashSet<>();
     try(var zip=new ZipInputStream(new ByteArrayInputStream(bytes))){
       ZipEntry entry;
       while((entry=zip.getNextEntry())!=null){
@@ -72,12 +72,27 @@ final class ResumeExtraction {
           String xml=new String(data,StandardCharsets.UTF_8);
           if(xml.indexOf('\0')>=0||xml.contains("<!DOCTYPE")||xml.contains("<!ENTITY"))throw new ApiError(415,"resume_wrong_type");
           if(xml.contains("macroEnabled")||xml.contains("vbaProject")||xml.contains("altChunk"))throw new ApiError(415,"resume_wrong_type");
+          xmlBudget(data,xmlNodes);
           if(name.equals("[Content_Types].xml"))content=xml.contains("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml");
           if(name.equals("word/document.xml"))main=true;
         }
       }
     }catch(ApiError e){throw e;}catch(Exception e){throw new ApiError(415,"resume_wrong_type");}
     if(!main||!content)throw new ApiError(415,"resume_wrong_type");
+  }
+  static void xmlBudget(byte[] bytes,int[] nodes) throws Exception {
+    var factory=javax.xml.parsers.SAXParserFactory.newDefaultInstance();factory.setNamespaceAware(true);
+    factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING,true);
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);
+    factory.setFeature("http://xml.org/sax/features/external-general-entities",false);
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities",false);
+    var parser=factory.newSAXParser();parser.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD,"");parser.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA,"");
+    parser.parse(new ByteArrayInputStream(bytes),new org.xml.sax.helpers.DefaultHandler(){
+      int depth,characters;
+      @Override public void startElement(String uri,String local,String name,org.xml.sax.Attributes attributes){if(Thread.currentThread().isInterrupted()||++nodes[0]>20000||++depth>40||attributes.getLength()>64)throw new ApiError(422,"resume_limit");for(int i=0;i<attributes.getLength();i++)if(attributes.getValue(i).length()>4096)throw new ApiError(422,"resume_limit");}
+      @Override public void endElement(String uri,String local,String name){depth--;}
+      @Override public void characters(char[] chars,int start,int length){characters+=length;if(Thread.currentThread().isInterrupted()||characters>TEXT_LIMIT)throw new ApiError(422,"resume_limit");}
+    });
   }
   static final class CheckedRead extends RandomAccessReadBuffer {
     long work; int calls;

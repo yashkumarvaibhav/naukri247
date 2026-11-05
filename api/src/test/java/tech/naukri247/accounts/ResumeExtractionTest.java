@@ -30,4 +30,10 @@ class ResumeExtractionTest {
     }
   }
 
+  @Test void xmlNodeDepthAndAttributeBudgetsApplyBeforePoiObjectConstruction() throws Exception {
+    code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.zip("word/document.xml","<root>"+"<node/>".repeat(21000)+"</root>")));
+    code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.zip("word/document.xml","<a>".repeat(41)+"</a>".repeat(41))));
+    code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.zip("word/document.xml","<a x='"+"v".repeat(5000)+"'/>")));
+  }
+
 }
