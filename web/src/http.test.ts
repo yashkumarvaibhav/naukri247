@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { handleRequest, renderFailure, safeNext, safeJobNext } from "./http.ts";
-import { EMPTY_FILTERS_MESSAGE } from "./render.ts";
+import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8"));
@@ -292,8 +292,12 @@ test("D-051 display name stays in every page title and header, including unavail
       assert.doesNotMatch(html, /<title>[^<]*naukri247[^<]*<\/title>/, path);
       assert.match(html, /<a class="wordmark" href="\/(?:jobs)?">naukri<span>24x7<\/span><\/a>/, path);
       assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
+      const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+      assert.ok(footer.includes('href="/privacy"') && footer.includes(FOOTER_DISCLAIMER), path);
+      assert.equal(html.includes("function profileClient"), path === "/profile", path);
     }
   }
+  assert.ok((await renderFailure().text()).includes(FOOTER_DISCLAIMER));
   const unavailable = await handleRequest(new Request("https://preview.local/"), { ok: false }, publicEnv);
   assert.equal(unavailable.status, 503);
   assert.match(await renderFailure().text(), /<title>[^<]*naukri24x7[^<]*<\/title>/);

@@ -6,6 +6,10 @@ import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } f
 import { SITE_CSS } from "./styles.ts";
 import type { JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
 
+/** D-060: shown under the privacy links on every page. */
+export const FOOTER_DISCLAIMER =
+  "naukri24x7 is not affiliated with the companies listed. Company names belong to their owners. All applications happen on the employers' own sites.";
+
 export const EMPTY_FILTERS_MESSAGE =
   "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
 
@@ -87,7 +91,7 @@ function shell(options: {
   <main id="content" class="wrap">
     ${options.main}
   </main>
-  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a></p></footer>
+  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
 </body>
 </html>`;
 }
@@ -353,9 +357,9 @@ export function renderPrivacy(chrome: Chrome): string {
   <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. Your profile is private to your account in this pilot. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
   <h2>Where it goes</h2><p>Account and profile records are stored in Azure Database for PostgreSQL in East Asia (Hong Kong), with the API in the same region. Cloudflare serves and protects the website and forwards account requests; your browser holds secure sign-in cookies and site preferences. Unsaved profile drafts stay only in the page memory until you save or leave. Personal data never goes to our shared crawl server.</p>
   <p>Resend sends verification and recovery email and receives the delivery address and message. Google receives sign-in information only if you choose Continue with Google; we request your verified email, name and stable Google identifier. We do not keep Google access tokens.</p>
-  <h2>Résumé imports and optional copies</h2><p>We read PDF and DOCX résumés in memory on the API server to create an editable draft. No imported profile is saved until you confirm it. Unsaved drafts and selected files stay only in page memory. We keep a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured and you tick “Keep a private copy of my résumé” (off by default). When storage is off, the file is discarded after reading. The database stores metadata for retained copies, without extracted text. You can delete a retained copy from your profile at any time; deleting a copy does not remove your saved profile.</p>
+  <h2>Resume imports and optional copies</h2><p>We read PDF and DOCX resumes in memory on the API server to create an editable draft. No imported profile is saved until you confirm it. Unsaved drafts and selected files stay only in page memory. We keep a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured and you tick “Keep a private copy of my resume” (off by default). When storage is off, the file is discarded after reading. The database stores metadata for retained copies, without extracted text. You can delete a retained copy from your profile at any time; deleting a copy does not remove your saved profile.</p>
   <h2>Why we keep it</h2><p>We use this information to run your account, save your profile, verify sign-ins and protect the service. We do not sell your information or use it for ads. This site uses no advertising or analytics trackers.</p>
   <h2>Retention and deletion requests</h2><p>Your account and saved profile remain until deletion is requested. Sessions expire after 30 days without renewal. Expired sign-in flows and abuse records are cleaned regularly; security events are kept for up to 90 days. Azure keeps automatic database restore points for 7 days. We also make encrypted nightly backups of account and profile records, kept in Cloudflare R2 in Asia-Pacific for up to about 8 weeks (14 daily + 8 weekly copies). A bucket rule deletes anything older than 70 days. Removed records can remain in these encrypted backups until they age out.</p>
-  <p>In-app account deletion is not available yet. To request deletion or ask a privacy question, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a> from your verified account email. We will verify ownership and handle the request manually. The database will move to an India region before broad launch.</p>
+  <p>In-app account deletion is not available yet. To request deletion or ask a privacy question, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a> from your verified account email. We will verify ownership and handle the request manually. If our hosting region changes, we will update this notice first.</p>
   </article>`});
 }
