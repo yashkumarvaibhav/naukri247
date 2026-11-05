@@ -2,7 +2,7 @@
 
 ## Progress / resume point
 
-2026-11-05. Branch `task/02a-wider-coverage`, base `c14bb45`. **Source implementation and read-only verification complete; Azure crawl acceptance pending. No merge/deploy/schedule.**
+2026-11-06. Branch `task/02a-wider-coverage`, base `c14bb45` (no rebase onto the web/docs-only main changes). **D-058 approved; migrations 006/007 applied; the full + repeat measurement is in progress. No merge/deploy/schedule.**
 
 The seed list grows **111 → 138 boards**, adding 27 verified identities. Workable and bounded schema.org JobPosting connectors are implemented. Original candidates, additional discovery, platform research, outcomes, resource receipts and the read-only Azure baseline are committed under `data/research/02a/`.
 
@@ -138,3 +138,11 @@ Classifier and vocabulary diffs from `c14bb45` are empty. The frozen classifier 
 3. Most company pages have no directly usable JobPosting JSON-LD within the initial eight-page budget, are client-rendered, redirect across hosts, fail transport or disallow robots. A capped negative is not proof of zero jobs. Review allowed sitemap paths or actual public APIs per company; leave bot protection intact. No headless browser work was added.
 4. Keep measuring **canonical unique eligible tech jobs**, not worldwide counts, witness counts or platform/source rows. Requisition/normalized-URL dedup spans platforms within the same corporate identity; MinHash and cross-company agency-repost layers remain outside CR-8's implemented scope.
 5. Refresh scheduling is still absent by explicit request. Once manual acceptance is complete, a separately authorized schedule/freshness task is needed; no crontab/timer was added. The live site's existing snapshot and all deploy state are unchanged.
+
+## 2026-11-06 measurement checkpoint
+
+- Read-only before snapshot (`data/research/02a/live-before.json`): Azure `naukri247-db2`, database `naukri247`, role `naukri247_crawler`; versions 001–003, 3,494 canonical jobs, 3,711 source rows, 3,494 search rows, no missing/orphan search rows or jobs without sources, and zero duplicate URL/requisition groups.
+- The automatic migrator has applied 006 and 007, confirmed with a read-only snapshot. Existing descriptions are forced through extraction by `--decisions` on the first crawl. The second crawl uses ordinary ETags and the same crawler binary.
+- Frozen measurement input: 138 boards / 27 promoted identities, global HTTP concurrency 16, host concurrency/rate capped at 2 / 2 req/s (Workable 1 req/s), request timeout 60s, Workday page cap 500, JSON-LD shared host cap 100. `nice -n 19`, CPU affinity 0,1, GOMAXPROCS=2, GOMEMLIMIT=768MiB. Code/data copied only into `app/02a/`; persistent logs/receipts stay under the allowed folder.
+- `naukri247-measure` is a read-only repeatable-read jobs-schema snapshot command. It checks the approved server and limited role, never queries app, and compares canonical job IDs against the before snapshot. Its attribution separates new IDs backed by new boards from the stricter unique coverage increment (new IDs available exclusively through the new boards). A shared job found by both old and new boards is not counted as exclusive incremental coverage. Baseline reads use os.Root; CI tests early refusal of unapproved hosts/insecure TLS and missing baseline IDs.
+- D-058 aggregator research: `aggregator-discovery.json` records public root/terms/about response metadata and ATS link hints only. Three allowed Jobfound pages yielded Twilio (already seeded) and `xohealthinc` (eligibility unverified; not promoted). Canonical EngineerHub root was a JS shell; Hirasta robots was unavailable, so skipped. No aggregator listings were ingested and no JS/headless browser was used. The measurement seed set stays frozen.
