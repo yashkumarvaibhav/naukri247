@@ -71,3 +71,29 @@ test("reduced motion makes the homepage static and skips the intro", async ({ pa
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe("auto");
   await expect(page.getByRole("button", { name: /Pause motion/ })).toHaveCount(0);
 });
+
+test("D-051 header fits and uses the theme text and orange accent", async ({ page }, info) => {
+  await page.goto("/privacy");
+  for (const theme of ["dark", "light"]) {
+    if (await page.locator("html").getAttribute("data-theme") !== theme)
+      await page.getByRole("button", { name: /theme/i }).click();
+    await expect(page).toHaveTitle("Privacy notice — naukri24x7");
+    await expect(page.locator(".wordmark")).toHaveText("naukri24x7");
+    await expect(page.locator(".wordmark span")).toHaveText("24x7");
+    expect(await page.locator(".wordmark").evaluate((element) => {
+      const root = getComputedStyle(document.documentElement);
+      const probe = document.createElement("span");
+      element.append(probe);
+      probe.style.color = root.getPropertyValue("--text");
+      const text = getComputedStyle(probe).color;
+      probe.style.color = root.getPropertyValue("--accent");
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      const rect = element.getBoundingClientRect();
+      return getComputedStyle(element).color === text
+        && getComputedStyle(element.querySelector("span")!).color === accent
+        && rect.left >= 0 && rect.right <= innerWidth;
+    })).toBe(true);
+    await capture(page, info, "header-privacy-" + theme);
+  }
+});
