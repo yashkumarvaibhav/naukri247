@@ -1,4 +1,5 @@
 import { expect, test } from "./ci-test.ts";
+const DISCLAIMER="naukri24x7 is not affiliated with the companies listed. Company names belong to their owners. All applications happen on the employers' own sites.";
 
 test("privacy is public during API outages and linked from the footer", async ({page}, info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
@@ -6,17 +7,23 @@ test("privacy is public during API outages and linked from the footer", async ({
   await page.goto("/privacy");await expect(page.getByRole("heading",{name:"Privacy notice",exact:true})).toBeVisible();
   for(const text of ["Hong Kong","Resend","Google","do not sell","privacy@naukri247.tech","7 days","encrypted nightly backups","up to about 8 weeks (14 daily + 8 weekly copies)","kept in Cloudflare R2 in Asia-Pacific","A bucket rule deletes anything older than 70 days.","Removed records can remain in these encrypted backups until they age out."])
     await expect(page.locator("article")).toContainText(text);
-  await expect(page.locator("article")).not.toContainText("does not accept résumé");
+  await expect(page.locator("article")).not.toContainText(/résumé/i);
+  await expect(page.locator("article")).toContainText("We read PDF and DOCX resumes in memory on the API server");
+  await expect(page.locator("article")).toContainText("Azure Database for PostgreSQL in East Asia (Hong Kong)");
+  await expect(page.locator("article")).toContainText("If our hosting region changes, we will update this notice first.");
+  await expect(page.locator("article")).not.toContainText("India region");
   await expect(page.locator("article")).not.toContainText("Separate R2 backups");
   await expect(page.locator("article")).not.toContainText("kept on the API server");
   await expect(page.locator("article")).toContainText("a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured");
   await expect(page.locator('footer a[href="/privacy"]')).toBeVisible();
+  await expect(page.locator("footer .footer-note")).toHaveText(DISCLAIMER);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   for (const theme of ["dark", "light"]) {
     if (await page.locator("html").getAttribute("data-theme") !== theme)
       await page.getByRole("button", {name:/theme/i}).click();
     await page.evaluate(()=>document.fonts.ready);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expect(page.locator("footer .footer-note")).toBeVisible();
     const path=info.outputPath(`privacy-${theme}-${info.project.name}.png`);await page.screenshot({path,fullPage:true});await info.attach("privacy-"+theme,{path,contentType:"image/png"});
   }
   await page.evaluate(()=>document.fonts.ready);
@@ -24,6 +31,7 @@ test("privacy is public during API outages and linked from the footer", async ({
   for(const name of ["bricolage-grotesque","dm-sans","dm-mono-400","dm-mono-500","instrument-serif-italic"]){
     const response=await page.request.get("/fonts/"+name+".woff2");expect(response.status()).toBe(200);expect((await response.body()).subarray(0,4).toString()).toBe("wOF2");
   }
+  await page.goto("/");await expect(page.locator("footer .footer-note")).toHaveText(DISCLAIMER);await expect(page.locator('footer a[href="/privacy"]')).toHaveCount(1);
   expect(remote).toEqual([]);expect(errors).toEqual([]);
 });
 
