@@ -72,8 +72,14 @@ final class ResumeAccuracyFixtures {
         draw(stream, font, "River Example", 40, 765);
         float x = 40;
         for (var link : TARGETS.entrySet()) {
-          draw(stream, font, link.getKey(), x, 751);
-          float width = font.getStringWidth(link.getKey()) / 1000 * 9;
+          String label =
+              switch (link.getKey()) {
+                case "Phone" -> "+91-0000000000";
+                case "Email" -> "river@example.test";
+                default -> link.getKey();
+              };
+          draw(stream, font, label, x, 751);
+          float width = font.getStringWidth(label) / 1000 * 9;
           annotation(page, link.getValue(), x, 749, width, 11);
           x += width + 12;
         }

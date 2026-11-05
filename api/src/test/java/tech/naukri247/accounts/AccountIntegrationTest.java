@@ -2200,19 +2200,25 @@ class AccountIntegrationTest {
     var b = new Browser();
     b.signup("accuracy-fixture", "accuracy-fixture@example.test");
     int version = 0;
-    for (byte[] bytes : new byte[][] {ResumeAccuracyFixtures.linkedPdf(), ResumeAccuracyFixtures.linkedDocx()}) {
+    for (byte[] bytes :
+        new byte[][] {ResumeAccuracyFixtures.linkedPdf(), ResumeAccuracyFixtures.linkedDocx()}) {
       var response = upload(b, bytes);
       assertEquals(200, response.statusCode());
       assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
       assertFalse(response.body().contains("résumé"));
-      assertEquals(version, db.queryForObject("SELECT coalesce(max(version),0) FROM app.profiles", Integer.class));
+      assertEquals(
+          version,
+          db.queryForObject("SELECT coalesce(max(version),0) FROM app.profiles", Integer.class));
       var parsed = b.json(response);
-      var save = b.call("PUT", "/api/profile", Map.of("version", version, "profile", parsed.get("profile")));
+      var save =
+          b.call(
+              "PUT", "/api/profile", Map.of("version", version, "profile", parsed.get("profile")));
       assertEquals(200, save.statusCode(), save.body());
       version++;
       var saved = profile(readProfile(b));
       assertEquals(2, ((List<?>) saved.get("education")).size());
-      assertEquals("9.52", ((Map<?, ?>) ((List<?>) saved.get("education")).getFirst()).get("grade"));
+      assertEquals(
+          "9.52", ((Map<?, ?>) ((List<?>) saved.get("education")).getFirst()).get("grade"));
       assertTrue(saved.toString().contains("https://github.com/fake-river/beacon"));
       assertTrue(saved.toString().contains("Software Engineer"));
       assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
