@@ -33,3 +33,15 @@ scripts/mudit_run.sh crawl
 ```
 
 That sources `env.sh`, builds with the Go toolchain in `go/`, and reads `config/crawler.env`. Live crawls use `nice -n 19`. CI (`.github/workflows/crawler.yml`) runs vet, staticcheck, gosec, govulncheck, and `go test -race` against Postgres 18.
+
+Coverage expansion adds Workable's public widget and bounded schema.org JobPosting career-page discovery.
+`seeds verify --report results.json` preserves discovery provenance and requires an India tech witness;
+`crawl --report run.json` records per-host HTTP attempts/304s plus merged-source counts.
+For JSON-LD, `--career-pages N` caps pages per host across all its seeded paths (default 100, hard cap 200).
+Capped or malformed observations cannot advance expiry misses. The new seed list has 138 boards;
+verification is not a refreshed job-total measurement. See [the 02a report](docs/reports/02a-wider-coverage.md).
+
+**Live crawl prerequisite:** main contains extraction migration 006; starting a database crawl applies it
+through the automatic migrator. The 02a checklist excludes extraction rollout, so its Azure full/repeat
+runs await an explicit prerequisite decision. Do not use `migrate`/database `crawl` to bypass that gate.
+Remote 02a builds use the isolated `~/Crypto_Paper_2/naukri247/app/02a/` copy; tests remain CI-only.

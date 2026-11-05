@@ -165,3 +165,22 @@ widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
 Timeout cancellation is cooperative in the requested in-process design. A stuck parser holds the one slot until
 it exits or the API restarts; it cannot spawn replacement parses. This limitation and the optional child-JVM
 isolation question are explicit in docs/PROFILE.md and the report; CI is not proof against every hostile file.
+
+## 02a — wider coverage (2026-11-05)
+
+Source/CI and read-only verification status below; **full + repeat Azure crawl acceptance is pending the migration-006 prerequisite decision**. Existing 001–003 and all 3,494 stored jobs are unchanged. This does not activate extraction, classifiers, schedules or a site release.
+
+| ID | Status | Code / artifacts | Tests / evidence | Notes |
+|---|---|---|---|---|
+| CR-1 | done (source); live ingestion pending | `platform/workable`, `platform/jsonld`, `007_coverage_sources.sql` | connector fixtures and CI cross-builds; `data/research/02a/public-probes.json` | Public Workable widget and same-origin schema.org pages; Keka/Darwinbox/Zoho research did not establish a usable public robots-allowed JSON endpoint, so no connector for them. |
+| CR-2 | done (source/verification) | shared `httpclient`, `MinimumHostDelay`, `ReserveDiscoveryPage`, `crawl/finish` | host-budget/metrics/rate tests; forbidden-detail regression; recorded verification refusals | Host caps retained; Workable ≤1 request/s; 403/rate/protection stops the board including detail calls; no browsers/bypasses. |
+| CR-3 | done (source); repeat live check pending | Workable conditional fetch, guarded pagination; JSON-LD omits aggregate-index ETag | `workable/TestPublicWidgetPaginationAnd304` | Workable probes offered no ETag. An index's ETag cannot validate linked job pages. |
+| CR-5 / CR-6 | unchanged rules | both sources enter existing `finish`, `filter` | `TestCoverageSourcesUseExistingIndiaTechFilters`, frozen benchmark | Classifier and vocabulary diffs are empty; no GPU work. |
+| CR-8 / CR-9 / CR-10 | source tests pass; live acceptance pending | shared store; `ApplyResult.Merged`; malformed/capped observations truncated | `TestCoveragePlatformsDedupExpiryAndIncompleteObservations`, existing churn/hook/fingerprint tests | Cross-platform same-company requisition/URL merge, no misses on failures/caps, two good misses, hook/fingerprint; no live expiry/no-churn claim. |
+| CR-11 | done (verification/seed artifact) | `seed_boards.csv` 138 identities; `seed_discovered_02a.csv`; per-row JSON/CSV outcomes | `TestRepositoryCoverageSeeds`; remote verification receipts | Original CSV has 458 records (459 lines). Its 74 accepted boards are all existing. New discovery promotes 27: GH +2, WD +9, Ashby +1, Workable +11, JSON-LD +4. Endpoint verification is not a job-total/freshness measurement. |
+| CR-12 | done (source) | `seeds verify --report`, `crawl --report`, `stats` schema versions, public `naukri247-inspect` | crawl/HTTP/store/seed tests; remote evidence | Preserve `how_found`, apply existing tech rules before promotion, report every outcome, host HTTP status/304 metrics and merged attachments. |
+| CR-13 | todo (explicitly excluded) | no scheduler changes | — | No crontab, timers or schedule. |
+| CR-14 | partial (build/verification done; DB crawls pending) | exact source copy in remote `app/02a/`, build/verification under nice 19, CPUs 0,1 | time receipts: original 8m06s / 29,476 KiB RSS; company-list 8m10s / 143,176 KiB RSS | `env.sh`, redirected caches, ≤2 CPU affinity, public data only; final same-binary full/repeat metrics await 006 decision. |
+| DM-1 | additive source migration only; unapplied live | `007_coverage_sources.sql` changes only allowed board platform values | migration and new-platform store tests on CI Postgres 18 | Main's 006 prerequisite conflicts with 02a's exclusion of extraction rollout; Azure is still 001–003. |
+
+Full evidence, commands, limits and resumption gate: `docs/reports/02a-wider-coverage.md`.

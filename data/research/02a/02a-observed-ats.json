@@ -1,0 +1,402 @@
+[
+  {
+    "Board": {
+      "Company": "Accenture",
+      "Domain": "accenture.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "accenture",
+      "Site": "AccentureCareers",
+      "WD": "wd103",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.accenture.com/in-en/careers -\u003e observed ATS link https://accenture.wd103.myworkdayjobs.com/AccentureCareers/userHome"
+    },
+    "Status": "empty",
+    "India": 0,
+    "Total": 2000,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Affinidi",
+      "Domain": "affinidi.com",
+      "Platform": "greenhouse",
+      "Token": "affinidi",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.affinidi.com/careers -\u003e observed ATS link https://boards.greenhouse.io/affinidi"
+    },
+    "Status": "empty",
+    "India": 1,
+    "Total": 6,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Airbus",
+      "Domain": "airbus.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "ag",
+      "Site": "Airbus",
+      "WD": "wd3",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.airbus.com/careers.html -\u003e observed ATS link https://ag.wd3.myworkdayjobs.com/Airbus"
+    },
+    "Status": "ok",
+    "India": 20,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Better",
+      "Domain": "better.com",
+      "Platform": "ashby",
+      "Token": "better-mortgage",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://better.com/about-us/careers -\u003e observed ATS link https://jobs.ashbyhq.com/better-mortgage"
+    },
+    "Status": "ok",
+    "India": 2,
+    "Total": 4,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Celigo",
+      "Domain": "celigo.com",
+      "Platform": "greenhouse",
+      "Token": "celigo",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.celigo.com/company/careers/ -\u003e observed ATS link https://job-boards.greenhouse.io/celigo/jobs/8053829"
+    },
+    "Status": "ok",
+    "India": 1,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Checkout.com",
+      "Domain": "checkout.com",
+      "Platform": "ashby",
+      "Token": "checkout.com",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.checkout.com/careers#jobs -\u003e observed ATS link https://jobs.ashbyhq.com/checkout.com/form/talent-communities"
+    },
+    "Status": "empty",
+    "India": 0,
+    "Total": 171,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Cloudera",
+      "Domain": "cloudera.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "cloudera",
+      "Site": "External_Career",
+      "WD": "wd5",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.cloudera.com/careers.html -\u003e observed ATS link https://cloudera.wd5.myworkdayjobs.com/External_Career"
+    },
+    "Status": "ok",
+    "India": 1,
+    "Total": 1,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Contra",
+      "Domain": "contra.com",
+      "Platform": "ashby",
+      "Token": "contra",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://contra.com/careers -\u003e observed ATS link https://jobs.ashbyhq.com/contra/8688ee62-1a8f-4535-bde8-db6959521cd8"
+    },
+    "Status": "empty",
+    "India": 0,
+    "Total": 7,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Dataminr",
+      "Domain": "dataminr.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "dataminr",
+      "Site": "Dataminr",
+      "WD": "wd12",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.dataminr.com/careers -\u003e observed ATS link https://dataminr.wd12.myworkdayjobs.com/Dataminr"
+    },
+    "Status": "empty",
+    "India": 0,
+    "Total": 22,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "F5",
+      "Domain": "f5.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "ffive",
+      "Site": "f5jobs",
+      "WD": "wd5",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.f5.com/company/careers/ -\u003e observed ATS link https://ffive.wd5.myworkdayjobs.com/f5jobs"
+    },
+    "Status": "ok",
+    "India": 20,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Flexport",
+      "Domain": "flexport.com",
+      "Platform": "greenhouse",
+      "Token": "flexport",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.flexport.com/careers/jobs/ -\u003e observed ATS link https://job-boards.greenhouse.io/flexport/jobs/7559949"
+    },
+    "Status": "empty",
+    "India": 4,
+    "Total": 190,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Gartner",
+      "Domain": "jobs.gartner.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "gartner",
+      "Site": "EXT",
+      "WD": "wd5",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://jobs.gartner.com/ -\u003e observed ATS link https://gartner.wd5.myworkdayjobs.com/EXT/job/Mumbai/Coordinator--PSS_114468-1/apply"
+    },
+    "Status": "ok",
+    "India": 19,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Genpact",
+      "Domain": "genpact.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "genpact",
+      "Site": "External_Careers",
+      "WD": "wd108",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.genpact.com/careers -\u003e observed ATS link https://genpact.wd108.myworkdayjobs.com/External_Careers"
+    },
+    "Status": "ok",
+    "India": 20,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Palo Alto Networks",
+      "Domain": "jobs.paloaltonetworks.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "paloaltonetworks",
+      "Site": "panwexternalcareers",
+      "WD": "wd5",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://jobs.paloaltonetworks.com/en/ -\u003e observed ATS link https://paloaltonetworks.wd5.myworkdayjobs.com/en-US/panwexternalcareers/introduceYourself?clientRequestID=06f06ca6dae2441d99391ed600fc2265"
+    },
+    "Status": "ok",
+    "India": 19,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Paytm",
+      "Domain": "paytm.com",
+      "Platform": "lever",
+      "Token": "paytm",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": true,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://paytm.com/careers/ -\u003e observed ATS link https://jobs.lever.co/paytm"
+    },
+    "Status": "dead",
+    "India": 0,
+    "Total": 0,
+    "Detail": "error: context deadline exceeded (Client.Timeout or context cancellation while reading body)",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Quantiphi",
+      "Domain": "quantiphi.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "quantiphi",
+      "Site": "Careers_at_Quantiphi",
+      "WD": "wd1",
+      "IndiaBased": true,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://quantiphi.com/careers/ -\u003e observed ATS link https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi"
+    },
+    "Status": "ok",
+    "India": 20,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Sprinklr",
+      "Domain": "sprinklr.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "sprinklr",
+      "Site": "careers",
+      "WD": "wd1",
+      "IndiaBased": true,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.sprinklr.com/careers/ -\u003e observed ATS link https://sprinklr.wd1.myworkdayjobs.com/careers?_gl=1*zwwtok*_ga*MjE0MDMwOTMyMC4xNzExMjkwMTcz*_ga_GD43S3NXZ0*MTcxNTg0Njg2Ni4xNTguMC4xNzE1ODQ2ODY4LjU4LjAuMA.."
+    },
+    "Status": "ok",
+    "India": 18,
+    "Total": 18,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Target",
+      "Domain": "corporate.target.com",
+      "Platform": "workday",
+      "Token": "",
+      "Tenant": "target",
+      "Site": "targetcareers",
+      "WD": "wd5",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://corporate.target.com/careers -\u003e observed ATS link https://target.wd5.myworkdayjobs.com/targetcareers/login?redirect=%2Ftargetcareers%2FuserHome"
+    },
+    "Status": "ok",
+    "India": 20,
+    "Total": 20,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": true,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "yugabyte",
+      "Domain": "yugabyte.com",
+      "Platform": "greenhouse",
+      "Token": "yugabyte",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/Kaustubh-Natuskar/moreThanFAANGM -\u003e https://www.yugabyte.com/careers/ -\u003e observed ATS link https://boards.greenhouse.io/yugabyte"
+    },
+    "Status": "ok",
+    "India": 3,
+    "Total": 13,
+    "Detail": "",
+    "Tech": 1,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "BharatX",
+      "Domain": "bharatx.tech",
+      "Platform": "workable",
+      "Token": "bharatx",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": false,
+      "HowFound": "https://github.com/abhishek-ssingh/List-of-companies -\u003e https://bharatx.tech/careers/ -\u003e observed ATS link https://apply.workable.com/bharatx/?lng=en"
+    },
+    "Status": "empty",
+    "India": 0,
+    "Total": 0,
+    "Detail": "no_india_tech_witness",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  }
+]
