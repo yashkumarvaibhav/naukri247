@@ -18,5 +18,5 @@ test("privacy is public without snapshot, account calls or individual job data",
   const response=await handleRequest(new Request("https://naukri247.tech/privacy"),{ok:false,reason:"missing"} as Parameters<typeof handleRequest>[1],{},async()=>{calls++;throw new Error("offline");});
   const html=await response.text();assert.equal(response.status,200);assert.equal(calls,0);
   for(const value of ["Hong Kong","Resend","Google","privacy@naukri247.tech","do not sell"])assert.ok(html.includes(value));
-  assert.ok(html.includes('href="/privacy"'));assert.ok(!html.includes("example.com/jobs/paypal"));
+  assert.ok(html.includes('href="/privacy"'));assert.ok(!html.includes("fonts.googleapis.com"));assert.ok(!html.includes("fonts.gstatic.com"));assert.ok(response.headers.get("content-security-policy")?.includes("font-src 'self'"));assert.ok(!html.includes("example.com/jobs/paypal"));
 });
