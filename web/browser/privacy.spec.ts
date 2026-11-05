@@ -19,6 +19,6 @@ test("privacy is public during API outages and linked from the footer", async ({
 
 test("signup states acceptance and links the notice",async({page})=>{
   test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated signup API");
-  await page.goto("/signup");await expect(page.getByText("Creating an account means you accept our",{exact:false})).toBeVisible();
+  await page.goto("/signup");await expect(page.locator('header a[href="/signup"]')).toHaveAttribute("aria-current","page");await expect(page.getByText("Creating an account means you accept our",{exact:false})).toBeVisible();
   await page.locator('.account-page a[href="/privacy"]').click();await expect(page).toHaveURL(/\/privacy$/);
 });
