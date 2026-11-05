@@ -72,7 +72,13 @@ no production rollout or profile/matching completion is claimed.
 | AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
-| AU-10 / PR-1…PR-5 / MA-* | todo | | | Account deletion, profile/resume and matching remain separate slices. |
+| AU-10 / PR-3 / PR-4 / MA-* | todo | | | Account deletion, résumé upload/parsing and matching remain separate slices. |
+| DM-2 | partial | `V003__manual_profiles.sql`; `Profiles` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; résumé/search/tracker records deferred. |
+| PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
+| PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
+| PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Advisory 4-check completion implemented. Default-search creation / U-10 / SF-2 and matching explicitly deferred. |
+| U-5a / U-7 / U-9 | partial | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor implemented; résumé start/review remains deferred. |
+
 
 ## 2026-11-04 access revision — jobs require an account
 
