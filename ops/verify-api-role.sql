@@ -12,6 +12,21 @@ BEGIN
     PERFORM * FROM jobs.role_probe;
     RAISE EXCEPTION 'jobs read unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF has_schema_privilege(current_user, 'jobs', 'USAGE')
+     OR has_database_privilege(current_user, current_database(), 'CREATE')
+     OR has_database_privilege(current_user, current_database(), 'TEMP')
+  THEN RAISE EXCEPTION 'unexpected schema/database privileges'; END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname='app' AND pg_get_userbyid(c.relowner) <> current_user)
+  THEN RAISE EXCEPTION 'app object owner mismatch'; END IF;
+  BEGIN
+    UPDATE jobs.role_probe SET id=2;
+    RAISE EXCEPTION 'jobs update unexpectedly allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    DELETE FROM jobs.role_probe;
+    RAISE EXCEPTION 'jobs delete unexpectedly allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
     INSERT INTO jobs.role_probe VALUES (2);
     RAISE EXCEPTION 'jobs write unexpectedly allowed';

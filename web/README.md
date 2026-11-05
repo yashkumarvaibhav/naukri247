@@ -37,10 +37,13 @@ npm run prepare:review
 npm run deploy:preview
 ```
 
-`deploy:preview` recomputes the actual packaged input's digest, parses its schema and counts its jobs, then checks
-the metadata sidecar against those bytes. Missing files, fixtures, tampered bytes or stale metadata are refused
-before invoking `cf deploy`. There are no policy override flags. CI tests refusal with an injected stub uploader;
-CI never uploads and needs no Cloudflare credentials. A raw `cf deploy` bypasses this supported release entry point
+`deploy:preview` now releases only a SHA-sealed **prebuilt Actions artifact**. It recomputes the approved
+snapshot digest/schema/count and output-file hashes, then requires a healthy live API reporting the same SHA.
+`NAUKRI247_RELEASE_SHA` and an external `NAUKRI247_WORKER_SECRETS_FILE` (JSON, absolute path outside the repo)
+are required. The same API origin/key are used for health and uploaded bindings; `cf deploy --prebuilt --mode
+production --no-provision` never rebuilds. The command prints the deployed Worker version ID. Tests use stub
+uploaders/providers; ordinary CI never uploads. See `docs/RELEASE.md` (repository root) for the future approved
+runner procedure, artifact layout, secret locations and rollback. Raw `cf deploy` bypasses this release guard.
 and must not be used as the release procedure.
 
 The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with

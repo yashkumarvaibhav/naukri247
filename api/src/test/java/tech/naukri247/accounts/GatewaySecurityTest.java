@@ -97,6 +97,16 @@ class GatewaySecurityTest {
   }
 
   @Test
+  void correctKeyReachesRoutingAcrossApiRoutes() throws Exception {
+    for (String path : new String[] {"/api", "/api/auth/bootstrap", "/api/auth/google/callback", "/api/profile", "/api/profile/catalog", "/api/account/sessions", "/api/unknown"}) {
+      // This MVC slice has only the health controller. Other routes reach routing (404),
+      // proving the gateway admitted them instead of invoking account logic in this test.
+      mvc.perform(get(path).header("X-Naukri247-Gateway", KEY)).andExpect(status().isNotFound());
+    }
+    verifyNoInteractions(accounts, database);
+  }
+
+  @Test
   void productionRequiresKeyAndTlsWhileDevelopmentRemainsUsable() {
     var env =
         new org.springframework.mock.env.MockEnvironment()
