@@ -41,7 +41,8 @@ public class ProfileController {
     tools.jackson.databind.JsonNode input;
     try {
       var factory =
-          JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+          JsonFactory.builder()
+              .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
               .streamReadConstraints(
                   StreamReadConstraints.builder()
                       .maxNestingDepth(20)
