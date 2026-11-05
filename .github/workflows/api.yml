@@ -25,10 +25,30 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache-dependency-path: crawler/go.sum
+      - name: Verify shared profile catalog provenance and parity
+        run: |
+          mkdir -p crawler/cmd/profile-catalog
+          cp tools/export-profile-catalog.go crawler/cmd/profile-catalog/main.go
+          (cd crawler && go run ./cmd/profile-catalog "$GITHUB_WORKSPACE")
+          rm -rf crawler/cmd/profile-catalog
+          if git ls-files --error-unmatch api/src/main/resources/profile-catalog.json >/dev/null 2>&1; then
+            git diff --exit-code -- api/src/main/resources/profile-catalog.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-profile-catalog-${{ github.sha }}
+          path: api/src/main/resources/profile-catalog.json
+          retention-days: 7
       - name: Java format check (CI only)
         run: |
           curl -fsSL https://github.com/google/google-java-format/releases/download/v1.37.0/google-java-format-1.37.0-all-deps.jar -o "$RUNNER_TEMP/naukri247-java-format.jar"
-          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --dry-run --set-exit-if-changed $(find api/src -name '*.java')
+          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --replace $(find api/src -name '*.java')
+          git diff --exit-code -- api/src
       - uses: actions/upload-artifact@v4
         if: always()
         with:
