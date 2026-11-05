@@ -1,5 +1,11 @@
 # naukri247 — technical spec
 
+**Display copy (D-051, 2026-11-05):** the service users see is **naukri24x7**.
+All page titles, header/visible copy, privacy copy, email subject/body and authenticator
+issuer/label use this name; see BRAND §6. Domain, email addresses and internal identifiers
+stay naukri247. Both names are reserved usernames.
+
+
 _v0.1, 2026-11-02. Owner: Yash. Read with `docs/UX-SPEC.md` (what users see), `docs/BRAND.md` (look and feel)
 and `AGENTS.md` (rules for agents). Requirement IDs (CR-, DM-, PR-, SF-, MA-, AU-, TR-, WE-, SE-) are referenced by
 prompts and audits; record where each is implemented and tested in `docs/TRACEABILITY.md`. Open points are in
@@ -7,7 +13,7 @@ prompts and audits; record where each is implemented and tested in `docs/TRACEAB
 
 ## 1. Product in one paragraph
 
-naukri247 collects **tech jobs in India and remote jobs open to India** from every company career site and hiring
+naukri24x7 collects **tech jobs in India and remote jobs open to India** from every company career site and hiring
 system it can reach (LinkedIn/Indeed/Naukri only through legitimate routes, later), refreshes them 3 times a day,
 removes duplicates, and deletes jobs as soon as they close. Each user builds a **profile** (by hand or from a parsed
 resume), keeps **search preferences** separate from the profile, sees jobs ranked by a visible **match %** with

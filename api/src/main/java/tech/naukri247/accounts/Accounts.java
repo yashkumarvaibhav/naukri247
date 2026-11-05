@@ -22,6 +22,7 @@ public class Accounts {
           "help",
           "root",
           "naukri247",
+          "naukri24x7",
           "www",
           "mail",
           "security",

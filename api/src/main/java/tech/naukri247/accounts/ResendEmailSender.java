@@ -30,9 +30,9 @@ public class ResendEmailSender implements EmailSender {
                 "to",
                 new String[] {email},
                 "subject",
-                "Your naukri247 sign-in code",
+                "Your naukri24x7 sign-in code",
                 "text",
-                "Your code is "
+                "Your naukri24x7 code is "
                     + code
                     + ". It works for 10 minutes. If you did not ask for this, ignore this"
                     + " email."));

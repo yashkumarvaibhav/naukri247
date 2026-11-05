@@ -43,7 +43,7 @@ function shell(options: {
   const intro = options.intro
     ? `<div class="intro">
         <div class="intro-copy">
-          <p class="kicker">naukri247</p>
+          <p class="kicker">naukri24x7</p>
           <h2>Tech jobs in India.<span>Without the duplicates.</span></h2>
           <p>One list, kept from company career sites.</p>
           <div class="bar" aria-hidden="true"><i></i></div>
@@ -77,7 +77,7 @@ function shell(options: {
   ${intro}
   <header class="header">
     <div class="header-inner">
-      <a class="wordmark" href="/">naukri<span>247</span></a>
+      <a class="wordmark" href="/">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
         <a href="/jobs"${current("jobs")}>Browse jobs</a>
         <a href="/#serve">What we serve</a>
@@ -145,7 +145,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       <p>These are role groups, not degree rules. A job in both groups shows up in both lists. Experience that a posting does not state stays visible as “Experience not stated”.</p>
       <a class="btn" href="/jobs">Sign in and browse jobs</a>
     </section>`;
-  return shell({ title: "naukri247 — tech jobs in India", chrome, intro, current: "home", snapshot, meta, main });
+  return shell({ title: "naukri24x7 — tech jobs in India", chrome, intro, current: "home", snapshot, meta, main });
 }
 
 function pairScene(
@@ -294,7 +294,7 @@ export function renderJobs(
         ${pager(query, result)}
       </div>
     </div>`;
-  return shell({ title: "Browse jobs — naukri247", chrome, intro: false, current: "jobs", snapshot, meta, main });
+  return shell({ title: "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot, meta, main });
 }
 
 export function renderJob(
@@ -321,7 +321,7 @@ export function renderJob(
       ${applyBlock}
     </article>`;
   return shell({
-    title: `${job.title} — ${job.company} — naukri247`,
+    title: `${job.title} — ${job.company} — naukri24x7`,
     chrome,
     intro: false,
     current: "jobs",
@@ -332,7 +332,7 @@ export function renderJob(
 }
 
 export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs"): string {
-  return shell({ title: "Your account — naukri247", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
+  return shell({ title: "Your account — naukri24x7", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
 }
 
 export function renderStatus(
@@ -344,17 +344,17 @@ export function renderStatus(
   actions: string,
 ): string {
   const main = `<article class="empty"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions">${actions}</div></article>`;
-  return shell({ title: `${title} — naukri247`, chrome, intro: false, current: "other", snapshot, meta, main });
+  return shell({ title: `${title} — naukri24x7`, chrome, intro: false, current: "other", snapshot, meta, main });
 }
 
-export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ff9b57">247</text></svg>`;
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#ff9b57">24x7</text></svg>`;
 
-export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri247", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
+export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
 
 export function renderPrivacy(chrome: Chrome): string {
-  return shell({title:"Privacy notice — naukri247",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
+  return shell({title:"Privacy notice — naukri24x7",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
   <p class="kicker">Open sign-up pilot · Updated 2026-11-05</p><h1>Privacy notice</h1>
-  <p>Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
+  <p>naukri24x7 is the job search service at naukri247.tech. Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
   <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. Your profile is private to your account in this pilot. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
   <h2>Where it goes</h2><p>Account and profile records are stored in Azure Database for PostgreSQL in East Asia (Hong Kong), with the API in the same region. Cloudflare serves and protects the website and forwards account requests; your browser holds secure sign-in cookies and site preferences. Unsaved profile drafts stay only in the page memory until you save or leave. Personal data never goes to our shared crawl server.</p>
   <p>Resend sends verification and recovery email and receives the delivery address and message. Google receives sign-in information only if you choose Continue with Google; we request your verified email, name and stable Google identifier. We do not keep Google access tokens. This pilot does not accept résumé uploads.</p>

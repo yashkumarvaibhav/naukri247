@@ -14,7 +14,7 @@ status. Implementors: if you hit something not covered here or in SPEC/UX-SPEC, 
 | Q-07 | Saved searches | Default + up to 5 named | Proposed |
 | Q-08 | Tracker retention | 6 months **from when the job closed** | Decided |
 | Q-09 | LinkedIn / Indeed jobs | Later, only via legitimate routes (partner APIs, licensed data). Scraping services that bypass their protections are out | Decided (constraint) |
-| Q-10 | Wordmark / logo | `naukri247` in Bricolage Grotesque, `247` in DM Mono orange (BRAND §6) | Proposed |
+| Q-10 | Wordmark / logo | `naukri24x7`: `naukri` in text colour, `24x7` in DM Mono orange (BRAND §6) | Decided (D-051, 2026-11-05) |
 | Q-11 | Passwords | **Required for email signup**, with confirmation; username/email + password sign-in, Google alternative. Google-only accounts need no local password. ≥10 characters, common-password check, no composition rules; signup verifies email OTP then optional TOTP, auto sign-in and profile prompt | Decided (user, D-044); existing password-strength policy retained |
 | Q-12 | Host the database on Mudit's server until Oracle arrives? | **No — Azure stays the main database and API** (decided 2026-11-02). Mudit's server: crawler, public job-data backups and heavy public-data jobs. Move to Oracle (12 GB, Hyderabad) when it exists, or to a paid server after month 9 | Decided |
 | Q-13 | Where Google redirects after sign-in | `https://naukri247.tech/api/auth/google/callback` — the website forwards `/api/*` to the API (same origin keeps cookies simple) | Proposed |

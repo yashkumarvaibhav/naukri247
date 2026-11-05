@@ -86,7 +86,7 @@ function profileClient(schema: Record<string, Field[]>): void {
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void revalidate();});
   window.addEventListener("beforeunload",event=>{if(dirty&&draft){event.preventDefault();event.returnValue="";}});
   document.addEventListener("click",event=>{const target=event.target instanceof Element?event.target.closest("a"):null;if(!dirty||!draft||!target||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||target.hasAttribute("download")||(target.target&&target.target!=="_self"))return;const url=new URL(target.href,location.href);if(url.origin===location.origin&&url.pathname===location.pathname&&url.search===location.search&&url.hash)return;if(!window.confirm("Leave this page? Your unsaved profile changes will be lost.")){event.preventDefault();return;}dirty=false;});
-  window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;csrf="";catalog={skills:[],roles:[]};root!.replaceChildren();document.title="naukri247";});
+  window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;csrf="";catalog={skills:[],roles:[]};root!.replaceChildren();document.title="naukri24x7";});
   window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
   const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",()=>ended());
   void load();

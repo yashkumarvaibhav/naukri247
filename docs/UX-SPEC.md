@@ -1,5 +1,11 @@
 # naukri247 — product and UX spec
 
+**Display copy (D-051, 2026-11-05):** the service users see is **naukri24x7**.
+All page titles, header/visible copy, privacy copy, email subject/body and authenticator
+issuer/label use this name; see BRAND §6. Domain, email addresses and internal identifiers
+stay naukri247. Both names are reserved usernames.
+
+
 _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rules are in `docs/SPEC.md`
 (IDs referenced as PR-, SF-, MA-, AU-, TR-); look and feel in `docs/BRAND.md`. Mockups of the main screens:
 `docs/design/screens.html` (open in a browser). Principle: **full freedom for users, personalised by default.**_

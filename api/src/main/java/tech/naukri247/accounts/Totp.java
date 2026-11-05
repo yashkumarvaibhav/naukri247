@@ -110,10 +110,10 @@ public class Totp {
     try {
       String uri =
           "otpauth://totp/"
-              + GoogleLogin.encode("naukri247:" + email)
+              + GoogleLogin.encode("naukri24x7:" + email)
               + "?secret="
               + secret
-              + "&issuer=naukri247&algorithm=SHA1&digits=6&period=30";
+              + "&issuer=naukri24x7&algorithm=SHA1&digits=6&period=30";
       var matrix =
           new QRCodeWriter()
               .encode(uri, BarcodeFormat.QR_CODE, 0, 0, Map.of(EncodeHintType.MARGIN, 4));

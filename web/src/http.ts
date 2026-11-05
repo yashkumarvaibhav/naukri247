@@ -67,7 +67,7 @@ function cookieHeader(name: string, value: string, secure: boolean): string {
 
 const PAGE_SCRIPT = `(function(){
   if(location.pathname==="/jobs"||location.pathname.startsWith("/jobs/")){
-    window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri247";});
+    window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri24x7";});
     window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
   }
   var form=document.querySelector("form.filters");

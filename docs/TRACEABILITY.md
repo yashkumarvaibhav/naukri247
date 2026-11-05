@@ -134,3 +134,14 @@ and masked/empty fields after refresh. Final screenshots are recaptured and chec
   eyes, full-dataset filtering, server-only snapshot and guarded-release checks remain active.
   No API runtime/schema/crawler/profile implementation changed. Evidence and limits:
   `docs/reports/04a-s-auth-flow-fixes.md`. Awaiting independent audit; no rollout is claimed.
+
+## 04r-c — D-051 display name (2026-11-05)
+
+User-facing copy uses **naukri24x7**; internal names and `naukri247.tech` remain unchanged.
+WE-1/WE-2, RL-5, AU-1/AU-3/AU-4/AU-6 and U-3…U-9/U-16 copy:
+`web/src/render.ts`, `accounts.ts`, `http.ts`, `profile.ts`; API `Accounts`,
+`ResendEmailSender`, `Totp`. Both brand usernames reserved. BRAND §6 defines the mark.
+Regression coverage: `http.test.ts` titles/header/status/favicon; `preview.spec.ts`
+both-theme header colour/fit captures at 360/1280; `DisplayNameTest` intercepted email
+payload and decoded real QR issuer/label; username integration test. Evidence pending
+in `docs/reports/04r-c-display-name.md`; no rollout claimed.

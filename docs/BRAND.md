@@ -1,4 +1,4 @@
-# naukri247 — brand and design guide
+# naukri24x7 — brand and design guide
 
 _Written 2026-11-02 from the user's own site **yashkumarvaibhav.me** (the user's chosen inspiration for colours,
 fonts, homepage scroll behaviour and the overall brand). Values below were read from that site's CSS/JS on
@@ -67,7 +67,7 @@ The source site's homepage uses:
 5. Smooth scrolling for in-page links; a **pause-motion** switch; all motion turned off for
    `prefers-reduced-motion`, and on small screens (width ≤ 1050px or height < 740–800px) scenes become static.
 
-**For the current naukri247 public preview (user choices, 2026-11-04 / D-041):**
+**For the current naukri24x7 public preview (user choices, 2026-11-04 / D-041):**
 - **Homepage only** gets scroll storytelling: e.g. a pinned scene "We crawl every career page → remove duplicates →
   match to you" with progress-driven cards, and a stacked deck of sample matched jobs.
 - Intro screen: **first visit only, ≤ 1.2s, skippable, never blocks content**; skip it entirely for returning users.
@@ -82,10 +82,16 @@ The source site's homepage uses:
 - Performance budget: homepage Largest Contentful Paint under 2.5s on mid-range phones; animation code loaded after
   the first render. The site must never show an error page (see `docs/SPEC.md` WE-1).
 
-## 6. Wordmark (proposal)
+## 6. Display name and wordmark (D-051, agreed 2026-11-05)
 
-`naukri247` in Bricolage Grotesque 600, with `247` in DM Mono and `--accent` orange. Favicon: a small orange `247`
-or dot on `--bg`. To be confirmed with the user.
+The user-facing name is **naukri24x7** (lowercase ASCII `x`). The header uses `naukri` in
+Bricolage Grotesque 600 and the theme's text colour, followed by `24x7` in DM Mono and
+`--accent` orange. Keep it readable and within the header at 360px in both themes.
+The favicon is orange `24x7` on the warm dark background, sized for 16–32px tabs.
+
+Use naukri24x7 in page titles, visible copy, privacy copy, email subject/body and TOTP
+issuer/label. Domain `naukri247.tech`, email addresses and all internal identifiers
+remain naukri247. Keep both `naukri247` and `naukri24x7` reserved as usernames.
 
 ## 7. Theme
 
