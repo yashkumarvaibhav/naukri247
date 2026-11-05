@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -23,6 +24,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	base := platform.BaseURL(ctx, "https://apply.workable.com")
 	path := "/api/v1/widget/accounts/" + b.Token
 	next := base + path + "?details=true"
+	// Workable documents 10 requests / 10 seconds. Use the conservative same
+	// limit for its public widget, while keeping any stricter robots delay.
+	c.MinimumHostDelay(next, time.Second)
 	capPages := b.PageCap
 	if capPages <= 0 || capPages > 100 {
 		capPages = 100

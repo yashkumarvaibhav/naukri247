@@ -1,0 +1,176 @@
+schema_version 001=1
+schema_version 002=1
+schema_version 003=1
+open_jobs=3494 failing_boards=0 db_bytes=44193471 avg_job_bytes=3114.7 dup_url=0 dup_req=0
+platform workday=2845
+platform greenhouse=522
+platform ashby=64
+platform lever=63
+work_mode onsite=3332
+work_mode remote=109
+work_mode hybrid=32
+work_mode unknown=21
+tech software_general=886
+tech devops_cloud=660
+tech ai_ml=481
+tech it_systems=444
+tech backend=395
+tech data_engineering=215
+tech qa_test=204
+tech security=190
+tech data_analytics=135
+tech design_verification=131
+tech data_science=125
+tech product_management=115
+tech full_stack=111
+tech frontend=102
+tech engineering_management=95
+tech solutions_architecture=86
+tech analog_mixed_signal=79
+tech technical_program=71
+tech board_hardware=61
+tech embedded_firmware=61
+tech asic_digital_design=58
+tech physical_design=27
+tech dft=25
+tech ui_ux=25
+tech cad_eda=23
+tech hardware_general=18
+tech devrel_techwriting=15
+tech mobile=14
+tech semiconductor_process=12
+tech fpga=6
+tech post_silicon_validation=1
+job_type full-time=3068
+job_type unknown=402
+job_type internship=16
+job_type contract=7
+job_type part-time=1
+board_duration_sum_ms=4064697 board_requests=2461 latest_run_ms=389428
+platform_time workday boards=43 duration_ms=2862248 requests=2364
+platform_time greenhouse boards=55 duration_ms=1029924 requests=72
+platform_time lever boards=7 duration_ms=101204 requests=14
+platform_time ashby boards=6 duration_ms=71321 requests=11
+board workday/hitachi duration_ms=349878 requests=361
+board workday/amgen duration_ms=290508 requests=332
+board workday/citi duration_ms=259335 requests=307
+board workday/cvshealth duration_ms=164653 requests=162
+board workday/gevernova duration_ms=115522 requests=110
+board workday/micron duration_ms=112430 requests=113
+board workday/thermofisher duration_ms=97049 requests=101
+board workday/hpe duration_ms=89957 requests=80
+board workday/amat duration_ms=89853 requests=62
+board workday/mastercard duration_ms=74329 requests=51
+board workday/asml duration_ms=73941 requests=54
+board workday/gehc duration_ms=73126 requests=54
+board workday/cisco duration_ms=68277 requests=49
+board workday/medtronic duration_ms=66923 requests=46
+board workday/mmc duration_ms=63257 requests=39
+board workday/globalfoundries duration_ms=62425 requests=30
+board workday/novartis duration_ms=61668 requests=50
+board workday/hp duration_ms=57154 requests=31
+board workday/broadcom duration_ms=54646 requests=28
+board workday/nvidia duration_ms=48880 requests=25
+board workday/rockwellautomation duration_ms=47680 requests=27
+board workday/intel duration_ms=47339 requests=26
+board workday/stryker duration_ms=43434 requests=25
+board workday/analogdevices duration_ms=38391 requests=15
+board workday/iqvia duration_ms=38084 requests=17
+board workday/unisys duration_ms=37034 requests=28
+board workday/kla duration_ms=32460 requests=14
+board greenhouse/coinbase duration_ms=32240 requests=2
+board workday/pfizer duration_ms=29909 requests=12
+board greenhouse/bluevineindia duration_ms=29210 requests=2
+board workday/blackrock duration_ms=29209 requests=13
+board greenhouse/blenheimchalcotindia duration_ms=28394 requests=2
+board greenhouse/bswiftindia duration_ms=27887 requests=2
+board greenhouse/grafanalabs duration_ms=27478 requests=2
+board workday/salesforce duration_ms=27463 requests=11
+board greenhouse/formaaiinc3 duration_ms=26484 requests=2
+board workday/adobe duration_ms=25869 requests=11
+board greenhouse/databricks duration_ms=25500 requests=2
+board greenhouse/elastic duration_ms=24482 requests=2
+board greenhouse/fivetran duration_ms=23483 requests=2
+board greenhouse/datadog duration_ms=23003 requests=2
+board greenhouse/gitlab duration_ms=22475 requests=2
+board greenhouse/glance duration_ms=21987 requests=2
+board greenhouse/figma duration_ms=21482 requests=2
+board workday/workday duration_ms=21242 requests=7
+board workday/shell duration_ms=21149 requests=10
+board greenhouse/doordashindia duration_ms=20982 requests=2
+board greenhouse/fastly duration_ms=20489 requests=2
+board greenhouse/anthropic duration_ms=19983 requests=1
+board workday/browserstack duration_ms=19519 requests=10
+board greenhouse/cleoindia duration_ms=19472 requests=1
+board greenhouse/cockroachlabs duration_ms=18984 requests=1
+board workday/astrazeneca duration_ms=18904 requests=9
+board greenhouse/airbnb duration_ms=18564 requests=1
+board greenhouse/india duration_ms=18155 requests=1
+board workday/paypal duration_ms=17925 requests=7
+board lever/pocketfm duration_ms=17747 requests=2
+board workday/motorolasolutions duration_ms=17678 requests=7
+board greenhouse/druva duration_ms=17650 requests=2
+board greenhouse/alphasenseindia duration_ms=17241 requests=1
+board greenhouse/zenoti duration_ms=17228 requests=1
+board greenhouse/zscaler duration_ms=17180 requests=1
+board greenhouse/vercel duration_ms=16918 requests=1
+board greenhouse/twilio duration_ms=16891 requests=1
+board greenhouse/azuritypharmaceuticalsindia duration_ms=16833 requests=1
+board greenhouse/thoughtworks duration_ms=16583 requests=1
+board greenhouse/stripe duration_ms=16565 requests=1
+board lever/zeta duration_ms=16502 requests=2
+board workday/trimble duration_ms=16501 requests=7
+board greenhouse/sofi duration_ms=16228 requests=1
+board greenhouse/slice duration_ms=16218 requests=1
+board greenhouse/canonical duration_ms=16080 requests=1
+board lever/Sprinto duration_ms=15997 requests=2
+board greenhouse/jfrog duration_ms=15942 requests=1
+board greenhouse/rubrik duration_ms=15915 requests=1
+board greenhouse/pippintitleindia duration_ms=15910 requests=1
+board greenhouse/planetscale duration_ms=15904 requests=1
+board greenhouse/razorpaysoftwareprivatelimited duration_ms=15902 requests=1
+board greenhouse/pubmatic duration_ms=15894 requests=1
+board greenhouse/purestorage duration_ms=15891 requests=1
+board greenhouse/sigmoid duration_ms=15880 requests=1
+board greenhouse/pinterest duration_ms=15813 requests=1
+board greenhouse/okta duration_ms=15730 requests=1
+board greenhouse/pay2dc duration_ms=15716 requests=1
+board greenhouse/observeai duration_ms=15711 requests=1
+board greenhouse/cloudsek duration_ms=15671 requests=1
+board greenhouse/newrelic duration_ms=15597 requests=1
+board greenhouse/klaviyo duration_ms=15554 requests=1
+board greenhouse/lyft duration_ms=15515 requests=1
+board greenhouse/launchdarkly duration_ms=15367 requests=1
+board greenhouse/mongodb duration_ms=15302 requests=1
+board greenhouse/groww duration_ms=15265 requests=2
+board greenhouse/inmobi duration_ms=15088 requests=1
+board greenhouse/hudlindia duration_ms=14795 requests=1
+board greenhouse/mixpanel duration_ms=14714 requests=1
+board ashby/Meraki-Labs duration_ms=14553 requests=2
+board greenhouse/hackerrank duration_ms=14499 requests=1
+board workday/boeing duration_ms=14103 requests=4
+board ashby/avoca duration_ms=13956 requests=2
+board lever/netomi duration_ms=13926 requests=2
+board lever/mindtickle duration_ms=13077 requests=2
+board ashby/atlan duration_ms=12757 requests=2
+board workday/capitalone duration_ms=12192 requests=6
+board lever/meesho duration_ms=12160 requests=2
+board lever/cred duration_ms=11795 requests=2
+board workday/flsmidth duration_ms=11462 requests=6
+board workday/autodesk duration_ms=10929 requests=3
+board ashby/kaigentic duration_ms=10789 requests=2
+board ashby/sarvam duration_ms=9992 requests=1
+board workday/onehealthineers duration_ms=9961 requests=4
+board ashby/aiprise duration_ms=9274 requests=2
+relation jobs.jobs bytes=22167552
+relation jobs.job_sources bytes=6684672
+relation jobs.job_skills bytes=3121152
+relation jobs.job_search bytes=1875968
+relation jobs.expired_jobs bytes=98304
+relation jobs.boards bytes=90112
+relation jobs.skills bytes=81920
+relation jobs.skill_aliases bytes=65536
+relation jobs.cities bytes=49152
+relation jobs.companies bytes=49152
+relation jobs.crawl_runs bytes=32768
+relation jobs.schema_migrations bytes=32768

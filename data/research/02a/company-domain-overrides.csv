@@ -1,0 +1,6 @@
+observed_domain,canonical_domain,reason
+careers.opentext.com,opentext.com,Company career subdomain uses corporate identity for cross-platform dedup
+careers.teradata.com,teradata.com,Company career subdomain uses corporate identity for cross-platform dedup
+jobs.gartner.com,gartner.com,Company career subdomain uses corporate identity for cross-platform dedup
+jobs.paloaltonetworks.com,paloaltonetworks.com,Company career subdomain uses corporate identity for cross-platform dedup
+corporate.target.com,target.com,Company corporate subdomain uses corporate identity for cross-platform dedup

@@ -31,3 +31,26 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("expected invalid token")
 	}
 }
+
+func TestRepositoryCoverageSeeds(t *testing.T) {
+	for _, name := range []string{"seed_boards.csv", "seed_candidates.csv", "seed_discovered_02a.csv"} {
+		rows, err := Load(filepath.Join("..", "..", "..", "data", name))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(rows) == 0 {
+			t.Fatalf("%s empty", name)
+		}
+		seen := map[string]bool{}
+		for _, b := range rows {
+			key := b.Platform + "|" + b.Token + "|" + b.Tenant + "|" + b.Site
+			if seen[key] {
+				t.Errorf("%s duplicate board %s", name, key)
+			}
+			seen[key] = true
+			if b.HowFound == "" {
+				t.Errorf("%s missing provenance for %s", name, key)
+			}
+		}
+	}
+}

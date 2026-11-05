@@ -1,0 +1,23 @@
+	Command being timed: "/home/mudit25073/Crypto_Paper_2/naukri247/bin/naukri247-02a seeds verify --seed data/seed_candidates.csv --keep /home/mudit25073/Crypto_Paper_2/naukri247/out/02a-candidates-kept.csv --report /home/mudit25073/Crypto_Paper_2/naukri247/out/02a-candidates.json"
+	User time (seconds): 7.17
+	System time (seconds): 0.40
+	Percent of CPU this job got: 1%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 8:06.05
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 29476
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 14323
+	Voluntary context switches: 59777
+	Involuntary context switches: 1181
+	Swaps: 0
+	File system inputs: 8
+	File system outputs: 536
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

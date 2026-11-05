@@ -1,0 +1,82 @@
+[
+  {
+    "Board": {
+      "Company": "Meesho",
+      "Domain": "meesho.com",
+      "Platform": "lever",
+      "Token": "meesho",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": true,
+      "HowFound": "india-list"
+    },
+    "Status": "dead",
+    "India": 0,
+    "Total": 0,
+    "Detail": "error: context deadline exceeded (Client.Timeout or context cancellation while reading body)",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Paytm",
+      "Domain": "paytm.com",
+      "Platform": "lever",
+      "Token": "paytm",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": true,
+      "HowFound": "ats-directory"
+    },
+    "Status": "dead",
+    "India": 0,
+    "Total": 0,
+    "Detail": "error: context deadline exceeded (Client.Timeout or context cancellation while reading body)",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Paytm Payments",
+      "Domain": "paytmpayments.com",
+      "Platform": "lever",
+      "Token": "paytmpayments",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": true,
+      "HowFound": "ats-directory"
+    },
+    "Status": "dead",
+    "India": 0,
+    "Total": 0,
+    "Detail": "error: context deadline exceeded (Client.Timeout or context cancellation while reading body)",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  },
+  {
+    "Board": {
+      "Company": "Zeta",
+      "Domain": "zeta.tech",
+      "Platform": "lever",
+      "Token": "zeta",
+      "Tenant": "",
+      "Site": "",
+      "WD": "",
+      "IndiaBased": true,
+      "HowFound": "ats-directory"
+    },
+    "Status": "dead",
+    "India": 0,
+    "Total": 0,
+    "Detail": "error: context deadline exceeded (Client.Timeout or context cancellation while reading body)",
+    "Tech": 0,
+    "Truncated": false,
+    "DiscoveryLinks": null
+  }
+]

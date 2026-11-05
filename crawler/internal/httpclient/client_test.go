@@ -388,3 +388,12 @@ func TestHostMetricsAndDiscoveryBudget(t *testing.T) {
 		t.Fatal("host budget was not shared")
 	}
 }
+
+func TestMinimumDelayNeverRelaxesRobots(t *testing.T) {
+	c := New(Options{HostRPS: 2})
+	c.MinimumHostDelay("https://acme.test/jobs", 2*time.Second)
+	c.MinimumHostDelay("https://acme.test/jobs", time.Second)
+	if got := c.host("acme.test").lim.Limit(); got != 0.5 {
+		t.Fatalf("relaxed stricter delay: %v", got)
+	}
+}

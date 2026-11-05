@@ -556,8 +556,20 @@ func (c *Client) tuneDelay(host string, d time.Duration) {
 		h = &hostCtl{sem: make(chan struct{}, c.hostN)}
 		c.hosts[host] = h
 	}
+	if h.lim != nil && h.lim.Limit() <= rate.Every(d) {
+		return
+	}
 	// Crawl-delay is stricter than our default: one request per delay.
 	h.lim = rate.NewLimiter(rate.Every(d), 1)
+}
+
+// MinimumHostDelay may tighten a vendor's rate below the global host maximum.
+// It never relaxes a stricter robots Crawl-delay or an existing vendor limit.
+func (c *Client) MinimumHostDelay(raw string, delay time.Duration) {
+	u, err := url.Parse(raw)
+	if err == nil {
+		c.tuneDelay(u.Host, delay)
+	}
 }
 
 func (c *Client) pathAllowed(u *url.URL) bool {
