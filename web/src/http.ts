@@ -31,7 +31,7 @@ export function safeNext(raw: string | null, fallback: string): string {
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
   const path = new URL(next, BASE).pathname;
-  return /^\/jobs(?:\/[A-Za-z0-9_-]{1,64})?$/.test(path) ? next : "/jobs";
+  return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
 
 function nextCookie(next: string, secure: boolean): string {
