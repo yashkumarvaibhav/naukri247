@@ -246,7 +246,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function field(parent:HTMLElement,obj:Row,spec:Field,path:string):void {
     const [key,label,kind="text",options=""]=spec;const id="profile-"+path+"-"+key;const wrap=node("div","",{class:"profile-field"});append(parent,wrap);
     if(kind==="skills"){skillEditor(wrap,obj,key,label,path);return;}
-    if(kind==="profilelinks"){linkEditor(wrap,obj,key,label);return;}
+    if(kind==="profilelinks"){wrap.classList.add("profile-links-field");linkEditor(wrap,obj,key,label);return;}
     if(kind==="links"){repeat(wrap,obj,key,label,[["label","Label"],["url","URL","url"]],10,path);return;}
     if(kind==="checks"||kind==="roles"){
       const fs=node("fieldset");append(fs,node("legend",label));const selected=obj[key] as string[]||[];

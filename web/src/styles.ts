@@ -471,7 +471,7 @@ html.intro-on { overflow: hidden; }
 .profile-rail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
 .profile-rail>*{min-width:0}
 .profile-completion,.profile-resume{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.profile-completion strong{display:block;font:500 15px "DM Mono",ui-monospace,monospace}
+.profile-completion strong{display:block;font:500 14px "DM Mono",ui-monospace,monospace}
 .profile-meter{height:6px;margin:10px 0 0;border-radius:6px;background:var(--surface-2);overflow:hidden}
 .profile-meter i{display:block;height:100%;width:0;background:var(--control);border-radius:6px;transition:width .2s ease}
 .profile-checklist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;font-size:13px;line-height:1.35;color:var(--muted)}
@@ -488,7 +488,7 @@ html.intro-on { overflow: hidden; }
 .profile-resume .btn{width:100%}
 .profile-resume p{margin:0}
 .profile-resume>.meta{font:12px "DM Sans","Segoe UI",sans-serif}
-.profile-app .profile-resume .btn{min-height:40px}
+.profile-app .profile-resume .btn{min-height:40px;padding:0 12px;font-size:15px}
 .profile-resume .kicker{margin:8px 0 0}
 .profile-copy{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
 .profile-app .profile-copy .btn{width:auto;min-height:36px}
@@ -516,12 +516,14 @@ html.intro-on { overflow: hidden; }
 .profile-actions [role=status]{flex:1 1 100%;margin:0}
 .profile-actions [role=status]:empty{display:none}
 .profile-links{margin:4px 0 8px}
+.profile-links-field{container-type:inline-size}
 .profile-link{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) auto;gap:8px;align-items:center;margin:0 0 12px}
 .profile-link>select{grid-area:1/1}
 .profile-link>.link-url{grid-area:1/2}
 .profile-link>.btn{grid-area:1/3}
 .profile-link .link-custom,.profile-link .field-hint{grid-column:1/-1}
 .profile-link .link-custom[hidden]{display:none}
+@container (max-width:460px){.profile-link{grid-template-columns:minmax(0,1fr) auto}.profile-link>.btn{grid-area:1/2}.profile-link>.link-url{grid-area:auto/1/auto/-1}}
 .field-hint{margin:0;color:var(--accent);font-size:13px}
 .field-hint:empty{display:none}
 .profile-links>.meta{margin:8px 0 0}
@@ -581,12 +583,12 @@ html.intro-on { overflow: hidden; }
   .profile-app:not([data-view=preview]) .profile-preview{display:none}
   .profile-sections{flex-direction:row;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
   .profile-app .profile-sections .btn{flex:0 0 auto;min-height:40px}
-  .profile-app .profile-resume .btn{min-height:44px}
+  .profile-app .profile-resume .btn{min-height:44px;font-size:16px}
   .profile-resume{flex-direction:row;flex-wrap:wrap;align-items:center}
   .profile-resume .btn{width:auto;flex:1 1 140px}
   .profile-resume p,.profile-copy{flex-basis:100%}
 }
 @media(min-width:700px) and (max-width:1023px){.profile-rail{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.profile-sections{grid-column:1/-1}.profile-checklist{grid-template-columns:1fr 1fr}}
-@media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1}.profile-link{grid-template-columns:minmax(0,1fr) auto}.profile-link>.btn{grid-area:1/2}.profile-link>.link-url{grid-area:auto/1/auto/-1}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
+@media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
 
 `.trim();
