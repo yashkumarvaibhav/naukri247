@@ -133,7 +133,9 @@ const PAGE_SCRIPT = `(function(){
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}${PROFILE_SCRIPT}</script></body>`);
+  // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
+  const profile = body.includes('id="profile-editor"') ? PROFILE_SCRIPT : "";
+  const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}${profile}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");

@@ -1,9 +1,20 @@
 // Sent as a nonce-bound same-origin script. All personal state stays in memory for this page.
-export const PROFILE_MAIN = `<section id="profile-editor" class="profile-page" aria-busy="true"><p role="status">Opening your profile securely…</p></section>`;
+const SECTIONS: [string, string][] = [["basics","Basics & summary"],["education","Education"],["experience","Experience"],["projects","Projects"],["skills","Skills"],["achievements","Achievements"],["certifications","Certifications"],["publications","Publications"],["availability","Availability"],["preferences","Work preferences"]];
+const LINK_LABELS = ["LinkedIn","GitHub","Portfolio","LeetCode","Codeforces","Code360","Kaggle","HackerRank","CodeChef","Stack Overflow","Medium","Behance","Dribbble"];
+
+// The page frame is drawn by the server so layout, rail and headings paint before any API call returns.
+const PROFILE_FRAME = `<div class="profile-top"><h1 class="page-title">Build your profile</h1><p id="profile-save-state" role="status">Loading your profile…</p></div>`
+  + `<div class="profile-shell"><aside class="profile-rail" aria-label="Profile tools"><section class="profile-completion" aria-label="Profile completion"><strong>Profile completion</strong><div class="profile-meter" aria-hidden="true"><i></i></div></section>`
+  + `<nav class="profile-sections" aria-label="Profile sections">${SECTIONS.map(([, title]) => `<button type="button" class="btn" disabled>${title.replace("&", "&amp;")}</button>`).join("")}</nav>`
+  + `<section class="profile-resume" aria-label="Resume"><span class="btn primary" aria-disabled="true">Upload resume</span><button type="button" class="btn" disabled>Start from scratch</button><p class="meta">PDF or Word (.docx), up to 2 MB</p></section></aside>`
+  + `<div class="profile-viewbar" role="group" aria-label="Profile view"><button type="button" class="btn tiny" aria-pressed="true" disabled>Edit</button><button type="button" class="btn tiny" aria-pressed="false" disabled>Preview</button></div>`
+  + `<div class="profile-main"><div class="profile-section profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`
+  + `<aside class="profile-preview" aria-labelledby="profile-preview-heading"><h2 class="kicker" id="profile-preview-heading">Preview</h2><div class="profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></aside></div>`;
+export const PROFILE_MAIN = `<section id="profile-editor" class="profile-app" aria-busy="true" data-view="edit">${PROFILE_FRAME}</section>`;
 
 type Field = [string, string, string?, string?];
 const fields: Record<string, Field[]> = {
-  basics: [["name","Full name"],["headline","Headline"],["city","Current city"],["contactEmail","Profile contact email","email"],["phone","Phone","tel"],["links","Profile links","links"]],
+  basics: [["name","Full name"],["headline","Headline"],["city","Current city"],["contactEmail","Profile contact email","email"],["phone","Phone","tel"],["links","Profile links","profilelinks"]],
   education: [["institute","Institute"],["degree","Degree"],["branch","Branch"],["start","Start month","month"],["end","End / graduation month","month"],["expectedGraduation","Expected graduation","checkbox"],["grade","CGPA or percentage"],["coursework","Coursework (one per line)","lines"]],
   experience: [["company","Company"],["role","Role"],["type","Experience type","select","full_time:Full-time|internship:Internship|contract:Contract|freelance:Freelance"],["start","Start month","month"],["end","End month","month"],["ongoing","Currently working here","checkbox"],["location","Location"],["workMode","Work mode","select","remote:Remote|hybrid:Hybrid|onsite:Onsite"],["skills","Tech used","skills"],["bullets","Experience bullets (one per line)","lines"]],
   projects: [["title","Project title"],["oneLiner","One-line description","textarea"],["role","Your role"],["teamSize","Team size (1 for solo)","number"],["start","Start month","month"],["end","End month","month"],["links","Project links","links"],["skills","Tech stack","skills"],["bullets","Project bullets (one per line)","lines"]],
@@ -14,20 +25,125 @@ const fields: Record<string, Field[]> = {
   preferences: [["roles","Target roles","roles"],["jobTypes","Job types","checks","full_time:Full-time|internship:Internship|contract:Contract|part_time:Part-time"],["workModes","Work modes","checks","remote:Remote|hybrid:Hybrid|onsite:Onsite"],["locations","Preferred locations (one per line)","lines"],["relocate","Open to relocate","checkbox"],["remoteIndia","Include remote roles open to India","checkbox"],["salaryMin","Expected annual salary minimum (INR)","number"],["salaryMax","Expected annual salary maximum (INR)","number"],["stipendMin","Expected monthly stipend minimum (INR)","number"],["companyTypes","Company types","checks","product:Product|services:Services|gcc:GCC|startup:Startup|consulting:Consulting"]],
 };
 
-export function resumeReviewSummary(sections: Record<string, string>): string {
-  const states = Object.values(sections);
+// Helpers below are serialised into the page script with toString(), so each must be self-contained.
+
+/** Review summary computed from the parser's per-section states (not from the API's message text). */
+export function resumeReviewSummary(sections: Record<string, string> | null | undefined): string {
+  const states = Object.values(sections || {});
   const empty = states.filter(state => state === "Empty").length;
+  if (states.length === 0 || empty === states.length)
+    return "We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.";
   return empty === 0
     ? `We filled all ${states.length} sections. Check each one before saving.`
     : `We filled ${states.length - empty} of ${states.length} sections. ${empty} ${empty === 1 ? "section is marked Empty and needs" : "sections are marked Empty and need"} your help.`;
 }
 
-function profileClient(schema: Record<string, Field[]>, reviewSummary: typeof resumeReviewSummary): void {
+/** Live mirror of the API's completion rule (Profiles.computed): 25% each for basics, background, 5+ skills, preferences. */
+export function profileCompletion(profile: Record<string, any> | null | undefined): { checks: Record<string, boolean>; percent: number } {
+  const p = profile || {};
+  const text = (v: unknown) => typeof v === "string" && v.trim() !== "";
+  const list = (v: unknown): any[] => Array.isArray(v) ? v : [];
+  const b = p.basics || {}, pref = p.preferences || {};
+  const checks: Record<string, boolean> = {
+    basics: text(b.name) && text(b.headline) && text(b.city),
+    background: list(p.education).some(e => text(e?.institute) && text(e?.degree))
+      || list(p.experience).some(e => text(e?.company) && text(e?.role) && text(e?.type))
+      || list(p.projects).some(e => text(e?.title) && text(e?.oneLiner)),
+    skills: list(p.skills).length >= 5,
+    preferences: list(pref.roles).length > 0 && list(pref.jobTypes).length > 0 && list(pref.workModes).length > 0
+      && (pref.remoteIndia === true || list(pref.locations).some(text)),
+  };
+  return { checks, percent: Object.values(checks).filter(Boolean).length * 25 };
+}
+
+/** Returns the trimmed link when it is an http(s) URL the API accepts (java.net.URI rules), otherwise null. */
+export function safeHttpUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const s = value.trim();
+  if (s === "" || s.length > 2048 || /[\s"<>\\^`{|}[\]]/.test(s)) return null;
+  const authority = /^https?:\/\/([^/?#]*)/i.exec(s)?.[1];
+  if (authority === undefined || authority.includes("@")) return null;
+  const host = authority.replace(/:\d{1,5}$/, "");
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) && !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z](?:[a-z0-9-]*[a-z0-9])?\.?$/i.test(host)) return null;
+  try { new URL(s); } catch { return null; }
+  return s;
+}
+
+/** Suggests a profile-link label from the URL host ("" when there is no well-known match). */
+export function suggestLinkLabel(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "") return "";
+  let host = "", path = "";
+  try {
+    const raw = value.trim();
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw);
+    host = url.hostname.toLowerCase().replace(/^www\./, ""); path = url.pathname.toLowerCase();
+  } catch { return ""; }
+  const on = (domain: string) => host === domain || host.endsWith("." + domain);
+  if (on("naukri.com") && path.startsWith("/code360")) return "Code360";
+  const known: [string, string][] = [["linkedin.com","LinkedIn"],["github.com","GitHub"],["leetcode.com","LeetCode"],["leetcode.cn","LeetCode"],["codeforces.com","Codeforces"],["codingninjas.com","Code360"],["kaggle.com","Kaggle"],["hackerrank.com","HackerRank"],["codechef.com","CodeChef"],["stackoverflow.com","Stack Overflow"],["medium.com","Medium"],["behance.net","Behance"],["dribbble.com","Dribbble"]];
+  for (const [domain, label] of known) if (on(domain)) return label;
+  return "";
+}
+
+/** Links as saved: rows without a URL are dropped, values trimmed, a missing label falls back to the host. */
+export function cleanLinks(links: unknown): { label: string; url: string }[] {
+  const out: { label: string; url: string }[] = [];
+  for (const link of Array.isArray(links) ? links : []) {
+    if (!link || typeof link !== "object") continue;
+    const url = typeof link.url === "string" ? link.url.trim() : "";
+    if (url === "") continue;
+    let label = typeof link.label === "string" ? link.label.trim() : "";
+    if (label === "") { try { label = new URL(url).hostname.replace(/^www\./, ""); } catch { label = "Link"; } }
+    out.push({ label: label.slice(0, 80), url });
+  }
+  return out.slice(0, 10);
+}
+
+/** Editor rows: saved links first, then empty LinkedIn / GitHub / Portfolio rows that are missing (max 10). */
+export function withDefaultLinks(links: unknown): { label: string; url: string }[] {
+  const list = (Array.isArray(links) ? links : []).filter(link => link && typeof link === "object").map(link => ({
+    label: typeof link.label === "string" ? link.label : "", url: typeof link.url === "string" ? link.url : "",
+  }));
+  for (const label of ["LinkedIn", "GitHub", "Portfolio"])
+    if (list.length < 10 && !list.some(link => link.label.trim().toLowerCase() === label.toLowerCase())) list.push({ label, url: "" });
+  return list;
+}
+
+/** "2023-08", "2027-06" → "Aug 2023 – Jun 2027". */
+export function formatPeriod(start: unknown, end: unknown, current = false, expected = false): string {
+  const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const month = (v: unknown): string => {
+    if (typeof v !== "string") return "";
+    const m = /^(\d{4})-(\d{2})/.exec(v.trim());
+    if (!m) return v.trim();
+    const name = names[Number(m[2]) - 1];
+    return name ? name + " " + m[1] : m[1]!;
+  };
+  const from = month(start), to = current ? "Present" : month(end);
+  const range = from && to ? from + " – " + to : from || to;
+  return range && expected && !current ? range + " (expected)" : range;
+}
+
+/** "2027-07-01" → "1 Jul 2027". */
+export function formatDay(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  const name = m ? ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m[2]) - 1] : undefined;
+  return m && name ? Number(m[3]) + " " + name + " " + m[1] : value.trim();
+}
+
+const helpers = { resumeReviewSummary, profileCompletion, safeHttpUrl, suggestLinkLabel, cleanLinks, withDefaultLinks, formatPeriod, formatDay };
+type Helpers = typeof helpers;
+
+function profileClient(schema: Record<string, Field[]>, sections: [string, string][], linkLabels: string[], frame: string, h: Helpers): void {
   const root=document.getElementById("profile-editor");if(!root)return;
   type Row=Record<string, any>;
-  let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, dirty=false, conflicted=false, active="basics", generation=0, revalidation=0;
-  let resumeFile:File|null=null, imported:Row|null=null, original:Row|null=null, importMessage="", importError="", storageEnabled=false, keepCopy=false, copies:Row[]=[], copyVersion=0, originalDirty=false;
+  const RECHECK_MS=60000;
+  let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
+  let lastCheck=0, checking=false, offline=false, view="edit", stats: Row | null=null, livePending=0;
+  let resumeFile:File|null=null, imported:Row|null=null, original:Row|null=null, importMessage="", importError="", storageEnabled=false, keepCopy=false, copies:Row[]=[], copyVersion=0, originalDirty=false, copyNote="";
   const choices:Record<string,string>={};
+  const autoLabel=new WeakSet<object>(), otherLabel=new WeakSet<object>();
   const resumeMessages:Record<string,string>={
     resume_wrong_type:"We can read PDF or Word (.docx) files. Please upload one of those, or fill your profile by hand.",
     resume_too_large:"That file is over 2 MB. Try exporting a smaller PDF, or fill your profile by hand.",
@@ -36,27 +152,101 @@ function profileClient(schema: Record<string, Field[]>, reviewSummary: typeof re
     resume_invalid:"We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.",
     resume_limit:"This file needs more resources than we can safely use. Try a shorter PDF, or fill your profile by hand.",
     resume_timeout:"Reading this file took too long. Try a simpler PDF, or fill your profile by hand.",
-    resume_busy:"We're reading other résumés right now. Please try again in a moment.",
-    resume_rate_limited:"You've reached the résumé upload limit. Please wait before trying again.",
-    resume_storage_disabled:"Private résumé storage isn't available. Your profile can still be saved.",
+    resume_busy:"We're reading other resumes right now. Please try again in a moment.",
+    resume_rate_limited:"You've reached the resume upload limit. Please wait before trying again.",
+    resume_storage_disabled:"Private resume storage isn't available. Your profile can still be saved.",
     resume_copy_limit:"You have five private copies. Delete a copy before keeping another.",
-    resume_storage_unavailable:"Your profile was saved, but we couldn't confirm the private copy. Check your copies below before retrying.",
+    resume_storage_unavailable:"Your profile was saved, but we couldn't confirm the private copy. Check your copies before retrying.",
   };
   function clearImport():void{resumeFile=null;imported=null;original=null;keepCopy=false;copyVersion=0;importMessage="";importError="";}
-  let catalog: {skills:{Name:string;Category:string;Aliases:string[]|null}[];roles:{id:string;name:string;domains:string[]}[]}={skills:[],roles:[]};
-  const sections=[["basics","Basics & summary"],["education","Education"],["experience","Experience"],["projects","Projects"],["skills","Skills"],["achievements","Achievements"],["certifications","Certifications"],["publications","Publications"],["availability","Availability"],["preferences","Work preferences"]];
+  let catalog: {skills:{Name:string;Category:string;Aliases:string[]|null}[];roles:{id:string;name:string;domains:string[]}[]}={skills:[],roles:[]}, catalogReady=false;
   const groups="languages:Languages|frameworks:Frameworks / libraries|databases:Databases|cloud_devops:Cloud / DevOps|ml_ai:ML / AI|tools:Tools|concepts:Concepts|electronics:Electronics|certifications:Certifications|other:Other";
+  const groupNames:Record<string,string>=Object.fromEntries(groups.split("|").map(g=>g.split(":")));
+  const words:Record<string,string>={full_time:"Full-time",internship:"Internship",contract:"Contract",freelance:"Freelance",part_time:"Part-time",remote:"Remote",hybrid:"Hybrid",onsite:"Onsite",product:"Product",services:"Services",gcc:"GCC",startup:"Startup",consulting:"Consulting",beginner:"beginner",intermediate:"intermediate",advanced:"advanced"};
+  const checkNames:[string,string][]=[["basics","Name, headline and city"],["background","Education, experience or a project"],["skills","At least 5 skills"],["preferences","Work preferences"]];
+  const titleOf=(id:string)=>sections.find(s=>s[0]===id)?.[1]||id;
   function node<K extends keyof HTMLElementTagNameMap>(tag:K,text="",attrs:Record<string,string>={}):HTMLElementTagNameMap[K]{const n=document.createElement(tag);n.textContent=text;for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;}
-  function append(parent:Node|null|undefined,...children:Node[]):void{if(parent)for(const child of children)parent.appendChild(child);}
+  function append(parent:Node|null|undefined,...children:(Node|null|undefined)[]):void{if(parent)for(const child of children)if(child)parent.appendChild(child);}
   function button(text:string,fn:()=>void,cls="btn tiny"):HTMLButtonElement{const b=node("button",text,{type:"button",class:cls});b.addEventListener("click",fn);return b;}
   function message(text:string):void{const m=root!.querySelector("#profile-message");if(m)m.textContent=text;}
-  function changed():void{dirty=true;const s=root!.querySelector("#profile-save-state");if(s)s.textContent="Unsaved changes";}
+  function saveState():string{return version?(dirty?"Unsaved changes":"Saved ✓ · Version "+version):"New draft · not saved";}
+  function changed():void{dirty=true;const s=root!.querySelector("#profile-save-state");if(s)s.textContent="Unsaved changes";scheduleLive();}
+  function scheduleLive():void{if(livePending)return;livePending=requestAnimationFrame(()=>{livePending=0;refreshLive();});}
+  function prepare(profile:Row):Row{if(!profile.basics||typeof profile.basics!=="object")profile.basics={};profile.basics.links=h.withDefaultLinks(profile.basics.links);return profile;}
+  function payload():Row{const p=structuredClone(draft!);p.basics={...(p.basics||{}),links:h.cleanLinks(p.basics?.links)};return p;}
   async function api(path:string,data?:unknown,method?:string):Promise<{status:number;data:Row}>{try{const r=await fetch(path,{method:method||(data?"PUT":"GET"),credentials:"same-origin",cache:"no-store",headers:data?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},body:data?JSON.stringify(data):undefined});let payload:Row={};try{payload=await r.json() as Row;}catch{/* Proxy limits may intentionally have no body. Preserve the HTTP status. */}return {status:r.status,data:payload};}catch{return {status:503,data:{code:"unavailable"}};}}
-  function ended():void{dirty=false;generation++;root!.hidden=false;document.getElementById("profile-revalidate")?.remove();draft=null;clearImport();copies=[];csrf="";catalog={skills:[],roles:[]};root!.replaceChildren(node("h1","Sign in to open your profile"),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));}
+  function ended():void{dirty=false;generation++;offline=false;view="edit";draft=null;clearImport();copies=[];copyNote="";csrf="";catalog={skills:[],roles:[]};catalogReady=false;root!.hidden=false;root!.dataset.view="edit";root!.setAttribute("aria-busy","false");root!.replaceChildren(node("h1","Sign in to open your profile"),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));}
   function error(text:string):void{root!.replaceChildren(node("h1","Your profile is taking a break"),node("p",text),node("div","",{class:"profile-actions"}));const actions=root!.lastElementChild!;append(actions,button("Try again",()=>{void load();},"btn primary"),node("a","Browse jobs",{href:"/jobs",class:"btn"}));root!.setAttribute("aria-busy","false");}
+
+  // ---- Read-only rendering shared by the live preview and the resume review ----
+  function txt(v:unknown):string{return typeof v==="string"?v.trim():typeof v==="number"&&Number.isFinite(v)?String(v):"";}
+  function filled(v:unknown):boolean{if(Array.isArray(v))return v.some(filled);if(v&&typeof v==="object")return Object.values(v).some(filled);if(typeof v==="string")return v.trim()!=="";if(typeof v==="number")return Number.isFinite(v);return v===true;}
+  function joined(cls:string,...parts:unknown[]):HTMLElement|null{const t=parts.map(txt).filter(Boolean).join(" · ");return t?node("p",t,{class:cls}):null;}
+  function strong(text:string):HTMLElement|null{if(!text)return null;const p=node("p","",{class:"entry-title"});append(p,node("strong",text));return p;}
+  function anchor(label:string,url:unknown):HTMLAnchorElement|null{const safe=h.safeHttpUrl(url);if(!safe)return null;let text=label.trim();if(!text){try{text=new URL(safe).hostname.replace(/^www\./,"");}catch{text="Link";}}return node("a",text,{href:safe,target:"_blank",rel:"noopener noreferrer"});}
+  function linkRow(links:unknown):HTMLElement|null{const list=(Array.isArray(links)?links:[]).map((l:Row)=>anchor(txt(l?.label),l?.url)).filter(Boolean);if(!list.length)return null;const p=node("p","",{class:"entry-links"});append(p,...list);return p;}
+  function chipList(names:string[]):HTMLElement|null{if(!names.length)return null;const box=node("div","",{class:"chips"});for(const n of names)append(box,node("span",n,{class:"chip"}));return box;}
+  function skillNames(list:unknown):string[]{return (Array.isArray(list)?list:[]).map((s:Row)=>txt(s?.name)).filter(Boolean);}
+  function bulletList(items:unknown):HTMLElement|null{const list=(Array.isArray(items)?items:[]).map(txt).filter(Boolean);if(!list.length)return null;const ul=node("ul","",{class:"entry-bullets"});for(const item of list)append(ul,node("li",item));return ul;}
+  function entry(key:string,e:Row):HTMLElement{
+    const box=node("div","",{class:"entry"});
+    if(key==="education"){const courses=(Array.isArray(e.coursework)?e.coursework:[]).map(txt).filter(Boolean);append(box,strong(txt(e.institute)),joined("entry-sub",e.degree,e.branch),joined("entry-meta",h.formatPeriod(e.start,e.end,false,e.expectedGraduation===true),txt(e.grade)?"Grade "+txt(e.grade):""),courses.length?node("p","Coursework: "+courses.join(", "),{class:"entry-meta"}):null);}
+    else if(key==="experience"){append(box,strong(txt(e.company)||txt(e.role)),joined("entry-sub",txt(e.company)?e.role:"",words[e.type]||""),joined("entry-meta",h.formatPeriod(e.start,e.end,e.ongoing===true),e.location,words[e.workMode]||""),chipList(skillNames(e.skills)),bulletList(e.bullets));}
+    else if(key==="projects"){const size=Number(e.teamSize);append(box,strong(txt(e.title)),txt(e.oneLiner)?node("p",txt(e.oneLiner),{class:"entry-sub"}):null,joined("entry-meta",e.role,size===1?"Solo":size>1?"Team of "+size:"",h.formatPeriod(e.start,e.end)),linkRow(e.links),chipList(skillNames(e.skills)),bulletList(e.bullets));}
+    else{const day=(v:unknown,prefix="")=>{const d=h.formatDay(v);return d?prefix+d:"";};const meta=key==="certifications"?[e.issuer,day(e.date,"Issued "),day(e.expiry,"Expires ")]:key==="publications"?[e.publisher,e.authors,day(e.date)]:[e.issuer,day(e.date)];
+      append(box,strong(txt(e.title)),joined("entry-meta",...meta),key==="certifications"&&txt(e.credentialId)?node("p","Credential ID "+txt(e.credentialId),{class:"entry-meta"}):null,txt(e.description)?node("p",txt(e.description),{class:"entry-text"}):null,linkRow([{label:key==="certifications"?"Credential":key==="publications"?"Read":"Link",url:e.link}]));}
+    return box;
+  }
+  function skillsBlock(list:unknown):HTMLElement|null{
+    const items=(Array.isArray(list)?list:[]).filter((s:Row)=>txt(s?.name));if(!items.length)return null;const box=node("div","",{class:"entry-skills"});
+    for(const g of Object.keys(groupNames)){const inGroup=items.filter((s:Row)=>(groupNames[s.group]?s.group:"other")===g);if(!inGroup.length)continue;append(box,node("p",groupNames[g]!,{class:"entry-meta"}));const chips=node("div","",{class:"chips"});
+      for(const s of inGroup){const years=Number(s.years);append(chips,node("span",txt(s.name)+(words[s.level]?" · "+words[s.level]:"")+(years>0?" · "+years+(years===1?" yr":" yrs"):""),{class:s.custom?"chip custom":"chip"}));}append(box,chips);}
+    return box;
+  }
+  function facts(rows:[string,string][]):HTMLElement|null{const shown=rows.filter(([,v])=>v);if(!shown.length)return null;const dl=node("dl","",{class:"entry-facts"});for(const [k,v]of shown){const row=node("div");append(row,node("dt",k),node("dd",v));append(dl,row);}return dl;}
+  function availabilityBlock(a:Row):HTMLElement|null{return facts([["Notice period",typeof a.noticeDays==="number"?a.noticeDays+" days":""],["Earliest joining",h.formatDay(a.earliestJoining)],["Graduation",h.formatDay(a.graduation)]]);}
+  function preferencesBlock(p:Row):HTMLElement|null{
+    const names=(v:unknown,map:(x:string)=>string)=>(Array.isArray(v)?v:[]).map(x=>map(String(x)).trim()).filter(Boolean).join(", ");
+    const inr=new Intl.NumberFormat("en-IN"),amount=(v:unknown)=>typeof v==="number"&&v>0?"₹"+inr.format(v):"";
+    const min=amount(p.salaryMin),max=amount(p.salaryMax),salary=min&&max?min+" – "+max+" a year":min?"From "+min+" a year":max?"Up to "+max+" a year":"";
+    const where=[names(p.locations,x=>x),p.remoteIndia===true?"remote roles open to India":"",p.relocate===true?"open to relocate":""].filter(Boolean).join(" · ");
+    return facts([["Roles",names(p.roles,id=>catalog.roles.find(r=>r.id===id)?.name||id)],["Job types",names(p.jobTypes,x=>words[x]||x)],["Work modes",names(p.workModes,x=>words[x]||x)],["Locations",where],["Salary",salary],["Stipend",amount(p.stipendMin)?"From "+amount(p.stipendMin)+" a month":""],["Company types",names(p.companyTypes,x=>words[x]||x)]]);
+  }
+  function addPrompt(text:string,section:string,focus=""):HTMLElement{const b=button("",()=>{go(section);if(focus)root!.querySelector<HTMLElement>(focus)?.focus();},"preview-add");append(b,node("span","+ ",{"aria-hidden":"true"}),document.createTextNode(text));return b;}
+  function basicsBlock(b:Row,preview:boolean):HTMLElement{
+    const box=node("div","",{class:"entry entry-basics"}),name=txt(b.name);
+    append(box,preview?(name?node("h3",name,{class:"preview-name"}):addPrompt("Add your name","basics","#profile-basics-name")):strong(name),txt(b.headline)?node("p",txt(b.headline),{class:"entry-sub"}):null,joined("entry-meta",b.city,b.contactEmail,b.phone),linkRow(b.links));
+    return box;
+  }
+  function sectionBody(key:string,value:unknown):HTMLElement|null{
+    if(key==="basics")return basicsBlock((value||{}) as Row,false);
+    if(key==="summary")return txt(value)?node("p",txt(value),{class:"entry-text"}):null;
+    if(key==="skills")return skillsBlock(value);
+    if(key==="availability")return availabilityBlock((value||{}) as Row);
+    if(key==="preferences")return preferencesBlock((value||{}) as Row);
+    const items=(Array.isArray(value)?value:[]).filter(filled);if(!items.length)return null;
+    const box=node("div","",{class:"entries"});for(const e of items)append(box,entry(key,e));return box;
+  }
+  function refreshLive():void{
+    if(!draft)return;const p=draft;
+    const doc=root!.querySelector(".preview-doc");
+    if(doc){const out:Node[]=[basicsBlock(p.basics||{},true)];
+      const add=(key:string,title:string,prompt:string,value:unknown,focus="")=>{const body=sectionBody(key,value);if(body){const s=node("section","",{class:"preview-section"});append(s,node("h4",title),body);out.push(s);}else out.push(addPrompt(prompt,key==="summary"?"basics":key,focus));};
+      add("summary","Summary","Add a summary",p.summary,"#profile-main-summary");
+      for(const [id,title]of sections)if(id!=="basics")add(id,title,"Add "+title.toLowerCase(),p[id]);
+      doc.replaceChildren(...out);}
+    const c=h.profileCompletion(p);
+    const pct=root!.querySelector("#profile-completion-percent");if(pct)pct.textContent=c.percent+"% profile complete";
+    const bar=root!.querySelector<HTMLElement>(".profile-meter i");if(bar)bar.style.width=c.percent+"%";
+    const list=root!.querySelector(".profile-checklist");if(list){list.replaceChildren();for(const [k,label]of checkNames){const ok=!!c.checks[k];const li=node("li","",ok?{class:"done"}:{});append(li,node("span",ok?"✓":"○",{"aria-hidden":"true"}),node("span",ok?"Done: ":"To do: ",{class:"sr-only"}),document.createTextNode(label));append(list,li);}}
+    root!.querySelectorAll<HTMLElement>(".nav-count").forEach(span=>{const id=span.dataset.section||"";const v=p[id];span.textContent=Array.isArray(v)?(v.filter(filled).length||"")+"":(id==="basics"?c.checks.basics:id==="preferences"?c.checks.preferences:filled(v))?"✓":"";});
+  }
+
+  // ---- Editors ----
   function field(parent:HTMLElement,obj:Row,spec:Field,path:string):void {
     const [key,label,kind="text",options=""]=spec;const id="profile-"+path+"-"+key;const wrap=node("div","",{class:"profile-field"});append(parent,wrap);
     if(kind==="skills"){skillEditor(wrap,obj,key,label,path);return;}
+    if(kind==="profilelinks"){linkEditor(wrap,obj,key,label);return;}
     if(kind==="links"){repeat(wrap,obj,key,label,[["label","Label"],["url","URL","url"]],10,path);return;}
     if(kind==="checks"||kind==="roles"){
       const fs=node("fieldset");append(fs,node("legend",label));const selected=obj[key] as string[]||[];
@@ -66,16 +256,46 @@ function profileClient(schema: Record<string, Field[]>, reviewSummary: typeof re
     const labelNode=node("label",label,{for:id});append(wrap,labelNode);
     const input=kind==="textarea"||kind==="lines"?node("textarea"):kind==="select"?node("select"):node("input");input.id=id;input.name=id;input.setAttribute("autocomplete","off");
     if(input instanceof HTMLSelectElement){append(input,node("option","Not specified",{value:""}));for(const o of options.split("|")){const [v,t]=o.split(":");append(input,node("option",t!,{value:v!}));}}
-    else if(input instanceof HTMLInputElement){input.type=kind; if(kind==="checkbox"){input.checked=!!obj[key];wrap.classList.add("profile-check");}if(kind==="number"){input.min="0";input.step=key==="experienceOverride"||key==="years"?"0.1":"1";}}
+    else if(input instanceof HTMLInputElement){input.type=kind; if(kind==="checkbox"){input.checked=!!obj[key];wrap.classList.add("profile-check");}if(kind==="number"){input.min="0";input.step=key==="experienceOverride"||key==="years"?"0.1":"1";}if(kind==="url")input.placeholder="https://";}
     if(!(input instanceof HTMLInputElement&&kind==="checkbox"))input.value=kind==="lines"?(obj[key]||[]).join("\n"):obj[key]??"";
     if(input instanceof HTMLTextAreaElement)input.rows=kind==="lines"?4:5;
     const max=key==="summary"?5000:kind==="url"?2048:kind==="textarea"?3000:kind==="lines"?30000:254;if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)input.maxLength=max;
     input.addEventListener("input",()=>{obj[key]=kind==="checkbox"?(input as HTMLInputElement).checked:kind==="number"?(input.value===""?null:Number(input.value)):kind==="lines"?(input.value===""?[]:input.value.split("\n")):input.value;if(key==="ongoing"&&(input as HTMLInputElement).checked){obj.end="";const end=parent.querySelector<HTMLInputElement>('input[name$="-end"]');if(end)end.value="";}changed();});append(wrap,input);
   }
+  function linkEditor(parent:HTMLElement,obj:Row,key:string,title:string):void{
+    const list=(Array.isArray(obj[key])?obj[key]:(obj[key]=[])) as Row[];const box=node("fieldset","",{class:"profile-links"});append(parent,box);
+    const hints:Record<string,string>={LinkedIn:"https://linkedin.com/in/…",GitHub:"https://github.com/…",LeetCode:"https://leetcode.com/u/…",Codeforces:"https://codeforces.com/profile/…",Kaggle:"https://kaggle.com/…"};
+    function draw(focusLast=false):void{
+      box.replaceChildren(node("legend",title));
+      list.forEach((link,i)=>{
+        const row=node("div","",{class:"profile-link"}),urlId="profile-link-"+i+"-url";
+        const preset=linkLabels.find(l=>l.toLowerCase()===txt(link.label).toLowerCase());
+        const select=node("select","",{id:"profile-link-"+i+"-label","aria-label":"Label for link "+(i+1)});append(select,node("option","Choose a label",{value:""}));for(const l of linkLabels)append(select,node("option",l,{value:l}));append(select,node("option","Other",{value:"Other"}));
+        select.value=preset||(txt(link.label)||otherLabel.has(link)?"Other":"");
+        const custom=node("input","",{type:"text",id:"profile-link-"+i+"-custom",class:"link-custom","aria-label":"Custom label for link "+(i+1),placeholder:"Label, for example Blog",autocomplete:"off"});custom.maxLength=80;custom.value=select.value==="Other"?link.label||"":"";custom.hidden=select.value!=="Other";
+        const urlBox=node("div","",{class:"link-url"}),urlLabel=node("label","",{for:urlId,class:"sr-only"});
+        const url=node("input","",{type:"url",id:urlId,name:urlId,inputmode:"url",autocomplete:"off"});url.maxLength=2048;url.value=link.url||"";
+        const hint=node("p","",{class:"field-hint",id:urlId+"-hint"});url.setAttribute("aria-describedby",hint.id);
+        const remove=button("Remove",()=>{list.splice(i,1);changed();draw();});
+        const names=()=>{const name=txt(link.label)||"Link";urlLabel.textContent=name+" URL";url.placeholder=hints[name]||"https://";remove.setAttribute("aria-label","Remove "+name+" link");};
+        const check=(show:boolean)=>{const v=url.value.trim(),bad=v!==""&&!h.safeHttpUrl(v);url.setAttribute("aria-invalid",String(bad));if(!bad)hint.textContent="";else if(show)hint.textContent="Use a full link that starts with https://";};
+        select.addEventListener("change",()=>{autoLabel.delete(link);if(select.value==="Other"){otherLabel.add(link);link.label="";custom.value="";custom.hidden=false;custom.focus();}else{otherLabel.delete(link);link.label=select.value;custom.hidden=true;}names();changed();});
+        custom.addEventListener("input",()=>{autoLabel.delete(link);link.label=custom.value;names();changed();});
+        url.addEventListener("input",()=>{link.url=url.value;const suggestion=h.suggestLinkLabel(url.value);if(suggestion&&suggestion!==link.label&&((!txt(link.label)&&!otherLabel.has(link))||autoLabel.has(link))){link.label=suggestion;autoLabel.add(link);select.value=suggestion;custom.hidden=true;names();}check(false);changed();});
+        url.addEventListener("change",()=>{const v=url.value.trim();if(v&&!/^[a-z][a-z0-9+.-]*:/i.test(v)&&/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(v)){url.value="https://"+v;link.url=url.value;changed();}check(true);});
+        names();check(true);append(urlBox,urlLabel,url);append(row,select,urlBox,remove,custom,hint);append(box,row);
+      });
+      const add=button("+ Add link",()=>{list.push({label:"",url:""});changed();draw(true);},"btn");add.disabled=list.length>=10;append(box,add);
+      if(list.length>=10)append(box,node("p","Up to 10 links.",{class:"meta"}));
+      if(focusLast){const urls=box.querySelectorAll<HTMLInputElement>('input[type="url"]');urls[urls.length-1]?.focus();}
+    }
+    draw();
+  }
   function controls(row:HTMLElement,list:Row[],i:number,rerender:()=>void,label:string):void{const bar=node("div","",{class:"profile-row-actions"});const up=button("↑ Move up",()=>{[list[i-1],list[i]]=[list[i]!,list[i-1]!];changed();rerender();});up.disabled=i===0;up.setAttribute("aria-label","Move "+label+" "+(i+1)+" up");const down=button("↓ Move down",()=>{[list[i+1],list[i]]=[list[i]!,list[i+1]!];changed();rerender();});down.disabled=i===list.length-1;down.setAttribute("aria-label","Move "+label+" "+(i+1)+" down");append(bar,up,down,button("Remove",()=>{list.splice(i,1);changed();rerender();}));append(row,bar);}
   function repeat(parent:HTMLElement,obj:Row,key:string,label:string,specs:Field[],limit:number,path:string):void{
     const box=node("div","",{class:"profile-repeat"});append(parent,box);const list=(obj[key]||[]) as Row[];obj[key]=list;
-    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+label.toLowerCase()+" added yet. Add what matters to you.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.disabled=list.length>=limit;append(box,add);}draw();
+    const plural=label.toLowerCase()+(/s$|^education$|^experience$/i.test(label)?"":"s");
+    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+plural+" added yet.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.disabled=list.length>=limit;append(box,add);}draw();
   }
   function normalize(s:string):string{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}+#./]+/gu," ").trim().replace(/\s+/g," ");}
   function known(value:string):{Name:string;Category:string;Aliases:string[]|null}|undefined{const n=normalize(value);return catalog.skills.find(s=>normalize(s.Name)===n)||catalog.skills.find(s=>(s.Aliases||[]).some(a=>normalize(a)===n));}
@@ -84,75 +304,135 @@ function profileClient(schema: Record<string, Field[]>, reviewSummary: typeof re
     function draw():void{box.replaceChildren(node("h3",title));const search=node("input","",{type:"search",placeholder:"Search name or alias",id:"skill-search-"+path+"-"+key});const searchLabel=node("label","Find a skill",{for:search.id});const results=node("div","",{class:"skill-results"});append(box,searchLabel,search,results);
       function add(name:string,custom:boolean,category="other"):void{const entry=known(name);if(entry){name=entry.Name;custom=false;}if(!name.trim()||list.some(s=>normalize(s.name)===normalize(name))){message("That skill is already included or empty.");return;}if(list.length>=200){message("Use up to 200 skills in this list.");return;}const cat=entry?.Category||category;const group=({language:"languages",framework:"frameworks",database:"databases",cloud:"cloud_devops",data:"ml_ai",ml:"ml_ai",hardware:"electronics",security:"tools",chips_electronics:"electronics",certification:"certifications",concept:"concepts",tool:"tools",tools:"tools"}as Record<string,string>)[cat]||"other";list.push({name,custom,group,level:"",years:null});changed();draw();}
       function searchResults():void{results.replaceChildren();const q=search.value.trim();if(!q)return;const n=normalize(q);const matches=catalog.skills.filter(s=>normalize(s.Name).includes(n)||(s.Aliases||[]).some(a=>normalize(a).includes(n))).slice(0,30);for(const s of matches)append(results,button(s.Name+" · "+s.Category,()=>add(s.Name,false,s.Category)));append(results,button("Add as custom: "+q,()=>add(q,true)));}search.addEventListener("input",searchResults);
-      if(!list.length)append(box,node("p","No skills added yet. Search the shared catalog or explicitly add a custom skill.",{class:"muted"}));
+      if(!list.length)append(box,node("p","No skills added yet.",{class:"muted"}));
       for(const group of groups.split("|")){const [g,title]=group.split(":");const entries=list.map((s,i)=>({s,i})).filter(({s})=>(s.group||"other")===g);if(!entries.length)continue;append(box,node("h4",title!));for(const {s,i}of entries){const card=node("fieldset","",{class:"profile-skill"});append(card,node("legend",s.name+(s.custom?" · Custom":" · Catalog")));field(card,s,["group","Skill group","select",groups],path+"-skill-"+i);field(card,s,["level","Level","select","beginner:Beginner|intermediate:Intermediate|advanced:Advanced"],path+"-skill-"+i);field(card,s,["years","Years using this skill","number"],path+"-skill-"+i);const select=card.querySelector("select");select?.addEventListener("change",draw);const position=entries.findIndex(entry=>entry.i===i);const actions=node("div","",{class:"profile-row-actions"});const up=button("↑ Move up",()=>{const previous=entries[position-1]!.i;[list[previous],list[i]]=[list[i]!,list[previous]!];changed();draw();});up.disabled=position===0;up.setAttribute("aria-label","Move "+s.name+" up in "+title);const down=button("↓ Move down",()=>{const next=entries[position+1]!.i;[list[next],list[i]]=[list[i]!,list[next]!];changed();draw();});down.disabled=position===entries.length-1;down.setAttribute("aria-label","Move "+s.name+" down in "+title);append(actions,up,down,button("Remove",()=>{list.splice(i,1);changed();draw();}));append(card,actions);append(box,card);}}
     }draw();
   }
-  function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the résumé right now. Try again, or fill your profile by hand.");}
+
+  // ---- Resume import ----
+  function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the resume right now. Try again, or fill your profile by hand.");}
+  function toTop():void{window.scrollTo({top:0,left:0,behavior:"instant"});}
   async function readResume(file:File):Promise<void>{
-    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
-    busy=true;render();window.scrollTo({top:0,left:0,behavior:"instant"});const turn=generation;let response:Response;
-    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
-    busy=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
+    if(busy||!draft)return;keepCopy=false;importError="";copyNote="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();toTop();return;}
+    busy=true;reading=true;render();toTop();const turn=generation;let response:Response;
+    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;reading=false;if(turn!==generation)return;importError=resumeError("",503);render();toTop();return;}
+    busy=false;reading=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
     let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
-    if(!response.ok){importError=resumeError(data.code,response.status);render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
-    original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=data.message.startsWith("We filled ")?reviewSummary(data.sections):data.message;
+    if(!response.ok||!data.profile){importError=resumeError(data.code,response.status);render();toTop();return;}
+    original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=h.resumeReviewSummary(data.sections);
     const incoming=data.profile as Row;
     for(const key of Object.keys(incoming)){choices[key]=version?"keep":"use";if(!version && (key!=="basics"||Object.keys(incoming.basics||{}).length))draft[key]=structuredClone(incoming[key]);}
-    changed();render();window.scrollTo({top:0,left:0,behavior:"instant"});
+    prepare(draft);changed();render();toTop();
   }
-  function importPanel():HTMLElement{
-    const panel=node("section","",{class:"resume-import","aria-labelledby":"resume-start"});append(panel,node("h2","Start with your résumé",{id:"resume-start"}),node("p","PDF or Word (.docx), up to 2 MB. Review and edit before saving. No AI is used."));
-    const picker=node("input","",{type:"file",accept:".pdf,.docx",id:"resume-file",hidden:""});picker.disabled=busy;picker.addEventListener("change",()=>{const f=picker.files?.[0];if(f)void readResume(f);picker.value="";});
-    const label=node("label","Upload résumé",{for:"resume-file",class:"btn primary",tabindex:"0",role:"button"});label.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});append(panel,label,picker,button("Start from scratch",()=>{if(busy)return;if(original){draft=structuredClone(original);dirty=originalDirty;}clearImport();render();root!.querySelector<HTMLInputElement>("#profile-basics-name")?.focus();},"btn"));
-    panel.addEventListener("dragover",e=>e.preventDefault());panel.addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer?.files[0];if(f)void readResume(f);});
-    if(busy)append(panel,node("p","Reading your résumé…",{role:"status"}));if(importError)append(panel,node("p",importError,{role:"alert"}));
-    if(imported){const cards=node("div","",{class:"resume-review-cards"});append(panel,node("h2","Review your résumé draft",{class:"resume-review-heading"}),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
-      for(const [key,title]of [["basics","Contact & links"],...sections.filter(([id])=>!["basics"].includes(id!))]){
-        const card=node("article","",{class:"resume-card"});const value=imported.profile[key!];const status=imported.sections[key!]||(Object.values(value||{}).some(item=>Array.isArray(item)?item.length>0:item!==""&&item!==null&&item!==undefined&&item!==false)?"Check this":"Empty");append(card,node("h3",title!),node("span",status,{class:"chip"}));
-        const preview=typeof value==="string"?value:Array.isArray(value)?value.map((x:Row)=>x.name||x.title||x.institute||x.company||"").filter(Boolean).join(" · "):Object.values(value||{}).filter(x=>typeof x==="string").join(" · ");append(card,node("p",preview||"Add what matters to you.",{class:"muted"}));
-        if(key==="skills"&&Array.isArray(value)){const chips=node("div","",{class:"chips"});for(const skill of value)append(chips,node("span",skill.name+(skill.custom?" · Custom":" · Catalog"),{class:"chip"}));append(card,chips,button("Add more skills",()=>{active="skills";render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));}
-        if(version&&original){const id="resume-merge-"+key;const select=node("select","",{id});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));if(Array.isArray(value))append(select,node("option","Add résumé items",{value:"add"}));select.value=choices[key!]||"keep";select.addEventListener("change",()=>{choices[key!]=select.value;const chosen=select.value==="keep"?original![key!]:select.value==="add"?[...(original![key!]||[]),...(value||[])]:value;draft![key!]=structuredClone(chosen);changed();render();});append(card,node("label",title+" import choice",{for:id}),select);}
-        append(card,button("Edit "+title,()=>{active=key==="summary"?"basics":key!;render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));append(cards,card);
-      }
-      // Summary is edited alongside basics but remains an independent merge choice.
-      const summary=node("article","",{class:"resume-card"});append(summary,node("h3","Summary"),node("span",imported.sections.summary,{class:"chip"}),node("p",imported.profile.summary||"Add a summary."));if(version&&original){const select=node("select","",{id:"resume-merge-summary"});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));select.value=choices.summary||"keep";select.addEventListener("change",()=>{choices.summary=select.value;draft!.summary=select.value==="keep"?original!.summary:imported!.profile.summary;changed();render();});append(summary,node("label","Summary import choice",{for:select.id}),select);}append(cards,summary);append(panel,cards);
-      if(storageEnabled){const check=node("input","",{type:"checkbox",id:"resume-keep"});check.checked=keepCopy;check.addEventListener("change",()=>{keepCopy=check.checked;});const label=node("label","",{class:"profile-check"});append(label,check,document.createTextNode("Keep a private copy of my résumé"));append(panel,label,node("p","Off by default. A copy is kept privately only after saving your profile."));}
+  function startFromScratch():void{if(busy)return;if(original){draft=prepare(structuredClone(original));dirty=originalDirty;}clearImport();active="basics";view="edit";render();root!.querySelector<HTMLInputElement>("#profile-basics-name")?.focus();}
+  function reviewPanel():HTMLElement{
+    const panel=node("section","",{class:"resume-import","aria-labelledby":"resume-review-heading"});const cards=node("div","",{class:"resume-review-cards"});
+    append(panel,node("h2","Review your resume draft",{id:"resume-review-heading",class:"resume-review-heading"}),node("p",importMessage,{role:"status"}),node("p","Nothing is saved until you confirm.",{class:"meta"}));
+    const review=imported!;
+    for(const [key,title]of [["basics","Contact & links"],...sections.filter(([id])=>id!=="basics"),["summary","Summary"]] as [string,string][]){
+      const card=node("article","",{class:"resume-card"});const value=review.profile[key];const status=review.sections?.[key]||(filled(key==="basics"?{...(value||{}),links:h.cleanLinks(value?.links)}:value)?"Check this":"Empty");
+      const head=node("div","",{class:"resume-card-head"});append(head,node("h3",title),node("span",status,{class:"chip"}));append(card,head,sectionBody(key,value)||node("p","Nothing found.",{class:"muted"}));
+      if(key==="skills"&&Array.isArray(value))append(card,button("Add more skills",()=>go("skills")));
+      if(version&&original){const id="resume-merge-"+key;const select=node("select","",{id});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use resume",{value:"use"}));if(Array.isArray(value))append(select,node("option","Add resume items",{value:"add"}));select.value=choices[key]||"keep";
+        select.addEventListener("change",()=>{choices[key]=select.value;const chosen=select.value==="keep"?original![key]:select.value==="add"?[...(original![key]||[]),...(value||[])]:value;draft![key]=structuredClone(chosen);if(key==="basics")prepare(draft!);changed();render();});append(card,node("label",title+" import choice",{for:id}),select);}
+      if(key!=="summary")append(card,button("Edit "+title,()=>go(key)));append(cards,card);
     }
-    if(copies.length){append(panel,node("h3","Private résumé copies"));for(const copy of copies){const row=node("div","",{class:"resume-card"});append(row,node("p",String(copy.media_type).includes("pdf")?"PDF copy":"Word copy"),node("p",(copy.state==="stored"?"Saved ":"Copy unconfirmed · ")+copy.created_at),button("Delete copy",()=>{void deleteCopy(copy.id);}));append(panel,row);}}
-    if(copyVersion&&resumeFile)append(panel,button("Retry keeping private copy",()=>{void keepResumeCopy(copyVersion);},"btn"));
+    append(panel,cards);
+    if(storageEnabled){const check=node("input","",{type:"checkbox",id:"resume-keep"});check.checked=keepCopy;check.addEventListener("change",()=>{keepCopy=check.checked;});const label=node("label","",{class:"profile-check"});append(label,check,document.createTextNode("Keep a private copy of my resume"));append(panel,label,node("p","A copy is kept privately only after you save your profile.",{class:"meta"}));}
     return panel;
   }
   async function refreshCopies():Promise<void>{const r=await api("/api/profile/resume");if(r.status===401||r.status===403){ended();return;}if(r.status===200){storageEnabled=!!r.data.storageEnabled;copies=r.data.copies||[];}}
-  async function deleteCopy(id:string):Promise<void>{const turn=generation;const r=await api("/api/profile/resume/"+id,{},"DELETE");if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){await refreshCopies();render();message("Private résumé copy deleted. Your saved profile is unchanged.");}else message("We couldn't delete this copy. Try again.");}
-  async function keepResumeCopy(savedVersion:number):Promise<void>{if(!resumeFile)return;copyVersion=savedVersion;const turn=generation;try{const r=await fetch("/api/profile/resume?saveVersion="+savedVersion,{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:resumeFile});if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(!r.ok){const data=await r.json() as Row;await refreshCopies();render();message(resumeError(data.code,r.status));return;}clearImport();await refreshCopies();render();message("Profile saved and private résumé copy kept.");}catch{if(turn===generation){render();message(resumeError("resume_storage_unavailable",503));}}}
+  async function deleteCopy(id:string):Promise<void>{const turn=generation;const r=await api("/api/profile/resume/"+id,{},"DELETE");if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){await refreshCopies();copyNote="Private resume copy deleted. Your saved profile is unchanged.";}else copyNote="We couldn't delete this copy. Try again.";render();}
+  async function keepResumeCopy(savedVersion:number):Promise<void>{if(!resumeFile)return;copyVersion=savedVersion;const turn=generation;try{const r=await fetch("/api/profile/resume?saveVersion="+savedVersion,{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:resumeFile});if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(!r.ok){const data=await r.json() as Row;await refreshCopies();render();message(resumeError(data.code,r.status));return;}clearImport();await refreshCopies();render();message("Profile saved and private resume copy kept.");}catch{if(turn===generation){render();message(resumeError("resume_storage_unavailable",503));}}}
+
+  // ---- Page layout: rail · editor · preview ----
+  function go(section:string):void{active=section;view="edit";render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}
+  function rail():HTMLElement{
+    const aside=node("aside","",{class:"profile-rail","aria-label":"Profile tools"});
+    const done=node("section","",{class:"profile-completion","aria-label":"Profile completion"}),meter=node("div","",{class:"profile-meter","aria-hidden":"true"});append(meter,node("i"));
+    append(done,node("strong","",{id:"profile-completion-percent"}),meter,node("ul","",{class:"profile-checklist"}));
+    const nav=node("nav","",{class:"profile-sections","aria-label":"Profile sections"});
+    for(const [id,title]of sections){const b=button(title,()=>go(id),"btn");append(b,node("span","",{class:"nav-count","aria-hidden":"true","data-section":id}));b.setAttribute("aria-pressed",String(active===id));append(nav,b);}
+    const box=node("section","",{class:"profile-resume","aria-label":"Resume"});
+    const picker=node("input","",{type:"file",accept:".pdf,.docx",id:"resume-file",hidden:""});picker.disabled=busy;picker.addEventListener("change",()=>{const f=picker.files?.[0];if(f)void readResume(f);picker.value="";});
+    const upload=node("label","Upload resume",{for:"resume-file",class:"btn primary",tabindex:"0",role:"button"});if(busy)upload.setAttribute("aria-disabled","true");upload.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});
+    append(box,upload,picker,button("Start from scratch",startFromScratch,"btn"),node("p","PDF or Word (.docx), up to 2 MB",{class:"meta"}));
+    if(copies.length){append(box,node("p","Private resume copies",{class:"kicker"}));for(const copy of copies){const row=node("div","",{class:"profile-copy"});append(row,node("span",(String(copy.media_type).includes("pdf")?"PDF":"Word")+(copy.state==="stored"?" · saved ":" · unconfirmed · ")+h.formatDay(String(copy.created_at||"").slice(0,10))),button("Delete copy",()=>{void deleteCopy(copy.id);}));append(box,row);}}
+    if(copyNote)append(box,node("p",copyNote,{role:"status",class:"meta"}));
+    append(aside,done,nav,box);return aside;
+  }
+  function viewbar():HTMLElement{const bar=node("div","",{class:"profile-viewbar",role:"group","aria-label":"Profile view"});for(const [id,title]of [["edit","Edit"],["preview","Preview"]] as [string,string][]){const b=button(title,()=>{view=id;root!.dataset.view=view;bar.querySelectorAll("button").forEach(other=>other.setAttribute("aria-pressed",String(other===b)));},"btn tiny");b.setAttribute("aria-pressed",String(view===id));append(bar,b);}return bar;}
+  function connection():void{
+    const main=root!.querySelector(".profile-main");if(!main)return;let notice=root!.querySelector("#profile-connection");
+    if(!offline){notice?.remove();return;}if(notice)return;
+    notice=node("div","",{id:"profile-connection",class:"profile-notice"});append(notice,node("p","We can't reach our servers right now. Your draft is still here.",{role:"status"}),button("Check again",()=>{void revalidate(true);}));main.prepend(notice);
+  }
+  function mainColumn():HTMLElement{
+    const main=node("div","",{class:"profile-main"});
+    if(reading)append(main,node("p","Reading your resume…",{role:"status",class:"profile-notice"}));
+    if(importError)append(main,node("p",importError,{role:"alert",class:"profile-notice"}));
+    if(imported)append(main,reviewPanel());
+    if(copyVersion&&resumeFile)append(main,button("Retry keeping private copy",()=>{void keepResumeCopy(copyVersion);},"btn"));
+    const form=node("form","",{class:"profile-form"});const content=node("div","",{class:"profile-section"});append(content,node("h2",titleOf(active),{id:"section-heading",tabindex:"-1"}));
+    if(active==="skills")skillEditor(content,draft!,"skills","Your grouped skills","main");
+    else if(["basics","availability","preferences"].includes(active)){const obj=draft![active] as Row;for(const spec of schema[active]!)field(content,obj,spec,active);if(active==="basics"){field(content,draft!,["summary","Summary","textarea"],"main");append(content,node("p","Contact details here do not change your verified account email or username.",{class:"muted"}));}}
+    else{repeat(content,draft!,active,active==="experience"?"Experience":active==="education"?"Education":active==="projects"?"Project":active==="achievements"?"Achievement":active==="certifications"?"Certification":"Publication",schema[active]!,active==="education"?30:40,"main");
+      if(active==="experience"){field(content,draft!,["experienceOverride","Override full-time years (optional)","number"],"main");append(content,node("p","Leave blank to use the calculated total. Contract and freelance time are not counted.",{class:"muted"}));
+        if(stats){append(content,node("p","Last saved: full-time "+stats.fullTimeYears+" years · internships "+stats.internshipYears+" years · counted "+stats.effectiveYears+" years"+(stats.overridden?" (your override)":""),{class:"meta"}));if(stats.unknownFullTimePeriods||stats.unknownInternshipPeriods)append(content,node("p",stats.unknownFullTimePeriods+" full-time and "+stats.unknownInternshipPeriods+" internship periods have unknown duration.",{class:"meta"}));}}}
+    append(form,content);const actions=node("div","",{class:"profile-actions"});const save=node("button",imported?"Looks good — save profile":"Save profile",{type:"submit",class:"btn primary"});save.disabled=busy||conflicted;
+    append(actions,save,node("a","Browse jobs",{href:"/jobs",class:"btn"}),node("p","",{id:"profile-message",role:"status"}));append(form,actions);form.addEventListener("submit",event=>{event.preventDefault();void saveProfile(save);});append(main,form);
+    return main;
+  }
   function render(computed?:Row):void {
-    if(!draft)return;root!.replaceChildren();root!.setAttribute("aria-busy","false");
-    const top=node("div","",{class:"profile-heading"});append(top,node("p","Your story, in your words.",{class:"kicker"}),node("h1","Build your profile"),node("p","Save a little at a time. An incomplete profile never blocks browsing jobs.",{class:"muted"}),node("p","Personalized matching is coming separately.",{class:"muted"}));append(root!,top);
-    append(root!,importPanel());
-    const status=node("p",version?(dirty?"Unsaved changes":"Saved ✓ · Version "+version):"New draft · not saved",{id:"profile-save-state",role:"status"});append(root!,status,node("p","",{id:"profile-message",role:"status"}));
-    if(computed){const stats=node("div","",{class:"profile-completion"});append(stats,node("strong",computed.completionPercent+"% profile complete"),node("p","Full-time: "+computed.fullTimeYears+" years · Internships: "+computed.internshipYears+" years · Effective: "+computed.effectiveYears+(computed.overridden?" (your override)":"")));if(computed.unknownFullTimePeriods||computed.unknownInternshipPeriods)append(stats,node("p",computed.unknownFullTimePeriods+" full-time and "+computed.unknownInternshipPeriods+" internship periods have unknown duration."));for(const [k,v]of Object.entries(computed.completion))append(stats,node("span",(v?"✓ ":"○ ")+k,{class:"chip"}));append(stats,node("p","Based on the last saved profile. Completion is advisory; it does not create a search.",{class:"muted"}));append(root!,stats);}
-    const layout=node("div","",{class:"profile-layout"});const nav=node("nav","",{class:"profile-sections","aria-label":"Profile sections"});for(const [id,title]of sections){const b=button(title!,()=>{active=id!;render(computed);root!.querySelector<HTMLElement>("#section-heading")?.focus();},"btn");b.setAttribute("aria-pressed",String(active===id));append(nav,b);}append(layout,nav);const form=node("form","",{class:"profile-form"});form.noValidate=false;const content=node("div","",{class:"profile-section"});append(content,node("h2",sections.find(s=>s[0]===active)![1]!,{id:"section-heading",tabindex:"-1"}));
-    if(active==="skills")skillEditor(content,draft,"skills","Your grouped skills","main");else if(["basics","availability","preferences"].includes(active)){const obj=draft[active] as Row;for(const spec of schema[active]!)field(content,obj,spec,active);if(active==="basics"){field(content,draft,["summary","Summary","textarea"],"main");append(content,node("p","Contact details here do not change your verified account email or username.",{class:"muted"}));}}else{repeat(content,draft,active,active==="experience"?"Experience":active==="education"?"Education":active==="projects"?"Project":active==="achievements"?"Achievement":active==="certifications"?"Certification":"Publication",schema[active]!,active==="education"?30:40,"main");if(active==="experience"){field(content,draft,["experienceOverride","Override full-time years (optional)","number"],"main");append(content,node("p","Blank uses the calculated total. Inclusive calendar months; overlaps counted once. Missing dates stay unknown. Contract and freelance time are excluded.",{class:"muted"}));}}
-    append(form,content);const actions=node("div","",{class:"profile-actions"});const save=node("button",imported?"Looks good — save profile":"Save profile",{type:"submit",class:"btn primary"});save.disabled=busy||conflicted;append(actions,save,node("a","Browse jobs",{href:"/jobs",class:"btn"}));append(form,actions);form.addEventListener("submit",event=>{event.preventDefault();void saveProfile(save);});append(layout,form);append(root!,layout);
-    if(conflicted)conflict();
+    if(!draft)return;if(computed)stats=computed;root!.setAttribute("aria-busy","false");root!.dataset.view=view;
+    const top=node("div","",{class:"profile-top"});append(top,node("h1","Build your profile",{class:"page-title"}),node("p",saveState(),{id:"profile-save-state",role:"status"}));
+    const shell=node("div","",{class:"profile-shell"});const preview=node("aside","",{class:"profile-preview","aria-labelledby":"profile-preview-heading"});append(preview,node("h2","Preview",{class:"kicker",id:"profile-preview-heading"}),node("div","",{class:"preview-doc"}));
+    append(shell,rail(),viewbar(),mainColumn(),preview);root!.replaceChildren(top,shell);
+    refreshLive();connection();if(conflicted)conflict();
   }
   function conflict():void{message("A newer profile was saved in another tab. Your draft is still here. Review it, then reload the saved version before editing again.");const m=root!.querySelector("#profile-message");append(m,button("Review saved version",()=>{void review();},"btn"));}
   async function review():Promise<void>{const r=await api("/api/profile");if(r.status===401||r.status===403){ended();return;}if(r.status!==200){message("We couldn't load the saved version. Your draft is still here.");return;}const dialog=node("dialog","",{class:"profile-review","aria-labelledby":"review-heading"});append(dialog,node("h2","Latest saved profile",{id:"review-heading",tabindex:"-1"}),node("p","Compare with your draft. Replacing the draft requires the button below."));
     const values=r.data.profile as Row;
     const names:Record<string,string>={name:"Name",headline:"Headline",city:"City",contactEmail:"Contact email",phone:"Phone",oneLiner:"Description",teamSize:"Team size",ongoing:"Current",workMode:"Work mode",jobTypes:"Job types",workModes:"Work modes",salaryMin:"Minimum annual salary (INR)",salaryMax:"Maximum annual salary (INR)",stipendMin:"Monthly stipend (INR)",remoteIndia:"Remote in India",relocate:"Open to relocate",noticeDays:"Notice period (days)",earliestJoining:"Earliest joining",experienceOverride:"Full-time years override"};
     function readable(value:unknown,key:string):HTMLElement{const block=node("div","",{class:"profile-review-value"});if(value===null||value===""||value===undefined)return block;if(Array.isArray(value)){value.forEach((item,i)=>append(block,readable(item,typeof item==="object"?String(i+1):key)));return block;}if(typeof value==="object"){for(const [k,v]of Object.entries(value))append(block,readable(v,names[k]||k.replace(/([A-Z])/g," $1").replaceAll("_"," ")));return block;}let text=typeof value==="boolean"?(value?"Yes":"No"):String(value);if(key==="roles")text=catalog.roles.find(role=>role.id===text)?.name||text;append(block,node("p",(key?key+": ":"")+text.replaceAll("_"," ")));return block;}
-    for(const [id,title]of sections){const area=node("section");append(area,node("h3",title!),readable(values[id!],""));if(id==="basics")append(area,node("p",values.summary||""));append(dialog,area);}append(dialog,readable(values.experienceOverride,"Full-time years override"),button("Keep my draft",()=>dialog.remove()),button("Replace draft with saved version",()=>{dialog.remove();draft=r.data.profile;version=r.data.version;dirty=false;conflicted=false;clearImport();render(r.data.computed);},"btn primary"));append(root!,dialog);dialog.showModal();dialog.querySelector<HTMLElement>("#review-heading")?.focus({preventScroll:true});dialog.scrollTop=0;}
-  async function saveProfile(save:HTMLButtonElement):Promise<void>{if(busy||!draft||conflicted)return;busy=true;save.disabled=true;const sent=JSON.stringify(draft),turn=generation;message("Saving…");const r=await api("/api/profile",{version,profile:JSON.parse(sent)},"PUT");busy=false;if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){version=r.data.version;const retain=!!(imported&&keepCopy&&resumeFile);if(!retain)clearImport();if(JSON.stringify(draft)===sent){draft=r.data.profile;dirty=false;render(r.data.computed);if(retain){await keepResumeCopy(version);}}else{dirty=true;message("Saved the submitted version. Your newer edits are still unsaved.");save.disabled=false;}return;}save.disabled=false;if(r.status===409){conflicted=true;save.disabled=true;conflict();return;}message(r.status===400?"Check "+(r.data.field||"the profile fields")+" and try saving again. Your draft is still here.":r.status===413?"This profile is too large. Shorten long descriptions and try again. Your draft is still here.":"We couldn't save right now. Your draft is still here. Try Save profile again when connected.");}
-  async function load():Promise<void>{const turn=++generation;clearImport();root!.setAttribute("aria-busy","true");const boot=await api("/api/auth/me");if(turn!==generation)return;if(boot.status===401||boot.status===403||boot.data.onboarding){ended();return;}if(boot.status!==200){error("We can't reach our servers right now. Your saved profile hasn't been replaced.");return;}csrf=boot.data.csrf;sessionId=boot.data.sessionId;const r=await api("/api/profile"),cat=await api("/api/profile/catalog");if(turn!==generation)return;if(r.status===401||r.status===403||cat.status===401||cat.status===403){ended();return;}if(r.status!==200||cat.status!==200){error("We couldn't load your profile and catalog. Try again when connected.");return;}draft=r.data.profile;version=r.data.version;catalog=cat.data as typeof catalog;dirty=false;conflicted=false;await refreshCopies();if(turn!==generation)return;render(r.data.computed);}
-  async function revalidate():Promise<void>{if(!draft||busy)return;root!.hidden=true;const turn=generation,check=++revalidation;const r=await api("/api/auth/me");if(turn!==generation||check!==revalidation)return;if(r.status===401||r.status===403||(r.status===200&&r.data.sessionId!==sessionId)){ended();root!.hidden=false;document.getElementById("profile-revalidate")?.remove();return;}if(r.status!==200){let notice=document.getElementById("profile-revalidate");if(!notice){notice=node("section","",{id:"profile-revalidate"});append(notice,node("h2","Reconnect to continue securely"),node("p","Your unsaved draft is held only in this page while we check your session."),button("Check session again",()=>{void revalidate();},"btn primary"));root!.parentNode?.insertBefore(notice,root!.nextSibling);}return;}document.getElementById("profile-revalidate")?.remove();root!.hidden=false;}
+    for(const [id,title]of sections){const area=node("section");append(area,node("h3",title!),readable(values[id!],""));if(id==="basics")append(area,node("p",values.summary||""));append(dialog,area);}append(dialog,readable(values.experienceOverride,"Full-time years override"),button("Keep my draft",()=>dialog.remove()),button("Replace draft with saved version",()=>{dialog.remove();draft=prepare(r.data.profile);version=r.data.version;dirty=false;conflicted=false;clearImport();render(r.data.computed);},"btn primary"));append(root!,dialog);dialog.showModal();dialog.querySelector<HTMLElement>("#review-heading")?.focus({preventScroll:true});dialog.scrollTop=0;}
+  function linkProblem():string{
+    const bad=(link:unknown)=>txt(link)!==""&&!h.safeHttpUrl(link);const p=draft!;
+    if((p.basics?.links||[]).some((l:Row)=>bad(l?.url)))return "Check your profile links: each one needs a full link that starts with https://. Your draft is still here.";
+    if((p.projects||[]).some((e:Row)=>(e?.links||[]).some((l:Row)=>bad(l?.url))))return "Check your project links: each one needs a full link that starts with https://. Your draft is still here.";
+    for(const key of ["achievements","certifications","publications"])if((p[key]||[]).some((e:Row)=>bad(e?.link)))return "Check the links in "+titleOf(key)+": each one needs a full link that starts with https://. Your draft is still here.";
+    return "";
+  }
+  async function saveProfile(save:HTMLButtonElement):Promise<void>{if(busy||!draft||conflicted)return;const problem=linkProblem();if(problem){message(problem);return;}busy=true;save.disabled=true;const body=payload(),sent=JSON.stringify(body),turn=generation;message("Saving…");const r=await api("/api/profile",{version,profile:body},"PUT");busy=false;if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){version=r.data.version;const retain=!!(imported&&keepCopy&&resumeFile);if(!retain)clearImport();if(JSON.stringify(payload())===sent){draft=prepare(r.data.profile);dirty=false;render(r.data.computed);if(retain){await keepResumeCopy(version);}}else{dirty=true;message("Saved the submitted version. Your newer edits are still unsaved.");save.disabled=false;}return;}save.disabled=false;if(r.status===409){conflicted=true;save.disabled=true;conflict();return;}message(r.status===400?"Check "+(r.data.field||"the profile fields")+" and try saving again. Your draft is still here.":r.status===413?"This profile is too large. Shorten long descriptions and try again. Your draft is still here.":"We couldn't save right now. Your draft is still here. Try Save profile again when connected.");}
+  // One parallel wave: session, profile, catalog (fetched once per page) and private copies.
+  async function load():Promise<void>{
+    const turn=++generation;clearImport();offline=false;copyNote="";root!.setAttribute("aria-busy","true");if(!root!.querySelector(".profile-shell"))root!.innerHTML=frame;
+    const [boot,r,cat,stored]=await Promise.all([api("/api/auth/me"),api("/api/profile"),catalogReady?Promise.resolve({status:200,data:catalog as Row}):api("/api/profile/catalog"),api("/api/profile/resume")]);
+    if(turn!==generation)return;
+    if([boot,r,cat,stored].some(x=>x.status===401||x.status===403)||boot.data.onboarding===true){ended();return;}
+    if(boot.status!==200){error("We can't reach our servers right now. Your saved profile hasn't been replaced.");return;}
+    if(r.status!==200||cat.status!==200){error("We couldn't load your profile and catalog. Try again when connected.");return;}
+    csrf=boot.data.csrf;sessionId=boot.data.sessionId;lastCheck=Date.now();catalog=cat.data as typeof catalog;catalogReady=true;
+    if(stored.status===200){storageEnabled=!!stored.data.storageEnabled;copies=stored.data.copies||[];}
+    draft=prepare(r.data.profile);version=r.data.version;dirty=false;conflicted=false;stats=null;render(r.data.computed);
+  }
+  // Silent, throttled session check: never hides the page; scrubs only when the session ended or changed.
+  async function revalidate(force=false):Promise<void>{
+    if(!draft||checking)return;const now=Date.now();if(!force&&now-lastCheck<RECHECK_MS)return;
+    checking=true;lastCheck=now;const turn=generation;const r=await api("/api/auth/me");checking=false;
+    if(turn!==generation||!draft)return;
+    if(r.status===401||r.status===403||(r.status===200&&(r.data.sessionId!==sessionId||r.data.onboarding===true))){ended();return;}
+    offline=r.status!==200;if(!offline&&typeof r.data.csrf==="string")csrf=r.data.csrf;connection();
+  }
   window.addEventListener("focus",()=>{void revalidate();});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void revalidate();});
+  root.addEventListener("dragover",event=>{if(event.dataTransfer?.types.includes("Files"))event.preventDefault();});
+  root.addEventListener("drop",event=>{const f=event.dataTransfer?.files[0];if(!f)return;event.preventDefault();void readResume(f);});
   window.addEventListener("beforeunload",event=>{if(dirty&&draft){event.preventDefault();event.returnValue="";}});
   document.addEventListener("click",event=>{const target=event.target instanceof Element?event.target.closest("a"):null;if(!dirty||!draft||!target||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||target.hasAttribute("download")||(target.target&&target.target!=="_self"))return;const url=new URL(target.href,location.href);if(url.origin===location.origin&&url.pathname===location.pathname&&url.search===location.search&&url.hash)return;if(!window.confirm("Leave this page? Your unsaved profile changes will be lost.")){event.preventDefault();return;}dirty=false;});
-  window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;clearImport();copies=[];csrf="";catalog={skills:[],roles:[]};root!.replaceChildren();document.title="naukri24x7";});
+  window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;clearImport();copies=[];csrf="";catalog={skills:[],roles:[]};catalogReady=false;root!.replaceChildren();document.title="naukri24x7";});
   window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
   const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",()=>ended());
   void load();
 }
-export const PROFILE_SCRIPT = `(${profileClient.toString()})(${JSON.stringify(fields)},${resumeReviewSummary.toString()});`;
+export const PROFILE_SCRIPT = `(${profileClient.toString()})(${JSON.stringify(fields)},${JSON.stringify(SECTIONS)},${JSON.stringify(LINK_LABELS)},${JSON.stringify(PROFILE_FRAME).replaceAll("<", "\\u003c")},{${Object.entries(helpers).map(([name, fn]) => name + ":" + fn.toString()).join(",")}});`;
