@@ -1,0 +1,36 @@
+# naukri247 heartbeat and down alerts (SPEC BK-5). Install: docs/BACKUP.md.
+[Unit]
+Description=naukri247 heartbeat (API loopback, API tunnel, website)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=alerts.env:/etc/naukri247/alerts.env
+LoadCredential=health.curl:/etc/naukri247/health.curl
+StateDirectory=naukri247-heartbeat
+StateDirectoryMode=0700
+ExecStart=/opt/naukri247/ops/bin/naukri247-heartbeat
+TimeoutStartSec=2min
+MemoryMax=64M
+TasksMax=32
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0

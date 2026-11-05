@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# naukri247 nightly encrypted backup of the users' data (schema `app`) — SPEC BK-2, BK-5. docs/BACKUP.md.
+#
+#   naukri247-backup              dump -> gzip -> age -> rclone upload -> manifest -> prune
+#   naukri247-backup --prune-only apply the 14 daily + 8 weekly retention to the configured remote only
+#
+# Plaintext never touches disk: pg_dump streams through a row counter, gzip and age; only the encrypted
+# file is written (to a private temporary directory) before upload. The database password is passed to
+# libpq through a 0600 passfile in that directory; the ntfy/Healthchecks URLs through curl's stdin config.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=naukri247-ops-lib.sh
+. "$here/naukri247-ops-lib.sh"
+
+mode=backup
+case "${1:-}" in
+  '') ;;
+  --prune-only) mode=prune ;;
+  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+  *) n247_log "ERROR: unknown argument (use --prune-only or no argument)"; exit 2 ;;
+esac
+
+step=config
+work=''
+uploaded_data=''
+ntfy_url=''
+hc_url=''
+host_label=$(hostname -s 2>/dev/null || echo unknown)
+
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if [[ $rc -ne 0 && -n $uploaded_data ]]; then
+    # Never leave a data object without its manifest from a failed run.
+    rclone deletefile "$uploaded_data" >/dev/null 2>&1 || n247_log "WARNING: could not remove partial upload"
+  fi
+  if [[ -n $work && -d $work ]]; then rm -rf -- "$work"; fi
+  if [[ $rc -ne 0 ]]; then
+    n247_log "FAILED: $mode at step '$step' (exit $rc)"
+    n247_ntfy "$ntfy_url" "naukri247 backup FAILED" high \
+      "naukri247 $mode FAILED at step '$step' (exit $rc) on $host_label at $(date -u +%Y-%m-%dT%H:%M:%SZ). Check: journalctl -u naukri247-backup" || true
+    n247_hc_ping "$hc_url" /fail
+  else
+    n247_hc_ping "$hc_url" ''
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
+
+cfg=$(n247_config_dir)
+backup_env=$cfg/backup.env
+alerts_env=$cfg/alerts.env
+ntfy_url=$(n247_setting "$alerts_env" NAUKRI247_NTFY_URL '')
+hc_url=$(n247_setting "$backup_env" NAUKRI247_BACKUP_HC_URL '')
+if [[ -n $ntfy_url ]] && ! n247_valid_url "$ntfy_url"; then n247_log "ERROR: NAUKRI247_NTFY_URL is not a plain http(s) URL"; ntfy_url=''; exit 2; fi
+if [[ -n $hc_url ]] && ! n247_valid_url "$hc_url"; then n247_log "ERROR: NAUKRI247_BACKUP_HC_URL is not a plain http(s) URL"; hc_url=''; exit 2; fi
+[[ -r $backup_env ]] || { n247_log "ERROR: $backup_env missing"; exit 2; }
+
+remote=$(n247_setting "$backup_env" NAUKRI247_BACKUP_REMOTE '')
+remote=${remote%/}
+[[ $remote =~ ^[A-Za-z0-9_.-]+:[^[:space:]]*$ ]] || { n247_log "ERROR: NAUKRI247_BACKUP_REMOTE must be a named rclone remote such as naukri247-local:/path or naukri247-r2:bucket/app"; exit 2; }
+keep_daily=$(n247_setting "$backup_env" NAUKRI247_BACKUP_KEEP_DAILY 14)
+keep_weekly=$(n247_setting "$backup_env" NAUKRI247_BACKUP_KEEP_WEEKLY 8)
+retention_tz=$(n247_setting "$backup_env" NAUKRI247_BACKUP_TZ Asia/Kolkata)
+[[ $keep_daily =~ ^[0-9]+$ && $keep_daily -ge 1 && $keep_weekly =~ ^[0-9]+$ ]] || { n247_log "ERROR: retention counts must be integers, daily >= 1"; exit 2; }
+[[ -r $cfg/rclone.conf ]] || { n247_log "ERROR: $cfg/rclone.conf missing"; exit 2; }
+
+for tool in rclone jq curl date sort; do
+  command -v "$tool" >/dev/null || { n247_log "ERROR: $tool is not installed"; exit 2; }
+done
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/naukri247-backup.XXXXXXXX")
+export RCLONE_CONFIG=$cfg/rclone.conf RCLONE_CACHE_DIR=$work/rclone-cache XDG_CACHE_HOME=$work/cache
+
+prune() {
+  step=prune
+  local listing name parsed id kind now epoch
+  local -A has_data=() has_manifest=()
+  listing=$(rclone lsjson --files-only "$remote") || return 1
+  while IFS= read -r name; do
+    parsed=$(n247_backup_id "$name") || continue
+    read -r id kind <<<"$parsed"
+    if [[ $kind == data ]]; then has_data[$id]=1; else has_manifest[$id]=1; fi
+  done < <(jq -r '.[].Name' <<<"$listing")
+
+  local -a complete=()
+  for id in "${!has_manifest[@]}"; do
+    if [[ -n ${has_data[$id]+x} ]]; then complete+=("$id")
+    else n247_log "WARNING: manifest $id has no data object; left in place for inspection"; fi
+  done
+  if [[ ${#complete[@]} -eq 0 ]]; then n247_log "prune: no complete backups; nothing deleted"; return 0; fi
+
+  local -A keep=()
+  while IFS= read -r id; do keep[$id]=1; done < <(printf '%s\n' "${complete[@]}" | n247_retention_keep "$keep_daily" "$keep_weekly" "$retention_tz")
+  [[ ${#keep[@]} -ge 1 ]] || { n247_log "ERROR: retention kept nothing; refusing to prune"; return 1; }
+
+  local deleted=0
+  for id in "${complete[@]}"; do
+    [[ -n ${keep[$id]+x} ]] && continue
+    # Manifest first: a data object without a manifest is never treated as a restorable backup.
+    rclone deletefile "$remote/naukri247-app-$id.manifest.json"
+    rclone deletefile "$remote/naukri247-app-$id.sql.gz.age"
+    deleted=$((deleted + 1))
+  done
+  # Data objects without a manifest (an interrupted run) are removed once they are two days old.
+  now=$(date -u +%s)
+  for id in "${!has_data[@]}"; do
+    [[ -n ${has_manifest[$id]+x} ]] && continue
+    epoch=$(n247_id_epoch "$id") || continue
+    if (( now - epoch > 172800 )); then
+      rclone deletefile "$remote/naukri247-app-$id.sql.gz.age"
+      deleted=$((deleted + 1))
+    fi
+  done
+  n247_log "prune: kept ${#keep[@]} complete backups, deleted $deleted objects"
+}
+
+if [[ $mode == prune ]]; then
+  prune
+  exit 0
+fi
+
+# ---- full backup ----
+api_env=$cfg/api.env
+[[ -r $api_env ]] || { n247_log "ERROR: $api_env missing"; exit 2; }
+recipients=$cfg/backup-recipients.txt
+[[ -s $recipients ]] || { n247_log "ERROR: $recipients (age public recipients) missing"; exit 2; }
+grep -q 'AGE-SECRET-KEY' "$recipients" && { n247_log "ERROR: $recipients contains a private key; it must hold public recipients only"; exit 2; }
+for tool in age gzip awk sha256sum stat; do
+  command -v "$tool" >/dev/null || { n247_log "ERROR: $tool is not installed"; exit 2; }
+done
+pg_bindir=$(n247_setting "$backup_env" NAUKRI247_PG_BINDIR /usr/lib/postgresql/18/bin)
+pg_dump=$(n247_pg_bin "$pg_bindir" pg_dump)
+
+jdbc=$(n247_env_get "$api_env" NAUKRI247_DATABASE_URL) || { n247_log "ERROR: NAUKRI247_DATABASE_URL missing"; exit 2; }
+db_user=$(n247_env_get "$api_env" NAUKRI247_DATABASE_USER) || { n247_log "ERROR: NAUKRI247_DATABASE_USER missing"; exit 2; }
+db_password=$(n247_env_get "$api_env" NAUKRI247_DATABASE_PASSWORD) || { n247_log "ERROR: NAUKRI247_DATABASE_PASSWORD missing"; exit 2; }
+jdbc_re='^jdbc:postgresql://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:([0-9]+))?/([A-Za-z0-9_-]+)(\?(.*))?$'
+[[ $jdbc =~ $jdbc_re ]] || { n247_log "ERROR: NAUKRI247_DATABASE_URL is not jdbc:postgresql://host[:port]/db[?params]"; exit 2; }
+db_host=${BASH_REMATCH[1]}; db_host=${db_host#[}; db_host=${db_host%]}
+db_port=${BASH_REMATCH[3]:-5432}
+db_name=${BASH_REMATCH[4]}
+db_query=${BASH_REMATCH[6]}
+sslmode=''
+IFS='&' read -r -a params <<<"$db_query"
+for p in "${params[@]}"; do
+  if [[ $p == sslmode=* ]]; then sslmode=${p#sslmode=}; fi
+done
+if [[ -z $sslmode ]]; then sslmode=$(n247_setting "$backup_env" NAUKRI247_BACKUP_SSLMODE verify-full); fi
+case "$db_host" in
+  127.0.0.1|localhost|::1) ;;
+  *) [[ $sslmode == verify-full ]] || { n247_log "ERROR: a non-loopback database requires sslmode=verify-full"; exit 2; } ;;
+esac
+
+unset PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGSSLROOTCERT PGSSLCERT PGSSLKEY
+pgpass=$work/pgpass
+pgpass_escape() { local s=${1//\\/\\\\}; s=${s//:/\\:}; printf '%s' "$s"; }
+printf '*:*:*:%s:%s\n' "$(pgpass_escape "$db_user")" "$(pgpass_escape "$db_password")" > "$pgpass"
+unset db_password
+export PGHOST=$db_host PGPORT=$db_port PGDATABASE=$db_name PGUSER=$db_user PGPASSFILE=$pgpass \
+  PGSSLMODE=$sslmode PGAPPNAME=naukri247-backup PGCONNECT_TIMEOUT=20
+if [[ $sslmode == verify-* ]]; then
+  PGSSLROOTCERT=$(n247_setting "$backup_env" NAUKRI247_BACKUP_SSLROOTCERT system)
+  export PGSSLROOTCERT
+fi
+
+n247_hc_ping "$hc_url" /start
+
+# Release SHA from keyed loopback health (informational; a failure here does not fail the backup).
+step=release-sha
+release_sha=''
+health_url=$(n247_setting "$backup_env" NAUKRI247_BACKUP_HEALTH_URL http://127.0.0.1:8788/api/health)
+if [[ -r $cfg/health.curl ]] && n247_valid_url "$health_url"; then
+  if body=$(curl -fsS -m 10 --proto =http,https --config "$cfg/health.curl" -- "$health_url" 2>/dev/null); then
+    release_sha=$(jq -r 'if (.sha|type)=="string" and (.sha|test("^[0-9a-f]{40}$")) then .sha else "" end' <<<"$body" 2>/dev/null || true)
+  fi
+fi
+[[ -n $release_sha ]] || n247_log "note: release SHA unavailable from health; manifest records null"
+
+step=dump
+created=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+ts=$(date -u -d "$created" +%Y%m%dT%H%M%SZ)
+base=naukri247-app-$ts
+enc=$work/$base.sql.gz.age
+counts=$work/counts.tsv
+: > "$counts"
+pg_version=$("$pg_dump" --version)
+n247_log "dumping schema app as $db_user to an encrypted stream ($pg_version)"
+# COPY text format escapes newlines inside values, so every data line between "COPY ... FROM stdin;"
+# and "\." is exactly one row: the counts come from the same snapshot as the dump itself.
+"$pg_dump" --schema=app --no-owner --no-privileges --format=plain \
+  | awk -v out="$counts" '
+      { print }
+      incopy { if ($0 == "\\.") incopy = 0; else n[tbl]++; next }
+      /^COPY .* FROM stdin;$/ { tbl = $2; gsub(/"/, "", tbl); incopy = 1; if (!(tbl in n)) { n[tbl] = 0; order[++k] = tbl } }
+      END { for (i = 1; i <= k; i++) printf "%s\t%d\n", order[i], n[order[i]] > out; close(out) }' \
+  | gzip -6 -n \
+  | age --encrypt -R "$recipients" > "$enc"
+[[ -s $counts ]] || { n247_log "ERROR: the dump contained no app tables"; exit 1; }
+head -c 21 "$enc" | grep -q '^age-encryption.org/v1' || { n247_log "ERROR: output is not an age file"; exit 1; }
+sha=$(sha256sum "$enc" | cut -d' ' -f1)
+bytes=$(stat -c %s "$enc")
+
+step=manifest
+manifest=$work/$base.manifest.json
+jq -n --arg created "$created" --arg file "$base.sql.gz.age" --argjson bytes "$bytes" --arg sha "$sha" \
+  --arg rel "$release_sha" --arg pgv "$pg_version" --rawfile counts "$counts" '{
+    format: 1, created_utc: $created, schema: "app", file: $file, bytes: $bytes, sha256: $sha,
+    compression: "gzip", encryption: "age", release_sha: (if $rel == "" then null else $rel end),
+    pg_dump_version: $pgv,
+    tables: ($counts | split("\n") | map(select(length > 0) | split("\t") | {key: .[0], value: (.[1] | tonumber)}) | from_entries)
+  }' > "$manifest"
+
+step=upload
+uploaded_data="$remote/$base.sql.gz.age"
+rclone copyto "$enc" "$uploaded_data"
+remote_bytes=$(rclone lsjson --files-only "$remote" | jq --arg n "$base.sql.gz.age" '[.[] | select(.Name == $n) | .Size][0] // -1')
+[[ $remote_bytes == "$bytes" ]] || { n247_log "ERROR: uploaded size $remote_bytes differs from local $bytes"; exit 1; }
+rclone copyto "$manifest" "$remote/$base.manifest.json"
+uploaded_data=''
+
+total=$(awk -F'\t' '{ s += $2 } END { print s + 0 }' "$counts")
+n247_log "uploaded $base ($bytes bytes, sha256 $sha, $(wc -l < "$counts") tables, $total rows)"
+
+prune
+step=done
+n247_log "backup complete: $base"

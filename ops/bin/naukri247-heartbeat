@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# naukri247 heartbeat — down alerts (SPEC BK-5, RL-3). Runs every 5 minutes from naukri247-heartbeat.timer.
+#
+# Checks: keyed API health on loopback, keyed API health through the tunnel (https://api.naukri247.tech),
+# and the public site (https://naukri247.tech/). A check alerts to ntfy after N consecutive failures
+# (default 2), once; one recovery message follows when it passes again. If ntfy is unreachable the
+# alert or recovery is retried on the next run. Optional Healthchecks success ping every run (dead-man
+# switch: Healthchecks alerts when the VM itself stops pinging).
+#
+# The gateway key is sent only to the two API URLs, read by curl from health.curl (--config FILE);
+# it never appears in argv or logs. Redirects are never followed.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=naukri247-ops-lib.sh
+. "$here/naukri247-ops-lib.sh"
+
+cfg=$(n247_config_dir)
+alerts_env=$cfg/alerts.env
+health_curl=$cfg/health.curl
+[[ -r $alerts_env ]] || { n247_log "ERROR: $alerts_env missing"; exit 2; }
+[[ -r $health_curl ]] || { n247_log "ERROR: $health_curl missing"; exit 2; }
+ntfy_url=$(n247_setting "$alerts_env" NAUKRI247_NTFY_URL '')
+hc_url=$(n247_setting "$alerts_env" NAUKRI247_HEARTBEAT_HC_URL '')
+local_url=$(n247_setting "$alerts_env" NAUKRI247_HEARTBEAT_LOCAL_URL http://127.0.0.1:8788/api/health)
+api_url=$(n247_setting "$alerts_env" NAUKRI247_HEARTBEAT_API_URL https://api.naukri247.tech/api/health)
+site_url=$(n247_setting "$alerts_env" NAUKRI247_HEARTBEAT_SITE_URL https://naukri247.tech/)
+threshold=$(n247_setting "$alerts_env" NAUKRI247_HEARTBEAT_FAILS_BEFORE_ALERT 2)
+state_dir=${NAUKRI247_HEARTBEAT_STATE_DIR:-${STATE_DIRECTORY:-/var/lib/naukri247-heartbeat}}
+for u in "$ntfy_url" "$local_url" "$api_url" "$site_url"; do
+  n247_valid_url "$u" || { n247_log "ERROR: a configured URL is missing or not a plain http(s) URL"; exit 2; }
+done
+[[ -z $hc_url ]] || n247_valid_url "$hc_url" || { n247_log "ERROR: NAUKRI247_HEARTBEAT_HC_URL is not a plain http(s) URL"; exit 2; }
+[[ $threshold =~ ^[1-9][0-9]*$ ]] || { n247_log "ERROR: NAUKRI247_HEARTBEAT_FAILS_BEFORE_ALERT must be >= 1"; exit 2; }
+command -v jq >/dev/null && command -v curl >/dev/null || { n247_log "ERROR: curl and jq are required"; exit 2; }
+mkdir -p "$state_dir"
+state=$state_dir/state.tsv
+work=$(mktemp -d "${TMPDIR:-/tmp}/naukri247-heartbeat.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+# --- checks: each prints a short reason on failure ---
+reason=''
+check_api() {
+  local url=$1 code rc=0
+  code=$(curl -sS -m 10 --proto =http,https --max-redirs 0 --config "$health_curl" \
+    -o "$work/body" -w '%{http_code}' -- "$url" 2>/dev/null) || rc=$?
+  if [[ $rc -ne 0 ]]; then reason="no response (curl exit $rc)"; return 1; fi
+  if [[ $code != 200 ]]; then reason="HTTP $code"; return 1; fi
+  if ! jq -e '(keys | sort) == ["databaseReachable", "sha"] and (.sha | type) == "string"
+      and (.sha | test("^[0-9a-f]{40}$")) and .databaseReachable == true' "$work/body" >/dev/null 2>&1; then
+    reason="unexpected health body"; return 1
+  fi
+  return 0
+}
+check_site() {
+  local url=$1 code rc=0
+  code=$(curl -sS -m 15 --proto =http,https --max-redirs 0 -o /dev/null -w '%{http_code}' -- "$url" 2>/dev/null) || rc=$?
+  if [[ $rc -ne 0 ]]; then reason="no response (curl exit $rc)"; return 1; fi
+  if [[ $code != 200 ]]; then reason="HTTP $code"; return 1; fi
+  return 0
+}
+
+declare -A fails=() alerted=() since=()
+if [[ -r $state ]]; then
+  while IFS=$'\t' read -r name f a s; do
+    [[ $name =~ ^[a-z-]+$ && $f =~ ^[0-9]+$ && $a =~ ^[01]$ && $s =~ ^[0-9]+$ ]] || continue
+    fails[$name]=$f; alerted[$name]=$a; since[$name]=$s
+  done < "$state"
+fi
+
+now=$(date -u +%s)
+names=(api-loopback api-tunnel site)
+declare -a down_lines=() up_lines=() down_names=() up_names=()
+for name in "${names[@]}"; do
+  f=${fails[$name]:-0}; a=${alerted[$name]:-0}; s=${since[$name]:-0}
+  reason=''
+  case $name in
+    api-loopback) url=$local_url; check_api "$url" && ok=1 || ok=0 ;;
+    api-tunnel) url=$api_url; check_api "$url" && ok=1 || ok=0 ;;
+    site) url=$site_url; check_site "$url" && ok=1 || ok=0 ;;
+  esac
+  if (( ok )); then
+    if (( a )); then
+      up_lines+=("$name ($url) is healthy again after about $(( (now - s + 59) / 60 )) min")
+      up_names+=("$name")
+    fi
+    f=0
+    if (( a == 0 )); then s=0; fi
+    n247_log "ok: $name"
+  else
+    if (( f == 0 )); then s=$now; fi
+    f=$((f + 1))
+    n247_log "FAIL: $name ($url): $reason [$f in a row]"
+    if (( f >= threshold && a == 0 )); then
+      down_lines+=("$name ($url): $reason, $f checks in a row since $(date -u -d "@$s" +%H:%MZ)")
+      down_names+=("$name")
+    fi
+  fi
+  fails[$name]=$f; since[$name]=$s; alerted[$name]=$a
+done
+
+host_label=$(hostname -s 2>/dev/null || echo unknown)
+if [[ ${#down_lines[@]} -gt 0 ]]; then
+  msg="naukri247 DOWN (from $host_label):"$'\n'"$(printf -- '- %s\n' "${down_lines[@]}")"
+  if n247_ntfy "$ntfy_url" "naukri247 DOWN" urgent "$msg"; then
+    for name in "${down_names[@]}"; do alerted[$name]=1; done
+    n247_log "alert sent: ${down_names[*]}"
+  fi
+fi
+if [[ ${#up_lines[@]} -gt 0 ]]; then
+  msg="naukri247 RECOVERED (from $host_label):"$'\n'"$(printf -- '- %s\n' "${up_lines[@]}")"
+  if n247_ntfy "$ntfy_url" "naukri247 recovered" default "$msg"; then
+    for name in "${up_names[@]}"; do alerted[$name]=0; since[$name]=0; done
+    n247_log "recovery sent: ${up_names[*]}"
+  fi
+fi
+
+{
+  for name in "${names[@]}"; do
+    printf '%s\t%s\t%s\t%s\n' "$name" "${fails[$name]}" "${alerted[$name]:-0}" "${since[$name]}"
+  done
+} > "$state.tmp"
+mv -f "$state.tmp" "$state"
+
+n247_hc_ping "$hc_url" ''
+exit 0

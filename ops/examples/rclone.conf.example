@@ -1,0 +1,14 @@
+# /etc/naukri247/rclone.conf (root 0600). Interim remote: a local folder on the VM (not off-site).
+[naukri247-local]
+type = local
+
+# Later, Cloudflare R2 (owner creates the private bucket and an Object Read & Write token scoped to it;
+# keys go only into the real file). Then set NAUKRI247_BACKUP_REMOTE=naukri247-r2:naukri247-backups/app
+# [naukri247-r2]
+# type = s3
+# provider = Cloudflare
+# access_key_id = REPLACE_PRIVATELY
+# secret_access_key = REPLACE_PRIVATELY
+# endpoint = https://606d0096e033a770d2bf92ce8e4501b4.r2.cloudflarestorage.com
+# acl = private
+# no_check_bucket = true

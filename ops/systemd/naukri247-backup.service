@@ -1,0 +1,45 @@
+# naukri247 nightly encrypted backup of schema app (SPEC BK-2). Install: docs/BACKUP.md.
+[Unit]
+Description=naukri247 nightly encrypted backup of the app schema
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+# Root-only (0600) files are handed over read-only; the service never reads /etc/naukri247 directly.
+LoadCredential=api.env:/etc/naukri247/api.env
+LoadCredential=backup.env:/etc/naukri247/backup.env
+LoadCredential=alerts.env:/etc/naukri247/alerts.env
+LoadCredential=rclone.conf:/etc/naukri247/rclone.conf
+LoadCredential=backup-recipients.txt:/etc/naukri247/backup-recipients.txt
+LoadCredential=health.curl:/etc/naukri247/health.curl
+# The interim local rclone remote lives here (naukri247-local:/var/lib/naukri247-backup/archive).
+StateDirectory=naukri247-backup
+StateDirectoryMode=0700
+ExecStart=/opt/naukri247/ops/bin/naukri247-backup
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=192M
+MemoryMax=256M
+TasksMax=64
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
