@@ -18,7 +18,13 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: install
-        run: npm ci
+        run: npm ci --ignore-scripts
+      - name: Manual release policy and workflow refusal checks (no credentials)
+        working-directory: ${{ github.workspace }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/naukri247-policy-venv"
+          "$RUNNER_TEMP/naukri247-policy-venv/bin/pip" -q install PyYAML==6.0.3
+          "$RUNNER_TEMP/naukri247-policy-venv/bin/python" -m unittest discover -s ops -p 'test_release_*.py' -v
       - name: package the CI fixture
         run: npm run prepare:fixture
       - name: test

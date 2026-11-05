@@ -1,0 +1,57 @@
+name: rollback-worker
+on:
+  workflow_dispatch:
+    inputs:
+      version_id:
+        description: Previously deployed naukri247-preview Worker version UUID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+concurrency:
+  group: naukri247-production
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      version_id: ${{ steps.policy.outputs.version_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: policy
+        name: Refuse unless version UUID and owner approval protection are valid
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAUKRI247_OPERATION: rollback
+          NAUKRI247_TARGET: ${{ inputs.version_id }}
+        run: python3 ops/release_policy.py
+  rollback:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: naukri247-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked rollback tooling without lifecycle scripts
+        working-directory: web
+        run: npm ci --ignore-scripts
+      - name: Recheck environment protection after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAUKRI247_OPERATION: rollback
+          NAUKRI247_TARGET: ${{ needs.preflight.outputs.version_id }}
+        run: python3 ops/release_policy.py
+      - name: Roll back only this Worker to the approved version ID
+        working-directory: web
+        env:
+          NAUKRI247_ROLLBACK_VERSION: ${{ needs.preflight.outputs.version_id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN }}
+        run: node --experimental-strip-types scripts/approved-release.ts
