@@ -50,7 +50,7 @@ Database → Networking: add a named firewall rule for **only that IP**; retain 
 enable unrestricted Azure-service/public access. Verify `require_secure_transport=on` in server parameters.
 Keep the existing database and crawler role. Confirm [automatic backup retention](https://learn.microsoft.com/en-au/azure/postgresql/backup-restore/concepts-backup-restore) is **7 days** and restore-point
 availability before admitting users. Azure's built-in point-in-time restore is the pilot backup; BK-2 encrypted
-R2 dumps and restore drills remain unimplemented. Do not copy any `app` data to the laptop or Mudit's server.
+R2 dumps and restore drills are built (04s, `docs/BACKUP.md`) but not yet installed. Do not copy any `app` data to the laptop or Mudit's server.
 
 On the new VM, run the following host setup there, never on the laptop:
 
