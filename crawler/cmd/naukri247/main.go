@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -190,6 +191,7 @@ func runSeeds(args []string) int {
 	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
 	seedPath := fs.String("seed", "", "seed csv")
 	keep := fs.String("keep", "", "write boards that returned an India job")
+	report := fs.String("report", "", "write every verification result as JSON")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -215,7 +217,7 @@ func runSeeds(args []string) int {
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
-			fmt.Printf("%s %s %s india=%d total=%d %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Total, line.Detail)
+			fmt.Printf("%s %s %s india=%d tech_witness=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Tech, line.Total, line.Truncated, line.Detail)
 			verifyMu.Unlock()
 		},
 	})
@@ -230,7 +232,6 @@ func runSeeds(args []string) int {
 		case "ok":
 			ok++
 			b := line.Board
-			b.HowFound = "verified"
 			kept = append(kept, b)
 		case "empty":
 			empty++
@@ -241,6 +242,16 @@ func runSeeds(args []string) int {
 		}
 	}
 	fmt.Printf("verify ok=%d empty=%d dead=%d robots=%d\n", ok, empty, dead, robots)
+	if *report != "" {
+		data, err := json.MarshalIndent(lines, "", "  ")
+		if err != nil {
+			return 1
+		}
+		if err := os.WriteFile(*report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+			fmt.Fprintln(os.Stderr, "cannot write verification report")
+			return 1
+		}
+	}
 	if *keep != "" {
 		if err := seed.Write(*keep, kept); err != nil {
 			fmt.Fprintln(os.Stderr, "cannot write kept boards")

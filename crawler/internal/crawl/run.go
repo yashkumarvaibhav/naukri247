@@ -500,14 +500,17 @@ func classify(err error) (string, string) {
 
 // VerifyLine is one seed row checked for an India (or India-remote) job.
 type VerifyLine struct {
-	Board  seed.Board
-	Status string
-	India  int
-	Total  int
-	Detail string
+	Board     seed.Board
+	Status    string
+	India     int
+	Total     int
+	Detail    string
+	Tech      int // confirmed witness count (at most one), not the board's tech-job total
+	Truncated bool
 }
 
-// Verify fetches each board and counts India locations. It does not apply the tech filter or write the database.
+// Verify requires an India tech witness using the crawl's unchanged filters.
+// It never writes the database. Counts cover the fetched list, which may be capped.
 func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
@@ -529,6 +532,9 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 			defer wg.Done()
 			for i := range jobs {
 				out[i] = verifyOne(ctx, opt, boards[i])
+				if opt.OnVerify != nil {
+					opt.OnVerify(out[i])
+				}
 			}
 		}()
 	}
@@ -549,18 +555,31 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		return line
 	}
 	pb := boardOf(b, opt)
-	// Stop paging once one India (or India-remote) job is in hand. List calls
-	// for Greenhouse, Lever and Ashby are a single response, so this only
-	// shortens Workday.
+	// Stop pagination only after a confirmed tech witness, including its JD.
+	checked := map[string]bool{}
+	var witnessErr error
 	pb.ShouldStop = func(posts []platform.Posting) bool {
 		for _, p := range posts {
-			if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+			if checked[p.SourceJobID] {
+				continue
+			}
+			checked[p.SourceJobID] = true
+			keep, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
+			if err != nil {
+				witnessErr = err
+				return true
+			}
+			if keep {
+				line.Tech = 1
 				return true
 			}
 		}
 		return false
 	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
+	if err == nil {
+		err = witnessErr
+	}
 	if err != nil {
 		status, _ := classify(err)
 		line.Status = status
@@ -571,19 +590,49 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		return line
 	}
 	line.Total = len(res.Postings)
+	line.Truncated = res.Truncated
 	for _, p := range res.Postings {
 		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
 			line.India++
 		}
+		if line.Tech == 0 && !checked[p.SourceJobID] {
+			keep, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
+			if detailErr != nil {
+				line.Status, line.Detail = classify(detailErr)
+				return line
+			}
+			if keep {
+				line.Tech = 1
+			}
+		}
 	}
 	switch {
-	case line.India > 0:
+	case line.Tech > 0:
 		line.Status = "ok"
 	default:
 		line.Status = "empty"
-	}
-	if opt.OnVerify != nil {
-		opt.OnVerify(line)
+		line.Detail = "no_india_tech_witness"
+		if line.Truncated {
+			line.Detail = "capped_without_india_tech_witness"
+		}
 	}
 	return line
+}
+
+func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (bool, error) {
+	if !filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+		return false, nil
+	}
+	d := filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), "")
+	if !d.Keep && !d.NeedsJD {
+		return false, nil
+	}
+	if p.NeedsDetail {
+		if err := src.Detail(ctx, c, pb, &p); err != nil {
+			return false, err
+		}
+	}
+	plain := plainOf(p)
+	d = filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), plain)
+	return filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain), nil
 }

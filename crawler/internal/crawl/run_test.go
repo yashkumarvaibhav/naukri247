@@ -490,3 +490,35 @@ func TestConvertSalary(t *testing.T) {
 		t.Fatalf("norm %s", row.ApplyNorm)
 	}
 }
+
+func TestVerifyRequiresTechWitnessAndReportsFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, status string
+		code               int
+		tech               int
+	}{
+		{"nontech", `[{"id":"1","text":"Account Executive","categories":{"location":"India"}}]`, "empty", 200, 0},
+		{"tech", `[{"id":"1","text":"Software Engineer","categories":{"location":"India"}}]`, "ok", 200, 1},
+		{"foreign", `[{"id":"1","text":"Software Engineer","categories":{"location":"London"}}]`, "empty", 200, 0},
+		{"forbidden", ``, "forbidden", 403, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					return
+				}
+				w.WriteHeader(tc.code)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			calls := 0
+			lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL,
+				Seeds:    []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "lever", Token: "acme"}},
+				OnVerify: func(VerifyLine) { calls++ },
+			})
+			if err != nil || len(lines) != 1 || calls != 1 || lines[0].Status != tc.status || lines[0].Tech != tc.tech {
+				t.Fatalf("lines=%+v calls=%d err=%v", lines, calls, err)
+			}
+		})
+	}
+}
