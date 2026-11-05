@@ -143,5 +143,7 @@ WE-1/WE-2, RL-5, AU-1/AU-3/AU-4/AU-6 and U-3…U-9/U-16 copy:
 `ResendEmailSender`, `Totp`. Both brand usernames reserved. BRAND §6 defines the mark.
 Regression coverage: `http.test.ts` titles/header/status/favicon; `preview.spec.ts`
 both-theme header colour/fit captures at 360/1280; `DisplayNameTest` intercepted email
-payload and decoded real QR issuer/label; username integration test. Evidence pending
-in `docs/reports/04r-c-display-name.md`; no rollout claimed.
+payload and decoded real QR issuer/label; username integration test. Implementation
+SHA `0a3cc7a` passed API/web/crawler CI (55 Java + 55 web unit tests; 30 production
+browser cases without skips). Header/privacy/profile captures inspected at both
+widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
