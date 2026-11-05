@@ -29,13 +29,18 @@ final class ResumeExtraction {
     throw new ApiError(415,"resume_wrong_type");
   }
   static String pdf(byte[] bytes){
-    try(var source=new CheckedRead(bytes);var cache=new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT));var doc=new BoundedPdfParser(source,cache).parse()){
-      if(doc.isEncrypted())throw new ApiError(422,"resume_password");
-      if(doc.getNumberOfPages()>PAGES)throw new ApiError(422,"resume_limit");
-      var stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setEndPage(PAGES);
-      var writer=new BoundedWriter();stripper.writeText(doc,writer);
-      if(writer.text.toString().isBlank())throw new ApiError(422,"resume_scanned");return writer.text.toString();
-    }catch(InvalidPasswordException e){throw new ApiError(422,"resume_password");}catch(ApiError e){throw e;}catch(Exception e){throw new ApiError(422,"resume_invalid");}
+    BoundedPdfParser parser=null;
+    try(var source=new CheckedRead(bytes);var cache=new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT))){
+      parser=new BoundedPdfParser(source,cache);
+      try(var doc=parser.parse()){
+        parser.check();
+        if(doc.isEncrypted())throw new ApiError(422,"resume_password");
+        if(doc.getNumberOfPages()>PAGES)throw new ApiError(422,"resume_limit");
+        var stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setEndPage(PAGES);
+        var writer=new BoundedWriter();stripper.writeText(doc,writer);parser.check();
+        if(writer.text.toString().isBlank())throw new ApiError(422,"resume_scanned");return writer.text.toString();
+      }
+    }catch(InvalidPasswordException e){throw new ApiError(422,"resume_password");}catch(ApiError e){throw e;}catch(Exception e){if(parser!=null)parser.check();throw new ApiError(422,"resume_invalid");}
   }
   static String docx(byte[] bytes){
     preflight(bytes);
