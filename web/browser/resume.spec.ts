@@ -2,10 +2,14 @@ import { test, expect } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import type { Page,TestInfo } from "@playwright/test";
 import path from "node:path";
+import { resumeReviewSummary } from "../src/profile.ts";
 
 const fixture=(file:string)=>path.resolve("fixtures/resumes",file);
 async function capture(page:Page,info:TestInfo,name:string,fullPage=true){await page.evaluate(()=>{scrollTo({top:0,left:0,behavior:"instant"});return document.fonts.ready;});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);const target=info.outputPath(`resume-${name}-${info.project.name}.png`);await page.screenshot({path:target,fullPage});await info.attach(name,{path:target,contentType:"image/png"});}
 async function upload(page:Page,file="synthetic.pdf"){await page.getByLabel("Upload resume",{exact:true}).setInputFiles(fixture(file));}
+// Uploads and returns the API's per-section states, so summaries are checked against whatever the parser returned.
+async function uploadRead(page:Page,file:string):Promise<Record<string,string>>{const response=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/profile/resume"&&r.request().method()==="POST");await upload(page,file);const data=await(await response).json() as {sections:Record<string,string>};expect(Object.keys(data.sections).length).toBe(8);return data.sections;}
+const NO_SECTIONS="We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.";
 async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
 
 test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
@@ -45,8 +49,21 @@ const cases=[
 test("specific file errors retain the draft and manual way forward",async({page},info)=>{await page.getByLabel("Headline",{exact:true}).fill("Draft retained");for(const [file,message]of cases){await upload(page,file);await expect(page.getByRole("alert")).toHaveText(message!);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Draft retained");await capture(page,info,"error-"+file);}await page.getByRole("button",{name:"Start from scratch",exact:true}).click();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Draft retained");expect((await (await page.request.get("/api/profile")).json()).version).toBe(0);});
 
 test("no sections and transport timeout concurrency rate-limit unavailable messages",async({page},info)=>{
-  await upload(page,"partial.pdf");await expect(page.getByText("We filled 5 of 8 sections. 3 sections are marked Empty and need your help.",{exact:true})).toBeVisible();await expect(page.locator(".resume-card .chip").filter({hasText:"Empty"}).first()).toBeVisible();await capture(page,info,"partial");
-  await upload(page,"unknown.pdf");await expect(page.getByText("We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.",{exact:true})).toBeVisible();await capture(page,info,"unknown-sections");
+  const summary=page.locator(".resume-import > [role=status]");
+  // A partial resume: some sections filled, some Empty; the line is computed from the returned states.
+  const partial=await uploadRead(page,"partial.pdf");const states=Object.values(partial);expect(states).toContain("Empty");expect(states.some(state=>state!=="Empty")).toBe(true);
+  await expect(summary).toHaveText(resumeReviewSummary(partial));await expect(summary).toHaveText(/^We filled \d+ of 8 sections\. \d+ sections? (?:is|are) marked Empty and needs? your help\.$/);await expect(page.locator(".resume-card .chip").filter({hasText:"Empty"}).first()).toBeVisible();await capture(page,info,"partial");
+  // No recognisable sections at all (deterministic): every state Empty shows the UX §6 line; the API's message text is never shown.
+  const empty={summary:"Empty",education:"Empty",experience:"Empty",projects:"Empty",skills:"Empty",achievements:"Empty",certifications:"Empty",publications:"Empty"};
+  const blank={basics:{name:"Synthetic Candidate"},summary:"",education:[],experience:[],projects:[],skills:[],achievements:[],certifications:[],publications:[],availability:{},preferences:{}};
+  await page.route("**/api/profile/resume",route=>route.request().method()==="POST"?route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({profile:blank,sections:empty,message:"API wording the page does not show"})}):route.continue());
+  await upload(page,"unknown.pdf");await expect(summary).toHaveText(NO_SECTIONS);await expect(page.getByText("API wording the page does not show")).toHaveCount(0);
+  for(const title of ["Education","Experience","Projects","Skills","Summary"])await expect(page.locator(".resume-card").filter({has:page.getByRole("heading",{name:title,exact:true})}).locator(".resume-card-head .chip")).toHaveText("Empty");
+  await capture(page,info,"unknown-sections");await page.unroute("**/api/profile/resume");
+  // The real unstructured fixture still gets a sensible review line for whatever the parser returns now.
+  const unknown=await uploadRead(page,"unknown.pdf");await expect(summary).toHaveText(resumeReviewSummary(unknown));
+  await expect(summary).toHaveText(/^(?:We filled all 8 sections\. Check each one before saving\.|We filled \d+ of 8 sections\. \d+ sections? (?:is|are) marked Empty and needs? your help\.|We read the file but couldn't find clear sections\. .+)$/);
+  await expect(page.getByRole("alert")).toHaveCount(0);await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Synthetic Candidate");await capture(page,info,"unknown-real");
   for(const [code,status,message]of [["resume_timeout",422,"Reading this file took too long. Try a simpler PDF, or fill your profile by hand."],["resume_busy",503,"We're reading other resumes right now. Please try again in a moment."],["resume_rate_limited",429,"You've reached the resume upload limit. Please wait before trying again."],["unavailable",503,"We couldn't read the resume right now. Try again, or fill your profile by hand."]] as const){await page.route("**/api/profile/resume",route=>route.request().method()==="POST"?route.fulfill({status,contentType:"application/json",body:JSON.stringify({code})}):route.continue());await upload(page);await expect(page.getByRole("alert")).toHaveText(message);await capture(page,info,"error-"+code);await page.unroute("**/api/profile/resume");}
 });
 

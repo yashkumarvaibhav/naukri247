@@ -103,6 +103,9 @@ Keep mine / Use resume / Add resume items for existing profiles and the explicit
 — but each card shows the same structured entry rendering as the preview (no "·"-joined run-on text).
 Empty cards say "Nothing found." The summary line is computed in the website from the section states
 (§6 "Partial parse"); the API's message text is not used. Nothing is saved before confirmation.
+Since the 04d-a parser, a file without headings puts its text into Summary as "Check this — unclassified
+text", so it shows "We filled 1 of 8 sections. …" with Summary marked Check this; the "couldn't find clear
+sections" line appears only when every section state is Empty.
 
 **Profile links (basics).** Rows of *label picker + URL + Remove*. Default rows **LinkedIn, GitHub,
 Portfolio** are always offered; rows without a URL are never saved. "+ Add link" adds a row (max 10 in
