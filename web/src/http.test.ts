@@ -27,6 +27,8 @@ async function get(path: string, cookie = ""): Promise<Response> {
   return handleRequest(new Request(`https://preview.local${path}`, { headers: { cookie: unitCookie + (cookie ? "; " + cookie : "") } }), snapshot, apiEnv, apiFetch);
 }
 
+async function anonymousHome(cookie=""): Promise<Response> { return handleRequest(new Request("https://preview.local/",{headers:{cookie}}),snapshot,publicEnv); }
+
 async function text(response: Response): Promise<string> {
   return response.text();
 }
@@ -109,11 +111,11 @@ test("keyboard-reachable controls and a bad next path stay on this site", async 
 });
 
 test("intro is first visit only and the how steps play in sequence", async () => {
-  const first = await get("/");
+  const first = await anonymousHome();
   const firstBody = await text(first);
   assert.match(firstBody, /class="intro"/);
   assert.match(first.headers.get("set-cookie") ?? "", /naukri247_intro=1/);
-  const again = await text(await get("/", "naukri247_intro=1"));
+  const again = await text(await anonymousHome("naukri247_intro=1"));
   assert.equal(again.includes('class="intro"'), false);
   assert.equal(again.includes("Pause motion"), false);
   assert.equal(again.includes("Play motion"), false);
@@ -285,10 +287,10 @@ test("D-051 display name stays in every page title and header, including unavail
   const paths = ["/", "/jobs", "/jobs/soft-paypal", "/jobs/missing-job", "/signin", "/signup", "/reset-password", "/reset-password/verify", "/signin/factor", "/signup/credentials", "/accounts", "/accounts/welcome", "/profile", "/privacy", "/missing-page"];
   for (const theme of ["dark", "light"]) {
     for (const path of paths) {
-      const html = await text(await get(path, "naukri247_theme=" + theme));
+      const html = await text(path==="/"?await anonymousHome("naukri247_theme="+theme):await get(path, "naukri247_theme=" + theme));
       assert.match(html, /<title>[^<]*naukri24x7[^<]*<\/title>/, path);
       assert.doesNotMatch(html, /<title>[^<]*naukri247[^<]*<\/title>/, path);
-      assert.match(html, /<a class="wordmark" href="\/">naukri<span>24x7<\/span><\/a>/, path);
+      assert.match(html, /<a class="wordmark" href="\/(?:jobs)?">naukri<span>24x7<\/span><\/a>/, path);
       assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
     }
   }
@@ -301,3 +303,5 @@ test("D-051 display name stays in every page title and header, including unavail
   const icon = await text(await get("/favicon.svg"));
   assert.match(icon, />24x7<\/text>/);
 });
+
+ test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account &amp; sessions/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|What we serve|How it works|Experience/);}});
