@@ -60,7 +60,6 @@ class AccountIntegrationTest {
   @Autowired EmailCodes codes;
   @Autowired JdbcTemplate db;
   @Autowired Totp totp;
-  @Autowired Profiles profiles;
   @Autowired Resumes resumes;
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -2116,6 +2115,39 @@ class AccountIntegrationTest {
       assertEquals("resume_storage_disabled",assertThrows(ApiError.class,()->resumes.keep(one.session,owner,1,bytes,"application/pdf")).code);
       for(int i=0;i<5;i++)service.keep(one.session,owner,1,bytes,"application/pdf");assertEquals("resume_copy_limit",assertThrows(ApiError.class,()->service.keep(one.session,owner,1,bytes,"application/pdf")).code);
     }
+  }
+
+  HttpResponse<String> binary(Browser b,String path,byte[] bytes,String origin,String csrf,String type) throws Exception {
+    var req=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).timeout(Duration.ofSeconds(15)).header("Content-Type",type);
+    if(b.session!=null)req.header("Cookie","__Host-naukri247_session="+b.session);
+    else if(b.preauth!=null)req.header("Cookie","__Host-naukri247_preauth="+b.preauth);
+    if(origin!=null)req.header("Origin",origin);if(csrf!=null)req.header("X-CSRF-Token",csrf);
+    return http.send(req.POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build(),HttpResponse.BodyHandlers.ofString());
+  }
+  HttpResponse<String> upload(Browser b,byte[] bytes) throws Exception {return binary(b,"/api/profile/resume",bytes,"https://naukri247.test",b.csrf,"application/octet-stream");}
+  @Test void binaryResumeRouteParsesOnlyDraftsAndCoversEveryFileErrorAndRateLimit() throws Exception {
+    var b=new Browser();b.signup("upload-files","upload-files@example.test");
+    var pdf=upload(b,ResumeFixtures.pdf(ResumeRulesTest.SYNTHETIC,1,false));assertEquals(200,pdf.statusCode());assertTrue(pdf.headers().firstValue("Cache-Control").orElse("").contains("no-store"));assertTrue(pdf.body().contains("Synthetic Candidate"));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.profiles",Integer.class));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));
+    var docx=upload(b,ResumeFixtures.docx(ResumeRulesTest.SYNTHETIC));assertEquals(200,docx.statusCode());
+    var parsed=b.json(docx);var save=b.call("PUT","/api/profile",Map.of("version",0,"profile",parsed.get("profile")));assertEquals(200,save.statusCode());assertEquals(1,db.queryForObject("SELECT version FROM app.profiles",Integer.class));
+    var bodies=List.of("not a pdf".getBytes(),ResumeFixtures.zip("word/vbaProject.bin","synthetic"),ResumeFixtures.pdf("Synthetic",1,true),ResumeFixtures.pdf("",1,false),"%PDF-1.7\ninvalid".getBytes(),ResumeFixtures.pdf("Synthetic",21,false),ResumeFixtures.zip("word/document.xml","X".repeat(9000000)),new byte[2097153]);
+    var expected=List.of("resume_wrong_type","resume_wrong_type","resume_password","resume_scanned","resume_invalid","resume_limit","resume_limit","resume_too_large");
+    for(int i=0;i<bodies.size();i++){var r=upload(b,bodies.get(i));assertEquals(expected.get(i),b.json(r).get("code"),"fixture "+i);}
+    var limited=upload(b,new byte[0]);assertEquals(429,limited.statusCode());assertEquals("resume_rate_limited",b.json(limited).get("code"));assertTrue(Long.parseLong(limited.headers().firstValue("Retry-After").orElse("0"))>0);assertEquals(1,db.queryForObject("SELECT version FROM app.profiles",Integer.class));
+  }
+  @Test void binaryUploadRequiresFullSessionExactOriginAndBoundCsrfAndNoOtherBinaryRoutes() throws Exception {
+    var b=new Browser();b.signup("upload-security","upload-security@example.test");byte[] bytes=ResumeFixtures.pdf("Synthetic",1,false);
+    for(String origin:List.of("https://evil.test","https://naukri247.test.evil","null"))assertEquals(403,binary(b,"/api/profile/resume",bytes,origin,b.csrf,"application/octet-stream").statusCode());
+    assertEquals(403,binary(b,"/api/profile/resume",bytes,null,b.csrf,"application/octet-stream").statusCode());assertEquals(403,binary(b,"/api/profile/resume",bytes,"https://naukri247.test","wrong","application/octet-stream").statusCode());
+    assertEquals(415,binary(b,"/api/auth/signout",bytes,"https://naukri247.test",b.csrf,"application/octet-stream").statusCode());assertEquals(415,binary(b,"/api/profile/resume",bytes,"https://naukri247.test",b.csrf,"application/json").statusCode());
+    assertEquals(400,binary(b,"/api/profile/resume?userId=1",bytes,"https://naukri247.test",b.csrf,"application/octet-stream").statusCode());
+    assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_limits",Integer.class));
+    var pending=new Browser();pending.verified("upload-pending","upload-pending@example.test");assertEquals(401,upload(pending,bytes).statusCode());assertEquals(403,upload(new Browser(),bytes).statusCode());
+    db.update("UPDATE app.users SET status='locked' WHERE username='upload-security'");assertEquals(403,upload(b,bytes).statusCode());db.update("UPDATE app.users SET status='active' WHERE username='upload-security'");db.update("DELETE FROM app.sessions WHERE token_hash=?",Crypto.hash(b.session));assertEquals(401,upload(b,bytes).statusCode());
+  }
+  @Test void noStorageCannotRetainFileEvenAfterSavedProfileAndUploadsRecheckSession() throws Exception {
+    var b=new Browser();b.signup("upload-none","upload-none@example.test");b.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of("summary","Synthetic")));
+    var r=binary(b,"/api/profile/resume?saveVersion=1",ResumeFixtures.pdf("Synthetic",1,false),"https://naukri247.test",b.csrf,"application/octet-stream");assertEquals(409,r.statusCode());assertEquals("resume_storage_disabled",b.json(r).get("code"));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));assertFalse(b.call("GET","/api/profile/resume",null).body().contains("object_key"));
   }
 
 }
