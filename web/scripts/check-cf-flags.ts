@@ -1,5 +1,5 @@
 /**
- * CI-only, credential-free check that every flag approved-release.ts passes to the locked cf CLI exists in that
+ * CI-only, credential-free check that every flag approved-release.ts / release-preview.ts pass (via cf-args.ts) to the locked cf CLI exists in that
  * CLI's own help for the exact subcommand. Run after `npm ci --ignore-scripts`; never needs a Cloudflare login.
  */
 import { spawnSync } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { deployArgs, rollbackArgs } from "./approved-release.ts";
+import { deployArgs, rollbackArgs } from "./cf-args.ts";
 
 export type CfCommand={name:string;command:string[];flags:string[]};
 

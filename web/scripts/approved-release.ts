@@ -4,14 +4,13 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { releaseProduction } from "./release-preview.ts";
+import { deployArgs, PRODUCTION_WORKER, rollbackArgs } from "./cf-args.ts";
+export { deployArgs, rollbackArgs } from "./cf-args.ts";
 
 const ACCOUNT="606d0096e033a770d2bf92ce8e4501b4";
-const WORKER="naukri247-preview";
+const WORKER=PRODUCTION_WORKER;
 const REPOSITORY="yashkumarvaibhav/naukri247";
 const OWNER="yashkumarvaibhav";
-/** Exact cf CLI argument lists. CI checks every flag here against the locked CLI's own help (check-cf-flags.ts). */
-export const deployArgs=(secretsFile:string)=>["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file",secretsFile];
-export const rollbackArgs=(version:string)=>["workers","deployments","create","--worker",WORKER,"--strategy","percentage","--versions",JSON.stringify([{version_id:version,percentage:100}])];
 /** Same owner-only gate as ops/release_policy.py, repeated here before any secret is read. */
 export function requireOwnerManualRun(env:NodeJS.ProcessEnv):void{
   if(env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!==REPOSITORY||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_REF!=="refs/heads/main")throw new Error("Production requires a manual main-branch Actions run");

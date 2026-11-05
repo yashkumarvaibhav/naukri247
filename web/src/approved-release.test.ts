@@ -23,8 +23,8 @@ test("manual runner preserves the sealed artifact, probes API, uploads prebuilt 
   const env={...context,NAUKRI247_RELEASE_SHA:SHA,NAUKRI247_PUBLIC_ORIGIN:"https://naukri247.tech",NAUKRI247_API_ORIGIN:"https://api.example.test",NAUKRI247_GATEWAY_KEY:"synthetic-gateway-for-tests-000000000",RUNNER_TEMP:temp,GITHUB_WORKSPACE:join(dir,"checkout")};
   let calls=0,probes=0;
   const call:NonNullable<Parameters<typeof approvedOperation>[2]>=(command,args,options)=>{
-    calls++;assert.equal(probes,1);assert.ok(command.endsWith("node_modules/.bin/cf"));assert.deepEqual(args.slice(0,6),["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file"]);
-    const file=args[6]!;assert.ok(file.startsWith(temp));assert.equal(statSync(file).mode&0o077,0);
+    calls++;assert.equal(probes,1);assert.ok(command.endsWith("node_modules/.bin/cf"));assert.deepEqual(args.slice(0,5),["deploy","--prebuilt","--mode","production","--secrets-file"]);assert.equal(args.length,6);
+    const file=args[5]!;assert.ok(file.startsWith(temp));assert.equal(statSync(file).mode&0o077,0);
     const values=JSON.parse(readFileSync(file,"utf8"));assert.deepEqual(Object.keys(values).sort(),["NAUKRI247_API_ORIGIN","NAUKRI247_GATEWAY_KEY","NAUKRI247_PUBLIC_ORIGIN"]);
     assert.ok(!readFileSync(file,"utf8").includes(env.CLOUDFLARE_API_TOKEN));assert.equal(options.env.CLOUDFLARE_ACCOUNT_ID,"606d0096e033a770d2bf92ce8e4501b4");
     return {status:0,stdout:"Current Version ID: "+VERSION};
@@ -50,7 +50,7 @@ test("owner-only gate accepts only the owner's manual main run in this repositor
 });
 
 test("cf argument builders keep the exact audited flag lists",()=>{
-  assert.deepEqual(deployArgs("/runner/temp/worker.json"),["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file","/runner/temp/worker.json"]);
+  assert.deepEqual(deployArgs("/runner/temp/worker.json"),["deploy","--prebuilt","--mode","production","--secrets-file","/runner/temp/worker.json"]);
   assert.deepEqual(rollbackArgs(VERSION),["workers","deployments","create","--worker","naukri247-preview","--strategy","percentage","--versions",JSON.stringify([{version_id:VERSION,percentage:100}])]);
 });
 

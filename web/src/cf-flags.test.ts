@@ -4,7 +4,7 @@ import { COMMANDS, checkCommands, describe, missingFlags } from "../scripts/chec
 
 test("flag check covers exactly the subcommands and flags the approved runner passes",()=>{
   assert.deepEqual(COMMANDS,[
-    {name:"release",command:["deploy"],flags:["--prebuilt","--mode","--no-provision","--secrets-file"]},
+    {name:"release",command:["deploy"],flags:["--prebuilt","--mode","--secrets-file"]},
     {name:"rollback",command:["workers","deployments","create"],flags:["--worker","--strategy","--versions"]},
   ]);
   assert.throws(()=>describe("bad",["--only-flags"]),/no plain subcommand/);
@@ -25,7 +25,7 @@ test("check fails on missing flags, failed help, empty help or top-level help fa
   };
   const run=(overrides:Record<string,{status:number|null;stdout?:string}>={})=>(args:string[])=>overrides[args.join(" ")]??{status:0,stdout:helps[args.join(" ")]??""};
   assert.deepEqual(checkCommands(run()),[]);
-  assert.match(checkCommands(run({"deploy --help":{status:0,stdout:"cf deploy --prebuilt --mode --secrets-file"}})).join("\n"),/release: .*lacks --no-provision/);
+  assert.match(checkCommands(run({"deploy --help":{status:0,stdout:"cf deploy --prebuilt --mode --secrets-filename"}})).join("\n"),/release: .*lacks --secrets-file/);
   assert.match(checkCommands(run({"workers deployments create --help":{status:0,stdout:"cf workers deployments create --worker --versions"}})).join("\n"),/rollback: .*lacks --strategy/);
   assert.match(checkCommands(run({"deploy --help":{status:1,stdout:"unknown command"}})).join("\n"),/release: .*failed \(status 1\)/);
   assert.match(checkCommands(run({"deploy --help":{status:0,stdout:"  "}})).join("\n"),/release: .*failed/);

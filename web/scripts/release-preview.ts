@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { releasePreview } from "./snapshot-guard.ts";
 import { buildFiles } from "./release-candidate.ts";
+import { deployArgs } from "./cf-args.ts";
 export { releasePreview } from "./snapshot-guard.ts";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -49,7 +50,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
       if(Object.keys(env).sort().join(",")!=="NAUKRI247_API_ORIGIN,NAUKRI247_GATEWAY_KEY,NAUKRI247_PUBLIC_ORIGIN")throw new Error();
     }catch{throw new Error("Worker secrets file must be valid JSON containing exactly the three Worker binding names");}
     await releaseProduction(resolve(webRoot,"data"),resolve(webRoot,".cloudflare/output/v0"),process.env.NAUKRI247_RELEASE_SHA||"",env,()=>{
-      const result=spawnSync("cf",["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file",secrets],{cwd:webRoot,encoding:"utf8",maxBuffer:2*1024*1024});
+      const result=spawnSync("cf",deployArgs(secrets),{cwd:webRoot,encoding:"utf8",maxBuffer:2*1024*1024});
       if(result.error||result.status!==0)throw new Error("Worker upload failed; inspect Cloudflare deployment state before retrying");
       return result.stdout+"\n"+result.stderr;
     });
