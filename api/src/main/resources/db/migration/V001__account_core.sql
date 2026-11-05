@@ -1,4 +1,8 @@
-CREATE SCHEMA IF NOT EXISTS app;
+-- The production administrator provisions app for the API role. Avoid issuing CREATE SCHEMA
+-- even with IF NOT EXISTS when it exists: PostgreSQL requires database CREATE before that check.
+DO $$ BEGIN
+ IF to_regnamespace('app') IS NULL THEN CREATE SCHEMA app; END IF;
+END $$;
 CREATE TABLE app.users (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  email text NOT NULL UNIQUE CHECK (email = lower(email)),
