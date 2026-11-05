@@ -1879,7 +1879,7 @@ class AccountIntegrationTest {
     var saved = saveProfile(b, 0, p);
     var before = readProfile(b);
     assertEquals(413, rawProfile(b, " ".repeat(Profiles.LIMIT + 1)).statusCode());
-    for (String raw : List.of("{", "{}{}", "[]", "{\"version\":1,\"profile\":null}"))
+    for (String raw : List.of("{", "{}{}", "[]", "{\"version\":1,\"version\":2,\"profile\":{}}", "{\"version\":1,\"profile\":null}"))
       assertEquals(400, rawProfile(b, raw).statusCode());
     for (var bad :
         List.<Map<String, Object>>of(
@@ -1992,5 +1992,25 @@ class AccountIntegrationTest {
         one.call("PUT", "/api/profile", Map.of("version", 1, "profile", Map.of())).statusCode());
     two.post("/api/auth/signout", Map.of());
     assertEquals(401, two.call("GET", "/api/profile", null).statusCode());
+  }
+
+  @Test
+  void profileDatabaseFailureRollsBackDocumentVersionAndSessionRenewal() {
+    var b = new Browser();
+    b.signup("profile-rollback", "rollback-profile@example.test");
+    saveProfile(b, 0, richProfile());
+    var before = readProfile(b);
+    var expiry = db.queryForObject("SELECT expires_at FROM app.sessions WHERE token_hash=?", java.sql.Timestamp.class, Crypto.hash(b.session));
+    db.execute("ALTER TABLE app.profiles ADD CONSTRAINT ci_profile_failure CHECK (document->>'summary' IS DISTINCT FROM 'synthetic failure')");
+    try {
+      clock.advance(Duration.ofMinutes(1));
+      assertEquals(503, b.call("PUT", "/api/profile", Map.of("version", 1, "profile", Map.of("summary", "synthetic failure"))).statusCode());
+      assertEquals(expiry, db.queryForObject("SELECT expires_at FROM app.sessions WHERE token_hash=?", java.sql.Timestamp.class, Crypto.hash(b.session)));
+      var after = readProfile(b);
+      assertEquals(before.get("version"), after.get("version"));
+      assertEquals(profile(before), profile(after));
+    } finally {
+      db.execute("ALTER TABLE app.profiles DROP CONSTRAINT ci_profile_failure");
+    }
   }
 }
