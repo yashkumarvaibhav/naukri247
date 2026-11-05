@@ -19,6 +19,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: install
         run: npm ci --ignore-scripts
+      - name: Locked cf CLI accepts every release/rollback flag (help only, no credentials)
+        run: node --experimental-strip-types scripts/check-cf-flags.ts
       - name: Manual release policy and workflow refusal checks (no credentials)
         working-directory: ${{ github.workspace }}
         run: |
@@ -70,3 +72,18 @@ jobs:
             web/.cloudflare/output/v0/
             web/data/
           retention-days: 7
+
+  release-gate-probe:
+    # Read-only: proves the minimal token the release workflows use can read the collaborators API. No secrets.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collaborators API readable with contents read only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/release_gate_probe.py
