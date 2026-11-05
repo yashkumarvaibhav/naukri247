@@ -6,7 +6,18 @@
 
 The seed list grows **111 → 138 boards**, adding 27 verified identities. Workable and bounded schema.org JobPosting connectors are implemented. Original candidates, additional discovery, platform research, outcomes, resource receipts and the read-only Azure baseline are committed under `data/research/02a/`.
 
-**Blocking prerequisite:** main already contains extraction migration `006_extraction.sql`; `runCrawl` calls `Store.Migrate` automatically, and the store's current SQL requires those columns. Azure still has only 001–003. The task checklist explicitly excludes extraction rollout, and TRACEABILITY CR-7 / DM-1 says 006 remains a separate rollout. I asked whether 006 may be applied as a prerequisite, with no backfill or GPU work; no answer has arrived. No Azure write or database crawl has been attempted. Migration 007 here only extends the board-platform check constraint. The requested full + repeat Azure runs must wait for this decision. This report is **not** a claim that live acceptance passed.
+**2026-11-06 resumption:** D-058 and the owner's direct instruction approve migrations 006 and 007 and filling job extraction fields. The earlier prerequisite wait is resolved. Measurement preparation is in progress; no merge, deployment, schedule, users' data or app-schema work is authorized.
+
+### Research-file cleanup before measurement
+
+Of the eight leftover paths (including the modified outcome CSV), retained and committed:
+
+- `discovery-outcomes.csv`: latest reason/evidence pointer for all 518 discovered candidates.
+- `02a-discovery-error-rechecks.json`: 106 complete recheck records, compacted to reduce size; one authentication redirect diagnostic omits its query string.
+- `02a-discovery-error-rechecks.time`: resource receipt for that pass.
+- `discovery-error-rechecks.csv`: the exact recheck input.
+
+Dropped four redundant/obsolete files: `02a-discovery-error-rechecks-kept.csv` (header only; no accepted boards), `02a-final-binary.sha256`, `02a-final-build.time`, `02a-final-stats.txt` (stale pre-approval build/baseline duplicates; fresh measurement receipts will replace them). Detailed rechecks found no additional boards: 105 unavailable/redirect/transport failures and one robots refusal. Latest distinct discovery outcomes are 27 accepted, 224 without a witness, 148 unavailable, 46 forbidden and 73 robots blocked.
 
 ## What changed
 
@@ -28,7 +39,7 @@ The seed list grows **111 → 138 boards**, adding 27 verified identities. Worka
 | Additional official Workable search results | 8 | 8 | 0 | 0 | 0 | 8 |
 | ATS links observed on allowed company pages | 20 | 12 | 7 | 1 | 0 | 11 |
 
-The last pass repeats Sprinklr from the company-list pass. Thus 519 discovery attempts cover **518 distinct additional candidates**, and promote **27** new identities. Final discovery outcomes: 27 accepted, 224 without a witness, 149 unavailable/invalid, 46 HTTP-forbidden and 72 robots blocked. `discovery-outcomes.csv` links each distinct candidate to its evidence file and zero-based result index. These are candidate-verification counts, not full-crawl job totals.
+The last pass repeats Sprinklr from the company-list pass. Thus 519 discovery attempts cover **518 distinct additional candidates**, and promote **27** new identities. Final discovery outcomes: 27 accepted, 224 without a witness, 148 unavailable/invalid, 46 HTTP-forbidden and 73 robots blocked. `discovery-outcomes.csv` links each distinct candidate to its evidence file and zero-based result index. These are candidate-verification counts, not full-crawl job totals.
 
 Original accepted boards all already occur in the existing 111. Original failures: 268 HTTP 404, 82 HTTP 422, 3 HTTP 401, 4 transport/body timeouts; plus 3 robots refusals. The four transport failures (Meesho, Paytm, Paytm Payments, Zeta on Lever) failed a separate 60-second-timeout recheck as well. Existing seeds were retained; their failed checks do not expire jobs or prove the board is permanently closed.
 
