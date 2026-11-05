@@ -2,7 +2,8 @@
 
 ## Progress
 
-2026-11-05: implementation and regressions ready; CI and capture review pending.
+2026-11-05: implementation, regressions, CI and production capture review complete.
+Final documentation-only follow-up records the evidence below. No open implementation issues.
 Branch `task/04c-a-privacy-copy`, based on main `c14bb453f26ea8184f0daecaa1e6c1f8c27b415f`.
 No merge or deployment authorized or performed.
 
@@ -23,8 +24,74 @@ No merge or deployment authorized or performed.
 
 ## Validation
 
-Pending GitHub Actions. Tests/builds/browsers run only in CI per D-018; no local suite,
-server, database, browser, dependency installation or crawl is used.
+Tests/builds/browsers run only in CI per D-018; no local suite, server, database,
+browser, dependency installation or crawl is used.
+
+Implementation `e710d0f75b68aabae0352beb98b29a2ec004ef42`:
+- [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42073133652):
+  PASS, 59/59 unit tests, typecheck/build, release-policy checks, server-only output checks,
+  and 8 public browser checks (38 connected cases intentionally skipped here; API CI runs them).
+- [crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42073133674): PASS.
+- [API CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42073133511): PASS,
+  79 Java tests, 42 connected development-browser passes (4 outage-only cases intentionally
+  skipped until the stopped-API stage), 42 production-browser passes with no skips,
+  plus saved-session setup (1 dev + 1 production) and stopped-API checks (2 dev + 4 production).
+
+Commands executed locally for inspection/evidence: `git status --short`, `git diff --check`,
+`git diff c14bb45 --name-only`, `git diff c14bb45 -- api crawler .github ops`, `git log -1`,
+`gh run list --branch task/04c-a-privacy-copy`, `gh run view <id> --json ...`,
+`gh run watch <id> --interval 30` (logs redirected under `/tmp/naukri247-04c-a-*`),
+`gh run view <id> --log` (same), `gh api .../actions/runs/<id>/artifacts`, and
+`gh run download <id> --name <artifact> --dir /tmp/naukri247-04c-a-*`.
+Edits used Python text replacement; changes committed/pushed with `git add`, `git commit`,
+`git push origin task/04c-a-privacy-copy`. Source/docs were read with `cat`, `sed`, `rg`.
+Downloaded PNGs are opened with `view_image`, without starting a browser locally.
+
+Relevant existing CI commands (unchanged workflows):
+- Web: `npm ci --ignore-scripts`, `npm run prepare:fixture`, `npm test`,
+  `npm run typecheck`, `npm run build`, `npm run test:browser`, private-output checks,
+  release-policy unit tests and sealed release-candidate packaging (no upload/deploy).
+- API: `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`,
+  then isolated fake-provider API, synthetic fixture generation and `npm run build` in web.
+  Connected development browsers: `NAUKRI247_ACCOUNT_CI=1 npm run test:browser`.
+  Production browsers: `NAUKRI247_ACCOUNT_CI=1 NAUKRI247_WORKER_BUILD=production npx playwright test
+  browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts
+  browser/private-jobs.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts
+  browser/privacy.spec.ts --output=test-results/production-connected`.
+  Existing saved-session/stopped-API checks run on both development and production Workers.
+- Crawler: `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`,
+  `go test -race ./...`, targeted classifier/extraction benchmark tests and cross-builds with
+  `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` and `GOARCH=arm64`. Workflow unchanged.
+
+## Visual review
+
+Public privacy-page captures from web CI inspected at 360 and 1280 in both dark and light.
+No clipping/overflow; backup retention, optional-storage notice and contact/deletion copy
+are readable. Also personally inspected **12 production-connected PNGs** from the API run:
+`privacy-{dark,light}-{mobile-360,desktop-1280}.png`,
+`resume-review-{dark,light}-{mobile-360,desktop-1280}.png`, and
+`resume-account-menu-{dark,light}-{mobile-360,desktop-1280}.png`.
+The Account control is a bordered pill with no native triangle; the popup fits within the
+viewport in both themes. Review headings have visible separation below the upload controls,
+and the complete résumé says “We filled all 8 sections. Check each one before saving.”
+Both theme palettes remain readable; the D-051 wordmark is unchanged.
+
+Artifact: `naukri247-release-review-e710d0f75b68aabae0352beb98b29a2ec004ef42` in the
+[API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42073133511).
+Downloaded under `/tmp/naukri247-04c-a-review-e710d0f/production-connected/`.
+The new captures are in `resume-review-heading-spac-d9228--menu-button-in-both-themes-*`;
+privacy captures are in `privacy-privacy-is-public--46212--and-linked-from-the-footer-*`.
+GitHub artifacts expire after 7 days. These are synthetic CI users/files, no real personal data.
+
+## Final handoff verification
+
+The follow-up changes only this report and a TRACEABILITY wording clarification. Before
+handoff, verify API/web/crawler success again for the final branch HEAD, including the
+production-build browser step. The final response supplies that exact SHA and run URLs;
+the implementation-run links above remain the reproducible source for this visual review.
+Use `git rev-parse HEAD` and `gh run list --branch task/04c-a-privacy-copy --commit <HEAD>
+--json headSha,name,status,conclusion,url`; every run must match HEAD and conclude success.
+No merge, release dispatch or deploy command is part of this handoff.
 
 ## Scope and limitations
 

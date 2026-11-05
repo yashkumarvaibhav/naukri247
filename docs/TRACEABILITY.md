@@ -176,7 +176,7 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
   now requires accurate backup retention and a notice matching the résumé storage setting.
 - U-8 / PR-4: `web/src/profile.ts` formats review counts from parser section states; no Empty
   advice when all eight are filled, an explicit count otherwise. The unsupported-layout warning
-  remains unchanged. `web/src/styles.ts` gives the review heading 24px above the upload actions.
+  remains unchanged. `web/src/styles.ts` adds 24px of space between the upload actions and review heading.
 - WE-2 / D-051 / D-052: the native Account disclosure uses the existing button style, with
   browser markers suppressed and the dropdown positioned below it; keyboard behavior retained.
 - Coverage: `web/src/profile.test.ts` privacy/storage assertions and zero/some/singular Empty
