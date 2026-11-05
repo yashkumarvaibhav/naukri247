@@ -6,7 +6,8 @@ CREATE TABLE app.resume_uploads (
  media_type text NOT NULL CHECK (media_type IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
  size_bytes integer NOT NULL CHECK (size_bytes BETWEEN 1 AND 2097152),
  profile_version bigint NOT NULL CHECK (profile_version > 0),
- created_at timestamptz NOT NULL
+ created_at timestamptz NOT NULL,
+ state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','stored'))
 );
 CREATE INDEX resume_uploads_owner ON app.resume_uploads(user_id);
 CREATE TABLE app.resume_limits (

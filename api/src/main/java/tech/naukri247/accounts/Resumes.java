@@ -27,7 +27,7 @@ class Resumes {
     });
     if(result[1]>0)throw new ApiError(429,"resume_rate_limited",result[1]);return result[0];
   }
-  Map<String,Object> list(String token){return a.transaction(()->{var u=a.session(token,true).user();var rows=a.db.queryForList("SELECT id,media_type,size_bytes,profile_version,created_at FROM app.resume_uploads WHERE user_id=? ORDER BY created_at DESC",u.id());return Map.of("storageEnabled",storage.enabled(),"copies",rows);});}
+  Map<String,Object> list(String token){return a.transaction(()->{var u=a.session(token,true).user();var rows=a.db.queryForList("SELECT id,media_type,size_bytes,profile_version,created_at,state FROM app.resume_uploads WHERE user_id=? ORDER BY created_at DESC",u.id());return Map.of("storageEnabled",storage.enabled(),"copies",rows);});}
   void check(String token){a.transaction(()->a.session(token,true));}
   Map<String,Object> keep(String token,long admitted,long version,byte[] bytes,String type){
     if(!storage.enabled())throw new ApiError(409,"resume_storage_disabled");
@@ -38,11 +38,11 @@ class Resumes {
       var v=a.db.queryForList("SELECT version FROM app.profiles WHERE user_id=?",u.id());
       if(v.isEmpty()||((Number)v.getFirst().get("version")).longValue()!=version)throw new ApiError(409,"profile_conflict");
       if(a.db.queryForObject("SELECT count(*) FROM app.resume_uploads WHERE user_id=?",Integer.class,u.id())>=5)throw new ApiError(409,"resume_copy_limit");
-      a.db.update("INSERT INTO app.resume_uploads VALUES (?,?,?,?,?,?,?)",id,u.id(),key,type,bytes.length,version,a.now());return null;
+      a.db.update("INSERT INTO app.resume_uploads (id,user_id,object_key,media_type,size_bytes,profile_version,created_at) VALUES (?,?,?,?,?,?,?)",id,u.id(),key,type,bytes.length,version,a.now());return null;
     });
     storage.put(key,bytes,type);
     // A session revoked during storage does not reveal metadata. The owner can delete on next sign-in.
-    check(token);return Map.of("copyId",id.toString());
+    a.transaction(()->{a.session(token,true);a.db.update("UPDATE app.resume_uploads SET state='stored' WHERE id=? AND user_id=?",id,admitted);return null;});return Map.of("copyId",id.toString());
   }
   void delete(String token,UUID id){
     a.transaction(()->{
