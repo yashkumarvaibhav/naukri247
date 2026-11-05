@@ -112,6 +112,7 @@ func runReclassify() int {
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
 	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, or workday")
+	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
@@ -167,6 +168,7 @@ func runCrawl(args []string) int {
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
 		Decisions:    *decisions,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		CareerPages: *careerPages,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crawl failed")
@@ -202,6 +204,7 @@ func runSeeds(args []string) int {
 	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
 	seedPath := fs.String("seed", "", "seed csv")
 	keep := fs.String("keep", "", "write boards that returned an India job")
+	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	report := fs.String("report", "", "write every verification result as JSON")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
@@ -226,6 +229,7 @@ func runSeeds(args []string) int {
 		Client: newClient(cfg), Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		CareerPages: *careerPages,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
 			fmt.Printf("%s %s %s india=%d tech_witness=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Tech, line.Total, line.Truncated, line.Detail)

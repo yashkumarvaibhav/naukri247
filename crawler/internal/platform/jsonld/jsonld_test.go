@@ -63,7 +63,11 @@ func TestDiscoverySitemapRobotsCapAndIsolation(t *testing.T) {
 		return httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 10000})
 	}
 	res, err := Source{}.Fetch(ctx, mk(), platform.Board{Token: "https://acme.test/careers", PageCap: 4})
-	if err != nil || len(res.Postings) != 2 || !res.Truncated {
+	if err != nil || len(res.Postings) != 2 || res.Truncated {
+		t.Fatalf("cap %+v %v", res, err)
+	}
+	res, err = Source{}.Fetch(ctx, mk(), platform.Board{Token: "https://acme.test/careers", PageCap: 3})
+	if err != nil || !res.Truncated || len(res.Postings) != 0 {
 		t.Fatalf("cap %+v %v", res, err)
 	}
 	if strings.Contains(strings.Join(paths, ","), "/news") {

@@ -73,6 +73,10 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			continue
 		}
 		seen[raw] = true
+		if !c.ReserveDiscoveryPage(raw, limit) {
+			out.Truncated = true
+			break
+		}
 		res, err := c.Get(ctx, raw, nil)
 		requests++
 		if err != nil {
@@ -127,6 +131,16 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 		}
 		for _, link := range links {
+			u, err := url.Parse(link)
+			if err == nil && u.Scheme == "https" && u.User == nil && len(out.DiscoveryLinks) < 500 {
+				host := strings.ToLower(u.Hostname())
+				for _, suffix := range []string{"greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "workable.com"} {
+					if host == suffix || strings.HasSuffix(host, "."+suffix) {
+						out.DiscoveryLinks = append(out.DiscoveryLinks, link)
+						break
+					}
+				}
+			}
 			enqueue(link, true)
 		}
 		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {

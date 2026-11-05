@@ -55,6 +55,7 @@ type Options struct {
 	BaseURL      string
 	WorkdayPages int
 	SRPages      int
+	CareerPages  int
 	Out          io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
@@ -312,6 +313,8 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
+	case platform.JSONLD:
+		pb.PageCap = opt.CareerPages
 	}
 	return pb
 }
@@ -373,6 +376,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		hasPlain := !p.NeedsDetail
 		if wantText || needType {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				// A protection/rate response stops the entire board, including
+				// detail calls. It must never become a successful missing-job pass.
+				if errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) {
+					return failBoard(ctx, opt, boardID, label, err)
+				}
+				res.Truncated = true
 				if !seen {
 					if d.NeedsJD {
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
@@ -510,13 +519,14 @@ func classify(err error) (string, string) {
 
 // VerifyLine is one seed row checked for an India (or India-remote) job.
 type VerifyLine struct {
-	Board     seed.Board
-	Status    string
-	India     int
-	Total     int
-	Detail    string
-	Tech      int // confirmed witness count (at most one), not the board's tech-job total
-	Truncated bool
+	Board          seed.Board
+	Status         string
+	India          int
+	Total          int
+	Detail         string
+	Tech           int // confirmed witness count (at most one), not the board's tech-job total
+	Truncated      bool
+	DiscoveryLinks []string
 }
 
 // Verify requires an India tech witness using the crawl's unchanged filters.
@@ -600,6 +610,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		return line
 	}
 	line.Total = len(res.Postings)
+	line.DiscoveryLinks = res.DiscoveryLinks
 	line.Truncated = res.Truncated
 	for _, p := range res.Postings {
 		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {

@@ -85,12 +85,13 @@ type Client struct {
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
 
-	mu      sync.Mutex
-	hosts   map[string]*hostCtl
-	robots  map[string]*robotsCache
-	bytes   int64
-	finding map[string]Finding
-	metrics map[string]HostMetrics
+	mu             sync.Mutex
+	hosts          map[string]*hostCtl
+	robots         map[string]*robotsCache
+	bytes          int64
+	finding        map[string]Finding
+	metrics        map[string]HostMetrics
+	discoveryPages map[string]int
 }
 
 // HostMetrics counts actual HTTP attempts (including robots and retries).
@@ -178,19 +179,36 @@ func New(opt Options) *Client {
 		TLSNextProto:      map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
 	return &Client{
-		ua:            opt.UserAgent,
-		http:          &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
-		global:        make(chan struct{}, opt.GlobalConcurrency),
-		hostN:         opt.HostConcurrency,
-		hostRPS:       opt.HostRPS,
-		maxRetries:    opt.MaxRetries,
-		retryAfterMax: opt.RetryAfterMax,
-		sleep:         opt.Sleep,
-		hosts:         map[string]*hostCtl{},
-		robots:        map[string]*robotsCache{},
-		finding:       map[string]Finding{},
-		metrics:       map[string]HostMetrics{},
+		ua:             opt.UserAgent,
+		http:           &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
+		global:         make(chan struct{}, opt.GlobalConcurrency),
+		hostN:          opt.HostConcurrency,
+		hostRPS:        opt.HostRPS,
+		maxRetries:     opt.MaxRetries,
+		retryAfterMax:  opt.RetryAfterMax,
+		sleep:          opt.Sleep,
+		hosts:          map[string]*hostCtl{},
+		robots:         map[string]*robotsCache{},
+		finding:        map[string]Finding{},
+		metrics:        map[string]HostMetrics{},
+		discoveryPages: map[string]int{},
 	}
+}
+
+// ReserveDiscoveryPage enforces a shared host budget even when multiple seeded
+// career paths on that host are fetched concurrently in one run.
+func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.discoveryPages[u.Host] >= limit {
+		return false
+	}
+	c.discoveryPages[u.Host]++
+	return true
 }
 
 // redirectPolicy follows at most 5 redirects (RFC 9309). Job API calls stay on

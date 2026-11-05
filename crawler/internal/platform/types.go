@@ -115,10 +115,11 @@ type Posting struct {
 
 // Result is one board fetch.
 type Result struct {
-	Postings    []Posting
-	ETag        string
-	NotModified bool
-	Truncated   bool
+	Postings       []Posting
+	ETag           string
+	NotModified    bool
+	Truncated      bool
+	DiscoveryLinks []string // public links observed on career pages; never fetched implicitly
 }
 
 // Source fetches a board and, when needed, one posting's description.
