@@ -10,7 +10,7 @@
 - Provisioning now runs as database-owning `naukri247admin`, NOSUPERUSER + CREATEROLE/CREATEDB, with a separate
   crawler login owning jobs and PUBLIC CONNECT revoked. The image superuser only constructs that fixture.
   API-role provisioning never mutates jobs ACLs: it checks effective schema/relation/sequence/function rights
-  and aborts atomically on unsafe grants. CI injects PUBLIC schema/table exposure, proves no partial role/schema,
+  and aborts atomically on unsafe grants. CI injects PUBLIC schema/table/sequence/function exposure, proves no partial role/schema,
   then provisions safely; the crawler still reads/writes afterwards. Existing API migration/isolation proof stays.
 - Only temporary SET membership is added (INHERIT FALSE), used for CREATE SCHEMA AUTHORIZATION and revoked before
   commit. PostgreSQL's automatic bootstrap ADMIN-only membership cannot be revoked by a non-superuser; it remains
@@ -30,7 +30,8 @@
 No GitHub environment/secrets/settings, provider/DNS resources, deploy, rollback or merge was created/run here.
 GitHub documents private-repository required-reviewer plan restrictions; the owner must verify availability
 before the later setup. No paid plan/public visibility/weaker approval fallback is authorized or selected.
-Actual Azure privileged-role behavior, certificate chain, GitHub approval/API permissions and live CLI/token
+The GitHub user API did not expose a plan name with the available token, so approval-feature availability is
+not confirmed. Actual Azure privileged-role behavior, certificate chain, GitHub approval/API permissions and live CLI/token
 permissions remain unverified; CI models/tests the contracts without touching them.
 
 ## Original 04r evidence (historical; superseded by 04r-a above)

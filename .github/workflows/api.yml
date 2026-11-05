@@ -62,18 +62,25 @@ jobs:
           CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
       - name: Provision API as non-superuser admin; unsafe jobs grants must abort atomically
         run: |
-          for unsafe in schema table; do
-            if [ "$unsafe" = schema ]; then
-              psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE ON SCHEMA jobs TO PUBLIC'
-            else
-              psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON jobs.role_probe TO PUBLIC'
-            fi
+          if psql "$CI_ADMIN_URL" -X -f ops/jobs-isolation.sql > "$RUNNER_TEMP/naukri247-owner-refusal.log" 2>&1; then
+            echo 'Non-owner remediation unexpectedly accepted'; exit 1
+          fi
+          grep -q 'only the jobs owner' "$RUNNER_TEMP/naukri247-owner-refusal.log"
+          psql "$CI_CRAWLER_URL" -X -f ops/jobs-isolation.sql
+          for unsafe in schema table sequence function; do
+            case "$unsafe" in
+              schema) grant='GRANT USAGE ON SCHEMA jobs TO PUBLIC' ;;
+              table) grant='GRANT SELECT ON jobs.role_probe TO PUBLIC' ;;
+              sequence) grant='GRANT USAGE ON SEQUENCE jobs.role_probe_seq TO PUBLIC' ;;
+              function) grant='GRANT EXECUTE ON FUNCTION jobs.role_probe_fn() TO PUBLIC' ;;
+            esac
+            psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c "$grant"
             if psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql > "$RUNNER_TEMP/naukri247-role-refusal.log" 2>&1; then
               echo 'Unsafe jobs grant unexpectedly accepted'; exit 1
             fi
             grep -q 'API isolation failed' "$RUNNER_TEMP/naukri247-role-refusal.log"
             psql "$CI_ADMIN_URL" -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regrole('naukri247_api') IS NOT NULL OR to_regnamespace('app') IS NOT NULL THEN RAISE EXCEPTION 'partial provisioning survived'; END IF; END \$\$"
-            psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE USAGE ON SCHEMA jobs FROM PUBLIC; REVOKE SELECT ON jobs.role_probe FROM PUBLIC'
+            psql "$CI_CRAWLER_URL" -X -f ops/jobs-isolation.sql
           done
           psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
           psql "$CI_ADMIN_URL" -X -f ops/verify-api-admin.sql

@@ -123,7 +123,8 @@ class GatewaySecurityTest {
         "verify-full",
         environment.getRequiredProperty("spring.datasource.hikari.data-source-properties.sslmode"));
     String factory =
-        environment.getRequiredProperty("spring.datasource.hikari.data-source-properties.sslfactory");
+        environment.getRequiredProperty(
+            "spring.datasource.hikari.data-source-properties.sslfactory");
     assertEquals("org.postgresql.ssl.DefaultJavaSSLFactory", factory);
     assertNotNull(Class.forName(factory).asSubclass(javax.net.ssl.SSLSocketFactory.class));
   }
