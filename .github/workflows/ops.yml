@@ -29,6 +29,7 @@ jobs:
     env:
       CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
       CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
+      CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
       CI_API_URL: postgresql://naukri247_api:ephemeral-ci-api-only@127.0.0.1:5432/naukri247_test
       PGCLIENTENCODING: UTF8
     steps:
@@ -54,6 +55,7 @@ jobs:
       - name: Azure-like roles, API login, migrations V001-V003 and synthetic rows
         run: |
           psql "$CI_SUPERUSER_URL" -X -q -v ON_ERROR_STOP=1 -f ops/ci-azure-roles.sql
+          psql "$CI_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -f ops/jobs-isolation.sql
           psql "$CI_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
           for f in api/src/main/resources/db/migration/V001__*.sql api/src/main/resources/db/migration/V002__*.sql api/src/main/resources/db/migration/V003__*.sql; do
             psql "$CI_API_URL" -X -q -v ON_ERROR_STOP=1 --single-transaction -f "$f"
