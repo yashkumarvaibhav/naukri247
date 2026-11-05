@@ -1,3 +1,4 @@
+import { PROFILE_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
@@ -86,7 +87,7 @@ function shell(options: {
         <a href="/#how">How it works</a>
         <a href="/#years">Experience</a>
         <a href="${options.chrome.account ? "/accounts" : "/signin"}"${options.chrome.account ? current("accounts") : options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>${options.chrome.account ? "Account" : "Sign in"}</a>
-        ${options.chrome.account ? "" : `<a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/profile">Profile</a>` : `<a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -349,3 +350,5 @@ export function renderStatus(
 }
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ff9b57">247</text></svg>`;
+
+export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri247", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
