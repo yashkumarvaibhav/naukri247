@@ -30,7 +30,7 @@ class GatewaySecurityTest {
   static final String KEY = "synthetic-worker-gateway-key-000000000";
   static final String SHA = "0123456789012345678901234567890123456789";
 
-  @Configuration
+  @org.springframework.boot.test.context.TestConfiguration
   static class Build {
     @Bean
     BuildProperties buildProperties() {

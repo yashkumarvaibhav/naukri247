@@ -10,7 +10,7 @@ BEGIN;
 CREATE ROLE naukri247_api LOGIN PASSWORD :'api_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 6;
 -- Azure enforces require_secure_transport=on; the production app also requires sslmode=require.
-SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database()) \gexec
+SELECT format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO naukri247_api', current_database()) \gexec
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON SCHEMA jobs FROM PUBLIC, naukri247_api;

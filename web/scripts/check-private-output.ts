@@ -12,5 +12,5 @@ const publicFiles = output.map((path) => relative(root, path)).filter((path) => 
 if (publicFiles.length !== 0) throw new Error("Unexpected public build assets: review before exposing job data");
 const config = await readFile(join(root, "config.json"), "utf8");
 const snapshot = JSON.parse(await readFile("data/preview-snapshot.json", "utf8")) as { jobs: { id: string }[] };
-if (snapshot.jobs.some((job) => config.includes(job.id))) throw new Error("Individual job data leaked into public build metadata");
+if (snapshot.jobs.some((job) => config.includes(JSON.stringify(job.id)))) throw new Error("Individual job data leaked into public build metadata");
 console.log(JSON.stringify({ check: "private-job-output", publicAssetFiles: publicFiles.length, workerFiles: output.length - 1 }));
