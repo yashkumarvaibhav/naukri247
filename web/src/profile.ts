@@ -321,6 +321,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(!response.ok||!data.profile){importError=resumeError(data.code,response.status);render();toTop();return;}
     original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=h.resumeReviewSummary(data.sections);
     const incoming=data.profile as Row;
+    // Imported links labelled with a bare host ("github.com") get the picker label suggested from the host.
+    if(Array.isArray(incoming.basics?.links))incoming.basics.links=incoming.basics.links.map((l:Row)=>{const label=txt(l?.label),suggestion=!label||/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(label)?h.suggestLinkLabel(l?.url):"";return suggestion?{...l,label:suggestion}:l;});
     for(const key of Object.keys(incoming)){choices[key]=version?"keep":"use";if(!version && (key!=="basics"||Object.keys(incoming.basics||{}).length))draft[key]=structuredClone(incoming[key]);}
     prepare(draft);changed();render();toTop();
   }
