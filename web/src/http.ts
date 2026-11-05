@@ -5,6 +5,7 @@ import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
   FAVICON_SVG,
   renderProfile,
+  renderPrivacy,
   renderAccounts,
   renderHome,
   renderJob,
@@ -191,6 +192,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const intended = intendedJob(url, cookies);
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
+  if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
   if (path === "/profile" || path === "/jobs" || path.startsWith("/jobs/")) {
     // Validate the opaque session on EVERY job response before parsing/looking up any job.
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);

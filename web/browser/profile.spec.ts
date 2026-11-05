@@ -23,7 +23,7 @@ test("first nudge to real student profile, every section, explicit save, reload 
   for(const [title,add,label,value]of [["Achievements","+ Add achievement","Achievement","Synthetic award"],["Certifications","+ Add certification","Certification","Synthetic certificate"],["Publications","+ Add publication","Publication title","Synthetic paper"]]){await section(page,title!);await page.getByRole("button",{name:add!,exact:true}).click();await page.getByLabel(label!,{exact:true}).fill(value!);await page.getByLabel("Description",{exact:true}).fill("Created for CI evidence only");await capture(page,info,title!.toLowerCase());}
   await section(page,"Availability");await page.getByLabel("Notice period (days)").fill("30");await page.getByLabel("Earliest joining date").fill("2027-07-01");await page.getByLabel("Graduation date",{exact:true}).fill("2027-06-01");await capture(page,info,"07-availability");
   await section(page,"Work preferences");await page.getByLabel("Embedded / firmware · Both fields",{exact:true}).check();await page.getByLabel("Design verification · Chips & Electronics",{exact:true}).check();await page.getByLabel("Full-time",{exact:true}).check();await page.getByLabel("Remote",{exact:true}).check();await page.getByLabel("Include remote roles open to India",{exact:true}).check();await page.getByLabel("Preferred locations (one per line)").fill("Delhi NCR\nBengaluru");await page.getByLabel("Open to relocate",{exact:true}).check();await capture(page,info,"08-preferences-all-roles");
-  expect((await(await page.request.get("/api/profile")).json()).version).toBe(0);await save(page);await expect(page.getByText("100% complete enough",{exact:true})).toBeVisible();await capture(page,info,"09-saved-student");
+  expect((await(await page.request.get("/api/profile")).json()).version).toBe(0);await save(page);await expect(page.getByText("100% profile complete",{exact:true})).toBeVisible();await capture(page,info,"09-saved-student");
   await page.reload();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Student Example");await expect(page.getByLabel("Summary",{exact:true})).toHaveValue("Synthetic student profile. <script>text only</script>");await capture(page,info,"10-reloaded");
   await section(page,"Projects");await page.getByRole("button",{name:"+ Add project",exact:true}).click();await page.getByLabel("Project title",{exact:true}).nth(1).fill("Second project");await page.getByRole("button",{name:"Move Project 2 up",exact:true}).click();await expect(page.getByLabel("Project title",{exact:true}).first()).toHaveValue("Second project");await save(page);await page.reload();await section(page,"Projects");await expect(page.getByLabel("Project title",{exact:true}).first()).toHaveValue("Second project");await page.locator(".profile-entry").first().getByRole("button",{name:"Remove",exact:true}).click();await save(page);
   await section(page,"Basics & summary");await page.getByLabel("Full name",{exact:true}).fill("");await page.getByLabel("Profile contact email").fill("");await save(page);await page.reload();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("");await expect(page.getByLabel("Profile contact email")).toHaveValue("");expect((await(await page.request.get("/api/auth/me")).json()).fullName).toBe("Browse Fixture");
@@ -43,5 +43,30 @@ test("experienced profile large save, conflict review, failed save/load and acco
   await page.route("**/api/profile",route=>route.request().method()==="PUT"?route.fulfill({status:413,body:""}):route.continue());await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.getByText(/This profile is too large/)).toBeVisible();await capture(page,info,"19-body-limit-retains-draft");await page.unroute("**/api/profile");
   await section(page,"Basics & summary");await page.getByLabel("Headline",{exact:true}).fill("Draft held during session outage");await page.route("**/api/auth/me",route=>route.fulfill({status:503,contentType:"application/json",body:'{"code":"unavailable"}'}));await page.evaluate(()=>dispatchEvent(new Event("focus")));await expect(page.getByRole("heading",{name:"Reconnect to continue securely"})).toBeVisible();await expect(page.getByLabel("Headline",{exact:true})).toBeHidden();await capture(page,info,"18-session-outage-private");await page.unroute("**/api/auth/me");await page.getByRole("button",{name:"Check session again",exact:true}).click();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Draft held during session outage");await save(page);
   await page.route("**/api/profile",route=>route.fulfill({status:503,contentType:"application/json",body:'{"code":"unavailable"}'}));await page.reload();await expect(page.getByRole("heading",{name:"Your profile is taking a break"})).toBeVisible();await expect(page.getByLabel("Full name",{exact:true})).toHaveCount(0);await capture(page,info,"15-load-unavailable");await page.unroute("**/api/profile");await page.getByRole("button",{name:"Try again",exact:true}).click();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Experienced Example");
+  await page.getByLabel("Headline",{exact:true}).fill("Unsaved before sign-out");
   const logout=await context.newPage();await logout.goto("/accounts");await expect(logout.getByRole("heading",{name:"Account & sessions"})).toBeVisible();await logout.getByRole("button",{name:"Sign out this session",exact:true}).click();await expect(page.getByRole("heading",{name:"Sign in to open your profile"})).toBeVisible();await expect(page.getByLabel("Full name",{exact:true})).toHaveCount(0);await capture(page,info,"16-revoked-scrubbed");await logout.close();
+});
+
+
+test("unsaved draft warns on links and unload, saves cleanly and still scrubs on pagehide",async({page,request},info)=>{
+  await isolatedSession(page,request,"leave-"+info.project.name);await page.goto("/profile");
+  await expect(page.getByLabel("Headline",{exact:true})).toBeVisible();
+  await expect(page.getByText(/periods have unknown duration/)).toHaveCount(0);
+  await page.getByLabel("Headline",{exact:true}).fill("Unsaved headline");
+  const cancelled=page.waitForEvent("dialog");const click=page.getByRole("link",{name:"Browse jobs",exact:true}).last().click();
+  const warning=await cancelled;expect(warning.type()).toBe("confirm");await warning.dismiss();await click;
+  await expect(page).toHaveURL(/\/profile$/);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
+  const unload=page.waitForEvent("dialog");const reload=page.reload().catch(()=>null);const unloadWarning=await unload;
+  expect(unloadWarning.type()).toBe("beforeunload");await unloadWarning.dismiss();await reload;
+  await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
+  await save(page);await page.reload();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
+  await page.getByLabel("Headline",{exact:true}).fill("Discarded only on confirmation");
+  const accepted=page.waitForEvent("dialog");const leave=page.locator('.nav a[href="/accounts"]').click();
+  const acceptWarning=await accepted;expect(acceptWarning.type()).toBe("confirm");await acceptWarning.accept();await leave;
+  await expect(page).toHaveURL(/\/accounts/);await page.goto("/profile");
+  await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
+  await page.getByLabel("Headline",{exact:true}).fill("Scrub this draft");
+  await page.evaluate(()=>dispatchEvent(new Event("pagehide")));
+  await expect(page.locator("#profile-editor")).toBeEmpty();
+  await page.reload();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
 });
