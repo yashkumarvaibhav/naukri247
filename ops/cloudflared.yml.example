@@ -1,0 +1,8 @@
+# Install as /etc/cloudflared/config.yml. Replace identifiers after separate approval.
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /etc/cloudflared/REPLACE_WITH_TUNNEL_UUID.json
+# Only this hostname reaches loopback. Never add a wildcard/apex ingress here.
+ingress:
+  - hostname: api.naukri247.tech
+    service: http://127.0.0.1:8788
+  - service: http_status:404
