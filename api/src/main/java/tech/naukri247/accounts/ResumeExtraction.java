@@ -158,9 +158,10 @@ final class ResumeExtraction {
             throw new ApiError(422, "resume_limit");
           // Text matrices use the page's native coordinates, as do annotation rectangles.
           float x = t.getTextMatrix().getTranslateX(), y = t.getTextMatrix().getTranslateY();
-          if (x >= r.getLowerLeftX() - 1 && x <= r.getUpperRightX() + 1
-              && y >= r.getLowerLeftY() - 2 && y <= r.getUpperRightY() + 2)
-            matched.append(t.getUnicode());
+          if (x >= r.getLowerLeftX() - 1
+              && x <= r.getUpperRightX() + 1
+              && y >= r.getLowerLeftY() - 2
+              && y <= r.getUpperRightY() + 2) matched.append(t.getUnicode());
         }
         if (!matched.isEmpty() && entry.getValue().length() < 160) {
           if (!entry.getValue().isEmpty()) entry.getValue().append(' ');
@@ -173,7 +174,8 @@ final class ResumeExtraction {
       lastEnd = lastY = Float.NaN;
       for (var entry : anchors.entrySet())
         if (!entry.getValue().isEmpty()) {
-          var uri = (org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) entry.getKey().getAction();
+          var uri =
+              (org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) entry.getKey().getAction();
           target(output, entry.getValue().toString(), uri.getURI());
           entry.getValue().setLength(0);
         }

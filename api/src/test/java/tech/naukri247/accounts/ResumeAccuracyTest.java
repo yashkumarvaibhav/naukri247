@@ -9,11 +9,15 @@ import tools.jackson.databind.JsonNode;
 class ResumeAccuracyTest {
   final ResumeRules rules = new ResumeRules(new ProfileCatalog());
 
-  JsonNode profile(Map<String, Object> draft) { return (JsonNode) draft.get("profile"); }
+  JsonNode profile(Map<String, Object> draft) {
+    return (JsonNode) draft.get("profile");
+  }
 
   @Test
-  void annotatedPdfAndHyperlinkedDocxFillStructuredFieldsWithoutCrossingSections() throws Exception {
-    for (byte[] bytes : new byte[][] {ResumeAccuracyFixtures.linkedPdf(), ResumeAccuracyFixtures.linkedDocx()}) {
+  void annotatedPdfAndHyperlinkedDocxFillStructuredFieldsWithoutCrossingSections()
+      throws Exception {
+    for (byte[] bytes :
+        new byte[][] {ResumeAccuracyFixtures.linkedPdf(), ResumeAccuracyFixtures.linkedDocx()}) {
       try (var parser = new ParserScope()) {
         var draft = parser.parse(bytes);
         var p = profile(draft);
@@ -21,9 +25,13 @@ class ResumeAccuracyTest {
         assertEquals("river@example.test", p.at("/basics/contactEmail").asText());
         assertEquals("+91-0000000000", p.at("/basics/phone").asText());
         assertEquals(5, p.at("/basics/links").size());
-        assertEquals(List.of("LinkedIn", "GitHub", "LeetCode", "Codeforces", "Portfolio"),
+        assertEquals(
+            List.of("LinkedIn", "GitHub", "LeetCode", "Codeforces", "Portfolio"),
             p.at("/basics/links").valueStream().map(n -> n.get("label").asText()).toList());
-        for (int i = 0; i < 5; i++) assertEquals(new ArrayList<>(ResumeAccuracyFixtures.TARGETS.values()).get(i + 2), p.at("/basics/links/" + i + "/url").asText());
+        for (int i = 0; i < 5; i++)
+          assertEquals(
+              new ArrayList<>(ResumeAccuracyFixtures.TARGETS.values()).get(i + 2),
+              p.at("/basics/links/" + i + "/url").asText());
         assertEquals("Builds fictional search tools.", p.get("summary").asText());
         assertEquals(2, p.get("education").size());
         assertEquals("Sample Institute", p.at("/education/0/institute").asText());
@@ -62,15 +70,25 @@ class ResumeAccuracyTest {
         assertEquals(2, p.get("projects").size());
         for (int i = 0; i < 2; i++) {
           assertEquals(i == 0 ? "Atlas" : "Beacon", p.at("/projects/" + i + "/title").asText());
-          assertEquals(i == 0 ? "A fictional search index" : "A sample dashboard", p.at("/projects/" + i + "/oneLiner").asText());
+          assertEquals(
+              i == 0 ? "A fictional search index" : "A sample dashboard",
+              p.at("/projects/" + i + "/oneLiner").asText());
           assertEquals(i == 0 ? "2023-01" : "2026-07", p.at("/projects/" + i + "/start").asText());
           assertEquals(i == 0 ? "2025-03" : "2026-08", p.at("/projects/" + i + "/end").asText());
-          assertEquals("https://github.com/fake-river/" + (i == 0 ? "atlas" : "beacon"), p.at("/projects/" + i + "/links/0/url").asText());
-          assertEquals(i == 0 ? "Python" : "Java", p.at("/projects/" + i + "/skills/0/name").asText());
-          assertEquals(i == 0 ? "PostgreSQL" : "React", p.at("/projects/" + i + "/skills/1/name").asText());
-          assertEquals(i == 0 ? "Indexed fictional records." : "Rendered synthetic metrics.", p.at("/projects/" + i + "/bullets/0").asText());
+          assertEquals(
+              "https://github.com/fake-river/" + (i == 0 ? "atlas" : "beacon"),
+              p.at("/projects/" + i + "/links/0/url").asText());
+          assertEquals(
+              i == 0 ? "Python" : "Java", p.at("/projects/" + i + "/skills/0/name").asText());
+          assertEquals(
+              i == 0 ? "PostgreSQL" : "React", p.at("/projects/" + i + "/skills/1/name").asText());
+          assertEquals(
+              i == 0 ? "Indexed fictional records." : "Rendered synthetic metrics.",
+              p.at("/projects/" + i + "/bullets/0").asText());
         }
-        assertEquals(List.of("Python", "Java", "PyTorch", "TensorFlow", "Git", "FictionalTool"), p.get("skills").valueStream().map(n -> n.get("name").asText()).toList());
+        assertEquals(
+            List.of("Python", "Java", "PyTorch", "TensorFlow", "Git", "FictionalTool"),
+            p.get("skills").valueStream().map(n -> n.get("name").asText()).toList());
         assertTrue(p.at("/skills/5/custom").asBoolean());
         assertEquals(2, p.get("achievements").size());
         assertEquals("Won the fictional coding cup.", p.at("/achievements/0/title").asText());
@@ -85,21 +103,35 @@ class ResumeAccuracyTest {
 
   static final class ParserScope implements AutoCloseable {
     final ResumeParser parser = new ResumeParser(new ProfileCatalog());
+
     Map<String, Object> parse(byte[] bytes) {
-      try (var lease = parser.acquire()) { return parser.parse(lease, bytes).draft(); }
+      try (var lease = parser.acquire()) {
+        return parser.parse(lease, bytes).draft();
+      }
     }
-    public void close() { parser.shutdown(); }
+
+    public void close() {
+      parser.shutdown();
+    }
   }
 
   @Test
   void plainSingleColumnAndUnchanged04cFixtures() throws Exception {
     for (String text : List.of(ResumeAccuracyFixtures.PLAIN, ResumeRulesTest.SYNTHETIC)) {
       var expected = rules.parse(text);
-      for (byte[] bytes : new byte[][] {ResumeFixtures.pdf(text, 1, false), ResumeFixtures.docx(text)}) {
+      for (byte[] bytes :
+          new byte[][] {ResumeFixtures.pdf(text, 1, false), ResumeFixtures.docx(text)}) {
         var extracted = rules.parse(ResumeExtraction.read(bytes).text());
         // The original 04c PDF helper intentionally changes the accent in its synthetic summary.
-        assertEquals(((tools.jackson.databind.node.ObjectNode) profile(expected).deepCopy()).put("summary", profile(expected).get("summary").asText().replace("résumé", "resume")),
-            ((tools.jackson.databind.node.ObjectNode) profile(extracted).deepCopy()).put("summary", profile(extracted).get("summary").asText().replace("résumé", "resume")));
+        assertEquals(
+            ((tools.jackson.databind.node.ObjectNode) profile(expected).deepCopy())
+                .put(
+                    "summary",
+                    profile(expected).get("summary").asText().replace("résumé", "resume")),
+            ((tools.jackson.databind.node.ObjectNode) profile(extracted).deepCopy())
+                .put(
+                    "summary",
+                    profile(extracted).get("summary").asText().replace("résumé", "resume")));
         assertEquals(expected.get("sections"), extracted.get("sections"));
       }
     }

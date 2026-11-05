@@ -11,7 +11,8 @@ import org.apache.poi.xwpf.usermodel.*;
 
 /** Fictional people and reserved example.test domains. All binaries are generated only in CI. */
 final class ResumeAccuracyFixtures {
-  static final String BODY = """
+  static final String BODY =
+      """
       SUMMARY
       Builds fictional search tools.
       EDUCATION
@@ -50,6 +51,7 @@ final class ResumeAccuracyFixtures {
       """;
 
   static final Map<String, String> TARGETS = new LinkedHashMap<>();
+
   static {
     TARGETS.put("Email", "mailto:river@example.test");
     TARGETS.put("Phone", "tel:+91-0000000000");
@@ -61,7 +63,8 @@ final class ResumeAccuracyFixtures {
   }
 
   static byte[] linkedPdf() throws Exception {
-    try (var doc = new PDDocument(); var out = new ByteArrayOutputStream()) {
+    try (var doc = new PDDocument();
+        var out = new ByteArrayOutputStream()) {
       var page = new PDPage();
       doc.addPage(page);
       var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -82,7 +85,8 @@ final class ResumeAccuracyFixtures {
             draw(stream, font, cells[1], 170, y);
           } else draw(stream, font, line, 40, y);
           if (line.startsWith("Beacon —")) {
-            // The visible project title is linked; the repository URL is absent from the text layer.
+            // The visible project title is linked; the repository URL is absent from the text
+            // layer.
             annotation(page, "https://github.com/fake-river/beacon", 40, y - 2, 30, 11);
           }
           y -= 14;
@@ -93,7 +97,8 @@ final class ResumeAccuracyFixtures {
     }
   }
 
-  static void annotation(PDPage page, String url, float x, float y, float w, float h) throws IOException {
+  static void annotation(PDPage page, String url, float x, float y, float w, float h)
+      throws IOException {
     var link = new PDAnnotationLink();
     link.setRectangle(new PDRectangle(x, y, w, h));
     var action = new PDActionURI();
@@ -102,7 +107,8 @@ final class ResumeAccuracyFixtures {
     page.getAnnotations().add(link);
   }
 
-  static void draw(PDPageContentStream stream, PDFont font, String text, float x, float y) throws IOException {
+  static void draw(PDPageContentStream stream, PDFont font, String text, float x, float y)
+      throws IOException {
     stream.beginText();
     stream.setFont(font, 9);
     stream.newLineAtOffset(x, y);
@@ -111,15 +117,18 @@ final class ResumeAccuracyFixtures {
   }
 
   static byte[] linkedDocx() throws Exception {
-    try (var doc = new XWPFDocument(); var out = new ByteArrayOutputStream()) {
+    try (var doc = new XWPFDocument();
+        var out = new ByteArrayOutputStream()) {
       doc.createParagraph().createRun().setText("River Example");
       var contact = doc.createParagraph();
       for (var link : TARGETS.entrySet()) {
         contact.createHyperlinkRun(link.getValue()).setText(link.getKey());
         contact.createRun().setText(" | ");
       }
-      for (String line : BODY.replace("CONTRACT WORK", "Contract & Freelance Work:")
-          .replace("AWARDS AND ACHIEVEMENTS", "Achievements & Awards").split("\n")) {
+      for (String line :
+          BODY.replace("CONTRACT WORK", "Contract & Freelance Work:")
+              .replace("AWARDS AND ACHIEVEMENTS", "Achievements & Awards")
+              .split("\n")) {
         if (line.contains("\t")) {
           var table = doc.createTable(1, 2);
           var cells = line.split("\t");
@@ -136,7 +145,8 @@ final class ResumeAccuracyFixtures {
     }
   }
 
-  static final String PLAIN = """
+  static final String PLAIN =
+      """
       Morgan Sample
       +91-0000000001 | morgan@example.test
       https://github.com/fake-morgan | https://morgan.example.test

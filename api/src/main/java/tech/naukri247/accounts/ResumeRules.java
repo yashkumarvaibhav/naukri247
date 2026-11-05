@@ -187,6 +187,8 @@ final class ResumeRules {
                 if (c.size() < 30) c.add(cut(item.strip(), 160));
             }
             var coursesOut = row.has("coursework") ? (ArrayNode) row.get("coursework") : row.putArray("coursework");
+            if (YEAR_RANGE.matcher(first).find() && !MONTH.matcher(first).find())
+              coursesOut.add(cut("Check this: " + first, 160));
             for (String line : value.lines().skip(1).toList()) {
               if ((YEAR_RANGE.matcher(line).find() && !MONTH.matcher(line).find())
                   || (!metadata(line) && !line.isBlank()))
@@ -197,7 +199,8 @@ final class ResumeRules {
             row.put("company", cut(parts[0], 160));
             if (parts.length > 1) row.put("role", cut(parts[1], 160));
             // Only the header states the current type; "previously Intern" in history is not it.
-            String header = first.replaceAll("(?i)\\([^)]*previously[^)]*\\)", "");
+            String header = String.join(" | ", Arrays.copyOfRange(parts, 1, parts.length))
+                .replaceAll("(?i)\\([^)]*previously[^)]*\\)", "");
             var type = Pattern.compile("(?i)\\b(contract|freelance|internship|intern|full[- ]time)\\b").matcher(header);
             String kind = "";
             if (type.find()) kind = switch (type.group().toLowerCase(Locale.ROOT)) {
@@ -206,16 +209,15 @@ final class ResumeRules {
               default -> type.group().toLowerCase(Locale.ROOT);
             };
             row.put("type", kind);
-            if (parts.length > 2 && !dateLine(parts[2])) {
-              row.put("role", cut(parts[1], 160));
-              if (parts.length > 3 && !dateLine(parts[3])) row.put("role", cut(parts[1] + " — " + parts[2], 160));
-            }
             period(value, row, true);
             labeled(value, row, "location", "Location");
             var wm = Pattern.compile("(?im)^Work mode: *(remote|hybrid|onsite) *$").matcher(value);
             if (wm.find()) row.put("workMode", wm.group(1).toLowerCase(Locale.ROOT));
             row.set("skills", tech(value));
-            row.set("bullets", details(value));
+            var notes = details(value);
+            if (first.toLowerCase(Locale.ROOT).contains("previously") && notes.size() < 30)
+              notes.add(cut("Check this: " + first, 1000));
+            row.set("bullets", notes);
           }
           case "projects" -> {
             row.put("title", cut(parts[0], 160));
@@ -247,8 +249,8 @@ final class ResumeRules {
             row.put(
                 "description",
                 cut(value.lines().skip(1).reduce("", (a, b) -> a + "\n" + b).strip(), 3000));
-            var u = URL.matcher(value);
-            if (u.find()) row.put("link", u.group());
+            var urls = links(value);
+            if (!urls.isEmpty()) row.put("link", urls.get(0).get("url").asText());
             labeled(
                 value,
                 row,
@@ -405,16 +407,6 @@ final class ResumeRules {
           && !(YEAR_RANGE.matcher(line).find() && !MONTH.matcher(line).find())) continue;
       if (out.size() < 30) out.add(cut(line.replaceFirst("^[-•*▪]\\s+", ""), 1000));
     }
-    return out;
-  }
-
-  static ArrayNode bullets(String value) {
-    var out = Profiles.JSON.createArrayNode();
-    value
-        .lines()
-        .filter(s -> s.matches("^[-•*]\\s+.*"))
-        .limit(30)
-        .forEach(s -> out.add(cut(s.replaceFirst("^[-•*]\\s+", ""), 1000)));
     return out;
   }
 

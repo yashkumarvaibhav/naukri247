@@ -52,6 +52,14 @@ class ResumeBoundaryTest {
   }
 
   @Test
+  void companyNamesAndHistoricalBulletsDoNotDetermineEmploymentType() {
+    var p = profile("Example Person\nWork History\nIntern Labs | Engineer\n- Reviewed contract code in Jan 2024.\n");
+    assertEquals("", p.at("/experience/0/type").asText());
+    assertTrue(p.at("/experience/0/start").isMissingNode());
+    assertEquals("Reviewed contract code in Jan 2024.", p.at("/experience/0/bullets/0").asText());
+  }
+
+  @Test
   void safeLinksAreDeduplicatedBoundedAndLabeled() {
     var links = ResumeRules.links("LinkedIn <https://www.linkedin.com/in/fake>\nhttps://www.linkedin.com/in/fake\n" +
         "Practice <https://leetcode.com/u/fake>\nCode360 <https://www.naukri.com/code360/profile/fake>\n" +
