@@ -83,10 +83,14 @@ metadata and `storageEnabled`. DELETE `/api/profile/resume/{uuid}` deletes an ow
 the profile intact. Every response is private/no-store. No filenames, content or extracted text are logged.
 
 PDFBox 3.0.8 / POI 6.0.0 extract text on the API host. PDF limits: 20 pages, 8 MiB memory-only scratch cache,
-2 MiB input, 128 Ki characters, bounded random-access reads/seeks. DOCX preflight bounds 128 zip entries,
+2 MiB input, 128 Ki characters, bounded random-access reads/seeks. BoundedPdfParser replaces
+read-side stream views with lazy bounded decoding (PDFBox scratch settings do not cap those buffers):
+2 MiB per decoded stage, 8 MiB aggregate decoded work, at most four text codecs and 512 streams;
+image codecs are not invoked for text extraction. Oversized predictor parameters are rejected. DOCX preflight bounds 128 zip entries,
 2 MiB per entry, 8 MiB total expanded, 100:1 expansion above 100 KiB, macros/entities/embedded content;
-POI has independent zip and array limits. No rendering, OCR, fetching external relationships or AI.
-DOCX page metadata/breaks and paragraph count are bounded; no claim to compute Word's rendered page count.
+POI has independent zip and array limits. Before POI constructs objects, secure SAX checks all XML:
+20,000 elements in total, depth 40, 64 attributes per element, bounded attribute/text lengths, no DTD/entities. No rendering, OCR, fetching external relationships or AI.
+DOCX page metadata, inline/rendered page breaks, paragraph breaks and paragraph count are bounded; no claim to compute Word's rendered page count.
 
 One parse is admitted at a time, without a queue; busy returns 503 with Retry-After 2. The five-second
 future timeout interrupts extraction. A timed-out task retains its slot until it actually exits; repeated
@@ -111,9 +115,10 @@ PUT; conflicts preserve the draft. Closing/leaving/revoking the session clears f
 
 After a successful PUT, checked consent triggers another binary POST with `?saveVersion=N`. The API checks
 the owned current saved version before retaining bytes. No abandoned upload is stored. Keys are random under
-`resumes/{userId}/{uuid}`; no public URLs/download route/ACL. Maximum five private copies per user. Metadata is
+`resumes/{userId}/{uuid}`; no public URLs/download route/ACL. Maximum five private copies per user. Metadata (pending/stored state included) is
 committed before external PUT so ambiguous/failed external writes still have an owned deletion handle. On a
 storage error, the UI distinguishes a saved profile from an unconfirmed copy and offers retry/delete. DELETE
-removes the object first and metadata second, allowing a retry after interruption. Storage outage/off mode
+removes the object first and metadata second, allowing a retry after interruption. External PUT/state update and delete serialize
+on the same account lock (S3 deadline five seconds), preventing deletion from orphaning an in-flight write. Storage outage/off mode
 cannot falsely claim that an existing object was deleted. Turning storage off does not delete old objects;
 reconfigure the original backend to delete them. Private storage is operationally opt-in; no bucket was created.

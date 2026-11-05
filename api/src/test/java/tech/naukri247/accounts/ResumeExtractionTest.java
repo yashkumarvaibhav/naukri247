@@ -125,5 +125,4 @@ class ResumeExtractionTest {
       code("resume_limit", () -> ResumeExtraction.read(out.toByteArray()));
     }
   }
-
 }

@@ -152,10 +152,10 @@ widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
 
 | Requirement | State | Implementation | Evidence / limits |
 |---|---|---|---|
-| PR-3 / U-7 / U-8 | source; CI verification in report | ResumeController, ResumeParser, ResumeExtraction, ResumeRules; profile.ts review/merge/editor | ResumeRulesTest, ResumeExtractionTest, ResumeParserTest; HTTP draft→versioned save; resume.spec.ts at 360/1280 on dev and production |
-| PR-4 | source; CI verification in report | Content sniffing, bounded PDF/DOCX parsing; exact UX §6 file messages; partial/no-section drafts | synthetic wrong/large/locked/scanned/corrupt/many-page/bomb/partial fixtures; timeouts, concurrency, rate limits; no real résumés |
-| DM-2 résumé portion | source; CI verification in report | V004 metadata + durable per-user admission; ResumeStorage.None and S3; owner-only delete | none production default, fake S3 real client, explicit copy only after saved version, no text stored; unconfirmed writes remain deletable |
-| D-052 (1)–(2) | source; CI verification in report | inline privacy ending; signed-in app nav, native account disclosure, sign out, /→/jobs | header/privacy browser checks at both widths; signed-out marketing header retained; release bindings unchanged |
+| PR-3 / U-7 / U-8 | implemented (audit pending); CI in report | ResumeController, ResumeParser, ResumeExtraction, ResumeRules; profile.ts review/merge/editor | ResumeRulesTest, ResumeExtractionTest, ResumeParserTest; HTTP draft→versioned save; resume.spec.ts at 360/1280 on dev and production |
+| PR-4 | implemented (audit pending); CI in report | Content sniffing, bounded PDF/DOCX parsing; exact UX §6 file messages; partial/no-section drafts | synthetic wrong/large/locked/scanned/corrupt/many-page/bomb/partial fixtures; timeouts, concurrency, rate limits; no real résumés |
+| DM-2 résumé portion | implemented (audit pending); CI in report | V004 metadata + durable per-user admission; ResumeStorage.None and S3; owner-only delete | none production default, fake S3 real client, explicit copy only after saved version, no text stored; unconfirmed writes remain deletable |
+| D-052 (1)–(2) | implemented (audit pending); CI in report | inline privacy ending; signed-in app nav, native account disclosure, sign out, /→/jobs | header/privacy browser checks at both widths; signed-out marketing header retained; release bindings unchanged |
 
 Timeout cancellation is cooperative in the requested in-process design. A stuck parser holds the one slot until
 it exits or the API restarts; it cannot spawn replacement parses. This limitation and the optional child-JVM
