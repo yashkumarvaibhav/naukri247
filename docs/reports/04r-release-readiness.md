@@ -2,10 +2,97 @@
 
 2026-11-05. Branch `task/04r-release-readiness`, accepted base `ca4695b` on 04b `4afb3c5`.
 
-## 04r-a progress — audit follow-up
+## Progress / handoff (04r-b, latest)
+
+**Ready for independent audit.** Audit `../audits/04r-a-rollout-blockers.md` passed the DB role, TLS and port
+fixes at `300a09e` and left three findings; checklist `../audit-checklists/04r-b-owner-release-gate.md`. All three
+are done on the same branch. Validated implementation SHA **`dc61ce485483e5dfa17dcd9fe7ed793cf60e54df`**; the branch head after it is this report/TRACEABILITY-only commit, whose exact-SHA CI is
+recorded in the completion reply (`git rev-parse origin/task/04r-release-readiness`).
+
+Commits after `300a09e`: `a5fb9a5` gate, `30affaf` CLI flag check + collaborator probe, `a0ba429` flag fix,
+`dc61ce4` RELEASE.md, then this report commit.
+
+### What 04r-b changed
+
+1. **Owner-only gate that works on this private repo** (`ops/release_policy.py`, both workflows,
+   `web/scripts/approved-release.ts`). No environment, required reviewers or admin-bypass setting is read or
+   needed. Refuses unless: manual `workflow_dispatch`; `refs/heads/main` of `yashkumarvaibhav/naukri247`;
+   `GITHUB_ACTOR` **and** `GITHUB_TRIGGERING_ACTOR` both `yashkumarvaibhav`; `GET /repos/.../collaborators?affiliation=all`
+   shows the owner as the only account with push/maintain/admin (any other writer, any non-read/triage or custom
+   role, malformed entries, an empty/non-list answer, 100+ entries or any API/transport/JSON error refuses; read-only
+   collaborators do not block). Release keeps the exact-SHA green API/web/crawler push CI and single unexpired
+   sealed artifact checks. The gate runs in the secret-free preflight job and again in the secret job before the
+   only step that maps secrets; `approved-release.ts` repeats the repo/event/ref/actor checks before reading the
+   token. The four secret names are unchanged and now read as **repository Actions secrets**. Workflow token
+   permissions narrowed to `contents: read`, `actions: read` (`deployments: read` dropped).
+   **Token access verified, not assumed:** GitHub's "permissions required for GitHub Apps" lists
+   `GET /repos/{owner}/{repo}/collaborators` under *Metadata: read* (installation tokens supported), and
+   GITHUB_TOKEN always gets Metadata read. A new push-only web job `release-gate-probe` (job permissions
+   `contents: read` only) calls that API with `github.token`: it read **1 entry** and printed
+   "Owner-only writer check: would pass" ([run 41980694698](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41980694698)).
+   The probe fails CI only when the API is unreadable/malformed; it reports, not enforces, the writer verdict.
+2. **Real cf CLI flags are checked** (`web/scripts/check-cf-flags.ts`, web CI step right after `npm ci`). It runs the
+   locked cf 0.15.0's `--help` for `deploy` and `workers deployments create` with empty HOME/config/cwd and no
+   `CLOUDFLARE_*` variables (it refuses to run if any are set), requires exit 0, non-empty, non-top-level help, and
+   whole-option matches for every flag. Flags come from `web/scripts/cf-args.ts`, now the single source for both
+   deploy entry points (`approved-release.ts` and the older `release-preview.ts`).
+   **It found a real bug:** cf 0.15.0 `deploy` has no `--no-provision` (failed run
+   [41980203041](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41980203041)). Removed in `a0ba429`;
+   nothing is provisionable anyway (config declares only three secret bindings, no KV/D1/R2/queues). Deploy now
+   uses `--prebuilt --mode production --secrets-file`; rollback `--worker --strategy --versions` (all present).
+3. **Handoff:** `docs/RELEASE.md` §6 explains the gate in plain words, lists the four repository secrets and where
+   to create them, and the Cloudflare token's minimum permissions; §8 and secret custody no longer mention an
+   environment/review step. TRACEABILITY RL-1/RL-6/RL-7 current.
+
+### Tests added/changed (all run only in Actions)
+
+- `ops/test_release_policy.py` (16 tests): happy path release, read-only collaborator allowed, rollback happy path;
+  refusals for wrong actor, wrong triggering actor, non-main ref, non-dispatch event, other repository, invalid
+  inputs (each before any network call, for release and rollback); extra writer (write/maintain/admin, push flag,
+  custom role, role-only), owner missing/without write/empty list, malformed or 100+ responses, API failure;
+  `github_get` missing token and HTTP 403/URL/timeout/JSON errors; unchanged CI/artifact refusals.
+- `ops/test_release_workflows.py` (2 tests): exact permissions, no `environment`/job `permissions`/job `if`,
+  policy rerun before the single secret step, secret names; no other workflow mentions the release secrets.
+- `web/src/approved-release.test.ts`: owner-gate refusals (actor, triggering actor, ref, event, repo, non-Actions)
+  and happy path; exact argument builders; runner-level refusals before subprocess/network.
+- `web/src/cf-flags.test.ts` (3 tests): covered commands/flags, whole-option matching, failure modes
+  (missing flag, failed/empty help, top-level help fallback, spawn error).
+
+## CI evidence
+
+**04r-b, validated SHA `dc61ce4`** (all success):
+
+- [API 41980694690](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41980694690): **53/53** Java tests;
+  actionlint now also covers `web.yml`; dev connected browsers **28 passed / 4 deliberate mode skips**, production
+  **28 passed**; outage setups 1 per mode; stopped-API 2 dev + 4 production checks.
+- [Web 41980694698](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41980694698): **54/54** unit (49 + 5
+  new), **18/18** release policy/workflow unittests, cf flag check ok for both commands, `release-gate-probe` ok,
+  typecheck, builds, private-output guards, **6** web-only browsers, sealed release candidate.
+- [Crawler 41980694623](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41980694623): unchanged suite green.
+  Crawler diff `300a09e..dc61ce4` and `dec0e97..dc61ce4`: **0 lines**.
+
+**04r-a, final SHA `300a09e`** (all success; was "pending" here before):
+[API 41976860113](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41976860113) **53/53** tests,
+28 dev + 28 production browser checks;
+[web 41976860108](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41976860108) **49/49** unit plus
+workflow/policy unittests, builds, guards;
+[crawler 41976860075](https://github.com/yashkumarvaibhav/naukri247/actions/runs/41976860075).
+
+### Where things ran / limits
+
+Laptop: reading files, Python string edits of source/docs, `git` (diff --check/add/commit/push), `gh run
+list/view/watch`, and reading GitHub/Cloudflare docs pages. No local build, install, test, browser, DB or provider
+command. No GitHub secrets, environments or settings, no Cloudflare/Azure/Google/Resend change, no deploy,
+rollback, dispatch or merge. The only live API use is the CI probe's read of this repo's collaborators with the
+default read-only workflow token. Not verified: a real `workflow_dispatch` of release/rollback (that needs the
+owner's secrets and approval), real-token Cloudflare permissions, and cf CLI behaviour beyond `--help` (e.g.
+whether 0.15.0 rejects or ignored the old unknown flag).
+
+## 04r-a progress — audit follow-up (historical)
 
 2026-11-05. Audit `../audits/04r-release-readiness.md` marked `dec0e97` Changes needed; checklist
-`../audit-checklists/04r-a-rollout-blockers.md`. Fixes implemented on the same branch; final CI evidence pending.
+`../audit-checklists/04r-a-rollout-blockers.md`. Fixes implemented on the same branch; final CI green at `300a09e` (see CI evidence above). The
+environment-based approval gate described below was replaced in 04r-b by the owner-only manual-run gate.
 
 - Provisioning now runs as database-owning `naukri247admin`, NOSUPERUSER + CREATEROLE/CREATEDB, with a separate
   crawler login owning jobs and PUBLIC CONNECT revoked. The image superuser only constructs that fixture.
