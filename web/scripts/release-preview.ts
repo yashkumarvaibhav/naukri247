@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -7,12 +7,13 @@ import { buildFiles } from "./release-candidate.ts";
 export { releasePreview } from "./snapshot-guard.ts";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
+const repoRoot = resolve(webRoot,"..");
 type ReleaseEnv={NAUKRI247_API_ORIGIN?:string;NAUKRI247_GATEWAY_KEY?:string;NAUKRI247_PUBLIC_ORIGIN?:string};
 export async function apiReady(sha:string,env:ReleaseEnv,probe:typeof fetch=fetch):Promise<void>{
   if(!/^[a-f0-9]{40}$/.test(sha))throw new Error("Release refused: full audited SHA required");
   let origin:URL;
   try{origin=new URL(env.NAUKRI247_API_ORIGIN||"");}catch{throw new Error("Release refused: API origin required");}
-  if(origin.protocol!=="https:"||origin.origin!==env.NAUKRI247_API_ORIGIN||origin.username||origin.password||
+  if(typeof env.NAUKRI247_GATEWAY_KEY!=="string"||origin.protocol!=="https:"||origin.origin!==env.NAUKRI247_API_ORIGIN||origin.username||origin.password||
       env.NAUKRI247_PUBLIC_ORIGIN!=="https://naukri247.tech"||(env.NAUKRI247_GATEWAY_KEY||"").length<32)
     throw new Error("Release refused: canonical HTTPS API and Worker secret configuration required");
   try{
@@ -38,9 +39,15 @@ export async function releaseProduction(dataDir:string,outputDir:string,sha:stri
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   try{
     if(process.argv.length!==2)throw new Error("This release command does not accept override arguments");
-    const secrets=process.env.NAUKRI247_WORKER_SECRETS_FILE;
-    if(!secrets||!secrets.startsWith("/")||secrets.startsWith(webRoot))throw new Error("Use an absolute Worker secrets JSON file outside the repository");
-    const env=JSON.parse(readFileSync(secrets,"utf8")) as ReleaseEnv;
+    const requestedSecrets=process.env.NAUKRI247_WORKER_SECRETS_FILE;
+    if(!requestedSecrets||!requestedSecrets.startsWith("/"))throw new Error("Use an absolute Worker secrets JSON file outside the repository");
+    const secrets=realpathSync(requestedSecrets);
+    if(secrets===repoRoot||secrets.startsWith(repoRoot+"/")||(statSync(secrets).mode&0o077)!==0)throw new Error("Worker secrets must be private (0600) and outside the repository");
+    let env:ReleaseEnv;
+    try{
+      env=JSON.parse(readFileSync(secrets,"utf8")) as ReleaseEnv;
+      if(Object.keys(env).sort().join(",")!=="NAUKRI247_API_ORIGIN,NAUKRI247_GATEWAY_KEY,NAUKRI247_PUBLIC_ORIGIN")throw new Error();
+    }catch{throw new Error("Worker secrets file must be valid JSON containing exactly the three Worker binding names");}
     await releaseProduction(resolve(webRoot,"data"),resolve(webRoot,".cloudflare/output/v0"),process.env.NAUKRI247_RELEASE_SHA||"",env,()=>{
       const result=spawnSync("cf",["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file",secrets],{cwd:webRoot,encoding:"utf8",maxBuffer:2*1024*1024});
       if(result.error||result.status!==0)throw new Error("Worker upload failed; inspect Cloudflare deployment state before retrying");
