@@ -79,3 +79,17 @@ test("version capture requires the actual deployment UUID",()=>{
   assert.equal(deployedVersion(`Current Version ID: ${VERSION}`),VERSION);
   assert.throws(()=>deployedVersion("deployment complete"),/no Worker version ID/);
 });
+
+import { spawnSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+test("release CLI rejects malformed/extra Worker secrets without printing their contents",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"naukri247-release-secrets-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,"worker.json");const sentinel="synthetic-private-marker-must-not-appear";
+  for(const content of ['{"NAUKRI247_GATEWAY_KEY":"'+sentinel+'",broken}',JSON.stringify({...ENV,UNRELATED_SECRET:sentinel})]){
+    writeFileSync(path,content,{mode:0o600});chmodSync(path,0o600);
+    const result=spawnSync(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("../scripts/release-preview.ts",import.meta.url))],{encoding:"utf8",env:{...process.env,NAUKRI247_WORKER_SECRETS_FILE:path}});
+    assert.equal(result.status,1);assert.ok(result.stderr.includes("valid JSON containing exactly the three Worker binding names"));
+    assert.ok(!result.stderr.includes(sentinel));assert.ok(!result.stdout.includes(sentinel));
+  }
+});

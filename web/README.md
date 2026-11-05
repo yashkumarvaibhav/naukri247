@@ -33,7 +33,8 @@ The allowlisted source is `../research/preview/naukri247-jobs-preview-2026-11-04
 After review and a separate publishing authorization, use the guarded command in an authorized release environment:
 
 ```sh
-npm run prepare:review
+# Restore the SHA-matched Actions Worker release artifact (including hidden .cloudflare output).
+# Set NAUKRI247_RELEASE_SHA and the external secrets file per docs/RELEASE.md.
 npm run deploy:preview
 ```
 
@@ -44,7 +45,6 @@ are required. The same API origin/key are used for health and uploaded bindings;
 production --no-provision` never rebuilds. The command prints the deployed Worker version ID. Tests use stub
 uploaders/providers; ordinary CI never uploads. See `docs/RELEASE.md` (repository root) for the future approved
 runner procedure, artifact layout, secret locations and rollback. Raw `cf deploy` bypasses this release guard.
-and must not be used as the release procedure.
 
 The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with
 `https://naukri247.tech` and `https://www.naukri247.tech`. This task does not deploy or change any route/DNS/email

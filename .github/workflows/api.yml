@@ -151,5 +151,17 @@ jobs:
             web/test-results/
             web/playwright-report/
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-release-review-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/production-connected/**/privacy-*.png
+            web/test-results/production-connected/**/profile-01-unsaved-basics-*.png
+            web/test-results/production-connected/**/profile-09-saved-student-*.png
+            web/test-results/production-connected/**/profile-15-load-unavailable-*.png
+            web/test-results/production-connected/**/profile-16-revoked-scrubbed-*.png
+            web/test-results/production-outage/**/account-unavailable-*.png
       - name: Committed Java source matches CI formatting
         run: git diff --exit-code -- api/src
