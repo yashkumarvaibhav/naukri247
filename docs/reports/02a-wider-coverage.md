@@ -2,7 +2,7 @@
 
 ## Progress / resume point
 
-2026-11-06. Branch `task/02a-wider-coverage`, base `c14bb45` (no rebase onto the web/docs-only main changes). **D-058 approved; migrations 006/007 applied; the full + repeat measurement is in progress. No merge/deploy/schedule.**
+2026-11-06. Branch `task/02a-wider-coverage`, base `c14bb45` (no rebase onto the web/docs-only main changes). **D-058 approved; migrations 006/007 applied; corrected run1 is finishing. The latest user instruction cancels the repeat. No merge/deploy/schedule.**
 
 The seed list grows **111 → 138 boards**, adding 27 verified identities. Workable and bounded schema.org JobPosting connectors are implemented. Original candidates, additional discovery, platform research, outcomes, resource receipts and the read-only Azure baseline are committed under `data/research/02a/`.
 
@@ -156,3 +156,11 @@ The initial cloud catalog sync also spent approximately eight minutes issuing no
 Diagnostic state after a clean process stop: 3,631 canonical jobs / 3,858 sources / 3,631 search rows, no missing/orphan rows or extraction-search mismatches, all original 3,494 IDs survived, 137 new canonical IDs, 113 new IDs exclusive to new boards, 8 new/existing shared jobs. Migrations remain 001,002,003,006,007. `diagnostic-interrupted.time` records this incomplete run separately; it is not a completed full crawl. The original 3,494-job snapshot remains the attribution baseline. The corrected acceptance pair uses the same rebuilt binary and frozen 138-board input; its first run refetches descriptions and its repeat uses normal ETags.
 
 Corrected source checkpoint `9e72abb`: [crawler CI 42104620412](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42104620412), including the new Workable city regressions and warm-catalog integration test.
+
+### Usage-limit recovery: run1 only
+
+The latest user instruction explicitly says to let the existing run1 finish and **not start a second full run**. The waiting supervisor was terminated without signaling its foreground `/usr/bin/time` / crawler child; the same run1 PID continued. No repeat was launched. Final snapshots and stats are collected manually after run1 exits.
+
+At recovery, 137/138 boards had finished; Genpact remained. Its decisions CSV had stopped changing because fetching/classification had completed earlier, but a read-only view of **only the crawler role's own sessions** showed a live, unblocked board transaction issuing fresh `INSERT INTO jobs.job_sources` statements. This was progressing database work, not grounds to kill the crawl.
+
+The leftover measurement-helper change is retained: it measures stored multi-city Workable jobs to verify the live city-union correction. The helper also adds the requested normalized job-type split and read-only own-role activity diagnostics; it never queries application tables. Repeat-specific 304/no-churn acceptance remains unmeasured by explicit request.
