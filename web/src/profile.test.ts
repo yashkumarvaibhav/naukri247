@@ -11,3 +11,12 @@ test("only profile PUT receives a 256 KiB body budget; auth stays at 8 KiB", asy
   assert.equal((await forwardAccount(request("/api/auth/signup/credentials",8193,"POST"),env,upstream)).status,413);
   assert.equal((await forwardAccount(request("/api/profile/catalog",12000),env,upstream)).status,404);assert.equal(calls,1);
 });
+
+import { handleRequest } from "./http.ts";
+test("privacy is public without snapshot, account calls or individual job data",async()=>{
+  let calls=0;
+  const response=await handleRequest(new Request("https://naukri247.tech/privacy"),{ok:false,reason:"missing"} as Parameters<typeof handleRequest>[1],{},async()=>{calls++;throw new Error("offline");});
+  const html=await response.text();assert.equal(response.status,200);assert.equal(calls,0);
+  for(const value of ["Hong Kong","Resend","Google","privacy@naukri247.tech","do not sell"])assert.ok(html.includes(value));
+  assert.ok(html.includes('href="/privacy"'));assert.ok(!html.includes("example.com/jobs/paypal"));
+});

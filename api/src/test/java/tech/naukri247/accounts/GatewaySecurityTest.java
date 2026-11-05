@@ -16,17 +16,20 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(value = HealthController.class, properties = {
-  "NAUKRI247_AUTH_PEPPER=synthetic-production-test-pepper-000000",
-  "NAUKRI247_TOTP_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-  "NAUKRI247_GATEWAY_KEY=synthetic-worker-gateway-key-000000000",
-  "NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1/test?sslmode=require"
-})
+@WebMvcTest(
+    value = HealthController.class,
+    properties = {
+      "NAUKRI247_AUTH_PEPPER=synthetic-production-test-pepper-000000",
+      "NAUKRI247_TOTP_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "NAUKRI247_GATEWAY_KEY=synthetic-worker-gateway-key-000000000",
+      "NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1/test?sslmode=require"
+    })
 @ActiveProfiles("production")
 @Import({Security.class, Settings.class, GatewaySecurityTest.Build.class})
 class GatewaySecurityTest {
   static final String KEY = "synthetic-worker-gateway-key-000000000";
   static final String SHA = "0123456789012345678901234567890123456789";
+
   @Configuration
   static class Build {
     @Bean
@@ -36,22 +39,37 @@ class GatewaySecurityTest {
       return new BuildProperties(p);
     }
   }
+
   @Autowired MockMvc mvc;
   @MockitoBean Accounts accounts;
   @MockitoBean JdbcTemplate database;
 
   @Test
   void refusesBeforeAccountsOrDatabaseAcrossAllApiPathsAndMethods() throws Exception {
-    for (String path : new String[] {"/api", "/api/health", "/api/auth/bootstrap", "/api/auth/google/callback", "/api/profile", "/api/profile/catalog", "/api/account/sessions", "/api/unknown"}) {
+    for (String path :
+        new String[] {
+          "/api",
+          "/api/health",
+          "/api/auth/bootstrap",
+          "/api/auth/google/callback",
+          "/api/profile",
+          "/api/profile/catalog",
+          "/api/account/sessions",
+          "/api/unknown"
+        }) {
       for (String key : new String[] {"", "wrong"}) {
         var request = get(path);
         if (!key.isEmpty()) request.header("X-Naukri247-Gateway", key);
-        mvc.perform(request).andExpect(status().isForbidden()).andExpect(content().json("{\"code\":\"gateway_required\"}"));
+        mvc.perform(request)
+            .andExpect(status().isForbidden())
+            .andExpect(content().json("{\"code\":\"gateway_required\"}"));
       }
       for (String method : new String[] {"POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-        mvc.perform(request(org.springframework.http.HttpMethod.valueOf(method), path)).andExpect(status().isForbidden());
+        mvc.perform(request(org.springframework.http.HttpMethod.valueOf(method), path))
+            .andExpect(status().isForbidden());
     }
-    mvc.perform(get("/api/health").header("X-Naukri247-Gateway", KEY, KEY)).andExpect(status().isForbidden());
+    mvc.perform(get("/api/health").header("X-Naukri247-Gateway", KEY, KEY))
+        .andExpect(status().isForbidden());
     verifyNoInteractions(accounts, database);
   }
 
@@ -59,19 +77,31 @@ class GatewaySecurityTest {
   void healthRevealsOnlyShaAndReachabilityAndDoesNotUseAccounts() throws Exception {
     when(database.queryForObject("SELECT 1", Integer.class)).thenReturn(1);
     mvc.perform(get("/api/health").header("X-Naukri247-Gateway", KEY))
-        .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "private, no-store"))
-        .andExpect(content().json("{\"sha\":\"" + SHA + "\",\"databaseReachable\":true}", org.springframework.test.json.JsonCompareMode.STRICT));
-    when(database.queryForObject("SELECT 1", Integer.class)).thenThrow(new IllegalStateException("must never escape"));
-    mvc.perform(get("/api/health").header("X-Naukri247-Gateway", KEY)).andExpect(status().isServiceUnavailable())
-        .andExpect(content().json("{\"sha\":\"" + SHA + "\",\"databaseReachable\":false}", org.springframework.test.json.JsonCompareMode.STRICT));
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "private, no-store"))
+        .andExpect(
+            content()
+                .json(
+                    "{\"sha\":\"" + SHA + "\",\"databaseReachable\":true}",
+                    org.springframework.test.json.JsonCompareMode.STRICT));
+    when(database.queryForObject("SELECT 1", Integer.class))
+        .thenThrow(new IllegalStateException("must never escape"));
+    mvc.perform(get("/api/health").header("X-Naukri247-Gateway", KEY))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(
+            content()
+                .json(
+                    "{\"sha\":\"" + SHA + "\",\"databaseReachable\":false}",
+                    org.springframework.test.json.JsonCompareMode.STRICT));
     verifyNoInteractions(accounts);
   }
 
   @Test
   void productionRequiresKeyAndTlsWhileDevelopmentRemainsUsable() {
-    var env = new org.springframework.mock.env.MockEnvironment()
-        .withProperty("NAUKRI247_AUTH_PEPPER", "synthetic-test-pepper-000000000000000")
-        .withProperty("NAUKRI247_TOTP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+    var env =
+        new org.springframework.mock.env.MockEnvironment()
+            .withProperty("NAUKRI247_AUTH_PEPPER", "synthetic-test-pepper-000000000000000")
+            .withProperty("NAUKRI247_TOTP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
     assertFalse(new Settings(env).production);
     var req = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/profile");
     assertTrue(Gateway.allowed(req, false, ""));

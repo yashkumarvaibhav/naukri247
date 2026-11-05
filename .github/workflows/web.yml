@@ -47,3 +47,20 @@ jobs:
             web/test-results/
             web/playwright-report/
           retention-days: 7
+
+      - name: Package approved release input (never upload)
+        run: |
+          gzip -dc release/approved-snapshot.json.gz > "$RUNNER_TEMP/naukri247-approved-snapshot.json"
+          NAUKRI247_SNAPSHOT="$RUNNER_TEMP/naukri247-approved-snapshot.json" npm run prepare:review
+          npm run build
+          node --experimental-strip-types scripts/check-private-output.ts
+          node --experimental-strip-types scripts/release-candidate.ts
+      - name: Save prebuilt Worker release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-worker-release-${{ github.sha }}
+          include-hidden-files: true
+          path: |
+            web/.cloudflare/output/v0/
+            web/data/
+          retention-days: 7
