@@ -530,8 +530,7 @@ final class ResumeRules {
       String name = token.strip();
       if (name.matches(
           "(?i)^(?:LLM\\s*(?:&|and)\\s*ML|languages|frameworks|databases|tools|cloud|technical"
-              + " skills):?$"))
-        continue;
+              + " skills):?$")) continue;
       if (name.isEmpty() || name.length() > 100) continue;
       String known = catalog.resolve(name);
       if (!seen.add(ProfileCatalog.norm(known == null ? name : known))) continue;
