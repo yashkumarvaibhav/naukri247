@@ -574,3 +574,22 @@ func TestCoverageSourcesUseExistingIndiaTechFilters(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkableForeignFirstCityDoesNotHideIndiaOrOtherCities(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"shortcode":"A","title":"Software Engineer","country":"United States","city":"Boston","description":"Go APIs"},{"shortcode":"A","title":"Software Engineer","country":"India","city":"Bengaluru","description":"Go APIs"},{"shortcode":"A","title":"Software Engineer","country":"India","city":"Pune","description":"Go APIs"}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{known: map[string]store.SourceInfo{}}
+	sum, err := Run(context.Background(), Options{Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard, Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workable", Token: "acme"}}})
+	if err != nil || sum.Kept != 1 || len(fake.postings) != 1 || !hasSub(fake.postings[0].Locations, "Bengaluru") || !hasSub(fake.postings[0].Locations, "Pune") {
+		t.Fatalf("sum=%+v rows=%+v err=%v", sum, fake.postings, err)
+	}
+	lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL, Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workable", Token: "acme"}}})
+	if err != nil || len(lines) != 1 || lines[0].Status != "ok" {
+		t.Fatalf("verify=%+v err=%v", lines, err)
+	}
+}

@@ -32,6 +32,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		capPages = 100
 	}
 	seen := map[string]bool{}
+	byID := map[string]int{}
 	var out platform.Result
 	for n := 0; n < capPages; n++ {
 		if seen[next] {
@@ -68,7 +69,13 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			if j.Shortcode == "" || j.Title == "" {
 				return platform.Result{}, fmt.Errorf("workable job missing identity/title")
 			}
-			out.Postings = append(out.Postings, j.posting())
+			p := j.posting()
+			if index, ok := byID[p.SourceJobID]; ok {
+				out.Postings[index].Locations = mergeLocations(out.Postings[index].Locations, p.Locations)
+			} else {
+				byID[p.SourceJobID] = len(out.Postings)
+				out.Postings = append(out.Postings, p)
+			}
 		}
 		if body.Paging.Next == "" {
 			if n == 0 {
@@ -86,13 +93,35 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			return platform.Result{}, fmt.Errorf("workable pagination outside public board")
 		}
 		next = u.String()
-		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {
-			out.Truncated = true
-			return out, nil
-		}
+		// Read all bounded pages before verification: a later city row may
+		// add India eligibility to a shortcode first seen in another country.
 	}
 	out.Truncated = true
 	return out, nil
+}
+
+func mergeLocations(existing, incoming []platform.Location) []platform.Location {
+	type key struct {
+		text, city, region, country string
+		remote                      int
+	}
+	seen := map[key]bool{}
+	var out []platform.Location
+	for _, loc := range append(existing, incoming...) {
+		remote := -1
+		if loc.Remote != nil {
+			remote = 0
+			if *loc.Remote {
+				remote = 1
+			}
+		}
+		k := key{loc.Text, loc.City, loc.Region, loc.Country, remote}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, loc)
+		}
+	}
+	return out
 }
 func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
 	return nil

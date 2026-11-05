@@ -67,3 +67,21 @@ func TestWidgetRejectsBrokenAndUnsafePagination(t *testing.T) {
 		})
 	}
 }
+
+func TestCityRowsAcrossPagesFormOneIndiaEligibleJob(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		if r.URL.Query().Get("page") == "2" {
+			_, _ = w.Write([]byte(`{"jobs":[{"shortcode":"A","title":"Software Engineer","locations":[{"countryCode":"IN","city":"Bengaluru"},{"countryCode":"IN","city":"Pune"}]},{"shortcode":"A","title":"Software Engineer","locations":[{"countryCode":"IN","city":"Pune"}]}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"shortcode":"A","title":"Software Engineer","locations":[{"countryCode":"US","city":"Boston"}]}],"paging":{"next":"/api/v1/widget/accounts/acme?page=2"}}`))
+	}))
+	defer srv.Close()
+	res, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 10000}), platform.Board{Token: "acme"})
+	if err != nil || len(res.Postings) != 1 || len(res.Postings[0].Locations) != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
