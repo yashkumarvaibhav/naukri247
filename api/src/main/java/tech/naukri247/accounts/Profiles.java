@@ -485,8 +485,7 @@ public class Profiles {
           // so a near-limit valid wire body returns 413 instead of a database constraint error.
           if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > LIMIT
               || a.db.queryForObject("SELECT octet_length(?::jsonb::text)", Integer.class, json)
-                  > LIMIT)
-            throw new ApiError(413, "profile_too_large");
+                  > LIMIT) throw new ApiError(413, "profile_too_large");
           a.db.update(
               "INSERT INTO app.profiles(user_id,version,document,updated_at) VALUES"
                   + " (?,?,?::jsonb,?) ON CONFLICT(user_id) DO UPDATE SET"

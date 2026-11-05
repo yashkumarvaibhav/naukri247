@@ -51,6 +51,8 @@ labels its checks and experience as values from the last saved profile, so edits
 The Worker bounds **profile PUT only** at 256 KiB, streamed before forwarding. The API independently reads at
 most 256 KiB + 1; excessive bodies return 413. Auth retains its 8 KiB proxy cap. JSON nesting is limited to 20;
 strings/arrays/objects/numbers/enums/links are independently checked, duplicate JSON keys/trailing input rejected.
+The normalized document and its exact PostgreSQL JSONB text representation also stay within 256 KiB; the latter
+is measured before INSERT so JSONB structural whitespace cannot turn an oversized save into a constraint error.
 Main/stack skill lists <=200, repeated education <=30, other repeated sections <=40, links <=10, bullets <=30
 of <=1000 characters; summary <=5000. URLs require absolute http(s), a hostname, no embedded credentials,
 backslashes or whitespace. Ownership is never accepted from the client. DTOs contain no auth secrets and no
