@@ -19,19 +19,19 @@ n247t_rand() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
 n247t_tmp() {
   local d=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/n247t-$1
   rm -rf -- "$d"
-  mkdir -p -m 700 "$d"
+  install -d -m 700 "$d"
   printf '%s' "$d"
 }
 
 # n247t_start ROLE PORT MODEFILE LOG [extra args] -> starts a fake endpoint and waits for it.
 n247t_start() {
-  local role=$1 port=$2 modefile=$3 log=$4 i
+  local role=$1 port=$2 modefile=$3 log=$4
   shift 4
   : > "$log"
   python3 -I "$n247t_root/ops/tests/fake_endpoints.py" --role "$role" --port "$port" \
     --mode-file "$modefile" --log "$log" "$@" &
   n247t_pids+=("$!")
-  for i in $(seq 1 50); do
+  for _ in $(seq 1 50); do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then : > "$log"; return 0; fi
     sleep 0.1
   done

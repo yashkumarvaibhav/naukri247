@@ -24,7 +24,7 @@ case "${1:-}" in
   *) n247_log "ERROR: unknown argument (use --prune-only or no argument)"; exit 2 ;;
 esac
 
-step=config
+step='config'
 work=''
 uploaded_data=''
 ntfy_url=''
@@ -77,7 +77,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/naukri247-backup.XXXXXXXX")
 export RCLONE_CONFIG=$cfg/rclone.conf RCLONE_CACHE_DIR=$work/rclone-cache XDG_CACHE_HOME=$work/cache
 
 prune() {
-  step=prune
+  step='prune'
   local listing name parsed id kind now epoch
   local -A has_data=() has_manifest=()
   listing=$(rclone lsjson --files-only "$remote") || return 1
@@ -171,7 +171,7 @@ fi
 n247_hc_ping "$hc_url" /start
 
 # Release SHA from keyed loopback health (informational; a failure here does not fail the backup).
-step=release-sha
+step='release-sha'
 release_sha=''
 health_url=$(n247_setting "$backup_env" NAUKRI247_BACKUP_HEALTH_URL http://127.0.0.1:8788/api/health)
 if [[ -r $cfg/health.curl ]] && n247_valid_url "$health_url"; then
@@ -181,7 +181,7 @@ if [[ -r $cfg/health.curl ]] && n247_valid_url "$health_url"; then
 fi
 [[ -n $release_sha ]] || n247_log "note: release SHA unavailable from health; manifest records null"
 
-step=dump
+step='dump'
 created=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ts=$(date -u -d "$created" +%Y%m%dT%H%M%SZ)
 base=naukri247-app-$ts
@@ -205,7 +205,7 @@ head -c 21 "$enc" | grep -q '^age-encryption.org/v1' || { n247_log "ERROR: outpu
 sha=$(sha256sum "$enc" | cut -d' ' -f1)
 bytes=$(stat -c %s "$enc")
 
-step=manifest
+step='manifest'
 manifest=$work/$base.manifest.json
 jq -n --arg created "$created" --arg file "$base.sql.gz.age" --argjson bytes "$bytes" --arg sha "$sha" \
   --arg rel "$release_sha" --arg pgv "$pg_version" --rawfile counts "$counts" '{
@@ -215,7 +215,7 @@ jq -n --arg created "$created" --arg file "$base.sql.gz.age" --argjson bytes "$b
     tables: ($counts | split("\n") | map(select(length > 0) | split("\t") | {key: .[0], value: (.[1] | tonumber)}) | from_entries)
   }' > "$manifest"
 
-step=upload
+step='upload'
 uploaded_data="$remote/$base.sql.gz.age"
 rclone copyto "$enc" "$uploaded_data"
 remote_bytes=$(rclone lsjson --files-only "$remote" | jq --arg n "$base.sql.gz.age" '[.[] | select(.Name == $n) | .Size][0] // -1')
@@ -227,5 +227,5 @@ total=$(awk -F'\t' '{ s += $2 } END { print s + 0 }' "$counts")
 n247_log "uploaded $base ($bytes bytes, sha256 $sha, $(wc -l < "$counts") tables, $total rows)"
 
 prune
-step=done
+step='done'
 n247_log "backup complete: $base"

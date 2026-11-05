@@ -13,7 +13,7 @@ marker=naukri247-ci-plaintext-marker
 t=$(n247t_tmp roundtrip)
 cfg=$t/config
 archive=$t/archive
-mkdir -p -m 700 "$cfg" "$archive" "$t/tmp"
+install -d -m 700 "$cfg" "$archive" "$t/tmp"
 key=ci-gateway-$(n247t_rand)
 topic=ci-topic-$(n247t_rand)
 hcid=ci-hc-$(n247t_rand)
@@ -127,7 +127,7 @@ no_scratch "wrong identity"
 n247t_ok "wrong identity fails at restore; scratch database dropped"
 
 # 5. A damaged object fails the sha256 check before any database is created.
-mkdir -p -m 700 "$t/cfg-tamper" "$t/archive-tamper"
+install -d -m 700 "$t/cfg-tamper" "$t/archive-tamper"
 cp "$cfg"/* "$t/cfg-tamper/"; write_backup_env "$t/cfg-tamper" "$t/archive-tamper"
 cp "$archive"/* "$t/archive-tamper/"
 python3 -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[200] ^= 1; open(p, "wb").write(b)' \
@@ -148,7 +148,7 @@ no_scratch "count mismatch"
 n247t_ok "row-count mismatch detected; scratch database dropped"
 
 # 7. A failing backup (wrong password) alerts, pings /fail and leaves nothing behind.
-mkdir -p -m 700 "$t/cfg-bad"; cp "$cfg"/* "$t/cfg-bad/"
+install -d -m 700 "$t/cfg-bad"; cp "$cfg"/* "$t/cfg-bad/"
 bad_password=wrong-$(n247t_rand)
 sed -i "s|^NAUKRI247_DATABASE_PASSWORD=.*|NAUKRI247_DATABASE_PASSWORD=$bad_password|" "$t/cfg-bad/api.env"
 if backup "$t/cfg-bad" "$t/backup-bad.log"; then n247t_fail "backup with a wrong password succeeded"; fi

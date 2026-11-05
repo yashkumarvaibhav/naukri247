@@ -7,7 +7,7 @@ set -Eeuo pipefail
 t=$(n247t_tmp retention)
 cfg=$t/config
 archive=$t/archive
-mkdir -p -m 700 "$cfg" "$archive"
+install -d -m 700 "$cfg" "$archive"
 printf '[n247local]\ntype = local\n' > "$cfg/rclone.conf"
 
 write_env() {
@@ -55,7 +55,7 @@ check() { # check DAILY WEEKLY LABEL
 
 populate
 check 14 8 "14 daily + 8 weekly"
-complete=$(ls "$archive" | grep -c 'manifest.json$')
+complete=$(find "$archive" -name '*.manifest.json' | wc -l)
 sundays=0
 for f in "$archive"/naukri247-app-*.manifest.json; do
   id=$(basename "$f"); id=${id#naukri247-app-}; id=${id%.manifest.json}
@@ -69,7 +69,7 @@ check 14 8 "second prune is a no-op"
 
 populate
 check 1 0 "minimum retention keeps the newest only"
-newest=$(ls "$archive" | grep -E '^naukri247-app-[0-9T]+Z\.sql\.gz\.age$' | sort | tail -n 1)
+newest=$(find "$archive" -name 'naukri247-app-*Z.sql.gz.age' -printf '%f\n' | sort | tail -n 1)
 [[ -n $newest ]] || n247t_fail "newest backup was deleted"
 
 write_env 0 8

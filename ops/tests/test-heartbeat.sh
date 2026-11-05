@@ -6,7 +6,7 @@ set -Eeuo pipefail
 
 t=$(n247t_tmp heartbeat)
 cfg=$t/config
-mkdir -p -m 700 "$cfg"
+install -d -m 700 "$cfg"
 key=ci-gateway-$(n247t_rand)
 topic=ci-topic-$(n247t_rand)
 hcid=ci-hc-$(n247t_rand)

@@ -33,7 +33,7 @@ done
 [[ $which == latest || $which =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { echo '--backup must be latest or YYYYMMDDTHHMMSSZ' >&2; exit 2; }
 
 started=$(date +%s)
-step=config
+step='config'
 work=''
 scratch=''
 psql=''
@@ -75,7 +75,7 @@ for tool in rclone jq age gzip sha256sum stat; do
   command -v "$tool" >/dev/null || { n247_log "ERROR: $tool is not installed"; exit 2; }
 done
 
-step=identity
+step='identity'
 if [[ $identity == - ]]; then
   identity_key=$(cat)
 else
@@ -90,7 +90,7 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/naukri247-drill.XXXXXXXX")
 export RCLONE_CONFIG=$cfg/rclone.conf RCLONE_CACHE_DIR=$work/rclone-cache XDG_CACHE_HOME=$work/cache
 
-step=select
+step='select'
 listing=$(rclone lsjson --files-only "$remote")
 if [[ $which == latest ]]; then
   id=$(jq -r '[.[].Name] as $names
@@ -104,14 +104,14 @@ fi
 base=naukri247-app-$id
 n247_log "drill on backup $id"
 
-step=download
+step='download'
 rclone copyto "$remote/$base.manifest.json" "$work/manifest.json"
 rclone copyto "$remote/$base.sql.gz.age" "$work/backup.age"
 jq -e --arg f "$base.sql.gz.age" '.format == 1 and .schema == "app" and .file == $f
     and (.sha256 | test("^[0-9a-f]{64}$")) and (.bytes | type) == "number" and (.tables | type) == "object"
     and (.tables | length) > 0' "$work/manifest.json" >/dev/null || { n247_log "ERROR: manifest is malformed"; exit 1; }
 
-step=verify
+step='verify'
 want_sha=$(jq -r .sha256 "$work/manifest.json")
 want_bytes=$(jq -r .bytes "$work/manifest.json")
 got_bytes=$(stat -c %s "$work/backup.age")
@@ -120,27 +120,27 @@ got_sha=$(sha256sum "$work/backup.age" | cut -d' ' -f1)
 [[ $got_sha == "$want_sha" ]] || { n247_log "ERROR: sha256 differs from the manifest; the backup is damaged or was altered"; exit 1; }
 n247_log "sha256 and size match the manifest"
 
-step=admin
+step='admin'
 admin_db=${PGDATABASE:-}
 if [[ -z $admin_db ]]; then admin_db=$("$psql" -X -At -c 'SELECT current_database()'); fi
 "$psql" -X -At -v ON_ERROR_STOP=1 -d "$admin_db" -c "SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolcreatedb OR rolsuper)" | grep -qx 1 \
   || { n247_log "ERROR: the admin connection lacks CREATEDB"; exit 1; }
 
-step=create-scratch
+step='create-scratch'
 candidate="naukri247_drill_$(date -u +%Y%m%d%H%M%S)_$$"
 [[ $candidate =~ ^naukri247_drill_[0-9]+_[0-9]+$ ]] || exit 1
 "$psql" -X -q -v ON_ERROR_STOP=1 -d "$admin_db" -c "CREATE DATABASE \"$candidate\""
 scratch=$candidate
 n247_log "created scratch database $scratch"
 
-step=restore
+step='restore'
 # Decrypt -> gunzip -> psql, all in pipes: no plaintext on disk. The identity reaches age through a pipe.
 age --decrypt -i <(printf '%s\n' "$identity_key") "$work/backup.age" \
   | gzip -dc \
   | "$psql" -X -q -v ON_ERROR_STOP=1 --single-transaction -d "$scratch" >/dev/null
 identity_key=''
 
-step=compare
+step='compare'
 "$psql" -X -At -F $'\t' -v ON_ERROR_STOP=1 -d "$scratch" > "$work/restored.tsv" <<'SQL'
 SELECT format('SELECT %L, count(*) FROM ONLY %I.%I', n.nspname || '.' || c.relname, n.nspname, c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -162,9 +162,9 @@ rows=$(awk -F'\t' '{ s += $2 } END { print s + 0 }' "$work/expected.tsv")
 created=$(jq -r .created_utc "$work/manifest.json")
 release=$(jq -r '.release_sha // "unknown"' "$work/manifest.json")
 
-step=drop
+step='drop'
 "$psql" -X -q -v ON_ERROR_STOP=1 -d "$admin_db" -c "DROP DATABASE \"$scratch\""
 n247_log "dropped scratch database $scratch"
 scratch=''
-step=done
+step='done'
 result PASS "backup $id (created $created, release $release): $tables tables, $rows rows match the manifest; sha256 verified; scratch database dropped; $(( $(date +%s) - started ))s"
