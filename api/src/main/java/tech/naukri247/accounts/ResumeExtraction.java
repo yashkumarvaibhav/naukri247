@@ -29,7 +29,7 @@ final class ResumeExtraction {
     throw new ApiError(415,"resume_wrong_type");
   }
   static String pdf(byte[] bytes){
-    try(var source=new RandomAccessReadBuffer(bytes);var doc=Loader.loadPDF(source,"",()->new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT)))){
+    try(var source=new CheckedRead(bytes);var doc=Loader.loadPDF(source,"",()->new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT)))){
       if(doc.isEncrypted())throw new ApiError(422,"resume_password");
       if(doc.getNumberOfPages()>PAGES)throw new ApiError(422,"resume_limit");
       var stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setEndPage(PAGES);
@@ -74,9 +74,17 @@ final class ResumeExtraction {
     }catch(ApiError e){throw e;}catch(Exception e){throw new ApiError(415,"resume_wrong_type");}
     if(!main||!content)throw new ApiError(415,"resume_wrong_type");
   }
+  static final class CheckedRead extends RandomAccessReadBuffer {
+    long work; int calls;
+    CheckedRead(byte[] bytes){super(bytes);}
+    void check(int length) throws IOException {work+=Math.max(1,length);if(Thread.currentThread().isInterrupted()||++calls>1000000||work>67108864)throw new IOException("Resume read budget exhausted");}
+    @Override public int read() throws IOException {check(1);return super.read();}
+    @Override public int read(byte[] b,int offset,int length) throws IOException {check(length);return super.read(b,offset,length);}
+    @Override public void seek(long position) throws IOException {check(1);super.seek(position);}
+  }
   static final class BoundedWriter extends Writer {
     final StringBuilder text=new StringBuilder();
-    public void write(char[] chars,int offset,int length){if(text.length()+length>TEXT_LIMIT)throw new ApiError(422,"resume_limit");text.append(chars,offset,length);}
+    public void write(char[] chars,int offset,int length){if(Thread.currentThread().isInterrupted()||text.length()+length>TEXT_LIMIT)throw new ApiError(422,"resume_limit");text.append(chars,offset,length);}
     public void flush(){}
     public void close(){}
   }

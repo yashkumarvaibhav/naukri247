@@ -1,5 +1,13 @@
 export const SITE_CSS = `
+.resume-import { border:1px solid var(--line);padding:20px;border-radius:16px;margin:24px 0; }
+.resume-import>input[type=file] { display:block;max-width:100%;margin:12px 0; }
+.resume-card { border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;overflow-wrap:anywhere; }
+.resume-card select { display:block;max-width:100%;background:var(--surface);color:var(--text);padding:10px;border:1px solid var(--line);border-radius:8px; }
+.resume-card .chip { margin:8px 0; }
+.resume-card label { display:block;margin-top:12px; }
+
 .account-panel .privacy-consent { display:block; }
+.privacy-ending { white-space:nowrap; }
 .account-panel .privacy-consent a { display:inline; }
 .account-menu { position:relative; }
 .account-menu summary { cursor:pointer; color:var(--muted); }

@@ -1,5 +1,6 @@
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
+  "/api/profile/resume": ["GET", "POST"],
   "/api/profile": ["GET", "PUT"], "/api/profile/catalog": ["GET"],
   "/api/auth/bootstrap": ["GET"], "/api/auth/me": ["GET"], "/api/auth/username": ["GET"],
   "/api/auth/signup/username": ["POST"], "/api/auth/signup/credentials": ["POST"], "/api/auth/signup/back": ["POST"],
@@ -44,7 +45,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   if (canonical) return canonical;
   const url = new URL(request.url);
   const callback = url.pathname === "/api/auth/google/callback";
-  const methods = routes[url.pathname] ?? (/^\/api\/account\/sessions\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
+  const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
   if (!env.NAUKRI247_API_ORIGIN) return unavailable(callback);
   let origin: URL;
@@ -71,7 +72,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   if (request.body) {
     const reader = request.body.getReader(); const chunks: Uint8Array[] = []; let length = 0;
     for (;;) { const part = await reader.read(); if (part.done) break; length += part.value.length;
-      if (length > (url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192)) { await reader.cancel(); return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } }); }
+      if (length > (url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192)) { await reader.cancel(); return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } }); }
       chunks.push(part.value);
     }
     body = new Uint8Array(length); let offset = 0;
@@ -129,7 +130,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  async function action(path,extra){var result=await api(path,flowData(extra));if(result.ok)update(result.data);else status(message(result.data));return result;}
  function google(){panel.append(button("Continue with Google",async function(event){event.target.disabled=true;var result=await api("/api/auth/google/start",{});if(result.ok){location.assign(result.data.url);return;}status(message(result.data));event.target.disabled=false;},"btn google"));}
  function signin(){clear("Sign in","/signin");panel.append(el("p","Welcome back. Use your username or verified email.",{class:"muted"}));var form=el("form");var identifier=input(form,"Username or email","text","identifier","username");var password=input(form,"Password","password","password","current-password");submit(form,"Sign in",async function(){var result=await api("/api/auth/password",{identifier:identifier.value,password:password.value});password.value="";if(result.ok)update(result.data);else status(message(result.data));});panel.append(form,link("Forgot password?","/reset-password"),el("p","or",{class:"account-divider"}));google();panel.append(link("Create an account","/signup"));}
- function privacyNotice(){var notice=el("p","Creating an account means you accept our ",{class:"muted privacy-consent"});notice.append(link("privacy notice","/privacy"),document.createTextNode("."));panel.append(notice);}
+ function privacyNotice(){var notice=el("p","Creating an account means you accept our ",{class:"muted privacy-consent"});var ending=el("span","",{class:"privacy-ending"});ending.append(link("privacy notice","/privacy"),document.createTextNode("."));notice.append(ending);panel.append(notice);}
  function username(googleFlow){clear(googleFlow?"Finish your Google signup":"Choose your username",googleFlow?"/signup/google_username":"/signup/username");privacyNotice();panel.append(el("p","Your public name on naukri24x7. It can't be changed later."));var form=el("form");var field=input(form,"Username","text","username","username");field.minLength=3;field.maxLength=30;field.value=state.username||lastUsername||(state.suggestions||[])[0]||"";form.append(el("p","3–30 lowercase letters, numbers, dots, underscores or hyphens.",{class:"muted"}));var live=el("p","",{role:"status"});var suggestions=el("div","",{class:"username-suggestions"});form.append(live,suggestions);var name=null;if(googleFlow){name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";form.append(el("p","Google has verified your email. No extra password or email code is needed.",{class:"muted"}));}
  var sequence=0,delay;async function check(){var current=++sequence;if(!field.value){live.textContent="Choose a username to check availability.";return;}var result=await api("/api/auth/username?name="+encodeURIComponent(field.value));if(current!==sequence)return;live.textContent=result.ok?(result.data.available?"Available ✓":"That username is taken or isn't allowed."):message(result.data);suggestions.replaceChildren();if(result.ok)(result.data.suggestions||[]).forEach(function(value){suggestions.append(button(value,function(){field.value=value;check();},"btn tiny"));});}field.addEventListener("input",function(){clearTimeout(delay);delay=setTimeout(check,250);});check();
  submit(form,"Continue",async function(){lastUsername=field.value;var result=await api(googleFlow?"/api/auth/google/onboard":"/api/auth/signup/username",googleFlow?flowData({username:field.value,fullName:name.value}):{username:field.value});if(result.ok)update(result.data);else status(message(result.data));});panel.append(form);if(!googleFlow){panel.append(el("p","or",{class:"account-divider"}));google();panel.append(link("Already have an account? Sign in","/signin"));}}
