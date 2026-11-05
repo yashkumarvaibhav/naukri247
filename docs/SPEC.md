@@ -33,6 +33,37 @@ DOCX), search, matching and tracker. **TypeScript** for the website on Cloudflar
 plain numbered SQL files (the Go crawler owns `jobs`, the Spring Boot app owns `app`). The API must fit the 1 GB
 server: tuned JVM (heap ≤ ~384 MB, virtual threads) or a GraalVM native image built in CI.
 
+## 2a. Releases and the live pilot (RL-) — D-047 / D-048, added 2026-11-05
+
+Every user-visible part goes live at `naukri247.tech` for the owner's review after its audit (D-047). The first
+live release is the accepted accounts + manual profile build. **Sign-up is open** during this pilot (D-048);
+the database stays in East Asia until Q-01's move before broad launch.
+
+- **RL-1 One release candidate.** A release is one audited git SHA. The API jar and the Worker are built from
+  that SHA in GitHub Actions; the release records the SHA, the Worker version ID and the jar's SHA256.
+  The Worker release refuses to upload unless the live API reports the same SHA and is healthy.
+- **RL-2 Test what ships.** Connected browser checks also run against the **production build** of the
+  Worker (not only the dev server), because the page scripts are generated at build time.
+- **RL-3 API only through the Worker.** The API listens on `127.0.0.1` behind a Cloudflare Tunnel (no open
+  inbound ports). In production every `/api` request must carry the Worker's gateway key; requests without it
+  are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
+  the database is reachable.
+- **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
+  start). It cannot read or write `jobs`. The crawler role stays as it is. Role SQL lives in the repo with
+  placeholders; passwords never do.
+- **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
+  what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
+  that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
+  in-app deletion (AU-8/AU-10) ships. Sign-up states that creating an account accepts this notice.
+- **RL-6 Rollback.** Worker: roll back to the previous version ID (currently public preview `71644a0a…`).
+  API: keep the previous jar and restart it. Migrations are forward-only and additive, so the previous jar
+  still works on the newer schema. The runbook states the exact commands.
+- **RL-7 Runbook.** `docs/RELEASE.md` lists, in order, what the owner/orchestrator does on Azure, Cloudflare,
+  Google Cloud and Resend, the deploy order (database role → API → health check → Worker secrets → Worker),
+  smoke checks with expected results, the rollback steps and where each secret lives.
+- **RL-8 Pre-release fixes from audit 04b.** Warn before leaving the profile editor with unsaved changes;
+  tidy the completion copy (no "0 … unknown duration" line at zero; spacing in error states).
+
 ## 3. Never show an error page (WE-1)
 
 **2026-11-04 user revision: jobs require a verified account session.** The Worker must validate
