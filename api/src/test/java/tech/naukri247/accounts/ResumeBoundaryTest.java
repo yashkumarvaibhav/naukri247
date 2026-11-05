@@ -149,6 +149,30 @@ class ResumeBoundaryTest {
   }
 
   @Test
+  void code360LabelRequiresItsNaukriPathOrCodingNinjasHost() {
+    for (String url :
+        List.of(
+            "https://www.naukri.com/code360/profile/fake",
+            "https://naukri.com/code360",
+            "https://www.codingninjas.com/profile/fake")) {
+      var links = ResumeRules.links("Practice <" + url + ">");
+      assertEquals(1, links.size());
+      assertEquals("Code360", links.get(0).get("label").asText());
+      assertEquals(url, links.get(0).get("url").asText());
+    }
+    for (String url :
+        List.of(
+            "https://www.naukri.com/profile/fake",
+            "https://naukri.com/",
+            "https://naukri.com/code360-other")) {
+      var links = ResumeRules.links("Job profile <" + url + ">");
+      assertEquals(1, links.size());
+      assertEquals("Job profile", links.get(0).get("label").asText());
+      assertEquals(url, links.get(0).get("url").asText());
+    }
+  }
+
+  @Test
   void linkTargetsUseTheExistingTextAndAnnotationBudgets() throws Exception {
     var writer = new ResumeExtraction.BoundedWriter();
     for (String unsafe :

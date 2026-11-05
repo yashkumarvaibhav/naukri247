@@ -4,7 +4,7 @@
 
 2026-11-06. Implemented on `task/04d-a-resume-parser`, based on
 `6f6d43f63f9ca16122344ac8eb038ae4cb827239`. Ready for orchestrator audit after the final push's
-four CI workflows finish. The implementation handoff records the final SHA and exact run URLs.
+API/web/crawler CI workflows finish. The implementation handoff records the final SHA and exact run URLs.
 No merge, deployment, live resume upload, production data access or resource creation.
 
 All execution, fixture generation, formatting and tests run in GitHub Actions. The laptop was used only
@@ -37,8 +37,8 @@ Check this; straightforward summary/skills are Found, missing sections Empty; th
 states. API source has no accented resume spelling. The web copy belongs to parallel 04d-b and is untouched.
 
 `docs/SPEC.md`, `docs/PROFILE.md` and `docs/TRACEABILITY.md` document the contract. No schema, dependencies,
-`web/`, crawler source, controller/admission, parser executor, quota or storage changes. The sole workflow change
-adds API/parser-report paths to ops CI so all four checks can run for the same final commit.
+`web/`, crawler source, controller/admission, parser executor, quota or storage changes. The initial ops path-filter extension was reverted in the audit fix round; API/web/crawler are the required
+exact-SHA gates.
 
 ## Synthetic field evidence
 
@@ -98,7 +98,7 @@ owner's real file was neither obtained nor committed.
 
 The code checkpoint `59f3a36` passed **88 Java tests, 0 failures/errors/skips**, including the new HTTP save
 round trip. JUnit totals were read from the Actions artifact; nothing was rerun locally. CI formatting is
-copied back from Actions before the final push. The final handoff separately verifies all four workflows
+copied back from Actions before the final push. The final handoff separately verifies API/web/crawler workflows
 on the exact final SHA, including the report/formatting commit. Find those runs with:
 
 ```sh
@@ -141,3 +141,15 @@ ambiguous entry layouts can still need manual correction. Personal-domain versus
 effort and editable. Year-only education text in coursework is an intentional schema-compatible review fallback.
 Partial fields never imply a complete or saved profile. Live owner verification and rollout are still separate
 orchestrator tasks; no merge or deployment was performed here.
+
+
+## Fix round — 2026-11-06
+
+Audit requested two small corrections. Restored both ops workflow path filters exactly to
+`['ops/**', 'docs/BACKUP.md', '.github/workflows/ops.yml']`; ops is not required for API changes or this release
+gate. Narrowed Code360 labels to `naukri.com/code360` and its child paths, plus `codingninjas.com`. Other
+naukri.com links retain the visible anchor word (host fallback only if no visible word exists).
+`ResumeBoundaryTest.code360LabelRequiresItsNaukriPathOrCodingNinjasHost` asserts the Code360 root/profile and
+Coding Ninjas positives, ordinary Naukri profile/root negatives and a lookalike path negative, preserving URLs.
+The additional boundary test brings the Java suite to 89 tests. Validation remains CI-only; exact final-SHA
+API/web/crawler results and run URLs are recorded in the fix-round handoff. No merge or deployment.

@@ -433,6 +433,7 @@ final class ResumeRules {
               || url.length() > 2048
               || !seen.add(url)) continue;
           String host = u.getHost().toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+          String visible = line.substring(0, m.start()).replaceAll("[<>:|]", " ").strip();
           String label =
               switch (host) {
                 case "linkedin.com" -> "LinkedIn";
@@ -441,11 +442,14 @@ final class ResumeRules {
                 case "leetcode.com" -> "LeetCode";
                 case "codeforces.com" -> "Codeforces";
                 case "kaggle.com" -> "Kaggle";
-                case "naukri.com", "codingninjas.com", "code360.com" -> "Code360";
+                case "codingninjas.com" -> "Code360";
+                case "naukri.com" ->
+                    u.getPath().equals("/code360") || u.getPath().startsWith("/code360/")
+                        ? "Code360"
+                        : cut(visible.isBlank() ? host : visible, 80);
                 case "hackerrank.com" -> "HackerRank";
                 default -> "Portfolio";
               };
-          String visible = line.substring(0, m.start()).replaceAll("[<>:|]", " ").strip();
           if (label.equals("Portfolio")
               && !visible.isBlank()
               && u.getPath() != null

@@ -202,5 +202,7 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
 - PR-4: existing `ResumeExtractionTest`, `ResumeParserTest`, HTTP/Postgres and browser safety cases run unchanged;
   size/page/decoded/text/ZIP/XML limits, timeout/single-slot and upload quota are retained. Targets are never fetched.
 - PR-5: section states and eight-section message count remain derived from parsed content; no default-search change.
-- No `web/`, crawler, schema or deployed-resource changes. Ops CI additionally runs for API/report pushes so the
-  parser's final SHA receives all four required workflow results. Final evidence: `docs/reports/04d-a-resume-parser.md`.
+- No `web/`, crawler, schema or deployed-resource changes. Audit fix round restores the original ops paths;
+  API/web/crawler are the required exact-SHA gates. The Code360 label is limited to the Naukri `/code360`
+  namespace and Coding Ninjas, with positive/negative host/path cases in `ResumeBoundaryTest`.
+  Final evidence: `docs/reports/04d-a-resume-parser.md`.
