@@ -7,14 +7,57 @@ import org.springframework.mock.env.MockEnvironment;
 
 /** Loopback fake uses the real S3 client and never stores files on disk. */
 final class FakeResumeS3 implements AutoCloseable {
-  volatile boolean failPut=false;
-  final HttpServer server;final ConcurrentHashMap<String,byte[]> objects=new ConcurrentHashMap<>();
+  volatile boolean failPut = false;
+  final HttpServer server;
+  final ConcurrentHashMap<String, byte[]> objects = new ConcurrentHashMap<>();
+
   FakeResumeS3() {
-    try{
-      server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
-      server.createContext("/",e->{if(e.getRequestHeaders().getFirst("Authorization")==null){e.sendResponseHeaders(403,-1);e.close();return;}String key=e.getRequestURI().getPath();if(e.getRequestMethod().equals("PUT")){if(failPut){e.sendResponseHeaders(503,-1);e.close();return;}objects.put(key,e.getRequestBody().readNBytes(2097153));e.sendResponseHeaders(200,-1);}else if(e.getRequestMethod().equals("DELETE")){objects.remove(key);e.sendResponseHeaders(204,-1);}else e.sendResponseHeaders(405,-1);e.close();});server.start();
-    }catch(java.io.IOException e){throw new IllegalStateException(e);}
+    try {
+      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext(
+          "/",
+          e -> {
+            if (e.getRequestHeaders().getFirst("Authorization") == null) {
+              e.sendResponseHeaders(403, -1);
+              e.close();
+              return;
+            }
+            String key = e.getRequestURI().getPath();
+            if (e.getRequestMethod().equals("PUT")) {
+              if (failPut) {
+                e.sendResponseHeaders(503, -1);
+                e.close();
+                return;
+              }
+              objects.put(key, e.getRequestBody().readNBytes(2097153));
+              e.sendResponseHeaders(200, -1);
+            } else if (e.getRequestMethod().equals("DELETE")) {
+              objects.remove(key);
+              e.sendResponseHeaders(204, -1);
+            } else e.sendResponseHeaders(405, -1);
+            e.close();
+          });
+      server.start();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
   }
-  ResumeStorage storage(){return new ResumeStorageConfig().resumeStorage(new MockEnvironment().withProperty("NAUKRI247_RESUME_STORAGE","s3").withProperty("NAUKRI247_RESUME_S3_ENDPOINT","http://127.0.0.1:"+server.getAddress().getPort()).withProperty("NAUKRI247_RESUME_S3_BUCKET","synthetic-private").withProperty("NAUKRI247_RESUME_S3_ACCESS_KEY","ci-only-access").withProperty("NAUKRI247_RESUME_S3_SECRET_KEY","ci-only-secret"));}
-  public void close(){server.stop(0);objects.clear();}
+
+  ResumeStorage storage() {
+    return new ResumeStorageConfig()
+        .resumeStorage(
+            new MockEnvironment()
+                .withProperty("NAUKRI247_RESUME_STORAGE", "s3")
+                .withProperty(
+                    "NAUKRI247_RESUME_S3_ENDPOINT",
+                    "http://127.0.0.1:" + server.getAddress().getPort())
+                .withProperty("NAUKRI247_RESUME_S3_BUCKET", "synthetic-private")
+                .withProperty("NAUKRI247_RESUME_S3_ACCESS_KEY", "ci-only-access")
+                .withProperty("NAUKRI247_RESUME_S3_SECRET_KEY", "ci-only-secret"));
+  }
+
+  public void close() {
+    server.stop(0);
+    objects.clear();
+  }
 }

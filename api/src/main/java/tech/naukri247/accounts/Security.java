@@ -56,7 +56,9 @@ public class Security {
                   if (Set.of("POST", "PUT", "PATCH", "DELETE").contains(req.getMethod())) {
                     if (!settings.origin.equals(req.getHeader("Origin")))
                       throw new ApiError(403, "csrf");
-                    boolean upload = req.getMethod().equals("POST") && req.getRequestURI().equals("/api/profile/resume");
+                    boolean upload =
+                        req.getMethod().equals("POST")
+                            && req.getRequestURI().equals("/api/profile/resume");
                     if (!(upload ? "application/octet-stream" : "application/json")
                         .equalsIgnoreCase(
                             Objects.toString(req.getContentType(), "").split(";")[0].strip()))

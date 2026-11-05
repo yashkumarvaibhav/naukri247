@@ -9,11 +9,16 @@ import org.springframework.context.annotation.*;
  */
 public class CiServer {
   static class Fixtures {
-    @Bean(destroyMethod="close")
-    FakeResumeS3 fakeResumeS3(){return new FakeResumeS3();}
+    @Bean(destroyMethod = "close")
+    FakeResumeS3 fakeResumeS3() {
+      return new FakeResumeS3();
+    }
+
     @Bean
     @Primary
-    ResumeStorage ciResumeStorage(FakeResumeS3 s3){return s3.storage();}
+    ResumeStorage ciResumeStorage(FakeResumeS3 s3) {
+      return s3.storage();
+    }
 
     @Bean
     @Primary
