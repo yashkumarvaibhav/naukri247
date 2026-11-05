@@ -21,7 +21,7 @@ class ResumeStorageConfig {
     String endpoint=env.getRequiredProperty("NAUKRI247_RESUME_S3_ENDPOINT");
     URI uri=URI.create(endpoint);
     if(uri.getUserInfo()!=null||uri.getHost()==null||uri.getQuery()!=null||uri.getFragment()!=null||!(uri.getScheme().equals("https")||(!env.matchesProfiles("production")&&uri.getScheme().equals("http")&&uri.getHost().equals("127.0.0.1"))))throw new IllegalStateException("Invalid private storage endpoint");
-    var client=S3Client.builder().endpointOverride(uri).region(Region.of(env.getProperty("NAUKRI247_RESUME_S3_REGION","auto"))).forcePathStyle(true)
+    var client=S3Client.builder().endpointOverride(uri).region(Region.of(env.getProperty("NAUKRI247_RESUME_S3_REGION","auto"))).forcePathStyle(true).serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder().chunkedEncodingEnabled(false).build())
       .requestChecksumCalculation(software.amazon.awssdk.core.checksums.RequestChecksumCalculation.WHEN_REQUIRED)
       .responseChecksumValidation(software.amazon.awssdk.core.checksums.ResponseChecksumValidation.WHEN_REQUIRED)
       .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(env.getRequiredProperty("NAUKRI247_RESUME_S3_ACCESS_KEY"),env.getRequiredProperty("NAUKRI247_RESUME_S3_SECRET_KEY"))))

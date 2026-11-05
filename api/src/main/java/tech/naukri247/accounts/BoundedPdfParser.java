@@ -19,15 +19,16 @@ final class BoundedPdfParser extends PDFParser {
   }
   final class BoundedStream extends COSStream {
     final COSStream original;COSStream decoded;
-    BoundedStream(COSStream original){super(cache);this.original=original;original.forEach(this::setItem);}
-    @Override public InputStream createRawInputStream() throws IOException {return original.createRawInputStream();}
+    BoundedStream(COSStream original){super(cache);this.original=original;original.forEach(this::setItem);removeItem(COSName.FILTER);removeItem(COSName.DECODE_PARMS);}
+    @Override public InputStream createRawInputStream() throws IOException {return createInputStream();}
+    @Override public synchronized RandomAccessRead createView() throws IOException {try(var ignored=createInputStream()){}return decoded.createView();}
     @Override public synchronized COSInputStream createInputStream() throws IOException {return createInputStream(DecodeOptions.DEFAULT);}
     @Override public synchronized COSInputStream createInputStream(DecodeOptions options) throws IOException {
       if(decoded==null){
-        var names=new ArrayList<COSName>();var filters=getDictionaryObject(COSName.FILTER);
+        var names=new ArrayList<COSName>();var filters=original.getDictionaryObject(COSName.FILTER);
         if(filters instanceof COSName name)names.add(name);else if(filters instanceof COSArray list){for(var value:list){if(!(value instanceof COSName name))throw limit();names.add(name);}}else if(filters!=null)throw limit();
         if(names.size()>4)throw limit();
-        var parms=getDictionaryObject(COSName.DECODE_PARMS);if(parms instanceof COSDictionary d)params(d);else if(parms instanceof COSArray array){for(var item:array)if(item instanceof COSDictionary d)params(d);else if(!(item instanceof COSNull))throw limit();}else if(parms!=null&&!(parms instanceof COSNull))throw limit();
+        var parms=original.getDictionaryObject(COSName.DECODE_PARMS);if(parms instanceof COSDictionary d)params(d);else if(parms instanceof COSArray array){for(var item:array)if(item instanceof COSDictionary d)params(d);else if(!(item instanceof COSNull))throw limit();}else if(parms!=null&&!(parms instanceof COSNull))throw limit();
         byte[] data;
         try(var in=original.createRawInputStream()){data=in.readNBytes(ResumeExtraction.ENTRY_LIMIT+1);}
         if(data.length>ResumeExtraction.ENTRY_LIMIT)throw limit();
@@ -38,7 +39,7 @@ final class BoundedPdfParser extends PDFParser {
           if(!Set.of("FlateDecode","Fl","LZWDecode","LZW","ASCII85Decode","A85","ASCIIHexDecode","AHx","RunLengthDecode","RL").contains(name))throw limit();
           var out=new BoundedOutput();FilterFactory.INSTANCE.getFilter(names.get(i)).decode(new ByteArrayInputStream(data),out,original,i,options);data=out.toByteArray();
         }
-        decoded=new COSStream(cache);
+        setInt(COSName.LENGTH,data.length);decoded=new COSStream(cache);
         try(var out=decoded.createRawOutputStream()){out.write(data);}
         Arrays.fill(data,(byte)0);
       }
