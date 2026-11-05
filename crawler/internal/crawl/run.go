@@ -601,12 +601,12 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		err = witnessErr
 	}
 	if err != nil {
-		status, _ := classify(err)
+		status, msg := classify(err)
 		line.Status = status
 		if status != "robots" && status != "robots_unavailable" && status != "forbidden" {
 			line.Status = "dead"
 		}
-		line.Detail = status
+		line.Detail = status + ": " + msg
 		return line
 	}
 	line.Total = len(res.Postings)

@@ -522,3 +522,55 @@ func TestVerifyRequiresTechWitnessAndReportsFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestProtectedDetailStopsBoardWithoutApplying(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		if strings.Contains(r.URL.Path, "/jobs/") {
+			calls++
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","location":{"name":"India"}},{"id":2,"title":"Software Engineer","location":{"name":"India"}}]}`))
+	}))
+	defer srv.Close()
+	fake := &fakeApply{known: map[string]store.SourceInfo{}}
+	sum, err := Run(context.Background(), Options{Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard, Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}}})
+	if err != nil || calls != 1 || sum.BoardsFailed != 1 || fake.applied != 0 || len(fake.failed) != 1 || fake.failed[0] != "forbidden" {
+		t.Fatalf("sum=%+v calls=%d applied=%d failed=%v err=%v", sum, calls, fake.applied, fake.failed, err)
+	}
+}
+
+func TestCoverageSourcesUseExistingIndiaTechFilters(t *testing.T) {
+	for _, name := range []string{"workable", "jsonld"} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					return
+				}
+				if r.URL.Path == "/sitemap.xml" {
+					w.WriteHeader(404)
+					return
+				}
+				if name == "workable" {
+					_, _ = w.Write([]byte(`{"jobs":[{"shortcode":"1","title":"Software Engineer","country":"India","description":"Go APIs"},{"shortcode":"2","title":"Account Executive","country":"India","description":"Sales quotas"},{"shortcode":"3","title":"Software Engineer","country":"United States","description":"Go APIs"},{"shortcode":"4","title":"RTL Design Engineer","country":"India","telecommuting":true,"description":"Verilog UVM"},{"shortcode":"5","title":"Software Engineer","telecommuting":true,"description":"Go APIs"}]}`))
+				} else {
+					_, _ = w.Write([]byte(`<script type="application/ld+json">[{"@type":"JobPosting","identifier":"1","title":"Software Engineer","description":"Go APIs","jobLocation":{"address":{"addressCountry":"India"}}},{"@type":"JobPosting","identifier":"2","title":"Account Executive","description":"Sales quotas","jobLocation":{"address":{"addressCountry":"India"}}},{"@type":"JobPosting","identifier":"3","title":"Software Engineer","description":"Go APIs","jobLocation":{"address":{"addressCountry":"United States"}}},{"@type":"JobPosting","identifier":"4","title":"RTL Design Engineer","description":"Verilog UVM","jobLocationType":"TELECOMMUTE","applicantLocationRequirements":{"name":"India"}},{"@type":"JobPosting","identifier":"5","title":"Software Engineer","description":"Go APIs","jobLocationType":"TELECOMMUTE"}]</script>`))
+				}
+			}))
+			defer srv.Close()
+			token := "acme"
+			if name == "jsonld" {
+				token = "https://acme.test/careers"
+			}
+			fake := &fakeApply{known: map[string]store.SourceInfo{}}
+			sum, err := Run(context.Background(), Options{Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard, Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: name, Token: token}}})
+			if err != nil || sum.Kept != 2 || sum.DropLocation != 2 || sum.DropTech != 1 || len(fake.postings) != 2 {
+				t.Fatalf("sum=%+v postings=%+v err=%v", sum, fake.postings, err)
+			}
+		})
+	}
+}

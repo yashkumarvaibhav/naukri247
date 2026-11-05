@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -358,5 +359,32 @@ func TestJobRedirectStaysOnHost(t *testing.T) {
 	c := newClient(nil)
 	if _, err := c.Get(context.Background(), srv.URL+"/jobs", nil); err == nil {
 		t.Fatal("expected the cross-host job redirect to be refused")
+	}
+}
+
+func TestHostMetricsAndDiscoveryBudget(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer srv.Close()
+	c := New(Options{UserAgent: "naukri247-bot/test", HostRPS: 10000})
+	if _, err := c.Get(context.Background(), srv.URL+"/jobs", nil); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(srv.URL)
+	metrics := c.Metrics()
+	m := metrics[u.Host]
+	if m.Requests != 2 || m.NotModified != 1 || m.Statuses[200] != 1 || m.Statuses[304] != 1 {
+		t.Fatalf("%+v", m)
+	}
+	m.Statuses[200] = 999
+	if c.Metrics()[u.Host].Statuses[200] != 1 {
+		t.Fatal("metrics snapshot aliases live map")
+	}
+	if !c.ReserveDiscoveryPage(srv.URL+"/careers", 1) || c.ReserveDiscoveryPage(srv.URL+"/jobs", 1) {
+		t.Fatal("host budget was not shared")
 	}
 }
