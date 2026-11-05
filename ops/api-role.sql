@@ -20,11 +20,11 @@ BEGIN
  IF to_regnamespace('jobs') IS NULL THEN RAISE EXCEPTION 'jobs schema must exist'; END IF;
  IF has_schema_privilege('naukri247_api', 'jobs', 'USAGE,CREATE')
     OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-               WHERE n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f')
-               AND has_table_privilege('naukri247_api', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+               WHERE n.nspname='jobs' AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                 has_table_privilege('naukri247_api', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
     OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-               WHERE n.nspname='jobs' AND c.relkind='S'
-               AND has_sequence_privilege('naukri247_api', c.oid, 'USAGE,SELECT,UPDATE'))
+               WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN
+                 has_sequence_privilege('naukri247_api', c.oid, 'USAGE,SELECT,UPDATE') ELSE false END)
     OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                WHERE n.nspname='jobs' AND has_function_privilege('naukri247_api', p.oid, 'EXECUTE'))
  THEN RAISE EXCEPTION 'API isolation failed: crawler owner must review jobs grants'; END IF;
