@@ -2163,4 +2163,15 @@ class AccountIntegrationTest {
     assertEquals(200,upload(b,ResumeFixtures.pdf("Synthetic",1,false)).statusCode());
   }
 
+  @Test void ambiguousStorageFailureRetainsOwnedDeletionHandleAndNeverRollsBackSavedProfile() throws Exception {
+    var b=new Browser();b.signup("copy-outage","copy-outage@example.test");b.call("PUT","/api/profile",Map.of("version",0,"profile",Map.of("summary","Saved before storage")));
+    try(var fake=new FakeResumeS3();var store=(ResumeStorageConfig.S3)fake.storage()){
+      var service=new Resumes(a,profiles,store);var owner=service.admit(b.session);fake.failPut=true;
+      assertEquals("resume_storage_unavailable",assertThrows(ApiError.class,()->service.keep(b.session,owner,1,new byte[]{1},"application/pdf")).code);
+      var rows=db.queryForList("SELECT id FROM app.resume_uploads");assertEquals(1,rows.size());var id=(UUID)rows.getFirst().get("id");
+      assertEquals("resume_storage_unavailable",assertThrows(ApiError.class,()->resumes.delete(b.session,id)).code);assertEquals(1,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));
+      fake.failPut=false;service.delete(b.session,id);assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));assertEquals("Saved before storage",profile(readProfile(b)).get("summary"));
+    }
+  }
+
 }

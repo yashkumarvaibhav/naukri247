@@ -12,7 +12,7 @@ class ResumeExtractionTest {
     code("resume_wrong_type",()->ResumeExtraction.read("pretend.pdf".getBytes()));code("resume_wrong_type",()->ResumeExtraction.read(new byte[0]));code("resume_too_large",()->ResumeExtraction.read(new byte[2097153]));
   }
   @Test void passwordsScansBrokenPdfsAndPageLimits() throws Exception {
-    code("resume_password",()->ResumeExtraction.read(ResumeFixtures.pdf("Synthetic",1,true)));code("resume_scanned",()->ResumeExtraction.read(ResumeFixtures.pdf("",1,false)));code("resume_invalid",()->ResumeExtraction.read("%PDF-1.7\ninvalid".getBytes()));code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.pdf("Synthetic",21,false)));
+    code("resume_password",()->ResumeExtraction.read(ResumeFixtures.pdf("Synthetic",1,true)));code("resume_scanned",()->ResumeExtraction.read(ResumeFixtures.scannedPdf()));code("resume_invalid",()->ResumeExtraction.read("%PDF-1.7\ninvalid".getBytes()));code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.pdf("Synthetic",21,false)));
   }
   @Test void bombsAndTextLimits() throws Exception {
     code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.zip("word/document.xml","X".repeat(9000000))));code("resume_limit",()->ResumeExtraction.read(ResumeFixtures.docx("Synthetic ".repeat(15000))));
