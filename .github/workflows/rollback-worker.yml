@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
   actions: read
-  deployments: read
 concurrency:
   group: naukri247-production
   cancel-in-progress: false
@@ -23,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - id: policy
-        name: Refuse unless version UUID and owner approval protection are valid
+        name: Refuse unless the version UUID is valid and the owner started this manual main run and is the only writer
         env:
           GH_TOKEN: ${{ github.token }}
           NAUKRI247_OPERATION: rollback
@@ -32,7 +31,6 @@ jobs:
   rollback:
     needs: preflight
     runs-on: ubuntu-latest
-    environment: naukri247-production
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +41,7 @@ jobs:
       - name: Install locked rollback tooling without lifecycle scripts
         working-directory: web
         run: npm ci --ignore-scripts
-      - name: Recheck environment protection after approval
+      - name: Recheck the owner-only gate before any secret is used
         env:
           GH_TOKEN: ${{ github.token }}
           NAUKRI247_OPERATION: rollback

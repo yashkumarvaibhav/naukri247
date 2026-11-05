@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
   actions: read
-  deployments: read
 concurrency:
   group: naukri247-production
   cancel-in-progress: false
@@ -25,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - id: policy
-        name: Refuse unless owner approval protection, exact-SHA CI and artifact exist
+        name: Refuse unless the owner started this manual main run, is the only writer, and exact-SHA CI and artifact exist
         env:
           GH_TOKEN: ${{ github.token }}
           NAUKRI247_OPERATION: release
@@ -34,7 +33,6 @@ jobs:
   release:
     needs: preflight
     runs-on: ubuntu-latest
-    environment: naukri247-production
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,7 +56,7 @@ jobs:
       - name: Install locked release tooling without lifecycle scripts
         working-directory: candidate/web
         run: npm ci --ignore-scripts
-      - name: Recheck environment protection after approval
+      - name: Recheck the owner-only gate before any secret is used
         env:
           GH_TOKEN: ${{ github.token }}
           NAUKRI247_OPERATION: release

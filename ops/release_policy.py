@@ -1,4 +1,10 @@
-"""Read-only release preflight. No provider credentials, mutations or dependencies."""
+"""Read-only release preflight. No provider credentials, mutations or dependencies.
+
+Owner-only gate (04r-b): this private repository has a single collaborator, so the owner starting a manual run
+from main *is* the approval. The gate refuses unless the run is a manual workflow_dispatch on refs/heads/main of
+this repository, both the actor and the triggering actor are the owner, and the collaborators API shows the owner
+as the only account with push, maintain or admin access. Any API error refuses.
+"""
 import json
 import os
 import re
@@ -8,7 +14,9 @@ import urllib.request
 
 REPOSITORY = "yashkumarvaibhav/naukri247"
 OWNER = "yashkumarvaibhav"
-ENVIRONMENT = "naukri247-production"
+# Collaborator role names that cannot push. Anything else (write, maintain, admin, custom roles) counts as a writer.
+READ_ONLY_ROLES = ("read", "triage")
+PAGE_SIZE = 100
 
 
 class Refused(Exception):
@@ -17,26 +25,53 @@ class Refused(Exception):
 
 def validate_input(operation, value):
     pattern = r"[a-f0-9]{40}" if operation == "release" else r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
-    if operation not in ("release", "rollback") or not re.fullmatch(pattern, value):
+    if operation not in ("release", "rollback") or not isinstance(value, str) or not re.fullmatch(pattern, value):
         raise Refused("A full audited SHA or rollback version UUID is required")
 
 
-def require_environment(environment):
-    rules = [r for r in environment.get("protection_rules", []) if r.get("type") == "required_reviewers"]
-    if environment.get("name") != ENVIRONMENT or len(rules) != 1:
-        raise Refused("Owner-required-reviewer environment is missing or unsupported by this GitHub plan")
-    reviewers = rules[0].get("reviewers", [])
-    if len(reviewers) != 1 or reviewers[0].get("type") != "User" or reviewers[0].get("reviewer", {}).get("login", "").lower() != OWNER:
-        raise Refused("Only the owner may approve production")
-    if environment.get("can_admins_bypass") is not False:
-        raise Refused("Environment administrator bypass must be disabled")
+def require_manual_owner_run(context):
+    if context.get("GITHUB_REPOSITORY") != REPOSITORY:
+        raise Refused("Production workflows run only in " + REPOSITORY)
+    if context.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        raise Refused("Production workflows run only from a manual workflow_dispatch")
+    if context.get("GITHUB_REF") != "refs/heads/main":
+        raise Refused("Production workflows run only from refs/heads/main")
+    if context.get("GITHUB_ACTOR") != OWNER:
+        raise Refused("Only the owner may start a production run")
+    if context.get("GITHUB_TRIGGERING_ACTOR") != OWNER:
+        raise Refused("Only the owner may start or re-run a production run")
+
+
+def has_write_access(collaborator):
+    permissions = collaborator.get("permissions")
+    role = collaborator.get("role_name")
+    if not isinstance(permissions, dict) or not isinstance(role, str):
+        raise Refused("Collaborator entry is malformed; cannot verify write access")
+    flags = [permissions.get(key) for key in ("push", "maintain", "admin")]
+    if any(flag not in (True, False, None) for flag in flags) or permissions.get("push") is None or permissions.get("admin") is None:
+        raise Refused("Collaborator permissions are malformed; cannot verify write access")
+    return any(flag is True for flag in flags) or role not in READ_ONLY_ROLES
+
+
+def require_owner_only_writer(collaborators):
+    if not isinstance(collaborators, list) or not collaborators:
+        raise Refused("Collaborators API returned no list; cannot verify write access")
+    if len(collaborators) >= PAGE_SIZE:
+        raise Refused("Too many collaborators to verify on one page; refusing")
+    writers = set()
+    for collaborator in collaborators:
+        if not isinstance(collaborator, dict) or not isinstance(collaborator.get("login"), str):
+            raise Refused("Collaborator entry is malformed; cannot verify write access")
+        if has_write_access(collaborator):
+            writers.add(collaborator["login"].lower())
+    if writers != {OWNER}:
+        raise Refused("The owner must be the only account with push, maintain or admin access")
 
 
 def preflight(operation, value, context, get):
     validate_input(operation, value)
-    if context.get("GITHUB_REPOSITORY") != REPOSITORY or context.get("GITHUB_REF") != "refs/heads/main" or context.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
-        raise Refused("Production workflows run manually from this repository's main only")
-    require_environment(get(f"/repos/{REPOSITORY}/environments/{ENVIRONMENT}"))
+    require_manual_owner_run(context)
+    require_owner_only_writer(get(f"/repos/{REPOSITORY}/collaborators?affiliation=all&per_page={PAGE_SIZE}"))
     if operation == "rollback":
         return {"version_id": value}
     selected = {}
@@ -64,8 +99,8 @@ def github_get(path):
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.load(response)
-    except (urllib.error.URLError, ValueError):
-        raise Refused("Cannot verify GitHub environment/CI/artifact policy; no release") from None
+    except (urllib.error.URLError, ValueError, OSError):
+        raise Refused("Cannot verify GitHub collaborator/CI/artifact policy; no release") from None
 
 
 def main():

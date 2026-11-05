@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import test from "node:test";
-import { approvedOperation } from "../scripts/approved-release.ts";
+import { approvedOperation, deployArgs, requireOwnerManualRun, rollbackArgs } from "../scripts/approved-release.ts";
 import { sealCandidate } from "../scripts/release-candidate.ts";
 const SHA="a".repeat(40),VERSION="71644a0a-8c91-4663-ac65-3d1c795976fd";
-const context={GITHUB_ACTIONS:"true",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/main",GITHUB_REPOSITORY:"yashkumarvaibhav/naukri247",CLOUDFLARE_API_TOKEN:"synthetic-test-token"};
+const context={GITHUB_ACTIONS:"true",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/main",GITHUB_REPOSITORY:"yashkumarvaibhav/naukri247",GITHUB_ACTOR:"yashkumarvaibhav",GITHUB_TRIGGERING_ACTOR:"yashkumarvaibhav",CLOUDFLARE_API_TOKEN:"synthetic-test-token"};
 
 test("manual runner preserves the sealed artifact, probes API, uploads prebuilt with only three private bindings, then scrubs them",async t=>{
   const dir=mkdtempSync(join(tmpdir(),"naukri247-approved-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
@@ -37,8 +37,25 @@ test("manual runner preserves the sealed artifact, probes API, uploads prebuilt 
   await assert.rejects(approvedOperation(env,cwd,call),/different account, Worker or mode/);assert.equal(calls,1);
 });
 
-test("manual runner refuses nonmanual contexts, missing secrets and injection inputs before subprocess or network",async()=>{
-  const mutations=[{GITHUB_EVENT_NAME:"push"},{GITHUB_REF:"refs/heads/other"},{CLOUDFLARE_API_TOKEN:""},{NAUKRI247_RELEASE_SHA:"main"},{NAUKRI247_ROLLBACK_VERSION:"bad; command"},{NAUKRI247_RELEASE_SHA:SHA,NAUKRI247_ROLLBACK_VERSION:VERSION}];
+test("owner-only gate accepts only the owner's manual main run in this repository",()=>{
+  assert.doesNotThrow(()=>requireOwnerManualRun(context));
+  const refusals:[string,string|undefined,RegExp][]=[
+    ["GITHUB_ACTOR","someone-else",/Only the owner/],["GITHUB_ACTOR",undefined,/Only the owner/],["GITHUB_ACTOR","YashKumarVaibhav",/Only the owner/],["GITHUB_ACTOR","github-actions[bot]",/Only the owner/],
+    ["GITHUB_TRIGGERING_ACTOR","someone-else",/Only the owner/],["GITHUB_TRIGGERING_ACTOR",undefined,/Only the owner/],["GITHUB_TRIGGERING_ACTOR","dependabot[bot]",/Only the owner/],
+    ["GITHUB_REF","refs/heads/task/04r-release-readiness",/manual main-branch/],["GITHUB_REF","refs/tags/main",/manual main-branch/],["GITHUB_REF",undefined,/manual main-branch/],
+    ["GITHUB_EVENT_NAME","push",/manual main-branch/],["GITHUB_EVENT_NAME","pull_request",/manual main-branch/],["GITHUB_EVENT_NAME","workflow_run",/manual main-branch/],
+    ["GITHUB_REPOSITORY","other/naukri247",/manual main-branch/],["GITHUB_ACTIONS",undefined,/manual main-branch/],
+  ];
+  for(const [key,value,message] of refusals)assert.throws(()=>requireOwnerManualRun({...context,[key]:value}),message,`${key}=${value}`);
+});
+
+test("cf argument builders keep the exact audited flag lists",()=>{
+  assert.deepEqual(deployArgs("/runner/temp/worker.json"),["deploy","--prebuilt","--mode","production","--no-provision","--secrets-file","/runner/temp/worker.json"]);
+  assert.deepEqual(rollbackArgs(VERSION),["workers","deployments","create","--worker","naukri247-preview","--strategy","percentage","--versions",JSON.stringify([{version_id:VERSION,percentage:100}])]);
+});
+
+test("manual runner refuses nonmanual contexts, wrong actors, missing secrets and injection inputs before subprocess or network",async()=>{
+  const mutations=[{GITHUB_EVENT_NAME:"push"},{GITHUB_REF:"refs/heads/other"},{GITHUB_ACTOR:"someone-else"},{GITHUB_TRIGGERING_ACTOR:"someone-else"},{GITHUB_REPOSITORY:"other/naukri247"},{CLOUDFLARE_API_TOKEN:""},{NAUKRI247_RELEASE_SHA:"main"},{NAUKRI247_ROLLBACK_VERSION:"bad; command"},{NAUKRI247_RELEASE_SHA:SHA,NAUKRI247_ROLLBACK_VERSION:VERSION}];
   for(const values of mutations)await assert.rejects(approvedOperation({...context,...values},"/not-a-checkout",()=>{assert.fail("must not invoke");},async()=>{assert.fail("must not probe");}));
   await assert.rejects(approvedOperation({...context,NAUKRI247_RELEASE_SHA:SHA},"/not-a-checkout"),/binding secrets/);
 });
