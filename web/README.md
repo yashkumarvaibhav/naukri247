@@ -30,18 +30,18 @@ The allowlisted source is `../research/preview/naukri247-jobs-preview-2026-11-04
 (override the source path with `NAUKRI247_SNAPSHOT`). `npm run prepare:review` accepts only schemaVersion 1,
 3,494 jobs and SHA-256 `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`.
 
-After review and a separate publishing authorization, use the guarded command in an authorized release environment:
+After audit, merge and separate environment/provider rollout approval, use the checked-in manual Actions runner:
 
 ```sh
-npm run prepare:review
-npm run deploy:preview
+gh workflow run release-worker.yml --ref main -f sha=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
+# Approve naukri247-production through the run's Review deployments UI.
 ```
 
-`deploy:preview` recomputes the actual packaged input's digest, parses its schema and counts its jobs, then checks
-the metadata sidecar against those bytes. Missing files, fixtures, tampered bytes or stale metadata are refused
-before invoking `cf deploy`. There are no policy override flags. CI tests refusal with an injected stub uploader;
-CI never uploads and needs no Cloudflare credentials. A raw `cf deploy` bypasses this supported release entry point
-and must not be used as the release procedure.
+It pins that SHA's sealed artifact and requires green API/web/crawler CI, owner-only environment approval,
+snapshot/file hashes and same-SHA live API health. Actions installs the locked CLI and runs `cf deploy --prebuilt`;
+nothing is installed or executed on the laptop. `rollback-worker.yml` accepts only a version UUID under the same
+environment. Full prerequisites, exact secret names, token permissions, GitHub private-plan limits and commands
+are in root `docs/RELEASE.md`. No environment or production secret was created by this source task.
 
 The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with
 `https://naukri247.tech` and `https://www.naukri247.tech`. This task does not deploy or change any route/DNS/email

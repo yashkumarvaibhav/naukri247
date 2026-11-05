@@ -1,0 +1,73 @@
+name: release-worker
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Audited full 40-character SHA with green API/web/crawler push CI
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: naukri247-production
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.policy.outputs.sha }}
+      run_id: ${{ steps.policy.outputs.run_id }}
+      artifact_id: ${{ steps.policy.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: policy
+        name: Refuse unless the owner started this manual main run, is the only writer, and exact-SHA CI and artifact exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAUKRI247_OPERATION: release
+          NAUKRI247_TARGET: ${{ inputs.sha }}
+        run: python3 ops/release_policy.py
+  release:
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: runner
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.preflight.outputs.artifact_id }}
+          run-id: ${{ needs.preflight.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate/web
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked release tooling without lifecycle scripts
+        working-directory: candidate/web
+        run: npm ci --ignore-scripts
+      - name: Recheck the owner-only gate before any secret is used
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAUKRI247_OPERATION: release
+          NAUKRI247_TARGET: ${{ needs.preflight.outputs.sha }}
+        run: python3 runner/ops/release_policy.py
+      - name: Guard and upload prebuilt Worker; print deployed version ID
+        working-directory: candidate/web
+        env:
+          NAUKRI247_RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN }}
+          NAUKRI247_PUBLIC_ORIGIN: ${{ secrets.NAUKRI247_RELEASE_PUBLIC_ORIGIN }}
+          NAUKRI247_API_ORIGIN: ${{ secrets.NAUKRI247_RELEASE_API_ORIGIN }}
+          NAUKRI247_GATEWAY_KEY: ${{ secrets.NAUKRI247_RELEASE_GATEWAY_KEY }}
+        run: node --experimental-strip-types ../../runner/web/scripts/approved-release.ts

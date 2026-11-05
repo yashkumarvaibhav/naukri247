@@ -8,8 +8,10 @@ import org.springframework.stereotype.Component;
 public class Settings {
   final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
   final String resendKey, from, totpKey;
+  final boolean production;
 
   public Settings(Environment env) {
+    production = env.matchesProfiles("production");
     origin = env.getProperty("NAUKRI247_PUBLIC_ORIGIN", "https://naukri247.tech");
     pepper = env.getRequiredProperty("NAUKRI247_AUTH_PEPPER");
     if (pepper.length() < 32)
@@ -21,6 +23,26 @@ public class Settings {
             || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()))))
       throw new IllegalStateException("Invalid public origin");
     gatewayKey = env.getProperty("NAUKRI247_GATEWAY_KEY", "");
+    if (production && gatewayKey.length() < 32)
+      throw new IllegalStateException("Production gateway key must be at least 32 characters");
+    if (production) {
+      String databaseUrl = env.getRequiredProperty("NAUKRI247_DATABASE_URL");
+      String query = URI.create(databaseUrl.replaceFirst("^jdbc:", "")).getQuery();
+      if (query != null
+          && java.util.Arrays.stream(query.split("&"))
+              .anyMatch(
+                  value ->
+                      value.startsWith("sslfactory=") || value.startsWith("sslhostnameverifier=")))
+        throw new IllegalStateException(
+            "Production TLS factory and hostname verifier cannot be overridden in the URL");
+      var sslModes =
+          java.util.Arrays.stream((query == null ? "" : query).split("&"))
+              .filter(value -> value.startsWith("sslmode="))
+              .toList();
+      if (sslModes.size() != 1 || !"sslmode=verify-full".equals(sslModes.getFirst()))
+        throw new IllegalStateException(
+            "Production database requires verify-full with the JRE trust store");
+    }
     clientId = env.getProperty("NAUKRI247_GOOGLE_CLIENT_ID", "");
     clientSecret = env.getProperty("NAUKRI247_GOOGLE_CLIENT_SECRET", "");
     issuer = env.getProperty("NAUKRI247_GOOGLE_ISSUER", "https://accounts.google.com");

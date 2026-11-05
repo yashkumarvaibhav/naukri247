@@ -1,3 +1,4 @@
+import { PROFILE_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
@@ -69,9 +70,6 @@ function shell(options: {
   <meta name="robots" content="noindex">
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:wght@400;500;700&amp;family=Instrument+Serif:ital@1&amp;display=swap">
   <style>${SITE_CSS}</style>
 </head>
 <body>
@@ -86,7 +84,7 @@ function shell(options: {
         <a href="/#how">How it works</a>
         <a href="/#years">Experience</a>
         <a href="${options.chrome.account ? "/accounts" : "/signin"}"${options.chrome.account ? current("accounts") : options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>${options.chrome.account ? "Account" : "Sign in"}</a>
-        ${options.chrome.account ? "" : `<a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/profile">Profile</a>` : `<a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -94,6 +92,7 @@ function shell(options: {
   <main id="content" class="wrap">
     ${options.main}
   </main>
+  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a></p></footer>
 </body>
 </html>`;
 }
@@ -349,3 +348,18 @@ export function renderStatus(
 }
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ff9b57">247</text></svg>`;
+
+export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri247", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
+
+export function renderPrivacy(chrome: Chrome): string {
+  return shell({title:"Privacy notice — naukri247",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
+  <p class="kicker">Open sign-up pilot · Updated 2026-11-05</p><h1>Privacy notice</h1>
+  <p>Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
+  <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. Your profile is private to your account in this pilot. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
+  <h2>Where it goes</h2><p>Account and profile records are stored in Azure Database for PostgreSQL in East Asia (Hong Kong), with the API in the same region. Cloudflare serves and protects the website and forwards account requests; your browser holds secure sign-in cookies and site preferences. Unsaved profile drafts stay only in the page memory until you save or leave. Personal data never goes to our shared crawl server.</p>
+  <p>Resend sends verification and recovery email and receives the delivery address and message. Google receives sign-in information only if you choose Continue with Google; we request your verified email, name and stable Google identifier. We do not keep Google access tokens. This pilot does not accept résumé uploads.</p>
+  <h2>Why we keep it</h2><p>We use this information to run your account, save your profile, verify sign-ins and protect the service. We do not sell your information or use it for ads. This site uses no advertising or analytics trackers.</p>
+  <h2>Retention and deletion requests</h2><p>Your account and saved profile remain until deletion is requested. Sessions expire after 30 days without renewal. Expired sign-in flows and abuse records are cleaned regularly; security events are kept for up to 90 days. Azure keeps automatic database restore points for 7 days, so removed records may remain in backups until those expire. Separate R2 backups are a later step.</p>
+  <p>In-app account deletion is not available yet. To request deletion or ask a privacy question, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a> from your verified account email. We will verify ownership and handle the request manually. The database will move to an India region before broad launch.</p>
+  </article>`});
+}

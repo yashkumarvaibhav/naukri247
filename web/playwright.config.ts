@@ -13,7 +13,7 @@ export default defineConfig({
     { name: "desktop-1280", use: { viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {
-    command: "npm run dev:ci",
+    command: process.env.NAUKRI247_WORKER_BUILD === "production" ? "npm run preview:ci" : "npm run dev:ci",
     url: "http://127.0.0.1:4173/jobs",
     reuseExistingServer: false,
     timeout: 60_000,

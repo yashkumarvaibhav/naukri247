@@ -16,8 +16,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       NAUKRI247_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/naukri247_test
-      NAUKRI247_DATABASE_USER: naukri247_test
-      NAUKRI247_DATABASE_PASSWORD: ephemeral-ci-only
+      NAUKRI247_DATABASE_USER: naukri247_api
+      NAUKRI247_DATABASE_PASSWORD: ephemeral-ci-api-only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,18 +25,88 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache-dependency-path: crawler/go.sum
+      - name: Lint manual release and rollback workflow syntax (no dispatch)
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= .github/workflows/release-worker.yml .github/workflows/rollback-worker.yml .github/workflows/web.yml
+      - name: Verify shared profile catalog provenance and parity
+        run: |
+          mkdir -p crawler/cmd/profile-catalog
+          cp tools/export-profile-catalog.go crawler/cmd/profile-catalog/main.go
+          (cd crawler && go run ./cmd/profile-catalog "$GITHUB_WORKSPACE")
+          rm -rf crawler/cmd/profile-catalog
+          if git ls-files --error-unmatch api/src/main/resources/profile-catalog.json >/dev/null 2>&1; then
+            git diff --exit-code -- api/src/main/resources/profile-catalog.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-profile-catalog-${{ github.sha }}
+          path: api/src/main/resources/profile-catalog.json
+          retention-days: 7
       - name: Java format check (CI only)
         run: |
           curl -fsSL https://github.com/google/google-java-format/releases/download/v1.37.0/google-java-format-1.37.0-all-deps.jar -o "$RUNNER_TEMP/naukri247-java-format.jar"
-          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --dry-run --set-exit-if-changed $(find api/src -name '*.java')
+          java -jar "$RUNNER_TEMP/naukri247-java-format.jar" --replace $(find api/src -name '*.java')
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: naukri247-formatted-source-${{ github.sha }}
           path: api/src/**/*.java
           retention-days: 7
+      - name: Build Azure-like non-superuser admin and separate crawler fixture
+        run: psql "$CI_SUPERUSER_URL" -X -v ON_ERROR_STOP=1 -f ops/ci-azure-roles.sql
+        env:
+          CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
+      - name: Provision API as non-superuser admin; unsafe jobs grants must abort atomically
+        run: |
+          if psql "$CI_ADMIN_URL" -X -f ops/jobs-isolation.sql > "$RUNNER_TEMP/naukri247-owner-refusal.log" 2>&1; then
+            echo 'Non-owner remediation unexpectedly accepted'; exit 1
+          fi
+          grep -q 'only the jobs owner' "$RUNNER_TEMP/naukri247-owner-refusal.log"
+          psql "$CI_CRAWLER_URL" -X -f ops/jobs-isolation.sql
+          for unsafe in schema table sequence function; do
+            case "$unsafe" in
+              schema) grant='GRANT USAGE ON SCHEMA jobs TO PUBLIC' ;;
+              table) grant='GRANT SELECT ON jobs.role_probe TO PUBLIC' ;;
+              sequence) grant='GRANT USAGE ON SEQUENCE jobs.role_probe_seq TO PUBLIC' ;;
+              function) grant='GRANT EXECUTE ON FUNCTION jobs.role_probe_fn() TO PUBLIC' ;;
+            esac
+            psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c "$grant"
+            if psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql > "$RUNNER_TEMP/naukri247-role-refusal.log" 2>&1; then
+              echo 'Unsafe jobs grant unexpectedly accepted'; exit 1
+            fi
+            grep -q 'API isolation failed' "$RUNNER_TEMP/naukri247-role-refusal.log"
+            psql "$CI_ADMIN_URL" -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regrole('naukri247_api') IS NOT NULL OR to_regnamespace('app') IS NOT NULL THEN RAISE EXCEPTION 'partial provisioning survived'; END IF; END \$\$"
+            psql "$CI_CRAWLER_URL" -X -f ops/jobs-isolation.sql
+          done
+          psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
+          psql "$CI_ADMIN_URL" -X -f ops/verify-api-admin.sql
+          psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'BEGIN; INSERT INTO jobs.role_probe VALUES (2); UPDATE jobs.role_probe SET id=3 WHERE id=2; SELECT * FROM jobs.role_probe; DELETE FROM jobs.role_probe WHERE id=3; ROLLBACK;'
+        env:
+          CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
+          CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
       - name: API suites and fresh schema migrations
-        run: mvn -B -f api/pom.xml verify
+        run: mvn -B -f api/pom.xml -Drelease.sha="$GITHUB_SHA" verify
+      - name: Prove app migrations and jobs isolation as API login
+        run: psql "$CI_API_URL" -v ON_ERROR_STOP=1 -f ops/verify-api-role.sql
+        env:
+          CI_API_URL: postgresql://naukri247_api:ephemeral-ci-api-only@127.0.0.1:5432/naukri247_test
+      - name: Record release jar checksum
+        run: |
+          cd api/target
+          sha256sum naukri247-api-0.1.0.jar > naukri247-api-0.1.0.jar.sha256
+          printf '%s\n' "$GITHUB_SHA" > release-sha.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-api-release-${{ github.sha }}
+          path: |
+            api/target/naukri247-api-0.1.0.jar
+            api/target/naukri247-api-0.1.0.jar.sha256
+            api/target/release-sha.txt
+          retention-days: 7
       - name: Production JAR excludes fake providers
         run: |
           if jar tf api/target/naukri247-api-0.1.0.jar | grep -E '(FakeProviders|CiServer|AccountIntegrationTest)'; then exit 1; fi
@@ -55,7 +125,8 @@ jobs:
       - name: Start isolated API with test-only email and OIDC providers
         run: |
           mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
-          PGPASSWORD="$NAUKRI247_DATABASE_PASSWORD" psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
+          PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
+          PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
           NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do
@@ -71,22 +142,34 @@ jobs:
           npm run prepare:fixture
           printf 'NAUKRI247_API_ORIGIN="http://127.0.0.1:8788"\nNAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
           npx playwright install --with-deps chromium
+      - name: Build production Worker with generated page scripts
+        working-directory: web
+        run: npm run build
       - name: Connected Worker-to-API account flows at 360px and desktop
         working-directory: web
         env:
           NAUKRI247_ACCOUNT_CI: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected
         run: npm run test:browser -- --output=test-results/connected
+      - name: Production Worker connected accounts, profile, private jobs and privacy (no skipped tests)
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
+        run: npx playwright test browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts --output=test-results/production-connected
       - name: Save a valid account session, then prove the stopped API fails closed
         working-directory: web
         run: |
           PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/outage-setup
+          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/production-outage-setup
           kill "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")"
           for i in $(seq 1 20); do
             if ! curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then break; fi
             sleep 1
           done
           PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
+          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts browser/privacy.spec.ts --grep-invert 'signup states' --output=test-results/production-outage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -95,3 +178,18 @@ jobs:
           path: |
             web/test-results/
             web/playwright-report/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-release-review-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/production-connected/**/privacy-*.png
+            web/test-results/production-connected/**/profile-01-unsaved-basics-*.png
+            web/test-results/production-connected/**/profile-09-saved-student-*.png
+            web/test-results/production-connected/**/profile-15-load-unavailable-*.png
+            web/test-results/production-connected/**/profile-16-revoked-scrubbed-*.png
+            web/test-results/production-outage/**/account-unavailable-*.png
+      - name: Committed Java source matches CI formatting
+        run: git diff --exit-code -- api/src

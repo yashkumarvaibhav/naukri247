@@ -1,8 +1,11 @@
+import { PROFILE_SCRIPT } from "./profile.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import {
   FAVICON_SVG,
+  renderProfile,
+  renderPrivacy,
   renderAccounts,
   renderHome,
   renderJob,
@@ -29,7 +32,7 @@ export function safeNext(raw: string | null, fallback: string): string {
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
   const path = new URL(next, BASE).pathname;
-  return /^\/jobs(?:\/[A-Za-z0-9_-]{1,64})?$/.test(path) ? next : "/jobs";
+  return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
 
 function nextCookie(next: string, secure: boolean): string {
@@ -127,7 +130,7 @@ const PAGE_SCRIPT = `(function(){
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}</script></body>`);
+  const html = body.replace("</body>", `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}${PROFILE_SCRIPT}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -135,7 +138,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("x-robots-tag", "noindex");
   headers.set(
     "content-security-policy",
-    `default-src 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+    `default-src 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   );
   headers.set("cache-control", "private, no-store");
   headers.set("vary", "Cookie");
@@ -189,7 +192,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const intended = intendedJob(url, cookies);
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
-  if (path === "/jobs" || path.startsWith("/jobs/")) {
+  if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
+  if (path === "/profile" || path === "/jobs" || path.startsWith("/jobs/")) {
     // Validate the opaque session on EVERY job response before parsing/looking up any job.
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const destination = safeJobNext(url.pathname + url.search);
@@ -205,7 +209,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    if (identity.profilePrompt !== false) {
+    if (path !== "/profile" && identity.profilePrompt !== false) {
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
@@ -271,6 +275,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (/^\/(?:accounts(?:\/welcome)?|signin(?:\/factor)?|signup(?:\/[a-z_]+)?|reset-password(?:\/[a-z_]+)?)$/.test(path)) {
     return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
+
+  if (path === "/profile") return respond(renderProfile(chrome), 200);
 
   if (!loaded.ok) {
     const body = renderStatus(

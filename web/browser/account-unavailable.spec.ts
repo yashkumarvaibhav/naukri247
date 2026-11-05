@@ -3,7 +3,7 @@ test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Runs without a configured/r
 test("missing or stopped API fails closed without exposing job data", async ({ page, context }, info) => {
   if (!process.env.NAUKRI247_OUTAGE_STORAGE) await context.addCookies([{ name: "__Host-naukri247_session", value: "arbitrary-cookie-cannot-authenticate", domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
   else expect((await context.cookies()).some((cookie) => cookie.name === "__Host-naukri247_session")).toBe(true);
-  for (const path of ["/jobs?q=paypal", "/jobs/soft-paypal"]) {
+  for (const path of ["/jobs?q=paypal", "/jobs/soft-paypal", "/profile"]) {
     const response = await page.request.get(path, { maxRedirects: 0 });
     expect(response.status()).toBe(303); expect(await response.text()).toBe("");
     expect(response.headers().location).toContain("/signin?"); expect(response.headers()["cache-control"]).toContain("no-store");

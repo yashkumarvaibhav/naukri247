@@ -1,3 +1,5 @@
+import fonts from "virtual:naukri247/fonts";
+import { fontResponse } from "./fonts.ts";
 import metaJson from "virtual:naukri247/meta";
 import snapshotJson from "virtual:naukri247/snapshot";
 import { handleRequest, renderFailure } from "./http.ts";
@@ -10,7 +12,7 @@ export default {
     const path = new URL(request.url).pathname;
     const started = Date.now();
     try {
-      const response = await handleRequest(request, loaded, env);
+      const response = fontResponse(request, fonts) ?? await handleRequest(request, loaded, env);
       console.log(JSON.stringify({
         event: "request",
         method: request.method,

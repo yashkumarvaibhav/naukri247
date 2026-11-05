@@ -18,7 +18,15 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: install
-        run: npm ci
+        run: npm ci --ignore-scripts
+      - name: Locked cf CLI accepts every release/rollback flag (help only, no credentials)
+        run: node --experimental-strip-types scripts/check-cf-flags.ts
+      - name: Manual release policy and workflow refusal checks (no credentials)
+        working-directory: ${{ github.workspace }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/naukri247-policy-venv"
+          "$RUNNER_TEMP/naukri247-policy-venv/bin/pip" -q install PyYAML==6.0.3
+          "$RUNNER_TEMP/naukri247-policy-venv/bin/python" -m unittest discover -s ops -p 'test_release_*.py' -v
       - name: package the CI fixture
         run: npm run prepare:fixture
       - name: test
@@ -47,3 +55,35 @@ jobs:
             web/test-results/
             web/playwright-report/
           retention-days: 7
+
+      - name: Package approved release input (never upload)
+        run: |
+          gzip -dc release/approved-snapshot.json.gz > "$RUNNER_TEMP/naukri247-approved-snapshot.json"
+          NAUKRI247_SNAPSHOT="$RUNNER_TEMP/naukri247-approved-snapshot.json" npm run prepare:review
+          npm run build
+          node --experimental-strip-types scripts/check-private-output.ts
+          node --experimental-strip-types scripts/release-candidate.ts
+      - name: Save prebuilt Worker release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-worker-release-${{ github.sha }}
+          include-hidden-files: true
+          path: |
+            web/.cloudflare/output/v0/
+            web/data/
+          retention-days: 7
+
+  release-gate-probe:
+    # Read-only: proves the minimal token the release workflows use can read the collaborators API. No secrets.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collaborators API readable with contents read only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/release_gate_probe.py

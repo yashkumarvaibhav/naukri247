@@ -51,6 +51,8 @@ public class Security {
                 res.setHeader("Cache-Control", "private, no-store");
                 res.setHeader("Referrer-Policy", "no-referrer");
                 try {
+                  if (!Gateway.allowed(req, settings.production, settings.gatewayKey))
+                    throw new ApiError(403, "gateway_required");
                   if (Set.of("POST", "PUT", "PATCH", "DELETE").contains(req.getMethod())) {
                     if (!settings.origin.equals(req.getHeader("Origin")))
                       throw new ApiError(403, "csrf");
