@@ -70,13 +70,16 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   }
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
-    const reader = request.body.getReader(); const chunks: Uint8Array[] = []; let length = 0;
-    for (;;) { const part = await reader.read(); if (part.done) break; length += part.value.length;
-      if (length > (url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192)) { await reader.cancel(); return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } }); }
-      chunks.push(part.value);
+    const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192;
+    const reader = request.body.getReader();
+    // A fixed buffer bounds memory even when an untrusted stream supplies tiny chunks.
+    const buffer = new Uint8Array(limit); let length = 0;
+    for (;;) {
+      const part = await reader.read(); if (part.done) break;
+      if (length + part.value.length > limit) { await reader.cancel(); return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } }); }
+      buffer.set(part.value, length); length += part.value.length;
     }
-    body = new Uint8Array(length); let offset = 0;
-    for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
+    body = buffer.subarray(0, length);
   }
   try {
     const response = await upstream(new URL(url.pathname + url.search, origin), { method: request.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(15000) });
