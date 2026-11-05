@@ -22,8 +22,10 @@ final class ResumeRules {
   static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
   static final Pattern URL = Pattern.compile("https?://[^\\s<>|]+", Pattern.CASE_INSENSITIVE);
   static final Pattern MONTH = Pattern.compile("(?i)\\b(?:((?:19|20)\\d{2})[-/](0?[1-9]|1[0-2])|((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)[ .,/]+((?:19|20)\\d{2}))\\b");
+  static final Map<String,String> GROUPS=Map.ofEntries(Map.entry("language","languages"),Map.entry("framework","frameworks"),Map.entry("database","databases"),Map.entry("cloud","cloud_devops"),Map.entry("data","ml_ai"),Map.entry("ml","ml_ai"),Map.entry("hardware","electronics"),Map.entry("chips_electronics","electronics"),Map.entry("certification","certifications"),Map.entry("concept","concepts"),Map.entry("tool","tools"),Map.entry("tools","tools"),Map.entry("security","tools"));
+  final Map<String,String> skillGroups=new HashMap<>();
   final ProfileCatalog catalog;
-  ResumeRules(ProfileCatalog catalog) { this.catalog=catalog; }
+  ResumeRules(ProfileCatalog catalog) { this.catalog=catalog; for(var s:catalog.document.get("skills"))skillGroups.put(s.get("Name").asText(),GROUPS.getOrDefault(s.get("Category").asText(),"other")); }
 
   Map<String,Object> parse(String raw) {
     String text = raw.replace('\u00a0',' ').replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "");
@@ -84,5 +86,5 @@ final class ResumeRules {
     boolean current=ongoing&&Pattern.compile("(?i)\\b(present|current|ongoing)\\b").matcher(value).find();if(!months.isEmpty())row.put("start",months.getFirst());if(months.size()>1&&!current&&months.get(1).compareTo(months.getFirst())>=0)row.put("end",months.get(1));if(current)row.put("ongoing",true);
   }
   ArrayNode tech(String text){var m=Pattern.compile("(?im)^(?:Tech|Stack|Skills|Technologies):\\s*(.+)$").matcher(text);return skills(m.find()?m.group(1):"");}
-  ArrayNode skills(String text){var out=Profiles.JSON.createArrayNode();var seen=new HashSet<String>();for(String token:text.split("[,;\\n•|]")){String name=token.strip().replaceFirst("^[^:]{1,40}:\\s*","");if(name.isEmpty()||name.length()>100)continue;String known=catalog.resolve(name);if(!seen.add(ProfileCatalog.norm(known==null?name:known)))continue;if(out.size()>=200)break;out.addObject().put("name",known==null?name:known).put("custom",known==null).put("group","other");}return out;}
+  ArrayNode skills(String text){var out=Profiles.JSON.createArrayNode();var seen=new HashSet<String>();for(String token:text.split("[,;\\n•|]")){String name=token.strip().replaceFirst("^[^:]{1,40}:\\s*","");if(name.isEmpty()||name.length()>100)continue;String known=catalog.resolve(name);if(!seen.add(ProfileCatalog.norm(known==null?name:known)))continue;if(out.size()>=200)break;out.addObject().put("name",known==null?name:known).put("custom",known==null).put("group",known==null?"other":skillGroups.getOrDefault(known,"other"));}return out;}
 }
