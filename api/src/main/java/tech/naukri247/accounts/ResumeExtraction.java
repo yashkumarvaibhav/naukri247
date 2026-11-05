@@ -46,7 +46,7 @@ final class ResumeExtraction {
         parser.check();
         if (doc.isEncrypted()) throw new ApiError(422, "resume_password");
         if (doc.getNumberOfPages() > PAGES) throw new ApiError(422, "resume_limit");
-        var stripper = new PDFTextStripper();
+        var stripper = new LinkedPdfText();
         stripper.setSortByPosition(true);
         stripper.setEndPage(PAGES);
         var writer = new BoundedWriter();
@@ -74,17 +74,21 @@ final class ResumeExtraction {
         throw new ApiError(422, "resume_limit");
       for (var body : doc.getBodyElements()) {
         if (body instanceof XWPFParagraph p) {
-          writer.write(p.getText());
+          paragraph(p, writer);
           writer.write("\n");
           if (p.isPageBreak()) pages++;
           paras++;
         } else if (body instanceof XWPFTable table) {
-          for (var row : table.getRows())
+          for (var row : table.getRows()) {
             for (var cell : row.getTableCells()) {
-              writer.write(cell.getText());
-              writer.write("\n");
-              paras++;
+              for (var p : cell.getParagraphs()) {
+                paragraph(p, writer);
+                writer.write("\t");
+                paras++;
+              }
             }
+            writer.write("\n");
+          }
         }
         if (pages > PAGES || paras > 2000) throw new ApiError(422, "resume_limit");
       }
@@ -94,6 +98,101 @@ final class ResumeExtraction {
       throw e;
     } catch (Exception e) {
       throw new ApiError(422, "resume_invalid");
+    }
+  }
+
+  // Targets are emitted beside their source line, so a project link stays in its block.
+  // The same writer budget covers visible text and hidden targets. Never dereference a target.
+  static void target(Writer writer, String label, String target) throws IOException {
+    if (target == null || target.length() > 2048 || target.matches("(?s).*\\s.*")) return;
+    if (!target.matches("(?i)^(https?://|mailto:|tel:).+")) return;
+    writer.write("\n" + label.replaceAll("[\\r\\n\\t<>]", " ") + " <" + target + ">\n");
+  }
+
+  static void paragraph(XWPFParagraph p, Writer writer) throws IOException {
+    writer.write(p.getText());
+    for (var run : p.getIRuns())
+      if (run instanceof XWPFHyperlinkRun link) {
+        var hyperlink = link.getHyperlink(p.getDocument());
+        if (hyperlink != null) target(writer, link.text(), hyperlink.getURL());
+      }
+  }
+
+  static final class LinkedPdfText extends PDFTextStripper {
+    final Map<org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink, StringBuilder>
+        anchors = new LinkedHashMap<>();
+    int annotations, linkWork;
+
+    @Override
+    protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
+      anchors.clear();
+      for (var a : page.getAnnotations()) {
+        if (++annotations > 512) throw new ApiError(422, "resume_limit");
+        if (a instanceof org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink link
+            && link.getAction() instanceof org.apache.pdfbox.pdmodel.interactive.action.PDActionURI)
+          anchors.put(link, new StringBuilder());
+      }
+      super.startPage(page);
+    }
+
+    @Override
+    protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions)
+        throws IOException {
+      // Preserve large column gaps (e.g. a skills category/value table).
+      boolean columns = false;
+      float previous = Float.NaN;
+      var spaced = new StringBuilder();
+      for (var t : positions) {
+        float x = t.getXDirAdj();
+        if (!Float.isNaN(previous)) {
+          float gap = x - previous;
+          if (gap > 24) { spaced.append('\t'); columns = true; }
+          else if (gap > t.getWidthOfSpace() * .5f) spaced.append(' ');
+        }
+        spaced.append(t.getUnicode());
+        previous = x + t.getWidthDirAdj();
+      }
+      super.writeString(columns ? spaced.toString() : text, positions);
+      for (var entry : anchors.entrySet()) {
+        var r = entry.getKey().getRectangle();
+        if (r == null) continue;
+        for (var t : positions) {
+          if (Thread.currentThread().isInterrupted() || ++linkWork > 2000000)
+            throw new ApiError(422, "resume_limit");
+          // Text matrices use the page's native coordinates, as do annotation rectangles.
+          float x = t.getTextMatrix().getTranslateX(), y = t.getTextMatrix().getTranslateY();
+          if (x >= r.getLowerLeftX() - 1 && x <= r.getUpperRightX() + 1
+              && y >= r.getLowerLeftY() - 2 && y <= r.getUpperRightY() + 2)
+            if (entry.getValue().length() < 160) entry.getValue().append(t.getUnicode());
+        }
+      }
+    }
+
+    void flushTargets() throws IOException {
+      for (var entry : anchors.entrySet())
+        if (!entry.getValue().isEmpty()) {
+          var uri = (org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) entry.getKey().getAction();
+          target(output, entry.getValue().toString(), uri.getURI());
+          entry.getValue().setLength(0);
+        }
+    }
+
+    @Override
+    protected void writeLineSeparator() throws IOException {
+      super.writeLineSeparator();
+      flushTargets();
+    }
+
+    @Override
+    protected void writeParagraphEnd() throws IOException {
+      flushTargets();
+      super.writeParagraphEnd();
+    }
+
+    @Override
+    protected void writePageEnd() throws IOException {
+      flushTargets();
+      super.writePageEnd();
     }
   }
 

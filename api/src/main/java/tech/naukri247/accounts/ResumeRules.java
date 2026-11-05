@@ -23,20 +23,34 @@ final class ResumeRules {
           Map.entry("summary", "summary"),
           Map.entry("profile", "summary"),
           Map.entry("objective", "summary"),
+          Map.entry("about", "summary"),
+          Map.entry("about me", "summary"),
           Map.entry("professional summary", "summary"),
           Map.entry("education", "education"),
           Map.entry("academic background", "education"),
           Map.entry("experience", "experience"),
           Map.entry("work experience", "experience"),
           Map.entry("employment", "experience"),
+          Map.entry("professional experience", "experience"),
+          Map.entry("contract work", "experience"),
+          Map.entry("contract and freelance work", "experience"),
+          Map.entry("freelance", "experience"),
+          Map.entry("work history", "experience"),
           Map.entry("internships", "experience"),
           Map.entry("projects", "projects"),
           Map.entry("personal projects", "projects"),
+          Map.entry("academic projects", "projects"),
+          Map.entry("key projects", "projects"),
           Map.entry("skills", "skills"),
           Map.entry("technical skills", "skills"),
           Map.entry("technologies", "skills"),
           Map.entry("achievements", "achievements"),
           Map.entry("awards", "achievements"),
+          Map.entry("awards and achievements", "achievements"),
+          Map.entry("achievements and awards", "achievements"),
+          Map.entry("honors", "achievements"),
+          Map.entry("honours", "achievements"),
+          Map.entry("accomplishments", "achievements"),
           Map.entry("certifications", "certifications"),
           Map.entry("certificates", "certifications"),
           Map.entry("publications", "publications"),
@@ -48,7 +62,11 @@ final class ResumeRules {
           Map.entry("availability", "availability"));
   static final Pattern EMAIL =
       Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
-  static final Pattern URL = Pattern.compile("https?://[^\\s<>|]+", Pattern.CASE_INSENSITIVE);
+  static final Pattern URL = Pattern.compile(
+      "(?:https?://|(?:www\\.|github\\.com/|gitlab\\.com/|linkedin\\.com/|leetcode\\.com/|codeforces\\.com/))[^\\s<>|]+",
+      Pattern.CASE_INSENSITIVE);
+  static final Pattern BULLET = Pattern.compile("^[-•*▪]\\s+.*");
+  static final Pattern YEAR_RANGE = Pattern.compile("(?i)\\b(?:19|20)\\d{2}\\s*[-–—]\\s*(?:(?:19|20)\\d{2}|present|current|ongoing)\\b");
   static final Pattern MONTH =
       Pattern.compile(
           "(?i)\\b(?:((?:19|20)\\d{2})[-/](0?[1-9]|1[0-2])|((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)["
@@ -86,12 +104,17 @@ final class ResumeRules {
     int headings = 0;
     for (String line : text.split("\\R")) {
       String clean = line.strip();
-      String key = clean.toLowerCase(Locale.ROOT).replaceAll("[:：]$", "");
+      String key = heading(clean);
       if (HEADINGS.containsKey(key)) {
         section = HEADINGS.get(key);
         headings++;
         blocks.computeIfAbsent(section, _ -> new StringBuilder());
-      } else blocks.computeIfAbsent(section, _ -> new StringBuilder()).append(clean).append('\n');
+      } else {
+        // Unknown heading-like boundaries stop the previous section, rather than contaminating it.
+        // In skills, uppercase category labels are data, never section guesses.
+        if (headings > 0 && !section.equals("skills") && unknownHeading(clean)) section = "unmapped";
+        blocks.computeIfAbsent(section, _ -> new StringBuilder()).append(clean).append('\n');
+      }
     }
     var p = Profiles.JSON.createObjectNode();
     var basics = p.putObject("basics");
@@ -107,10 +130,21 @@ final class ResumeRules {
                 "(?m)(?:Phone|Mobile|Tel)\\s*:\\s*([+0-9 ()-]{7,40})", Pattern.CASE_INSENSITIVE)
             .matcher(contact);
     if (phone.find()) basics.put("phone", phone.group(1).strip());
+    else {
+      var number = Pattern.compile("(?<![\\w])\\+\\d{1,3}[- ()]*\\d(?:[- ()]*\\d){7,12}(?!\\d)").matcher(contact);
+      if (number.find()) basics.put("phone", cut(number.group().strip(), 40));
+    }
+    var mailto = Pattern.compile("(?i)mailto:([^?<>\\s]+)").matcher(contact);
+    if (mailto.find() && EMAIL.matcher(mailto.group(1)).matches()) basics.put("contactEmail", mailto.group(1));
+    var tel = Pattern.compile("(?i)tel:(\\+?[0-9() -]{7,40})").matcher(contact);
+    if (tel.find()) basics.put("phone", tel.group(1).strip());
     labeled(contact, basics, "city", "City");
     labeled(contact, basics, "headline", "Headline");
     basics.set("links", links(contact));
-    p.put("summary", cut(block(blocks, "summary").strip(), 5000));
+    String unmapped = block(blocks, "unmapped").strip();
+    if (headings == 0 && lines.size() > 1) unmapped = String.join("\n", lines.subList(1, lines.size()));
+    p.put("summary", cut(block(blocks, "summary").strip()
+        + (unmapped.isBlank() ? "" : "\nCheck this — unclassified text:\n" + unmapped), 5000).strip());
     for (String key :
         List.of(
             "education",
@@ -122,31 +156,28 @@ final class ResumeRules {
       var out = p.putArray(key);
       String body = block(blocks, key).strip();
       if (body.isEmpty()) continue;
-      // Blank paragraphs or a new non-bullet line with a pipe begin an entry.
-      var entries = new ArrayList<StringBuilder>();
-      for (String line : body.split("\\R")) {
-        if (line.isBlank()) {
-          if (!entries.isEmpty() && !entries.getLast().isEmpty()) entries.add(new StringBuilder());
-          continue;
-        }
-        if (entries.isEmpty()) entries.add(new StringBuilder());
-        if (line.contains("|") && !line.matches("^[-•*].*") && !entries.getLast().isEmpty())
-          entries.add(new StringBuilder());
-        entries.getLast().append(line).append('\n');
-      }
+      var entries = entries(body, key);
       for (var entry : entries) {
         String value = entry.toString().strip();
         if (value.isBlank() || out.size() >= (key.equals("education") ? 30 : 40)) continue;
         var row = out.addObject();
-        var parts = value.lines().findFirst().orElse("").split("\\s*\\|\\s*");
+        String first = value.lines().findFirst().orElse("").replaceFirst("^[-•*▪]\\s+", "");
+        var parts = first.split("\\s*\\|\\s*|\\s+[—–]\\s+|\\s+-\\s+", 4);
         switch (key) {
           case "education" -> {
             row.put("institute", cut(parts[0], 160));
             if (parts.length > 1) row.put("degree", cut(parts[1], 160));
-            if (parts.length > 2 && !MONTH.matcher(parts[2]).find())
-              row.put("branch", cut(parts[2], 160));
-            labeled(value, row, "grade", "Grade|CGPA|Percentage");
-            if (value.toLowerCase(Locale.ROOT).contains("expected"))
+            if (parts.length > 2 && !dateLine(parts[2])) row.put("branch", cut(parts[2], 160));
+            if (parts.length > 1) {
+              var degree = Pattern.compile("^(.+?)\\s*\\(([^)]+)\\)$").matcher(parts[1]);
+              if (degree.matches()) {
+                row.put("degree", cut(degree.group(1).strip(), 160));
+                row.put("branch", cut(degree.group(2).strip(), 160));
+              }
+            }
+            var grade = Pattern.compile("(?i)(?:Grade|CGPA|GPA|Percentage):\\s*([^|\\n]+)").matcher(value);
+            if (grade.find()) row.put("grade", cut(grade.group(1).strip(), 160));
+            if (Pattern.compile("(?i)\\b(expected|present|current|ongoing)\\b").matcher(value).find())
               row.put("expectedGraduation", true);
             period(value, row, false);
             var courses = Pattern.compile("(?im)^Coursework:\\s*(.+)$").matcher(value);
@@ -155,28 +186,36 @@ final class ResumeRules {
               for (String item : courses.group(1).split("[,;]"))
                 if (c.size() < 30) c.add(cut(item.strip(), 160));
             }
+            var coursesOut = row.has("coursework") ? (ArrayNode) row.get("coursework") : row.putArray("coursework");
+            for (String line : value.lines().skip(1).toList()) {
+              if ((YEAR_RANGE.matcher(line).find() && !MONTH.matcher(line).find())
+                  || (!metadata(line) && !line.isBlank()))
+                if (coursesOut.size() < 30) coursesOut.add(cut("Check this: " + line, 160));
+            }
           }
           case "experience" -> {
             row.put("company", cut(parts[0], 160));
             if (parts.length > 1) row.put("role", cut(parts[1], 160));
-            String lower = value.toLowerCase(Locale.ROOT);
-            row.put(
-                "type",
-                lower.contains("intern")
-                    ? "internship"
-                    : lower.contains("freelance")
-                        ? "freelance"
-                        : lower.contains("contract")
-                            ? "contract"
-                            : lower.contains("full-time") || lower.contains("full time")
-                                ? "full_time"
-                                : "");
+            // Only the header states the current type; "previously Intern" in history is not it.
+            String header = first.replaceAll("(?i)\\([^)]*previously[^)]*\\)", "");
+            var type = Pattern.compile("(?i)\\b(contract|freelance|internship|intern|full[- ]time)\\b").matcher(header);
+            String kind = "";
+            if (type.find()) kind = switch (type.group().toLowerCase(Locale.ROOT)) {
+              case "intern", "internship" -> "internship";
+              case "full-time", "full time" -> "full_time";
+              default -> type.group().toLowerCase(Locale.ROOT);
+            };
+            row.put("type", kind);
+            if (parts.length > 2 && !dateLine(parts[2])) {
+              row.put("role", cut(parts[1], 160));
+              if (parts.length > 3 && !dateLine(parts[3])) row.put("role", cut(parts[1] + " — " + parts[2], 160));
+            }
             period(value, row, true);
             labeled(value, row, "location", "Location");
             var wm = Pattern.compile("(?im)^Work mode: *(remote|hybrid|onsite) *$").matcher(value);
             if (wm.find()) row.put("workMode", wm.group(1).toLowerCase(Locale.ROOT));
             row.set("skills", tech(value));
-            row.set("bullets", bullets(value));
+            row.set("bullets", details(value));
           }
           case "projects" -> {
             row.put("title", cut(parts[0], 160));
@@ -188,14 +227,14 @@ final class ResumeRules {
                       value
                           .lines()
                           .skip(1)
-                          .filter(s -> !s.startsWith("Tech:"))
+                          .filter(s -> !metadata(s) && !BULLET.matcher(s).matches())
                           .findFirst()
                           .orElse(""),
                       1000));
             labeled(value, row, "role", "Role");
             row.set("skills", tech(value));
             row.set("links", links(value));
-            row.set("bullets", bullets(value));
+            row.set("bullets", details(value));
             period(value, row, false);
             var team = Pattern.compile("(?i)Team size:\\s*(\\d{1,4})").matcher(value);
             if (team.find() && Integer.parseInt(team.group(1)) > 0)
@@ -257,7 +296,7 @@ final class ResumeRules {
       states.put(
           key,
           present
-              ? (key.equals("skills") || key.equals("summary") ? "Found" : "Check this")
+              ? ((key.equals("skills") || key.equals("summary")) && unmapped.isBlank() ? "Found" : "Check this")
               : "Empty");
     }
     String message =
@@ -281,18 +320,89 @@ final class ResumeRules {
     if (m.find()) out.put(key, cut(m.group(1).strip(), 160));
   }
 
+  static String heading(String line) {
+    return line.toLowerCase(Locale.ROOT).replace("&", " and ")
+        .replaceAll("[\\p{Punct}：—–•]", " ").replaceAll("\\s+", " ").strip();
+  }
+
+  static boolean unknownHeading(String line) {
+    if (Set.of("volunteering", "volunteer experience", "references", "interests", "hobbies", "leadership", "positions of responsibility", "extracurricular activities").contains(heading(line))) return true;
+    return line.length() >= 4 && line.length() <= 60
+        && line.matches("[\\p{L} &/]+:?") && line.equals(line.toUpperCase(Locale.ROOT));
+  }
+
+  static boolean dateLine(String line) {
+    return MONTH.matcher(line).find() || YEAR_RANGE.matcher(line).find();
+  }
+
+  static boolean metadata(String line) {
+    return dateLine(line) || URL.matcher(line).find()
+        || line.matches("(?i)^(?:Tech|Stack|Skills|Technologies|Coursework|Grade|CGPA|GPA|Percentage|Location|Work mode|Role|Team size|Date|Issuer|Authors|Credential ID|Issued|Published|Expires|Expiry):.*");
+  }
+
+  static List<StringBuilder> entries(String body, String section) {
+    var out = new ArrayList<StringBuilder>();
+    var lines = body.lines().toList();
+    boolean blank = false;
+    for (int i = 0; i < lines.size(); i++) {
+      String line = lines.get(i);
+      if (line.isBlank()) { blank = true; continue; }
+      boolean bullet = BULLET.matcher(line).matches();
+      boolean itemList = section.equals("achievements") || section.equals("certifications") || section.equals("publications");
+      boolean header = !bullet && !metadata(line)
+          && (line.contains("|") || line.matches(".*\\s[—–]\\s.*")
+              || i + 1 < lines.size() && dateLine(lines.get(i + 1)) || blank);
+      if (out.isEmpty() || (!out.getLast().isEmpty() && (itemList && bullet || header)))
+        out.add(new StringBuilder());
+      out.getLast().append(line).append('\n');
+      blank = false;
+    }
+    return out;
+  }
+
   static ArrayNode links(String value) {
     var out = Profiles.JSON.createArrayNode();
     var seen = new HashSet<String>();
-    var m = URL.matcher(value);
-    while (m.find() && out.size() < 10) {
-      String url = m.group().replaceAll("[.,;)]$", "");
-      try {
-        var u = java.net.URI.create(url);
-        if (u.getHost() != null && u.getUserInfo() == null && seen.add(url))
-          out.addObject().put("label", u.getHost()).put("url", cut(url, 2048));
-      } catch (IllegalArgumentException ignored) {
+    for (String line : value.split("\\R")) {
+      var m = URL.matcher(line);
+      while (m.find() && out.size() < 10) {
+        String url = m.group().replaceAll("[.,;)]$", "");
+        if (!url.matches("(?i)^https?://.*")) url = "https://" + url;
+        try {
+          var u = java.net.URI.create(url);
+          if (u.getHost() == null || u.getUserInfo() != null || url.contains("\\")
+              || url.matches("(?s).*\\s.*") || url.length() > 2048 || !seen.add(url)) continue;
+          String host = u.getHost().toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+          String label = switch (host) {
+            case "linkedin.com" -> "LinkedIn";
+            case "github.com" -> "GitHub";
+            case "gitlab.com" -> "GitLab";
+            case "leetcode.com" -> "LeetCode";
+            case "codeforces.com" -> "Codeforces";
+            case "kaggle.com" -> "Kaggle";
+            case "naukri.com", "codingninjas.com", "code360.com" -> "Code360";
+            case "hackerrank.com" -> "HackerRank";
+            default -> "Portfolio";
+          };
+          String visible = line.substring(0, m.start()).replaceAll("[<>:|]", " ").strip();
+          if (label.equals("Portfolio") && !visible.isBlank()
+              && (host.equals("medium.com") || host.equals("dev.to") || host.equals("youtube.com") || host.equals("stackoverflow.com"))
+              && !visible.equalsIgnoreCase("portfolio") && !visible.equalsIgnoreCase("website"))
+            label = cut(visible, 80);
+          out.addObject().put("label", label).put("url", url);
+        } catch (IllegalArgumentException ignored) { }
       }
+    }
+    return out;
+  }
+
+  static ArrayNode details(String value) {
+    var out = Profiles.JSON.createArrayNode();
+    for (String line : value.lines().skip(1).toList()) {
+      if (line.isBlank()) continue;
+      if (metadata(line) && !BULLET.matcher(line).matches()
+          && !(YEAR_RANGE.matcher(line).find() && !MONTH.matcher(line).find())) continue;
+      if (out.size() < 30) out.add(cut(line.replaceFirst("^[-•*▪]\\s+", ""), 1000));
     }
     return out;
   }
@@ -344,15 +454,20 @@ final class ResumeRules {
   }
 
   ArrayNode tech(String text) {
-    var m = Pattern.compile("(?im)^(?:Tech|Stack|Skills|Technologies):\\s*(.+)$").matcher(text);
+    var m = Pattern.compile("(?im)(?:^|\\|)\\s*(?:Tech|Stack|Skills|Technologies):\\s*([^|\\n]+)").matcher(text);
     return skills(m.find() ? m.group(1) : "");
   }
 
   ArrayNode skills(String text) {
     var out = Profiles.JSON.createArrayNode();
     var seen = new HashSet<String>();
-    for (String token : text.split("[,;\\n•|]")) {
-      String name = token.strip().replaceFirst("^[^:]{1,40}:\\s*", "");
+    // Remove category cells before tokenizing values (PDF spacing and DOCX tab cells).
+    text = text.replaceAll("(?m)^[^:\\n\\t]{1,40}:\\s*", "")
+        .replaceAll("(?m)^[^\\n\\t]{1,40}\\t+", "")
+        .replaceAll("(?m)^[^\\n]{1,40} {2,}", "");
+    for (String token : text.split("[,;\\n•|\\t]")) {
+      String name = token.strip();
+      if (name.matches("(?i)^(?:LLM\\s*(?:&|and)\\s*ML|languages|frameworks|databases|tools|cloud|technical skills):?$")) continue;
       if (name.isEmpty() || name.length() > 100) continue;
       String known = catalog.resolve(name);
       if (!seen.add(ProfileCatalog.norm(known == null ? name : known))) continue;
