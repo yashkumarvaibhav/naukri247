@@ -4,7 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.*;
-import org.apache.pdfbox.Loader;
+
 import org.apache.pdfbox.io.*;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -29,7 +29,7 @@ final class ResumeExtraction {
     throw new ApiError(415,"resume_wrong_type");
   }
   static String pdf(byte[] bytes){
-    try(var source=new CheckedRead(bytes);var doc=Loader.loadPDF(source,"",()->new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT)))){
+    try(var source=new CheckedRead(bytes);var cache=new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(EXPANDED_LIMIT));var doc=new BoundedPdfParser(source,cache).parse()){
       if(doc.isEncrypted())throw new ApiError(422,"resume_password");
       if(doc.getNumberOfPages()>PAGES)throw new ApiError(422,"resume_limit");
       var stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setEndPage(PAGES);

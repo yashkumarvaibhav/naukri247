@@ -22,4 +22,12 @@ class ResumeExtractionTest {
     code("resume_wrong_type",()->ResumeExtraction.read(ResumeFixtures.zip("word/vbaProject.bin","synthetic")));code("resume_wrong_type",()->ResumeExtraction.read(ResumeFixtures.zip("[Content_Types].xml","macroEnabled")));code("resume_wrong_type",()->ResumeExtraction.read(ResumeFixtures.zip("word/document.xml","<!DOCTYPE root [<!ENTITY x SYSTEM 'https://example.test/never'>]>")));code("resume_wrong_type",()->ResumeExtraction.read(ResumeFixtures.zip("anything","not docx")));
     var out=new ByteArrayOutputStream();try(var zip=new ZipOutputStream(out)){for(int i=0;i<129;i++){zip.putNextEntry(new ZipEntry("part"+i));zip.write(1);zip.closeEntry();}}code("resume_limit",()->ResumeExtraction.read(out.toByteArray()));
   }
+  @Test void pdfDeflateBombIsStoppedBeforePdfboxAllocatesItsDefaultDecodedBuffer() throws Exception {
+    try(var doc=new org.apache.pdfbox.pdmodel.PDDocument();var out=new ByteArrayOutputStream()){
+      var page=new org.apache.pdfbox.pdmodel.PDPage();doc.addPage(page);var stream=new org.apache.pdfbox.pdmodel.common.PDStream(doc);
+      try(var content=stream.createOutputStream(org.apache.pdfbox.cos.COSName.FLATE_DECODE)){content.write(" ".repeat(9000000).getBytes(java.nio.charset.StandardCharsets.US_ASCII));}
+      page.setContents(stream);doc.save(out);assertTrue(out.size()<100000);code("resume_limit",()->ResumeExtraction.read(out.toByteArray()));
+    }
+  }
+
 }
