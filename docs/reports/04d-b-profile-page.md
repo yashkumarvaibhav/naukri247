@@ -149,3 +149,19 @@ The captures are under `test-results/{connected,production-connected}/`.
   check or the next save (401). A sign-out in the same browser is instant (BroadcastChannel).
 - Imported links labelled with a bare host get a suggested label (for example "github.com" → GitHub). Saved
   labels are never changed silently.
+
+## Follow-up 04d-c — combined-main test fix (2026-11-06)
+
+Branch `task/04d-c-combined-fix` from main `5d25d87` (04d-a + 04d-b merged). Combined API run 42121855387
+failed only in `resume.spec.ts` "no sections …": the 04d-a parser puts heading-less text into Summary
+("Check this — unclassified text"), so `unknown.pdf` now returns Summary = Check this and 7 × Empty. The page
+correctly shows "We filled 1 of 8 sections. 7 sections are marked Empty and need your help." Test-only fix:
+- the no-sections line is checked deterministically with a routed import whose 8 states are all Empty (the
+  API's message text is also asserted to be absent);
+- the real `unknown.pdf` and `partial.pdf` are checked against `resumeReviewSummary()` of the states the API
+  actually returned (plus the allowed wording forms), with no hard-coded counts;
+- kept on purpose: the full `synthetic.pdf` "We filled all 8 sections" and its structured-card contents
+  (fixture facts that any correct parser must keep), which pass on the combined main.
+No product code change. UX-SPEC §3a notes the parser behaviour. Whether the API should expose a structured
+"no headings" flag so the page can show the no-sections advice again is a product question for the
+orchestrator (API change, out of scope here).
