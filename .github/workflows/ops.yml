@@ -3,9 +3,9 @@ name: ops
 # round trip. Only ephemeral CI values; no provider secrets, no deploys.
 on:
   push:
-    paths: ['ops/**', '.github/workflows/ops.yml']
+    paths: ['ops/**', 'docs/BACKUP.md', '.github/workflows/ops.yml']
   pull_request:
-    paths: ['ops/**', '.github/workflows/ops.yml']
+    paths: ['ops/**', 'docs/BACKUP.md', '.github/workflows/ops.yml']
 permissions:
   contents: read
 concurrency:
