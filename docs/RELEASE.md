@@ -158,7 +158,8 @@ sudo systemctl show naukri247-api -p MemoryCurrent -p MemoryHigh -p MemoryMax
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8788/api/health
 ```
 
-Expected: active, **127.0.0.1:8788 only**, memory within unit budget; unauthenticated health **403**. Heap 384 MiB,
+The unit pins the production profile and loopback address on its command line, so missing profile configuration
+cannot silently start the service in development mode. Expected: active, **127.0.0.1:8788 only**, memory within unit budget; unauthenticated health **403**. Heap 384 MiB,
 metaspace 128 MiB, code cache 64 MiB, direct memory 32 MiB; service high/max 640/720 MiB leaves headroom on 1 GB for
 OS/tunnel. These are limits, not a measured capacity claim. Watch pressure/restarts under the later pilot; do not
 silently increase the budget or buy a bigger VM.

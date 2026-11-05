@@ -120,5 +120,9 @@ class GatewaySecurityTest {
     env.setProperty("NAUKRI247_GATEWAY_KEY", KEY);
     env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require&sslmode=disable");
+    assertThrows(IllegalStateException.class, () -> new Settings(env));
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require");
+    assertTrue(new Settings(env).production);
   }
 }

@@ -9,7 +9,7 @@ User=naukri247-api
 Group=naukri247-api
 WorkingDirectory=/opt/naukri247
 EnvironmentFile=/etc/naukri247/api.env
-ExecStart=/usr/bin/java -Xms64m -Xmx384m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=32m -XX:ActiveProcessorCount=2 -jar /opt/naukri247/current.jar
+ExecStart=/usr/bin/java -Xms64m -Xmx384m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=32m -XX:ActiveProcessorCount=2 -jar /opt/naukri247/current.jar --spring.profiles.active=production --server.address=127.0.0.1
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
