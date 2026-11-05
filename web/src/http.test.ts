@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { handleRequest, safeNext, safeJobNext } from "./http.ts";
+import { handleRequest, renderFailure, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 
@@ -279,4 +279,25 @@ test("environment canonical origin is fixed and invalid configuration fails clos
     const response = await handleRequest(new Request("https://site.test/api/auth/bootstrap"), snapshot, { NAUKRI247_PUBLIC_ORIGIN: origin, NAUKRI247_API_ORIGIN: "https://api.test" }, async () => { throw new Error("must not forward"); });
     assert.equal(response.status, 503); assert.equal(response.headers.has("set-cookie"), false); assert.equal(response.headers.has("location"), false);
   }
+});
+
+test("D-051 display name stays in every page title and header, including unavailable pages", async () => {
+  const paths = ["/", "/jobs", "/jobs/soft-paypal", "/jobs/missing-job", "/signin", "/signup", "/reset-password", "/reset-password/verify", "/signin/factor", "/signup/credentials", "/accounts", "/accounts/welcome", "/profile", "/privacy", "/missing-page"];
+  for (const theme of ["dark", "light"]) {
+    for (const path of paths) {
+      const html = await text(await get(path, "naukri247_theme=" + theme));
+      assert.match(html, /<title>[^<]*naukri24x7[^<]*<\/title>/, path);
+      assert.doesNotMatch(html, /<title>[^<]*naukri247[^<]*<\/title>/, path);
+      assert.match(html, /<a class="wordmark" href="\/">naukri<span>24x7<\/span><\/a>/, path);
+      assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
+    }
+  }
+  const unavailable = await handleRequest(new Request("https://preview.local/"), { ok: false }, publicEnv);
+  assert.equal(unavailable.status, 503);
+  assert.match(await renderFailure().text(), /<title>[^<]*naukri24x7[^<]*<\/title>/);
+  const html = await unavailable.text();
+  assert.match(html, /<title>[^<]*naukri24x7[^<]*<\/title>/);
+  assert.match(html, /naukri<span>24x7<\/span>/);
+  const icon = await text(await get("/favicon.svg"));
+  assert.match(icon, />24x7<\/text>/);
 });
