@@ -1,6 +1,6 @@
 # Account + manual profile pilot release
 
-Prepared 2026-11-05 for RL-1–RL-8, D-047/D-048; updated for audit follow-up 04r-a. **This is an operator runbook, not deployment approval.**
+Prepared 2026-11-05 for RL-1–RL-8, D-047/D-048; updated for audit follow-ups 04r-a and 04r-b (owner-only gate). **This is an operator runbook, not deployment approval.**
 04r changes code and documentation only. The owner and orchestrator perform these steps after independent
 audit and explicit approval to create resources, merge and deploy. Q-02's proposed VM still needs that approval.
 Sign-up is open; real personal data will be stored in Azure East Asia (Hong Kong) during this pilot (Q-01).
@@ -227,73 +227,101 @@ request without it must be 403. Do not open port 8788 or add an apex/wildcard tu
 
 ## 6. Owner-approved manual Worker release (Actions only)
 
-Order remains **database role → API → keyed live health → environment secrets → Worker**. Keep the public preview
+Order remains **database role → API → keyed live health → repository secrets → Worker**. Keep the public preview
 serving until these pass. The checked-in manual workflows are `.github/workflows/release-worker.yml` and
 `.github/workflows/rollback-worker.yml`; neither runs on push/PR. They use the same non-cancelling production
 concurrency group, the fixed account `606d0096e033a770d2bf92ce8e4501b4`, and Worker `naukri247-preview`.
 
-**Owner setup later, not performed by the implementor:** after audit/merge/resource approval, repository
-Settings → Environments → create **`naukri247-production`**. Set **Required reviewers** to **only
-`yashkumarvaibhav`** and disable administrator bypass. Allow the owner to approve a run they initiated (do not
-select Prevent self-review if the sole reviewer initiates it). Restrict deployment branches to **main**.
-Do not put these production values in repository/organization secrets or Actions variables. Create exactly
-these **environment secrets** directly through the protected settings UI, never in chat or command arguments:
+### The approval gate, in plain words
 
-- `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN`: narrowly scoped token described below.
-- `NAUKRI247_RELEASE_PUBLIC_ORIGIN`: `https://naukri247.tech`.
-- `NAUKRI247_RELEASE_API_ORIGIN`: `https://api.naukri247.tech`.
-- `NAUKRI247_RELEASE_GATEWAY_KEY`: the same private gateway key as `/etc/naukri247/api.env`.
+This is a private repository with **one collaborator, the owner (`yashkumarvaibhav`)**. GitHub only offers
+"required reviewers" on private repositories with Enterprise, so there is no separate approve button. Instead:
+**the owner starting the run by hand is the approval**, and the workflows check that nobody else could have.
+Before any secret is touched, release and rollback both refuse unless **all** of these hold:
 
-**Plan prerequisite:** [GitHub documents required-reviewer protections for private repositories as plan-restricted](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-This repository is private. Verify that this account/repository can configure that rule before creating the
-environment or token. Free/Pro/Team private repositories may lack it; do not buy a plan, make the repo public,
-remove approval, or substitute repository secrets automatically. If unavailable, stop for the owner's separate
-hosting/approval-plan decision. Preflight fails closed on missing/unreadable/unsupported protection, other
-reviewers or administrator bypass, before the environment job can run; the workflows cannot supply a missing
-GitHub platform capability. No settings or subscription changes are authorized by 04r-a.
+1. The run was started manually (`workflow_dispatch`) — never by a push, pull request, schedule or another workflow.
+2. It runs from `refs/heads/main` of `yashkumarvaibhav/naukri247` — not from a task branch, tag or fork.
+3. The account that started it (`github.actor`) **and** the account that triggered this attempt
+   (`github.triggering_actor`, which changes on "Re-run") are both `yashkumarvaibhav`.
+4. GitHub's collaborators API (`affiliation=all`) shows the owner as the **only** account with push, maintain or
+   admin access. Any other writer, a custom role, a malformed answer, 100+ collaborators or **any API error refuses**.
+   Read-only collaborators do not block. If you ever add a collaborator with write access, releases stop until you
+   remove that access — that is deliberate, because then "the owner started it" would no longer mean "approved".
+5. Release only: the latest **exact-SHA** API/web/crawler **push** CI runs are all green, and exactly one unexpired
+   sealed `naukri247-worker-release-SHA` artifact exists on that web run (its ID is pinned).
 
-**Cloudflare token minimum for the current build configuration:** use the existing account only, and restrict
-the Worker resource to `naukri247-preview` where granular resource selection is offered. Grant **Workers Scripts:
-Edit** (the Workers **Editor** equivalent) for script/versions/deployments and secrets. Because the sealed config
-also declares the existing apex/www custom domains, the deploy CLI needs **Zone: Workers Routes: Edit** and
-**Zone: Zone: Read**, restricted to **naukri247.tech only**, to reconcile/resolve them. Rollback itself needs only
-Worker deployment Edit, so the same environment token suffices. No DNS Edit, Account Settings Edit, KV/R2,
-Access, billing or other-account permissions. Do not use a Global API Key or a broad all-account token. See
-[Workers permission rules](https://developers.cloudflare.com/workers/authorization/workers/) and
-[Workers granular authorization](https://blog.cloudflare.com/workers-granular-authorization/).
-These minimum permissions are source/documentation-based; no real-token operation has been tested here.
+`ops/release_policy.py` runs these checks in a secret-free preflight job and again in the secret-bearing job; the
+runner `web/scripts/approved-release.ts` repeats checks 1–3 before reading any secret. The workflow token is
+read-only (`contents: read`, `actions: read`; GitHub always adds `metadata: read`, which is what the collaborators
+API needs). Ordinary push CI (`web.yml` job `release-gate-probe`) proves on every push that this minimal token can
+read the collaborators API and prints whether the gate would pass, so a broken gate shows up before a release.
+No GitHub environment, environment protection, paid plan or public visibility is needed or used.
+
+### Owner setup later (not performed by the implementor)
+
+After audit/merge/resource approval, repository **Settings → Secrets and variables → Actions → Repository
+secrets → New repository secret**. Create exactly these four, typed directly into that page (never in chat,
+command arguments, files or Actions variables):
+
+| Repository secret | Value |
+|---|---|
+| `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN` | Cloudflare API token with the minimum permissions below |
+| `NAUKRI247_RELEASE_PUBLIC_ORIGIN` | `https://naukri247.tech` |
+| `NAUKRI247_RELEASE_API_ORIGIN` | `https://api.naukri247.tech` |
+| `NAUKRI247_RELEASE_GATEWAY_KEY` | the same private gateway key as in `/etc/naukri247/api.env` |
+
+Repository secrets are readable by any workflow on this repository, so a contract test
+(`ops/test_release_workflows.py`) fails CI if any workflow other than release/rollback mentions them, and only
+the final runner step of each manual workflow maps them. Pull requests from forks never receive them.
+Keep the repository's single-writer state: do not add collaborators with write access.
+
+**Cloudflare token minimum permissions** (My Profile → API Tokens → Create Custom Token):
+
+- **Account resources:** include only the account `606d0096e033a770d2bf92ce8e4501b4`.
+- **Account → Workers Scripts → Edit** — upload the Worker version, its three secret bindings and deployments
+  (rollback needs only this). Restrict to `naukri247-preview` if granular Worker selection is offered.
+- **Zone → Workers Routes → Edit** and **Zone → Zone → Read**, with zone resources = **`naukri247.tech` only** —
+  the sealed config declares the existing apex/www custom domains, which deploy reconciles.
+- Nothing else: no DNS Edit, Account Settings, KV/R2/D1, Access, billing, other zones (never
+  `yashkumarvaibhav.me`) or other accounts. No Global API Key. An expiry date is fine; skip client IP filtering
+  (Actions runner IPs change). See [Workers permission rules](https://developers.cloudflare.com/workers/authorization/workers/)
+  and [Workers granular authorization](https://blog.cloudflare.com/workers-granular-authorization/).
+  These are documentation-based minimums; no real-token operation has been tested here.
+
+### Running a release
 
 After the owner has separately approved actual rollout, dispatch from the laptop using only the existing `gh`
-CLI (or Actions UI → release-worker → Run workflow → main → audited SHA):
+CLI (or Actions UI → release-worker → Run workflow → branch **main** → audited SHA). Starting it is the approval:
 
 ```sh
 export NAUKRI247_RELEASE_SHA=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
 gh workflow run release-worker.yml --ref main -f sha="$NAUKRI247_RELEASE_SHA"
 gh run list --workflow release-worker.yml --event workflow_dispatch --json databaseId,headSha,status,url
-# Inspect preflight output: audited SHA, successful API/web/crawler run IDs and immutable artifact ID.
-# Open the run URL -> Review deployments -> approve naukri247-production as the owner.
 gh run watch RELEASE_RUN_ID --exit-status
+# Inspect the preflight output: audited SHA, successful API/web/crawler run IDs and immutable artifact ID.
 ```
 
 The input SHA is the **candidate**; the workflow's own headSha is the trusted main revision implementing the
-runner, which may be newer. Record both. Preflight (`ops/release_policy.py`) requires manual dispatch on main,
-verifies the environment rule and the latest exact-SHA API/web/crawler **push** runs are successful, then selects
-one unexpired `naukri247-worker-release-SHA` artifact from that web run. It pins its immutable artifact ID and
-run ID before approval; there is no branch-name, fixture, artifact override, build or deployment-mode input.
-If the artifact expired, rerun that SHA's ordinary Actions workflows and use the newly successful artifacts.
+runner, which may be newer. Record both. There is no branch-name, fixture, artifact override, build or
+deployment-mode input. If the artifact expired, rerun that SHA's ordinary Actions workflows and use the newly
+successful artifacts.
 
-After approval, Actions checks out that candidate SHA, restores its artifact (including hidden `.cloudflare`),
-and installs its locked CLI with `npm ci --ignore-scripts` **there**. Trusted runner code rechecks environment
-protection, then verifies the sealed output targets the fixed account/Worker/production mode. It writes only
-the three Worker binding values to a 0600 file in RUNNER_TEMP outside both checkouts, and removes it in `finally`.
+The release job then checks out that candidate SHA, restores its artifact (including hidden `.cloudflare`),
+and installs its locked CLI with `npm ci --ignore-scripts` **there**. Trusted runner code reruns the owner-only
+gate, then verifies the sealed output targets the fixed account/Worker/production mode. It writes only the three
+Worker binding values to a 0600 file in RUNNER_TEMP outside both checkouts, and removes it in `finally`.
 The Cloudflare token is a process environment value only, never in the binding file, arguments or bundle.
 
 `approved-release.ts` calls the existing snapshot/file-hash/SHA guard and live API health/SHA probe, using the
 same API origin/key as the uploaded bindings. Wrong SHA, tampering, redirect, false DB, non-200, timeout or
-malformed response refuses before invoking `cf deploy --prebuilt --mode production --no-provision --secrets-file`.
-It never rebuilds or prints credentials/CLI failure bodies. Successful upload must yield a Worker UUID, which is
-printed with the candidate SHA. Record it with the jar SHA256 and workflow run URLs. If upload happened but the
-UUID is missing, inspect deployments before retrying. Build and test CI use no environment or provider secrets.
+malformed response refuses before invoking `cf deploy --prebuilt --mode production --secrets-file <file>`.
+The argument lists live in `web/scripts/cf-args.ts`; every push's web CI runs the locked CLI's `--help` for
+`deploy` and `workers deployments create` (no credentials, empty HOME) and fails if any flag is missing. (That
+check found that cf 0.15.0 has no `--no-provision`; it was removed. Nothing is provisionable: the config declares
+only three secret bindings.) It never rebuilds or prints credentials/CLI failure bodies. Successful upload must
+yield a Worker UUID, which is printed with the candidate SHA. Record it with the jar SHA256 and workflow run URLs.
+If upload happened but the UUID is missing, inspect deployments before retrying. Build and test CI use no
+provider secrets.
 
 No npm/npx/install/build/upload command runs on the laptop. The older `deploy:preview` script remains the
 underlying guard entry point for compatibility, not an alternative operator approval path. Do not bypass the
@@ -324,20 +352,19 @@ manual workflow with raw `cf deploy`.
 
 Roll back Worker traffic first, then API, retaining the newer schema and stable secrets. Use the matching
 manual workflow from the laptop's existing `gh` CLI (or Actions UI). It has one input: a version UUID, uses the
-same owner-approved environment and main-only preflight, and never needs a laptop npm/npx installation:
+same owner-only manual-run gate (§6), and never needs a laptop npm/npx installation. Starting it is the approval:
 
 ```sh
 gh workflow run rollback-worker.yml --ref main -f version_id=71644a0a-8c91-4663-ac65-3d1c795976fd
 gh run list --workflow rollback-worker.yml --event workflow_dispatch --json databaseId,status,url
-# Open the run URL -> Review deployments -> approve naukri247-production as the owner.
 gh run watch ROLLBACK_RUN_ID --exit-status
 ```
 
 The approved runner invokes the locked `cf workers deployments create --worker naukri247-preview --strategy
 percentage --versions` with that UUID at 100%, the account fixed in code and token only in process environment.
 It prints the deployed target version ID. It does not run the new-candidate health/SHA gate, which would defeat
-an emergency rollback to the previous API/Worker pair. Invalid UUIDs, missing token or unprotected environments
-refuse without a provider call. The provider must accept the version for this Worker; no other Worker/account
+an emergency rollback to the previous API/Worker pair. Invalid UUIDs, a missing token, a non-owner actor, a
+non-main/non-manual run or any other writer refuse without a provider call. The provider must accept the version for this Worker; no other Worker/account
 or arbitrary command can be passed as input.
 
 That ID is the documented recovered **public-only preview**, not a live re-verification in 04r. Refresh the
@@ -373,8 +400,8 @@ restore is disaster recovery into a new server, followed by separate reviewed re
   `/etc/naukri247/api.env`, root 0600 on the Azure VM; recoverable copies in the owner's secure credential store.
   Database/public origins, user, client ID, from-address and production profile live there too as configuration; the unit pins port 8788.
 - Worker gateway/public/API origins: Cloudflare Worker secret bindings, supplied through a protected external
-  Actions RUNNER_TEMP JSON file (0600) and removed after release; source is only the three named GitHub environment secrets.
-- Cloudflare deployment API token: `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN` in `naukri247-production`, mapped only to the approved step's process environment; never committed or bundled.
+  Actions RUNNER_TEMP JSON file (0600) and removed after release; source is only the three named GitHub repository Actions secrets.
+- Cloudflare deployment API token: `NAUKRI247_RELEASE_CLOUDFLARE_API_TOKEN` as a repository Actions secret, mapped only to the final manual-runner step's process environment; never committed or bundled.
 - Tunnel credential JSON: `/etc/cloudflared/UUID.json`, root 0600; config there 0600, no token in unit arguments.
   Tunnel login certificate: owner's private admin credential store/location only.
 - Database administrator password/service: protected operator VM administration files during provisioning only;
