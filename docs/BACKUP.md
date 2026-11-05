@@ -106,6 +106,11 @@ off-site**; Azure BK-1 remains the real disaster copy until R2 is configured.
    Optionally copy the latest local backup first: `sudo env RCLONE_CONFIG=/etc/naukri247/rclone.conf rclone copy
    /var/lib/naukri247-backup/archive naukri247-r2:naukri247-backups/app`.
 
+Keep `no_head = true` in `[naukri247-r2]` (see the example). With rclone 1.60 from Ubuntu 24.04,
+its post-upload HEAD includes `?versionId`; R2 returns 501, so a successful upload can look failed
+until a retry. This setting skips that HEAD. Uploads still send Content-MD5, and the backup script
+re-checks the uploaded encrypted file's remote size before writing its manifest.
+
 No code change is needed. Backups are never copied to Mudit's server or the laptop (BK-2).
 
 ## Monthly restore drill (BK-4)

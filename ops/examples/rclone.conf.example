@@ -12,3 +12,4 @@ type = local
 # endpoint = https://606d0096e033a770d2bf92ce8e4501b4.r2.cloudflarestorage.com
 # acl = private
 # no_check_bucket = true
+# no_head = true

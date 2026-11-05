@@ -170,8 +170,10 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
 ## 04c-a privacy copy and résumé polish (2026-11-05)
 
 - RL-5 / SE-3: `web/src/render.ts` removes the stale upload prohibition and states Azure's
-  7-day restore points plus encrypted nightly account/profile backups on the API server in
-  East Asia, up to about 8 weeks (14 daily + 8 weekly), including deleted-record persistence.
+  7-day restore points plus encrypted nightly account/profile backups in private Cloudflare R2 in
+  Asia-Pacific, up to about 8 weeks (14 daily + 8 weekly) with a 70-day bucket deletion rule, including
+  deleted-record persistence. Optional résumé copies also use private R2 in Asia-Pacific (opt-in off
+  by default, deletable; production storage enabled per the owner's live-switch update).
   The résumé storage/consent notice and all other privacy claims are preserved. SPEC RL-5
   now requires accurate backup retention and a notice matching the résumé storage setting.
 - U-8 / PR-4: `web/src/profile.ts` formats review counts from parser section states; no Empty
@@ -183,3 +185,8 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
   summaries; `web/browser/privacy.spec.ts` and `resume.spec.ts` capture both themes at 360/1280,
   check layout/overflow, summary text, menu appearance and keyboard open/Escape.
   CI and visual review evidence: `docs/reports/04c-a-privacy-copy.md`. No deploy or merge.
+
+- 2026-11-05 R2 follow-up: RL-5 privacy tests assert both R2 location statements, the 70-day
+  rule and absence of the interim server-storage claim. `ops/examples/rclone.conf.example`
+  includes `no_head = true`; BACKUP's R2 switch note records rclone 1.60's HEAD/501 behavior,
+  retained Content-MD5 and the existing remote-size check. No backup script changes.

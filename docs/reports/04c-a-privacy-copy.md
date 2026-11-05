@@ -2,19 +2,21 @@
 
 ## Progress
 
-2026-11-05: implementation, regressions, CI and production capture review complete.
-Final documentation-only follow-up records the evidence below. No open implementation issues.
+2026-11-05: original copy/polish implementation and visual review complete. Owner's subsequent
+live R2 switch is reflected in the follow-up below; follow-up CI/captures are checked before
+handoff, with exact final-SHA run links in the response.
 Branch `task/04c-a-privacy-copy`, based on main `c14bb453f26ea8184f0daecaa1e6c1f8c27b415f`.
 No merge or deployment authorized or performed.
 
 ## Changes
 
 - Privacy: removes the obsolete résumé-upload prohibition; states both Azure's 7-day restore
-  points and encrypted nightly account/profile backups on the API server in East Asia for up
-  to about 8 weeks (14 daily + 8 weekly), including removed records until backups age out.
-  Removes the R2 backup promise. All other paragraphs/claims, including conditional résumé
-  storage and explicit consent, are unchanged. Because the existing date was already today,
-  the notice's Updated line now includes the same-day revision time, 2026-11-05, 22:45 IST.
+  points and encrypted nightly account/profile backups in Cloudflare R2 in Asia-Pacific for up
+  to about 8 weeks (14 daily + 8 weekly), with a bucket rule deleting anything older than
+  70 days. Removed records can remain until backups age out. Removes the old future R2 promise.
+  Optional résumé copies are also in R2 in Asia-Pacific, only with storage configured and
+  explicit opt-in (off by default), and remain deletable. All other privacy claims are unchanged.
+  Updated timestamp: 2026-11-05, 23:17 IST (same-day revision).
 - Account: styles the native disclosure as an existing pill button, hides browser disclosure
   markers and places its popup below the button. Enter/Escape behavior stays native/existing.
 - Résumé: review summary uses parser states, says all eight are filled without Empty advice,
@@ -27,7 +29,7 @@ No merge or deployment authorized or performed.
 Tests/builds/browsers run only in CI per D-018; no local suite, server, database,
 browser, dependency installation or crawl is used.
 
-Implementation `e710d0f75b68aabae0352beb98b29a2ec004ef42`:
+Original implementation `e710d0f75b68aabae0352beb98b29a2ec004ef42` (before the live R2 switch):
 - [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/42073133652):
   PASS, 59/59 unit tests, typecheck/build, release-policy checks, server-only output checks,
   and 8 public browser checks (38 connected cases intentionally skipped here; API CI runs them).
@@ -63,7 +65,30 @@ Relevant existing CI commands (unchanged workflows):
   `go test -race ./...`, targeted classifier/extraction benchmark tests and cross-builds with
   `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` and `GOARCH=arm64`. Workflow unchanged.
 
-## Visual review
+## R2 live-switch follow-up (2026-11-05)
+
+The owner reports that nightly encrypted account/profile backups now go to private bucket
+`naukri247-backups` in Asia-Pacific, and optional résumé storage is enabled in production
+using private bucket `naukri247-resumes` in Asia-Pacific. These are supplied operational facts;
+this task does not access or reconfigure either bucket or the live API.
+
+Privacy copy, unit/browser privacy assertions, SPEC RL-5 and TRACEABILITY now match that
+state, including the 70-day bucket rule and unchanged Azure 7-day restore points. The
+résumé checkbox remains off by default and copies remain deletable. The account-menu,
+review-summary and heading-spacing implementation is unchanged by this follow-up.
+
+The **only ops change** is `# no_head = true` in the commented `[naukri247-r2]` example.
+A short BACKUP.md switch note explains the owner's rclone 1.60 post-upload HEAD with
+`?versionId` → R2 501 observation. Content-MD5 still accompanies uploads; existing
+`ops/bin/naukri247-backup:220`–`:223` lists and checks the encrypted file's remote size
+before uploading the manifest. No script, service, workflow or release-policy change.
+
+Existing ops CI is triggered by the example/runbook paths and is required green along
+with API/web/crawler on the final SHA. It exercises local-remote backup/restore, not a live
+R2 bucket; the production rclone/R2 compatibility observation comes from the owner.
+Follow-up privacy captures at 360/1280 in both themes are inspected from CI before handoff.
+
+## Original visual review (before the R2 follow-up)
 
 Public privacy-page captures from web CI inspected at 360 and 1280 in both dark and light.
 No clipping/overflow; backup retention, optional-storage notice and contact/deletion copy
@@ -85,8 +110,7 @@ GitHub artifacts expire after 7 days. These are synthetic CI users/files, no rea
 
 ## Final handoff verification
 
-The follow-up changes only this report and a TRACEABILITY wording clarification. Before
-handoff, verify API/web/crawler success again for the final branch HEAD, including the
+For the R2 follow-up, before handoff verify ops/API/web/crawler success again for the final branch HEAD, including the
 production-build browser step. The final response supplies that exact SHA and run URLs;
 the implementation-run links above remain the reproducible source for this visual review.
 Use `git rev-parse HEAD` and `gh run list --branch task/04c-a-privacy-copy --commit <HEAD>
@@ -95,7 +119,7 @@ No merge, release dispatch or deploy command is part of this handoff.
 
 ## Scope and limitations
 
-Only web implementation/tests and requested docs change. API, crawler, workflows, release
-policy, Worker bindings and body caps remain unchanged. No live service or personal records
+Only web privacy copy/tests, requested docs and the one rclone example setting change in the
+R2 follow-up. API, crawler, workflows, release policy, Worker bindings and body caps remain unchanged. No live service or personal records
 are accessed. Operational deployment claims follow the user's supplied current-state facts;
 BACKUP.md is an install runbook whose introductory not-installed status predates those facts.
