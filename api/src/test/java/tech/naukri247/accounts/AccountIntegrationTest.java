@@ -84,7 +84,7 @@ class AccountIntegrationTest {
     assertEquals(200, response.statusCode());
     var payload = JSONObjectUtils.parse(response.body());
     assertEquals(Set.of("sha", "databaseReachable"), payload.keySet());
-    assertEquals(System.getenv("GITHUB_SHA"), payload.get("sha"));
+    assertEquals(System.getenv().getOrDefault("GITHUB_SHA", "development"), payload.get("sha"));
     assertEquals(true, payload.get("databaseReachable"));
     assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
   }

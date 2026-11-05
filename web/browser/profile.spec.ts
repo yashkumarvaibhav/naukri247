@@ -56,8 +56,8 @@ test("unsaved draft warns on links and unload, saves cleanly and still scrubs on
   const cancelled=page.waitForEvent("dialog");const click=page.getByRole("link",{name:"Browse jobs",exact:true}).last().click();
   const warning=await cancelled;expect(warning.type()).toBe("confirm");await warning.dismiss();await click;
   await expect(page).toHaveURL(/\/profile$/);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
-  const unload=page.waitForEvent("dialog");const reload=page.reload().catch(()=>null);const unloadWarning=await unload;
-  expect(unloadWarning.type()).toBe("beforeunload");await unloadWarning.dismiss();await reload;
+  const unload=page.waitForEvent("dialog");await page.close({runBeforeUnload:true});const unloadWarning=await unload;
+  expect(unloadWarning.type()).toBe("beforeunload");await unloadWarning.dismiss();expect(page.isClosed()).toBe(false);
   await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   await save(page);await page.reload();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   await page.getByLabel("Headline",{exact:true}).fill("Discarded only on confirmation");
