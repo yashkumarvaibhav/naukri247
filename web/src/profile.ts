@@ -82,16 +82,16 @@ function profileClient(schema: Record<string, Field[]>): void {
   }
   function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the résumé right now. Try again, or fill your profile by hand.");}
   async function readResume(file:File):Promise<void>{
-    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();window.scrollTo(0,0);return;}
-    busy=true;render();window.scrollTo(0,0);const turn=generation;let response:Response;
-    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();window.scrollTo(0,0);return;}
+    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
+    busy=true;render();window.scrollTo({top:0,left:0,behavior:"instant"});const turn=generation;let response:Response;
+    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
     busy=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
     let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
-    if(!response.ok){importError=resumeError(data.code,response.status);render();window.scrollTo(0,0);return;}
+    if(!response.ok){importError=resumeError(data.code,response.status);render();window.scrollTo({top:0,left:0,behavior:"instant"});return;}
     original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=data.message;
     const incoming=data.profile as Row;
     for(const key of Object.keys(incoming)){choices[key]=version?"keep":"use";if(!version && (key!=="basics"||Object.keys(incoming.basics||{}).length))draft[key]=structuredClone(incoming[key]);}
-    changed();render();window.scrollTo(0,0);
+    changed();render();window.scrollTo({top:0,left:0,behavior:"instant"});
   }
   function importPanel():HTMLElement{
     const panel=node("section","",{class:"resume-import","aria-labelledby":"resume-start"});append(panel,node("h2","Start with your résumé",{id:"resume-start"}),node("p","PDF or Word (.docx), up to 2 MB. Review and edit before saving. No AI is used."));
@@ -101,8 +101,8 @@ function profileClient(schema: Record<string, Field[]>): void {
     if(busy)append(panel,node("p","Reading your résumé…",{role:"status"}));if(importError)append(panel,node("p",importError,{role:"alert"}));
     if(imported){const cards=node("div","",{class:"resume-review-cards"});append(panel,node("h2","Review your résumé draft"),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
       for(const [key,title]of [["basics","Contact & links"],...sections.filter(([id])=>!["basics"].includes(id!))]){
-        const card=node("article","",{class:"resume-card"});const status=key==="basics"||key==="availability"?"Check this":imported.sections[key!]||"Empty";append(card,node("h3",title!),node("span",status,{class:"chip"}));
-        const value=imported.profile[key!];const preview=typeof value==="string"?value:Array.isArray(value)?value.map((x:Row)=>x.name||x.title||x.institute||x.company||"").filter(Boolean).join(" · "):Object.values(value||{}).filter(x=>typeof x==="string").join(" · ");append(card,node("p",preview||"Add what matters to you.",{class:"muted"}));
+        const card=node("article","",{class:"resume-card"});const value=imported.profile[key!];const status=imported.sections[key!]||(Object.values(value||{}).some(item=>Array.isArray(item)?item.length>0:item!==""&&item!==null&&item!==undefined&&item!==false)?"Check this":"Empty");append(card,node("h3",title!),node("span",status,{class:"chip"}));
+        const preview=typeof value==="string"?value:Array.isArray(value)?value.map((x:Row)=>x.name||x.title||x.institute||x.company||"").filter(Boolean).join(" · "):Object.values(value||{}).filter(x=>typeof x==="string").join(" · ");append(card,node("p",preview||"Add what matters to you.",{class:"muted"}));
         if(key==="skills"&&Array.isArray(value)){const chips=node("div","",{class:"chips"});for(const skill of value)append(chips,node("span",skill.name+(skill.custom?" · Custom":" · Catalog"),{class:"chip"}));append(card,chips,button("Add more skills",()=>{active="skills";render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));}
         if(version&&original){const id="resume-merge-"+key;const select=node("select","",{id});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));if(Array.isArray(value))append(select,node("option","Add résumé items",{value:"add"}));select.value=choices[key!]||"keep";select.addEventListener("change",()=>{choices[key!]=select.value;const chosen=select.value==="keep"?original![key!]:select.value==="add"?[...(original![key!]||[]),...(value||[])]:value;draft![key!]=structuredClone(chosen);changed();render();});append(card,node("label",title+" import choice",{for:id}),select);}
         append(card,button("Edit "+title,()=>{active=key==="summary"?"basics":key!;render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));append(cards,card);

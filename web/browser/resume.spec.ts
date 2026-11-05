@@ -4,7 +4,7 @@ import type { Page,TestInfo } from "@playwright/test";
 import path from "node:path";
 
 const fixture=(file:string)=>path.resolve("fixtures/resumes",file);
-async function capture(page:Page,info:TestInfo,name:string){await page.evaluate(()=>{scrollTo(0,0);return document.fonts.ready;});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);const target=info.outputPath(`resume-${name}-${info.project.name}.png`);await page.screenshot({path:target,fullPage:true});await info.attach(name,{path:target,contentType:"image/png"});}
+async function capture(page:Page,info:TestInfo,name:string){await page.evaluate(()=>{scrollTo({top:0,left:0,behavior:"instant"});return document.fonts.ready;});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);const target=info.outputPath(`resume-${name}-${info.project.name}.png`);await page.screenshot({path:target,fullPage:true});await info.attach(name,{path:target,contentType:"image/png"});}
 async function upload(page:Page,file="synthetic.pdf"){await page.getByLabel("Upload résumé",{exact:true}).setInputFiles(fixture(file));}
 async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
 
