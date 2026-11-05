@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "NAUKRI247_AUTH_PEPPER=synthetic-production-test-pepper-000000",
       "NAUKRI247_TOTP_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       "NAUKRI247_GATEWAY_KEY=synthetic-worker-gateway-key-000000000",
-      "NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1/test?sslmode=require"
+      "NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1/test?sslmode=verify-full"
     })
 @ActiveProfiles("production")
 @Import({Security.class, Settings.class, GatewaySecurityTest.Build.class})
@@ -133,7 +133,13 @@ class GatewaySecurityTest {
         "NAUKRI247_DATABASE_URL",
         "jdbc:postgresql://127.0.0.1/test?sslmode=require&sslmode=disable");
     assertThrows(IllegalStateException.class, () -> new Settings(env));
-    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require");
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full");
     assertTrue(new Settings(env).production);
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=require");
+    assertThrows(IllegalStateException.class, () -> new Settings(env));
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslfactory=org.postgresql.ssl.NonValidatingFactory");
+    assertThrows(IllegalStateException.class, () -> new Settings(env));
+    env.setProperty("NAUKRI247_DATABASE_URL", "jdbc:postgresql://127.0.0.1/test?sslmode=verify-full&sslhostnameverifier=unsafe");
+    assertThrows(IllegalStateException.class, () -> new Settings(env));
   }
 }

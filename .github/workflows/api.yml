@@ -54,12 +54,31 @@ jobs:
           name: naukri247-formatted-source-${{ github.sha }}
           path: api/src/**/*.java
           retention-days: 7
-      - name: Create isolated least-privilege API role
-        run: |
-          psql "$CI_ADMIN_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA jobs; CREATE TABLE jobs.role_probe(id integer); INSERT INTO jobs.role_probe VALUES (1);'
-          psql "$CI_ADMIN_URL" -v ON_ERROR_STOP=1 -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
+      - name: Build Azure-like non-superuser admin and separate crawler fixture
+        run: psql "$CI_SUPERUSER_URL" -X -v ON_ERROR_STOP=1 -f ops/ci-azure-roles.sql
         env:
-          CI_ADMIN_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
+          CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
+      - name: Provision API as non-superuser admin; unsafe jobs grants must abort atomically
+        run: |
+          for unsafe in schema table; do
+            if [ "$unsafe" = schema ]; then
+              psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE ON SCHEMA jobs TO PUBLIC'
+            else
+              psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON jobs.role_probe TO PUBLIC'
+            fi
+            if psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql > "$RUNNER_TEMP/naukri247-role-refusal.log" 2>&1; then
+              echo 'Unsafe jobs grant unexpectedly accepted'; exit 1
+            fi
+            grep -q 'API isolation failed' "$RUNNER_TEMP/naukri247-role-refusal.log"
+            psql "$CI_ADMIN_URL" -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regrole('naukri247_api') IS NOT NULL OR to_regnamespace('app') IS NOT NULL THEN RAISE EXCEPTION 'partial provisioning survived'; END IF; END \$\$"
+            psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE USAGE ON SCHEMA jobs FROM PUBLIC; REVOKE SELECT ON jobs.role_probe FROM PUBLIC'
+          done
+          psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
+          psql "$CI_ADMIN_URL" -X -f ops/verify-api-admin.sql
+          psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'BEGIN; INSERT INTO jobs.role_probe VALUES (2); UPDATE jobs.role_probe SET id=3 WHERE id=2; SELECT * FROM jobs.role_probe; DELETE FROM jobs.role_probe WHERE id=3; ROLLBACK;'
+        env:
+          CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
+          CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
       - name: API suites and fresh schema migrations
         run: mvn -B -f api/pom.xml -Drelease.sha="$GITHUB_SHA" verify
       - name: Prove app migrations and jobs isolation as API login

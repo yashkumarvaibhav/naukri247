@@ -1,6 +1,6 @@
--- Run once as the database administrator, connected to the target database.
--- psql -v api_password=...: supply via a protected file/prompt, never a shell history value.
--- This fail-closed placeholder is supplied by the operator; no password in this template.
+-- Run once as the database-owning Azure admin (CREATEROLE/CREATEDB, not superuser).
+-- Supply api_password through a protected psql input file, never command history.
+\set ON_ERROR_STOP on
 \if :{?api_password}
 \else
 \echo 'Set api_password through a protected psql input file before applying this template'
@@ -9,19 +9,32 @@
 BEGIN;
 CREATE ROLE naukri247_api LOGIN PASSWORD :'api_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 6;
--- Azure enforces require_secure_transport=on; the production app also requires sslmode=require.
+-- PG16+ gives the creator ADMIN only, not SET/INHERIT. Add SET temporarily, never INHERIT.
+GRANT naukri247_api TO CURRENT_USER WITH ADMIN FALSE, INHERIT FALSE, SET TRUE;
 SELECT format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO naukri247_api', current_database()) \gexec
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON SCHEMA jobs FROM PUBLIC, naukri247_api;
-REVOKE ALL ON ALL TABLES IN SCHEMA jobs FROM PUBLIC, naukri247_api;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA jobs FROM PUBLIC, naukri247_api;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA jobs FROM PUBLIC, naukri247_api;
--- Run as the existing jobs owner too if different from the admin executing this file.
-ALTER DEFAULT PRIVILEGES IN SCHEMA jobs REVOKE ALL ON TABLES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES IN SCHEMA jobs REVOKE ALL ON SEQUENCES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES IN SCHEMA jobs REVOKE ALL ON FUNCTIONS FROM PUBLIC;
+-- jobs belongs to the crawler, not this admin. Inspect effective privileges; never mutate jobs.
+DO $$
+BEGIN
+ IF to_regnamespace('jobs') IS NULL THEN RAISE EXCEPTION 'jobs schema must exist'; END IF;
+ IF has_schema_privilege('naukri247_api', 'jobs', 'USAGE,CREATE')
+    OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f')
+               AND has_table_privilege('naukri247_api', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='jobs' AND c.relkind='S'
+               AND has_sequence_privilege('naukri247_api', c.oid, 'USAGE,SELECT,UPDATE'))
+    OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               WHERE n.nspname='jobs' AND has_function_privilege('naukri247_api', p.oid, 'EXECUTE'))
+ THEN RAISE EXCEPTION 'API isolation failed: crawler owner must review jobs grants'; END IF;
+END $$;
 CREATE SCHEMA app AUTHORIZATION naukri247_api;
+SET LOCAL ROLE naukri247_api;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
+RESET ROLE;
 ALTER ROLE naukri247_api SET search_path = app, pg_catalog;
+REVOKE naukri247_api FROM CURRENT_USER GRANTED BY CURRENT_USER;
+-- The bootstrap-granted ADMIN-only membership cannot be removed by a non-superuser.
+-- It remains SET FALSE / INHERIT FALSE; the admin retains role-management authority only.
 COMMIT;
