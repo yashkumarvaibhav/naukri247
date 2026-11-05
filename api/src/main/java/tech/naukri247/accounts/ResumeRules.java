@@ -487,7 +487,7 @@ final class ResumeRules {
 
   static void period(String value, ObjectNode row, boolean ongoing) {
     String dated =
-        value.lines().filter(s -> !BULLET.matcher(s).matches()).reduce("", (a, b) -> a + "\n" + b);
+        String.join("\n", value.lines().filter(s -> !BULLET.matcher(s).matches()).toList());
     var m = MONTH.matcher(dated);
     var months = new ArrayList<String>();
     while (m.find() && months.size() < 2) {

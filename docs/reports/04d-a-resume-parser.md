@@ -138,6 +138,6 @@ The existing uncooperative-library-call quarantine limitation remains documented
 
 Complex independent columns, rotated PDF text/link geometry, images/scans, arbitrary unknown headings and
 ambiguous entry layouts can still need manual correction. Personal-domain versus shared-site labels are best
- effort and editable. Year-only education text in coursework is an intentional schema-compatible review fallback.
+effort and editable. Year-only education text in coursework is an intentional schema-compatible review fallback.
 Partial fields never imply a complete or saved profile. Live owner verification and rollout are still separate
 orchestrator tasks; no merge or deployment was performed here.
