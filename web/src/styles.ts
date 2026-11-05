@@ -1,4 +1,13 @@
 export const SITE_CSS = `
+.account-panel .privacy-consent { display:block; }
+.account-panel .privacy-consent a { display:inline; }
+.account-menu { position:relative; }
+.account-menu summary { cursor:pointer; color:var(--muted); }
+.account-menu>div { position:absolute;right:0;top:32px;min-width:180px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;z-index:50; }
+.account-menu>div a { display:block; margin-bottom:10px; }
+.header:has(.account-menu) .nav { font-size:14px;gap:10px; }
+@media(max-width:500px){.header:has(.account-menu) .header-inner{gap:12px;flex-wrap:wrap;padding:12px 0}.header:has(.account-menu) .nav{width:100%;justify-content:space-between}.header:has(.account-menu) .wordmark{font-size:23px}}
+
 @font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:400 800;font-display:swap;src:url("/fonts/bricolage-grotesque.woff2") format("woff2")}
 @font-face{font-family:"DM Sans";font-style:normal;font-weight:100 1000;font-display:swap;src:url("/fonts/dm-sans.woff2") format("woff2")}
 @font-face{font-family:"DM Mono";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/dm-mono-400.woff2") format("woff2")}
