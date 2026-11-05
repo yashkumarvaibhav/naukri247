@@ -363,9 +363,9 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   }
   function viewbar():HTMLElement{const bar=node("div","",{class:"profile-viewbar",role:"group","aria-label":"Profile view"});for(const [id,title]of [["edit","Edit"],["preview","Preview"]] as [string,string][]){const b=button(title,()=>{view=id;root!.dataset.view=view;bar.querySelectorAll("button").forEach(other=>other.setAttribute("aria-pressed",String(other===b)));},"btn tiny");b.setAttribute("aria-pressed",String(view===id));append(bar,b);}return bar;}
   function connection():void{
-    const main=root!.querySelector(".profile-main");if(!main)return;let notice=root!.querySelector("#profile-connection");
+    const main=root!.querySelector<HTMLElement>(".profile-main");if(!main)return;let notice=root!.querySelector<HTMLElement>("#profile-connection");
     if(!offline){notice?.remove();return;}if(notice)return;
-    notice=node("div","",{id:"profile-connection",class:"profile-notice"});append(notice,node("p","We can't reach our servers right now. Your draft is still here.",{role:"status"}),button("Check again",()=>{void revalidate(true);}));main.prepend(notice);
+    notice=node("div","",{id:"profile-connection",class:"profile-notice"});append(notice,node("p","We can't reach our servers right now. Your draft is still here.",{role:"status"}),button("Check again",()=>{void revalidate(true);}));main.insertBefore(notice,main.firstChild);
   }
   function mainColumn():HTMLElement{
     const main=node("div","",{class:"profile-main"});

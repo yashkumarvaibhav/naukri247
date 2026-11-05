@@ -25,7 +25,7 @@ Everything runs on free tiers.
 | Part | Where | Notes |
 |---|---|---|
 | Crawler (public job data only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
-| Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia for now; moves to an India region before real users' data (see QUESTIONS Q-01). |
+| Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia (Hong Kong). D-061 (2026-11-06): launch from here; no India move before launch (revisited only if a free Oracle Hyderabad server lands; DPDP cross-border rules re-checked at the launch gate). See QUESTIONS Q-01. |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
 | Files (resumes) and backups | Cloudflare R2 (private bucket) — see §13a | Users' data never on Mudit's server; public job-data backups may also be kept there. |
@@ -64,10 +64,12 @@ the database stays in East Asia until Q-01's move before broad launch.
   and our encrypted nightly account/profile backups in private Cloudflare R2 storage in Asia-Pacific for
   up to about 8 weeks (14 daily + 8 weekly copies), with a bucket rule deleting anything older than
   70 days; removed records may remain until backups age out.
-  The résumé notice must match the storage setting: read in memory, nothing saved before confirmation,
+  The resume notice must match the storage setting: read in memory, nothing saved before confirmation,
   and an optional private R2 copy in Asia-Pacific only when storage is configured (enabled in production)
   and the user opts in (off by default); copies are deletable;
   otherwise discard the file after reading. Sign-up states that creating an account accepts this notice.
+  D-061: the notice states the East Asia (Hong Kong) location and "If our hosting region changes, we will update
+  this notice first." (no promise to move to India before launch).
 - **RL-6 Rollback.** Worker: roll back to the previous version ID (currently public preview `71644a0a…`).
   API: keep the previous jar and restart it. Migrations are forward-only and additive, so the previous jar
   still works on the newer schema. The runbook states the exact commands.

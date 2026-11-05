@@ -4,7 +4,7 @@ Prepared 2026-11-05 for RL-1–RL-8, D-047/D-048; updated for audit follow-ups 0
 04r changes code and documentation only. The owner and orchestrator perform these steps after independent
 audit and explicit approval to create resources, merge and deploy. Q-02's proposed VM still needs that approval.
 Sign-up is open; real personal data will be stored in Azure East Asia (Hong Kong) during this pilot (Q-01).
-Move to an India region and re-check the privacy/DPDP requirements before broad launch. No legal-compliance
+D-061 (2026-11-06): no India move before launch; re-check the privacy/DPDP cross-border requirements at the launch gate. No legal-compliance
 claim is made here. Résumé import, in-app deletion, R2 backups and search/matching are later slices.
 
 ## 1. Freeze and obtain one candidate (no provider changes)

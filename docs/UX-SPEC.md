@@ -47,9 +47,9 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-5 | Optional two-step setup after verification | QR + key, confirm code, 10 recovery codes (download/copy, confirm saved); **Skip for now**. Completion/skip signs in automatically. |
 | U-5a | First-sign-in profile prompt | **Complete your profile for personalized job matching**; includes automatic sign-in after signup, working Skip for now to authenticated jobs, acknowledgement persisted |
 | U-6 | Forgot password | Email → code → new password (two-step code too if enabled) |
-| U-7 | Build profile — start | "Upload resume" or "Start from scratch" |
-| U-8 | Resume parse review | Draft profile with found / empty sections, edit everything, confirm |
-| U-9 | Profile editor | Sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker |
+| U-7 | Build profile — start | "Upload resume" or "Start from scratch" (in the profile rail, §3a) |
+| U-8 | Resume parse review | Draft profile with found / empty sections rendered as structured entries (§3a), edit everything, confirm |
+| U-9 | Profile editor | Rail · editor · live preview (§3a); sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker, labelled profile links |
 | U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
 | U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
 | U-12 | Filters drawer | **Field** (Software & IT / Chips & Electronics) then sub-domain chips (multi-select); all other SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
@@ -76,6 +76,59 @@ profile editor/parser; it must not pretend to have parsed or saved a completed p
 4. Work preferences step asks: job types (full-time, internship, contract, part-time), work modes, preferred
    locations, open to relocate, expected salary/stipend.
 5. When complete enough (PR-5) → U-10.
+
+## 3a. Profile page v2 (D-056, D-057, 2026-11-06)
+
+**Layout (like the jobs page).** Full app container width (`min(1680px, 100% − 48px)`), no narrow centred
+column. Title "Build your profile" with the save state on the right. From 1024 px three columns:
+- **Left rail (sticky):** completion % with a bar and a 4-item checklist (name/headline/city; education,
+  experience or a project; at least 5 skills; work preferences — the same rule as the API's `computed`,
+  updated live from the draft), the section nav (with a small count or ✓ per section), and the resume box:
+  **Upload resume**, **Start from scratch**, "PDF or Word (.docx), up to 2 MB", private copies with Delete.
+- **Centre:** resume status/errors and the review (when importing), then the editor for the selected section
+  and Save / Browse jobs with the status message next to Save.
+- **Right panel (sticky, scrolls on its own):** the full profile **preview**, updated live from the unsaved
+  draft: name, headline, city · email · phone, labelled links; then Summary, Education (institute bold,
+  degree · branch, dates "Aug 2023 – Jun 2027 (expected)", grade, coursework), Experience (company bold,
+  role · type, dates · location · work mode, tech chips, bullets), Projects (title bold, one-liner,
+  role · team · dates, links, stack chips, bullets), Skills (chips by group, level/years), Achievements,
+  Certifications, Publications, Availability and Work preferences. An empty section is one quiet
+  "+ Add …" line that opens that section.
+Under 1024 px the page stacks: title, a compact rail (completion, a horizontally scrolling section bar,
+resume buttons), an **Edit / Preview** toggle, then the editor or the preview. 360 px fits without
+horizontal scroll; both themes.
+
+**Resume review (U-8).** Same per-section cards, status chips (Found / Check this / Empty), per-section
+Keep mine / Use resume / Add resume items for existing profiles and the explicit "Looks good — save profile"
+— but each card shows the same structured entry rendering as the preview (no "·"-joined run-on text).
+Empty cards say "Nothing found." The summary line is computed in the website from the section states
+(§6 "Partial parse"); the API's message text is not used. Nothing is saved before confirmation.
+
+**Profile links (basics).** Rows of *label picker + URL + Remove*. Default rows **LinkedIn, GitHub,
+Portfolio** are always offered; rows without a URL are never saved. "+ Add link" adds a row (max 10 in
+total) whose label is picked from LinkedIn, GitHub, Portfolio, LeetCode, Codeforces, Code360, Kaggle,
+HackerRank, CodeChef, Stack Overflow, Medium, Behance, Dribbble or **Other** (custom label, ≤ 80
+characters). Pasting a URL into a row without a chosen label suggests the label from the host
+(e.g. `leetcode.com` → LeetCode, `naukri.com/code360` → Code360). Only http(s) links the API accepts;
+a bare `github.com/x` becomes `https://github.com/x` on leaving the field; anything else shows "Use a full
+link that starts with https://" and blocks saving with "Check your profile links: …". The preview shows
+each label as a link opening in a new tab (`rel="noopener noreferrer"`).
+
+**Loading.** The server sends the page frame (title, rail, nav, preview panel with placeholders and a
+small "Loading your profile…" status) so it paints at once. The browser then makes one parallel wave:
+`/api/auth/me`, `/api/profile`, `/api/profile/catalog` (kept in memory for retries) and
+`/api/profile/resume`. If the session is gone the page shows "Sign in to open your profile"; if the API
+can't be reached, "Your profile is taking a break" with Try again.
+
+**Session re-checks.** Window focus / tab visible triggers a **silent** `/api/auth/me` check at most once
+per 60 s, never hiding or re-drawing the page (a click on Upload resume after returning from the file
+picker always works). The page is scrubbed only when the check says the session ended (401/403) or
+changed (different session); a sign-out in another tab (BroadcastChannel) scrubs instantly. If the server
+can't be reached, a quiet notice says "We can't reach our servers right now. Your draft is still here."
+with **Check again**; the draft stays visible.
+
+**Copy.** "resume" everywhere users read it (no accents, D-057). No filler lines (e.g. no "Save a little at
+a time…", "No AI is used", "Completion is advisory…", "Personalized matching is coming separately").
 
 ## 4. "Your search" summary (SF-2) — copy
 
@@ -108,7 +161,7 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 | Password-protected PDF | "This PDF is password-protected, so we can't read it. Upload an unlocked copy or fill your profile by hand." |
 | Scanned / image-only | "This looks like a scanned image — there's no text we can read. Upload a PDF exported from Word/Docs/LaTeX, or fill your profile by hand." |
 | Couldn't find sections | "We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts." |
-| Partial parse | "We filled 5 of 8 sections. The ones marked Empty need your help." |
+| Partial parse | "We filled 5 of 8 sections. 3 sections are marked Empty and need your help." (singular: "1 section is marked Empty and needs your help."; none empty: "We filled all 8 sections. Check each one before saving."; all empty: the "Couldn't find sections" message). Computed in the website from section states. |
 | Code sent | "If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes." |
 | Wrong code | "That code doesn't match. You have 3 tries left." |
 | Username taken | "That username is taken. Try `yash.vaibhav2` or another one." |
