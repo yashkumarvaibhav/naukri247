@@ -1,0 +1,50 @@
+import { test, expect } from "./ci-test.ts";
+import { isolatedSession } from "./auth-fixture.ts";
+import type { Page,TestInfo } from "@playwright/test";
+import path from "node:path";
+
+const fixture=(file:string)=>path.resolve("fixtures/resumes",file);
+async function capture(page:Page,info:TestInfo,name:string){await page.evaluate(()=>{scrollTo({top:0,left:0,behavior:"instant"});return document.fonts.ready;});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);const target=info.outputPath(`resume-${name}-${info.project.name}.png`);await page.screenshot({path:target,fullPage:true});await info.attach(name,{path:target,contentType:"image/png"});}
+async function upload(page:Page,file="synthetic.pdf"){await page.getByLabel("Upload résumé",{exact:true}).setInputFiles(fixture(file));}
+async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
+
+test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
+
+test("PDF upload review edit save reload and optional private copy delete",async({page},info)=>{
+  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+  await expect(page.getByLabel("Keep a private copy of my résumé")).toHaveCount(0);await upload(page);
+  await expect(page.getByRole("heading",{name:"Review your résumé draft",exact:true})).toBeVisible();await expect(page.getByText("We filled 8 of 8 sections. The ones marked Empty need your help.",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Synthetic Candidate");expect((await (await page.request.get("/api/profile")).json()).version).toBe(0);
+  await expect(page.getByLabel("Keep a private copy of my résumé")).not.toBeChecked();await page.getByLabel("Headline",{exact:true}).fill("Reviewed synthetic headline");await capture(page,info,"review");
+  await page.getByLabel("Keep a private copy of my résumé").check();await save(page);await expect(page.getByText("Profile saved and private résumé copy kept.",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Delete copy",exact:true})).toHaveCount(1);await capture(page,info,"saved-copy");
+  await page.reload();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Reviewed synthetic headline");await expect(page.getByRole("button",{name:"Delete copy",exact:true})).toBeVisible();await page.getByRole("button",{name:"Delete copy",exact:true}).click();await expect(page.getByText("Private résumé copy deleted. Your saved profile is unchanged.",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Delete copy",exact:true})).toHaveCount(0);expect(errors).toEqual([]);
+});
+
+test("DOCX import preserves saved sections until explicit per-section merge",async({page},info)=>{
+  await page.getByLabel("Full name",{exact:true}).fill("My saved name");await page.getByLabel("Summary",{exact:true}).fill("My saved summary");await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");
+  await upload(page,"synthetic.docx");await expect(page.getByRole("heading",{name:"Review your résumé draft",exact:true})).toBeVisible();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("My saved name");await expect(page.getByLabel("Summary",{exact:true})).toHaveValue("My saved summary");
+  await page.getByLabel("Education import choice",{exact:true}).selectOption("add");await page.getByLabel("Summary import choice",{exact:true}).selectOption("use");await expect(page.getByLabel("Summary",{exact:true})).toHaveValue("Synthetic résumé for CI only.");await capture(page,info,"merge");await save(page);await page.reload();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("My saved name");await expect(page.getByLabel("Summary",{exact:true})).toHaveValue("Synthetic résumé for CI only.");await page.getByRole("button",{name:"Education",exact:true}).click();await expect(page.getByLabel("Institute",{exact:true})).toHaveValue("Example Institute");expect((await (await page.request.get("/api/profile/resume")).json()).copies).toEqual([]);
+});
+
+const cases=[
+ ["wrong.pdf","We can read PDF or Word (.docx) files. Please upload one of those, or fill your profile by hand."],
+ ["huge.pdf","That file is over 2 MB. Try exporting a smaller PDF, or fill your profile by hand."],
+ ["password.pdf","This PDF is password-protected, so we can't read it. Upload an unlocked copy or fill your profile by hand."],
+ ["scanned.pdf","This looks like a scanned image — there's no text we can read. Upload a PDF exported from Word/Docs/LaTeX, or fill your profile by hand."],
+ ["broken.pdf","We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts."],
+ ["many-pages.pdf","This file needs more resources than we can safely use. Try a shorter PDF, or fill your profile by hand."],
+ ["zip-bomb.docx","This file needs more resources than we can safely use. Try a shorter PDF, or fill your profile by hand."],
+];
+test("specific file errors retain the draft and manual way forward",async({page},info)=>{await page.getByLabel("Headline",{exact:true}).fill("Draft retained");for(const [file,message]of cases){await upload(page,file);await expect(page.getByRole("alert")).toHaveText(message!);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Draft retained");await capture(page,info,"error-"+file);}await page.getByRole("button",{name:"Start from scratch",exact:true}).click();await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Draft retained");expect((await (await page.request.get("/api/profile")).json()).version).toBe(0);});
+
+test("no sections and transport timeout concurrency rate-limit unavailable messages",async({page},info)=>{
+  await upload(page,"partial.pdf");await expect(page.getByText("We filled 5 of 8 sections. The ones marked Empty need your help.",{exact:true})).toBeVisible();await expect(page.locator(".resume-card .chip").filter({hasText:"Empty"}).first()).toBeVisible();await capture(page,info,"partial");
+  await upload(page,"unknown.pdf");await expect(page.getByText("We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.",{exact:true})).toBeVisible();await capture(page,info,"unknown-sections");
+  for(const [code,status,message]of [["resume_timeout",422,"Reading this file took too long. Try a simpler PDF, or fill your profile by hand."],["resume_busy",503,"We're reading other résumés right now. Please try again in a moment."],["resume_rate_limited",429,"You've reached the résumé upload limit. Please wait before trying again."],["unavailable",503,"We couldn't read the résumé right now. Try again, or fill your profile by hand."]] as const){await page.route("**/api/profile/resume",route=>route.request().method()==="POST"?route.fulfill({status,contentType:"application/json",body:JSON.stringify({code})}):route.continue());await upload(page);await expect(page.getByRole("alert")).toHaveText(message);await capture(page,info,"error-"+code);await page.unroute("**/api/profile/resume");}
+});
+
+test("storage off hides consent and both headers fit and support keyboard signout",async({page,context},info)=>{
+  await page.route("**/api/profile/resume",route=>route.request().method()==="GET"?route.fulfill({status:200,contentType:"application/json",body:'{"storageEnabled":false,"copies":[]}'}):route.continue());await page.reload();await upload(page);await expect(page.getByRole("heading",{name:"Review your résumé draft",exact:true})).toBeVisible();await expect(page.getByLabel("Keep a private copy of my résumé")).toHaveCount(0);await save(page);
+  const header=page.locator("header");for(const title of ["Sign in","Sign up","What we serve","How it works","Experience"])await expect(header.getByRole("link",{name:title,exact:true})).toHaveCount(0);await expect(header.locator(".wordmark")).toHaveAttribute("href","/jobs");await page.goto("/");await expect(page).toHaveURL(/\/jobs$/);await capture(page,info,"app-header");
+  const menu=page.locator(".account-menu summary");await menu.focus();await page.keyboard.press("Enter");await expect(page.getByRole("link",{name:"Account & sessions",exact:true})).toBeVisible();await page.keyboard.press("Escape");await expect(menu).toBeFocused();await expect(page.getByRole("button",{name:"Sign out",exact:true})).toBeHidden();await menu.click();await page.getByRole("button",{name:"Sign out",exact:true}).click();await expect(page).toHaveURL(/\/signin/);await expect(page.locator("header").getByRole("link",{name:"Sign up",exact:true})).toBeVisible();await capture(page,info,"signed-out-header");await context.clearCookies();await page.goto("/signup");const notice=page.locator(".privacy-consent");await expect(notice).toHaveText("Creating an account means you accept our privacy notice.");expect(await notice.locator(".privacy-ending").evaluate(e=>e.getClientRects().length)).toBe(1);await capture(page,info,"privacy-line");
+});

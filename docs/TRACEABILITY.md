@@ -85,12 +85,12 @@ no production rollout or profile/matching completion is claimed.
 | AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
-| AU-10 / PR-3 / PR-4 / MA-* | todo | | | Account deletion, résumé upload/parsing and matching remain separate slices. |
-| DM-2 | partial | `V003__manual_profiles.sql`; `Profiles` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; résumé/search/tracker records deferred. |
+| AU-10 / MA-* | todo | | | Account deletion and matching remain separate slices. |
+| DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`; `Profiles`, `Resumes` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; private résumé metadata + upload admission implemented; search/tracker records deferred. |
 | PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
 | PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
 | PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Advisory 4-check completion implemented. Default-search creation / U-10 / SF-2 and matching explicitly deferred. |
-| U-5a / U-7 / U-9 | partial | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor implemented; résumé start/review remains deferred. |
+| U-5a / U-7 / U-9 | done (source/CI) | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor and résumé start/review implemented in 04c. |
 
 
 ## 2026-11-04 access revision — jobs require an account
@@ -152,3 +152,16 @@ payload and decoded real QR issuer/label; username integration test. Implementat
 SHA `0a3cc7a` passed API/web/crawler CI (55 Java + 55 web unit tests; 30 production
 browser cases without skips). Header/privacy/profile captures inspected at both
 widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
+
+## 04c résumé import and live-check fixes (2026-11-05)
+
+| Requirement | State | Implementation | Evidence / limits |
+|---|---|---|---|
+| PR-3 / U-7 / U-8 | implemented (audit pending); CI in report | ResumeController, ResumeParser, ResumeExtraction, ResumeRules; profile.ts review/merge/editor | ResumeRulesTest, ResumeExtractionTest, ResumeParserTest; HTTP draft→versioned save; resume.spec.ts at 360/1280 on dev and production |
+| PR-4 | implemented (audit pending); CI in report | Content sniffing, bounded PDF/DOCX parsing; exact UX §6 file messages; partial/no-section drafts | synthetic wrong/large/locked/scanned/corrupt/many-page/bomb/partial fixtures; timeouts, concurrency, rate limits; no real résumés |
+| DM-2 résumé portion | implemented (audit pending); CI in report | V004 metadata + durable per-user admission; ResumeStorage.None and S3; owner-only delete | none production default, fake S3 real client, explicit copy only after saved version, no text stored; unconfirmed writes remain deletable |
+| D-052 (1)–(2) | implemented (audit pending); CI in report | inline privacy ending; signed-in app nav, native account disclosure, sign out, /→/jobs | header/privacy browser checks at both widths; signed-out marketing header retained; release bindings unchanged |
+
+Timeout cancellation is cooperative in the requested in-process design. A stuck parser holds the one slot until
+it exits or the API restarts; it cannot spawn replacement parses. This limitation and the optional child-JVM
+isolation question are explicit in docs/PROFILE.md and the report; CI is not proof against every hostile file.

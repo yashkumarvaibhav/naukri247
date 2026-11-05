@@ -16,7 +16,7 @@ export default {
       console.log(JSON.stringify({
         event: "request",
         method: request.method,
-        path,
+        path: path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path,
         status: response.status,
         ms: Date.now() - started,
       }));
@@ -25,7 +25,7 @@ export default {
       console.error(JSON.stringify({
         event: "request_failed",
         method: request.method,
-        path,
+        path: path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path,
         ms: Date.now() - started,
       }));
       return renderFailure();

@@ -26,12 +26,12 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Every tech job in India");
+  await expect(page).toHaveURL(/\/jobs$/);
   await capture(page, testInfo, "home", false);
 
   await page.goto("/jobs");
   await expect(page.locator(".cards > .card")).toHaveCount(14);
-  await expect(page.locator('.nav a[href="/accounts"]')).toHaveText("Account");
+  await expect(page.locator(".account-menu summary")).toHaveText("Account");
   if (testInfo.project.name === "mobile-360") {
     await expect(page.locator(".filters-rail")).toBeHidden();
     await tabTo(page, "#filters-toggle");

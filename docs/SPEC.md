@@ -178,7 +178,7 @@ cannot bypass this authentication gate.
   milestone: everything about users). The crawler login can never read `app`.
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
-  (R2 key + parse result), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
+  (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
   application_snapshots (TR-4), audit_log of security events.
 - **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
   `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
@@ -209,7 +209,9 @@ cannot bypass this authentication gate.
   work modes, preferred locations, open to relocate, expected salary/stipend, company types).
 - **PR-2 Years of experience** are computed from full-time experience (internships shown separately); the user can
   override.
-- **PR-3 Resume upload:** PDF or DOCX, ≤ 2 MB, stored privately in R2. Extract text (PDF text layer / DOCX XML),
+- **PR-3 Resume upload:** PDF or DOCX, ≤ 2 MB, read in memory. A private copy is kept only after
+  an explicit profile save, only when the user opts in and storage is configured (production default: none).
+  R2 uses the S3-compatible storage interface; resume_uploads contains metadata only. Users can delete copies. Extract text (PDF text layer / DOCX XML),
   split into sections with rules (inside the Spring Boot API on Azure — PDFBox for PDF, POI for DOCX; never on
   Mudit's server), map to PR-1 fields, match skills against the skill dictionary (MA-2), and show a
   **draft profile for review** — nothing is saved until the user confirms; every field stays editable.

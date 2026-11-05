@@ -70,6 +70,9 @@ const PAGE_SCRIPT = `(function(){
     window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri24x7";});
     window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
   }
+  var signout=document.getElementById("header-signout");
+  if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
+  document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}});});
   var form=document.querySelector("form.filters");
   if(form){
     var timer=0;
@@ -192,8 +195,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const intended = intendedJob(url, cookies);
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
-  if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
-  if (path === "/profile" || path === "/jobs" || path.startsWith("/jobs/")) {
+
+  const protectedPage = path === "/profile" || path === "/jobs" || path.startsWith("/jobs/");
+  if (protectedPage || cookies.has("__Host-naukri247_session")) {
     // Validate the opaque session on EVERY job response before parsing/looking up any job.
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const destination = safeJobNext(url.pathname + url.search);
@@ -201,7 +205,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
     let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
-    if (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username)) {
+    const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
+    if (protectedPage && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
       const query = new URLSearchParams({ next: destination });
       if (notice) query.set("notice", notice);
@@ -209,15 +214,17 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    if (path !== "/profile" && identity.profilePrompt !== false) {
+    if (protectedPage && path !== "/profile" && identity.profilePrompt !== false) {
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    chrome.account = true;
+    chrome.account = valid;
     sessionCookies.push(...check.headers.getSetCookie());
   }
 
+  if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
+  if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
 
   if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
     if (request.headers.get("origin") !== url.origin) {

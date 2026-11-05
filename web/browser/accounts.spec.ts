@@ -159,7 +159,7 @@ for (const pending of ["reset", "factor"] as const) {
     } else await page.getByRole("button", { name: "Skip for now", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
     await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
-    await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     const destination = "/jobs?q=paypal&field=software_it";
     await page.goto("/signin?next=" + encodeURIComponent(destination));
     if (pending === "reset") {

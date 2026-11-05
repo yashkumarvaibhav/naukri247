@@ -1,6 +1,6 @@
 # Manual profile contract (04b)
 
-2026-11-05. PR-1 / PR-2 / completion portion of PR-5. Resume import and SF-2 remain separate.
+2026-11-05. PR-1 / PR-2 / completion portion of PR-5. Résumé import is implemented in 04c; SF-2 remains separate.
 
 `GET /api/profile` returns `{version, profile, computed, updatedAt}` for the complete authenticated session.
 A missing record returns a **draft**, version 0, with the verified account name/contact email. It performs no
@@ -73,3 +73,52 @@ This is a catalog of **2,005**, not a claim that an eventual 2–3k target is co
 entries plus extraction entries. Category coverage: language 30, framework 24, concept 17, database 16,
 data 292, cloud 372, ML 13, tool 14, hardware 12, security 6, software 309, certification 228,
 tools 329, chips/electronics 343. Exact source aliases are present in the API response and searchable in the picker.
+
+## Résumé import (04c)
+
+`POST /api/profile/resume` is the only binary mutation: raw `application/octet-stream`, maximum
+2,097,152 bytes (2 MiB), sniffed by content. The same session, exact Origin and bound CSRF checks apply.
+Restricted/locked/expired/revoked sessions have no access. GET lists only the signed-in user's private-copy
+metadata and `storageEnabled`. DELETE `/api/profile/resume/{uuid}` deletes an owned private copy; it leaves
+the profile intact. Every response is private/no-store. No filenames, content or extracted text are logged.
+
+PDFBox 3.0.8 / POI 6.0.0 extract text on the API host. PDF limits: 20 pages, 8 MiB memory-only scratch cache,
+2 MiB input, 128 Ki characters, bounded random-access reads/seeks. BoundedPdfParser replaces
+read-side stream views with lazy bounded decoding (PDFBox scratch settings do not cap those buffers):
+2 MiB per decoded stage, 8 MiB aggregate decoded work, at most four text codecs and 512 streams;
+image codecs are not invoked for text extraction. Oversized predictor parameters are rejected. DOCX preflight bounds 128 zip entries,
+2 MiB per entry, 8 MiB total expanded, 100:1 expansion above 100 KiB, macros/entities/embedded content;
+POI has independent zip and array limits. Before POI constructs objects, secure SAX checks all XML:
+20,000 elements in total, depth 40, 64 attributes per element, bounded attribute/text lengths, no DTD/entities. No rendering, OCR, fetching external relationships or AI.
+DOCX page metadata, inline/rendered page breaks, paragraph breaks and paragraph count are bounded; no claim to compute Word's rendered page count.
+
+One parse is admitted at a time, without a queue; busy returns 503 with Retry-After 2. The five-second
+future timeout interrupts extraction. A timed-out task retains its slot until it actually exits; repeated
+requests cannot add threads. Java cancellation is cooperative: an uncooperative library call can quarantine
+the single import slot until process restart. It cannot create a growing parser pool. A hard process-level
+heap/time boundary would require the owner-approved child-JVM change discussed during implementation.
+Tomcat raw-body reads time out after five seconds. Per-user, DB-backed upload admission allows ten attempts
+per hour, including rejected files and optional-copy requests; failed parsing/storage does not refund attempts.
+The limiter stores one row per user and resets the fixed window on the next attempt.
+
+POST returns `{profile,sections,message}` with eight counted content sections; basics/contact, availability and
+preferences remain additional editable cards. Explicit aliases resolve through the shared catalog; unknown
+skills are marked Custom. Dates are parsed only with month precision when present. Ambiguous entries stay
+Check this; unspecified facts stay empty. Basic labelled contact details, tables, dates, education, experience,
+projects, skills, awards, certifications, publications and availability are supported by conservative rules.
+This is synthetic fixture coverage, not accuracy evidence on real people's résumé layouts.
+
+The browser retains the selected File and draft only in page memory. Review shows Found / Check this / Empty,
+all fields editable in the existing editor. Existing profiles default to Keep mine per section, with Use résumé
+and Add résumé items for lists. Nothing autosaves. “Looks good — save profile” uses the same versioned profile
+PUT; conflicts preserve the draft. Closing/leaving/revoking the session clears file references and draft.
+
+After a successful PUT, checked consent triggers another binary POST with `?saveVersion=N`. The API checks
+the owned current saved version before retaining bytes. No abandoned upload is stored. Keys are random under
+`resumes/{userId}/{uuid}`; no public URLs/download route/ACL. Maximum five private copies per user. Metadata (pending/stored state included) is
+committed before external PUT so ambiguous/failed external writes still have an owned deletion handle. On a
+storage error, the UI distinguishes a saved profile from an unconfirmed copy and offers retry/delete. DELETE
+removes the object first and metadata second, allowing a retry after interruption. External PUT/state update and delete serialize
+on the same account lock (S3 deadline five seconds), preventing deletion from orphaning an in-flight write. Storage outage/off mode
+cannot falsely claim that an existing object was deleted. Turning storage off does not delete old objects;
+reconfigure the original backend to delete them. Private storage is operationally opt-in; no bucket was created.

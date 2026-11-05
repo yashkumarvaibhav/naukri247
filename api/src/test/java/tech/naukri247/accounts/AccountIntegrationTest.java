@@ -60,6 +60,7 @@ class AccountIntegrationTest {
   @Autowired EmailCodes codes;
   @Autowired JdbcTemplate db;
   @Autowired Totp totp;
+  @Autowired Resumes resumes;
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -317,7 +318,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        3,
+        4,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));
@@ -2089,5 +2090,340 @@ class AccountIntegrationTest {
     var after = readProfile(b);
     assertEquals(before.get("version"), after.get("version"));
     assertEquals(profile(before), profile(after));
+  }
+
+  @Test
+  void resumeAdmissionIsDurablePerUserAndStorageDefaultsToNone() {
+    var one = new Browser();
+    one.signup("resume-owner", "resume-owner@example.test");
+    assertEquals(false, resumes.list(one.session).get("storageEnabled"));
+    for (int i = 0; i < 10; i++) resumes.admit(one.session);
+    var limit = assertThrows(ApiError.class, () -> resumes.admit(one.session));
+    assertEquals(429, limit.status);
+    assertEquals("resume_rate_limited", limit.code);
+    assertTrue(limit.retryAfter > 0);
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+    var other = new Browser();
+    other.signup("resume-other", "resume-other@example.test");
+    resumes.admit(other.session);
+    clock.advance(Duration.ofHours(1));
+    resumes.admit(one.session);
+    assertEquals(
+        1,
+        db.queryForObject(
+            "SELECT attempts FROM app.resume_limits WHERE user_id=(SELECT id FROM app.users WHERE"
+                + " username='resume-owner')",
+            Integer.class));
+  }
+
+  @Test
+  void resumeCopiesRequireSavedVersionAndOwnershipWithRealS3Adapter() throws Exception {
+    var one = new Browser();
+    one.signup("copy-owner", "copy-owner@example.test");
+    var two = new Browser();
+    two.signup("copy-other", "copy-other@example.test");
+    try (var fake = new FakeResumeS3();
+        var store = (ResumeStorageConfig.S3) fake.storage()) {
+      var service = new Resumes(a, profiles, store);
+      long owner = service.admit(one.session);
+      byte[] bytes = ResumeFixtures.pdf("Synthetic", 1, false);
+      assertEquals(
+          "profile_conflict",
+          assertThrows(
+                  ApiError.class,
+                  () -> service.keep(one.session, owner, 1, bytes, "application/pdf"))
+              .code);
+      assertTrue(fake.objects.isEmpty());
+      one.call(
+          "PUT",
+          "/api/profile",
+          Map.of("version", 0, "profile", Map.of("summary", "Synthetic saved")));
+      var kept = service.keep(one.session, owner, 1, bytes, "application/pdf");
+      var id = UUID.fromString((String) kept.get("copyId"));
+      assertEquals(1, fake.objects.size());
+      assertEquals(1, ((List<?>) service.list(one.session).get("copies")).size());
+      assertTrue(((List<?>) service.list(two.session).get("copies")).isEmpty());
+      assertEquals(
+          "resume_not_found",
+          assertThrows(ApiError.class, () -> service.delete(two.session, id)).code);
+      assertEquals(1, fake.objects.size());
+      service.delete(one.session, id);
+      assertTrue(fake.objects.isEmpty());
+      assertEquals(
+          "resume_not_found",
+          assertThrows(ApiError.class, () -> service.delete(one.session, id)).code);
+      assertEquals("Synthetic saved", profile(readProfile(one)).get("summary"));
+      assertEquals(
+          "resume_storage_disabled",
+          assertThrows(
+                  ApiError.class,
+                  () -> resumes.keep(one.session, owner, 1, bytes, "application/pdf"))
+              .code);
+      for (int i = 0; i < 5; i++) service.keep(one.session, owner, 1, bytes, "application/pdf");
+      assertEquals(
+          "resume_copy_limit",
+          assertThrows(
+                  ApiError.class,
+                  () -> service.keep(one.session, owner, 1, bytes, "application/pdf"))
+              .code);
+    }
+  }
+
+  HttpResponse<String> binary(
+      Browser b, String path, byte[] bytes, String origin, String csrf, String type)
+      throws Exception {
+    var req =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(15))
+            .header("Content-Type", type);
+    if (b.session != null) req.header("Cookie", "__Host-naukri247_session=" + b.session);
+    else if (b.preauth != null) req.header("Cookie", "__Host-naukri247_preauth=" + b.preauth);
+    if (origin != null) req.header("Origin", origin);
+    if (csrf != null) req.header("X-CSRF-Token", csrf);
+    return http.send(
+        req.POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  HttpResponse<String> upload(Browser b, byte[] bytes) throws Exception {
+    return binary(
+        b,
+        "/api/profile/resume",
+        bytes,
+        "https://naukri247.test",
+        b.csrf,
+        "application/octet-stream");
+  }
+
+  @Test
+  void binaryResumeRouteParsesOnlyDraftsAndCoversEveryFileErrorAndRateLimit() throws Exception {
+    var b = new Browser();
+    b.signup("upload-files", "upload-files@example.test");
+    var pdf = upload(b, ResumeFixtures.pdf(ResumeRulesTest.SYNTHETIC, 1, false));
+    assertEquals(200, pdf.statusCode());
+    assertTrue(pdf.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+    assertTrue(pdf.body().contains("Synthetic Candidate"));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.profiles", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+    var docx = upload(b, ResumeFixtures.docx(ResumeRulesTest.SYNTHETIC));
+    assertEquals(200, docx.statusCode());
+    var parsed = b.json(docx);
+    var save =
+        b.call("PUT", "/api/profile", Map.of("version", 0, "profile", parsed.get("profile")));
+    assertEquals(200, save.statusCode());
+    assertEquals(1, db.queryForObject("SELECT version FROM app.profiles", Integer.class));
+    var bodies =
+        List.of(
+            "not a pdf".getBytes(),
+            ResumeFixtures.zip("word/vbaProject.bin", "synthetic"),
+            ResumeFixtures.pdf("Synthetic", 1, true),
+            ResumeFixtures.pdf("", 1, false),
+            "%PDF-1.7\ninvalid".getBytes(),
+            ResumeFixtures.pdf("Synthetic", 21, false),
+            ResumeFixtures.zip("word/document.xml", "X".repeat(9000000)),
+            new byte[2097153]);
+    var expected =
+        List.of(
+            "resume_wrong_type",
+            "resume_wrong_type",
+            "resume_password",
+            "resume_scanned",
+            "resume_invalid",
+            "resume_limit",
+            "resume_limit",
+            "resume_too_large");
+    for (int i = 0; i < bodies.size(); i++) {
+      var r = upload(b, bodies.get(i));
+      assertEquals(expected.get(i), b.json(r).get("code"), "fixture " + i);
+    }
+    var limited = upload(b, new byte[0]);
+    assertEquals(429, limited.statusCode());
+    assertEquals("resume_rate_limited", b.json(limited).get("code"));
+    assertTrue(Long.parseLong(limited.headers().firstValue("Retry-After").orElse("0")) > 0);
+    assertEquals(1, db.queryForObject("SELECT version FROM app.profiles", Integer.class));
+  }
+
+  @Test
+  void binaryUploadRequiresFullSessionExactOriginAndBoundCsrfAndNoOtherBinaryRoutes()
+      throws Exception {
+    var b = new Browser();
+    b.signup("upload-security", "upload-security@example.test");
+    byte[] bytes = ResumeFixtures.pdf("Synthetic", 1, false);
+    for (String origin : List.of("https://evil.test", "https://naukri247.test.evil", "null"))
+      assertEquals(
+          403,
+          binary(b, "/api/profile/resume", bytes, origin, b.csrf, "application/octet-stream")
+              .statusCode());
+    assertEquals(
+        403,
+        binary(b, "/api/profile/resume", bytes, null, b.csrf, "application/octet-stream")
+            .statusCode());
+    assertEquals(
+        403,
+        binary(
+                b,
+                "/api/profile/resume",
+                bytes,
+                "https://naukri247.test",
+                "wrong",
+                "application/octet-stream")
+            .statusCode());
+    assertEquals(
+        415,
+        binary(
+                b,
+                "/api/auth/signout",
+                bytes,
+                "https://naukri247.test",
+                b.csrf,
+                "application/octet-stream")
+            .statusCode());
+    assertEquals(
+        415,
+        binary(
+                b,
+                "/api/profile/resume",
+                bytes,
+                "https://naukri247.test",
+                b.csrf,
+                "application/json")
+            .statusCode());
+    assertEquals(
+        400,
+        binary(
+                b,
+                "/api/profile/resume?userId=1",
+                bytes,
+                "https://naukri247.test",
+                b.csrf,
+                "application/octet-stream")
+            .statusCode());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_limits", Integer.class));
+    var pending = new Browser();
+    pending.verified("upload-pending", "upload-pending@example.test");
+    assertEquals(401, upload(pending, bytes).statusCode());
+    assertEquals(403, upload(new Browser(), bytes).statusCode());
+    db.update("UPDATE app.users SET status='locked' WHERE username='upload-security'");
+    assertEquals(403, upload(b, bytes).statusCode());
+    db.update("UPDATE app.users SET status='active' WHERE username='upload-security'");
+    db.update("DELETE FROM app.sessions WHERE token_hash=?", Crypto.hash(b.session));
+    assertEquals(401, upload(b, bytes).statusCode());
+  }
+
+  @Test
+  void noStorageCannotRetainFileEvenAfterSavedProfileAndUploadsRecheckSession() throws Exception {
+    var b = new Browser();
+    b.signup("upload-none", "upload-none@example.test");
+    b.call("PUT", "/api/profile", Map.of("version", 0, "profile", Map.of("summary", "Synthetic")));
+    var r =
+        binary(
+            b,
+            "/api/profile/resume?saveVersion=1",
+            ResumeFixtures.pdf("Synthetic", 1, false),
+            "https://naukri247.test",
+            b.csrf,
+            "application/octet-stream");
+    assertEquals(409, r.statusCode());
+    assertEquals("resume_storage_disabled", b.json(r).get("code"));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+    assertFalse(b.call("GET", "/api/profile/resume", null).body().contains("object_key"));
+  }
+
+  @Test
+  void stalledBinaryBodyTimesOutAndDoesNotAdmitAnotherParse() throws Exception {
+    var b = new Browser();
+    b.signup("upload-slow", "upload-slow@example.test");
+    try (var socket = new java.net.Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(10000);
+      String headers =
+          "POST /api/profile/resume HTTP/1.1\r\n"
+              + "Host: 127.0.0.1\r\n"
+              + "Origin: https://naukri247.test\r\n"
+              + "Cookie: __Host-naukri247_session="
+              + b.session
+              + "\r\nX-CSRF-Token: "
+              + b.csrf
+              + "\r\n"
+              + "Content-Type: application/octet-stream\r\n"
+              + "Content-Length: 100000\r\n"
+              + "Connection: close\r\n\r\n"
+              + "%PDF-";
+      socket.getOutputStream().write(headers.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+      socket.getOutputStream().flush();
+      long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+      while (db.queryForObject("SELECT count(*) FROM app.resume_limits", Integer.class) == 0
+          && System.nanoTime() < until) Thread.onSpinWait();
+      var other = upload(b, ResumeFixtures.pdf("Synthetic", 1, false));
+      assertEquals(503, other.statusCode());
+      assertEquals("resume_busy", b.json(other).get("code"));
+      assertEquals(200, b.call("GET", "/api/profile", null).statusCode());
+      socket.getInputStream().readAllBytes();
+    }
+    assertEquals(200, upload(b, ResumeFixtures.pdf("Synthetic", 1, false)).statusCode());
+  }
+
+  @Test
+  void ambiguousStorageFailureRetainsOwnedDeletionHandleAndNeverRollsBackSavedProfile()
+      throws Exception {
+    var b = new Browser();
+    b.signup("copy-outage", "copy-outage@example.test");
+    b.call(
+        "PUT",
+        "/api/profile",
+        Map.of("version", 0, "profile", Map.of("summary", "Saved before storage")));
+    try (var fake = new FakeResumeS3();
+        var store = (ResumeStorageConfig.S3) fake.storage()) {
+      var service = new Resumes(a, profiles, store);
+      var owner = service.admit(b.session);
+      fake.failPut = true;
+      assertEquals(
+          "resume_storage_unavailable",
+          assertThrows(
+                  ApiError.class,
+                  () -> service.keep(b.session, owner, 1, new byte[] {1}, "application/pdf"))
+              .code);
+      var rows = db.queryForList("SELECT id FROM app.resume_uploads");
+      assertEquals(1, rows.size());
+      var id = (UUID) rows.getFirst().get("id");
+      assertEquals(
+          "resume_storage_unavailable",
+          assertThrows(ApiError.class, () -> resumes.delete(b.session, id)).code);
+      assertEquals(1, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+      fake.failPut = false;
+      service.delete(b.session, id);
+      assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+      assertEquals("Saved before storage", profile(readProfile(b)).get("summary"));
+    }
+  }
+
+  @Test
+  void concurrentCopyDeletionCannotOrphanAnInflightPut() throws Exception {
+    var b = new Browser();
+    b.signup("copy-race", "copy-race@example.test");
+    b.call("PUT", "/api/profile", Map.of("version", 0, "profile", Map.of()));
+    try (var fake = new FakeResumeS3();
+        var store = (ResumeStorageConfig.S3) fake.storage();
+        var pool = Executors.newFixedThreadPool(2)) {
+      var service = new Resumes(a, profiles, store);
+      long owner = service.admit(b.session);
+      fake.putStarted = new CountDownLatch(1);
+      fake.continuePut = new CountDownLatch(1);
+      try {
+        var put =
+            pool.submit(() -> service.keep(b.session, owner, 1, new byte[] {1}, "application/pdf"));
+        assertTrue(fake.putStarted.await(2, TimeUnit.SECONDS));
+        var id = db.queryForObject("SELECT id FROM app.resume_uploads", UUID.class);
+        var delete = pool.submit(() -> service.delete(b.session, id));
+        assertThrows(TimeoutException.class, () -> delete.get(100, TimeUnit.MILLISECONDS));
+        fake.continuePut.countDown();
+        put.get(5, TimeUnit.SECONDS);
+        delete.get(5, TimeUnit.SECONDS);
+        assertTrue(fake.objects.isEmpty());
+        assertEquals(
+            0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+      } finally {
+        fake.continuePut.countDown();
+      }
+    }
   }
 }
