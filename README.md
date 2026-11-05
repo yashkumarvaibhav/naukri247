@@ -41,7 +41,8 @@ For JSON-LD, `--career-pages N` caps pages per host across all its seeded paths 
 Capped or malformed observations cannot advance expiry misses. The new seed list has 138 boards;
 verification is not a refreshed job-total measurement. See [the 02a report](docs/reports/02a-wider-coverage.md).
 
-**Live crawl prerequisite:** main contains extraction migration 006; starting a database crawl applies it
-through the automatic migrator. The 02a checklist excludes extraction rollout, so its Azure full/repeat
-runs await an explicit prerequisite decision. Do not use `migrate`/database `crawl` to bypass that gate.
+**02a live measurement:** the owner approved jobs-schema migrations 006/007 under D-058; both were
+applied and confirmed with read-only counts. One full run finished with 4,757 stored canonical jobs
+(3,861 backed by complete successful observations). The latest instruction cancelled the repeat;
+no scheduler was installed. See the report for attribution, errors, resource receipts and freshness limits.
 Remote 02a builds use the isolated `~/Crypto_Paper_2/naukri247/app/02a/` copy; tests remain CI-only.
