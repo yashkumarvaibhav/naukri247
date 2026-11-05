@@ -111,7 +111,7 @@ func runReclassify() int {
 
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
-	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, or workday")
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, or zohorecruit")
 	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")

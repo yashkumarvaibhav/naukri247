@@ -2,25 +2,20 @@
 
 ## Progress / resume point
 
-2026-11-06. Branch `task/02c-1-india-connectors`, base `a9dc4aa` (02a head). **PAUSED by owner decision (2026-11-06):
-coverage work moves to after the MVP launch steps.**
+2026-11-06. Branch `task/02c-1-india-connectors`, base `a9dc4aa` (02a head). **Resumed with a smaller scope (D-067):
+Keka and Zoho Recruit (.com and .in) only.** Darwinbox and Freshteam stay paused; their findings are kept below.
 
-- **Done:** read the docs; probed each system's public signed-out careers feed on Mudit's server (one request per
-  URL, honest UA, robots checked, polite client); found and wrote down the endpoints, fields and blockers per system
-  (below). No product code, tests, fixtures, seeds, SPEC or TRACEABILITY changes yet. This report is the only commit.
-- **Left (in order):** (1) implement the four connectors (`keka`, `darwinbox`, `zohorecruit`, `freshteam`), following the
-  design notes below; (2) small sanitised fixtures + unit tests (parsing, paging, India filter, job type, apply URL,
-  bad responses); (3) CI green; (4) on Mudit's server, verify ≥5 real boards per system with India tech jobs, record jobs /
-  India tech jobs / job-type split / runtime; (5) add the verified boards to `data/seed_boards.csv` with `how_found`;
-  (6) SPEC CR-1 and TRACEABILITY updates; (7) final report and exact-SHA CI.
-- **Running:** nothing. No process of this task runs on Mudit's server. 02a's measurement job was not touched.
-- **On Mudit's server (all inside `~/Crypto_Paper_2/naukri247/`):** `app/02c-1/` (rsync copy of `crawler/` + `data/`,
-  no git credentials), `bin/naukri247-02c-1-inspect` (the existing `naukri247-inspect` built from this branch),
-  `out/02c-1/` (~14 MB: probe response bodies, Wayback CDX and Common Crawl index lists). No database access, no crontab,
-  nothing written outside that folder.
-- **Rebase note:** the jobs schema's platform CHECK (migration 007) still lists only the seven old platforms. Store
-  tests for the new platform names need 02b's open-ended platform change (rebase onto 02b first), or a test-only
-  constraint change. Don't add a migration here.
+- **Done:** endpoint research (below); migration `010_platforms_keka_zoho.sql` (widens the `jobs.boards` platform CHECK
+  with `keka`, `zohorecruit`; every old value kept); connectors `internal/platform/keka` and
+  `internal/platform/zohorecruit`; structured experience (`parse.StructuredExperience`, wins over the description);
+  sanitised fixtures and tests (parsing, 304, India/tech pipeline, job type, apply URLs, robots, caps, 200 error pages
+  as failures, store dedup/expiry for the new platforms). First CI push pending at the time of writing.
+- **Left:** CI green → build on Mudit's server in `app/02c-1/` → resumable `seeds verify` over the Common Crawl candidates
+  (`out/02c-1/cc-keka.com.jsonl`, `cc-zohorecruit.com.jsonl`, `cc-zohorecruit.in.jsonl`) → promote every board with an
+  India / India-remote tech job to `data/seed_boards.csv` (`how_found`) → JSONL-only dry run (no database) over the
+  promoted boards for India tech counts and the full-time/internship split → SPEC/TRACEABILITY → final report and CI.
+- **Running:** nothing yet. No database writes, no full crawl (the orchestrator crawls after merge), no crontab.
+- **Earlier pause (2026-11-06):** the first session stopped after research; that checkpoint is commit `4096e27`.
 
 ## Findings per system (probes 2026-11-06, Mudit's server)
 

@@ -1,0 +1,230 @@
+package zohorecruit
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+// Zoho Recruit careers hosts allow /jobs and disallow everything else that is
+// not a public portal page (shortened from the live file, 2026-11-06).
+const accountRobots = "User-agent: *\nAllow: /recruit/Portal.na\nAllow: /careers\nAllow: /jobs\nAllow: /jobs/\nAllow: /jobs/*\nDisallow: /\n"
+
+const pageJSON = `{"detail":{"advsettings":{"meta":{"title":"Jobs at Acme Labs"}},"section":{"data":[{"blocktype":"jobs"}]}}}`
+
+func read(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func client() *httpclient.Client {
+	return httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 10000})
+}
+
+func serve(t *testing.T, wantPath string, status int, body []byte) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Error("missing honest UA")
+		}
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte(accountRobots))
+			return
+		}
+		if r.URL.Path != wantPath {
+			t.Errorf("path %s want %s", r.URL.Path, wantPath)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func page(jobsJSON string) []byte {
+	return []byte(`<html><body><input type="hidden" value="` + html.EscapeString(pageJSON) + `" id="pageJson"><input value="` + html.EscapeString(jobsJSON) + `" type="hidden" id="jobs"></body></html>`)
+}
+
+func TestParseFixtureMapsFields(t *testing.T) {
+	res, err := Parse(read(t, "careers.html"), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || res.Truncated {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	// Six rows; the unpublished one is skipped. The fake input inside <script> is ignored.
+	if len(res.Postings) != 5 || res.BoardName != "Jobs at Acme Labs" {
+		t.Fatalf("n=%d name=%q", len(res.Postings), res.BoardName)
+	}
+	p := res.Postings[0]
+	if p.SourceJobID != "900000000000001" || p.Title != "Senior Software Engineer" || p.Employment != "Permanent" || p.Experience != "4-6 years" {
+		t.Fatalf("fields %+v", p)
+	}
+	if p.ApplyURL != "https://acme.zohorecruit.in/jobs/Careers/900000000000001/Senior-Software-Engineer?source=CareerSite" {
+		t.Fatalf("apply %s", p.ApplyURL)
+	}
+	if p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-11-04" || p.NeedsDetail {
+		t.Fatalf("posted %v", p.PostedAt)
+	}
+	// A raw '>' inside the attribute value survives the tokenizer.
+	if !strings.Contains(p.DescriptionPlain, "Team size > 5 engineers") {
+		t.Fatalf("description %q", p.DescriptionPlain)
+	}
+	if len(p.Locations) != 1 || p.Locations[0].City != "Bengaluru" || p.Locations[0].Region != "Karnataka" || p.Locations[0].Country != "India" || p.Locations[0].Remote == nil || *p.Locations[0].Remote || p.Workplace != "" {
+		t.Fatalf("location %+v", p.Locations)
+	}
+	if got := res.Postings[1].Employment; got != "Internship" {
+		t.Fatalf("intern employment %q", got)
+	}
+	remote := res.Postings[2]
+	if remote.Workplace != "remote" || remote.Employment != "Contract" || len(remote.Locations) != 1 || !*remote.Locations[0].Remote || remote.Locations[0].Country != "India" {
+		t.Fatalf("remote %+v", remote)
+	}
+}
+
+func TestFetchPortalPathAnd304(t *testing.T) {
+	body := read(t, "careers.html")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte(accountRobots))
+			return
+		}
+		if r.URL.Path != "/jobs/Jobs-India" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		if r.Header.Get("If-None-Match") == `"p1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"p1"`)
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	b := platform.Board{Token: "acme.zohorecruit.com", Site: "Jobs-India"}
+	res, err := Source{}.Fetch(ctx, client(), b)
+	if err != nil || len(res.Postings) != 5 || res.ETag != `"p1"` || !strings.HasPrefix(res.Postings[0].ApplyURL, srv.URL+"/jobs/Jobs-India/") {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	b.ETag = `"p1"`
+	res, err = Source{}.Fetch(ctx, client(), b)
+	if err != nil || !res.NotModified {
+		t.Fatalf("304 %+v %v", res, err)
+	}
+}
+
+func TestClosedOrBrokenPagesAreFailuresNotEmptyBoards(t *testing.T) {
+	noJobs := []byte(`<html><body><input type="hidden" value="` + html.EscapeString(pageJSON) + `" id="pageJson"></body></html>`)
+	for name, tc := range map[string]struct {
+		status int
+		body   []byte
+	}{
+		"page does not exist 200": {200, read(t, "missing.html")},
+		"portal without jobs":     {200, noJobs},
+		"jobs not a list":         {200, page(`{"jobs":[]}`)},
+		"broken jobs json":        {200, page(`[{"id":"1",`)},
+		"job without id":          {200, page(`[{"Posting_Title":"Software Engineer"}]`)},
+		"job without title":       {200, page(`[{"id":"1"}]`)},
+		"not found":               {404, []byte(`gone`)},
+		"server error":            {503, []byte(`busy`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := serve(t, "/jobs/Careers", tc.status, tc.body)
+			_, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 10000, MaxRetries: 1}), platform.Board{Token: "acme.zohorecruit.in"})
+			if err == nil {
+				t.Fatal("accepted a broken page as a board")
+			}
+		})
+	}
+	t.Run("forbidden stops the board", func(t *testing.T) {
+		srv := serve(t, "/jobs/Careers", 403, []byte(`blocked`))
+		_, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "acme.zohorecruit.in"})
+		if !errors.Is(err, httpclient.ErrForbidden) {
+			t.Fatalf("err=%v", err)
+		}
+	})
+	t.Run("a published empty list is a real empty board", func(t *testing.T) {
+		srv := serve(t, "/jobs/Careers", 200, page(`[]`))
+		res, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "acme.zohorecruit.in"})
+		if err != nil || len(res.Postings) != 0 {
+			t.Fatalf("res=%+v err=%v", res, err)
+		}
+	})
+}
+
+func TestRobotsDisallowIsRespected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte("User-agent: *\nDisallow: /\n"))
+			return
+		}
+		t.Errorf("fetched disallowed %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	_, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "acme.zohorecruit.in"})
+	if !errors.Is(err, httpclient.ErrRobotsDisallowed) {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestCapMarksTruncated(t *testing.T) {
+	jobs := make([]map[string]any, 0, MaxJobs+1)
+	for i := 0; i <= MaxJobs; i++ {
+		jobs = append(jobs, map[string]any{"id": fmt.Sprint(i + 1), "Posting_Title": "Software Engineer", "Country": "India"})
+	}
+	data, err := json.Marshal(jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Parse(page(string(data)), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || !res.Truncated || len(res.Postings) != MaxJobs {
+		t.Fatalf("n=%d truncated=%v err=%v", len(res.Postings), res.Truncated, err)
+	}
+}
+
+func TestEmploymentAndSlug(t *testing.T) {
+	for _, tc := range []struct{ in, title, want string }{
+		{"Full time", "Engineer", "Full time"},
+		{"Permanent", "Engineer", "Permanent"},
+		{"Parmanent", "Engineer", "Permanent"},
+		{"Apprenticeship / Internship", "Software Intern", "Internship"},
+		{"Apprenticeship / Internship", "Electrical Apprentice", "Apprenticeship"},
+		{"Freelance On-Field", "Engineer", "Contract"},
+		{"", "Engineer", ""},
+	} {
+		if got := Employment(tc.in, tc.title); got != tc.want {
+			t.Errorf("Employment(%q)=%q want %q", tc.in, got, tc.want)
+		}
+	}
+	for in, want := range map[string]string{"Senior Software Engineer": "Senior-Software-Engineer", "Asset Movement || SME/SPE": "Asset-Movement-SME-SPE", "  ": "job", "C++ Developer (Remote)": "C-Developer-Remote"} {
+		if got := Slug(in); got != want {
+			t.Errorf("Slug(%q)=%q want %q", in, got, want)
+		}
+	}
+}
+
+func TestBoardIdentity(t *testing.T) {
+	for _, b := range []platform.Board{{Token: "acme.zohorecruit.in"}, {Token: "acme-labs.zohorecruit.com", Site: "Careers"}} {
+		if !b.Valid(platform.ZohoRecruit) {
+			t.Errorf("rejected %+v", b)
+		}
+	}
+	for _, b := range []platform.Board{{Token: "acme"}, {Token: "acme.zohorecruit.eu"}, {Token: "evil.test/acme.zohorecruit.in"}, {Token: "ACME.zohorecruit.in"}, {Token: "acme.zohorecruit.in", Site: "../x"}} {
+		if b.Valid(platform.ZohoRecruit) {
+			t.Errorf("accepted %+v", b)
+		}
+	}
+}
