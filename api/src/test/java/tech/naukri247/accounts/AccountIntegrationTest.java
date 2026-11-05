@@ -2150,4 +2150,17 @@ class AccountIntegrationTest {
     var r=binary(b,"/api/profile/resume?saveVersion=1",ResumeFixtures.pdf("Synthetic",1,false),"https://naukri247.test",b.csrf,"application/octet-stream");assertEquals(409,r.statusCode());assertEquals("resume_storage_disabled",b.json(r).get("code"));assertEquals(0,db.queryForObject("SELECT count(*) FROM app.resume_uploads",Integer.class));assertFalse(b.call("GET","/api/profile/resume",null).body().contains("object_key"));
   }
 
+  @Test void stalledBinaryBodyTimesOutAndDoesNotAdmitAnotherParse() throws Exception {
+    var b=new Browser();b.signup("upload-slow","upload-slow@example.test");
+    try(var socket=new java.net.Socket("127.0.0.1",port)){
+      socket.setSoTimeout(10000);String headers="POST /api/profile/resume HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://naukri247.test\r\nCookie: __Host-naukri247_session="+b.session+"\r\nX-CSRF-Token: "+b.csrf+"\r\nContent-Type: application/octet-stream\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n%PDF-";
+      socket.getOutputStream().write(headers.getBytes(java.nio.charset.StandardCharsets.US_ASCII));socket.getOutputStream().flush();
+      long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);while(db.queryForObject("SELECT count(*) FROM app.resume_limits",Integer.class)==0&&System.nanoTime()<until)Thread.onSpinWait();
+      var other=upload(b,ResumeFixtures.pdf("Synthetic",1,false));assertEquals(503,other.statusCode());assertEquals("resume_busy",b.json(other).get("code"));
+      assertEquals(200,b.call("GET","/api/profile",null).statusCode());
+      socket.getInputStream().readAllBytes();
+    }
+    assertEquals(200,upload(b,ResumeFixtures.pdf("Synthetic",1,false)).statusCode());
+  }
+
 }

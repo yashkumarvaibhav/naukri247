@@ -33,6 +33,7 @@ public final class ResumeFixtures {
     Files.write(dir.resolve("many-pages.pdf"),pdf("Synthetic",21,false));Files.write(dir.resolve("huge.pdf"),new byte[2097153]);
     Files.write(dir.resolve("wrong.pdf"),"This is a synthetic plain text file, not a PDF".getBytes());Files.write(dir.resolve("broken.pdf"),"%PDF-1.7\ninvalid".getBytes());
     Files.write(dir.resolve("zip-bomb.docx"),zip("word/document.xml","X".repeat(9000000)));
+    Files.write(dir.resolve("partial.pdf"),pdf(ResumeRulesTest.SYNTHETIC.split("Achievements")[0],1,false));
     Files.write(dir.resolve("unknown.pdf"),pdf("Synthetic Candidate\nUnstructured data",1,false));
   }
 }

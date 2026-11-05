@@ -115,8 +115,7 @@ on loopback. These classes/endpoints are excluded from the production JAR and ch
 Before launch: approved primary/India-region hosting, reviewed migration/roles, encryption key
 backup/rotation plan, TLS/Tunnel/IP boundary, Google/mail domain setup, free-tier monitoring and
 backup restore, arm64/1 GB footprint measurement and real delivery/cookie verification. No such
-infrastructure changes occur in this task. Later sensitive settings/step-up/deletion and profile/
-resume/matching are deferred; do not imply those controls are implemented.
+infrastructure changes occur in this task. Later sensitive settings/step-up/deletion and matching are deferred; do not imply those controls are implemented.
 
 Common-password data: SHA-256 transforms of the public
 [SecLists 10k list](https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/10k-most-common.txt),
@@ -151,3 +150,18 @@ jobs read/write/DDL and database/public CREATE are denied. The provisioning admi
 `jobs` has a separate crawler owner; temporary SET membership is removed, and crawler access survives. V001's pre-live schema check changed checksum to avoid
 database CREATE privilege; never repair an older applied V001 without review. Pool max 4, minimum idle 1; the
 systemd JVM heap is 384 MiB. The same jar runs with JRE 25 on arm64/x86_64; host memory is unmeasured until rollout.
+
+
+### Résumé import configuration (04c)
+
+`NAUKRI247_RESUME_STORAGE` defaults to `none`, including production. No bucket or credentials are needed
+for draft import. To enable private copies later, the operator may set `s3` and the server-only
+`NAUKRI247_RESUME_S3_ENDPOINT`, `NAUKRI247_RESUME_S3_REGION` (R2: auto), `NAUKRI247_RESUME_S3_BUCKET`,
+`NAUKRI247_RESUME_S3_ACCESS_KEY`, `NAUKRI247_RESUME_S3_SECRET_KEY`. Production requires HTTPS.
+These are API settings; the release gate's three Worker bindings are unchanged. Never configure these
+credentials on a crawler/shared host. This implementation does not create resources or enable storage.
+
+Flyway V004 adds `app.resume_uploads` (metadata only) and `app.resume_limits`. Details, limits,
+review/merge behavior and cooperative timeout caveat: `docs/PROFILE.md`. CI generates synthetic PDF/DOCX
+fixtures, uses a fake loopback S3 with the real adapter, and runs the API suite with `-Xmx384m`.
+Do not run Maven, Node suites, fixture generation, databases or browsers on the personal laptop.

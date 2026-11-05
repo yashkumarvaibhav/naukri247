@@ -18,7 +18,7 @@ final class ResumeRules {
     Map.entry("achievements","achievements"), Map.entry("awards","achievements"),
     Map.entry("certifications","certifications"), Map.entry("certificates","certifications"),
     Map.entry("publications","publications"), Map.entry("research publications","publications"),
-    Map.entry("contact","basics"), Map.entry("links","basics"), Map.entry("availability","availability"));
+    Map.entry("preferences","preferences"), Map.entry("work preferences","preferences"), Map.entry("contact","basics"), Map.entry("links","basics"), Map.entry("availability","availability"));
   static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
   static final Pattern URL = Pattern.compile("https?://[^\\s<>|]+", Pattern.CASE_INSENSITIVE);
   static final Pattern MONTH = Pattern.compile("(?i)\\b(?:((?:19|20)\\d{2})[-/](0?[1-9]|1[0-2])|((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)[ .,/]+((?:19|20)\\d{2}))\\b");
@@ -62,16 +62,22 @@ final class ResumeRules {
         String value=entry.toString().strip(); if(value.isBlank() || out.size()>=(key.equals("education")?30:40)) continue;
         var row=out.addObject(); var parts=value.lines().findFirst().orElse("").split("\\s*\\|\\s*");
         switch(key) {
-          case "education" -> {row.put("institute",cut(parts[0],160));if(parts.length>1)row.put("degree",cut(parts[1],160));if(parts.length>2 && !MONTH.matcher(parts[2]).find())row.put("branch",cut(parts[2],160));labeled(value,row,"grade","Grade|CGPA|Percentage");period(value,row,false);var courses=Pattern.compile("(?im)^Coursework:\\s*(.+)$").matcher(value);if(courses.find()){var c=row.putArray("coursework");for(String item:courses.group(1).split("[,;]"))if(c.size()<30)c.add(cut(item.strip(),160));}}
-          case "experience" -> {row.put("company",cut(parts[0],160));if(parts.length>1)row.put("role",cut(parts[1],160));String lower=value.toLowerCase(Locale.ROOT);row.put("type",lower.contains("intern")?"internship":lower.contains("freelance")?"freelance":lower.contains("contract")?"contract":lower.contains("full-time")||lower.contains("full time")?"full_time":"");period(value,row,true);labeled(value,row,"location","Location");row.set("skills",tech(value));row.set("bullets",bullets(value));}
+          case "education" -> {row.put("institute",cut(parts[0],160));if(parts.length>1)row.put("degree",cut(parts[1],160));if(parts.length>2 && !MONTH.matcher(parts[2]).find())row.put("branch",cut(parts[2],160));labeled(value,row,"grade","Grade|CGPA|Percentage");if(value.toLowerCase(Locale.ROOT).contains("expected"))row.put("expectedGraduation",true);period(value,row,false);var courses=Pattern.compile("(?im)^Coursework:\\s*(.+)$").matcher(value);if(courses.find()){var c=row.putArray("coursework");for(String item:courses.group(1).split("[,;]"))if(c.size()<30)c.add(cut(item.strip(),160));}}
+          case "experience" -> {row.put("company",cut(parts[0],160));if(parts.length>1)row.put("role",cut(parts[1],160));String lower=value.toLowerCase(Locale.ROOT);row.put("type",lower.contains("intern")?"internship":lower.contains("freelance")?"freelance":lower.contains("contract")?"contract":lower.contains("full-time")||lower.contains("full time")?"full_time":"");period(value,row,true);labeled(value,row,"location","Location");var wm=Pattern.compile("(?im)^Work mode: *(remote|hybrid|onsite) *$").matcher(value);if(wm.find())row.put("workMode",wm.group(1).toLowerCase(Locale.ROOT));row.set("skills",tech(value));row.set("bullets",bullets(value));}
           case "projects" -> {row.put("title",cut(parts[0],160));if(parts.length>1)row.put("oneLiner",cut(parts[1],1000));else row.put("oneLiner",cut(value.lines().skip(1).filter(s->!s.startsWith("Tech:")).findFirst().orElse(""),1000));labeled(value,row,"role","Role");row.set("skills",tech(value));row.set("links",links(value));row.set("bullets",bullets(value));period(value,row,false);var team=Pattern.compile("(?i)Team size:\\s*(\\d{1,4})").matcher(value);if(team.find()&&Integer.parseInt(team.group(1))>0)row.put("teamSize",Integer.parseInt(team.group(1)));}
-          default -> {row.put("title",cut(parts[0],160));if(parts.length>1)row.put(key.equals("publications")?"publisher":"issuer",cut(parts[1],160));row.put("description",cut(value.lines().skip(1).reduce("",(a,b)->a+"\n"+b).strip(),3000));var u=URL.matcher(value);if(u.find())row.put("link",u.group());}
+          default -> {row.put("title",cut(parts[0],160));if(parts.length>1)row.put(key.equals("publications")?"publisher":"issuer",cut(parts[1],160));row.put("description",cut(value.lines().skip(1).reduce("",(a,b)->a+"\n"+b).strip(),3000));var u=URL.matcher(value);if(u.find())row.put("link",u.group());
+            labeled(value,row,key.equals("publications")?"authors":"issuer",key.equals("publications")?"Authors":"Issuer");
+            if(key.equals("certifications")){labeled(value,row,"credentialId","Credential ID");day(value,row,"expiry","Expires|Expiry");}
+            day(value,row,"date","Date|Issued|Published");}
         }
       }
     }
     p.set("skills",skills(block(blocks,"skills")));
     var availability=p.putObject("availability");var notice=Pattern.compile("(?i)notice(?: period)?:?\\s*(\\d{1,3})\\s*days").matcher(block(blocks,"availability"));if(notice.find()&&Integer.parseInt(notice.group(1))<=730)availability.put("noticeDays",Integer.parseInt(notice.group(1)));
-    p.putObject("preferences");
+    day(block(blocks,"availability"),availability,"earliestJoining","Earliest joining");day(block(blocks,"availability"),availability,"graduation","Graduation");
+    var pref=p.putObject("preferences");String wanted=block(blocks,"preferences");if(wanted.toLowerCase(Locale.ROOT).contains("remote india"))pref.put("remoteIndia",true);
+    var roleLines=Pattern.compile("(?im)^Target roles: *(.+)$").matcher(wanted);if(roleLines.find()){var roles=pref.putArray("roles");for(String role:roleLines.group(1).split("[,;]"))for(var r:catalog.document.get("roles"))if(r.get("id").asText().equals(role.strip())||r.get("name").asText().equalsIgnoreCase(role.strip())){if(roles.size()<31)roles.add(r.get("id").asText());break;}}
+
     var states=new LinkedHashMap<String,String>();int found=0;
     for(String key:SECTIONS){var v=p.get(key);boolean present=v.isArray()?!v.isEmpty():!v.asText().isBlank();if(present)found++;states.put(key,present?(key.equals("skills")||key.equals("summary")?"Found":"Check this"):"Empty");}
     String message=headings==0?"We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.":"We filled "+found+" of 8 sections. The ones marked Empty need your help.";
@@ -82,6 +88,7 @@ final class ResumeRules {
   static void labeled(String value,ObjectNode out,String key,String labels){var m=Pattern.compile("(?im)^(?:"+labels+"):\\s*(.+)$").matcher(value);if(m.find())out.put(key,cut(m.group(1).strip(),160));}
   static ArrayNode links(String value){var out=Profiles.JSON.createArrayNode();var seen=new HashSet<String>();var m=URL.matcher(value);while(m.find()&&out.size()<10){String url=m.group().replaceAll("[.,;)]$","");try{var u=java.net.URI.create(url);if(u.getHost()!=null&&u.getUserInfo()==null&&seen.add(url))out.addObject().put("label",u.getHost()).put("url",cut(url,2048));}catch(IllegalArgumentException ignored){}}return out;}
   static ArrayNode bullets(String value){var out=Profiles.JSON.createArrayNode();value.lines().filter(s->s.matches("^[-•*]\\s+.*")).limit(30).forEach(s->out.add(cut(s.replaceFirst("^[-•*]\\s+",""),1000)));return out;}
+  static void day(String value,ObjectNode row,String key,String labels){var m=Pattern.compile("(?im)^(?:"+labels+"): *((?:19|20)[0-9]{2}-[0-9]{2}-[0-9]{2}) *$").matcher(value);if(m.find())try{java.time.LocalDate.parse(m.group(1));row.put(key,m.group(1));}catch(java.time.DateTimeException ignored){}}
   static void period(String value,ObjectNode row,boolean ongoing){var m=MONTH.matcher(value);var months=new ArrayList<String>();while(m.find()&&months.size()<2){try{String date=m.group(1)!=null?String.format(Locale.ROOT,"%s-%02d",m.group(1),Integer.parseInt(m.group(2))):YearMonth.parse(m.group(3).substring(0,3)+" "+m.group(4),DateTimeFormatter.ofPattern("MMM uuuu",Locale.ENGLISH)).toString();months.add(date);}catch(Exception ignored){}}
     boolean current=ongoing&&Pattern.compile("(?i)\\b(present|current|ongoing)\\b").matcher(value).find();if(!months.isEmpty())row.put("start",months.getFirst());if(months.size()>1&&!current&&months.get(1).compareTo(months.getFirst())>=0)row.put("end",months.get(1));if(current)row.put("ongoing",true);
   }
