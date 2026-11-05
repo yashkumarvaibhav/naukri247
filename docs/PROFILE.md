@@ -1,6 +1,6 @@
 # Manual profile contract (04b)
 
-2026-11-05. PR-1 / PR-2 / completion portion of PR-5. Résumé import is implemented in 04c; SF-2 remains separate.
+2026-11-05. PR-1 / PR-2 / completion portion of PR-5. Resume import is implemented in 04c; SF-2 remains separate.
 
 `GET /api/profile` returns `{version, profile, computed, updatedAt}` for the complete authenticated session.
 A missing record returns a **draft**, version 0, with the verified account name/contact email. It performs no
@@ -74,7 +74,7 @@ entries plus extraction entries. Category coverage: language 30, framework 24, c
 data 292, cloud 372, ML 13, tool 14, hardware 12, security 6, software 309, certification 228,
 tools 329, chips/electronics 343. Exact source aliases are present in the API response and searchable in the picker.
 
-## Résumé import (04c)
+## Resume import (04c)
 
 `POST /api/profile/resume` is the only binary mutation: raw `application/octet-stream`, maximum
 2,097,152 bytes (2 MiB), sniffed by content. The same session, exact Origin and bound CSRF checks apply.
@@ -106,11 +106,11 @@ preferences remain additional editable cards. Explicit aliases resolve through t
 skills are marked Custom. Dates are parsed only with month precision when present. Ambiguous entries stay
 Check this; unspecified facts stay empty. Basic labelled contact details, tables, dates, education, experience,
 projects, skills, awards, certifications, publications and availability are supported by conservative rules.
-This is synthetic fixture coverage, not accuracy evidence on real people's résumé layouts.
+This is synthetic fixture coverage, not accuracy evidence on real people's resume layouts.
 
 The browser retains the selected File and draft only in page memory. Review shows Found / Check this / Empty,
-all fields editable in the existing editor. Existing profiles default to Keep mine per section, with Use résumé
-and Add résumé items for lists. Nothing autosaves. “Looks good — save profile” uses the same versioned profile
+all fields editable in the existing editor. Existing profiles default to Keep mine per section, with Use resume
+and Add resume items for lists. Nothing autosaves. “Looks good — save profile” uses the same versioned profile
 PUT; conflicts preserve the draft. Closing/leaving/revoking the session clears file references and draft.
 
 After a successful PUT, checked consent triggers another binary POST with `?saveVersion=N`. The API checks
@@ -122,3 +122,42 @@ removes the object first and metadata second, allowing a retry after interruptio
 on the same account lock (S3 deadline five seconds), preventing deletion from orphaning an in-flight write. Storage outage/off mode
 cannot falsely claim that an existing object was deleted. Turning storage off does not delete old objects;
 reconfigure the original backend to delete them. Private storage is operationally opt-in; no bucket was created.
+
+
+## Resume accuracy rules (04d-a; D-056 / D-057)
+
+The document schema is unchanged. Extraction reads PDF URI link annotations and DOCX hyperlink relationship
+URLs beside their source line, as well as plain-text http(s) URLs and common bare profile/repository URLs.
+No relationship or URL is fetched. `mailto:` fills contactEmail, `tel:` fills phone; an unlabelled `+91-…`
+number also fills phone. Only absolute safe http(s) links enter link arrays. Host labels cover LinkedIn, GitHub,
+GitLab, LeetCode, Codeforces, Code360, Kaggle and HackerRank; a personal-site root defaults to Portfolio and
+other path anchors keep their visible label. Links are deduplicated and capped at ten per existing list.
+A repository link in a project block belongs to that project's links, not basics.
+
+Heading normalization ignores case and punctuation and equates `&` with `and`. Experience aliases include
+work/professional experience, employment, internships, contract work, contract & freelance work, freelance and
+work history. Achievements accept awards, awards and achievements, achievements & awards, honors/honours and
+accomplishments; projects accept personal/academic/key projects; summary accepts profile/objective/about.
+Skill category labels such as LLM & ML are never inferred as section boundaries.
+
+Pipes or spaced dashes separate clear entry headers. Dates, grade/coursework, project links and stack lines
+stay with their entry; new headers and achievement bullets start entries. Education separates institute,
+degree, parenthesized branch, dates, grade and coursework. Experience separates company/role/type and dates;
+type comes from the current header, so Contract (previously Intern) stays contract. Projects separate title,
+oneLiner, date ranges, stack, links and bullets. Two-column skill rows retain their category/value boundary;
+category cells are removed and values become flat canonical/custom skills. Achievement bullets become items.
+
+Only stated months populate month fields. A year-only education range is retained in coursework as
+`Check this: …` (education has no generic notes field); Present marks expectedGraduation. Year-only project or
+experience dates remain editable in bullets. Unparsed continuation lines stay in coursework/bullets/description.
+Recognized unsupported sections (e.g. volunteering/references) and unknown uppercase heading blocks are
+retained in an explicitly marked unclassified-text part of summary, rather than inserted into a preceding
+project/experience entry. Structured sections remain Check this; simple summary/skills are Found, absent
+sections Empty. The count includes exactly the eight states returned by the parser. No accuracy claim is made
+for unseen layouts, rotated PDFs, complex independent page columns, scans or ambiguous headings.
+
+04c guards, parser executor/timeout, quota, byte zeroing, ownership and logging are unchanged. Added hidden
+link text shares the 128 Ki-character writer budget. PDF annotation processing is capped at 512 annotations
+and 2,000,000 glyph/annotation comparisons, with interrupt checks; labels are bounded and targets <=2048
+characters. Existing PDF decoded-stream and DOCX ZIP/XML budgets apply before reading targets. No dependencies
+were added. API source contains no accented resume copy; existing synthetic 04c fixture text is unchanged.

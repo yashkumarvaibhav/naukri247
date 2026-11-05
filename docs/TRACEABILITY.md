@@ -190,3 +190,17 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
   rule and absence of the interim server-storage claim. `ops/examples/rclone.conf.example`
   includes `no_head = true`; BACKUP's R2 switch note records rclone 1.60's HEAD/501 behavior,
   retained Content-MD5 and the existing remote-size check. No backup script changes.
+
+
+## 04d-a — resume accuracy (D-056 / D-057)
+
+- PR-1 / PR-3 / U-8: `ResumeExtraction.LinkedPdfText`, DOCX paragraph/hyperlink traversal and table rows;
+  `ResumeRules` heading normalization, entry boundaries, contact links, structured fields and skills categories.
+  `ResumeAccuracyFixtures` generates a fake annotated PDF, hyperlink DOCX with alternate headings, and varied
+  plain single-column content. `ResumeAccuracyTest` asserts structured fields, link placement and section counts;
+  `ResumeBoundaryTest` covers heading aliases, unknown sections, unsafe/duplicate/excess links and new budgets.
+- PR-4: existing `ResumeExtractionTest`, `ResumeParserTest`, HTTP/Postgres and browser safety cases run unchanged;
+  size/page/decoded/text/ZIP/XML limits, timeout/single-slot and upload quota are retained. Targets are never fetched.
+- PR-5: section states and eight-section message count remain derived from parsed content; no default-search change.
+- No `web/`, crawler, schema or deployed-resource changes. Ops CI additionally runs for API/report pushes so the
+  parser's final SHA receives all four required workflow results. Final evidence: `docs/reports/04d-a-resume-parser.md`.

@@ -63,7 +63,7 @@ final class ResumeRules {
   static final Pattern EMAIL =
       Pattern.compile("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
   static final Pattern URL = Pattern.compile(
-      "(?:https?://|(?:www\\.|github\\.com/|gitlab\\.com/|linkedin\\.com/|leetcode\\.com/|codeforces\\.com/))[^\\s<>|]+",
+      "(?<![\\w:/])(?:https?://|(?:www\\.|github\\.com/|gitlab\\.com/|linkedin\\.com/|leetcode\\.com/|codeforces\\.com/))[^\\s<>|]+",
       Pattern.CASE_INSENSITIVE);
   static final Pattern BULLET = Pattern.compile("^[-•*▪]\\s+.*");
   static final Pattern YEAR_RANGE = Pattern.compile("(?i)\\b(?:19|20)\\d{2}\\s*[-–—]\\s*(?:(?:19|20)\\d{2}|present|current|ongoing)\\b");
@@ -332,7 +332,8 @@ final class ResumeRules {
   }
 
   static boolean dateLine(String line) {
-    return MONTH.matcher(line).find() || YEAR_RANGE.matcher(line).find();
+    String start = line.replaceFirst("(?i)^(?:Expected|Dates?|Duration):?\\s*", "");
+    return MONTH.matcher(start).lookingAt() || YEAR_RANGE.matcher(start).lookingAt();
   }
 
   static boolean metadata(String line) {
@@ -386,7 +387,7 @@ final class ResumeRules {
           };
           String visible = line.substring(0, m.start()).replaceAll("[<>:|]", " ").strip();
           if (label.equals("Portfolio") && !visible.isBlank()
-              && (host.equals("medium.com") || host.equals("dev.to") || host.equals("youtube.com") || host.equals("stackoverflow.com"))
+              && u.getPath() != null && !u.getPath().isBlank() && !u.getPath().equals("/")
               && !visible.equalsIgnoreCase("portfolio") && !visible.equalsIgnoreCase("website"))
             label = cut(visible, 80);
           out.addObject().put("label", label).put("url", url);
@@ -430,7 +431,8 @@ final class ResumeRules {
   }
 
   static void period(String value, ObjectNode row, boolean ongoing) {
-    var m = MONTH.matcher(value);
+    String dated = value.lines().filter(s -> !BULLET.matcher(s).matches()).reduce("", (a, b) -> a + "\n" + b);
+    var m = MONTH.matcher(dated);
     var months = new ArrayList<String>();
     while (m.find() && months.size() < 2) {
       try {
@@ -446,7 +448,7 @@ final class ResumeRules {
       }
     }
     boolean current =
-        ongoing && Pattern.compile("(?i)\\b(present|current|ongoing)\\b").matcher(value).find();
+        ongoing && Pattern.compile("(?i)\\b(present|current|ongoing)\\b").matcher(dated).find();
     if (!months.isEmpty()) row.put("start", months.getFirst());
     if (months.size() > 1 && !current && months.get(1).compareTo(months.getFirst()) >= 0)
       row.put("end", months.get(1));

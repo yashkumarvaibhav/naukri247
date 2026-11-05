@@ -222,6 +222,17 @@ cannot bypass this authentication gate.
   split into sections with rules (inside the Spring Boot API on Azure — PDFBox for PDF, POI for DOCX; never on
   Mudit's server), map to PR-1 fields, match skills against the skill dictionary (MA-2), and show a
   **draft profile for review** — nothing is saved until the user confirms; every field stays editable.
+  Link targets come from PDF URI annotations, DOCX hyperlink relationships and visible URLs; no URL is fetched.
+  `mailto:`/`tel:` fill contact email/phone; safe http(s) profile links receive familiar host labels (LinkedIn,
+  GitHub, LeetCode, Codeforces, Code360, Kaggle, etc.), personal-site roots use Portfolio, other anchors retain
+  their visible label. Links inside a project stay with that project; lists deduplicate and cap at ten.
+  Headings tolerate case, punctuation and `&`/`and`, including contract/freelance work, professional experience,
+  work history, personal/academic/key projects and awards/achievements/honors. Skills-table category cells are
+  excluded from the flat skills list and do not become sections. Clear entry headers, date lines, labels and
+  bullets fill the existing structured PR-1 fields. Month dates stay `YYYY-MM`; year-only dates are retained for
+  review without inventing a month. Uncertain text stays editable and marked Check this; section boundaries
+  prevent experience from being appended to projects. All 04c input, expansion, text, timeout and admission
+  limits remain in force. User-facing API copy uses **resume** (D-057).
   **No AI parsing in v1** (no AI budget; future feature, QUESTIONS Q-05).
 - **PR-4 Parse failures** give a specific message and a way forward (copy in UX-SPEC §6): wrong file type, too large,
   password-protected, scanned image with no text, empty/unsupported layout, partial parse (show what was found and
