@@ -569,3 +569,50 @@ func TestCoveragePlatformsDedupExpiryAndIncompleteObservations(t *testing.T) {
 		t.Fatalf("fingerprints=%d err=%v", fingerprints, err)
 	}
 }
+
+func TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	var id int32
+	var category, beforeCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT id,category,ctid::text FROM jobs.skills WHERE name='Go'`).Scan(&id, &category, &beforeCTID); err != nil {
+		t.Fatal(err)
+	}
+	var aliasCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skill_aliases WHERE alias='go'`).Scan(&aliasCTID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncSkills(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var afterCTID, afterAliasCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skills WHERE id=$1`, id).Scan(&afterCTID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skill_aliases WHERE alias='go'`).Scan(&afterAliasCTID); err != nil {
+		t.Fatal(err)
+	}
+	if beforeCTID != afterCTID || aliasCTID != afterAliasCTID {
+		t.Fatal("unchanged catalog rows rewritten")
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.skills SET category='wrong' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.skill_aliases WHERE alias='go'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncSkills(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var repairedCategory string
+	var mappedID int32
+	if err := s.pool.QueryRow(ctx, `SELECT category FROM jobs.skills WHERE id=$1`, id).Scan(&repairedCategory); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT skill_id FROM jobs.skill_aliases WHERE alias='go'`).Scan(&mappedID); err != nil {
+		t.Fatal(err)
+	}
+	if repairedCategory != category || mappedID != id || s.skillID["Go"] != id {
+		t.Fatalf("category=%s id=%d map=%d", repairedCategory, mappedID, s.skillID["Go"])
+	}
+}

@@ -90,18 +90,64 @@ func (s *Store) SyncSkills(ctx context.Context) error {
 	if s.skillID == nil {
 		s.skillID = map[string]int32{}
 	}
+	// Warm crawls should not make thousands of no-op cloud round trips.
+	// Read the existing catalog once; retain the original guarded upserts for
+	// missing/changed entries and for races with another catalog initializer.
+	type storedSkill struct {
+		id       int32
+		category string
+	}
+	existing := map[string]storedSkill{}
+	rows, err := s.pool.Query(ctx, `SELECT id, name, category FROM jobs.skills`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int32
+		var name, category string
+		if err := rows.Scan(&id, &name, &category); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[name] = storedSkill{id, category}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	aliases := map[string]bool{}
+	rows, err = s.pool.Query(ctx, `SELECT alias FROM jobs.skill_aliases`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var alias string
+		if err := rows.Scan(&alias); err != nil {
+			rows.Close()
+			return err
+		}
+		aliases[alias] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, sk := range s.dict.Skills() {
 		var id int32
-		err := s.pool.QueryRow(ctx, `
+		if old, ok := existing[sk.Name]; ok && old.category == sk.Category {
+			id = old.id
+		} else {
+			err := s.pool.QueryRow(ctx, `
 			INSERT INTO jobs.skills (name, category) VALUES ($1, $2)
 			ON CONFLICT (name) DO UPDATE SET category = EXCLUDED.category
 			WHERE jobs.skills.category IS DISTINCT FROM EXCLUDED.category
 			RETURNING id`, sk.Name, sk.Category).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = s.pool.QueryRow(ctx, `SELECT id FROM jobs.skills WHERE name = $1`, sk.Name).Scan(&id)
-		}
-		if err != nil {
-			return err
+			if errors.Is(err, pgx.ErrNoRows) {
+				err = s.pool.QueryRow(ctx, `SELECT id FROM jobs.skills WHERE name = $1`, sk.Name).Scan(&id)
+			}
+			if err != nil {
+				return err
+			}
 		}
 		s.skillID[sk.Name] = id
 		seen := map[string]struct{}{}
@@ -114,11 +160,15 @@ func (s *Store) SyncSkills(ctx context.Context) error {
 				continue
 			}
 			seen[key] = struct{}{}
+			if aliases[key] {
+				continue
+			}
 			if _, err := s.pool.Exec(ctx, `
 				INSERT INTO jobs.skill_aliases (alias, skill_id) VALUES ($1, $2)
 				ON CONFLICT (alias) DO NOTHING`, key, id); err != nil {
 				return err
 			}
+			aliases[key] = true
 		}
 	}
 	return nil
