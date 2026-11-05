@@ -117,6 +117,7 @@ func runCrawl(args []string) int {
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
 	decisions := fs.String("decisions", "", "csv of every India posting, kept or dropped")
 	seedPath := fs.String("seed", "", "seed csv")
+	report := fs.String("report", "", "write crawl summary and HTTP host metrics as JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -172,6 +173,16 @@ func runCrawl(args []string) int {
 		return 1
 	}
 	fmt.Println(sum.String())
+	if *report != "" {
+		data, err := json.MarshalIndent(sum, "", "  ")
+		if err != nil {
+			return 1
+		}
+		if err := os.WriteFile(*report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+			fmt.Fprintln(os.Stderr, "cannot write crawl report")
+			return 1
+		}
+	}
 	for _, name := range sum.Truncated {
 		fmt.Printf("truncated %s\n", name)
 	}

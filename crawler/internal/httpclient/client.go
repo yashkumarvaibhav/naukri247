@@ -90,6 +90,49 @@ type Client struct {
 	robots  map[string]*robotsCache
 	bytes   int64
 	finding map[string]Finding
+	metrics map[string]HostMetrics
+}
+
+// HostMetrics counts actual HTTP attempts (including robots and retries).
+type HostMetrics struct {
+	Requests        int
+	NotModified     int
+	Statuses        map[int]int
+	TransportErrors int
+}
+
+func (c *Client) Metrics() map[string]HostMetrics {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]HostMetrics{}
+	for host, m := range c.metrics {
+		copyM := m
+		copyM.Statuses = map[int]int{}
+		for s, n := range m.Statuses {
+			copyM.Statuses[s] = n
+		}
+		out[host] = copyM
+	}
+	return out
+}
+
+func (c *Client) noteResponse(host string, status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m := c.metrics[host]
+	if m.Statuses == nil {
+		m.Statuses = map[int]int{}
+	}
+	m.Requests++
+	if status == 0 {
+		m.TransportErrors++
+	} else {
+		m.Statuses[status]++
+	}
+	if status == http.StatusNotModified {
+		m.NotModified++
+	}
+	c.metrics[host] = m
 }
 
 type hostCtl struct {
@@ -146,6 +189,7 @@ func New(opt Options) *Client {
 		hosts:         map[string]*hostCtl{},
 		robots:        map[string]*robotsCache{},
 		finding:       map[string]Finding{},
+		metrics:       map[string]HostMetrics{},
 	}
 }
 
@@ -197,6 +241,21 @@ func (c *Client) Findings() []Finding {
 		out = append(out, f)
 	}
 	return out
+}
+
+// Sitemaps returns the robots-advertised sitemaps after the first polite fetch.
+func (c *Client) Sitemaps(rawURL string) []string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cache := c.robots[u.Host]
+	if cache == nil || cache.set == nil {
+		return nil
+	}
+	return append([]string(nil), cache.set.Sitemaps...)
 }
 
 // Get fetches a URL.
@@ -273,8 +332,10 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		c.noteResponse(u.Host, 0)
 		return Response{}, false, err
 	}
+	c.noteResponse(u.Host, resp.StatusCode)
 	defer resp.Body.Close()
 	wire, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {

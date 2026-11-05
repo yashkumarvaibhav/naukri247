@@ -106,7 +106,7 @@ func Write(path string, boards []Board) error {
 // Valid checks identifiers that would be placed in a URL.
 func (b Board) Valid() error {
 	switch b.Platform {
-	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday:
+	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday, platform.Workable, platform.JSONLD:
 	default:
 		return fmt.Errorf("unknown platform %q", b.Platform)
 	}

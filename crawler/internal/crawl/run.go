@@ -22,8 +22,10 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -69,6 +71,7 @@ type Summary struct {
 	Kept              int
 	New               int
 	Updated           int
+	Merged            int
 	Expired           int
 	DropLocation      int
 	DropTech          int
@@ -79,11 +82,12 @@ type Summary struct {
 	BoardsTruncated   int
 	Truncated         []string
 	Robots            []httpclient.Finding
+	HTTP              map[string]httpclient.HostMetrics
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
 }
 
 type boardResult struct {
@@ -91,7 +95,7 @@ type boardResult struct {
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
-	new, updated, expired         int
+	new, updated, expired, merged int
 	line                          string
 }
 
@@ -175,6 +179,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Kept += r.kept
 		sum.New += r.new
 		sum.Updated += r.updated
+		sum.Merged += r.merged
 		sum.Expired += r.expired
 		sum.DropLocation += r.dropLoc
 		sum.DropTech += r.dropTech
@@ -194,6 +199,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if opt.Client != nil {
 		sum.Bytes = opt.Client.BytesDownloaded()
 		sum.Robots = opt.Client.Findings()
+		sum.HTTP = opt.Client.Metrics()
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
 	if opt.Applier != nil {
@@ -237,6 +243,10 @@ func connector(name string) (platform.Source, bool) {
 		return smartrecruiters.Source{}, true
 	case platform.Workday:
 		return workday.Source{}, true
+	case platform.Workable:
+		return workable.Source{}, true
+	case platform.JSONLD:
+		return jsonld.Source{}, true
 	default:
 		return nil, false
 	}
@@ -447,9 +457,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	return boardResult{
 		ok: true, truncated: res.Truncated, name: label,
 		seen: len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
-		new: applied.New, updated: applied.Updated, expired: applied.Expired,
-		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d expired=%d%s",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Expired, trunc),
+		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
+		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
 	}
 }
 

@@ -1,0 +1,142 @@
+// Package workable reads Workable's public careers widget (no account API key).
+package workable
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+type Source struct{}
+
+func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+	if !b.Valid(platform.Workable) {
+		return platform.Result{}, fmt.Errorf("invalid workable board")
+	}
+	base := platform.BaseURL(ctx, "https://apply.workable.com")
+	path := "/api/v1/widget/accounts/" + b.Token
+	next := base + path + "?details=true"
+	capPages := b.PageCap
+	if capPages <= 0 || capPages > 100 {
+		capPages = 100
+	}
+	seen := map[string]bool{}
+	var out platform.Result
+	for n := 0; n < capPages; n++ {
+		if seen[next] {
+			return platform.Result{}, fmt.Errorf("workable pagination cycle")
+		}
+		seen[next] = true
+		headers := map[string]string{}
+		if n == 0 && b.ETag != "" {
+			headers["If-None-Match"] = b.ETag
+		}
+		res, err := c.Get(ctx, next, headers)
+		if err != nil {
+			return platform.Result{}, err
+		}
+		if n == 0 && res.Status == http.StatusNotModified {
+			return platform.Result{NotModified: true, ETag: b.ETag}, nil
+		}
+		if res.Status != http.StatusOK {
+			return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: path}
+		}
+		var body struct {
+			Jobs   *[]job `json:"jobs"`
+			Paging struct {
+				Next string `json:"next"`
+			} `json:"paging"`
+		}
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			return platform.Result{}, err
+		}
+		if body.Jobs == nil {
+			return platform.Result{}, fmt.Errorf("workable response has no jobs array")
+		}
+		for _, j := range *body.Jobs {
+			if j.Shortcode == "" || j.Title == "" {
+				return platform.Result{}, fmt.Errorf("workable job missing identity/title")
+			}
+			out.Postings = append(out.Postings, j.posting())
+		}
+		if body.Paging.Next == "" {
+			if n == 0 {
+				out.ETag = res.ETag
+			}
+			return out, nil
+		}
+		u, err := url.Parse(body.Paging.Next)
+		if err != nil {
+			return platform.Result{}, err
+		}
+		root, _ := url.Parse(base)
+		u = root.ResolveReference(u)
+		if u.Scheme != root.Scheme || u.Host != root.Host || u.Path != path || u.User != nil {
+			return platform.Result{}, fmt.Errorf("workable pagination outside public board")
+		}
+		next = u.String()
+		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {
+			out.Truncated = true
+			return out, nil
+		}
+	}
+	out.Truncated = true
+	return out, nil
+}
+func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
+	return nil
+}
+
+type location struct {
+	Country string `json:"country"`
+	Code    string `json:"countryCode"`
+	City    string `json:"city"`
+	Region  string `json:"region"`
+}
+type job struct {
+	Shortcode   string     `json:"shortcode"`
+	Code        string     `json:"code"`
+	Title       string     `json:"title"`
+	Department  string     `json:"department"`
+	Employment  string     `json:"employment_type"`
+	Remote      bool       `json:"telecommuting"`
+	URL         string     `json:"url"`
+	ApplyURL    string     `json:"application_url"`
+	Published   string     `json:"published_on"`
+	Country     string     `json:"country"`
+	City        string     `json:"city"`
+	State       string     `json:"state"`
+	Locations   []location `json:"locations"`
+	Description string     `json:"description"`
+}
+
+func (j job) posting() platform.Posting {
+	apply := j.ApplyURL
+	if apply == "" {
+		apply = j.URL
+	}
+	p := platform.Posting{SourceJobID: j.Shortcode, RequisitionID: j.Code, Title: j.Title, Department: j.Department,
+		ApplyURL: apply, PostedAt: platform.ParseTime(j.Published), DescriptionHTML: j.Description,
+		DescriptionPlain: htmltext.ToText(j.Description), Employment: j.Employment}
+	if j.Remote {
+		p.Workplace = "remote"
+	}
+	for _, loc := range j.Locations {
+		country := loc.Code
+		if country == "" {
+			country = loc.Country
+		}
+		p.Locations = append(p.Locations, platform.Location{City: loc.City, Region: loc.Region, Country: country, Remote: &j.Remote})
+	}
+	if len(p.Locations) == 0 {
+		p.Locations = []platform.Location{{Text: strings.TrimSpace(j.City + " " + j.State), City: j.City, Region: j.State, Country: j.Country, Remote: &j.Remote}}
+	}
+	return p
+}

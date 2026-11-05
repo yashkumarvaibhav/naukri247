@@ -22,7 +22,8 @@ type Group struct {
 
 // Set is a parsed robots.txt. A nil or empty set allows everything.
 type Set struct {
-	Groups []Group
+	Groups   []Group
+	Sitemaps []string
 }
 
 // Parse reads robots.txt body. Malformed lines are ignored.
@@ -49,6 +50,8 @@ func Parse(body string) *Set {
 		key = strings.ToLower(strings.TrimSpace(key))
 		val = strings.TrimSpace(val)
 		switch key {
+		case "sitemap":
+			set.Sitemaps = append(set.Sitemaps, val)
 		case "user-agent":
 			if cur == nil || len(cur.Rules) > 0 || cur.CrawlDelay > 0 {
 				flush()

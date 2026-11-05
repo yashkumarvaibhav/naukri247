@@ -3,12 +3,33 @@ package platform
 
 import (
 	"context"
+	"net"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 )
+
+// ValidCareerURL restricts seeded career pages to public HTTPS company hosts.
+// Discovered URLs are additionally confined to this exact origin by the connector.
+func ValidCareerURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Port() != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com"} {
+		if host == banned || strings.HasSuffix(host, "."+banned) {
+			return false
+		}
+	}
+	return true
+}
 
 // Names of the five sources in this milestone.
 const (
@@ -17,6 +38,8 @@ const (
 	Ashby           = "ashby"
 	SmartRecruiters = "smartrecruiters"
 	Workday         = "workday"
+	Workable        = "workable"
+	JSONLD          = "jsonld"
 )
 
 var (
@@ -54,6 +77,8 @@ func JoinFields(parts ...string) string {
 // Valid reports whether the board identifiers are safe to put in a URL.
 func (b Board) Valid(platform string) bool {
 	switch platform {
+	case JSONLD:
+		return ValidCareerURL(b.Token)
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
 	default:
