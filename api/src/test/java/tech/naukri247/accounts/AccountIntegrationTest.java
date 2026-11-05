@@ -2395,6 +2395,7 @@ class AccountIntegrationTest {
       assertEquals("Saved before storage", profile(readProfile(b)).get("summary"));
     }
   }
+
   @Test
   void concurrentCopyDeletionCannotOrphanAnInflightPut() throws Exception {
     var b = new Browser();
@@ -2408,7 +2409,8 @@ class AccountIntegrationTest {
       fake.putStarted = new CountDownLatch(1);
       fake.continuePut = new CountDownLatch(1);
       try {
-        var put = pool.submit(() -> service.keep(b.session, owner, 1, new byte[] {1}, "application/pdf"));
+        var put =
+            pool.submit(() -> service.keep(b.session, owner, 1, new byte[] {1}, "application/pdf"));
         assertTrue(fake.putStarted.await(2, TimeUnit.SECONDS));
         var id = db.queryForObject("SELECT id FROM app.resume_uploads", UUID.class);
         var delete = pool.submit(() -> service.delete(b.session, id));
@@ -2417,11 +2419,11 @@ class AccountIntegrationTest {
         put.get(5, TimeUnit.SECONDS);
         delete.get(5, TimeUnit.SECONDS);
         assertTrue(fake.objects.isEmpty());
-        assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+        assertEquals(
+            0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
       } finally {
         fake.continuePut.countDown();
       }
     }
   }
-
 }

@@ -2,6 +2,9 @@ export const SITE_CSS = `
 .resume-import { border:1px solid var(--line);padding:20px;border-radius:16px;margin:24px 0; }
 .resume-import>input[type=file][hidden] { display:none; }
 .resume-import>input[type=file] { display:block;max-width:100%;margin:12px 0; }
+.resume-review-cards { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0; }
+.resume-review-cards .resume-card { margin:0; }
+@media(max-width:700px){.resume-review-cards{grid-template-columns:minmax(0,1fr)}}
 .resume-card { border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;overflow-wrap:anywhere; }
 .resume-card select { display:block;max-width:100%;background:var(--surface);color:var(--text);padding:10px;border:1px solid var(--line);border-radius:8px; }
 .resume-card .chip { margin:8px 0; }

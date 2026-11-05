@@ -263,7 +263,7 @@ final class ResumeRules {
     String message =
         headings == 0
             ? "We read the file but couldn't find clear sections. We've filled what we could —"
-                  + " please check the empty parts."
+                + " please check the empty parts."
             : "We filled " + found + " of 8 sections. The ones marked Empty need your help.";
     return Map.of("profile", p, "sections", states, "message", message);
   }

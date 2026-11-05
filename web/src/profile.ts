@@ -82,16 +82,16 @@ function profileClient(schema: Record<string, Field[]>): void {
   }
   function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the résumé right now. Try again, or fill your profile by hand.");}
   async function readResume(file:File):Promise<void>{
-    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();return;}
-    busy=true;render();const turn=generation;let response:Response;
-    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();return;}
+    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();window.scrollTo(0,0);return;}
+    busy=true;render();window.scrollTo(0,0);const turn=generation;let response:Response;
+    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();window.scrollTo(0,0);return;}
     busy=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
     let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
-    if(!response.ok){importError=resumeError(data.code,response.status);render();return;}
+    if(!response.ok){importError=resumeError(data.code,response.status);render();window.scrollTo(0,0);return;}
     original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=data.message;
     const incoming=data.profile as Row;
     for(const key of Object.keys(incoming)){choices[key]=version?"keep":"use";if(!version && (key!=="basics"||Object.keys(incoming.basics||{}).length))draft[key]=structuredClone(incoming[key]);}
-    changed();render();
+    changed();render();window.scrollTo(0,0);
   }
   function importPanel():HTMLElement{
     const panel=node("section","",{class:"resume-import","aria-labelledby":"resume-start"});append(panel,node("h2","Start with your résumé",{id:"resume-start"}),node("p","PDF or Word (.docx), up to 2 MB. Review and edit before saving. No AI is used."));
@@ -99,16 +99,16 @@ function profileClient(schema: Record<string, Field[]>): void {
     const label=node("label","Upload résumé",{for:"resume-file",class:"btn primary",tabindex:"0",role:"button"});label.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});append(panel,label,picker,button("Start from scratch",()=>{if(busy)return;if(original){draft=structuredClone(original);dirty=originalDirty;}clearImport();render();root!.querySelector<HTMLInputElement>("#profile-basics-name")?.focus();},"btn"));
     panel.addEventListener("dragover",e=>e.preventDefault());panel.addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer?.files[0];if(f)void readResume(f);});
     if(busy)append(panel,node("p","Reading your résumé…",{role:"status"}));if(importError)append(panel,node("p",importError,{role:"alert"}));
-    if(imported){append(panel,node("h2","Review your résumé draft"),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
+    if(imported){const cards=node("div","",{class:"resume-review-cards"});append(panel,node("h2","Review your résumé draft"),node("p",importMessage,{role:"status"}),node("p","Nothing has been saved. Open any section below to edit every field."));
       for(const [key,title]of [["basics","Contact & links"],...sections.filter(([id])=>!["basics"].includes(id!))]){
         const card=node("article","",{class:"resume-card"});const status=key==="basics"||key==="availability"?"Check this":imported.sections[key!]||"Empty";append(card,node("h3",title!),node("span",status,{class:"chip"}));
         const value=imported.profile[key!];const preview=typeof value==="string"?value:Array.isArray(value)?value.map((x:Row)=>x.name||x.title||x.institute||x.company||"").filter(Boolean).join(" · "):Object.values(value||{}).filter(x=>typeof x==="string").join(" · ");append(card,node("p",preview||"Add what matters to you.",{class:"muted"}));
         if(key==="skills"&&Array.isArray(value)){const chips=node("div","",{class:"chips"});for(const skill of value)append(chips,node("span",skill.name+(skill.custom?" · Custom":" · Catalog"),{class:"chip"}));append(card,chips,button("Add more skills",()=>{active="skills";render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));}
         if(version&&original){const id="resume-merge-"+key;const select=node("select","",{id});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));if(Array.isArray(value))append(select,node("option","Add résumé items",{value:"add"}));select.value=choices[key!]||"keep";select.addEventListener("change",()=>{choices[key!]=select.value;const chosen=select.value==="keep"?original![key!]:select.value==="add"?[...(original![key!]||[]),...(value||[])]:value;draft![key!]=structuredClone(chosen);changed();render();});append(card,node("label",title+" import choice",{for:id}),select);}
-        append(card,button("Edit "+title,()=>{active=key==="summary"?"basics":key!;render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));append(panel,card);
+        append(card,button("Edit "+title,()=>{active=key==="summary"?"basics":key!;render();root!.querySelector<HTMLElement>("#section-heading")?.focus();}));append(cards,card);
       }
       // Summary is edited alongside basics but remains an independent merge choice.
-      const summary=node("article","",{class:"resume-card"});append(summary,node("h3","Summary"),node("span",imported.sections.summary,{class:"chip"}),node("p",imported.profile.summary||"Add a summary."));if(version&&original){const select=node("select","",{id:"resume-merge-summary"});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));select.value=choices.summary||"keep";select.addEventListener("change",()=>{choices.summary=select.value;draft!.summary=select.value==="keep"?original!.summary:imported!.profile.summary;changed();render();});append(summary,node("label","Summary import choice",{for:select.id}),select);}append(panel,summary);
+      const summary=node("article","",{class:"resume-card"});append(summary,node("h3","Summary"),node("span",imported.sections.summary,{class:"chip"}),node("p",imported.profile.summary||"Add a summary."));if(version&&original){const select=node("select","",{id:"resume-merge-summary"});append(select,node("option","Keep mine",{value:"keep"}),node("option","Use résumé",{value:"use"}));select.value=choices.summary||"keep";select.addEventListener("change",()=>{choices.summary=select.value;draft!.summary=select.value==="keep"?original!.summary:imported!.profile.summary;changed();render();});append(summary,node("label","Summary import choice",{for:select.id}),select);}append(cards,summary);append(panel,cards);
       if(storageEnabled){const check=node("input","",{type:"checkbox",id:"resume-keep"});check.checked=keepCopy;check.addEventListener("change",()=>{keepCopy=check.checked;});const label=node("label","",{class:"profile-check"});append(label,check,document.createTextNode("Keep a private copy of my résumé"));append(panel,label,node("p","Off by default. A copy is kept privately only after saving your profile."));}
     }
     if(copies.length){append(panel,node("h3","Private résumé copies"));for(const copy of copies){const row=node("div","",{class:"resume-card"});append(row,node("p",String(copy.media_type).includes("pdf")?"PDF copy":"Word copy"),node("p",(copy.state==="stored"?"Saved ":"Copy unconfirmed · ")+copy.created_at),button("Delete copy",()=>{void deleteCopy(copy.id);}));append(panel,row);}}
