@@ -122,6 +122,7 @@ final class ResumeExtraction {
     final Map<org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink, StringBuilder>
         anchors = new LinkedHashMap<>();
     int annotations, linkWork;
+    float lastEnd = Float.NaN, lastY = Float.NaN;
 
     @Override
     protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
@@ -138,24 +139,20 @@ final class ResumeExtraction {
     @Override
     protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions)
         throws IOException {
-      // Preserve large column gaps (e.g. a skills category/value table).
-      boolean columns = false;
-      float previous = Float.NaN;
-      var spaced = new StringBuilder();
-      for (var t : positions) {
-        float x = t.getXDirAdj();
-        if (!Float.isNaN(previous)) {
-          float gap = x - previous;
-          if (gap > 24) { spaced.append('\t'); columns = true; }
-          else if (gap > t.getWidthOfSpace() * .5f) spaced.append(' ');
-        }
-        spaced.append(t.getUnicode());
-        previous = x + t.getWidthDirAdj();
+      // PDFBox writes one word at a time; retain geometric gaps across those calls.
+      if (!positions.isEmpty()) {
+        var first = positions.getFirst();
+        if (Math.abs(first.getYDirAdj() - lastY) < 2 && first.getXDirAdj() - lastEnd > 24)
+          output.write("\t");
+        var last = positions.getLast();
+        lastEnd = last.getXDirAdj() + last.getWidthDirAdj();
+        lastY = last.getYDirAdj();
       }
-      super.writeString(columns ? spaced.toString() : text, positions);
+      super.writeString(text, positions);
       for (var entry : anchors.entrySet()) {
         var r = entry.getKey().getRectangle();
         if (r == null) continue;
+        var matched = new StringBuilder();
         for (var t : positions) {
           if (Thread.currentThread().isInterrupted() || ++linkWork > 2000000)
             throw new ApiError(422, "resume_limit");
@@ -163,12 +160,17 @@ final class ResumeExtraction {
           float x = t.getTextMatrix().getTranslateX(), y = t.getTextMatrix().getTranslateY();
           if (x >= r.getLowerLeftX() - 1 && x <= r.getUpperRightX() + 1
               && y >= r.getLowerLeftY() - 2 && y <= r.getUpperRightY() + 2)
-            if (entry.getValue().length() < 160) entry.getValue().append(t.getUnicode());
+            matched.append(t.getUnicode());
+        }
+        if (!matched.isEmpty() && entry.getValue().length() < 160) {
+          if (!entry.getValue().isEmpty()) entry.getValue().append(' ');
+          entry.getValue().append(matched);
         }
       }
     }
 
     void flushTargets() throws IOException {
+      lastEnd = lastY = Float.NaN;
       for (var entry : anchors.entrySet())
         if (!entry.getValue().isEmpty()) {
           var uri = (org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) entry.getKey().getAction();
