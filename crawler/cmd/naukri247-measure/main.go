@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,10 +55,15 @@ func run(before, promoted string) error {
 	}
 	var oldIDs []int64
 	if before != "" {
-		data, err := os.ReadFile(before)
+		root, err := os.OpenRoot(filepath.Dir(before))
+		if err != nil {
+			return fmt.Errorf("open baseline directory")
+		}
+		defer root.Close()
+		data, err := root.ReadFile(filepath.Base(before))
 		if err != nil {
 			return fmt.Errorf("read baseline")
-		} // #nosec G304 G703 -- explicit operator snapshot path.
+		}
 		var old struct {
 			IDs []int64 `json:"job_ids"`
 		}
