@@ -8,6 +8,7 @@ import org.springframework.mock.env.MockEnvironment;
 /** Loopback fake uses the real S3 client and never stores files on disk. */
 final class FakeResumeS3 implements AutoCloseable {
   volatile boolean failPut = false;
+  volatile java.util.concurrent.CountDownLatch putStarted, continuePut;
   final HttpServer server;
   final ConcurrentHashMap<String, byte[]> objects = new ConcurrentHashMap<>();
 
@@ -28,6 +29,20 @@ final class FakeResumeS3 implements AutoCloseable {
                 e.sendResponseHeaders(503, -1);
                 e.close();
                 return;
+              }
+              if (putStarted != null) {
+                putStarted.countDown();
+                try {
+                  if (!continuePut.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                    e.sendResponseHeaders(503, -1);
+                    e.close();
+                    return;
+                  }
+                } catch (InterruptedException interrupted) {
+                  Thread.currentThread().interrupt();
+                  e.close();
+                  return;
+                }
               }
               objects.put(key, e.getRequestBody().readNBytes(2097153));
               e.sendResponseHeaders(200, -1);

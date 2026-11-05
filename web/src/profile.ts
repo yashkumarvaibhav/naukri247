@@ -82,7 +82,7 @@ function profileClient(schema: Record<string, Field[]>): void {
   }
   function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the résumé right now. Try again, or fill your profile by hand.");}
   async function readResume(file:File):Promise<void>{
-    if(busy||!draft)return;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();return;}
+    if(busy||!draft)return;keepCopy=false;importError="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();return;}
     busy=true;render();const turn=generation;let response:Response;
     try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;if(turn!==generation)return;importError=resumeError("",503);render();return;}
     busy=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}

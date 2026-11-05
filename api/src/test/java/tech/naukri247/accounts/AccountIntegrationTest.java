@@ -2395,4 +2395,33 @@ class AccountIntegrationTest {
       assertEquals("Saved before storage", profile(readProfile(b)).get("summary"));
     }
   }
+  @Test
+  void concurrentCopyDeletionCannotOrphanAnInflightPut() throws Exception {
+    var b = new Browser();
+    b.signup("copy-race", "copy-race@example.test");
+    b.call("PUT", "/api/profile", Map.of("version", 0, "profile", Map.of()));
+    try (var fake = new FakeResumeS3();
+        var store = (ResumeStorageConfig.S3) fake.storage();
+        var pool = Executors.newFixedThreadPool(2)) {
+      var service = new Resumes(a, profiles, store);
+      long owner = service.admit(b.session);
+      fake.putStarted = new CountDownLatch(1);
+      fake.continuePut = new CountDownLatch(1);
+      try {
+        var put = pool.submit(() -> service.keep(b.session, owner, 1, new byte[] {1}, "application/pdf"));
+        assertTrue(fake.putStarted.await(2, TimeUnit.SECONDS));
+        var id = db.queryForObject("SELECT id FROM app.resume_uploads", UUID.class);
+        var delete = pool.submit(() -> service.delete(b.session, id));
+        assertThrows(TimeoutException.class, () -> delete.get(100, TimeUnit.MILLISECONDS));
+        fake.continuePut.countDown();
+        put.get(5, TimeUnit.SECONDS);
+        delete.get(5, TimeUnit.SECONDS);
+        assertTrue(fake.objects.isEmpty());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_uploads", Integer.class));
+      } finally {
+        fake.continuePut.countDown();
+      }
+    }
+  }
+
 }

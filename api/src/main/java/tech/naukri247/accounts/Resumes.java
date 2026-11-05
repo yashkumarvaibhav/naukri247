@@ -97,12 +97,18 @@ class Resumes {
               a.now());
           return null;
         });
-    storage.put(key, bytes, type);
-    // A session revoked during storage does not reveal metadata. The owner can delete on next
-    // sign-in.
+    // Use the same account lock as delete so a concurrent delete cannot remove the
+    // deletion handle before PUT finishes. The S3 call has a five-second deadline.
     a.transaction(
         () -> {
           a.session(token, true);
+          var present =
+              a.db.queryForList(
+                  "SELECT id FROM app.resume_uploads WHERE id=? AND user_id=? FOR UPDATE",
+                  id,
+                  admitted);
+          if (present.isEmpty()) throw new ApiError(409, "resume_not_found");
+          storage.put(key, bytes, type);
           a.db.update(
               "UPDATE app.resume_uploads SET state='stored' WHERE id=? AND user_id=?",
               id,
