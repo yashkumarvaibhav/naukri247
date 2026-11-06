@@ -88,8 +88,15 @@ jobs:
         env:
           CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
           CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
+      - name: Crawler login applies jobs migrations (009 grants the API read-only published_jobs)
+        working-directory: crawler
+        run: go run ./cmd/naukri247 migrate
+        env:
+          DATABASE_URL: postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test?sslmode=disable
       - name: API suites and fresh schema migrations
         run: mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify
+        env:
+          NAUKRI247_CI_CRAWLER_PASSWORD: ephemeral-ci-crawler-only
       - name: Prove app migrations and jobs isolation as API login
         run: psql "$CI_API_URL" -v ON_ERROR_STOP=1 -f ops/verify-api-role.sql
         env:
@@ -126,7 +133,9 @@ jobs:
         run: |
           mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
-          PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
+          PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; CREATE SCHEMA jobs AUTHORIZATION naukri247_crawler; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
+          (cd crawler && DATABASE_URL='postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser?sslmode=disable' go run ./cmd/naukri247 migrate)
+          NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
           NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do
@@ -159,7 +168,16 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts --output=test-results/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts --output=test-results/production-connected
+      - name: Jobs read fails after a valid session, so dev and production show the packaged list with "updated X ago"
+        working-directory: web
+        env:
+          CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
+        run: |
+          psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE SELECT ON jobs.published_jobs FROM naukri247_api'
+          NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts --output=test-results/jobs-down
+          NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts --output=test-results/production-jobs-down
+          psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON jobs.published_jobs TO naukri247_api'
       - name: Save a valid account session, then prove the stopped API fails closed
         working-directory: web
         run: |
@@ -194,5 +212,7 @@ jobs:
             web/test-results/production-connected/**/profile-15-load-unavailable-*.png
             web/test-results/production-connected/**/profile-16-revoked-scrubbed-*.png
             web/test-results/production-outage/**/account-unavailable-*.png
+            web/test-results/production-connected/**/live-*.png
+            web/test-results/production-jobs-down/**/fallback-*.png
       - name: Committed Java source matches CI formatting
         run: git diff --exit-code -- api/src

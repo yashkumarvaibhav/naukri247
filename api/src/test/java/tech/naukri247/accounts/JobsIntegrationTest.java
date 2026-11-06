@@ -1,0 +1,324 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.nimbusds.jose.util.JSONObjectUtils;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.*;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+
+/** CI Postgres with Azure-like roles: crawler migration 009 applied, jobs seeded by the crawler. */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    classes = {Application.class, JobsIntegrationTest.Fixtures.class})
+class JobsIntegrationTest {
+  static final AccountIntegrationTest.TestClock clock = new AccountIntegrationTest.TestClock();
+  static final AtomicLong users = new AtomicLong(System.nanoTime() % 1_000_000);
+
+  static class Fixtures {
+    @Bean
+    @Primary
+    Clock testClock() {
+      return clock;
+    }
+
+    @Bean
+    @Primary
+    EmailSender quietSender() {
+      return (email, code) -> {};
+    }
+  }
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry p) {
+    p.add("NAUKRI247_AUTH_PEPPER", () -> UUID.randomUUID().toString() + UUID.randomUUID());
+    p.add(
+        "NAUKRI247_TOTP_KEY",
+        () -> Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
+    p.add("NAUKRI247_PUBLIC_ORIGIN", () -> "https://naukri247.test");
+  }
+
+  @LocalServerPort int port;
+  @Autowired Accounts a;
+  @Autowired JdbcTemplate db;
+  final HttpClient http = HttpClient.newHttpClient();
+  String token;
+  long userId;
+
+  @BeforeAll
+  static void seed() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.seed(c);
+    }
+  }
+
+  @BeforeEach
+  void signIn() {
+    clock.reset();
+    token = user(true);
+  }
+
+  String user(boolean answeredPrompt) {
+    String name = "seeker" + users.incrementAndGet();
+    var now = java.sql.Timestamp.from(clock.instant());
+    db.update(
+        "INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,"
+            + "profile_prompt_ack_at) VALUES (?,?,?,?,?,?,?)",
+        name + "@example.test",
+        now,
+        name,
+        "Job Seeker",
+        now,
+        now,
+        answeredPrompt ? now : null);
+    userId = db.queryForObject("SELECT id FROM app.users WHERE username=?", Long.class, name);
+    return a.transaction(() -> a.issueSession(userId)).token();
+  }
+
+  HttpResponse<String> get(String path, String session) throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET();
+    if (session != null) request.header("Cookie", "__Host-naukri247_session=" + session);
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  Map<String, Object> json(String path) throws Exception {
+    var response = get(path, token);
+    assertEquals(200, response.statusCode(), path + " " + response.body());
+    return JSONObjectUtils.parse(response.body());
+  }
+
+  @SuppressWarnings("unchecked")
+  static List<Map<String, Object>> jobs(Map<String, Object> page) {
+    return (List<Map<String, Object>>) page.get("jobs");
+  }
+
+  static List<String> slugs(Map<String, Object> page) {
+    return jobs(page).stream().map(job -> (String) job.get("slug")).toList();
+  }
+
+  Set<String> found(String query) throws Exception {
+    var page = json("/api/jobs?" + query);
+    assertTrue(((Number) page.get("total")).intValue() <= Jobs.PAGE || page.get("next") != null);
+    return new TreeSet<>(slugs(page));
+  }
+
+  static String enc(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void signedOutLockedAndUnansweredSessionsGetNoJobs() throws Exception {
+    assertEquals(401, get("/api/jobs", null).statusCode());
+    assertEquals(401, get("/api/jobs/9001", "not-a-real-session").statusCode());
+    String pending = user(false);
+    var prompt = get("/api/jobs", pending);
+    assertEquals(409, prompt.statusCode());
+    assertFalse(prompt.body().contains("PayPal"));
+    db.update("UPDATE app.users SET status='locked' WHERE id=?", userId);
+    assertEquals(403, get("/api/jobs/9001", pending).statusCode());
+    clock.advance(Duration.ofDays(31));
+    assertEquals(401, get("/api/jobs", token).statusCode());
+  }
+
+  @Test
+  void newestFirstCursorPagesOfTwentyAndHiddenRows() throws Exception {
+    var first = json("/api/jobs");
+    assertEquals(24L, ((Number) first.get("total")).longValue());
+    assertEquals(20, jobs(first).size());
+    assertEquals("9015", slugs(first).getFirst());
+    assertEquals(List.of("9015", "9016", "9017", "9001", "9002", "9004"), slugs(first).subList(0, 6));
+    assertNull(first.get("prev"));
+    assertNotNull(first.get("next"));
+    var second = json("/api/jobs?after=" + first.get("next"));
+    assertEquals(4, jobs(second).size());
+    assertNull(second.get("next"));
+    assertEquals(24L, ((Number) second.get("total")).longValue());
+    var back = json("/api/jobs?before=" + second.get("prev"));
+    assertEquals(slugs(first), slugs(back));
+    assertNull(back.get("prev"));
+    var all = new TreeSet<String>();
+    all.addAll(slugs(first));
+    all.addAll(slugs(second));
+    assertEquals(24, all.size());
+    for (long id = 9001; id <= 9024; id++) assertTrue(all.contains(Long.toString(id)));
+    var card = jobs(first).getFirst();
+    assertEquals(
+        Set.of(
+            "slug",
+            "title",
+            "company",
+            "domains",
+            "locations",
+            "experienceMin",
+            "experienceMax",
+            "jobType",
+            "postedAt"),
+        card.keySet());
+    assertEquals("internship", card.get("jobType"));
+    assertEquals("2026-11-05T06:00:00Z", card.get("postedAt"));
+    assertEquals(List.of("Bengaluru"), card.get("locations"));
+    // Data Analyst has no posted date and sorts by when we first saw it (2026-10-20).
+    assertEquals("9008", slugs(first).get(10));
+    assertEquals(List.of("9012", "9011", "9010", "9009"), slugs(second));
+  }
+
+  @Test
+  void filtersFollowTheSavedListRules() throws Exception {
+    assertEquals(Set.of("9015", "9016"), found("type=internship"));
+    assertEquals(Set.of("9004", "9014"), found("type=not-stated"));
+    assertEquals(Set.of("9003"), found("type=contract"));
+    assertEquals(Set.of("9008"), found("type=part-time"));
+    assertEquals(Set.of("9003", "9015", "9016"), found("type=internship&type=contract"));
+    assertEquals(Set.of("9005", "9006", "9013", "9016"), found("field=hardware_electronics"));
+    assertEquals(Set.of("9016"), found("field=hardware_electronics&type=internship"));
+    assertEquals(Set.of("9001"), found("q=paypal&field=software_it"));
+    assertEquals(Set.of("9017"), found("q=" + enc("remote go")));
+    assertEquals(Set.of("9005"), found("q=" + enc("rtl hyderabad")));
+    assertEquals(Set.of("9002", "9004", "9006", "9013"), found("ymin=8&ymax=12"));
+    assertEquals(Set.of("9002", "9013"), found("ymin=8&ymax=12&unknown=0"));
+    assertFalse(found("unknown=0").contains("9004"));
+    assertEquals(Set.of(), found("q=" + enc("%")));
+    assertEquals(Set.of(), found("q=_"));
+    assertEquals(Set.of(), found("q=" + enc("<paypal>")));
+    for (String bad :
+        List.of(
+            "type=remote",
+            "ymin=61",
+            "ymin=5&ymax=2",
+            "ymin=1.5",
+            "unknown=yes",
+            "field=sales",
+            "after=bad",
+            "after=1_1&before=1_1",
+            "q=" + "x".repeat(201))) {
+      var response = get("/api/jobs?" + bad, token);
+      assertEquals(400, response.statusCode(), bad);
+      assertFalse(response.body().contains("PayPal"), bad);
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void jobPageHasTextDescriptionTypeAndEmployerLink() throws Exception {
+    var intern = json("/api/jobs/9015");
+    assertEquals("Software Engineering Intern", intern.get("title"));
+    assertEquals("Acme Systems", intern.get("company"));
+    assertEquals("internship", intern.get("jobType"));
+    assertEquals("https://example.com/jobs/acme-intern", intern.get("applyUrl"));
+    assertEquals(JobSeed.INTERN_DESCRIPTION, intern.get("description"));
+    assertEquals(false, intern.get("descriptionTruncated"));
+    assertEquals(List.of("software_it"), intern.get("domains"));
+    var paypal = json("/api/jobs/9001");
+    assertEquals(true, paypal.get("descriptionTruncated"));
+    assertTrue(((String) paypal.get("description")).length() <= Jobs.DESCRIPTION_LIMIT);
+    assertTrue(((String) paypal.get("description")).startsWith("Role overview\n\nParagraph 1."));
+    var unstated = json("/api/jobs/9004");
+    assertEquals("not-stated", unstated.get("jobType"));
+    assertEquals("", unstated.get("description"));
+    assertNull(unstated.get("experienceMin"));
+    assertEquals(List.of("hardware_electronics", "software_it"), json("/api/jobs/9006").get("domains"));
+    for (String missing : List.of("9025", "9026", "99999", "abc", "0", "9001x"))
+      assertEquals(404, get("/api/jobs/" + missing, token).statusCode(), missing);
+  }
+
+  @Test
+  void crawlerChangesShowUpOnTheNextRequest() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.insert(
+          c,
+          new HashMap<>(),
+          JobSeed.job(9100, "Brand New Backend Engineer", "Live Co", JobSeed.SW, "Pune",
+              "full-time", 1, 3, "2026-11-06T01:00:00Z", "https://example.com/jobs/live", null));
+      assertEquals("9100", slugs(json("/api/jobs")).getFirst());
+      assertEquals(200, get("/api/jobs/9100", token).statusCode());
+      try (var s = c.createStatement()) {
+        s.execute("DELETE FROM jobs.jobs WHERE id = 9100");
+        s.execute("DELETE FROM jobs.companies WHERE name = 'Live Co'");
+      }
+      assertEquals("9015", slugs(json("/api/jobs")).getFirst());
+      assertEquals(404, get("/api/jobs/9100", token).statusCode());
+    }
+  }
+
+  @Test
+  void searchRateLimitAnswers429WithRetryAfter() throws Exception {
+    clock.instant = Instant.parse("2026-11-06T10:00:05Z");
+    token = user(true);
+    for (int i = 0; i < Jobs.LIST_PER_MINUTE; i++)
+      assertEquals(200, get("/api/jobs?type=internship", token).statusCode(), "call " + i);
+    var limited = get("/api/jobs?type=internship", token);
+    assertEquals(429, limited.statusCode());
+    assertEquals("55", limited.headers().firstValue("Retry-After").orElse(""));
+    assertFalse(limited.body().contains("Intern"));
+    assertEquals(200, get("/api/jobs/9015", token).statusCode());
+    clock.advance(Duration.ofSeconds(61));
+    assertEquals(200, get("/api/jobs?type=internship", token).statusCode());
+  }
+
+  @Test
+  void apiLoginReadsOnlyThePublishedViewAndCannotWrite() {
+    assertEquals("naukri247_api", db.queryForObject("SELECT current_user", String.class));
+    assertEquals(
+        24L, db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class));
+    for (String sql :
+        List.of(
+            "SELECT count(*) FROM jobs.jobs",
+            "SELECT count(*) FROM jobs.companies",
+            "SELECT count(*) FROM jobs.job_sources",
+            "SELECT count(*) FROM jobs.crawl_runs",
+            "SELECT count(*) FROM jobs.role_probe",
+            "INSERT INTO jobs.jobs (title) VALUES ('x')",
+            "UPDATE jobs.jobs SET title='x'",
+            "DELETE FROM jobs.jobs",
+            "INSERT INTO jobs.published_jobs (id) VALUES (1)",
+            "UPDATE jobs.published_jobs SET title='x'",
+            "DELETE FROM jobs.published_jobs",
+            "TRUNCATE jobs.jobs",
+            "CREATE TABLE jobs.api_must_not_create (id integer)",
+            "CREATE VIEW jobs.api_must_not_create AS SELECT 1")) {
+      var error = assertThrows(DataAccessException.class, () -> db.execute(sql), sql);
+      var cause = error.getMostSpecificCause();
+      assertTrue(cause instanceof java.sql.SQLException, sql);
+      assertTrue(
+          Set.of("42501", "55000").contains(((java.sql.SQLException) cause).getSQLState()), sql);
+    }
+    assertEquals(
+        List.of("published_jobs"),
+        db.queryForList(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
+                + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
+                + " has_table_privilege(current_user, c.oid,"
+                + " 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ORDER BY 1",
+            String.class));
+    assertEquals(
+        List.of(),
+        db.queryForList(
+            "SELECT privilege FROM unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES',"
+                + "'TRIGGER']) AS privilege WHERE has_table_privilege(current_user,"
+                + " 'jobs.published_jobs', privilege)",
+            String.class));
+    assertEquals(
+        false,
+        db.queryForObject(
+            "SELECT has_schema_privilege(current_user, 'jobs', 'CREATE') OR EXISTS (SELECT 1 FROM"
+                + " pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='jobs'"
+                + " AND c.relkind='S' AND has_sequence_privilege(current_user, c.oid,"
+                + " 'USAGE,SELECT,UPDATE')) OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n"
+                + " ON n.oid=p.pronamespace WHERE n.nspname='jobs' AND"
+                + " has_function_privilege(current_user, p.oid, 'EXECUTE'))",
+            Boolean.class));
+  }
+}

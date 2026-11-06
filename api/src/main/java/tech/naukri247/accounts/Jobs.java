@@ -1,0 +1,326 @@
+package tech.naukri247.accounts;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.*;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.GZIPInputStream;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
+ * jobs.published_jobs view (crawler migration 009); it has no rights on any jobs table.
+ */
+@Service
+public class Jobs {
+  static final int PAGE = 20, LIST_PER_MINUTE = 60, DETAIL_PER_MINUTE = 120;
+  static final int DESCRIPTION_LIMIT = 20_000;
+  static final List<String> TYPES =
+      List.of("full-time", "internship", "contract", "part-time", "apprenticeship");
+  static final String NOT_STATED = "not-stated";
+  static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
+  static final String COLUMNS =
+      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at";
+
+  final Accounts a;
+  final JdbcTemplate read;
+  final Map<String, long[]> windows = new ConcurrentHashMap<>();
+
+  Jobs(Accounts a, DataSource dataSource) {
+    this.a = a;
+    this.read = new JdbcTemplate(dataSource);
+    read.setQueryTimeout(3);
+  }
+
+  record Cursor(Instant at, long id) {
+    static Cursor parse(String raw) {
+      if (raw == null) return null;
+      if (!raw.matches("-?[0-9]{1,17}_[0-9]{1,18}")) throw new ApiError(400, "invalid_cursor");
+      String[] parts = raw.split("_");
+      return new Cursor(
+          Instant.EPOCH.plus(Long.parseLong(parts[0]), ChronoUnit.MICROS),
+          Long.parseLong(parts[1]));
+    }
+
+    String text() {
+      long micros =
+          Math.addExact(Math.multiplyExact(at.getEpochSecond(), 1_000_000L), at.getNano() / 1000);
+      return micros + "_" + id;
+    }
+  }
+
+  record Query(
+      List<String> terms,
+      String field,
+      Integer min,
+      Integer max,
+      boolean unknown,
+      List<String> types,
+      Cursor after,
+      Cursor before) {}
+
+  record Row(Map<String, Object> json, Cursor cursor) {}
+
+  record Text(String value, boolean truncated) {}
+
+  /** A complete, active session whose first-sign-in profile prompt was answered. */
+  long user(String raw) {
+    return a.transaction(
+        () -> {
+          long id = a.session(raw, true).user().id();
+          Boolean answered =
+              a.db.queryForObject(
+                  "SELECT profile_prompt_ack_at IS NOT NULL FROM app.users WHERE id=?",
+                  Boolean.class,
+                  id);
+          if (!Boolean.TRUE.equals(answered)) throw new ApiError(409, "profile_prompt");
+          return id;
+        });
+  }
+
+  /** A simple per-user fixed one-minute window. In memory: one API process serves the site. */
+  void admit(String key, int limit) {
+    long now = a.clock.instant().getEpochSecond(), minute = Math.floorDiv(now, 60);
+    if (windows.size() > 20_000) windows.values().removeIf(w -> w[0] != minute);
+    long[] window =
+        windows.compute(
+            key,
+            (k, old) ->
+                old == null || old[0] != minute
+                    ? new long[] {minute, 1}
+                    : new long[] {minute, old[1] + 1});
+    if (window[1] > limit)
+      throw new ApiError(429, "too_many_searches", 60 - Math.floorMod(now, 60));
+  }
+
+  static Integer years(String raw) {
+    if (raw == null || raw.isEmpty()) return null;
+    if (!raw.matches("0|[1-9][0-9]?") || Integer.parseInt(raw) > 60)
+      throw new ApiError(400, "invalid_experience");
+    return Integer.parseInt(raw);
+  }
+
+  static Query query(
+      String q,
+      String field,
+      String ymin,
+      String ymax,
+      String unknown,
+      List<String> types,
+      String after,
+      String before) {
+    String text = q == null ? "" : q.strip();
+    if (text.length() > 200) throw new ApiError(400, "invalid_text");
+    List<String> terms =
+        text.isEmpty()
+            ? List.of()
+            : Arrays.stream(text.toLowerCase(Locale.ROOT).split("\\s+")).limit(8).toList();
+    String domain = field == null || field.isEmpty() || field.equals("all") ? null : field;
+    if (domain != null && !DOMAINS.contains(domain)) throw new ApiError(400, "invalid_field");
+    Integer min = years(ymin), max = years(ymax);
+    if (min != null && max != null && min > max) throw new ApiError(400, "experience_order");
+    if (unknown != null && !unknown.equals("0") && !unknown.equals("1"))
+      throw new ApiError(400, "invalid_unknown");
+    List<String> wanted = types == null ? List.of() : List.copyOf(new LinkedHashSet<>(types));
+    if (wanted.size() > 6
+        || wanted.stream().anyMatch(t -> !TYPES.contains(t) && !t.equals(NOT_STATED)))
+      throw new ApiError(400, "invalid_type");
+    if (after != null && before != null) throw new ApiError(400, "invalid_cursor");
+    return new Query(
+        terms,
+        domain,
+        min,
+        max,
+        !"0".equals(unknown),
+        wanted,
+        Cursor.parse(after),
+        Cursor.parse(before));
+  }
+
+  Map<String, Object> list(long user, Query q) {
+    admit("list:" + user, LIST_PER_MINUTE);
+    var where = new StringBuilder(" WHERE true");
+    var args = new ArrayList<Object>();
+    for (String term : q.terms()) {
+      where.append(
+          " AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10)))"
+              + " ILIKE ? ESCAPE '!'");
+      args.add("%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+    }
+    if (q.field() != null) {
+      where.append(" AND domains @> ARRAY[?::text]");
+      args.add(q.field());
+    }
+    String unknown = "(experience_min IS NULL AND experience_max IS NULL)";
+    if (q.min() != null || q.max() != null) {
+      // Same rule as the saved list: stated years overlap the range; open ends stay open.
+      where.append(
+          " AND (("
+              + unknown
+              + " AND ?) OR (NOT "
+              + unknown
+              + " AND NOT (experience_min IS NOT NULL AND experience_max IS NOT NULL AND"
+              + " experience_min > experience_max) AND COALESCE(experience_min,-32768) <= ? AND ?"
+              + " <= COALESCE(experience_max,32767)))");
+      args.add(q.unknown());
+      args.add(q.max() == null ? 32767 : q.max());
+      args.add(q.min() == null ? -32768 : q.min());
+    } else if (!q.unknown()) where.append(" AND NOT ").append(unknown);
+    if (!q.types().isEmpty()) {
+      var parts = new ArrayList<String>();
+      var known = q.types().stream().filter(TYPES::contains).toList();
+      if (!known.isEmpty()) {
+        parts.add("job_type IN (" + String.join(",", Collections.nCopies(known.size(), "?")) + ")");
+        args.addAll(known);
+      }
+      if (q.types().contains(NOT_STATED))
+        parts.add(
+            "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
+      where.append(" AND (").append(String.join(" OR ", parts)).append(")");
+    }
+    Long total =
+        read.queryForObject(
+            "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
+    var pageArgs = new ArrayList<>(args);
+    String keyset = "", order = " ORDER BY listed_at DESC, id DESC";
+    Cursor cursor = q.after() != null ? q.after() : q.before();
+    if (cursor != null) {
+      keyset = " AND (listed_at,id) " + (q.after() != null ? "<" : ">") + " (?::timestamptz,?)";
+      pageArgs.add(OffsetDateTime.ofInstant(cursor.at(), ZoneOffset.UTC));
+      pageArgs.add(cursor.id());
+      if (q.before() != null) order = " ORDER BY listed_at ASC, id ASC";
+    }
+    List<Row> rows =
+        new ArrayList<>(
+            read.query(
+                "SELECT "
+                    + COLUMNS
+                    + " FROM jobs.published_jobs"
+                    + where
+                    + keyset
+                    + order
+                    + " LIMIT "
+                    + (PAGE + 1),
+                (rs, i) -> new Row(card(rs), cursor(rs)),
+                pageArgs.toArray()));
+    boolean more = rows.size() > PAGE;
+    if (more) rows = new ArrayList<>(rows.subList(0, PAGE));
+    if (q.before() != null) Collections.reverse(rows);
+    String next = null, prev = null;
+    if (!rows.isEmpty()) {
+      if (q.before() != null) {
+        next = rows.getLast().cursor().text();
+        prev = more ? rows.getFirst().cursor().text() : null;
+      } else {
+        next = more ? rows.getLast().cursor().text() : null;
+        prev = q.after() != null ? rows.getFirst().cursor().text() : null;
+      }
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("jobs", rows.stream().map(Row::json).toList());
+    out.put("total", total == null ? 0 : total);
+    out.put("next", next);
+    out.put("prev", prev);
+    return out;
+  }
+
+  Map<String, Object> job(long user, String slug) {
+    admit("detail:" + user, DETAIL_PER_MINUTE);
+    if (slug == null || !slug.matches("[1-9][0-9]{0,17}")) throw new ApiError(404, "not_found");
+    var rows =
+        read.query(
+            "SELECT " + COLUMNS + ",apply_url,description FROM jobs.published_jobs WHERE id=?",
+            (rs, i) -> {
+              var out = card(rs);
+              String apply = rs.getString("apply_url");
+              out.put("applyUrl", apply != null && apply.length() <= 2000 ? apply : "");
+              Text text = description(rs.getBytes("description"));
+              out.put("description", text.value());
+              out.put("descriptionTruncated", text.truncated());
+              return out;
+            },
+            Long.parseLong(slug));
+    if (rows.isEmpty()) throw new ApiError(404, "not_found");
+    return rows.getFirst();
+  }
+
+  static Cursor cursor(ResultSet rs) throws SQLException {
+    return new Cursor(rs.getObject("listed_at", OffsetDateTime.class).toInstant(), rs.getLong("id"));
+  }
+
+  static Map<String, Object> card(ResultSet rs) throws SQLException {
+    var out = new LinkedHashMap<String, Object>();
+    out.put("slug", Long.toString(rs.getLong("id")));
+    out.put("title", clip(rs.getString("title"), 300, "Untitled role"));
+    out.put("company", clip(rs.getString("company"), 200, "Company not stated"));
+    out.put("domains", domains(rs.getArray("domains")));
+    out.put("locations", locations(rs.getArray("locations")));
+    out.put("experienceMin", year(rs.getObject("experience_min", Integer.class)));
+    out.put("experienceMax", year(rs.getObject("experience_max", Integer.class)));
+    String type = rs.getString("job_type");
+    out.put("jobType", TYPES.contains(type) ? type : NOT_STATED);
+    var posted = rs.getObject("posted_at", OffsetDateTime.class);
+    out.put("postedAt", posted == null ? null : posted.toInstant().toString());
+    return out;
+  }
+
+  static Integer year(Integer value) {
+    return value == null || value < 0 || value > 60 ? null : value;
+  }
+
+  static String clip(String raw, int limit, String fallback) {
+    String value = raw == null ? "" : raw.replaceAll("\\p{Cntrl}", " ").strip();
+    if (value.length() > limit) {
+      int end = Character.isHighSurrogate(value.charAt(limit - 1)) ? limit - 1 : limit;
+      value = value.substring(0, end).strip();
+    }
+    return value.isEmpty() ? fallback : value;
+  }
+
+  static List<String> domains(Array array) throws SQLException {
+    if (array == null) return List.of();
+    return Arrays.stream((String[]) array.getArray()).filter(DOMAINS::contains).distinct().toList();
+  }
+
+  static List<String> locations(Array array) throws SQLException {
+    if (array == null) return List.of();
+    return Arrays.stream((String[]) array.getArray())
+        .map(place -> clip(place, 120, ""))
+        .filter(place -> !place.isEmpty())
+        .distinct()
+        .limit(20)
+        .toList();
+  }
+
+  /** The crawler stores gzip-compressed plain text (CR-7). Never HTML; the Worker escapes it. */
+  static Text description(byte[] gz) {
+    if (gz == null || gz.length == 0) return new Text("", false);
+    String text;
+    try (var in = new GZIPInputStream(new ByteArrayInputStream(gz))) {
+      text = new String(in.readNBytes(400_000), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return new Text("", false);
+    }
+    text =
+        text.replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "")
+            .replaceAll("[ \\t]+\\n", "\n")
+            .replaceAll("\\n{3,}", "\n\n")
+            .strip();
+    if (text.length() <= DESCRIPTION_LIMIT) return new Text(text, false);
+    int end =
+        Character.isHighSurrogate(text.charAt(DESCRIPTION_LIMIT - 1))
+            ? DESCRIPTION_LIMIT - 1
+            : DESCRIPTION_LIMIT;
+    return new Text(text.substring(0, end).strip(), true);
+  }
+}

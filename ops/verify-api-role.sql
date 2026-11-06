@@ -1,4 +1,4 @@
--- CI only, connected as the actual API login, after Flyway V001-V003 and account tests.
+-- CI only, connected as the actual API login, after Flyway V001-V003, crawler migration 009 and account tests.
 \set ON_ERROR_STOP on
 DO $$
 BEGIN
@@ -12,7 +12,20 @@ BEGIN
     PERFORM * FROM jobs.role_probe;
     RAISE EXCEPTION 'jobs read unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  IF has_schema_privilege(current_user, 'jobs', 'USAGE')
+  -- D-068 / crawler migration 009: USAGE on jobs plus SELECT on jobs.published_jobs only.
+  PERFORM count(*) FROM jobs.published_jobs;
+  IF has_schema_privilege(current_user, 'jobs', 'CREATE')
+     OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
+     OR NOT has_table_privilege(current_user, 'jobs.published_jobs', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='jobs' AND c.relname <> 'published_jobs' AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                  has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
+     OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN
+                  has_sequence_privilege(current_user, c.oid, 'USAGE,SELECT,UPDATE') ELSE false END)
+     OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='jobs' AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
      OR has_database_privilege(current_user, current_database(), 'CREATE')
      OR has_database_privilege(current_user, current_database(), 'TEMP')
   THEN RAISE EXCEPTION 'unexpected schema/database privileges'; END IF;
