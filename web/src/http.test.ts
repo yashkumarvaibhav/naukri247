@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { parseJobQuery, queryJobs } from "./filter.ts";
 import { handleRequest, renderFailure, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
+import type { PreviewJob } from "./types.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8"));
 const snapshot = loadPreview(raw, {
@@ -16,15 +18,53 @@ const snapshot = loadPreview(raw, {
 const unitCookie = "__Host-naukri247_session=unit-test-session";
 const apiEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test" };
 const publicEnv = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local" };
-const apiFetch: typeof fetch = async (_url, init) => {
+const TYPES: Record<string, string> = { "soft-upto": "internship", "soft-unknown": "not-stated", "hard-closed": "internship", "soft-nopost": "part-time" };
+const INTERN_TEXT = "Line one\nstill one\n\n<script>alert('x')</script> & <b>two</b>";
+/** A stand-in for GET /api/jobs: the fixture filtered by the saved-list rules, page cursors "0_N". */
+function fakeJobs(url: URL): Response {
+  const jobs = (raw as { jobs: PreviewJob[] }).jobs.map((job) => ({ ...job, jobType: TYPES[job.id] ?? "full-time" }));
+  const detail = /^\/api\/jobs\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
+  if (detail) {
+    const job = jobs.find((item) => item.id === detail[1]);
+    if (!job) return Response.json({ code: "not_found" }, { status: 404 });
+    const { id, applyUrl, ...rest } = job;
+    return Response.json({ slug: id, ...rest, applyUrl, description: id === "soft-upto" ? INTERN_TEXT : "", descriptionTruncated: id === "soft-paypal" });
+  }
+  const page = Number((url.searchParams.get("after") ?? url.searchParams.get("before") ?? "0_1").split("_")[1]);
+  const query = { ...parseJobQuery(new URL("https://x/jobs" + url.search)), page };
+  const types = url.searchParams.getAll("type");
+  const result = queryJobs(jobs.filter((job) => types.length === 0 || types.includes(job.jobType)), query);
+  return Response.json({
+    jobs: result.jobs.map(({ id, applyUrl: _apply, ...rest }) => ({ slug: id, ...rest })),
+    total: result.total,
+    next: page < result.pageCount ? `0_${page + 1}` : null,
+    prev: page > 1 ? `0_${page - 1}` : null,
+  });
+}
+const calls: string[] = [];
+const apiFetch: typeof fetch = async (input, init) => {
   const valid = new Headers(init?.headers).get("cookie")?.includes(unitCookie);
+  const url = new URL(String(input));
+  calls.push(url.pathname + url.search);
+  if (url.pathname.startsWith("/api/jobs")) return valid ? fakeJobs(url) : Response.json({ code: "signed_out" }, { status: 401 });
   return new Response(JSON.stringify(valid ? { authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false } : { code: "signed_out" }), {
     status: valid ? 200 : 401, headers: { "content-type": "application/json", "set-cookie": valid ? unitCookie + "; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000" : "" },
   });
 };
 
-async function get(path: string, cookie = ""): Promise<Response> {
-  return handleRequest(new Request(`https://preview.local${path}`, { headers: { cookie: unitCookie + (cookie ? "; " + cookie : "") } }), snapshot, apiEnv, apiFetch);
+async function get(path: string, cookie = "", upstream: typeof fetch = apiFetch): Promise<Response> {
+  return handleRequest(new Request(`https://preview.local${path}`, { headers: { cookie: unitCookie + (cookie ? "; " + cookie : "") } }), snapshot, apiEnv, upstream);
+}
+
+/** Session checks still pass, but the jobs read answers `jobs` (a status) or throws (offline). */
+function jobsAnswer(jobs: number | "offline" | "garbage"): typeof fetch {
+  return async (input, init) => {
+    const url = new URL(String(input));
+    if (!url.pathname.startsWith("/api/jobs")) return apiFetch(input, init);
+    if (jobs === "offline") throw new Error("offline");
+    if (jobs === "garbage") return Response.json({ jobs: "nope" });
+    return Response.json({ code: "x" }, { status: jobs, headers: jobs === 429 ? { "retry-after": "42" } : {} });
+  };
 }
 
 async function anonymousHome(cookie=""): Promise<Response> { return handleRequest(new Request("https://preview.local/",{headers:{cookie}}),snapshot,publicEnv); }
@@ -84,7 +124,7 @@ test("browse filters, empty copy, escaping, and the employer link", async () => 
   }
   const missing = await get("/jobs/missing-job");
   assert.equal(missing.status, 404);
-  assert.match(await text(missing), /isn&#39;t in this preview/);
+  assert.match(await text(missing), /This job isn&#39;t open any more/);
 });
 
 test("keyboard-reachable controls and a bad next path stay on this site", async () => {
@@ -183,11 +223,104 @@ test("intro is first visit only and the how steps play in sequence", async () =>
 });
 
 test("a missing snapshot is a calm page, not an empty response", async () => {
-  const response = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, apiFetch);
+  const live = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, apiFetch);
+  assert.equal(live.status, 200);
+  assert.match(await live.text(), /Sr Software Engineer/);
+  const response = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer(503));
   assert.equal(response.status, 503);
   const body = await response.text();
-  assert.match(body, /can&#39;t read its job snapshot/);
+  assert.match(body, /there&#39;s no saved list to show/);
   assert.match(body, /<h1>/);
+  const detail = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer("offline"));
+  assert.equal(detail.status, 503);
+  assert.match(await detail.text(), /this job isn&#39;t in the saved list/);
+});
+
+test("live list: job type filter and badge, API query, cursor pages, no saved-list notice", async () => {
+  calls.length = 0;
+  const body = await text(await get("/jobs?q=engineer&field=ece&ymin=1&ymax=9&unknown=0&type=internship"));
+  assert.ok(calls.includes("/api/jobs?q=engineer&field=hardware_electronics&ymin=1&ymax=9&unknown=0&type=internship"), calls.join(" "));
+  assert.match(body, /RTL Design Engineer/);
+  assert.match(body, /<span class="chip type">Internship<\/span>/);
+  assert.match(body, /<input type="radio" name="type" value="internship" checked> Internship/);
+  assert.match(body, /<input type="radio" name="type" value="full-time"> Full-time/);
+  assert.match(body, /Live jobs from company career sites, newest first/);
+  assert.equal(body.toLowerCase().includes("updated"), false);
+  assert.equal(body.includes('class="notice"'), false);
+  const all = await text(await get("/jobs"));
+  assert.match(all, /Showing 1–14 of 14/);
+  assert.equal((all.match(/class="chip type">Full-time/g) ?? []).length >= 3, true);
+  assert.equal(all.includes('class="chip type">Not stated'), false);
+  assert.equal(all.includes('rel="next"') || all.includes('rel="prev"'), false);
+  const paged: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (!url.pathname.startsWith("/api/jobs")) return apiFetch(input, init);
+    calls.push(url.pathname + url.search);
+    const card = { slug: "9001", title: "Paged Role", company: "Acme", domains: ["software_it"], locations: [], experienceMin: null, experienceMax: null, jobType: "not-stated", postedAt: null };
+    return Response.json({ jobs: [card], total: 45, next: "1730000000000000_9001", prev: url.searchParams.has("after") ? "1730000000000001_9002" : null });
+  };
+  const first = await text(await get("/jobs?type=full-time", "", paged));
+  assert.match(first, /Showing 1–1 of 45/);
+  assert.match(first, /Page 1 of 3/);
+  assert.match(first, /href="\/jobs\?type=full-time&amp;after=1730000000000000_9001&amp;page=2" rel="next"/);
+  assert.equal(first.includes('rel="prev"'), false);
+  assert.equal(first.includes('class="chip type"'), false);
+  calls.length = 0;
+  const second = await text(await get("/jobs?type=full-time&after=1730000000000000_9001&page=2", "", paged));
+  assert.deepEqual(calls, ["/api/jobs?type=full-time&after=1730000000000000_9001"]);
+  assert.match(second, /Showing 21–21 of 45/);
+  assert.match(second, /href="\/jobs\?type=full-time" rel="prev"/);
+  assert.match(second, /href="\/jobs\?type=full-time&amp;after=1730000000000000_9001&amp;page=3" rel="next"/);
+  const third = await text(await get("/jobs?after=1730000000000000_9001&page=3", "", paged));
+  assert.match(third, /href="\/jobs\?before=1730000000000001_9002&amp;page=2" rel="prev"/);
+  calls.length = 0;
+  await get("/jobs?after=bad&before=1_2&page=4", "", paged);
+  assert.deepEqual(calls, ["/api/jobs?before=1_2"]);
+  const odd = await text(await get("/jobs?type=remote"));
+  assert.match(odd, /That job type isn&#39;t in this list. Showing all job types./);
+  assert.equal((await get("/api/jobs")).status, 404);
+  assert.equal((await get("/api/jobs/soft-paypal")).status, 404);
+});
+
+test("live job page: escaped text description, job type and the employer link", async () => {
+  const intern = await text(await get("/jobs/soft-upto"));
+  assert.match(intern, /<dt>Job type<\/dt><dd>Internship<\/dd>/);
+  assert.match(intern, /<h2 id="about-job">About the job<\/h2><p>Line one<br>still one<\/p><p>&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt; &amp; &lt;b&gt;two&lt;\/b&gt;<\/p>/);
+  assert.equal(intern.includes("<script>alert"), false);
+  assert.equal(intern.includes("<b>two</b>"), false);
+  const paypal = await text(await get("/jobs/soft-paypal"));
+  assert.match(paypal, /The rest of the description is on the company site/);
+  assert.match(paypal, /This posting has no description here/);
+  assert.match(paypal, /href="https:\/\/example.com\/jobs\/paypal" target="_blank" rel="noopener noreferrer"/);
+  const unknown = await text(await get("/jobs/soft-unknown"));
+  assert.match(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
+});
+
+test("jobs read failure after a valid session shows the saved list with updated X ago, never an error", async () => {
+  for (const answer of [503, 500, 400, "offline", "garbage"] as const) {
+    const response = await get("/jobs?type=internship", "", jobsAnswer(answer));
+    assert.equal(response.status, 200, String(answer));
+    const body = await response.text();
+    assert.match(body, /We can&#39;t reach our servers right now. You&#39;re seeing the saved list, updated \d+ (?:day|days|hour|hours) ago\./);
+    assert.match(body, /The saved list doesn&#39;t have job types, so that filter is paused/);
+    assert.match(body, /Showing 1–14 of 14/);
+    assert.equal(body.includes('class="chip type"'), false);
+    const detail = await get("/jobs/soft-paypal", "", jobsAnswer(answer));
+    assert.equal(detail.status, 200);
+    const page = await detail.text();
+    assert.match(page, /You&#39;re seeing the saved list, updated/);
+    assert.match(page, /href="https:\/\/example.com\/jobs\/paypal"/);
+    assert.equal(page.includes("About the job"), false);
+  }
+  const limited = await get("/jobs", "", jobsAnswer(429));
+  assert.equal(limited.status, 429);
+  assert.match(await limited.text(), /You&#39;re searching very quickly/);
+  for (const [status, target] of [[401, /^\/signin\?next=%2Fjobs%3Fq%3Dx$/], [403, /^\/signin\?next=%2Fjobs%3Fq%3Dx&notice=account_unavailable$/], [409, /^\/accounts\/welcome\?next=%2Fjobs%3Fq%3Dx$/]] as const) {
+    const response = await get("/jobs?q=x", "", jobsAnswer(status));
+    assert.equal(response.status, 303);
+    assert.match(response.headers.get("location")!, target);
+    assert.equal(await response.text(), "");
+  }
 });
 
 

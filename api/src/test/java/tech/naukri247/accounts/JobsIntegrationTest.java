@@ -46,7 +46,8 @@ class JobsIntegrationTest {
     p.add("NAUKRI247_AUTH_PEPPER", () -> UUID.randomUUID().toString() + UUID.randomUUID());
     p.add(
         "NAUKRI247_TOTP_KEY",
-        () -> Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
+        () ->
+            Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
     p.add("NAUKRI247_PUBLIC_ORIGIN", () -> "https://naukri247.test");
   }
 
@@ -88,8 +89,7 @@ class JobsIntegrationTest {
   }
 
   HttpResponse<String> get(String path, String session) throws Exception {
-    var request =
-        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET();
+    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET();
     if (session != null) request.header("Cookie", "__Host-naukri247_session=" + session);
     return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
@@ -139,7 +139,8 @@ class JobsIntegrationTest {
     assertEquals(24L, ((Number) first.get("total")).longValue());
     assertEquals(20, jobs(first).size());
     assertEquals("9015", slugs(first).getFirst());
-    assertEquals(List.of("9015", "9016", "9017", "9001", "9002", "9004"), slugs(first).subList(0, 6));
+    assertEquals(
+        List.of("9015", "9016", "9017", "9001", "9002", "9004"), slugs(first).subList(0, 6));
     assertNull(first.get("prev"));
     assertNotNull(first.get("next"));
     var second = json("/api/jobs?after=" + first.get("next"));
@@ -229,7 +230,8 @@ class JobsIntegrationTest {
     assertEquals("not-stated", unstated.get("jobType"));
     assertEquals("", unstated.get("description"));
     assertNull(unstated.get("experienceMin"));
-    assertEquals(List.of("hardware_electronics", "software_it"), json("/api/jobs/9006").get("domains"));
+    assertEquals(
+        List.of("hardware_electronics", "software_it"), json("/api/jobs/9006").get("domains"));
     for (String missing : List.of("9025", "9026", "99999", "abc", "0", "9001x"))
       assertEquals(404, get("/api/jobs/" + missing, token).statusCode(), missing);
   }
@@ -240,8 +242,18 @@ class JobsIntegrationTest {
       JobSeed.insert(
           c,
           new HashMap<>(),
-          JobSeed.job(9100, "Brand New Backend Engineer", "Live Co", JobSeed.SW, "Pune",
-              "full-time", 1, 3, "2026-11-06T01:00:00Z", "https://example.com/jobs/live", null));
+          JobSeed.job(
+              9100,
+              "Brand New Backend Engineer",
+              "Live Co",
+              JobSeed.SW,
+              "Pune",
+              "full-time",
+              1,
+              3,
+              "2026-11-06T01:00:00Z",
+              "https://example.com/jobs/live",
+              null));
       assertEquals("9100", slugs(json("/api/jobs")).getFirst());
       assertEquals(200, get("/api/jobs/9100", token).statusCode());
       try (var s = c.createStatement()) {
@@ -271,8 +283,7 @@ class JobsIntegrationTest {
   @Test
   void apiLoginReadsOnlyThePublishedViewAndCannotWrite() {
     assertEquals("naukri247_api", db.queryForObject("SELECT current_user", String.class));
-    assertEquals(
-        24L, db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class));
+    assertEquals(24L, db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class));
     for (String sql :
         List.of(
             "SELECT count(*) FROM jobs.jobs",

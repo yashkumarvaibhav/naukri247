@@ -1,0 +1,169 @@
+import { readApi } from "./accounts.ts";
+import type { AccountEnv } from "./accounts.ts";
+import { DOMAIN_IDS, JOB_TYPES } from "./types.ts";
+import type { Domain, JobQuery, JobType, LiveJob, PreviewJob } from "./types.ts";
+
+/** One page of the live list (D-068): newest first, 20 per page, opaque keyset cursors. */
+export interface LiveList {
+  jobs: PreviewJob[];
+  total: number;
+  next: string | null;
+  prev: string | null;
+}
+
+/**
+ * What the Worker does with an API answer. Only "unavailable" falls back to the packaged list;
+ * session problems fail closed exactly like /api/auth/me (SPEC §3, D-045).
+ */
+export type Live<T> =
+  | { kind: "ok"; value: T }
+  | { kind: "signed_out" }
+  | { kind: "account_unavailable" }
+  | { kind: "prompt" }
+  | { kind: "not_found" }
+  | { kind: "limited"; retry: number }
+  | { kind: "unavailable" };
+
+const CURSOR = /^-?\d{1,17}_\d{1,18}$/;
+const MAX_BODY = 262_144;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown, limit: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed.slice(0, limit);
+}
+
+function year(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 60 ? value : null;
+}
+
+/** One card from the API, or null when it can't be shown safely (skipped, not fatal). */
+export function parseLiveCard(value: unknown): PreviewJob | null {
+  if (!isRecord(value)) return null;
+  const id = typeof value.slug === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.slug) ? value.slug : null;
+  const title = text(value.title, 300);
+  const company = text(value.company, 200);
+  if (id === null || title === null || company === null) return null;
+  const domains = Array.isArray(value.domains)
+    ? [...new Set(value.domains.filter((item): item is Domain => (DOMAIN_IDS as readonly unknown[]).includes(item)))]
+    : [];
+  if (domains.length === 0) return null;
+  const locations = Array.isArray(value.locations)
+    ? value.locations.map((place) => text(place, 120)).filter((place): place is string => place !== null).slice(0, 20)
+    : [];
+  const posted = typeof value.postedAt === "string" && value.postedAt.length <= 40 && !Number.isNaN(Date.parse(value.postedAt)) ? value.postedAt : null;
+  const jobType: JobType = (JOB_TYPES as readonly unknown[]).includes(value.jobType) ? (value.jobType as JobType) : "not-stated";
+  return {
+    id,
+    title,
+    company,
+    domains,
+    applyUrl: "",
+    postedAt: posted,
+    locations,
+    experienceMin: year(value.experienceMin),
+    experienceMax: year(value.experienceMax),
+    jobType,
+  };
+}
+
+export function parseLiveList(value: unknown): LiveList | null {
+  if (!isRecord(value) || !Array.isArray(value.jobs) || value.jobs.length > 50) return null;
+  const total = value.total;
+  if (typeof total !== "number" || !Number.isInteger(total) || total < 0 || total > 10_000_000) return null;
+  const cursor = (raw: unknown) => (typeof raw === "string" && CURSOR.test(raw) ? raw : null);
+  const jobs = value.jobs.map(parseLiveCard).filter((job): job is PreviewJob => job !== null);
+  return { jobs, total, next: cursor(value.next), prev: cursor(value.prev) };
+}
+
+export function parseLiveJob(value: unknown): LiveJob | null {
+  const card = parseLiveCard(value);
+  if (card === null || !isRecord(value)) return null;
+  const description = typeof value.description === "string" ? value.description.slice(0, 20_000) : "";
+  return {
+    ...card,
+    jobType: card.jobType ?? "not-stated",
+    applyUrl: typeof value.applyUrl === "string" ? value.applyUrl.slice(0, 2000) : "",
+    description,
+    descriptionTruncated: value.descriptionTruncated === true,
+  };
+}
+
+/** The API query for a validated JobQuery. Only values the API accepts are sent. */
+export function apiListPath(query: JobQuery): string {
+  const params = new URLSearchParams();
+  if (query.text !== "") params.set("q", query.text);
+  if (query.field !== "all") params.set("field", query.field);
+  if (query.min !== null) params.set("ymin", String(query.min));
+  if (query.max !== null) params.set("ymax", String(query.max));
+  if (!query.includeUnknown) params.set("unknown", "0");
+  if (query.jobType !== "all") params.set("type", query.jobType);
+  if (query.after !== null) params.set("after", query.after);
+  else if (query.before !== null) params.set("before", query.before);
+  const search = params.toString();
+  return search === "" ? "/api/jobs" : `/api/jobs?${search}`;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  if (!(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return undefined;
+  if (response.body === null) return undefined;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) break;
+    length += part.value.length;
+    if (length > MAX_BODY) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return undefined;
+  }
+}
+
+async function call<T>(request: Request, env: AccountEnv, upstream: typeof fetch, path: string, parse: (value: unknown) => T | null): Promise<Live<T>> {
+  const response = await readApi(request, env, upstream, path);
+  if (response === null) return { kind: "unavailable" };
+  try {
+    if (response.status === 401) return { kind: "signed_out" };
+    if (response.status === 403) return { kind: "account_unavailable" };
+    if (response.status === 409) return { kind: "prompt" };
+    if (response.status === 404) return { kind: "not_found" };
+    if (response.status === 429) {
+      const retry = Number(response.headers.get("retry-after"));
+      return { kind: "limited", retry: Number.isInteger(retry) && retry > 0 && retry <= 3600 ? retry : 60 };
+    }
+    if (response.status !== 200) return { kind: "unavailable" };
+    const value = parse(await readJson(response));
+    return value === null ? { kind: "unavailable" } : { kind: "ok", value };
+  } catch {
+    return { kind: "unavailable" };
+  } finally {
+    if (response.body !== null && !response.bodyUsed) await response.body.cancel().catch(() => undefined);
+  }
+}
+
+export function fetchLiveList(request: Request, env: AccountEnv, upstream: typeof fetch, query: JobQuery): Promise<Live<LiveList>> {
+  return call(request, env, upstream, apiListPath(query), parseLiveList);
+}
+
+export function fetchLiveJob(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<LiveJob>> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug)) return Promise.resolve({ kind: "not_found" });
+  return call(request, env, upstream, `/api/jobs/${slug}`, parseLiveJob);
+}

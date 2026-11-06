@@ -1,7 +1,10 @@
 import { PROFILE_SCRIPT } from "./profile.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
-import { parseJobQuery, queryJobs } from "./filter.ts";
+import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
+import { fetchLiveJob, fetchLiveList } from "./live.ts";
+import type { Live, LiveList } from "./live.ts";
+import type { JobQuery, PreviewSnapshot } from "./types.ts";
 import {
   FAVICON_SVG,
   renderProfile,
@@ -12,7 +15,7 @@ import {
   renderJobs,
   renderStatus,
 } from "./render.ts";
-import type { Chrome } from "./render.ts";
+import type { Chrome, ListView } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
 
 const BASE = "https://preview.local";
@@ -165,6 +168,53 @@ function pageReturn(path: string, url: URL): string {
   return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
+function liveView(query: JobQuery, list: LiveList): ListView {
+  // The page number is for "Showing 21–40" only; the cursor decides what is shown.
+  const cursor = query.after !== null || query.before !== null;
+  const page = list.prev === null ? 1 : Math.max(2, cursor ? query.page : 2);
+  return {
+    live: true,
+    jobs: list.jobs,
+    total: list.total,
+    page,
+    pageCount: Math.max(1, Math.ceil(list.total / PAGE_SIZE)),
+    problem: "none",
+    prevHref: list.prev === null ? null : page <= 2 ? jobsHref(query, { page: 1 }) : jobsHref(query, { before: list.prev, after: null, page: page - 1 }),
+    nextHref: list.next === null ? null : jobsHref(query, { after: list.next, before: null, page: page + 1 }),
+    firstHref: jobsHref(query, { page: 1 }),
+    lastHref: null,
+    savedAt: null,
+    typePaused: false,
+  };
+}
+
+function savedView(query: JobQuery, snapshot: PreviewSnapshot): ListView {
+  // The packaged snapshot has no job types or cursors: page numbers, and the type filter pauses.
+  const result = queryJobs(snapshot.jobs, query);
+  const at = (page: number) => jobsHref(query, { page, after: null, before: null });
+  return {
+    live: false,
+    jobs: result.jobs,
+    total: result.total,
+    page: result.page,
+    pageCount: result.pageCount,
+    problem: result.problem,
+    prevHref: result.problem === "none" && query.page > 1 && query.page <= result.pageCount ? at(query.page - 1) : null,
+    nextHref: result.problem === "none" && query.page < result.pageCount ? at(query.page + 1) : null,
+    firstHref: at(1),
+    lastHref: at(result.pageCount),
+    savedAt: snapshot.exportedAt,
+    typePaused: query.jobType !== "all",
+  };
+}
+
+function problemView(query: JobQuery): ListView {
+  return {
+    live: true, jobs: [], total: 0, page: 1, pageCount: 1, problem: query.yearsInvalid ? "years" : "order",
+    prevHref: null, nextHref: null, firstHref: "/jobs", lastHref: null, savedAt: null, typePaused: false,
+  };
+}
+
 export function renderFailure(): Response {
   const body = renderStatus(null, null, { theme: "dark", returnTo: "/" }, "This page didn't load", "Something went wrong while drawing this page. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a><a class="btn" href="/">Home</a>`);
   return htmlResponse(body, 500);
@@ -287,6 +337,49 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
   if (path === "/profile") return respond(renderProfile(chrome), 200);
 
+  // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
+  const closed = (live: Live<unknown>): Response | null => {
+    if (live.kind !== "signed_out" && live.kind !== "account_unavailable" && live.kind !== "prompt") return null;
+    const destination = safeJobNext(url.pathname + url.search);
+    const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
+    const query = new URLSearchParams({ next: destination });
+    if (live.kind === "account_unavailable") query.set("notice", "account_unavailable");
+    headers.set("location", (live.kind === "prompt" ? "/accounts/welcome?" : "/signin?") + query.toString());
+    headers.append("set-cookie", nextCookie(destination, secure));
+    return new Response(null, { status: 303, headers });
+  };
+  const limited = () => respond(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", `<a class="btn" href="/jobs">Browse jobs</a>`), 429);
+
+  if (path === "/jobs") {
+    const query = parseJobQuery(url);
+    if (query.yearsInvalid || query.orderInvalid) return respond(renderJobs(query, problemView(query), chrome), 200);
+    const live = await fetchLiveList(request, env, accountFetch, query);
+    if (live.kind === "ok") return respond(renderJobs(query, liveView(query, live.value), chrome), 200);
+    const denied = closed(live);
+    if (denied) return denied;
+    if (live.kind === "limited") return limited();
+    if (!loaded.ok) {
+      return respond(renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`), 503);
+    }
+    return respond(renderJobs(query, savedView(query, loaded.snapshot), chrome), 200);
+  }
+  const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+  if (jobMatch) {
+    const id = jobMatch[1] ?? "";
+    const from = safeNext(url.searchParams.get("from"), "/jobs");
+    const live = await fetchLiveJob(request, env, accountFetch, id);
+    if (live.kind === "ok") return respond(renderJob(live.value, from, chrome), 200);
+    const denied = closed(live);
+    if (denied) return denied;
+    if (live.kind === "limited") return limited();
+    if (live.kind === "not_found") {
+      return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
+    }
+    const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
+    if (loaded.ok && saved !== undefined) return respond(renderJob(saved, from, chrome, loaded.snapshot.exportedAt), 200);
+    return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
+  }
+
   if (!loaded.ok) {
     const body = renderStatus(
       null,
@@ -304,32 +397,6 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const intro = !cookies.has("naukri247_intro");
     const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
     return respond(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
-  }
-  if (path === "/jobs") {
-    const query = parseJobQuery(url);
-    const result = queryJobs(snapshot.jobs, query);
-    return respond(renderJobs(snapshot, meta, query, result, chrome), 200);
-  }
-  const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
-  if (jobMatch) {
-    const id = jobMatch[1];
-    if (id === undefined) {
-      return respond(renderStatus(snapshot, meta, chrome, "Job not found", "That job isn't in this preview.", `<a class="btn" href="/jobs">Browse jobs</a>`), 404);
-    }
-    const job = snapshot.jobs.find((item) => item.id === id);
-    if (job === undefined) {
-      const body = renderStatus(
-        snapshot,
-        meta,
-        chrome,
-        "Job not found",
-        "That job isn't in this preview. It may be outside this snapshot, or the link is out of date.",
-        `<a class="btn primary" href="/jobs">Browse jobs</a>`,
-      );
-      return respond(body, 404);
-    }
-    const from = safeNext(url.searchParams.get("from"), "/jobs");
-    return respond(renderJob(snapshot, meta, job, from, chrome), 200);
   }
 
   const body = renderStatus(

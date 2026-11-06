@@ -39,73 +39,278 @@ public final class JobSeed {
   static List<Job> jobs() {
     var list = new ArrayList<Job>();
     list.add(
-        job(9001, "Sr Software Engineer", "PayPal", SW, "Bengaluru", "full-time", 4, 7,
-            "2026-11-03T02:38:08.440745Z", "https://example.com/jobs/paypal", longText()));
+        job(
+            9001,
+            "Sr Software Engineer",
+            "PayPal",
+            SW,
+            "Bengaluru",
+            "full-time",
+            4,
+            7,
+            "2026-11-03T02:38:08.440745Z",
+            "https://example.com/jobs/paypal",
+            longText()));
     list.add(
-        job(9002, "Platform Engineer", "Cisco", SW, "Bengaluru", "full-time", 7, null,
-            "2026-11-03T02:35:25.108009Z", "https://example.com/jobs/cisco", null));
+        job(
+            9002,
+            "Platform Engineer",
+            "Cisco",
+            SW,
+            "Bengaluru",
+            "full-time",
+            7,
+            null,
+            "2026-11-03T02:35:25.108009Z",
+            "https://example.com/jobs/cisco",
+            null));
     list.add(
-        job(9003, "Junior Tester", "Fresh Co", SW, "Hyderabad", "contract", null, 2,
-            "2026-11-02T00:00:00Z", "https://example.com/jobs/junior", null));
+        job(
+            9003,
+            "Junior Tester",
+            "Fresh Co",
+            SW,
+            "Hyderabad",
+            "contract",
+            null,
+            2,
+            "2026-11-02T00:00:00Z",
+            "https://example.com/jobs/junior",
+            null));
     list.add(
-        job(9004, "AI Scientist", "BlackRock", SW, "Mumbai", "unknown", null, null,
-            "2026-11-03T02:34:00Z", "https://example.com/jobs/blackrock", ""));
+        job(
+            9004,
+            "AI Scientist",
+            "BlackRock",
+            SW,
+            "Mumbai",
+            "unknown",
+            null,
+            null,
+            "2026-11-03T02:34:00Z",
+            "https://example.com/jobs/blackrock",
+            ""));
     list.add(
-        new Job(9005, "RTL Design Engineer", "Intel", new String[] {HW},
-            new String[] {"Bengaluru", "Hyderabad"}, new String[] {"IN"}, "", "full-time", 2, 5,
-            "2026-11-01T00:00:00Z", "https://example.com/jobs/intel", null));
+        new Job(
+            9005,
+            "RTL Design Engineer",
+            "Intel",
+            new String[] {HW},
+            new String[] {"Bengaluru", "Hyderabad"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            2,
+            5,
+            "2026-11-01T00:00:00Z",
+            "https://example.com/jobs/intel",
+            null));
     list.add(
-        new Job(9006, "Firmware Engineer", "Pure Storage", new String[] {HW, SW},
-            new String[] {"Bengaluru"}, new String[] {"IN"}, "", "full-time", null, null,
-            "2026-11-01T08:54:00Z", "https://example.com/jobs/pure", null));
+        new Job(
+            9006,
+            "Firmware Engineer",
+            "Pure Storage",
+            new String[] {HW, SW},
+            new String[] {"Bengaluru"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            null,
+            null,
+            "2026-11-01T08:54:00Z",
+            "https://example.com/jobs/pure",
+            null));
     list.add(
-        new Job(9007, "Site Reliability Engineer", "PhonePe", new String[] {SW}, new String[] {},
-            new String[] {"IN"}, "india", "full-time", 3, 5, "2026-11-02T12:00:00Z",
-            "https://example.com/a/zz-token-only-in-url", null));
+        new Job(
+            9007,
+            "Site Reliability Engineer",
+            "PhonePe",
+            new String[] {SW},
+            new String[] {},
+            new String[] {"IN"},
+            "india",
+            "full-time",
+            3,
+            5,
+            "2026-11-02T12:00:00Z",
+            "https://example.com/a/zz-token-only-in-url",
+            null));
     list.add(
-        job(9008, "Data Analyst", "Razorpay", SW, "Pune", "part-time", 1, 3, null,
-            "https://example.com/jobs/razorpay", null));
+        job(
+            9008,
+            "Data Analyst",
+            "Razorpay",
+            SW,
+            "Pune",
+            "part-time",
+            1,
+            3,
+            null,
+            "https://example.com/jobs/razorpay",
+            null));
     list.add(
-        job(9009, "Designer <b>bold</b>", "Safe Co", SW, "Delhi NCR", "full-time", 0, 1,
-            "2026-10-01T00:00:00Z", "https://example.com/jobs/safe", null));
+        job(
+            9009,
+            "Designer <b>bold</b>",
+            "Safe Co",
+            SW,
+            "Delhi NCR",
+            "full-time",
+            0,
+            1,
+            "2026-10-01T00:00:00Z",
+            "https://example.com/jobs/safe",
+            null));
     list.add(
-        job(9010, "Broken Link Role", "Odd Co", SW, "Chennai", "full-time", 1, 2,
-            "2026-10-02T00:00:00Z", "javascript:alert(1)", null));
+        job(
+            9010,
+            "Broken Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "javascript:alert(1)",
+            null));
     list.add(
-        job(9011, "Http Link Role", "Odd Co", SW, "Chennai", "full-time", 1, 2,
-            "2026-10-02T00:00:00Z", "http://example.com/jobs/1", null));
+        job(
+            9011,
+            "Http Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "http://example.com/jobs/1",
+            null));
     list.add(
-        job(9012, "Userinfo Link Role", "Odd Co", SW, "Chennai", "full-time", 1, 2,
-            "2026-10-02T00:00:00Z", "https://user:pass@example.com/job", null));
+        job(
+            9012,
+            "Userinfo Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "https://user:pass@example.com/job",
+            null));
     list.add(
-        job(9013, "PCB Layout Engineer", "Texas Instruments", HW, "Bengaluru", "full-time", 7,
-            null, "2026-10-03T00:00:00Z", "https://example.com/jobs/ti", null));
+        job(
+            9013,
+            "PCB Layout Engineer",
+            "Texas Instruments",
+            HW,
+            "Bengaluru",
+            "full-time",
+            7,
+            null,
+            "2026-10-03T00:00:00Z",
+            "https://example.com/jobs/ti",
+            null));
     list.add(
-        job(9014, "Unclear Range Role", "Odd Co", SW, "Pune", "unknown", 8, 3,
-            "2026-10-04T00:00:00Z", "https://example.com/jobs/unclear", null));
+        job(
+            9014,
+            "Unclear Range Role",
+            "Odd Co",
+            SW,
+            "Pune",
+            "unknown",
+            8,
+            3,
+            "2026-10-04T00:00:00Z",
+            "https://example.com/jobs/unclear",
+            null));
     list.add(
-        job(9015, "Software Engineering Intern", "Acme Systems", SW, "Bengaluru", "internship", 0,
-            1, "2026-11-05T06:00:00Z", "https://example.com/jobs/acme-intern",
+        job(
+            9015,
+            "Software Engineering Intern",
+            "Acme Systems",
+            SW,
+            "Bengaluru",
+            "internship",
+            0,
+            1,
+            "2026-11-05T06:00:00Z",
+            "https://example.com/jobs/acme-intern",
             INTERN_DESCRIPTION));
     list.add(
-        job(9016, "Hardware Verification Intern", "Nimbus Chips", HW, "Hyderabad", "internship",
-            0, 0, "2026-11-04T09:00:00Z", "https://example.com/jobs/nimbus-intern", null));
+        job(
+            9016,
+            "Hardware Verification Intern",
+            "Nimbus Chips",
+            HW,
+            "Hyderabad",
+            "internship",
+            0,
+            0,
+            "2026-11-04T09:00:00Z",
+            "https://example.com/jobs/nimbus-intern",
+            null));
     list.add(
-        new Job(9017, "Remote Go Developer", "Delta Labs", new String[] {SW}, new String[] {},
-            new String[] {}, "worldwide", "full-time", 2, 4, "2026-11-04T08:00:00Z",
-            "https://example.com/jobs/delta-go", null));
+        new Job(
+            9017,
+            "Remote Go Developer",
+            "Delta Labs",
+            new String[] {SW},
+            new String[] {},
+            new String[] {},
+            "worldwide",
+            "full-time",
+            2,
+            4,
+            "2026-11-04T08:00:00Z",
+            "https://example.com/jobs/delta-go",
+            null));
     for (int i = 1; i <= 7; i++)
       list.add(
-          job(9017 + i, "Cloud Engineer " + i, "Delta Labs", SW, "Gurugram", "full-time", 2, 6,
-              "2026-10-1" + i + "T00:00:00Z", "https://example.com/jobs/delta-cloud-" + i, null));
+          job(
+              9017 + i,
+              "Cloud Engineer " + i,
+              "Delta Labs",
+              SW,
+              "Gurugram",
+              "full-time",
+              2,
+              6,
+              "2026-10-1" + i + "T00:00:00Z",
+              "https://example.com/jobs/delta-cloud-" + i,
+              null));
     list.add(
-        new Job(9025, "US Only Engineer", "Delta Labs", new String[] {SW}, new String[] {"Austin"},
-            new String[] {"US"}, "", "full-time", 2, 4, "2026-11-05T07:00:00Z",
-            "https://example.com/jobs/us-only", null));
+        new Job(
+            9025,
+            "US Only Engineer",
+            "Delta Labs",
+            new String[] {SW},
+            new String[] {"Austin"},
+            new String[] {"US"},
+            "",
+            "full-time",
+            2,
+            4,
+            "2026-11-05T07:00:00Z",
+            "https://example.com/jobs/us-only",
+            null));
     list.add(
-        new Job(9026, "Sales Executive", "Acme Systems", new String[] {}, new String[] {"Pune"},
-            new String[] {"IN"}, "", "full-time", 2, 4, "2026-11-05T07:00:00Z",
-            "https://example.com/jobs/sales", null));
+        new Job(
+            9026,
+            "Sales Executive",
+            "Acme Systems",
+            new String[] {},
+            new String[] {"Pune"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            2,
+            4,
+            "2026-11-05T07:00:00Z",
+            "https://example.com/jobs/sales",
+            null));
     return list;
   }
 
@@ -122,8 +327,19 @@ public final class JobSeed {
       String apply,
       String description) {
     return new Job(
-        id, title, company, new String[] {domain}, new String[] {city}, new String[] {"IN"}, "",
-        type, min, max, posted, apply, description);
+        id,
+        title,
+        company,
+        new String[] {domain},
+        new String[] {city},
+        new String[] {"IN"},
+        "",
+        type,
+        min,
+        max,
+        posted,
+        apply,
+        description);
   }
 
   static String longText() {
@@ -167,7 +383,8 @@ public final class JobSeed {
               "INSERT INTO jobs.companies (name, domain, india_based) VALUES (?,?,true)"
                   + " ON CONFLICT (domain) DO UPDATE SET name = EXCLUDED.name RETURNING id")) {
         ps.setString(1, job.company());
-        ps.setString(2, job.company().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ".example");
+        ps.setString(
+            2, job.company().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ".example");
         try (var rs = ps.executeQuery()) {
           rs.next();
           company = rs.getLong(1);
@@ -175,7 +392,8 @@ public final class JobSeed {
       }
       companies.put(job.company(), company);
     }
-    String text = job.description() == null ? "Role summary for " + job.title() + "." : job.description();
+    String text =
+        job.description() == null ? "Role summary for " + job.title() + "." : job.description();
     try (var ps =
         c.prepareStatement(
             "INSERT INTO jobs.jobs (id, company_id, title, locations, country_codes, work_mode,"
@@ -194,7 +412,8 @@ public final class JobSeed {
       ps.setObject(9, job.min(), Types.SMALLINT);
       ps.setObject(10, job.max(), Types.SMALLINT);
       ps.setObject(
-          11, job.posted() == null ? null : OffsetDateTime.parse(job.posted()),
+          11,
+          job.posted() == null ? null : OffsetDateTime.parse(job.posted()),
           Types.TIMESTAMP_WITH_TIMEZONE);
       ps.setObject(12, OffsetDateTime.parse("2026-10-20T00:00:00Z"), Types.TIMESTAMP_WITH_TIMEZONE);
       ps.setString(13, job.apply());

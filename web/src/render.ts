@@ -2,9 +2,10 @@ import { PROFILE_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
-import { domainList, experienceLabel, fieldLabel, locationLabel, postedLabel } from "./labels.ts";
+import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, postedLabel } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
-import type { JobQuery, PreviewJob, PreviewSnapshot, QueryResult, SnapshotMeta } from "./types.ts";
+import { agoLabel } from "./time.ts";
+import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
 
 /** D-060: shown under the privacy links on every page. */
 export const FOOTER_DISCLAIMER =
@@ -12,6 +13,29 @@ export const FOOTER_DISCLAIMER =
 
 export const EMPTY_FILTERS_MESSAGE =
   "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
+
+/** UX-SPEC "Backend down", for the packaged list shown when live jobs can't be read (WE-1). */
+export function savedNotice(savedAt: string, now: number = Date.now()): string {
+  return `We can't reach our servers right now. You're seeing the saved list, updated ${agoLabel(savedAt, now)}.`;
+}
+
+/** One page of the jobs list, live from the API or from the packaged snapshot. */
+export interface ListView {
+  live: boolean;
+  jobs: PreviewJob[];
+  total: number;
+  page: number;
+  pageCount: number;
+  problem: QueryProblem;
+  prevHref: string | null;
+  nextHref: string | null;
+  firstHref: string;
+  lastHref: string | null;
+  /** Saved list only: when the packaged snapshot was made. */
+  savedAt: string | null;
+  /** Saved list only: a job-type filter was asked for, but the snapshot has no job types. */
+  typePaused: boolean;
+}
 
 const counts = new Intl.NumberFormat("en-IN");
 
@@ -97,7 +121,10 @@ function shell(options: {
 }
 
 function jobCard(job: PreviewJob, href: string): string {
-  const chips = job.domains
+  const type = job.jobType !== undefined && job.jobType !== "not-stated"
+    ? `<span class="chip type">${escapeHtml(jobTypeLabel(job.jobType))}</span>`
+    : "";
+  const chips = type + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
   return `<a class="card" href="${escapeHtml(href)}">
@@ -205,6 +232,15 @@ function filters(query: JobQuery): string {
       </div>
     </fieldset>
     <fieldset>
+      <legend>Job type</legend>
+      <div class="choices">
+        <label><input type="radio" name="type" value="all"${checked(query.jobType === "all")}> Any type</label>
+        <label><input type="radio" name="type" value="full-time"${checked(query.jobType === "full-time")}> Full-time</label>
+        <label><input type="radio" name="type" value="internship"${checked(query.jobType === "internship")}> Internship</label>
+        ${query.jobType === "all" || query.jobType === "full-time" || query.jobType === "internship" ? "" : `<label><input type="radio" name="type" value="${escapeHtml(query.jobType)}" checked> ${escapeHtml(jobTypeLabel(query.jobType))}</label>`}
+      </div>
+    </fieldset>
+    <fieldset>
       <legend>Experience in years</legend>
       <div class="years">
         <div>
@@ -227,87 +263,105 @@ function filters(query: JobQuery): string {
   <p class="hint">A job matches when its stated years overlap this range. 7+ years is open at the top, and “up to N years” is open at the bottom. Jobs with no stated range stay in the list unless you untick the box.</p>`;
 }
 
-function listState(query: JobQuery, result: QueryResult): string {
+function listState(query: JobQuery, view: ListView): string {
   if (query.yearsInvalid) {
     return `<div class="empty"><p>Enter whole years from 0 to 60.</p><div class="actions"><a class="btn" href="/jobs">Clear</a></div></div>`;
   }
   if (query.orderInvalid) {
     return `<div class="empty"><p>The minimum years is higher than the maximum. Lower the minimum, or clear one of the boxes.</p><div class="actions"><a class="btn" href="${escapeHtml(jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", page: 1, orderInvalid: false }))}">Clear experience</a></div></div>`;
   }
-  if (result.total === 0) {
+  if (view.total === 0) {
     const clearExperience = jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", includeUnknown: true, page: 1 });
     return `<div class="empty"><p>${EMPTY_FILTERS_MESSAGE}</p><div class="actions"><a class="btn primary" href="/jobs">Show all jobs</a><a class="btn" href="${escapeHtml(clearExperience)}">Clear experience</a></div></div>`;
   }
-  if (result.jobs.length === 0) {
-    const first = jobsHref(query, { page: 1 });
-    const last = jobsHref(query, { page: result.pageCount });
-    return `<div class="empty"><p>This page is past the end of the list.</p><div class="actions"><a class="btn primary" href="${escapeHtml(first)}">First page</a><a class="btn" href="${escapeHtml(last)}">Last page</a></div></div>`;
+  if (view.jobs.length === 0) {
+    const last = view.lastHref === null ? "" : `<a class="btn" href="${escapeHtml(view.lastHref)}">Last page</a>`;
+    return `<div class="empty"><p>This page is past the end of the list.</p><div class="actions"><a class="btn primary" href="${escapeHtml(view.firstHref)}">First page</a>${last}</div></div>`;
   }
   return "";
 }
 
-function showing(result: QueryResult): string {
-  if (result.problem !== "none") return "";
-  if (result.total === 0) return `<p class="meta">0 jobs</p>`;
-  if (result.jobs.length === 0) {
-    return `<p class="meta">0 jobs on this page. ${formatCount(result.total)} jobs match.</p>`;
+function showing(view: ListView): string {
+  if (view.problem !== "none") return "";
+  if (view.total === 0) return `<p class="meta">0 jobs</p>`;
+  if (view.jobs.length === 0) {
+    return `<p class="meta">0 jobs on this page. ${formatCount(view.total)} jobs match.</p>`;
   }
-  const start = (result.page - 1) * PAGE_SIZE + 1;
-  const end = start + result.jobs.length - 1;
-  return `<p class="meta">Showing ${formatCount(start)}–${formatCount(end)} of ${formatCount(result.total)}</p>`;
+  const start = (view.page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(view.total, start + view.jobs.length - 1);
+  return `<p class="meta">Showing ${formatCount(Math.min(start, end))}–${formatCount(end)} of ${formatCount(view.total)}</p>`;
 }
 
-function pager(query: JobQuery, result: QueryResult): string {
-  if (result.problem !== "none" || result.jobs.length === 0 || result.pageCount < 2) return "";
-  const prev = query.page > 1 ? `<a class="btn" href="${escapeHtml(jobsHref(query, { page: query.page - 1 }))}" rel="prev">Previous</a>` : "";
-  const next = query.page < result.pageCount ? `<a class="btn" href="${escapeHtml(jobsHref(query, { page: query.page + 1 }))}" rel="next">Next</a>` : "";
-  return `<nav class="pager" aria-label="Pages">${prev}<span class="meta">Page ${formatCount(result.page)} of ${formatCount(result.pageCount)}</span>${next}</nav>`;
+function pager(view: ListView): string {
+  if (view.problem !== "none" || view.jobs.length === 0 || (view.prevHref === null && view.nextHref === null)) return "";
+  const prev = view.prevHref !== null ? `<a class="btn" href="${escapeHtml(view.prevHref)}" rel="prev">Previous</a>` : "";
+  const next = view.nextHref !== null ? `<a class="btn" href="${escapeHtml(view.nextHref)}" rel="next">Next</a>` : "";
+  return `<nav class="pager" aria-label="Pages">${prev}<span class="meta">Page ${formatCount(view.page)} of ${formatCount(Math.max(view.page, view.pageCount))}</span>${next}</nav>`;
 }
 
-export function renderJobs(
-  snapshot: PreviewSnapshot,
-  meta: SnapshotMeta,
-  query: JobQuery,
-  result: QueryResult,
-  chrome: Chrome,
-): string {
-  const listHref = jobsHref(query);
-  const cards = result.jobs
+function savedBanner(savedAt: string | null): string {
+  return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
+}
+
+export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome): string {
+  const listHref = jobsHref(query, { page: view.page });
+  const cards = view.jobs
     .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`))
     .join("");
-  const note = query.unrecognizedField ? `<p class="hint">That field isn't in this preview. Showing all jobs.</p>` : "";
-  const filtersOn = query.text !== "" || query.field !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField;
+  const notes = [
+    query.unrecognizedField ? `<p class="hint">That field isn't in this list. Showing all jobs.</p>` : "",
+    query.unrecognizedType ? `<p class="hint">That job type isn't in this list. Showing all job types.</p>` : "",
+    view.typePaused ? `<p class="hint">The saved list doesn't have job types, so that filter is paused until live jobs are back.</p>` : "",
+  ].join("");
+  const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
+  const lede = view.live
+    ? "Live jobs from company career sites, newest first. Personal matching and saved searches are coming later."
+    : "Explore the saved jobs. Personal matching and saved searches are coming later.";
   const main = `<h1 class="page-title">Browse jobs</h1>
-    <p class="lede">Explore the saved jobs. Personal matching and saved searches are coming later.</p>
+    <p class="lede">${lede}</p>
+    ${savedBanner(view.savedAt)}
     <div class="browse">
       <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
       <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
       <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
       <div class="results">
-        ${note}
-        ${showing(result)}
-        ${listState(query, result)}
+        ${notes}
+        ${showing(view)}
+        ${listState(query, view)}
         <div class="cards">${cards}</div>
-        ${pager(query, result)}
+        ${pager(view)}
       </div>
     </div>`;
-  return shell({ title: "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot, meta, main });
+  return shell({ title: "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 
-export function renderJob(
-  snapshot: PreviewSnapshot,
-  meta: SnapshotMeta,
-  job: PreviewJob,
-  back: string,
-  chrome: Chrome,
-): string {
+/** Plain text from the API as escaped paragraphs: never HTML (D-068). */
+export function descriptionHtml(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "")
+    .slice(0, 400)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
+    .join("");
+}
+
+export function renderJob(job: PreviewJob | LiveJob, back: string, chrome: Chrome, savedAt: string | null = null): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p>This preview doesn't have a verified employer link for this job.</p>`
     : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Apply on the company site (opens in a new tab)</a>`;
+  const type = job.jobType === undefined ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
+  let about = "";
+  if ("description" in job) {
+    const body = descriptionHtml(job.description);
+    const rest = job.descriptionTruncated ? `<p class="meta">The rest of the description is on the company site.</p>` : "";
+    about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
+  }
   const main = `<p><a href="${escapeHtml(back)}">Back to results</a></p>
+    ${savedBanner(savedAt)}
     <article class="detail">
       <p class="meta">${escapeHtml(job.company)}</p>
       <h1>${escapeHtml(job.title)}</h1>
@@ -316,16 +370,18 @@ export function renderJob(
         <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
         <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
         <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
+        ${type}
       </dl>
       ${applyBlock}
+      ${about}
     </article>`;
   return shell({
     title: `${job.title} — ${job.company} — naukri24x7`,
     chrome,
     intro: false,
     current: "jobs",
-    snapshot,
-    meta,
+    snapshot: null,
+    meta: null,
     main,
   });
 }

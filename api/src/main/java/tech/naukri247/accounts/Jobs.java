@@ -234,7 +234,8 @@ public class Jobs {
 
   Map<String, Object> job(long user, String slug) {
     admit("detail:" + user, DETAIL_PER_MINUTE);
-    if (slug == null || !slug.matches("[1-9][0-9]{0,17}")) throw new ApiError(404, "not_found");
+    // Always ask the view (id 0 never exists), so "not found" also proves the jobs read works.
+    long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
     var rows =
         read.query(
             "SELECT " + COLUMNS + ",apply_url,description FROM jobs.published_jobs WHERE id=?",
@@ -247,13 +248,14 @@ public class Jobs {
               out.put("descriptionTruncated", text.truncated());
               return out;
             },
-            Long.parseLong(slug));
+            id);
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     return rows.getFirst();
   }
 
   static Cursor cursor(ResultSet rs) throws SQLException {
-    return new Cursor(rs.getObject("listed_at", OffsetDateTime.class).toInstant(), rs.getLong("id"));
+    return new Cursor(
+        rs.getObject("listed_at", OffsetDateTime.class).toInstant(), rs.getLong("id"));
   }
 
   static Map<String, Object> card(ResultSet rs) throws SQLException {
