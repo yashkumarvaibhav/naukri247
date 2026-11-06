@@ -1,6 +1,6 @@
 import { test, expect } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
-import type { Page,TestInfo } from "@playwright/test";
+import type { Page,Route,TestInfo } from "@playwright/test";
 import path from "node:path";
 import { resumeReviewSummary } from "../src/profile.ts";
 
@@ -8,7 +8,7 @@ const fixture=(file:string)=>path.resolve("fixtures/resumes",file);
 async function capture(page:Page,info:TestInfo,name:string,fullPage=true){await page.evaluate(()=>{scrollTo({top:0,left:0,behavior:"instant"});return document.fonts.ready;});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);const target=info.outputPath(`resume-${name}-${info.project.name}.png`);await page.screenshot({path:target,fullPage});await info.attach(name,{path:target,contentType:"image/png"});}
 async function upload(page:Page,file="synthetic.pdf"){await page.getByLabel("Upload resume",{exact:true}).setInputFiles(fixture(file));}
 // Uploads and returns the API's per-section states, so summaries are checked against whatever the parser returned.
-async function uploadRead(page:Page,file:string):Promise<Record<string,string>>{const response=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/profile/resume"&&r.request().method()==="POST");await upload(page,file);const data=await(await response).json() as {sections:Record<string,string>};expect(Object.keys(data.sections).length).toBe(8);return data.sections;}
+async function uploadRead(page:Page,file:string):Promise<Record<string,string>>{let data:{sections:Record<string,string>}|undefined;const handler=async(route:Route)=>{if(route.request().method()!=="POST"){await route.fallback();return;}const res=await route.fetch();data=await res.json() as {sections:Record<string,string>};await route.fulfill({response:res});};await page.route("**/api/profile/resume",handler);await upload(page,file);await expect.poll(()=>data!==undefined).toBe(true);await page.unroute("**/api/profile/resume",handler);expect(Object.keys(data!.sections).length).toBe(8);return data!.sections;}
 const NO_SECTIONS="We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.";
 async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
 
