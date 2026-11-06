@@ -1,0 +1,459 @@
+company,platform,board,status,reason,tech_witness,truncated
+Acko,ashby,acko,dead,http_404,0,False
+Agnikul Cosmos,ashby,agnikul,dead,http_404,0,False
+Airmeet,ashby,airmeet,dead,http_404,0,False
+Analytics Quotient,ashby,analyticsquotient,dead,http_404,0,False
+Apna,ashby,apna-com,dead,http_404,0,False
+Artivatic Data Labs,ashby,artivatic,dead,http_404,0,False
+Ather Energy,ashby,atherenergy,dead,http_404,0,False
+Atlan,ashby,atlan,ok,,1,False
+Avaamo,ashby,avaamo,dead,http_404,0,False
+Awfis,ashby,awfis,dead,http_404,0,False
+BetterPlace,ashby,betterplace,dead,http_404,0,False
+Bijak,ashby,bijak,dead,http_404,0,False
+Blinkit,ashby,blinkit,dead,http_404,0,False
+boAt (Imagine Marketing),ashby,imaginemarketingltd,dead,http_404,0,False
+Bounce,ashby,bounce,empty,no_india_tech_witness,0,False
+BRIDGEi2i Analytics,ashby,bridgei2i,dead,http_404,0,False
+Capillary Technologies,ashby,capillary,dead,http_404,0,False
+Cars24,ashby,cars24,dead,http_404,0,False
+Classmate (ITC),ashby,itc-classmate,dead,http_404,0,False
+CloudSEK,ashby,cloudsek,dead,http_404,0,False
+Crayon Data,ashby,crayondata,dead,http_404,0,False
+Credgenics,ashby,credgenics,dead,http_404,0,False
+Cuemath,ashby,cuemath,dead,http_404,0,False
+DealShare,ashby,dealshare,dead,http_404,0,False
+DeHaat,ashby,dehaat,dead,http_404,0,False
+Digit Insurance,ashby,digit,dead,http_404,0,False
+Droom,ashby,droom,dead,http_404,0,False
+Eruditus,ashby,eruditus,dead,http_404,0,False
+Evalueserve,ashby,evalueserve,dead,http_404,0,False
+EXL Service,ashby,exlservice,dead,http_404,0,False
+Facilio,ashby,facilio,dead,http_404,0,False
+Fi Money,ashby,epifi,dead,http_404,0,False
+Finarkein Analytics,ashby,finarkein,dead,http_404,0,False
+FirstCry,ashby,firstcry,dead,http_404,0,False
+Fisdom,ashby,fisdom,dead,http_404,0,False
+GlobalBees,ashby,globalbees,dead,http_404,0,False
+Gnani AI,ashby,gnani,dead,http_404,0,False
+Gramener,ashby,gramener,dead,http_404,0,False
+Greenpanel,ashby,greenpanel,dead,http_404,0,False
+INDmoney,ashby,indmoney,dead,http_404,0,False
+Innoviti,ashby,innoviti,dead,http_404,0,False
+Intellect Design Arena,ashby,intellectdesign,dead,http_404,0,False
+Jar,ashby,jar-app,dead,http_404,0,False
+Josh (DailyHunt),ashby,josh,dead,http_404,0,False
+Kaleyra,ashby,kaleyra,dead,http_404,0,False
+Karza Technologies,ashby,karza,dead,http_404,0,False
+Khatabook,ashby,khatabook,dead,http_404,0,False
+Kredivo,ashby,kredivo,dead,http_404,0,False
+Krutrim,ashby,krutrim,dead,http_404,0,False
+Kutumb,ashby,kutumb,dead,http_404,0,False
+Leegality,ashby,leegality,dead,http_404,0,False
+Lendingkart,ashby,lendingkart,dead,http_404,0,False
+Magicpin,ashby,magicpin,dead,http_404,0,False
+Manthan,ashby,manthan,dead,http_404,0,False
+MathCo (The Math Company),ashby,themathcompany,dead,http_404,0,False
+MediBuddy,ashby,medibuddy,dead,http_404,0,False
+Mensa Brands,ashby,mensabrands,dead,http_404,0,False
+Mihup,ashby,mihup,dead,http_404,0,False
+Mobikwik,ashby,mobikwik,dead,http_404,0,False
+Moj (ShareChat),ashby,moj,dead,http_404,0,False
+Nira Finance,ashby,nira-finance,dead,http_404,0,False
+Nucleus Software,ashby,nucleussoftware,dead,http_404,0,False
+Observe.AI,ashby,observeai,dead,http_404,0,False
+OkCredit,ashby,okcredit,dead,http_404,0,False
+Ola,ashby,olacabs,dead,http_404,0,False
+OneCode,ashby,onecode,dead,http_404,0,False
+OYO Rooms,ashby,oyorooms,dead,http_404,0,False
+Paperflite,ashby,paperflite,dead,http_404,0,False
+Pepper Content,ashby,peppercontent,dead,http_404,0,False
+Pepperfry,ashby,pepperfry,dead,http_404,0,False
+Physics Wallah,ashby,physicswallah,dead,http_404,0,False
+Pixxel,ashby,pixxel,dead,http_404,0,False
+Pocket FM,ashby,pocketfm,dead,http_404,0,False
+Pratilipi,ashby,pratilipi,dead,http_404,0,False
+Quantiphi,ashby,quantiphi,dead,http_404,0,False
+Recykal,ashby,recykal,dead,http_404,0,False
+Rupeek,ashby,rupeek,dead,http_404,0,False
+Sahamati,ashby,sahamati,dead,http_404,0,False
+Sarvam AI,ashby,sarvam,ok,,1,False
+Scaler,ashby,scaler,empty,no_india_tech_witness,0,False
+ShareChat,ashby,sharechat,dead,http_404,0,False
+Skyroot Aerospace,ashby,skyroot,dead,http_404,0,False
+Slice,ashby,sliceit,dead,http_404,0,False
+Slintel (6sense India),ashby,slintel,dead,http_404,0,False
+Smallcase,ashby,smallcase,dead,http_404,0,False
+Sprinto,ashby,sprinto,dead,http_404,0,False
+Stanza Living,ashby,stanzaliving,dead,http_404,0,False
+Stashfin,ashby,stashfin,dead,http_404,0,False
+Subex,ashby,subex,dead,http_404,0,False
+Sugar Cosmetics,ashby,sugarcosmetics,dead,http_404,0,False
+Suprsend,ashby,suprsend,dead,http_404,0,False
+Tata Digital,ashby,tatadigital,dead,http_404,0,False
+Toplyne,ashby,toplyne,dead,http_404,0,False
+Turtlemint,ashby,turtlemint,dead,http_404,0,False
+Udaan,ashby,udaan,dead,http_404,0,False
+Unacademy (Graphy),ashby,graphy,dead,http_404,0,False
+Upstox,ashby,upstox,dead,http_404,0,False
+Verse Innovation (DailyHunt),ashby,verseinnovation,dead,http_404,0,False
+Vokal,ashby,vokal,dead,http_404,0,False
+Wakefit,ashby,wakefit,dead,http_404,0,False
+Waycool,ashby,waycool,dead,http_404,0,False
+WNS Global Services,ashby,wns,dead,http_404,0,False
+Yellow.ai,ashby,yellowai,dead,http_404,0,False
+Yulu,ashby,yulu,dead,http_404,0,False
+Zeta Suite,ashby,zeta,dead,http_404,0,False
+Zomato,ashby,zomato,dead,http_404,0,False
+ZS Associates India,ashby,zs-associates,dead,http_404,0,False
+Absolutdata,greenhouse,absolutdata,dead,http_404,0,False
+Artoo,greenhouse,artoo,dead,http_404,0,False
+Arya.ai,greenhouse,arya-ai,dead,http_404,0,False
+Avail Finance,greenhouse,availfinance,dead,http_404,0,False
+Axtria,greenhouse,axtria,dead,http_404,0,False
+BharatPe,greenhouse,bharatpe,dead,http_404,0,False
+BrowserStack,greenhouse,browserstack,dead,http_404,0,False
+Cashfree,greenhouse,cashfree,dead,http_404,0,False
+Chargebee,greenhouse,chargebee,dead,http_404,0,False
+Classplus,greenhouse,classplus,dead,http_404,0,False
+Clevertap,greenhouse,clevertap,dead,http_404,0,False
+CloudSEK,greenhouse,cloudsek,ok,,1,False
+Cred Avenue,greenhouse,credavenue,dead,http_404,0,False
+Darwinbox,greenhouse,darwinbox,dead,http_404,0,False
+DataWeave,greenhouse,dataweave,dead,http_404,0,False
+Digit,greenhouse,digit,empty,no_india_tech_witness,0,False
+Druva,greenhouse,druva,ok,,1,False
+Dunzo,greenhouse,dunzo,dead,http_404,0,False
+Eka Plus,greenhouse,ekaplus,dead,http_404,0,False
+ElasticRun,greenhouse,elasticrun,dead,http_404,0,False
+Exotel,greenhouse,exotel,dead,http_404,0,False
+Ezetap,greenhouse,ezetap,dead,http_404,0,False
+Fampay,greenhouse,fampay,dead,http_404,0,False
+Flutura,greenhouse,flutura,dead,http_404,0,False
+Fractal Analytics,greenhouse,fractal,dead,http_404,0,False
+Freo,greenhouse,freo,dead,http_404,0,False
+Freshworks,greenhouse,freshworks,dead,http_404,0,False
+Glance,greenhouse,glance,ok,,1,False
+Gojek India,greenhouse,gojek,dead,http_404,0,False
+Great Learning,greenhouse,greatlearning,dead,http_404,0,False
+Groww,greenhouse,groww,empty,no_india_tech_witness,0,False
+Gupshup,greenhouse,gupshup,dead,http_404,0,False
+Happay,greenhouse,happay,dead,http_404,0,False
+Happiest Minds,greenhouse,happiestminds,dead,http_404,0,False
+Hasura,greenhouse,hasura,dead,http_404,0,False
+Healthplix,greenhouse,healthplix,dead,http_404,0,False
+Helpshift,greenhouse,helpshift,dead,http_404,0,False
+iNeuron,greenhouse,ineuron,dead,http_404,0,False
+InMobi,greenhouse,inmobi,ok,,1,False
+Innovaccer,greenhouse,innovaccer,dead,http_404,0,False
+Juspay,greenhouse,juspay,dead,http_404,0,False
+Kapture CRM,greenhouse,kapture,dead,http_404,0,False
+Konversai,greenhouse,konversai,dead,http_404,0,False
+Kredx,greenhouse,kredx,dead,http_404,0,False
+LatentView Analytics,greenhouse,latentview,dead,http_404,0,False
+LeadSquared,greenhouse,leadsquared,dead,http_404,0,False
+Lenskart,greenhouse,lenskart,dead,http_404,0,False
+Mad Street Den,greenhouse,madstreetden,dead,http_404,0,False
+Mamaearth,greenhouse,mamaearth,dead,http_404,0,False
+Mintifi,greenhouse,mintifi,dead,http_404,0,False
+MoEngage,greenhouse,moengage,dead,http_404,0,False
+Moxo,greenhouse,moxo,dead,http_404,0,False
+Mu Sigma,greenhouse,mu-sigma,dead,http_404,0,False
+Navi Technologies,greenhouse,navi,dead,http_404,0,False
+Netcore Cloud,greenhouse,netcorecloud,dead,http_404,0,False
+Niramai,greenhouse,niramai,dead,http_404,0,False
+Niyo,greenhouse,niyo,dead,http_404,0,False
+Numberz,greenhouse,numberz,dead,http_404,0,False
+Observe.AI,greenhouse,observeai,ok,,1,False
+Open Financial,greenhouse,open-financial,dead,http_404,0,False
+Perfios,greenhouse,perfios,dead,http_404,0,False
+PhonePe,greenhouse,phonepe,dead,http_404,0,False
+Portea Medical,greenhouse,portea,dead,http_404,0,False
+Postman,greenhouse,postman,dead,http_404,0,False
+Practo,greenhouse,practo,dead,http_404,0,False
+Progcap,greenhouse,progcap,dead,http_404,0,False
+Purplle,greenhouse,purplle,dead,http_404,0,False
+Razorpay,greenhouse,razorpay,dead,http_404,0,False
+Razorpay,greenhouse,razorpaysoftwareprivatelimited,ok,,1,False
+Rivigo,greenhouse,rivigo,dead,http_404,0,False
+Salesken,greenhouse,salesken,dead,http_404,0,False
+Scaler,greenhouse,scaler,dead,http_404,0,False
+Setu,greenhouse,setu,dead,http_404,0,False
+Shadowfax,greenhouse,shadowfax,dead,http_404,0,False
+Sigmoid,greenhouse,sigmoid,ok,,1,False
+Signzy,greenhouse,signzy,dead,http_404,0,False
+Simplilearn,greenhouse,simplilearn,dead,http_404,0,False
+slice,greenhouse,slice,empty,no_india_tech_witness,0,False
+Sprinklr,greenhouse,sprinklr,dead,http_404,0,False
+Teachmint,greenhouse,teachmint,dead,http_404,0,False
+Tiger Analytics,greenhouse,tigeranalytics,dead,http_404,0,False
+Unacademy,greenhouse,unacademy,dead,http_404,0,False
+Uniphore,greenhouse,uniphore,dead,http_404,0,False
+upGrad,greenhouse,upgrad,dead,http_404,0,False
+Vedantu,greenhouse,vedantu,dead,http_404,0,False
+Vyapar,greenhouse,vyapar,dead,http_404,0,False
+WebEngage,greenhouse,webengage,dead,http_404,0,False
+Whatfix,greenhouse,whatfix,dead,http_404,0,False
+Yubi (CredAvenue),greenhouse,yubi,dead,http_404,0,False
+Zenoti,greenhouse,zenoti,ok,,1,False
+Zivame,greenhouse,zivame,dead,http_404,0,False
+Zowork,greenhouse,zowork,dead,http_404,0,False
+5Paisa Capital,lever,5paisa,dead,http_404,0,False
+Angel One,lever,angelone,dead,http_404,0,False
+Apollo 24/7,lever,apollo247,dead,http_404,0,False
+Aster DM Healthcare,lever,asterdm,dead,http_404,0,False
+Bizongo,lever,bizongo,dead,http_404,0,False
+BlackBuck,lever,blackbuck,dead,http_404,0,False
+Blowhorn,lever,blowhorn,dead,http_404,0,False
+Climes,lever,climes,dead,http_404,0,False
+Country Delight,lever,countrydelight,dead,http_404,0,False
+Coverfox,lever,coverfox,dead,http_404,0,False
+CRED,lever,cred,ok,,1,False
+Cure.fit,lever,curefit,dead,http_404,0,False
+Delhivery,lever,delhivery,dead,http_404,0,False
+EaseMyTrip,lever,easemytrip,dead,http_404,0,False
+Eat Club,lever,eatclub,dead,http_404,0,False
+Edelweiss Financial Services,lever,edelweiss,dead,http_404,0,False
+Eka Software,lever,eka,dead,http_404,0,False
+Euler Motors,lever,eulermotors,dead,http_404,0,False
+Exotel,lever,exotel,dead,http_404,0,False
+Fashinza,lever,fashinza,dead,http_404,0,False
+Fi,lever,epifi,empty,no_india_tech_witness,0,False
+Fibe (EarlySalary),lever,earlysalary,dead,http_404,0,False
+Freshworks,lever,freshworks,empty,no_india_tech_witness,0,False
+Groww,lever,growwapp,dead,http_404,0,False
+Haptik,lever,haptik,dead,http_404,0,False
+Hevo,lever,hevo,empty,no_india_tech_witness,0,False
+Housing.com,lever,housing,dead,http_404,0,False
+Icertis,lever,icertis,dead,http_404,0,False
+IIFL Finance,lever,iifl,dead,http_404,0,False
+ixigo,lever,ixigo,dead,http_404,0,False
+Keka HR,lever,keka,dead,http_404,0,False
+Kissht,lever,kissht,dead,http_404,0,False
+KreditBee,lever,kreditbee,dead,http_404,0,False
+Licious,lever,licious,dead,http_404,0,False
+Log9 Materials,lever,log9materials,dead,http_404,0,False
+MakeMyTrip,lever,makemytrip,dead,http_404,0,False
+Medikabazaar,lever,medikabazaar,dead,http_404,0,False
+Meesho,lever,meesho,dead,error,0,False
+Mindtickle,lever,mindtickle,ok,,1,False
+Moglix,lever,moglix,dead,http_404,0,False
+MoneyTap,lever,moneytap,dead,http_404,0,False
+Mswipe,lever,mswipe,dead,http_404,0,False
+Ninjacart,lever,ninjacart,dead,http_404,0,False
+Niswey,lever,niswey,dead,http_404,0,False
+NoBroker,lever,nobroker,dead,http_404,0,False
+Ofbusiness,lever,ofbusiness,dead,http_404,0,False
+Ola Electric,lever,olaelectric,dead,http_404,0,False
+Paytm,lever,paytm,dead,error,0,False
+Paytm Money,lever,paytmmoney,dead,http_404,0,False
+Paytm Payments,lever,paytmpayments,dead,error,0,False
+PharmEasy,lever,pharmeasy,dead,http_404,0,False
+PhillipCapital India,lever,phillipcapital,dead,http_404,0,False
+Porter,lever,porter,empty,no_india_tech_witness,0,False
+Pristyn Care,lever,pristyncare,dead,http_404,0,False
+RateGain,lever,rategain,dead,http_404,0,False
+RenewBuy,lever,renewbuy,dead,http_404,0,False
+Samco Securities,lever,samco,dead,http_404,0,False
+Shiprocket,lever,shiprocket,dead,http_404,0,False
+Spinny,lever,spinny,dead,http_404,0,False
+Springworks,lever,springworks,dead,http_404,0,False
+Sprinto,lever,Sprinto,ok,,1,False
+Square Yards,lever,squareyards,dead,http_404,0,False
+Styli (Landmark Group),lever,styli,dead,http_404,0,False
+sumHR,lever,sumhr,dead,http_404,0,False
+Tata 1mg,lever,tata1mg,dead,http_404,0,False
+Urban Company,lever,urbanclap,dead,http_404,0,False
+Vymo,lever,vymo,dead,http_404,0,False
+Yash Technologies,lever,yash-technologies,dead,http_404,0,False
+Zenoti,lever,zenoti,dead,http_404,0,False
+Zepto,lever,zepto,dead,http_404,0,False
+ZestMoney,lever,zestmoney,dead,http_404,0,False
+Zeta,lever,zeta,dead,error,0,False
+Zetwerk,lever,zetwerk,dead,http_404,0,False
+Zilingo India,lever,zilingo,dead,http_404,0,False
+ABB,workday,abb,dead,http_404,0,False
+Abbott,workday,abbott,empty,no_india_tech_witness,0,False
+Accenture,workday,accenture,empty,no_india_tech_witness,0,False
+Adobe,workday,adobe,ok,,1,True
+Agilent,workday,agilent,dead,http_422,0,False
+AIG,workday,aig,empty,no_india_tech_witness,0,False
+Akamai,workday,akamai,dead,http_422,0,False
+Allstate,workday,allstate,dead,http_422,0,False
+Ally,workday,ally,empty,no_india_tech_witness,0,False
+American Express,workday,aexp,dead,http_422,0,False
+Amgen,workday,amgen,ok,,1,True
+Analog Devices,workday,analogdevices,robots,robots,0,False
+ANZ,workday,anz,dead,http_422,0,False
+Applied Materials,workday,amat,ok,,1,True
+Arm,workday,arm,dead,http_422,0,False
+ASML,workday,asml,empty,no_india_tech_witness,0,False
+AstraZeneca,workday,astrazeneca,ok,,1,True
+Autodesk,workday,autodesk,empty,no_india_tech_witness,0,False
+Bank of America,workday,bankofamerica,dead,http_422,0,False
+Barclays,workday,barclays,dead,http_404,0,False
+BlackRock,workday,blackrock,ok,,1,True
+BNY,workday,bnymellon,dead,http_422,0,False
+Boeing,workday,boeing,ok,,1,True
+Boston Scientific,workday,bostonscientific,dead,http_422,0,False
+BP,workday,bp,dead,http_422,0,False
+Broadcom,workday,broadcom,ok,,1,True
+Cadence,workday,cadence,dead,http_404,0,False
+Capital One,workday,capitalone,ok,,1,True
+Caterpillar,workday,cat,dead,http_404,0,False
+Charles Schwab,workday,schwab,dead,http_401,0,False
+Chubb,workday,chubb,dead,http_422,0,False
+Cigna,workday,cigna,dead,http_422,0,False
+Cisco,workday,cisco,ok,,1,True
+Citi,workday,citi,ok,,1,True
+Concentrix,workday,concentrix,dead,http_422,0,False
+Cummins,workday,cummins,dead,http_422,0,False
+CVS Health,workday,cvshealth,robots,robots,0,False
+Danaher,workday,danaher,robots,robots,0,False
+DBS,workday,dbs,dead,http_422,0,False
+Dell,workday,dell,dead,http_422,0,False
+Deutsche Bank,workday,db,dead,http_404,0,False
+Discover,workday,discover,dead,http_401,0,False
+DXC,workday,dxc,dead,http_422,0,False
+Elevance,workday,elevance,dead,http_422,0,False
+Eli Lilly,workday,lilly,dead,http_422,0,False
+Emerson,workday,emerson,dead,http_404,0,False
+Ericsson,workday,ericsson,dead,http_422,0,False
+Fidelity,workday,fidelity,dead,http_422,0,False
+Fifth Third,workday,fifththird,dead,http_422,0,False
+FIS,workday,fis,dead,http_404,0,False
+Fiserv,workday,fiserv,dead,http_422,0,False
+FLSmidth,workday,flsmidth,ok,,1,True
+Franklin Templeton,workday,franklintempleton,dead,http_422,0,False
+Fujitsu,workday,fujitsu,dead,http_422,0,False
+GE HealthCare,workday,gehc,ok,,1,True
+GE Vernova,workday,gevernova,ok,,1,True
+Genpact,workday,genpact,dead,http_422,0,False
+Gilead,workday,gilead,dead,http_404,0,False
+GlobalFoundries,workday,globalfoundries,ok,,1,True
+Goldman Sachs,workday,gs,dead,http_422,0,False
+GSK,workday,gsk,dead,http_422,0,False
+Hitachi,workday,hitachi,ok,,1,True
+Honda,workday,honda,dead,http_422,0,False
+Honeywell,workday,honeywell,dead,http_422,0,False
+HP,workday,hp,ok,,1,True
+HPE,workday,hpe,ok,,1,True
+HSBC,workday,hsbc,dead,http_422,0,False
+Humana,workday,humana,dead,http_422,0,False
+Hyundai,workday,hyundai,dead,http_422,0,False
+Illumina,workday,illumina,dead,http_404,0,False
+Infineon,workday,infineon,dead,http_422,0,False
+Intel,workday,intel,ok,,1,True
+Invesco,workday,invesco,dead,http_404,0,False
+IQVIA,workday,iqvia,ok,,1,True
+John Deere,workday,deere,dead,http_422,0,False
+Johnson and Johnson,workday,jnj,dead,http_422,0,False
+JPMorgan Chase,workday,jpmc,dead,http_422,0,False
+Keysight,workday,keysight,dead,http_422,0,False
+KLA,workday,kla,ok,,1,True
+Lam Research,workday,lamresearch,dead,http_422,0,False
+Lenovo,workday,lenovo,dead,http_422,0,False
+LG,workday,lg,dead,http_422,0,False
+Lockheed Martin,workday,lockheedmartin,dead,http_422,0,False
+Macquarie,workday,macquarie,dead,http_422,0,False
+Marsh McLennan,workday,mmc,ok,,1,True
+Marvell,workday,marvell,dead,http_404,0,False
+Mastercard,workday,mastercard,ok,,1,True
+Medtronic,workday,medtronic,ok,,1,True
+Merck,workday,merck,dead,http_422,0,False
+MetLife,workday,metlife,dead,http_422,0,False
+Microchip,workday,microchip,dead,http_422,0,False
+Micron,workday,micron,ok,,1,True
+Mizuho,workday,mizuho,dead,http_404,0,False
+Moderna,workday,moderna,dead,http_422,0,False
+Morgan Stanley,workday,morganstanley,dead,http_422,0,False
+Motorola Solutions,workday,motorolasolutions,ok,,1,True
+MUFG,workday,mufg,dead,http_422,0,False
+NEC,workday,nec,dead,http_422,0,False
+Nestle,workday,nestle,dead,http_422,0,False
+NetApp,workday,netapp,dead,http_422,0,False
+Nokia,workday,nokia,dead,http_422,0,False
+Nomura,workday,nomura,dead,http_422,0,False
+Northern Trust,workday,northerntrust,dead,http_422,0,False
+Novartis,workday,novartis,ok,,1,True
+NVIDIA,workday,nvidia,ok,,1,True
+NXP,workday,nxp,dead,http_404,0,False
+onsemi,workday,onsemi,dead,http_422,0,False
+P and G,workday,pg,dead,http_404,0,False
+Panasonic,workday,panasonic,dead,http_422,0,False
+PayPal,workday,paypal,ok,,1,True
+PepsiCo,workday,pepsico,dead,http_422,0,False
+Pfizer,workday,pfizer,ok,,1,True
+Philips,workday,philips,dead,http_404,0,False
+PNC,workday,pnc,dead,http_422,0,False
+Progressive,workday,progressive,dead,http_422,0,False
+Prudential,workday,prudential,dead,http_422,0,False
+Rakuten,workday,rakuten,dead,http_404,0,False
+Regeneron,workday,regeneron,dead,http_404,0,False
+Rockwell Automation,workday,rockwellautomation,ok,,1,True
+RTX,workday,rtx,dead,http_422,0,False
+Salesforce,workday,salesforce,ok,,1,True
+Samsung,workday,samsung,dead,http_422,0,False
+SAP,workday,sap,dead,http_422,0,False
+Schneider Electric,workday,se,dead,http_422,0,False
+Seagate,workday,seagate,dead,http_422,0,False
+Shell,workday,shell,ok,,1,True
+Siemens,workday,siemens,dead,http_401,0,False
+SMBC,workday,smbc,dead,http_422,0,False
+SoftBank,workday,softbank,dead,http_422,0,False
+Sony,workday,sony,dead,http_422,0,False
+Standard Chartered,workday,sc,dead,http_422,0,False
+State Street,workday,statestreet,dead,http_404,0,False
+Stryker,workday,stryker,ok,,1,True
+Synchrony,workday,synchrony,dead,http_422,0,False
+Synopsys,workday,synopsys,dead,http_422,0,False
+T Rowe Price,workday,troweprice,dead,http_422,0,False
+Tesla,workday,tesla,dead,http_422,0,False
+Texas Instruments,workday,ti,dead,http_422,0,False
+Thermo Fisher,workday,thermofisher,ok,,1,True
+Toyota,workday,toyota,dead,http_422,0,False
+Travelers,workday,travelers,dead,http_422,0,False
+Trimble,workday,trimble,ok,,1,True
+Truist,workday,truist,dead,http_404,0,False
+UBS,workday,ubs,dead,http_422,0,False
+Unilever,workday,unilever,dead,http_404,0,False
+UnitedHealth,workday,uhg,dead,http_422,0,False
+US Bank,workday,usbank,dead,http_404,0,False
+Varian,workday,onehealthineers,empty,no_india_tech_witness,0,False
+VMware,workday,vmware,dead,http_422,0,False
+Wells Fargo,workday,wellsfargo,dead,http_422,0,False
+Western Digital,workday,wdc,dead,http_422,0,False
+Workday,workday,workday,ok,,1,True
+Airbnb,greenhouse,airbnb,ok,,1,False
+Anthropic,greenhouse,anthropic,ok,,1,False
+Canonical,greenhouse,canonical,ok,,1,False
+Cockroach Labs,greenhouse,cockroachlabs,ok,,1,False
+Coinbase,greenhouse,coinbase,ok,,1,False
+Databricks,greenhouse,databricks,ok,,1,False
+Datadog,greenhouse,datadog,empty,no_india_tech_witness,0,False
+Elastic,greenhouse,elastic,ok,,1,False
+Fastly,greenhouse,fastly,empty,no_india_tech_witness,0,False
+Figma,greenhouse,figma,empty,no_india_tech_witness,0,False
+Fivetran,greenhouse,fivetran,ok,,1,False
+GitLab,greenhouse,gitlab,ok,,1,False
+Grafana Labs,greenhouse,grafanalabs,empty,no_india_tech_witness,0,False
+HackerRank,greenhouse,hackerrank,ok,,1,False
+JFrog,greenhouse,jfrog,ok,,1,False
+Klaviyo,greenhouse,klaviyo,empty,no_india_tech_witness,0,False
+LaunchDarkly,greenhouse,launchdarkly,empty,no_india_tech_witness,0,False
+Lyft,greenhouse,lyft,ok,,1,False
+Mixpanel,greenhouse,mixpanel,ok,,1,False
+MongoDB,greenhouse,mongodb,ok,,1,False
+New Relic,greenhouse,newrelic,ok,,1,False
+Okta,greenhouse,okta,ok,,1,False
+Pinterest,greenhouse,pinterest,empty,no_india_tech_witness,0,False
+PlanetScale,greenhouse,planetscale,ok,,1,False
+PubMatic,greenhouse,pubmatic,ok,,1,False
+Pure Storage,greenhouse,purestorage,ok,,1,False
+Rubrik,greenhouse,rubrik,ok,,1,False
+SoFi,greenhouse,sofi,ok,,1,False
+Stripe,greenhouse,stripe,ok,,1,False
+Thoughtworks,greenhouse,thoughtworks,ok,,1,False
+Twilio,greenhouse,twilio,ok,,1,False
+Vercel,greenhouse,vercel,empty,no_india_tech_witness,0,False
+Zscaler,greenhouse,zscaler,ok,,1,False

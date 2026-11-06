@@ -22,8 +22,10 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -53,6 +55,7 @@ type Options struct {
 	BaseURL      string
 	WorkdayPages int
 	SRPages      int
+	CareerPages  int
 	Out          io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
@@ -69,6 +72,7 @@ type Summary struct {
 	Kept              int
 	New               int
 	Updated           int
+	Merged            int
 	Expired           int
 	DropLocation      int
 	DropTech          int
@@ -79,11 +83,12 @@ type Summary struct {
 	BoardsTruncated   int
 	Truncated         []string
 	Robots            []httpclient.Finding
+	HTTP              map[string]httpclient.HostMetrics
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
 }
 
 type boardResult struct {
@@ -91,7 +96,7 @@ type boardResult struct {
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
-	new, updated, expired         int
+	new, updated, expired, merged int
 	line                          string
 }
 
@@ -175,6 +180,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Kept += r.kept
 		sum.New += r.new
 		sum.Updated += r.updated
+		sum.Merged += r.merged
 		sum.Expired += r.expired
 		sum.DropLocation += r.dropLoc
 		sum.DropTech += r.dropTech
@@ -194,6 +200,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if opt.Client != nil {
 		sum.Bytes = opt.Client.BytesDownloaded()
 		sum.Robots = opt.Client.Findings()
+		sum.HTTP = opt.Client.Metrics()
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
 	if opt.Applier != nil {
@@ -237,6 +244,10 @@ func connector(name string) (platform.Source, bool) {
 		return smartrecruiters.Source{}, true
 	case platform.Workday:
 		return workday.Source{}, true
+	case platform.Workable:
+		return workable.Source{}, true
+	case platform.JSONLD:
+		return jsonld.Source{}, true
 	default:
 		return nil, false
 	}
@@ -302,6 +313,8 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
+	case platform.JSONLD:
+		pb.PageCap = opt.CareerPages
 	}
 	return pb
 }
@@ -363,6 +376,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		hasPlain := !p.NeedsDetail
 		if wantText || needType {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				// A protection/rate response stops the entire board, including
+				// detail calls. It must never become a successful missing-job pass.
+				if errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) {
+					return failBoard(ctx, opt, boardID, label, err)
+				}
+				res.Truncated = true
 				if !seen {
 					if d.NeedsJD {
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
@@ -447,9 +466,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	return boardResult{
 		ok: true, truncated: res.Truncated, name: label,
 		seen: len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
-		new: applied.New, updated: applied.Updated, expired: applied.Expired,
-		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d expired=%d%s",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Expired, trunc),
+		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
+		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
 	}
 }
 
@@ -500,14 +519,18 @@ func classify(err error) (string, string) {
 
 // VerifyLine is one seed row checked for an India (or India-remote) job.
 type VerifyLine struct {
-	Board  seed.Board
-	Status string
-	India  int
-	Total  int
-	Detail string
+	Board          seed.Board
+	Status         string
+	India          int
+	Total          int
+	Detail         string
+	Tech           int // confirmed witness count (at most one), not the board's tech-job total
+	Truncated      bool
+	DiscoveryLinks []string
 }
 
-// Verify fetches each board and counts India locations. It does not apply the tech filter or write the database.
+// Verify requires an India tech witness using the crawl's unchanged filters.
+// It never writes the database. Counts cover the fetched list, which may be capped.
 func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
@@ -529,6 +552,9 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 			defer wg.Done()
 			for i := range jobs {
 				out[i] = verifyOne(ctx, opt, boards[i])
+				if opt.OnVerify != nil {
+					opt.OnVerify(out[i])
+				}
 			}
 		}()
 	}
@@ -549,41 +575,85 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 		return line
 	}
 	pb := boardOf(b, opt)
-	// Stop paging once one India (or India-remote) job is in hand. List calls
-	// for Greenhouse, Lever and Ashby are a single response, so this only
-	// shortens Workday.
+	// Stop pagination only after a confirmed tech witness, including its JD.
+	checked := map[string]bool{}
+	var witnessErr error
 	pb.ShouldStop = func(posts []platform.Posting) bool {
 		for _, p := range posts {
-			if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+			if checked[p.SourceJobID] {
+				continue
+			}
+			checked[p.SourceJobID] = true
+			keep, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
+			if err != nil {
+				witnessErr = err
+				return true
+			}
+			if keep {
+				line.Tech = 1
 				return true
 			}
 		}
 		return false
 	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
+	if err == nil {
+		err = witnessErr
+	}
 	if err != nil {
-		status, _ := classify(err)
+		status, msg := classify(err)
 		line.Status = status
 		if status != "robots" && status != "robots_unavailable" && status != "forbidden" {
 			line.Status = "dead"
 		}
-		line.Detail = status
+		line.Detail = status + ": " + msg
 		return line
 	}
 	line.Total = len(res.Postings)
+	line.DiscoveryLinks = res.DiscoveryLinks
+	line.Truncated = res.Truncated
 	for _, p := range res.Postings {
 		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
 			line.India++
 		}
+		if line.Tech == 0 && !checked[p.SourceJobID] {
+			keep, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
+			if detailErr != nil {
+				line.Status, line.Detail = classify(detailErr)
+				return line
+			}
+			if keep {
+				line.Tech = 1
+			}
+		}
 	}
 	switch {
-	case line.India > 0:
+	case line.Tech > 0:
 		line.Status = "ok"
 	default:
 		line.Status = "empty"
-	}
-	if opt.OnVerify != nil {
-		opt.OnVerify(line)
+		line.Detail = "no_india_tech_witness"
+		if line.Truncated {
+			line.Detail = "capped_without_india_tech_witness"
+		}
 	}
 	return line
+}
+
+func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (bool, error) {
+	if !filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+		return false, nil
+	}
+	d := filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), "")
+	if !d.Keep && !d.NeedsJD {
+		return false, nil
+	}
+	if p.NeedsDetail {
+		if err := src.Detail(ctx, c, pb, &p); err != nil {
+			return false, err
+		}
+	}
+	plain := plainOf(p)
+	d = filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), plain)
+	return filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain), nil
 }

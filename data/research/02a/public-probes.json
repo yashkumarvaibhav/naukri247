@@ -1,0 +1,211 @@
+[
+  {
+    "bytes": 243608,
+    "etag": "",
+    "robots": [
+      {
+        "Host": "www.keka.com",
+        "RobotsURL": "https://www.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://www.keka.com/careers"
+  },
+  {
+    "bytes": 0,
+    "error": "robots.txt disallows this path: careers.keka.com/",
+    "etag": "",
+    "robots": [
+      {
+        "Host": "www.keka.com",
+        "RobotsURL": "https://www.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "careers.keka.com",
+        "RobotsURL": "https://careers.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "disallows /",
+        "CrawlDelay": 0,
+        "DisallowAll": true
+      }
+    ],
+    "status": 0,
+    "url": "https://careers.keka.com/"
+  },
+  {
+    "bytes": 951,
+    "etag": "",
+    "robots": [
+      {
+        "Host": "www.keka.com",
+        "RobotsURL": "https://www.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "careers.keka.com",
+        "RobotsURL": "https://careers.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "disallows /",
+        "CrawlDelay": 0,
+        "DisallowAll": true
+      },
+      {
+        "Host": "darwinbox.darwinbox.in",
+        "RobotsURL": "https://darwinbox.darwinbox.in/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://darwinbox.darwinbox.in/ms/candidate/careers"
+  },
+  {
+    "bytes": 2595,
+    "etag": "",
+    "robots": [
+      {
+        "Host": "www.keka.com",
+        "RobotsURL": "https://www.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "careers.keka.com",
+        "RobotsURL": "https://careers.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "disallows /",
+        "CrawlDelay": 0,
+        "DisallowAll": true
+      },
+      {
+        "Host": "darwinbox.darwinbox.in",
+        "RobotsURL": "https://darwinbox.darwinbox.in/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "zohocorp.zohorecruit.com",
+        "RobotsURL": "https://zohocorp.zohorecruit.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://zohocorp.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "bytes": 98,
+    "etag": "",
+    "robots": [
+      {
+        "Host": "recruit.zoho.com",
+        "RobotsURL": "https://recruit.zoho.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "www.keka.com",
+        "RobotsURL": "https://www.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "careers.keka.com",
+        "RobotsURL": "https://careers.keka.com/robots.txt",
+        "Status": 200,
+        "Error": "disallows /",
+        "CrawlDelay": 0,
+        "DisallowAll": true
+      },
+      {
+        "Host": "darwinbox.darwinbox.in",
+        "RobotsURL": "https://darwinbox.darwinbox.in/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      },
+      {
+        "Host": "zohocorp.zohorecruit.com",
+        "RobotsURL": "https://zohocorp.zohorecruit.com/robots.txt",
+        "Status": 200,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 401,
+    "url": "https://recruit.zoho.com/recruit/v2/JobOpenings"
+  },
+  {
+    "bytes": 41751,
+    "etag": "W/\"776fe61d5a5d045ae5225a5b2c246ec625f116f7742aafcb3990b71f5b22a8bf\"",
+    "robots": [
+      {
+        "Host": "raw.githubusercontent.com",
+        "RobotsURL": "https://raw.githubusercontent.com/robots.txt",
+        "Status": 404,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://raw.githubusercontent.com/Kaustubh-Natuskar/moreThanFAANGM/main/README.md"
+  },
+  {
+    "bytes": 126374,
+    "etag": "W/\"538518f3fcb9ceaff17cd0828a21b9e8e598cbb21b290fdc1a10feb9c08fac82\"",
+    "robots": [
+      {
+        "Host": "raw.githubusercontent.com",
+        "RobotsURL": "https://raw.githubusercontent.com/robots.txt",
+        "Status": 404,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://raw.githubusercontent.com/abhishek-ssingh/List-of-companies/main/README.md"
+  },
+  {
+    "bytes": 15895,
+    "etag": "W/\"e56c91ae68c593089fdb8b0cb1d29eaedbfe764e89452b317ba6e18a00aed0c2\"",
+    "robots": [
+      {
+        "Host": "raw.githubusercontent.com",
+        "RobotsURL": "https://raw.githubusercontent.com/robots.txt",
+        "Status": 404,
+        "Error": "",
+        "CrawlDelay": 0,
+        "DisallowAll": false
+      }
+    ],
+    "status": 200,
+    "url": "https://raw.githubusercontent.com/Bhanubasyan/hiring-companies-list-2026/main/README.md"
+  }
+]

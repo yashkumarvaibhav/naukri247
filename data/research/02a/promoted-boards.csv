@@ -1,0 +1,28 @@
+company,domain,platform,token,tenant,site,wd,india_based,how_found
+Capital One,capitalone.com,jsonld,https://www.capitalonecareers.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.capitalonecareers.com/
+OpenText,opentext.com,jsonld,https://careers.opentext.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.opentext.com/
+Teradata,teradata.com,jsonld,https://careers.teradata.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.teradata.com/
+Adobe,adobe.com,jsonld,https://careers.adobe.com/us/en,,,,false,https://github.com/abhishek-ssingh/List-of-companies -> https://careers.adobe.com/us/en
+Sprinklr,sprinklr.com,workday,,sprinklr,careers,wd1,true,https://github.com/abhishek-ssingh/List-of-companies -> https://sprinklr.wd1.myworkdayjobs.com/careers
+Mercari India,mercari.com,workable,mercari-india,,,,false,public search -> https://apply.workable.com/mercari-india/
+Lokal,getlokalapp.com,workable,lokal-app,,,,true,public search -> https://apply.workable.com/lokal-app/
+JoVE,jove.com,workable,jove,,,,false,public search -> https://apply.workable.com/jove/
+Checkmate,itsacheckmate.com,workable,itsacheckmate-dot-com,,,,false,public search -> https://apply.workable.com/itsacheckmate-dot-com/
+Igloo,iglooinsure.com,workable,iglooinsure,,,,false,public search -> https://apply.workable.com/iglooinsure/
+Tecsys,tecsys.com,workable,tecsys,,,,false,public search -> https://apply.workable.com/tecsys/
+Trackier,trackier.com,workable,cloudstuff,,,,false,public search -> https://apply.workable.com/cloudstuff/
+Mindera,mindera.com,workable,minderacraft,,,,false,public search -> https://apply.workable.com/minderacraft/
+Leucine,leucine.ai,workable,leucine,,,,false,public search -> https://apply.workable.com/leucine/
+Maxwell Energy,maxwellenergy.co,workable,maxwellenergy,,,,false,public search -> https://apply.workable.com/maxwellenergy/
+Navarino,navarino.co.uk,workable,navarino,,,,false,public search -> https://apply.workable.com/navarino/
+Airbus,airbus.com,workday,,ag,Airbus,wd3,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.airbus.com/careers.html -> observed ATS link https://ag.wd3.myworkdayjobs.com/Airbus
+Better,better.com,ashby,better-mortgage,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://better.com/about-us/careers -> observed ATS link https://jobs.ashbyhq.com/better-mortgage
+Celigo,celigo.com,greenhouse,celigo,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.celigo.com/company/careers/ -> observed ATS link https://job-boards.greenhouse.io/celigo/jobs/8053829
+Cloudera,cloudera.com,workday,,cloudera,External_Career,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.cloudera.com/careers.html -> observed ATS link https://cloudera.wd5.myworkdayjobs.com/External_Career
+F5,f5.com,workday,,ffive,f5jobs,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.f5.com/company/careers/ -> observed ATS link https://ffive.wd5.myworkdayjobs.com/f5jobs
+Gartner,gartner.com,workday,,gartner,EXT,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.gartner.com/ -> observed ATS link https://gartner.wd5.myworkdayjobs.com/EXT/job/Mumbai/Coordinator--PSS_114468-1/apply
+Genpact,genpact.com,workday,,genpact,External_Careers,wd108,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.genpact.com/careers -> observed ATS link https://genpact.wd108.myworkdayjobs.com/External_Careers
+Palo Alto Networks,paloaltonetworks.com,workday,,paloaltonetworks,panwexternalcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.paloaltonetworks.com/en/ -> observed ATS link https://paloaltonetworks.wd5.myworkdayjobs.com/en-US/panwexternalcareers/introduceYourself?clientRequestID=06f06ca6dae2441d99391ed600fc2265
+Quantiphi,quantiphi.com,workday,,quantiphi,Careers_at_Quantiphi,wd1,true,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://quantiphi.com/careers/ -> observed ATS link https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi
+Target,target.com,workday,,target,targetcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://corporate.target.com/careers -> observed ATS link https://target.wd5.myworkdayjobs.com/targetcareers/login?redirect=%2Ftargetcareers%2FuserHome
+yugabyte,yugabyte.com,greenhouse,yugabyte,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.yugabyte.com/careers/ -> observed ATS link https://boards.greenhouse.io/yugabyte

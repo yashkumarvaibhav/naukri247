@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -111,11 +112,13 @@ func runReclassify() int {
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
 	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, or workday")
+	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
 	decisions := fs.String("decisions", "", "csv of every India posting, kept or dropped")
 	seedPath := fs.String("seed", "", "seed csv")
+	report := fs.String("report", "", "write crawl summary and HTTP host metrics as JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -165,12 +168,23 @@ func runCrawl(args []string) int {
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
 		Decisions:    *decisions,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		CareerPages: *careerPages,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crawl failed")
 		return 1
 	}
 	fmt.Println(sum.String())
+	if *report != "" {
+		data, err := json.MarshalIndent(sum, "", "  ")
+		if err != nil {
+			return 1
+		}
+		if err := os.WriteFile(*report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+			fmt.Fprintln(os.Stderr, "cannot write crawl report")
+			return 1
+		}
+	}
 	for _, name := range sum.Truncated {
 		fmt.Printf("truncated %s\n", name)
 	}
@@ -190,6 +204,8 @@ func runSeeds(args []string) int {
 	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
 	seedPath := fs.String("seed", "", "seed csv")
 	keep := fs.String("keep", "", "write boards that returned an India job")
+	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
+	report := fs.String("report", "", "write every verification result as JSON")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -213,9 +229,10 @@ func runSeeds(args []string) int {
 		Client: newClient(cfg), Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		CareerPages: *careerPages,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
-			fmt.Printf("%s %s %s india=%d total=%d %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Total, line.Detail)
+			fmt.Printf("%s %s %s india=%d tech_witness=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Tech, line.Total, line.Truncated, line.Detail)
 			verifyMu.Unlock()
 		},
 	})
@@ -230,7 +247,6 @@ func runSeeds(args []string) int {
 		case "ok":
 			ok++
 			b := line.Board
-			b.HowFound = "verified"
 			kept = append(kept, b)
 		case "empty":
 			empty++
@@ -241,6 +257,16 @@ func runSeeds(args []string) int {
 		}
 	}
 	fmt.Printf("verify ok=%d empty=%d dead=%d robots=%d\n", ok, empty, dead, robots)
+	if *report != "" {
+		data, err := json.MarshalIndent(lines, "", "  ")
+		if err != nil {
+			return 1
+		}
+		if err := os.WriteFile(*report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+			fmt.Fprintln(os.Stderr, "cannot write verification report")
+			return 1
+		}
+	}
 	if *keep != "" {
 		if err := seed.Write(*keep, kept); err != nil {
 			fmt.Fprintln(os.Stderr, "cannot write kept boards")

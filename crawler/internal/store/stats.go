@@ -8,6 +8,7 @@ import (
 
 // Stats is the open-job picture printed by `naukri247 stats`.
 type Stats struct {
+	SchemaVersions   []Count
 	OpenJobs         int
 	ByPlatform       []Count
 	ByWorkMode       []Count
@@ -60,6 +61,9 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		return st, err
 	}
 	var err error
+	if st.SchemaVersions, err = s.counts(ctx, `SELECT version, 1 FROM jobs.schema_migrations ORDER BY version`); err != nil {
+		return st, err
+	}
 	if st.ByWorkMode, err = s.counts(ctx, `SELECT work_mode, count(*) FROM jobs.jobs GROUP BY 1 ORDER BY 2 DESC, 1`); err != nil {
 		return st, err
 	}
@@ -198,6 +202,7 @@ func (s *Store) counts(ctx context.Context, sql string) ([]Count, error) {
 // Format renders stats as plain text.
 func (st Stats) Format() string {
 	var b strings.Builder
+	writeCounts(&b, "schema_version", st.SchemaVersions)
 	fmt.Fprintf(&b, "open_jobs=%d failing_boards=%d db_bytes=%d avg_job_bytes=%.1f dup_url=%d dup_req=%d\n",
 		st.OpenJobs, st.FailingBoards, st.DBBytes, st.AvgJobBytes, st.DupURL, st.DupReq)
 	writeCounts(&b, "platform", st.ByPlatform)

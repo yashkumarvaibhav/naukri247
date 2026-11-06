@@ -1,0 +1,9 @@
+company,domain,platform,token,tenant,site,wd,india_based,how_found
+Capital One,capitalone.com,jsonld,https://www.capitalonecareers.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.capitalonecareers.com/
+OpenText,careers.opentext.com,jsonld,https://careers.opentext.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.opentext.com/
+Teradata,careers.teradata.com,jsonld,https://careers.teradata.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.teradata.com/
+Adobe,adobe.com,jsonld,https://careers.adobe.com/us/en,,,,false,https://github.com/abhishek-ssingh/List-of-companies -> https://careers.adobe.com/us/en
+Sprinklr,sprinklr.com,workday,,sprinklr,careers,wd1,true,https://github.com/abhishek-ssingh/List-of-companies -> https://sprinklr.wd1.myworkdayjobs.com/careers
+Mercari India,mercari.com,workable,mercari-india,,,,false,public search -> https://apply.workable.com/mercari-india/
+Lokal,getlokalapp.com,workable,lokal-app,,,,true,public search -> https://apply.workable.com/lokal-app/
+JoVE,jove.com,workable,jove,,,,false,public search -> https://apply.workable.com/jove/

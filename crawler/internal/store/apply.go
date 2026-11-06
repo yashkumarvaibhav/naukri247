@@ -130,6 +130,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 				return ApplyResult{}, err
 			}
 			res.Updated++
+			res.Merged++
 			continue
 		}
 		if err := s.insertJob(ctx, tx, in, p, cities); err != nil {

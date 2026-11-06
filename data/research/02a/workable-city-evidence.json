@@ -1,0 +1,29 @@
+{
+  "checked_date_ist": "2026-11-06",
+  "source": "https://apply.workable.com/api/v1/widget/accounts/jove?details=true",
+  "raw_rows": 135,
+  "unique_shortcodes": 47,
+  "shortcodes_with_repeated_rows": 28,
+  "location_row_duplicates_collapsed": 88,
+  "examples": [
+    {
+      "source_job_id": "4A72FC3A26",
+      "title": "Senior Engineer, Backend",
+      "city_rows": [
+        {
+          "country": "India",
+          "city": "Bengaluru"
+        },
+        {
+          "country": "India",
+          "city": "Gurugram"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Field-only public ATS evidence; descriptions omitted.",
+    "The sampled response had no first-foreign/later-India shortcode. That case is covered by an authored regression; the observed bug was loss of additional cities.",
+    "Crawl and seed verification now receive one posting per shortcode with all locations combined."
+  ]
+}

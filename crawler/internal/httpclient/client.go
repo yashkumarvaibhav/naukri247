@@ -85,11 +85,55 @@ type Client struct {
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
 
-	mu      sync.Mutex
-	hosts   map[string]*hostCtl
-	robots  map[string]*robotsCache
-	bytes   int64
-	finding map[string]Finding
+	mu             sync.Mutex
+	hosts          map[string]*hostCtl
+	robots         map[string]*robotsCache
+	bytes          int64
+	finding        map[string]Finding
+	metrics        map[string]HostMetrics
+	discoveryPages map[string]int
+}
+
+// HostMetrics counts actual HTTP attempts (including robots and retries).
+type HostMetrics struct {
+	Requests        int
+	NotModified     int
+	Statuses        map[int]int
+	TransportErrors int
+}
+
+func (c *Client) Metrics() map[string]HostMetrics {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]HostMetrics{}
+	for host, m := range c.metrics {
+		copyM := m
+		copyM.Statuses = map[int]int{}
+		for s, n := range m.Statuses {
+			copyM.Statuses[s] = n
+		}
+		out[host] = copyM
+	}
+	return out
+}
+
+func (c *Client) noteResponse(host string, status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m := c.metrics[host]
+	if m.Statuses == nil {
+		m.Statuses = map[int]int{}
+	}
+	m.Requests++
+	if status == 0 {
+		m.TransportErrors++
+	} else {
+		m.Statuses[status]++
+	}
+	if status == http.StatusNotModified {
+		m.NotModified++
+	}
+	c.metrics[host] = m
 }
 
 type hostCtl struct {
@@ -135,18 +179,36 @@ func New(opt Options) *Client {
 		TLSNextProto:      map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
 	return &Client{
-		ua:            opt.UserAgent,
-		http:          &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
-		global:        make(chan struct{}, opt.GlobalConcurrency),
-		hostN:         opt.HostConcurrency,
-		hostRPS:       opt.HostRPS,
-		maxRetries:    opt.MaxRetries,
-		retryAfterMax: opt.RetryAfterMax,
-		sleep:         opt.Sleep,
-		hosts:         map[string]*hostCtl{},
-		robots:        map[string]*robotsCache{},
-		finding:       map[string]Finding{},
+		ua:             opt.UserAgent,
+		http:           &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
+		global:         make(chan struct{}, opt.GlobalConcurrency),
+		hostN:          opt.HostConcurrency,
+		hostRPS:        opt.HostRPS,
+		maxRetries:     opt.MaxRetries,
+		retryAfterMax:  opt.RetryAfterMax,
+		sleep:          opt.Sleep,
+		hosts:          map[string]*hostCtl{},
+		robots:         map[string]*robotsCache{},
+		finding:        map[string]Finding{},
+		metrics:        map[string]HostMetrics{},
+		discoveryPages: map[string]int{},
 	}
+}
+
+// ReserveDiscoveryPage enforces a shared host budget even when multiple seeded
+// career paths on that host are fetched concurrently in one run.
+func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.discoveryPages[u.Host] >= limit {
+		return false
+	}
+	c.discoveryPages[u.Host]++
+	return true
 }
 
 // redirectPolicy follows at most 5 redirects (RFC 9309). Job API calls stay on
@@ -197,6 +259,21 @@ func (c *Client) Findings() []Finding {
 		out = append(out, f)
 	}
 	return out
+}
+
+// Sitemaps returns the robots-advertised sitemaps after the first polite fetch.
+func (c *Client) Sitemaps(rawURL string) []string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cache := c.robots[u.Host]
+	if cache == nil || cache.set == nil {
+		return nil
+	}
+	return append([]string(nil), cache.set.Sitemaps...)
 }
 
 // Get fetches a URL.
@@ -273,8 +350,10 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		c.noteResponse(u.Host, 0)
 		return Response{}, false, err
 	}
+	c.noteResponse(u.Host, resp.StatusCode)
 	defer resp.Body.Close()
 	wire, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
@@ -477,8 +556,20 @@ func (c *Client) tuneDelay(host string, d time.Duration) {
 		h = &hostCtl{sem: make(chan struct{}, c.hostN)}
 		c.hosts[host] = h
 	}
+	if h.lim != nil && h.lim.Limit() <= rate.Every(d) {
+		return
+	}
 	// Crawl-delay is stricter than our default: one request per delay.
 	h.lim = rate.NewLimiter(rate.Every(d), 1)
+}
+
+// MinimumHostDelay may tighten a vendor's rate below the global host maximum.
+// It never relaxes a stricter robots Crawl-delay or an existing vendor limit.
+func (c *Client) MinimumHostDelay(raw string, delay time.Duration) {
+	u, err := url.Parse(raw)
+	if err == nil {
+		c.tuneDelay(u.Host, delay)
+	}
 }
 
 func (c *Client) pathAllowed(u *url.URL) bool {

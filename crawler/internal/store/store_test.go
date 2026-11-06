@@ -505,3 +505,114 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 		t.Fatalf("stats %s", stats.Format())
 	}
 }
+
+func TestCoveragePlatformsDedupExpiryAndIncompleteObservations(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, ats, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workable", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, career, err := s.EnsureBoard(ctx, "Acme", "acme.test", "jsonld", "https://acme.test/careers", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("widget-1", "https://acme.test/jobs/1?utm_source=widget", "REQ1")
+	res, err := s.ApplyBoard(ctx, ApplyInput{BoardID: ats, CompanyID: company, Company: "Acme", Platform: "workable", Postings: []Posting{p}})
+	if err != nil || res.New != 1 {
+		t.Fatalf("initial %+v %v", res, err)
+	}
+	p.SourceJobID = "schema-1"
+	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: career, CompanyID: company, Company: "Acme", Platform: "jsonld", Postings: []Posting{p}})
+	if err != nil || res.Merged != 1 || res.New != 0 {
+		t.Fatalf("merge %+v %v", res, err)
+	}
+	// Neither capped/broken JSON-LD nor a failed board can advance misses.
+	for i := 0; i < 2; i++ {
+		if _, err = s.ApplyBoard(ctx, ApplyInput{BoardID: career, CompanyID: company, Company: "Acme", Platform: "jsonld", Truncated: true}); err != nil {
+			t.Fatal(err)
+		}
+		if err = s.MarkBoardFailure(ctx, career, "forbidden", "http 403"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var missed int
+	if err = s.pool.QueryRow(ctx, `SELECT missed_runs FROM jobs.job_sources WHERE board_id=$1`, career).Scan(&missed); err != nil || missed != 0 {
+		t.Fatalf("missed=%d err=%v", missed, err)
+	}
+	// Expiring one source leaves the cross-platform canonical job alive.
+	for i := 0; i < 2; i++ {
+		if _, err = s.ApplyBoard(ctx, ApplyInput{BoardID: career, CompanyID: company, Company: "Acme", Platform: "jsonld"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var jobs int
+	if err = s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil || jobs != 1 {
+		t.Fatalf("jobs=%d err=%v", jobs, err)
+	}
+	hooks := 0
+	s.SetPreDeleteHook(func(context.Context, []Snapshot) error { hooks++; return nil })
+	for i := 0; i < 2; i++ {
+		if _, err = s.ApplyBoard(ctx, ApplyInput{BoardID: ats, CompanyID: company, Company: "Acme", Platform: "workable"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hooks != 1 {
+		t.Fatalf("hooks=%d", hooks)
+	}
+	st, err := s.Stats(ctx)
+	if err != nil || st.OpenJobs != 0 || st.DupURL != 0 || st.DupReq != 0 {
+		t.Fatalf("stats=%+v err=%v", st, err)
+	}
+	var fingerprints int
+	if err = s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs`).Scan(&fingerprints); err != nil || fingerprints < 1 {
+		t.Fatalf("fingerprints=%d err=%v", fingerprints, err)
+	}
+}
+
+func TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	var id int32
+	var category, beforeCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT id,category,ctid::text FROM jobs.skills WHERE name='Go'`).Scan(&id, &category, &beforeCTID); err != nil {
+		t.Fatal(err)
+	}
+	var aliasCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skill_aliases WHERE alias='go'`).Scan(&aliasCTID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncSkills(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var afterCTID, afterAliasCTID string
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skills WHERE id=$1`, id).Scan(&afterCTID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.skill_aliases WHERE alias='go'`).Scan(&afterAliasCTID); err != nil {
+		t.Fatal(err)
+	}
+	if beforeCTID != afterCTID || aliasCTID != afterAliasCTID {
+		t.Fatal("unchanged catalog rows rewritten")
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.skills SET category='wrong' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.skill_aliases WHERE alias='go'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncSkills(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var repairedCategory string
+	var mappedID int32
+	if err := s.pool.QueryRow(ctx, `SELECT category FROM jobs.skills WHERE id=$1`, id).Scan(&repairedCategory); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT skill_id FROM jobs.skill_aliases WHERE alias='go'`).Scan(&mappedID); err != nil {
+		t.Fatal(err)
+	}
+	if repairedCategory != category || mappedID != id || s.skillID["Go"] != id {
+		t.Fatalf("category=%s id=%d map=%d", repairedCategory, mappedID, s.skillID["Go"])
+	}
+}

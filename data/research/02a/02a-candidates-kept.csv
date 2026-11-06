@@ -1,0 +1,75 @@
+company,domain,platform,token,tenant,site,wd,india_based,how_found
+Atlan,atlan.com,ashby,atlan,,,,true,ats-directory
+Sarvam AI,sarvam.com,ashby,sarvam,,,,true,india-list
+CloudSEK,cloudsek.com,greenhouse,cloudsek,,,,true,ats-directory
+Druva,druva.com,greenhouse,druva,,,,true,india-list
+Glance,glance.com,greenhouse,glance,,,,true,ats-directory
+InMobi,inmobi.com,greenhouse,inmobi,,,,true,india-list
+Observe.AI,observe.ai,greenhouse,observeai,,,,true,ats-directory
+Razorpay,razorpay.com,greenhouse,razorpaysoftwareprivatelimited,,,,true,ats-directory
+Sigmoid,sigmoid.com,greenhouse,sigmoid,,,,true,india-list
+Zenoti,zenoti.com,greenhouse,zenoti,,,,true,ats-directory
+CRED,cred.com,lever,cred,,,,true,india-list
+Mindtickle,mindtickle.com,lever,mindtickle,,,,true,india-list
+Sprinto,sprinto.com,lever,Sprinto,,,,true,ats-directory
+Adobe,adobe.com,workday,,adobe,external_experienced,wd5,false,gcc-workday
+Amgen,amgen.com,workday,,amgen,Careers,wd1,false,gcc-workday
+Applied Materials,appliedmaterials.com,workday,,amat,External,wd1,false,gcc-workday
+AstraZeneca,astrazeneca.com,workday,,astrazeneca,Careers,wd3,false,gcc-workday
+BlackRock,blackrock.com,workday,,blackrock,BlackRock_Professional,wd1,false,gcc-workday
+Boeing,boeing.com,workday,,boeing,EXTERNAL_CAREERS,wd1,false,gcc-workday
+Broadcom,broadcom.com,workday,,broadcom,External_Career,wd1,false,gcc-workday
+Capital One,capitalone.com,workday,,capitalone,Capital_One,wd12,false,gcc-workday
+Cisco,cisco.com,workday,,cisco,Cisco_Careers,wd5,false,gcc-workday
+Citi,citi.com,workday,,citi,2,wd5,false,gcc-workday
+FLSmidth,flsmidth.com,workday,,flsmidth,FLS_Global,wd3,false,gcc-workday
+GE HealthCare,gehealthcare.com,workday,,gehc,GEHC_ExternalSite,wd5,false,gcc-workday
+GE Vernova,gevernova.com,workday,,gevernova,vernova_externalsite,wd5,false,gcc-workday
+GlobalFoundries,gf.com,workday,,globalfoundries,External,wd1,false,gcc-workday
+Hitachi,hitachi.com,workday,,hitachi,Hitachi,wd1,false,gcc-workday
+HP,hp.com,workday,,hp,EXTEU-AC-CareerSite,wd5,false,gcc-workday
+HPE,hpe.com,workday,,hpe,Jobsathpe,wd5,false,gcc-workday
+Intel,intel.com,workday,,intel,External,wd1,false,gcc-workday
+IQVIA,iqvia.com,workday,,iqvia,IQVIA,wd1,false,gcc-workday
+KLA,kla.com,workday,,kla,Search,wd1,false,gcc-workday
+Marsh McLennan,marsh.com,workday,,mmc,MMC,wd1,false,gcc-workday
+Mastercard,mastercard.com,workday,,mastercard,CorporateCareers,wd1,false,gcc-workday
+Medtronic,medtronic.com,workday,,medtronic,MedtronicCareers,wd1,false,gcc-workday
+Micron,micron.com,workday,,micron,External,wd1,false,gcc-workday
+Motorola Solutions,motorolasolutions.com,workday,,motorolasolutions,Careers,wd5,false,gcc-workday
+Novartis,novartis.com,workday,,novartis,Novartis_Careers,wd3,false,gcc-workday
+NVIDIA,nvidia.com,workday,,nvidia,NVIDIAExternalCareerSite,wd5,false,gcc-workday
+PayPal,paypal.com,workday,,paypal,jobs,wd1,false,gcc-workday
+Pfizer,pfizer.com,workday,,pfizer,PfizerCareers,wd1,false,gcc-workday
+Rockwell Automation,rockwellautomation.com,workday,,rockwellautomation,External_Rockwell_Automation,wd1,false,gcc-workday
+Salesforce,salesforce.com,workday,,salesforce,External_Career_Site,wd12,false,gcc-workday
+Shell,shell.com,workday,,shell,ShellCareers,wd3,false,gcc-workday
+Stryker,stryker.com,workday,,stryker,StrykerCareers,wd1,false,gcc-workday
+Thermo Fisher,thermofisher.com,workday,,thermofisher,ThermoFisherCareers,wd5,false,gcc-workday
+Trimble,trimble.com,workday,,trimble,TrimbleCareers,wd1,false,gcc-workday
+Workday,workday.com,workday,,workday,Workday,wd5,false,gcc-workday
+Airbnb,airbnb.com,greenhouse,airbnb,,,,false,prior-verify
+Anthropic,anthropic.com,greenhouse,anthropic,,,,false,prior-verify
+Canonical,canonical.com,greenhouse,canonical,,,,false,prior-verify
+Cockroach Labs,cockroachlabs.com,greenhouse,cockroachlabs,,,,false,prior-verify
+Coinbase,coinbase.com,greenhouse,coinbase,,,,false,prior-verify
+Databricks,databricks.com,greenhouse,databricks,,,,false,prior-verify
+Elastic,elastic.co,greenhouse,elastic,,,,false,prior-verify
+Fivetran,fivetran.com,greenhouse,fivetran,,,,false,prior-verify
+GitLab,gitlab.com,greenhouse,gitlab,,,,false,prior-verify
+HackerRank,hackerrank.com,greenhouse,hackerrank,,,,true,prior-verify
+JFrog,jfrog.com,greenhouse,jfrog,,,,false,prior-verify
+Lyft,lyft.com,greenhouse,lyft,,,,false,prior-verify
+Mixpanel,mixpanel.com,greenhouse,mixpanel,,,,false,prior-verify
+MongoDB,mongodb.com,greenhouse,mongodb,,,,false,prior-verify
+New Relic,newrelic.com,greenhouse,newrelic,,,,false,prior-verify
+Okta,okta.com,greenhouse,okta,,,,false,prior-verify
+PlanetScale,planetscale.com,greenhouse,planetscale,,,,false,prior-verify
+PubMatic,pubmatic.com,greenhouse,pubmatic,,,,false,gcc
+Pure Storage,purestorage.com,greenhouse,purestorage,,,,false,prior-verify
+Rubrik,rubrik.com,greenhouse,rubrik,,,,false,prior-verify
+SoFi,sofi.com,greenhouse,sofi,,,,false,prior-verify
+Stripe,stripe.com,greenhouse,stripe,,,,false,prior-verify
+Thoughtworks,thoughtworks.com,greenhouse,thoughtworks,,,,false,gcc
+Twilio,twilio.com,greenhouse,twilio,,,,false,prior-verify
+Zscaler,zscaler.com,greenhouse,zscaler,,,,false,prior-verify

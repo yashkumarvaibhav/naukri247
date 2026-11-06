@@ -1,0 +1,153 @@
+{
+  "checked_date_ist": "2026-11-06",
+  "purpose": "Discovery links only; no aggregator listings ingested",
+  "probes": [
+    {
+      "bytes": 3980,
+      "etag": "W/\"3c361dadb12968d3ba7ade7f8548b6d2\"",
+      "robots": [
+        {
+          "Host": "www.engineerhub.in",
+          "RobotsURL": "https://www.engineerhub.in/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        }
+      ],
+      "status": 200,
+      "url": "https://www.engineerhub.in/",
+      "probe_group": "canonical"
+    },
+    {
+      "bytes": 283169,
+      "etag": "",
+      "robots": [
+        {
+          "Host": "jobfound.org",
+          "RobotsURL": "https://jobfound.org/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        }
+      ],
+      "status": 200,
+      "url": "https://jobfound.org/",
+      "probe_group": "original"
+    },
+    {
+      "bytes": 0,
+      "error": "Get \"https://www.engineerhub.in/\": refusing redirect to a different host",
+      "etag": "",
+      "robots": [
+        {
+          "Host": "jobfound.org",
+          "RobotsURL": "https://jobfound.org/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        },
+        {
+          "Host": "engineerhub.in",
+          "RobotsURL": "https://engineerhub.in/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        }
+      ],
+      "status": 0,
+      "url": "https://engineerhub.in/",
+      "probe_group": "original"
+    },
+    {
+      "bytes": 0,
+      "error": "robots.txt disallows this path: hirasta.com/",
+      "etag": "",
+      "robots": [
+        {
+          "Host": "jobfound.org",
+          "RobotsURL": "https://jobfound.org/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        },
+        {
+          "Host": "engineerhub.in",
+          "RobotsURL": "https://engineerhub.in/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        },
+        {
+          "Host": "hirasta.com",
+          "RobotsURL": "https://hirasta.com/robots.txt",
+          "Status": 0,
+          "Error": "fetch failed",
+          "CrawlDelay": 0,
+          "DisallowAll": true
+        }
+      ],
+      "status": 0,
+      "url": "https://hirasta.com/",
+      "probe_group": "original"
+    },
+    {
+      "bytes": 58413,
+      "etag": "",
+      "robots": [
+        {
+          "Host": "jobfound.org",
+          "RobotsURL": "https://jobfound.org/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        }
+      ],
+      "status": 200,
+      "url": "https://jobfound.org/terms-of-services",
+      "probe_group": "terms"
+    },
+    {
+      "bytes": 61810,
+      "etag": "",
+      "robots": [
+        {
+          "Host": "jobfound.org",
+          "RobotsURL": "https://jobfound.org/robots.txt",
+          "Status": 200,
+          "Error": "",
+          "CrawlDelay": 0,
+          "DisallowAll": false
+        }
+      ],
+      "status": 200,
+      "url": "https://jobfound.org/about",
+      "probe_group": "terms"
+    }
+  ],
+  "outcomes": {
+    "jobfound.org": "Root, terms and about fetched (three pages total). Terms warn against scraping beyond reasonable use. Root yielded two public Greenhouse links; no listing descriptions or metadata ingested.",
+    "www.engineerhub.in": "Observed canonical redirect followed by a fresh robots check on www; allowed root is a JS shell with no static company/ATS links. No script execution or internal API requests.",
+    "hirasta.com": "Robots unavailable; host skipped for this run. No root/listing request."
+  },
+  "ats_link_hints": [
+    {
+      "platform": "greenhouse",
+      "token": "twilio",
+      "url": "https://job-boards.greenhouse.io/twilio/jobs/8028473",
+      "status": "already seeded; not counted again"
+    },
+    {
+      "platform": "greenhouse",
+      "token": "xohealthinc",
+      "url": "https://job-boards.greenhouse.io/xohealthinc/jobs/5280536007",
+      "status": "unverified India/tech eligibility; excluded from measurement seeds"
+    }
+  ]
+}

@@ -159,6 +159,7 @@ type ApplyResult struct {
 	Unchanged          int
 	Expired            int
 	SkippedFingerprint int
+	Merged             int
 }
 
 // SourceInfo says whether we already stored a posting and still need its description.
