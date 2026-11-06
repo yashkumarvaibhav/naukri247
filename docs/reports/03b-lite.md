@@ -9,8 +9,11 @@ no Azure / Cloudflare / Mudit's server changes.
 - [x] `447d452` API `/api/jobs` + `/api/jobs/{slug}`, seed, integration tests, CI wiring (mvn verify green; browser
   step failed on the base's known `resume.spec.ts` no-sections test).
 - [x] Cherry-picked main's two test-only fixes for that resume test (`ff03a2d`, `1108956` → `fe102ee`, `cc383e6`).
-- [x] Website live list/job page + fallback, job-type filter and badge, unit and browser tests, docs.
-- [ ] Final-SHA CI and capture review (see "CI evidence").
+- [x] `b6361b8` website live list/job page + fallback, job-type filter and badge, unit and browser tests, docs
+  (web unit: two assertion mistakes; api: `origin-alias.spec.ts` still opened the fixture slug).
+- [x] `9616365` fixes (list notes escaped like every other copy; origin-alias returns to seeded job 9001):
+  api / web / crawler all green; captures reviewed.
+- [x] This report's final commit — exact-SHA CI listed below.
 
 ## What changed
 
@@ -72,7 +75,22 @@ RELEASE §4a (migration 009 by the crawler **before** the API release, grant che
 
 ## CI evidence
 
-_Filled in after the final push._
+Code SHA `96163651d0b9403d0766d8bf73e8f07d25219599`: api run `42154945567` success, web `42154945557` success,
+crawler `42154945601` success. In the api run: `JobsIntegrationTest` 7/7, connected dev browser 52 passed
+(6 skipped = the outage/fallback-only specs), production connected 52 passed (no skips), jobs-down dev 2 + production
+2 passed, stopped-API outage runs passed, Java format check clean. The report-only commit after it re-ran the same
+workflows; its run ids are in the final reply.
+
+Earlier rounds: `669c3ac` / `447d452` api runs failed only on the base's `resume.spec.ts` no-sections test (same
+failure on the crawler-only commit) — fixed by cherry-picking main's test-only commits `ff03a2d` and `1108956`.
+
+**Captures reviewed** (production build, `naukri247-release-review-<sha>` artifact): `live-01-list` 1280 (20 cards,
+newest first, Internship / Full-time / Contract / Part-time badges, no badge on not-stated, "Showing 1–20 of 24",
+Next), `live-02-internship` 360 (Hide filters open, Job type radios, 2 internship cards), `live-03-job-dark` 360 and
+`live-04-job-light` 1280 (Job type row, About the job, `<script>`/`<b>` shown as literal text, Apply button, footer
+disclaimer), `fallback-01-list` 1280 (notice "…saved list, updated 2 days ago.", 14 fixture jobs, no badges),
+`fallback-03-job` 360 (notice above the saved job, Apply link), `fallback-04-not-saved` 360 (calm "Job unavailable
+right now"). No horizontal scroll (asserted in every capture), both themes, header/footer unchanged.
 
 ## Open issues / notes
 
@@ -86,5 +104,8 @@ _Filled in after the final push._
 - Rate-limit windows are in memory (one API process); a restart resets them.
 - The approved release snapshot (`release/approved-snapshot.json.gz`, 2026-11-04) is the fallback; its ids are job
   ids, so saved job pages line up with live ones.
+- Remote jobs with no city (e.g. seeded "Remote Go Developer", remote scope worldwide) still read "Location not
+  stated" on cards — same as the snapshot UI today. A small follow-up: expose `remote_scope` in the view and label
+  "Remote (India / APAC / worldwide)".
 - Main now has migration 007 (02a merge). On merge, `TestFreshExtractionMigration` expects
   `001,002,003,006,007,009`.
