@@ -155,6 +155,16 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
 
+**03b-lite (D-068, 2026-11-06) — what ships now.** The list keeps today's layout (filters rail, cards, Previous /
+Next of 20, "Showing 1–20 of N"), reads live jobs newest first, and its lede reads "Live jobs from company career
+sites, newest first. Personal matching and saved searches are coming later." Filters add **Job type: Any type /
+Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type badge (accent outline) before the
+field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** row (`Not stated` when
+unknown) and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
+the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
+The company site has the details." when empty. No match %, bands, panel, share or Key facts yet.
+When live jobs can't be read, the saved list keeps its old lede ("Explore the saved jobs. …") under the notice below.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |
@@ -177,6 +187,12 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 | Step-up needed | "To change this, enter the code we just emailed you (or your authenticator code if two-step is on)." |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
+| Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time) |
+| Type filter in the saved list | "The saved list doesn't have job types, so that filter is paused until live jobs are back." |
+| Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |
+| Job gone (live) | Title "Job not found" — "This job isn't open any more, or the link is out of date." + Browse jobs |
+| Job not in the saved list while live jobs are unreadable | Title "Job unavailable right now" — "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment." + Browse jobs |
+| Search rate limit | Title "Too many searches" — "You're searching very quickly. Please wait a minute, then try again." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 
 Password inputs (user refinement, 2026-11-04): signin, signup password/confirmation and reset

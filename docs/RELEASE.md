@@ -169,6 +169,31 @@ Resend key and from-address. Keep Google's four optional endpoint variables abse
 Do not rotate the pepper or TOTP encryption key during an ordinary release: existing CSRF/recovery hashes and
 encrypted TOTP secrets depend on them. Save recoverable copies only in the owner's secure credential store.
 
+## 4a. Live jobs (03b-lite, D-068): crawler migration 009 **before** the API release
+
+The live jobs list needs the crawler's migration `009_published_jobs` on the database **before** the new API jar
+starts. It adds the read-only view `jobs.published_jobs` (open India / India-remote tech jobs), three indexes on
+`jobs.jobs`, and grants `naukri247_api` only `USAGE` on schema `jobs` and `SELECT` on that view. The API login still
+cannot read any jobs table or write anything in `jobs`.
+
+1. Wait until no crawl is running (the indexes are built with a short lock on `jobs.jobs`).
+2. On Mudit's server, sync the crawler with 009 into `~/Crypto_Paper_2/naukri247/app/`, rebuild it with the
+   `build` step of `scripts/mudit_run.sh`, then run its `migrate` step (it sources `env.sh`, uses
+   `config/crawler.env` and runs `nice -n 19 bin/naukri247 migrate`). Expect `migrated schema jobs`.
+   It runs as `naukri247_crawler` (the jobs owner); never run 009 as the admin or the API login.
+3. Check as the API login (read-only):
+   `SELECT has_schema_privilege('jobs','USAGE'), has_table_privilege('jobs.published_jobs','SELECT'),
+   has_table_privilege('jobs.jobs','SELECT'), has_schema_privilege('jobs','CREATE');` → `t | t | f | f`, and
+   `SELECT count(*) FROM jobs.published_jobs;` returns the open-job count. If the first two are `f`, the role did
+   not exist when 009 ran: as the crawler login run
+   `GRANT USAGE ON SCHEMA jobs TO naukri247_api; GRANT SELECT ON jobs.published_jobs TO naukri247_api;`.
+4. Only then install the new API jar (section 5) and, after its health check, release the Worker.
+
+If 009 is missing or the grant is absent, nothing breaks for users: signed-in visitors see the packaged snapshot with
+"updated X ago" (WE-1). Rollback of the API or Worker does not need a database rollback: the view and indexes are
+additive and the previous jar never reads them. `ops/api-role.sql` is the first-release template and still expects
+no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) now expects exactly the 009 grants.
+
 ## 5. Install API, check health, then enable the tunnel
 
 Copy artifact files to `/opt/naukri247/releases/$NAUKRI247_RELEASE_SHA/`, check the jar checksum **on the VM**,
@@ -341,6 +366,10 @@ manual workflow with raw `cf deploy`.
   a dirty editor: cancel retains it; confirm discards it; Save clears warnings; sign-out from another tab clears it.
 - Using a second owner-controlled account, verify no first-account profile/session data. Revoke a session and verify
   jobs/profile redirect. No saved draft in local/session storage. Inspect no-store and secure/HttpOnly/Lax cookies.
+- Live jobs (D-068): `/jobs` shows "Live jobs from company career sites, newest first", no saved-list notice, Next
+  pages through 20 at a time, the Internship / Full-time filter changes the list and cards show the job-type badge;
+  a job page shows "About the job" as plain text and the employer Apply link. After the next 3×/day crawl, a newly
+  found job appears without a Worker release.
 - With owner agreement briefly `sudo systemctl stop naukri247-api`: jobs/detail/profile fail closed, signin shows a
   calm retry message, generic home/privacy stay available. `sudo systemctl start naukri247-api` restores access after
   new validation. Never claim success from a cached job page alone.

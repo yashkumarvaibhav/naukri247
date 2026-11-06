@@ -5,7 +5,7 @@ test.skip(!connected, "Connected API job supplies ephemeral providers and Postgr
 test("served loopback alias establishes canonical browser origin before Google state and safe job return", async ({ page, request }) => {
   expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200);
   const canonical = "http://127.0.0.1:4173", alias = "http://localhost:4173";
-  const destination = "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal";
+  const destination = "/jobs/9001?from=%2Fjobs%3Fq%3Dpaypal";
   const path = "/signin?next=" + encodeURIComponent(destination);
   const response = await page.goto(alias + path);
   expect(response!.status()).toBe(200);

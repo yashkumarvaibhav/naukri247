@@ -240,3 +240,15 @@ One corrected full Azure crawl completed under D-058 approval of 006/007. Latest
 | DM-1 | approved 006/007 applied and read-only confirmed | jobs-only numbered migrations; existing limited crawler role | Azure versions 001,002,003,006,007 each count1; CI Postgres18 migrations/store tests | Jobs/search 4,757/4,757; missing/orphan/no-source/search-extraction mismatches all zero. 004/005 and app schema untouched. |
 
 Commands, source/binary/seed receipts, eight-file cleanup and retained leftover helper, final-SHA CI handoff convention, freshness limits and 25,243–35,243 stored-job shortfall: `docs/reports/02a-wider-coverage.md`. The target is not reached; full completeness and live repeat remain explicit limits for audit.
+
+## 03b-lite — live jobs, lite (2026-11-06, D-068)
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| LJ-1 | done (CI; not applied to Azure) | `crawler/internal/store/migrations/009_published_jobs.sql` | `published_jobs_test.go` (rows shown/hidden, API role denied on tables/writes/DDL); `JobsIntegrationTest.apiLoginReadsOnlyThePublishedViewAndCannotWrite`; `ops/verify-api-role.sql` in api CI | Grant skipped with a notice where `naukri247_api` doesn't exist (crawler CI/local). `docs/RELEASE.md` §4a: run 009 before the API release. |
+| LJ-2 | done (CI) | `api/.../Jobs.java` (`query`, `list`), `JobsController.java` | `JobsIntegrationTest` paging/total/hidden rows, every filter incl. internship + not-stated, bad input 400, signed-out/locked/unanswered/expired | Seed `JobSeed.java` (crawler login) mirrors the web fixture + internships, remote, hidden rows. |
+| LJ-3 | done (CI) | `Jobs.job`, `Jobs.description` | `JobsIntegrationTest.jobPageHasTextDescriptionTypeAndEmployerLink`; `http.test.ts` escaped paragraphs; `live-jobs.spec.ts` (script/b shown as text) | Slug is the numeric job id; id 0 is queried for anything else so a broken read is a 503, not 404. |
+| LJ-4 | done (CI) | `Jobs.admit`, `read.setQueryTimeout(3)`, `Security.java` unchanged | `searchRateLimitAnswers429WithRetryAfter`; `GatewaySecurityTest` now includes `/api/jobs` and `/api/jobs/9001` | In-memory window (single API process). No logging added. |
+| LJ-5 | done (CI) | `web/src/live.ts`, `accounts.ts` `readApi`, `http.ts` live/saved views | `http.test.ts` live list, API query, cursors, fallback for 503/500/400/offline/garbage, 401/403/409/429; `jobs-fallback.spec.ts` (dev + production, grant revoked in CI); `account-unavailable.spec.ts` (whole API stopped still fails closed) | `/api/jobs` stays off the browser forwarding allowlist (404 through the Worker). |
+| LJ-6 | done (CI) | `render.ts` filters/badge/job page, `filter.ts` `type`/cursors, `labels.ts`, `styles.ts` | `filter.test.ts`, `http.test.ts`, `live-jobs.spec.ts` list → Internship / Full-time → job page → apply link, both themes, 360/1280 | Apprenticeship/contract/part-time reachable by URL only (owner asked for Full-time / Internship). |
+| WE-1 | partial → saved list now also covers a failed live jobs read | as LJ-5 | as LJ-5 | Whole-API outage stays fail-closed (D-045). |

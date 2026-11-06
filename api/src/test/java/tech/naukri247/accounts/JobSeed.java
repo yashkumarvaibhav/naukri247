@@ -1,0 +1,437 @@
+package tech.naukri247.accounts;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.*;
+import java.time.OffsetDateTime;
+import java.util.*;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * CI only: seeds jobs as the crawler login (the API login cannot write jobs). The first 14 mirror
+ * web/fixtures/preview-snapshot.json with numeric ids; 9015-9024 add internships, a remote job and
+ * enough rows for two pages; 9025-9026 must stay hidden (not India, not tech).
+ */
+public final class JobSeed {
+  static final String INTERN_DESCRIPTION =
+      "About the internship\n\nYou will build tools with our platform team.\nMentors review every"
+          + " change.\n\n<script>alert('x')</script> <b>Not bold</b> & more";
+
+  record Job(
+      long id,
+      String title,
+      String company,
+      String[] domains,
+      String[] locations,
+      String[] countries,
+      String scope,
+      String type,
+      Integer min,
+      Integer max,
+      String posted,
+      String apply,
+      String description) {}
+
+  static final String SW = "software_it", HW = "hardware_electronics";
+
+  static List<Job> jobs() {
+    var list = new ArrayList<Job>();
+    list.add(
+        job(
+            9001,
+            "Sr Software Engineer",
+            "PayPal",
+            SW,
+            "Bengaluru",
+            "full-time",
+            4,
+            7,
+            "2026-11-03T02:38:08.440745Z",
+            "https://example.com/jobs/paypal",
+            longText()));
+    list.add(
+        job(
+            9002,
+            "Platform Engineer",
+            "Cisco",
+            SW,
+            "Bengaluru",
+            "full-time",
+            7,
+            null,
+            "2026-11-03T02:35:25.108009Z",
+            "https://example.com/jobs/cisco",
+            null));
+    list.add(
+        job(
+            9003,
+            "Junior Tester",
+            "Fresh Co",
+            SW,
+            "Hyderabad",
+            "contract",
+            null,
+            2,
+            "2026-11-02T00:00:00Z",
+            "https://example.com/jobs/junior",
+            null));
+    list.add(
+        job(
+            9004,
+            "AI Scientist",
+            "BlackRock",
+            SW,
+            "Mumbai",
+            "unknown",
+            null,
+            null,
+            "2026-11-03T02:34:00Z",
+            "https://example.com/jobs/blackrock",
+            ""));
+    list.add(
+        new Job(
+            9005,
+            "RTL Design Engineer",
+            "Intel",
+            new String[] {HW},
+            new String[] {"Bengaluru", "Hyderabad"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            2,
+            5,
+            "2026-11-01T00:00:00Z",
+            "https://example.com/jobs/intel",
+            null));
+    list.add(
+        new Job(
+            9006,
+            "Firmware Engineer",
+            "Pure Storage",
+            new String[] {HW, SW},
+            new String[] {"Bengaluru"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            null,
+            null,
+            "2026-11-01T08:54:00Z",
+            "https://example.com/jobs/pure",
+            null));
+    list.add(
+        new Job(
+            9007,
+            "Site Reliability Engineer",
+            "PhonePe",
+            new String[] {SW},
+            new String[] {},
+            new String[] {"IN"},
+            "india",
+            "full-time",
+            3,
+            5,
+            "2026-11-02T12:00:00Z",
+            "https://example.com/a/zz-token-only-in-url",
+            null));
+    list.add(
+        job(
+            9008,
+            "Data Analyst",
+            "Razorpay",
+            SW,
+            "Pune",
+            "part-time",
+            1,
+            3,
+            null,
+            "https://example.com/jobs/razorpay",
+            null));
+    list.add(
+        job(
+            9009,
+            "Designer <b>bold</b>",
+            "Safe Co",
+            SW,
+            "Delhi NCR",
+            "full-time",
+            0,
+            1,
+            "2026-10-01T00:00:00Z",
+            "https://example.com/jobs/safe",
+            null));
+    list.add(
+        job(
+            9010,
+            "Broken Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "javascript:alert(1)",
+            null));
+    list.add(
+        job(
+            9011,
+            "Http Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "http://example.com/jobs/1",
+            null));
+    list.add(
+        job(
+            9012,
+            "Userinfo Link Role",
+            "Odd Co",
+            SW,
+            "Chennai",
+            "full-time",
+            1,
+            2,
+            "2026-10-02T00:00:00Z",
+            "https://user:pass@example.com/job",
+            null));
+    list.add(
+        job(
+            9013,
+            "PCB Layout Engineer",
+            "Texas Instruments",
+            HW,
+            "Bengaluru",
+            "full-time",
+            7,
+            null,
+            "2026-10-03T00:00:00Z",
+            "https://example.com/jobs/ti",
+            null));
+    list.add(
+        job(
+            9014,
+            "Unclear Range Role",
+            "Odd Co",
+            SW,
+            "Pune",
+            "unknown",
+            8,
+            3,
+            "2026-10-04T00:00:00Z",
+            "https://example.com/jobs/unclear",
+            null));
+    list.add(
+        job(
+            9015,
+            "Software Engineering Intern",
+            "Acme Systems",
+            SW,
+            "Bengaluru",
+            "internship",
+            0,
+            1,
+            "2026-11-05T06:00:00Z",
+            "https://example.com/jobs/acme-intern",
+            INTERN_DESCRIPTION));
+    list.add(
+        job(
+            9016,
+            "Hardware Verification Intern",
+            "Nimbus Chips",
+            HW,
+            "Hyderabad",
+            "internship",
+            0,
+            0,
+            "2026-11-04T09:00:00Z",
+            "https://example.com/jobs/nimbus-intern",
+            null));
+    list.add(
+        new Job(
+            9017,
+            "Remote Go Developer",
+            "Delta Labs",
+            new String[] {SW},
+            new String[] {},
+            new String[] {},
+            "worldwide",
+            "full-time",
+            2,
+            4,
+            "2026-11-04T08:00:00Z",
+            "https://example.com/jobs/delta-go",
+            null));
+    for (int i = 1; i <= 7; i++)
+      list.add(
+          job(
+              9017 + i,
+              "Cloud Engineer " + i,
+              "Delta Labs",
+              SW,
+              "Gurugram",
+              "full-time",
+              2,
+              6,
+              "2026-10-1" + i + "T00:00:00Z",
+              "https://example.com/jobs/delta-cloud-" + i,
+              null));
+    list.add(
+        new Job(
+            9025,
+            "US Only Engineer",
+            "Delta Labs",
+            new String[] {SW},
+            new String[] {"Austin"},
+            new String[] {"US"},
+            "",
+            "full-time",
+            2,
+            4,
+            "2026-11-05T07:00:00Z",
+            "https://example.com/jobs/us-only",
+            null));
+    list.add(
+        new Job(
+            9026,
+            "Sales Executive",
+            "Acme Systems",
+            new String[] {},
+            new String[] {"Pune"},
+            new String[] {"IN"},
+            "",
+            "full-time",
+            2,
+            4,
+            "2026-11-05T07:00:00Z",
+            "https://example.com/jobs/sales",
+            null));
+    return list;
+  }
+
+  static Job job(
+      long id,
+      String title,
+      String company,
+      String domain,
+      String city,
+      String type,
+      Integer min,
+      Integer max,
+      String posted,
+      String apply,
+      String description) {
+    return new Job(
+        id,
+        title,
+        company,
+        new String[] {domain},
+        new String[] {city},
+        new String[] {"IN"},
+        "",
+        type,
+        min,
+        max,
+        posted,
+        apply,
+        description);
+  }
+
+  static String longText() {
+    var text = new StringBuilder("Role overview");
+    for (int i = 1; text.length() < 25_000; i++)
+      text.append("\n\nParagraph ").append(i).append(". We build payment systems for India.");
+    return text.toString();
+  }
+
+  static byte[] gzip(String text) throws IOException {
+    var out = new ByteArrayOutputStream();
+    try (var zip = new GZIPOutputStream(out)) {
+      zip.write(text.getBytes(StandardCharsets.UTF_8));
+    }
+    return out.toByteArray();
+  }
+
+  static byte[] sha(String text) throws Exception {
+    return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  static Connection crawler(String url) throws SQLException {
+    String password = System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD");
+    if (password == null) throw new IllegalStateException("Set NAUKRI247_CI_CRAWLER_PASSWORD");
+    return DriverManager.getConnection(url, "naukri247_crawler", password);
+  }
+
+  static void seed(Connection c) throws Exception {
+    try (var s = c.createStatement()) {
+      s.execute("TRUNCATE jobs.companies RESTART IDENTITY CASCADE");
+    }
+    var companies = new HashMap<String, Long>();
+    for (Job job : jobs()) insert(c, companies, job);
+  }
+
+  static void insert(Connection c, Map<String, Long> companies, Job job) throws Exception {
+    Long company = companies.get(job.company());
+    if (company == null) {
+      try (var ps =
+          c.prepareStatement(
+              "INSERT INTO jobs.companies (name, domain, india_based) VALUES (?,?,true)"
+                  + " ON CONFLICT (domain) DO UPDATE SET name = EXCLUDED.name RETURNING id")) {
+        ps.setString(1, job.company());
+        ps.setString(
+            2, job.company().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ".example");
+        try (var rs = ps.executeQuery()) {
+          rs.next();
+          company = rs.getLong(1);
+        }
+      }
+      companies.put(job.company(), company);
+    }
+    String text =
+        job.description() == null ? "Role summary for " + job.title() + "." : job.description();
+    try (var ps =
+        c.prepareStatement(
+            "INSERT INTO jobs.jobs (id, company_id, title, locations, country_codes, work_mode,"
+                + " remote_scope, location_unknown, job_type, experience_min, experience_max,"
+                + " posted_at, first_seen_at, apply_url, description, description_hash,"
+                + " content_hash, domains) OVERRIDING SYSTEM VALUE VALUES"
+                + " (?,?,?,?,?,?,?,false,?,?,?,?,?,?,?,?,?,?)")) {
+      ps.setLong(1, job.id());
+      ps.setLong(2, company);
+      ps.setString(3, job.title());
+      ps.setArray(4, c.createArrayOf("text", job.locations()));
+      ps.setArray(5, c.createArrayOf("text", job.countries()));
+      ps.setString(6, job.scope().isEmpty() ? "onsite" : "remote");
+      ps.setString(7, job.scope());
+      ps.setString(8, job.type());
+      ps.setObject(9, job.min(), Types.SMALLINT);
+      ps.setObject(10, job.max(), Types.SMALLINT);
+      ps.setObject(
+          11,
+          job.posted() == null ? null : OffsetDateTime.parse(job.posted()),
+          Types.TIMESTAMP_WITH_TIMEZONE);
+      ps.setObject(12, OffsetDateTime.parse("2026-10-20T00:00:00Z"), Types.TIMESTAMP_WITH_TIMEZONE);
+      ps.setString(13, job.apply());
+      ps.setBytes(14, text.isEmpty() ? new byte[0] : gzip(text));
+      ps.setBytes(15, sha(text));
+      ps.setBytes(16, sha(job.title()));
+      ps.setArray(17, c.createArrayOf("text", job.domains()));
+      ps.executeUpdate();
+    }
+  }
+
+  /** java ... JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser */
+  public static void main(String[] args) throws Exception {
+    try (var c = crawler(args[0])) {
+      seed(c);
+    }
+    System.out.println("seeded " + jobs().size() + " CI jobs");
+  }
+
+  private JobSeed() {}
+}

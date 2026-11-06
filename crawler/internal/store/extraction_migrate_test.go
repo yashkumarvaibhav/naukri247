@@ -34,7 +34,7 @@ func TestFreshExtractionMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := stringsJoin(versions, ",")
-	if got != "001,002,003,006,007" {
+	if got != "001,002,003,006,007,009" {
 		t.Fatalf("versions %s", got)
 	}
 	var details bool

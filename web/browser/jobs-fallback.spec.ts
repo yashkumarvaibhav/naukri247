@@ -1,0 +1,58 @@
+import { expect, test } from "./ci-test.ts";
+import { isolatedSession } from "./auth-fixture.ts";
+import type { Page, TestInfo } from "@playwright/test";
+
+// WE-1 / D-068: CI revokes the API login's SELECT on jobs.published_jobs, so sign-in still works but
+// the jobs read fails. The Worker then shows the packaged snapshot (the CI fixture), never an error page.
+test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN !== "1", "Runs only while CI has the jobs read switched off");
+
+async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect(page.locator("footer .footer-note")).toContainText("naukri24x7 is not affiliated with the companies listed.");
+  const path = info.outputPath(`${name}-${info.project.name}.png`);
+  await page.screenshot({ path, fullPage: true });
+  await info.attach(name, { path, contentType: "image/png" });
+}
+
+const NOTICE = /^We can't reach our servers right now\. You're seeing the saved list, updated (?:\d+ (?:minutes?|hours?|days?) ago|just now)\.$/;
+
+test("a failed jobs read after a valid session shows the saved list with updated X ago", async ({ page, context, request }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await isolatedSession(page, request, "fallback-" + info.project.name);
+  expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+
+  const list = await page.goto("/jobs");
+  expect(list?.status()).toBe(200);
+  await expect(page.locator(".notice")).toHaveText(NOTICE);
+  await expect(page.locator(".lede")).toContainText("Explore the saved jobs.");
+  await expect(page.locator(".cards > .card")).toHaveCount(14);
+  await expect(page.locator(".cards")).not.toContainText("Software Engineering Intern");
+  await expect(page.locator(".chip.type")).toHaveCount(0);
+  await capture(page, info, "fallback-01-list");
+
+  await page.goto("/jobs?type=internship&q=engineer");
+  await expect(page.getByText("The saved list doesn't have job types, so that filter is paused until live jobs are back.")).toBeVisible();
+  await expect(page.locator(".notice")).toHaveText(NOTICE);
+  await expect(page.locator(".cards > .card").first()).toBeVisible();
+  await capture(page, info, "fallback-02-type-paused");
+
+  await page.goto("/jobs?q=paypal");
+  await page.getByRole("link", { name: /Sr Software Engineer/ }).click();
+  await expect(page).toHaveURL(/\/jobs\/soft-paypal\?from=/);
+  await expect(page.locator(".notice")).toHaveText(NOTICE);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
+  await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
+  await capture(page, info, "fallback-03-job");
+
+  const missing = await page.goto("/jobs/9015");
+  expect(missing?.status()).toBe(503);
+  await expect(page.getByRole("heading", { name: "Job unavailable right now" })).toBeVisible();
+  await expect(page.getByText("We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Browse jobs" })).toBeVisible();
+  await capture(page, info, "fallback-04-not-saved");
+  await expect(page.getByText("This page didn't load")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

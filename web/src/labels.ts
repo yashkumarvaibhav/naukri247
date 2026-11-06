@@ -1,4 +1,4 @@
-import type { Domain, PreviewJob } from "./types.ts";
+import type { Domain, JobType, PreviewJob } from "./types.ts";
 import { formatIstDate } from "./time.ts";
 
 export function domainLabel(domain: Domain): string {
@@ -38,4 +38,15 @@ export function postedLabel(iso: string | null): string {
 
 export function domainList(job: PreviewJob): string {
   return job.domains.map((domain) => domainLabel(domain)).join(", ");
+}
+
+export function jobTypeLabel(type: JobType): string {
+  switch (type) {
+    case "full-time": return "Full-time";
+    case "internship": return "Internship";
+    case "contract": return "Contract";
+    case "part-time": return "Part-time";
+    case "apprenticeship": return "Apprenticeship";
+    default: return "Not stated";
+  }
 }

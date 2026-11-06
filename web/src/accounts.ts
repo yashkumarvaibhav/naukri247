@@ -40,22 +40,18 @@ export function canonicalOriginResponse(request: Request, env: AccountEnv): Resp
   headers.set("location", canonical.origin + url.pathname + url.search);
   return new Response(null, { status: 308, headers });
 }
-export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
-  const canonical = canonicalOriginResponse(request, env);
-  if (canonical) return canonical;
-  const url = new URL(request.url);
-  const callback = url.pathname === "/api/auth/google/callback";
-  const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
-  if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
-  if (!env.NAUKRI247_API_ORIGIN) return unavailable(callback);
-  let origin: URL;
+function apiOrigin(env: AccountEnv): URL | null {
+  if (!env.NAUKRI247_API_ORIGIN) return null;
   try {
-    origin = new URL(env.NAUKRI247_API_ORIGIN);
+    const origin = new URL(env.NAUKRI247_API_ORIGIN);
     if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash ||
-      !(origin.protocol === "https:" || (origin.protocol === "http:" && origin.hostname === "127.0.0.1"))) return unavailable(callback);
-  } catch { return unavailable(callback); }
+      !(origin.protocol === "https:" || (origin.protocol === "http:" && origin.hostname === "127.0.0.1"))) return null;
+    return origin;
+  } catch { return null; }
+}
+function apiHeaders(request: Request, env: AccountEnv, copy: readonly string[]): Headers {
   const headers = new Headers();
-  for (const name of ["cookie", "content-type", "origin", "x-csrf-token"]) {
+  for (const name of copy) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -68,6 +64,29 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       if (ip) headers.set("x-naukri247-client-ip", ip);
     }
   }
+  return headers;
+}
+/**
+ * Worker-internal read of the jobs API with the visitor's session cookie (D-068). Not a browser
+ * route: /api/jobs is absent from the forwarding allowlist. Null means unreachable or misconfigured.
+ */
+export async function readApi(request: Request, env: AccountEnv, upstream: typeof fetch, pathAndQuery: string, timeoutMs = 4000): Promise<Response | null> {
+  const origin = apiOrigin(env);
+  if (origin === null || !pathAndQuery.startsWith("/api/jobs")) return null;
+  try {
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+  } catch { return null; }
+}
+export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
+  const canonical = canonicalOriginResponse(request, env);
+  if (canonical) return canonical;
+  const url = new URL(request.url);
+  const callback = url.pathname === "/api/auth/google/callback";
+  const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
+  if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+  const origin = apiOrigin(env);
+  if (origin === null) return unavailable(callback);
+  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192;

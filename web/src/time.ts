@@ -31,3 +31,16 @@ export function formatIstDate(iso: string): string | null {
   const full = formatIst(iso);
   return full === null ? null : full.slice(0, 10);
 }
+
+/** "5 minutes ago", "3 hours ago", "2 days ago" for the saved-list notice (WE-1). */
+export function agoLabel(iso: string, now: number = Date.now()): string {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "a while ago";
+  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}

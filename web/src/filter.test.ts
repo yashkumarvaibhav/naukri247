@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { emptyQuery, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
+import { emptyQuery, jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { experienceLabel } from "./labels.ts";
 import { parseSnapshot } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
@@ -141,4 +141,27 @@ test("missing and null posted times sort after dated jobs, then by id", () => {
   assert.ok(firstEmpty > 0);
   assert.ok(posted.slice(0, firstEmpty).every((value) => value !== null));
   assert.ok(posted.slice(firstEmpty).every((value) => value === null));
+});
+
+test("job type and live cursors parse safely and reset on filter links", () => {
+  const intern = parseJobQuery(new URL("https://preview.local/jobs?type=Internship&after=1730000000000000_9001&page=2"));
+  assert.equal(intern.jobType, "internship");
+  assert.equal(intern.unrecognizedType, false);
+  assert.equal(intern.after, "1730000000000000_9001");
+  assert.equal(jobsHref(intern), "/jobs?type=internship&after=1730000000000000_9001&page=2");
+  assert.equal(jobsHref(intern, { page: 1 }), "/jobs?type=internship");
+  assert.equal(jobsHref(intern, { jobType: "all", page: 1 }), "/jobs");
+  for (const [raw, type] of [["full-time", "full-time"], ["fulltime", "full-time"], ["not-stated", "not-stated"], ["all", "all"], ["", "all"]] as const) {
+    assert.equal(parseJobQuery(new URL("https://preview.local/jobs?type=" + raw)).jobType, type, raw);
+  }
+  const odd = parseJobQuery(new URL("https://preview.local/jobs?type=remote&after=1_2;drop&before=x"));
+  assert.equal(odd.jobType, "all");
+  assert.equal(odd.unrecognizedType, true);
+  assert.equal(odd.after, null);
+  assert.equal(odd.before, null);
+  const both = parseJobQuery(new URL("https://preview.local/jobs?after=1_2&before=3_4"));
+  assert.equal(both.after, "1_2");
+  assert.equal(both.before, null);
+  // The saved list ignores job type: the snapshot has none.
+  assert.equal(queryJobs(fixture.jobs, emptyQuery({ jobType: "internship" })).total, fixture.jobs.length);
 });

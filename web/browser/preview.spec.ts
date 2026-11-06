@@ -30,7 +30,7 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   await capture(page, testInfo, "home", false);
 
   await page.goto("/jobs");
-  await expect(page.locator(".cards > .card")).toHaveCount(14);
+  await expect(page.locator(".cards > .card")).toHaveCount(20);
   await expect(page.locator(".account-menu summary")).toHaveText("Account");
   if (testInfo.project.name === "mobile-360") {
     await expect(page.locator(".filters-rail")).toBeHidden();
@@ -45,7 +45,7 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   await expect(page.locator(".cards > .card")).toHaveCount(1);
   await expect(page.locator(".cards")).toContainText("PayPal");
 
-  await page.goto("/jobs/soft-paypal");
+  await page.goto("/jobs/9001");
   const apply = page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" });
   await expect(apply).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await tabTo(page, '.detail a[target="_blank"]');

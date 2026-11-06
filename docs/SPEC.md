@@ -55,7 +55,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
-  start). It cannot read or write `jobs`. The crawler role stays as it is. Role SQL lives in the repo with
+  start). It cannot write `jobs`; since D-068 it reads only the crawler's `jobs.published_jobs` view (LJ-1).
+  The crawler role stays as it is. Role SQL lives in the repo with
   placeholders; passwords never do.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
@@ -98,6 +99,41 @@ individual job data. The generic landing remains available. A missed/failed craw
 from authenticated users by the saved snapshot only after current session validation succeeds.
 Mudit's server is never in the path of a user request. Future cached personalized lists (MA-8)
 cannot bypass this authentication gate.
+
+## 3a. Live jobs, lite (LJ-) — D-068, added 2026-11-06
+
+Today's jobs UI, read live from the database instead of the packaged snapshot. Deferred to full 03b: right-side
+job panel, share menu, public link preview (D-064), coverage page, facet counts, large synthetic latency test.
+
+- **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
+  (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
+  worldwide, or `location_unknown`; at least one known domain) with id, title, company, domains, locations,
+  experience range, `job_type`, `posted_at`, `listed_at = COALESCE(posted_at, first_seen_at)`, apply URL and the
+  gzip description (CR-7). Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
+  `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
+  or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
+- **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
+  Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
+  `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
+  `type` (repeatable: `full-time`, `internship`, `contract`, `part-time`, `apprenticeship`, `not-stated` = anything
+  else). Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
+  (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
+- **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
+  shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
+  20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
+  Unknown or hidden ids → 404.
+- **LJ-4 Limits.** Gateway key, Origin/CSRF and session rules as RL-3 / AU-; per-user fixed one-minute windows: 60
+  list and 120 job-page reads (429 + `Retry-After`); 3 s statement timeout; the existing pool of 4; no query text,
+  user or SQL in logs.
+- **LJ-5 Website.** After the usual session check (§3), `/jobs` and `/jobs/<id>` call the API from the Worker
+  (`/api/jobs` is not a browser route). If the jobs read fails or answers badly, the Worker shows the packaged
+  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." — never an error
+  page. A job missing from the saved list shows a calm "Job unavailable right now" page. Session answers (401 / 403 /
+  409) fail closed like `/api/auth/me`; 429 shows a calm "Too many searches" page. If the whole API is down the session
+  check fails first, so §3's signin/unavailable flow applies (no jobs without current validation).
+- **LJ-6 Job type in the UI.** Filter "Job type: Any type / Full-time / Internship" (other values work from the URL);
+  a job-type badge on cards when stated; the job page shows "Job type" (`Not stated` when unknown). The snapshot has
+  no job types, so in the saved list the filter is paused with a note.
 
 ## 4. Crawler (milestone M1)
 
@@ -184,7 +220,8 @@ cannot bypass this authentication gate.
 
 - **DM-1 Schemas:** `jobs` (owned by login `naukri247_crawler`: companies, boards, jobs, job_sources,
   expired_jobs, crawl_runs, skills dictionary) and `app` (owned by a separate app login, created in a later
-  milestone: everything about users). The crawler login can never read `app`.
+  milestone: everything about users). The crawler login can never read `app`. The API login reads only the view
+  `jobs.published_jobs` (LJ-1).
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
   (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
