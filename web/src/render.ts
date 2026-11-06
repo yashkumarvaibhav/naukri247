@@ -309,10 +309,10 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome): str
     .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`))
     .join("");
   const notes = [
-    query.unrecognizedField ? `<p class="hint">That field isn't in this list. Showing all jobs.</p>` : "",
-    query.unrecognizedType ? `<p class="hint">That job type isn't in this list. Showing all job types.</p>` : "",
-    view.typePaused ? `<p class="hint">The saved list doesn't have job types, so that filter is paused until live jobs are back.</p>` : "",
-  ].join("");
+    query.unrecognizedField ? "That field isn't in this list. Showing all jobs." : "",
+    query.unrecognizedType ? "That job type isn't in this list. Showing all job types." : "",
+    view.typePaused ? "The saved list doesn't have job types, so that filter is paused until live jobs are back." : "",
+  ].filter((note) => note !== "").map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("");
   const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";

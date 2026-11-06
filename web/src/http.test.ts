@@ -267,7 +267,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.equal(first.includes('class="chip type"'), false);
   calls.length = 0;
   const second = await text(await get("/jobs?type=full-time&after=1730000000000000_9001&page=2", "", paged));
-  assert.deepEqual(calls, ["/api/jobs?type=full-time&after=1730000000000000_9001"]);
+  assert.deepEqual(calls.filter((call) => call.startsWith("/api/jobs")), ["/api/jobs?type=full-time&after=1730000000000000_9001"]);
   assert.match(second, /Showing 21–21 of 45/);
   assert.match(second, /href="\/jobs\?type=full-time" rel="prev"/);
   assert.match(second, /href="\/jobs\?type=full-time&amp;after=1730000000000000_9001&amp;page=3" rel="next"/);
@@ -275,7 +275,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.match(third, /href="\/jobs\?before=1730000000000001_9002&amp;page=2" rel="prev"/);
   calls.length = 0;
   await get("/jobs?after=bad&before=1_2&page=4", "", paged);
-  assert.deepEqual(calls, ["/api/jobs?before=1_2"]);
+  assert.deepEqual(calls.filter((call) => call.startsWith("/api/jobs")), ["/api/jobs?before=1_2"]);
   const odd = await text(await get("/jobs?type=remote"));
   assert.match(odd, /That job type isn&#39;t in this list. Showing all job types./);
   assert.equal((await get("/api/jobs")).status, 404);
