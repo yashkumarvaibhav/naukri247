@@ -156,7 +156,8 @@ class JobsIntegrationTest {
             "SELECT count(*) FROM jobs.published_jobs WHERE job_type='full-time'", Long.class),
         ((Number) stats.get("fullTime")).longValue());
     assertEquals(
-        db.queryForObject("SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
+        db.queryForObject(
+                "SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
             .toInstant(),
         Instant.parse((String) stats.get("updatedAt")));
     assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""));

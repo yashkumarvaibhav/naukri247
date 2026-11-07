@@ -41,7 +41,13 @@ public class Jobs {
   }
 
   /** Aggregate totals for the landing page (D-069): no job data, cached for a few minutes. */
-  record Stats(long jobs, long companies, long internships, long fullTime, Instant updatedAt, Instant cachedAt) {}
+  record Stats(
+      long jobs,
+      long companies,
+      long internships,
+      long fullTime,
+      Instant updatedAt,
+      Instant cachedAt) {}
 
   static final Duration STATS_TTL = Duration.ofMinutes(5);
   volatile Stats stats;
