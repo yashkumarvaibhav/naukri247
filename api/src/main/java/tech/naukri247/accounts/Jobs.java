@@ -40,6 +40,48 @@ public class Jobs {
     read.setQueryTimeout(3);
   }
 
+  /** Aggregate totals for the landing page (D-069): no job data, cached for a few minutes. */
+  record Stats(long jobs, long companies, long internships, long fullTime, Instant updatedAt, Instant cachedAt) {}
+
+  static final Duration STATS_TTL = Duration.ofMinutes(5);
+  volatile Stats stats;
+
+  Map<String, Object> stats() {
+    Stats current = stats;
+    Instant now = a.clock.instant();
+    if (current == null || current.cachedAt().plus(STATS_TTL).isBefore(now)) {
+      try {
+        current =
+            read.queryForObject(
+                "SELECT count(*), count(DISTINCT company),"
+                    + " count(*) FILTER (WHERE job_type='internship'),"
+                    + " count(*) FILTER (WHERE job_type='full-time'), max(listed_at)"
+                    + " FROM jobs.published_jobs",
+                (rs, n) -> {
+                  var at = rs.getObject(5, OffsetDateTime.class);
+                  return new Stats(
+                      rs.getLong(1),
+                      rs.getLong(2),
+                      rs.getLong(3),
+                      rs.getLong(4),
+                      at == null ? null : at.toInstant(),
+                      now);
+                });
+        stats = current;
+      } catch (RuntimeException e) {
+        // Keep serving the last good numbers; with none, the Worker uses its own fallback.
+        if (current == null) throw e;
+      }
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("jobs", current.jobs());
+    out.put("companies", current.companies());
+    out.put("internships", current.internships());
+    out.put("fullTime", current.fullTime());
+    out.put("updatedAt", current.updatedAt() == null ? null : current.updatedAt().toString());
+    return out;
+  }
+
   record Cursor(Instant at, long id) {
     static Cursor parse(String raw) {
       if (raw == null) return null;

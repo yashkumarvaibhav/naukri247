@@ -72,9 +72,11 @@ function apiHeaders(request: Request, env: AccountEnv, copy: readonly string[]):
  */
 export async function readApi(request: Request, env: AccountEnv, upstream: typeof fetch, pathAndQuery: string, timeoutMs = 4000): Promise<Response | null> {
   const origin = apiOrigin(env);
-  if (origin === null || !pathAndQuery.startsWith("/api/jobs")) return null;
+  const stats = pathAndQuery === "/api/stats";
+  if (origin === null || !(stats || pathAndQuery.startsWith("/api/jobs"))) return null;
   try {
-    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    // /api/stats is aggregate totals for anonymous pages: gateway key only, never the visitor's cookie (D-069).
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, stats ? [] : ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {

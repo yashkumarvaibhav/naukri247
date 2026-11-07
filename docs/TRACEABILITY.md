@@ -252,3 +252,11 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 | LJ-5 | done (CI) | `web/src/live.ts`, `accounts.ts` `readApi`, `http.ts` live/saved views | `http.test.ts` live list, API query, cursors, fallback for 503/500/400/offline/garbage, 401/403/409/429; `jobs-fallback.spec.ts` (dev + production, grant revoked in CI); `account-unavailable.spec.ts` (whole API stopped still fails closed) | `/api/jobs` stays off the browser forwarding allowlist (404 through the Worker). |
 | LJ-6 | done (CI) | `render.ts` filters/badge/job page, `filter.ts` `type`/cursors, `labels.ts`, `styles.ts` | `filter.test.ts`, `http.test.ts`, `live-jobs.spec.ts` list → Internship / Full-time → job page → apply link, both themes, 360/1280 | Apprenticeship/contract/part-time reachable by URL only (owner asked for Full-time / Internship). |
 | WE-1 | partial → saved list now also covers a failed live jobs read | as LJ-5 | as LJ-5 | Whole-API outage stays fail-closed (D-045). |
+
+## 03c — live landing-page numbers (2026-11-07, D-069)
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| LJ-7 | done (CI) | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` only; no new grants. `updatedAt` = newest `listed_at`. |
+| LJ-8 | done (CI) | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts`, `render.ts` `homeTotals` | `stats.test.ts` (live, 10-minute cache, cached fallback, snapshot fallback, no API, no job data, no literal counts); `stats-home.spec.ts` (dev + production builds) | Edge cache (Cache API, memory fallback) ~10 min. API down: last cached numbers with their time, else the dated packaged snapshot. Not in the browser allowlist. |
+| WE-1 | partial, unchanged | as LJ-8 | as LJ-8 | Home no longer says "snapshot"; numbers are never hand-written. |

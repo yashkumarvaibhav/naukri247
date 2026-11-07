@@ -4,7 +4,8 @@ import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, postedLabel } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
-import { agoLabel } from "./time.ts";
+import type { HomeStats } from "./stats.ts";
+import { agoLabel, formatIstDate } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
 
 /** D-060: shown under the privacy links on every page. */
@@ -135,8 +136,23 @@ function jobCard(job: PreviewJob, href: string): string {
   </a>`;
 }
 
-export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean): string {
-  const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
+/** The landing-page totals line (D-069): every number comes from the API or from the packaged snapshot itself. */
+function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): string {
+  if (stats.kind === "snapshot") {
+    const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
+    const dated = formatIstDate(snapshot.exportedAt);
+    return `<div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
+          <div><strong>${formatCount(companies)}</strong> companies</div>`;
+  }
+  const at = stats.stats.updatedAt ?? new Date(stats.fetchedAt).toISOString();
+  const exact = formatIstDate(at);
+  const note = stats.kind === "live" ? `Updated ${escapeHtml(agoLabel(at, now))}` : `Last known numbers, updated ${escapeHtml(agoLabel(at, now))}`;
+  return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
+          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
+          <div class="meta" data-stats-updated${exact ? ` title="${escapeHtml(exact)}"` : ""}>${note}</div>`;
+}
+
+export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean, stats: HomeStats = { kind: "snapshot" }, now: number = Date.now()): string {
   const samples = `<article class="card"><p class="kicker">01 / Discover</p><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><p class="kicker">02 / Refine</p><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><p class="kicker">03 / Apply</p><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
   const main = `<section class="grid-2">
       <div>
@@ -147,8 +163,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
           <a class="btn" href="/signup">Sign up</a>
         </div>
         <div class="stats">
-          <div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in this snapshot</div>
-          <div><strong>${formatCount(companies)}</strong> companies</div>
+          ${homeTotals(snapshot, stats, now)}
           <div><strong>2</strong> role groups</div>
         </div>
       </div>

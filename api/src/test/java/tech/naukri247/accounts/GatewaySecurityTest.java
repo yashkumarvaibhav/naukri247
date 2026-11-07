@@ -57,6 +57,7 @@ class GatewaySecurityTest {
           "/api/account/sessions",
           "/api/jobs",
           "/api/jobs/9001",
+          "/api/stats",
           "/api/unknown"
         }) {
       for (String key : new String[] {"", "wrong"}) {

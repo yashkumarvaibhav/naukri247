@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { handleRequest } from "./http.ts";
+import { loadPreview } from "./snapshot.ts";
+import { memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
+
+const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as { jobs: { title: string; company: string }[]; exportedAt: string };
+const snapshot = loadPreview(raw, { sha256: "ab".repeat(32), jobCount: raw.jobs.length, schemaVersion: 1, sourceName: "preview-snapshot.json" });
+const env = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "k".repeat(40) };
+const T0 = Date.parse("2026-11-07T12:00:00Z");
+const BODY = { jobs: 12345, companies: 678, internships: 90, fullTime: 11000, updatedAt: "2026-11-07T10:00:00Z" };
+
+interface Seen { url: string; cookie: string | null; gateway: string | null }
+function api(seen: Seen[], answer: () => Response | Promise<Response>): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    seen.push({ url: String(input), cookie: headers.get("cookie"), gateway: headers.get("x-naukri247-gateway") });
+    return answer();
+  }) as typeof fetch;
+}
+async function home(upstream: typeof fetch, store = memoryStatsStore(), at = T0, cookie = ""): Promise<string> {
+  const response = await handleRequest(new Request("https://preview.local/", { headers: cookie ? { cookie } : {} }), snapshot, env, upstream, store, () => at);
+  assert.equal(response.status, 200);
+  return response.text();
+}
+const down = () => new Response("{}", { status: 503 });
+
+test("home shows live numbers and 'updated X ago', not 'snapshot'; the API gets the gateway key and no cookie", async () => {
+  const seen: Seen[] = [];
+  const html = await home(api(seen, () => Response.json(BODY)), memoryStatsStore(), T0, "naukri247_theme=dark");
+  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.match(html, /<strong>678<\/strong> companies/);
+  assert.match(html, /Updated 2 hours ago/);
+  assert.doesNotMatch(html, /in this snapshot/);
+  assert.deepEqual(seen.map((item) => item.url), ["https://api.test/api/stats"]);
+  assert.equal(seen[0]?.gateway, env.NAUKRI247_GATEWAY_KEY);
+  assert.equal(seen[0]?.cookie, null);
+});
+
+test("signed-out home shows totals only: no job titles or company names", async () => {
+  const html = await home(api([], () => Response.json(BODY)));
+  for (const job of raw.jobs) {
+    assert.equal(html.includes(job.title), false, job.title);
+    assert.equal(html.includes(`>${job.company}<`), false, job.company);
+  }
+});
+
+test("numbers are cached for ten minutes, then refreshed", async () => {
+  const seen: Seen[] = [];
+  const store = memoryStatsStore();
+  const upstream = api(seen, () => Response.json(BODY));
+  await home(upstream, store, T0);
+  await home(upstream, store, T0 + STATS_TTL_MS - 1000);
+  assert.equal(seen.length, 1);
+  await home(upstream, store, T0 + STATS_TTL_MS + 1000);
+  assert.equal(seen.length, 2);
+});
+
+test("API down: last cached numbers with their time; never an error or blank", async () => {
+  const store = memoryStatsStore();
+  await home(api([], () => Response.json(BODY)), store, T0);
+  const html = await home(api([], down), store, T0 + 3 * 3600_000);
+  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.match(html, /Last known numbers, updated 5 hours ago/);
+  const thrown = await home((async () => { throw new Error("offline"); }) as typeof fetch, store, T0 + 3 * 3600_000);
+  assert.match(thrown, /Last known numbers/);
+});
+
+test("API down and nothing cached: the packaged snapshot's own numbers, dated", async () => {
+  for (const bad of [down, () => Response.json({ jobs: "many" }), () => new Response("<html>", { headers: { "content-type": "text/html" } })]) {
+    const html = await home(api([], bad));
+    assert.match(html, new RegExp(`<strong>${snapshot.ok ? snapshot.snapshot.jobs.length : 0}</strong> jobs in the saved list from \\d{4}-\\d{2}-\\d{2}`));
+    assert.doesNotMatch(html, /in this snapshot|open jobs/);
+  }
+});
+
+test("no API configured: snapshot numbers, no fetch", async () => {
+  const seen: Seen[] = [];
+  const response = await handleRequest(new Request("https://preview.local/"), snapshot, { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local" }, api(seen, () => Response.json(BODY)), memoryStatsStore(), () => T0);
+  assert.match(await response.text(), /jobs in the saved list/);
+  assert.equal(seen.length, 0);
+});
+
+test("parseStats rejects malformed bodies", () => {
+  assert.deepEqual(parseStats(BODY), BODY);
+  assert.equal(parseStats(null), null);
+  assert.equal(parseStats({ ...BODY, jobs: -1 }), null);
+  assert.equal(parseStats({ ...BODY, companies: 1.5 }), null);
+  assert.equal(parseStats({ ...BODY, updatedAt: "nope" })?.updatedAt, null);
+});
+
+test("render.ts holds no hand-written job counts", () => {
+  const source = readFileSync(new URL("./render.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /in this snapshot/);
+  assert.doesNotMatch(source, /\b\d{1,3},\d{3}\b/);
+});

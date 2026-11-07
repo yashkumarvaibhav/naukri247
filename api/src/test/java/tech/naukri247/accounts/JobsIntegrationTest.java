@@ -134,6 +134,38 @@ class JobsIntegrationTest {
   }
 
   @Test
+  void statsAreAggregateTotalsThatMatchTheSeededListWithoutASession() throws Exception {
+    var response = get("/api/stats", null);
+    assertEquals(200, response.statusCode(), response.body());
+    var stats = JSONObjectUtils.parse(response.body());
+    assertEquals(
+        Set.of("jobs", "companies", "internships", "fullTime", "updatedAt"), stats.keySet());
+    assertEquals(
+        db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class),
+        ((Number) stats.get("jobs")).longValue());
+    assertEquals(24L, ((Number) stats.get("jobs")).longValue());
+    assertEquals(
+        db.queryForObject("SELECT count(DISTINCT company) FROM jobs.published_jobs", Long.class),
+        ((Number) stats.get("companies")).longValue());
+    assertEquals(
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.published_jobs WHERE job_type='internship'", Long.class),
+        ((Number) stats.get("internships")).longValue());
+    assertEquals(
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.published_jobs WHERE job_type='full-time'", Long.class),
+        ((Number) stats.get("fullTime")).longValue());
+    assertEquals(
+        db.queryForObject("SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
+            .toInstant(),
+        Instant.parse((String) stats.get("updatedAt")));
+    assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""));
+    // Totals only: no titles or company names.
+    assertFalse(response.body().contains("PayPal"));
+    assertFalse(response.body().contains("Engineer"));
+  }
+
+  @Test
   void newestFirstCursorPagesOfTwentyAndHiddenRows() throws Exception {
     var first = json("/api/jobs");
     assertEquals(24L, ((Number) first.get("total")).longValue());

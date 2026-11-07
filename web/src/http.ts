@@ -3,6 +3,8 @@ import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accou
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { fetchLiveJob, fetchLiveList } from "./live.ts";
+import { edgeStatsStore, homeStats } from "./stats.ts";
+import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, PreviewSnapshot } from "./types.ts";
 import {
@@ -220,7 +222,9 @@ export function renderFailure(): Response {
   return htmlResponse(body, 500);
 }
 
-export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch): Promise<Response> {
+const defaultStatsStore: StatsStore = edgeStatsStore();
+
+export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch, statsStore: StatsStore = defaultStatsStore, now: () => number = Date.now): Promise<Response> {
   const canonical = canonicalOriginResponse(request, env);
   if (canonical) return canonical;
   const url = new URL(request.url);
@@ -396,7 +400,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (path === "/") {
     const intro = !cookies.has("naukri247_intro");
     const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
-    return respond(renderHome(snapshot, meta, chrome, intro), 200, setCookies);
+    const stamp = now();
+    const stats = await homeStats(request, env, accountFetch, statsStore, stamp);
+    return respond(renderHome(snapshot, meta, chrome, intro, stats, stamp), 200, setCookies);
   }
 
   const body = renderStatus(
