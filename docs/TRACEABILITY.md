@@ -298,7 +298,7 @@ Palette only, from `551dcf3` on `task/03d-uss360-black-orange`. Layout, motion a
 
 ## 03d combined — resizable panel and USS 360 palette (2026-12-02, D-071, D-072)
 
-Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237822882e31192578df18ada0fbb0af579`. Merge `08c42ab9869730adbcdbe4406baf9219ccb43a02`. Branch `task/03d-combined-ui-review`. Evidence: `docs/reports/03d-combined-ui-review.md`. The exact SHA is that report's commit on this branch.
+Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237822882e31192578df18ada0fbb0af579`. Merge `08c42ab9869730adbcdbe4406baf9219ccb43a02`. Product commit `6a75061105f4424d3a810130f619dcfb8c9e9893` (web, api, and crawler Actions passed). Branch `task/03d-combined-ui-review`. Evidence: `docs/reports/03d-combined-ui-review.md`.
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
