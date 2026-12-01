@@ -292,7 +292,8 @@ class JobsIntegrationTest {
       var preview = get("/api/jobs/9100/preview", null);
       assertEquals(200, preview.statusCode(), preview.body());
       assertEquals(Set.of("title", "company"), JSONObjectUtils.parse(preview.body()).keySet());
-      assertEquals("Brand New Backend Engineer", JSONObjectUtils.parse(preview.body()).get("title"));
+      assertEquals(
+          "Brand New Backend Engineer", JSONObjectUtils.parse(preview.body()).get("title"));
       assertEquals("Live Co", JSONObjectUtils.parse(preview.body()).get("company"));
       try (var s = c.createStatement()) {
         s.execute("DELETE FROM jobs.jobs WHERE id = 9100");

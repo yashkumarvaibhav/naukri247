@@ -9,8 +9,9 @@ Branch `task/03b-shared-job-preview` from main `7ae00af`. 2026-12-01. CI only; n
 - [x] Search, full detail and browser API forwarding stay gated. Active signed-in job HTML is unchanged.
 - [x] Expired, locked, onboarding and unanswered-prompt sessions still redirect. Invalid, closed and unreadable links show no other job fields.
 - [x] First push `600fffc`: web and crawler green; api browser failed because the expiry check visited `/jobs` first (sign-in clears the cookie) and then treated the public preview as a miss. The job URL is now checked while the expired cookie is still presented.
-- [x] `1ac1230`: web and crawler green. API stopped at the Java format download (`curl` HTTP 618). `gh run rerun` was blocked, so the next commit retriggers Actions. No Java files changed.
-- [ ] Exact-SHA api evidence after that retrigger.
+- [x] `1ac1230`: web and crawler green. API stopped at the Java format download (`curl` HTTP 618). `gh run rerun` was blocked, so the next commit retriggered Actions. No Java files changed in that commit.
+- [x] `6be1799`: web and crawler green. API suites and every browser step passed. The closing `git diff --exit-code -- api/src` failed. This commit applies that formatter whitespace.
+- [ ] Exact-SHA api evidence for the formatted sources.
 
 ## What changed
 
@@ -46,7 +47,13 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 - crawler [46698629566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698629566) success.
 - api [46698630196](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698630196) failure. The format step's `curl` to the google-java-format 1.37.0 jar returned HTTP 618 and exited 22. Later API and browser steps did not run. `gh run rerun 46698630196 --failed` was rejected by the terminal check, so it was not retried.
 
-The next commit only updates this report so Actions runs the same sources again. That api run is recorded below when it finishes.
+`6be179969e40344cab6eb72fcefb0c39591c977f` retriggered the same sources:
+
+- web [46699391174](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699391174) success.
+- crawler [46699391345](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699391345) success.
+- api [46699391106](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699391106) failure at the last step only. Format download, API suites, connected browser (including `shared-preview.spec.ts` and the reordered expiry check), production browser, jobs-down and stopped-API steps all passed. `git diff --exit-code -- api/src` then showed blank lines around `PREVIEW_SQL`, a wrapped preview javadoc, and a wrapped `assertEquals` for "Brand New Backend Engineer". Those three edits are in the following commit.
+
+That commit's api run is recorded below when it finishes.
 
 ## Remaining gaps
 

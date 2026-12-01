@@ -23,8 +23,10 @@ import org.springframework.stereotype.Service;
 public class Jobs {
   static final int PAGE = 20, LIST_PER_MINUTE = 60, DETAIL_PER_MINUTE = 120;
   static final int PREVIEW_PER_MINUTE = 60;
+
   /** Public preview (D-064): title and company from the published view, nothing else. */
   static final String PREVIEW_SQL = "SELECT title, company FROM jobs.published_jobs WHERE id=?";
+
   static final int DESCRIPTION_LIMIT = 20_000;
   static final List<String> TYPES =
       List.of("full-time", "internship", "contract", "part-time", "apprenticeship");

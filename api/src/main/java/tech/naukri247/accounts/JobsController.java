@@ -17,7 +17,9 @@ public class JobsController {
     this.settings = settings;
   }
 
-  /** No session. The client address is trusted only with the gateway key (same rule as accounts). */
+  /**
+   * No session. The client address is trusted only with the gateway key (same rule as accounts).
+   */
   @GetMapping("/{slug}/preview")
   Map<String, Object> preview(HttpServletRequest req, @PathVariable String slug) {
     return jobs.preview(slug, client(req));
