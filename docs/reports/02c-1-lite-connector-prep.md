@@ -5,9 +5,9 @@
 2026-12-01. Branch `task/02c-1-lite-connector-prep`, started at main `7ae00af`. The paused connector checkpoint is `6e7db8a` (parent migration `73e3db9`, research pause `4096e27`).
 
 - **Done:** Keka and Zoho Recruit connectors, fixtures and tests carried onto this tree. Migration `010` sorts after `009` and only widens `boards_platform_check`. Saved Common Crawl rows normalized offline to `crawler/data/02c-1-lite/candidates.csv`. Darwinbox and Freshteam stay paused. No seed promotion.
-- **Left:** exact-SHA crawler Actions for the commit that contains this report. Then a separate, bounded verification pass (below). That pass is not this task.
+- **Left:** the bounded verification pass below. It is not this task. This docs commit records the crawler run of `bde04f727474952e7ad97075b9aeed387a8671d3`; that run is the evidence. The follow-up docs SHA is checked separately and does not change the connectors.
 - **Not done here:** live board requests, Mudit, database writes, deploy, merge.
-- **CI:** recorded under "Validation" after the push. Until that section names a run, this report is the pre-CI checkpoint.
+- **CI:** crawler run `46694780446` on `bde04f727474952e7ad97075b9aeed387a8671d3` succeeded. See Validation.
 
 ## What changed
 
@@ -110,9 +110,22 @@ The CSV was built with `rg`, `sed`, `sort`, `uniq`, `diff` and `cat`. No network
 
 ## Validation
 
-Crawler workflow only, on the exact pushed SHA. No production database, no live boards, no seed promotion, no deploy.
+No production database, no live boards, no seed promotion, no deploy. The laptop did not run `go test`, lint, or a browser.
 
-Pending the Actions run for this commit. The laptop did not run `go test`, lint, or a browser.
+Evidence commit: `bde04f727474952e7ad97075b9aeed387a8671d3` (the connector, inventory and first copy of this report).
+
+```text
+gh run view 46694780446 --json headSha,status,conclusion,url,name
+gh run watch 46694780446 --exit-status
+```
+
+| Workflow | Run | SHA | Result |
+|---|---|---|---|
+| crawler | [46694780446](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46694780446) | `bde04f727474952e7ad97075b9aeed387a8671d3` | success |
+
+Job `test` finished in 6m4s (job id `142811649843`). Passed: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race ./...`, the classifier benchmark, the extraction sample, and `linux/amd64` plus `linux/arm64` builds. The only annotation is the existing Node.js 20 deprecation notice on `actions/checkout` and `actions/setup-go`.
+
+The same push also started `web` run `46694780602` (success) and `api` run `46694780190`. Those are not the crawler gate. Their conclusions are noted in the handoff if they had finished.
 
 ## Remaining gaps
 
@@ -121,4 +134,4 @@ Pending the Actions run for this commit. The laptop did not run `go test`, lint,
 - `.eu`, `.com.au` and `.jp` Zoho hosts are outside D-067's lite scope.
 - Darwinbox and Freshteam stay paused, including the Darwinbox robots-redirect question in the `6e7db8a` report.
 - `010` is not applied to Azure. The orchestrator owns that.
-- Crawler Actions evidence is filled in after the push.
+- The docs commit that records this run is a second SHA. Its crawler run repeats the same checks and is not new connector evidence.
