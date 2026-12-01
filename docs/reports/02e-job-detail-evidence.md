@@ -7,7 +7,8 @@ Date: 2026-12-01. Branch `task/02e-job-detail-evidence`, starting at main `7ae00
 - Frozen role labels are in `crawler/internal/extract/testdata/02e/labels.json`. Each stated value cites a quote that the test finds in the role text before it calls the extractor.
 - Scorer: `crawler/internal/extract/job_detail_evidence_test.go` `TestJobDetailEvidence`. The existing crawler workflow runs it in the extraction-sample step and in `go test -race`.
 - Curated excerpts, classifier-benchmark rows, and authored sentences are scored as three corpora. A structured-employment replay of the benchmark rows is a fourth view and is not mixed into the saved-text score.
-- The 95% gate is implemented and stays closed on this frozen set. Official counts below are the Actions log for the pushed SHA, not a laptop run.
+- `b269d45` failed `go vet` because a census counter hid the intern pattern ([crawler run 46697471151](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46697471151)). `3a1eb09` is the scoring commit. Its crawler log is the source of the numbers below.
+- The 95% gate stays closed. No live-readiness claim.
 
 ## What changed
 
@@ -48,13 +49,52 @@ The target is the roadmap's full-time vs internship bar (at least 95%). Experien
 
 ## Metrics
 
-Filled from the Actions log after the run on this SHA. Until that log is copied here, the numbers are not claimed.
-
-Placeholder for the run id and the `02e` lines:
+Source: crawler run [46698201540](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698201540) on `3a1eb099044f8204e98609574fac0366c15c5a1f`. `TestJobDetailEvidence` passed. The lines below are copied from that log.
 
 ```text
-pending
+02e baseline=7ae00af frozen_on=2026-12-01 min_class=30 verified_roles=66
+02e job_type corpus=curated_public view=saved_text n=30 full_time=0 internship=1 not_stated=29 unknowns=29 pred_full_time=0 pred_internship=1 pred_contract=0 ft_precision=na ft_recall=na intern_precision=1.000 intern_recall=1.000 accuracy_stated=1.000 accuracy_all=1.000 coverage_stated=1.000 supports_95=false
+02e job_type corpus=independent_public view=saved_text n=27 full_time=16 internship=0 not_stated=11 unknowns=26 pred_full_time=0 pred_internship=0 pred_contract=1 ft_precision=na ft_recall=0.000 intern_precision=na intern_recall=na accuracy_stated=0.000 accuracy_all=0.370 coverage_stated=0.000 supports_95=false
+02e job_type corpus=independent_public view=structured_replay n=16 full_time=16 internship=0 not_stated=0 unknowns=0 pred_full_time=16 pred_internship=0 pred_contract=0 ft_precision=1.000 ft_recall=1.000 intern_precision=na intern_recall=na accuracy_stated=1.000 accuracy_all=1.000 coverage_stated=1.000 supports_95=false
+02e job_type corpus=synthetic view=saved_text n=9 full_time=2 internship=1 not_stated=4 unknowns=4 pred_full_time=2 pred_internship=1 pred_contract=1 ft_precision=1.000 ft_recall=1.000 intern_precision=1.000 intern_recall=1.000 accuracy_stated=1.000 accuracy_all=1.000 coverage_stated=1.000 supports_95=false
+02e field=experience corpus=curated_public labelled=30 stated=6 emitted=7 correct=5 precision=0.714 recall=0.833
+02e field=work_mode corpus=curated_public labelled=30 stated=9 emitted=9 correct=9 precision=1.000 recall=1.000
+02e field=salary corpus=curated_public labelled=30 stated=0 emitted=0 correct=0 precision=na recall=na
+02e field=stipend corpus=curated_public labelled=30 stated=0 emitted=0 correct=0 precision=na recall=na
+02e field=batch_years corpus=curated_public labelled=30 stated=1 emitted=1 correct=1 precision=1.000 recall=1.000
+02e field=experience corpus=independent_public labelled=27 stated=9 emitted=10 correct=9 precision=0.900 recall=1.000
+02e field=work_mode corpus=independent_public labelled=14 stated=0 emitted=0 correct=0 precision=na recall=na
+02e field=experience corpus=synthetic labelled=9 stated=2 emitted=4 correct=2 precision=0.500 recall=1.000
+02e field=work_mode corpus=synthetic labelled=9 stated=1 emitted=1 correct=1 precision=1.000 recall=1.000
+02e field=salary corpus=synthetic labelled=9 stated=1 emitted=1 correct=1 precision=1.000 recall=1.000
+02e field=stipend corpus=synthetic labelled=9 stated=1 emitted=1 correct=1 precision=1.000 recall=1.000
+02e field=batch_years corpus=synthetic labelled=9 stated=1 emitted=1 correct=1 precision=1.000 recall=1.000
+02e census file=labeled_titles.csv rows=240 schedule_full_time=16 pay_cues=0 batch_cues=0 intern_word=0 internships_word=1
 ```
+
+The same run still printed the unchanged classifier and curated-excerpt lines:
+
+```text
+benchmark precision=1.000 recall=0.993 domain=0.993 subdomain_f1=0.953 keep_tp=133 keep_fp=0 keep_fn=1 sub_tp=163 sub_fp=5 sub_fn=11
+public sample jobs=30 emitted=46 correct=46 precision=1.000 misses=0 false_pos=0
+```
+
+### Full-time and internship
+
+| Corpus / view | Full-time gold | Internship gold | Full-time precision | Full-time recall | Internship precision | Internship recall | Accuracy on stated rows | Accuracy including abstentions | Unknown predictions | Stated coverage | Supports 95% |
+|---|---:|---:|---|---|---|---|---|---|---:|---|---|
+| Curated excerpts, title + text | 0 | 1 | n/a | n/a | 1.000 | 1.000 | 1.000 | 1.000 | 29 | 1.000 | no |
+| Independent rows, title + text | 16 | 0 | n/a | 0.000 | n/a | n/a | 0.000 | 0.370 | 26 | 0.000 | no |
+| Independent rows, "Full time" replayed as employment | 16 | 0 | 1.000 | 1.000 | n/a | n/a | 1.000 | 1.000 | 0 | 1.000 | no |
+| Synthetic sentences | 2 | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 4 | 1.000 | no |
+
+On the independent saved-text view the extractor emitted no full-time label. All 16 schedule lines ("Job Schedule: Full time" or "Time Type: Full time") stayed unknown, so stated coverage is 0 and full-time recall is 0. It emitted one contract label. That is the only non-unknown prediction in the 27 (`unknowns=26`, `pred_contract=1`), and the only labelled title containing "contract" is Citi "Contractor Conversion", which was labelled `not_stated` because the saved excerpt has no time type. The log prints the first eight full-time misses and says nine more errors remain.
+
+The structured replay passes that same "Full time" phrase in as the employment input. All 16 become full-time. That is how `JobType` treats a Workday `timeType` once the connector has copied it. This file does not contain that field as its own column, so the replay is not a check of stored production rows. Internship gold on this view is still zero, and the rows are the classifier benchmark, so `supports_95` stays false.
+
+The curated set has one internship ("AI Engineer Intern") and no full-time statement. The synthetic set matches full-time, internship, contract, and part-time, including a full-time "Internship Program Manager". Those are authored sentences.
+
+`accuracy_all` of 0.370 on the independent saved-text view is 10 correct abstentions out of 27. It is not class accuracy.
 
 Definitions printed by the test:
 
@@ -67,15 +107,25 @@ Definitions printed by the test:
 
 ## What this sample can support
 
-The independent file's schedule lines are the only saved public full-time statements in that benchmark. There is no standalone "intern" role in those 240 excerpts (`internships` occurs once, as earlier experience on an Intel engineer role). Pay cues (LPA, CTC, stipend, salary, ₹) and batch cues are absent from that file; the test fails if one appears and is unlabelled.
+The evidence does not support the at least 95% full-time vs internship target. Every frozen corpus is marked selected, internship gold in the independent file is zero, and the saved-text full-time recall on the 16 schedule lines is 0.
 
-The curated 30 excerpts contain one intern title and no stated full-time employment. They remain the 01g regression set. Five of them state a numeric experience range, one states "4-7+", one states "Fresher", and one intern title does not state years. Work-mode quotes are the 01g policy sentences, including one judgement that "working remotely or on-site" is hybrid. The CRED "₹5 Lakh" line is a loan, labelled as not salary. One Meesho excerpt states batch years 2025 and 2026.
+### Experience
 
-Synthetic rows cover structured full-time, a full-time "Internship Program Manager", an intern title with a stipend, contract, part-time, a 0–2 year range, hybrid with 3 office days, a fresher batch, and an LPA range. They show the scorer can see those patterns. They are not public accuracy.
+On the nine independent rows whose excerpt states a numeric range, the emitted range matched (recall 1.000). One extra emission makes precision 0.900: "Junior Buyer" has no years phrase and was labelled not stated, and the extractor still emitted a range. The curated set stated six experience values and matched five. The miss is AiPrise "4-7+ years", labelled open-ended because the plus is on the upper number; the extractor emitted a closed range. Meraki "AI Engineer Intern" was labelled as not a years statement; the extractor emitted a range from the intern title. The same title rule emitted a range for the synthetic "Backend Intern" and for "Internship Program Manager" even though that row's employment is full-time. Those disagreements are real. Nine selected ranges, plus a curated excerpt set, do not support the Tier B 95% bar.
+
+### Work mode
+
+The curated excerpts matched all nine stated modes, including the judgement that Elastic's "working remotely or on-site" is hybrid, and they did not emit a mode for hybrid-cloud, remote-support, or the BrowserStack company sentence. That repeats the 01g regression. It is not a new sample. Fourteen independent Hitachi excerpts say "Remote: No". That denies remote and does not state onsite or hybrid, so the label is not stated. The extractor emitted nothing on those fourteen. No independent row in this label file states onsite, hybrid, or remote as the role's mode. Work-mode accuracy against the Tier C bar is not supported.
+
+### Pay
+
+The 240-row file has no LPA, CTC, stipend, salary, or ₹ cue. The curated excerpts have no stated salary or stipend. The CRED "₹5 Lakh" loan was not emitted as salary. The synthetic stipend and "18-24 LPA" lines matched. That shows the scorer and the authored patterns. It does not support a 95% pay claim.
+
+### Batch years
+
+The 240-row file has no batch-year cue. The one curated statement is Meesho "2025/2026 batch", and it matched. The synthetic "2025/2026 graduates" line matched. Two sentences do not support a 95% batch-year claim.
 
 The 2026-11-06 stored counts in the 02a report (full-time 4,276, internship 11, other 2, not stated 468, of 4,757) are the crawler's own labels after a live crawl. This task did not read the database and does not treat those counts as accuracy.
-
-No live-readiness claim is made. The evidence does not support the at least 95% full-time vs internship target.
 
 ## Commands
 
@@ -91,7 +141,17 @@ go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestClassifierCatal
 
 ## CI
 
-Pending the push.
+Measurement commit `3a1eb099044f8204e98609574fac0366c15c5a1f`:
+
+| Workflow | Run | Result |
+|---|---|---|
+| crawler | [46698201540](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698201540) | success. vet, staticcheck, gosec, govulncheck, `go test -race`, classifier benchmark, extraction sample, linux/amd64 and linux/arm64 builds |
+| web | [46698201576](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698201576) | success |
+| api | [46698201461](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698201461) | see the latest status in the handoff if this table was written while it was still running |
+
+Earlier push `b269d458a1a17100874bdc833264aa003164a3c4` failed in crawler `go vet` before the scorer ran: [46697471151](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46697471151).
+
+No laptop test, lint, browser, crawl, or database command was run. `.cursor/cli.json` is not in the commits.
 
 ## Open
 
