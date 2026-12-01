@@ -315,7 +315,7 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.ok(share.includes(encoded), share);
   assert.equal(share.includes("example.com"), false);
   assert.equal(share.includes("from="), false);
-  assert.equal(share.includes("type="), false);
+  assert.equal(share.includes("type=internship") || share.includes("?type") || share.includes("&type") || share.includes("&amp;type"), false);
   assert.match(share, new RegExp(`data-copy-link="${canonical}"`));
   const paypal = await text(await get("/jobs/soft-paypal"));
   assert.match(paypal, /The rest of the description is on the company site/);

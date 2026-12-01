@@ -5,7 +5,8 @@ Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only;
 ## Progress (for a fresh chat)
 
 - [x] Signed-in panel, share controls, home Crawl-card sentence, unit and browser tests, traceability.
-- [ ] Exact-SHA Actions runs recorded below after the push.
+- [x] `3c59702` web unit test failed: the share-menu check treated `type="button"` as a filter. Assertion narrowed.
+- [ ] Exact-SHA Actions runs recorded below after the fix is pushed.
 
 ## What changed
 
