@@ -358,11 +358,13 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
     ? "Live jobs from company career sites, newest first. Personal matching and saved searches are coming later."
     : "Explore the saved jobs. Personal matching and saved searches are coming later.";
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
+  const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
   const main = `${heading}
     <p class="lede">${lede}</p>
     ${savedBanner(view.savedAt)}
     <div class="jobs-shell">
       ${panel}
+      ${split}
       <div class="browse">
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
         <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>

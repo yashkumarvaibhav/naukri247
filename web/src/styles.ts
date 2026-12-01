@@ -293,8 +293,18 @@ input[type="search"], input[type="text"], input[type="number"] {
 .description { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; max-width: 72ch; }
 .description h2 { font-size: 20px; margin: 0 0 10px; }
 .description p { margin: 0 0 12px; overflow-wrap: anywhere; line-height: 1.6; }
-.jobs-shell { min-width: 0; }
+.jobs-shell { min-width: 0; --job-panel-width: 400px; }
 .jobs-shell > .browse, .job-panel { min-width: 0; }
+.job-split {
+  position: relative; flex: 0 0 20px; width: 20px; min-height: calc(100vh - 104px); align-self: stretch;
+  margin: 0; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; user-select: none;
+}
+.job-split::before {
+  content: ""; position: absolute; top: 12px; bottom: 12px; left: 8px; width: 4px; border-radius: 4px; background: var(--accent);
+}
+.job-split:hover::before, .job-split:focus-visible::before { left: 7px; width: 6px; background: var(--accent-soft); }
+.job-split:focus { outline: none; }
+.job-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .job-panel { display: flex; flex-direction: column; }
 .job-panel .detail { display: contents; }
 .job-panel .detail > :first-child { order: 1; }
@@ -319,13 +329,19 @@ input[type="search"], input[type="text"], input[type="number"] {
 .job-panel:focus { outline: none; }
 .job-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 960px) {
-  .jobs-shell:has(.job-panel) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); column-gap: 24px; align-items: start; }
-  .jobs-shell:has(.job-panel) > .browse { order: 1; }
-  .job-panel { order: 2; position: sticky; top: 88px; max-height: calc(100vh - 104px); overflow: auto; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .jobs-shell:has(.job-panel):not([data-panel-standalone]) { display: flex; align-items: flex-start; }
+  .jobs-shell:has(.job-panel):not([data-panel-standalone]) > .browse { order: 1; flex: 1 1 auto; min-width: 548px; }
+  .jobs-shell:has(.job-panel):not([data-panel-standalone]) > .job-split { order: 2; }
+  .jobs-shell:has(.job-panel):not([data-panel-standalone]) > .job-panel {
+    order: 3; flex: 0 0 auto; align-self: flex-start; width: var(--job-panel-width); min-width: 280px; max-width: calc(100% - 568px);
+  }
+  .job-panel { position: sticky; top: 88px; max-height: calc(100vh - 104px); overflow: auto; overscroll-behavior: contain; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .jobs-shell[data-panel-standalone] > .job-panel { width: min(760px, 100%); min-width: 0; max-width: none; }
   .job-panel .detail { border: 0; background: transparent; padding: 0; }
 }
 @media (max-width: 959px) {
-  .job-panel { position: fixed; inset: 0; z-index: 20; overflow: auto; padding: 16px 16px 48px; background: var(--bg); }
+  .job-split { display: none; }
+  .job-panel { position: fixed; inset: 0; z-index: 20; width: auto; min-width: 0; max-width: none; overflow: auto; overscroll-behavior: contain; padding: 16px 16px 48px; background: var(--bg); touch-action: pan-y; }
   .job-panel .detail { border: 0; background: transparent; padding: 0; }
   body:has(.job-panel) { overflow: hidden; }
 }

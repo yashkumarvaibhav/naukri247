@@ -44,6 +44,8 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page).toHaveURL(/\/jobs\/soft-paypal\?from=/);
   await expect(page.locator("main > .notice")).toHaveText(NOTICE);
   await expect(page.locator("#job-panel .notice")).toHaveText(NOTICE);
+  if (info.project.name === "mobile-360") await expect(page.getByRole("separator", { name: "Resize job detail" })).toHaveCount(0);
+  else await expect(page.getByRole("separator", { name: "Resize job detail" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await capture(page, info, "fallback-03-job");

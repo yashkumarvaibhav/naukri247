@@ -276,6 +276,14 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 |---|---|---|---|---|
 | LJ-9 | integrated (CI; not deployed) | `Jobs.preview` `SELECT title, company` only; `Jobs.PreviewLimiter` (256 clients, 60 each, 1,024 overall, separate from signed-in windows); `JobsController` `GET /api/jobs/{slug}/preview`; `web/src/live.ts` `parseSharedPreview`; `http.ts` `jobsListContext` and `jobSignInReturn`; `render.ts` `renderSharedJob` | `JobsPreviewLimitTest`; `JobsIntegrationTest.publicPreviewSelectsTitleAndCompanyOnly`, `publicPreviewRateLimitAnswers429WithRetryAfter` (Retry-After, title/company only, signed-in windows untouched); withdrawn row in `crawlerChangesShowUpOnTheNextRequest`; `GatewaySecurityTest` includes `/api/jobs/9001/preview`; `http.test.ts` signed-out contract, shared context, normal/invalid/overlong sign-in into the panel, including an expired session; `accounts.test.ts` no cookie and no browser forward; `shared-preview.spec.ts` viewport capture of the panel after sign-in; `jobs-fallback.spec.ts` signed-out; `account-unavailable.spec.ts` signed-out; `private-jobs.spec.ts` prompt and expiry | No session cookie → title, company, noindex, OG title + company. Sign-in opens the signed-in panel for that job. One jobs-list context: supported filters and the page stay, other parameters are omitted, a repeated parameter is dropped. The original return is kept only when it fits in 500 characters. Expired, locked, onboarding and unanswered prompt still redirect and use the same return. Preview is not a browser route. Search and full detail stay gated. No snapshot fallback for the signed-out read. |
 
+## 03b resize — desktop job panel divider (2026-12-02, D-071)
+
+Evidence: `docs/reports/03b-resizable-job-panel.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| D-071 | integrated (CI) | `styles.ts` desktop flex split and contained panel scroll; `render.ts` separator beside a list; `panel.ts` drag, arrows, wheel | `http.test.ts` separator on a list page, absent from the fragment, standalone frame and signed-out preview; `live-jobs.spec.ts` drag both ways, keyboard value, desktop and phone scroll, 959 and 960 | Phone sheet stays full screen. Standalone detail has no divider. Apply, Share, focus, Back/Escape and the saved notice stay. |
+
 ## 03b integrated — panel and shared preview (2026-12-02)
 
 Ancestors: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Integrated behavior `65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` (api, web, and crawler Actions passed, including dev and production browsers). Branch `task/03b-integrated-job-view`. Evidence: `docs/reports/03b-integrated-job-view.md`.

@@ -175,6 +175,8 @@ LinkedIn, X, Facebook, Telegram, Email and the device share sheet where the brow
 link is the canonical site URL `/jobs/<id>` on the public origin, without filters, the employer apply link or
 account state. A shared link with no session shows title and company only (D-064). Signing in from that link opens this panel for the same job. A supported list context keeps the filters, page and close path. An invalid or overlong context keeps the job and returns the panel to `/jobs`.
 
+**Desktop resize (D-071).** From 960px a visible divider sits between the list and the detail. It is a vertical separator named "Resize job detail". Dragging it left widens the detail and dragging it right narrows the detail. Left and Right arrows do the same while it is focused, and its value follows the detail's width. The detail stays at least 280px and the list keeps the filters and a card. The description scrolls inside the panel at the default width and after a resize, including at the top and bottom of that scroll, without moving the results or the page. Below 960px the detail remains a full-screen sheet with its own scroll and no divider. A job shown without a list has no divider.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |

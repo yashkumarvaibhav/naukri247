@@ -45,7 +45,88 @@ export const JOB_PANEL_SCRIPT = `(function(){
     document.querySelectorAll("[data-native-share]").forEach(function(button) {
       if (typeof navigator.share === "function") button.hidden = false;
     });
+    syncSplit();
   }
+  var MIN_PANEL = 280;
+  var MIN_LIST = 548;
+  var SPLIT = 20;
+  function splitEl() { return root.querySelector(":scope > .job-split"); }
+  function besideList() {
+    return !root.hasAttribute("data-panel-standalone") && !!root.querySelector(":scope > .browse") && !!document.getElementById("job-panel");
+  }
+  function clampWidth(px) {
+    var panel = document.getElementById("job-panel");
+    var split = splitEl();
+    if (!panel || !split || narrow.matches) return 0;
+    var maxPanel = Math.max(MIN_PANEL, Math.floor(root.getBoundingClientRect().width - MIN_LIST - SPLIT));
+    var width = Math.round(Math.min(maxPanel, Math.max(MIN_PANEL, px)));
+    root.style.setProperty("--job-panel-width", width + "px");
+    var actual = Math.round(panel.getBoundingClientRect().width);
+    split.setAttribute("aria-valuemin", String(MIN_PANEL));
+    split.setAttribute("aria-valuemax", String(maxPanel));
+    split.setAttribute("aria-valuenow", String(actual));
+    return actual;
+  }
+  function syncSplit() {
+    var split = splitEl();
+    if (!besideList()) { if (split) split.remove(); return; }
+    if (!split) {
+      split = document.createElement("div");
+      split.className = "job-split";
+      split.setAttribute("role", "separator");
+      split.setAttribute("aria-orientation", "vertical");
+      split.setAttribute("aria-label", "Resize job detail");
+      split.tabIndex = 0;
+      root.insertBefore(split, root.querySelector(":scope > .browse"));
+    }
+    if (narrow.matches) return;
+    var saved = parseFloat(root.style.getPropertyValue("--job-panel-width"));
+    var panel = document.getElementById("job-panel");
+    clampWidth(isNaN(saved) ? panel.getBoundingClientRect().width : saved);
+  }
+  var drag = null;
+  root.addEventListener("pointerdown", function(event) {
+    var split = event.target && event.target.closest ? event.target.closest(".job-split") : null;
+    if (!split || !root.contains(split) || event.button !== 0 || narrow.matches) return;
+    var panel = document.getElementById("job-panel");
+    if (!panel) return;
+    drag = { id: event.pointerId, x: event.clientX, width: panel.getBoundingClientRect().width };
+    split.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  root.addEventListener("pointermove", function(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    clampWidth(drag.width + (drag.x - event.clientX));
+  });
+  function endDrag(event) { if (!drag || event.pointerId !== drag.id) return; drag = null; }
+  root.addEventListener("pointerup", endDrag);
+  root.addEventListener("pointercancel", endDrag);
+  root.addEventListener("keydown", function(event) {
+    var split = event.target && event.target.closest ? event.target.closest(".job-split") : null;
+    if (!split || !root.contains(split) || narrow.matches) return;
+    var panel = document.getElementById("job-panel");
+    if (!panel) return;
+    var current = panel.getBoundingClientRect().width;
+    var step = event.shiftKey ? 80 : 24;
+    if (event.key === "ArrowLeft") { event.preventDefault(); clampWidth(current + step); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); clampWidth(current - step); }
+    else if (event.key === "Home") { event.preventDefault(); clampWidth(MIN_PANEL); }
+    else if (event.key === "End") {
+      event.preventDefault();
+      clampWidth(Math.max(MIN_PANEL, Math.floor(root.getBoundingClientRect().width - MIN_LIST - SPLIT)));
+    }
+  });
+  document.addEventListener("wheel", function(event) {
+    if (event.ctrlKey) return;
+    var panel = document.getElementById("job-panel");
+    var node = event.target && event.target.nodeType === 1 ? event.target : (event.target && event.target.parentElement);
+    if (!panel || !node || !node.closest || !panel.contains(node)) return;
+    var menu = node.closest(".share-menu[open] div");
+    var box = menu && menu.scrollHeight > menu.clientHeight + 1 ? menu : panel;
+    event.preventDefault();
+    box.scrollTop += event.deltaY;
+  }, { passive: false });
+  window.addEventListener("resize", function() { syncSplit(); });
   function focusables(panel) {
     return Array.prototype.filter.call(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary"), function(element) {
       if (element.hidden || element.closest("[hidden]") || element.type === "hidden") return false;

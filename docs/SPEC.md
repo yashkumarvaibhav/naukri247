@@ -105,7 +105,7 @@ cannot bypass this authentication gate.
 
 Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
 share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
-beside the current list (full screen below 960px). Apply is first in the detail. Share uses the canonical origin
+beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). The description scrolls inside the panel. Apply is first in the detail. Share uses the canonical origin
 plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still deferred: coverage page, facet counts, large synthetic latency test.
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`

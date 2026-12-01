@@ -308,6 +308,7 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.ok(article.indexOf("Apply on the company site") < article.indexOf("<h1"));
   assert.ok(article.indexOf("<h1") < article.indexOf("About the job"));
   assert.match(intern, /id="job-panel"/);
+  assert.match(intern, /class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail"/);
   assert.match(intern, /class="jobs-shell"/);
   assert.match(intern, /class="cards"/);
   assert.match(intern, /<p class="page-title">Browse jobs<\/p>/);
@@ -345,6 +346,7 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.match(fragmentResponse.headers.get("cache-control") ?? "", /no-store/);
   const fragment = await text(fragmentResponse);
   assert.match(fragment, /id="job-panel"/);
+  assert.equal(fragment.includes('class="job-split"'), false);
   assert.equal(fragment.includes('class="cards"'), false);
   assert.equal(fragment.includes("Firmware Engineer"), false);
   assert.match(fragment, /data-copy-link="https:\/\/preview\.local\/jobs\/soft-paypal"/);
@@ -395,6 +397,8 @@ test("a panel returns only to a jobs list and a saved detail keeps its own times
   const frame = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal%26page%3D2", "", listLimited));
   assert.match(frame, /data-panel-standalone/);
   assert.equal(frame.includes('class="browse"'), false);
+  assert.equal(frame.includes('class="job-split"'), false);
+  assert.equal(frame.includes('role="separator"'), false);
   assert.match(frame, /href="\/jobs\?q=paypal&amp;page=2" data-panel-close/);
   assert.match(frame, /You&#39;re searching very quickly/);
 });
@@ -476,7 +480,7 @@ test("signed-out single job is title and company, then a safe sign-in return", a
   assert.match(html, /href="\/signup\?next=%2Fjobs%2Fsoft-paypal"/);
   assert.match(html, /naukri<span>24x7<\/span>/);
   assert.ok(html.includes(FOOTER_DISCLAIMER));
-  for (const forbidden of ["Bengaluru", "example.com", "Apply on the company", "About the job", "<dt>Location", "<dt>Experience", "Platform Engineer", "Cisco", "Hyderabad", 'class="detail"', 'class="card"', "og:description\" content=\"Sr"]) {
+  for (const forbidden of ["Bengaluru", "example.com", "Apply on the company", "About the job", "<dt>Location", "<dt>Experience", "Platform Engineer", "Cisco", "Hyderabad", 'class="detail"', 'class="card"', 'class="job-split"', "og:description\" content=\"Sr"]) {
     assert.equal(html.includes(forbidden), false, forbidden);
   }
   assert.deepEqual(seen, ["/api/jobs/soft-paypal/preview"]);
