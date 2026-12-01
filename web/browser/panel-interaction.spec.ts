@@ -120,12 +120,33 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     if (req.headers()["x-naukri247-panel"] === "1") failed.push(new URL(req.url()).pathname);
   });
   const queued: Array<{ path: string; done: () => void }> = [];
+  let gate: "hold" | "live" | "fail" | "signin" = "hold";
+  let phase = 0;
+  let hits = 0;
   await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
     if (route.request().headers()["x-naukri247-panel"] !== "1") {
       await route.continue();
       return;
     }
-    await new Promise<void>((resolve) => queued.push({ path: new URL(route.request().url()).pathname, done: resolve }));
+    if (gate === "hold") {
+      const mine = phase;
+      await new Promise<void>((resolve) => queued.push({ path: new URL(route.request().url()).pathname, done: resolve }));
+      if (mine !== phase) {
+        try { await route.continue(); } catch { /* the browser aborted this request */ }
+        return;
+      }
+    }
+    if (gate === "signin") {
+      await route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:4173/signin?next=%2Fjobs%2F9001" } });
+      return;
+    }
+    if (gate === "fail") {
+      hits += 1;
+      if (hits === 1) {
+        await route.fulfill({ status: 500, contentType: "text/html", body: "<p>nope</p>" });
+        return;
+      }
+    }
     try { await route.continue(); } catch { /* the browser aborted this request */ }
   });
   const cards = page.locator(".cards > .card");
@@ -157,25 +178,15 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     await page.waitForTimeout(250);
     await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
   }
-  await page.unroute(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/);
+  phase += 1;
+  gate = "live";
+  for (const item of queued) item.done();
 
   const documents: string[] = [];
   page.on("request", (req) => {
     if (req.resourceType() === "document" && /\/jobs\/[A-Za-z0-9_-]+/.test(new URL(req.url()).pathname)) documents.push(req.url());
   });
-  let hits = 0;
-  await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
-    if (route.request().headers()["x-naukri247-panel"] !== "1") {
-      await route.continue();
-      return;
-    }
-    hits += 1;
-    if (hits === 1) {
-      await route.fulfill({ status: 500, contentType: "text/html", body: "<p>nope</p>" });
-      return;
-    }
-    await route.continue();
-  });
+  gate = "fail";
   await page.goto("/jobs");
   await page.locator(".cards > .card").first().click();
   await expect(page.getByRole("status").filter({ hasText: "This job didn't load. Try again." })).toBeVisible();
@@ -186,14 +197,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   expect(documents).toEqual([]);
   expect(hits).toBe(2);
 
-  await page.unroute(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/);
-  await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
-    if (route.request().headers()["x-naukri247-panel"] !== "1") {
-      await route.continue();
-      return;
-    }
-    await route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:4173/signin?next=%2Fjobs%2F9001" } });
-  });
+  gate = "signin";
   await page.locator(".cards > .card").nth(2).click();
   await expect(page).toHaveURL(/\/signin\?/);
   await expect(page.getByText("SECRET")).toHaveCount(0);
