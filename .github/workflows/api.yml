@@ -168,15 +168,15 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts --output=test-results/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts --output=test-results/production-connected
       - name: Jobs read fails after a valid session, so dev and production show the packaged list with "updated X ago"
         working-directory: web
         env:
           CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
         run: |
           psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE SELECT ON jobs.published_jobs FROM naukri247_api'
-          NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts --output=test-results/jobs-down
-          NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts --output=test-results/production-jobs-down
+          NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/jobs-down
+          NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/production-jobs-down
           psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON jobs.published_jobs TO naukri247_api'
       - name: Save a valid account session, then prove the stopped API fails closed
         working-directory: web

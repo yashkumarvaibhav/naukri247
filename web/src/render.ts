@@ -94,7 +94,7 @@ function shell(options: {
         <input type="hidden" name="next" value="${escapeHtml(options.chrome.returnTo)}">
         <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
       </form>`;
-  const themeColor = options.chrome.theme === "light" ? "#f6efe8" : "#15110f";
+  const themeColor = options.chrome.theme === "light" ? "#f4f4f5" : "#101012";
   const signInHref = options.signInHref ?? "/signin";
   const signUpHref = options.signUpHref ?? "/signup";
   const graph = options.openGraph;
@@ -500,7 +500,7 @@ export function renderStatus(
   return shell({ title: `${title} — naukri24x7`, chrome, intro: false, current: "other", snapshot, meta, main });
 }
 
-export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#15110f"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#ff9b57">24x7</text></svg>`;
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#101012"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#ff7438">24x7</text></svg>`;
 
 export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
 
