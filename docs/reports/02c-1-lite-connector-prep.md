@@ -5,7 +5,7 @@
 2026-12-01. Branch `task/02c-1-lite-connector-prep`, started at main `7ae00af`. The paused connector checkpoint is `6e7db8a` (parent migration `73e3db9`, research pause `4096e27`).
 
 - **Done:** Keka and Zoho Recruit connectors, fixtures and tests carried onto this tree. Migration `010` sorts after `009` and only widens `boards_platform_check`. Saved Common Crawl rows normalized offline to `crawler/data/02c-1-lite/candidates.csv`. Darwinbox and Freshteam stay paused. No seed promotion.
-- **Audit fixes:** the three findings in the parent `audits/02c-1-lite-connector-prep.md` are fixed on this branch. A broken Zoho portal or an unrecognized Publish value is a board error. A real empty jobs list on a portal detail object still succeeds. Saved Zoho URLs use the whole decoded path segment, so the two invented `Carri` names are gone. Mixed experience is either one duration in months or left to the description. The crawler Actions run for this fix is recorded under Validation once that exact SHA is green.
+- **Audit fixes:** the three findings in the parent `audits/02c-1-lite-connector-prep.md` are fixed in `38f0c93c6c9c610e8988358e1766ecc1038494cb`. A broken Zoho portal or an unrecognized Publish value is a board error. A real empty jobs list on a portal detail object still succeeds. Saved Zoho URLs use the whole decoded path segment, so the two invented `Carri` names are gone. Mixed experience is either one duration in months or left to the description. Crawler run `46705855145` succeeded on that SHA.
 - **Left:** the bounded verification pass below. It is not this task. The earlier docs commit records the crawler run of `bde04f727474952e7ad97075b9aeed387a8671d3`. That run is the preparation evidence. It does not cover these audit fixes.
 - **Not done here:** live board requests, Mudit, database writes, deploy, merge.
 - **CI:** crawler run `46694780446` on `bde04f727474952e7ad97075b9aeed387a8671d3` succeeded. See Validation.
@@ -160,6 +160,21 @@ Job `test` finished in 6m4s (job id `142811649843`). Passed: `go vet`, `staticch
 
 The same push also started `web` run `46694780602` (success) and `api` run `46694780190`. Those are not the crawler gate. Their conclusions are noted in the handoff if they had finished.
 
+Audit-fix evidence commit: `38f0c93c6c9c610e8988358e1766ecc1038494cb`.
+
+```text
+git push origin HEAD:task/02c-1-lite-connector-prep
+gh run list --commit 38f0c93c6c9c610e8988358e1766ecc1038494cb --json databaseId,headSha,workflowName,status,conclusion,url
+gh run watch 46705855145 --exit-status
+gh run view 46705855145 --json headSha,status,conclusion,url,name
+```
+
+| Workflow | Run | SHA | Result |
+|---|---|---|---|
+| crawler | [46705855145](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46705855145) | `38f0c93c6c9c610e8988358e1766ecc1038494cb` | success |
+
+Job `test` finished in 2m0s (job id `142851663077`). `headSha` is `38f0c93c6c9c610e8988358e1766ecc1038494cb`. Passed: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race ./...`, the classifier benchmark, the extraction sample, and `linux/amd64` plus `linux/arm64` builds. The only annotation is the existing Node.js 20 deprecation notice. The laptop did not run tests. The same push also started `web` run `46705855144` and `api` run `46705854979`. Those are not the crawler gate. This paragraph is a later docs commit and does not change the connectors.
+
 ## Remaining gaps
 
 - Live verification of the 709 candidates, then any seed promotion, is a later pass. This preparation does not add companies or jobs.
@@ -167,4 +182,4 @@ The same push also started `web` run `46694780602` (success) and `api` run `4669
 - `.eu`, `.com.au` and `.jp` Zoho hosts are outside D-067's lite scope.
 - Darwinbox and Freshteam stay paused, including the Darwinbox robots-redirect question in the `6e7db8a` report.
 - `010` is not applied to Azure. The orchestrator owns that.
-- The docs commit that records this run is a second SHA. Its crawler run repeats the same checks and is not new connector evidence.
+- The docs commit that records the audit-fix run is a later SHA. Its crawler run repeats the same checks and is not new connector evidence.
