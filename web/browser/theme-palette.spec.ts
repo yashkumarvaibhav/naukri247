@@ -165,7 +165,10 @@ async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
 
 async function useTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   if (await page.locator("html").getAttribute("data-theme") !== theme) {
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: /theme/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    expect((await stored).status()).toBe(204);
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   await page.reload();

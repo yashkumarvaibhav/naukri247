@@ -262,7 +262,9 @@ test("direct visit traps mobile focus, keeps Apply visible beside Share, and acc
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.locator("#job-panel")).toHaveCount(0);
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Light theme" }).click();
+    expect((await stored).status()).toBe(204);
     await page.goto("/jobs/9001?from=" + encodeURIComponent(listFrom));
     await expect(page.locator("#job-panel")).toBeFocused();
   } else {

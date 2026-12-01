@@ -198,8 +198,9 @@ const PAGE_SCRIPT = `(function(){
     button.textContent=nextTheme==="light"?"Light theme":"Dark theme";
     var nextField=form.querySelector('input[name="next"]');
     var nextUrl=nextField&&nextField.value?nextField.value:"/";
+    var body="theme="+encodeURIComponent(theme)+"&next="+encodeURIComponent(nextUrl);
     themeChain=themeChain.then(function(){
-      return fetch("/theme",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"manual",headers:{"content-type":"application/x-www-form-urlencoded","x-naukri247-theme":"1"},body:"theme="+encodeURIComponent(theme)+"&next="+encodeURIComponent(nextUrl)}).catch(function(){});
+      return fetch("/theme",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"manual",keepalive:true,headers:{"content-type":"application/x-www-form-urlencoded","x-naukri247-theme":"1"},body:body}).catch(function(){});
     });
   });
 })();`;
