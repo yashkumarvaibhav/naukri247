@@ -636,7 +636,7 @@ func censusPublicFile(t *testing.T, labels []evidenceRow) {
 	for _, row := range labels {
 		labelled[row.Company+"\n"+row.Title] = row
 	}
-	var rows, schedule, pay, batch, internWord, internshipWord int
+	var rows, schedule, pay, batch, internRoles, internshipWord int
 	for _, rec := range records[1:] {
 		rows++
 		blob := rec[col["title"]] + "\n" + rec[col["requirements"]]
@@ -656,7 +656,7 @@ func censusPublicFile(t *testing.T, labels []evidenceRow) {
 			batch++
 		}
 		if internWord.MatchString(blob) {
-			internWord++
+			internRoles++
 		}
 		if strings.Contains(strings.ToLower(blob), "internships") {
 			internshipWord++
@@ -666,8 +666,8 @@ func censusPublicFile(t *testing.T, labels []evidenceRow) {
 		}
 	}
 	fmt.Printf("02e census file=labeled_titles.csv rows=%d schedule_full_time=%d pay_cues=%d batch_cues=%d intern_word=%d internships_word=%d\n",
-		rows, schedule, pay, batch, internWord, internshipWord)
-	if pay > 0 || batch > 0 || internWord > 0 {
+		rows, schedule, pay, batch, internRoles, internshipWord)
+	if pay > 0 || batch > 0 || internRoles > 0 {
 		t.Fatal("freeze labels for the new pay, batch, or intern cues before scoring")
 	}
 }
