@@ -253,6 +253,15 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 | LJ-6 | done (CI) | `render.ts` filters/badge/job page, `filter.ts` `type`/cursors, `labels.ts`, `styles.ts` | `filter.test.ts`, `http.test.ts`, `live-jobs.spec.ts` list → Internship / Full-time → job page → apply link, both themes, 360/1280 | Apprenticeship/contract/part-time reachable by URL only (owner asked for Full-time / Internship). |
 | WE-1 | partial → saved list now also covers a failed live jobs read | as LJ-5 | as LJ-5 | Whole-API outage stays fail-closed (D-045). |
 
+## 03b panel — signed-in job panel and share (2026-12-01, D-052)
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| U-13 panel | done (CI) | `web/src/render.ts` `renderJobPanel`, `web/src/http.ts` list beside the job, `web/src/panel.ts` | `http.test.ts` panel order, filters in `from`, fragment has no list; `live-jobs.spec.ts` desktop beside / phone full screen, both themes, paging, Escape, focus, Back/Forward, direct link | Same LJ-3 read and LJ-5 fallback. Apply is the first control in the detail. Plain text stays escaped. Below 960px the sheet covers the page, including the header. |
+| U-13 share | done (CI) | `web/src/share.ts`, share menu in `renderJobPanel` | `share.test.ts`; `http.test.ts` canonical URL only; `live-jobs.spec.ts` copy, six destinations, phone share sheet | Canonical origin + `/jobs/<id>`. No filters, employer apply URL, or account state. Native share only when `navigator.share` exists. |
+| U-1 crawl card | done (CI) | `renderHome` Crawl card | `http.test.ts` home no longer says "saved snapshot" | The sentence that signed-in browsing reads the saved snapshot is removed. No new freshness claim. |
+| D-064 | unchanged, other branch | — | — | Signed-out visitors still redirect to sign-in. Public title-and-company preview is not in this branch. |
+
 ## 03c — live landing-page numbers (2026-11-07, D-069)
 
 | ID | Status | Code | Tests | Notes |

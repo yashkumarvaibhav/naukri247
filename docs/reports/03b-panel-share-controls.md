@@ -1,0 +1,38 @@
+# 03b — signed-in job panel and share controls
+
+Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only; nothing run on the laptop; no merge, no deploy, no production access.
+
+## Progress (for a fresh chat)
+
+- [x] Signed-in panel, share controls, home Crawl-card sentence, unit and browser tests, traceability.
+- [ ] Exact-SHA Actions runs recorded below after the push.
+
+## What changed
+
+Signed-in `/jobs/<id>` still uses the LJ-3 job read and the LJ-5 saved-list fallback. The page now draws that job in a panel beside the list for the `from` query (the current filters and page). From 960px the panel is a sticky column on the right. Below that it is a full-screen sheet. Apply is the first control in the detail. The description is the same escaped plain text.
+
+The list stays mounted when a card is chosen. The address becomes `/jobs/<id>?from=<list>` via `history.pushState`. Back and Forward follow that history. Escape and Back to results close the panel and return focus to the card that opened it. A direct visit renders the list and the open panel on the server, so it works without the script. A panel refresh sends `x-naukri247-panel: 1` and returns only the panel, still after the same session check. `/api/jobs` stays off the browser allowlist.
+
+Share offers Copy link, WhatsApp, LinkedIn, X, Facebook, Telegram, Email, and Phone share sheet when `navigator.share` exists. Every destination uses the canonical origin plus `/jobs/<id>`. Filters, the employer apply URL, and account state are not in that link.
+
+The home Crawl card no longer says signed-in browsing reads the saved snapshot. The replacement names the sources and does not claim a crawl time. Signed-out `/jobs` still redirects to sign-in. The public title-and-company preview (D-064) is not in this branch.
+
+If the extra list read is rate-limited after the job itself loaded, the job still renders with the existing "You're searching very quickly" sentence and status 200. The list route itself is unchanged at 429. A failed list read still falls back to the packaged snapshot when it exists.
+
+## Tests
+
+- `web/src/share.test.ts` — canonical URL and the six destinations.
+- `web/src/http.test.ts` — panel order, escaped description, share block excludes the apply URL and filters, `from` preserved, panel fragment has no list, home Crawl sentence.
+- `web/browser/live-jobs.spec.ts` — paging preserved, panel beside the list at 1280 and full screen at 360, both themes, copy, six share links, phone share sheet, Escape, focus return, Back/Forward, direct link.
+- `preview.spec.ts` tab reach and `origin-alias.spec.ts` heading scope updated for the list that stays on the page.
+
+## CI evidence
+
+Pending the Actions run for this commit. Workflows: web, api (connected browser), crawler (unchanged).
+
+## Open issues
+
+- Public signed-out preview remains D-064 on its own branch.
+- Opening a direct job link also reads the list, so it spends one list request as well as the job request.
+- The phone sheet covers the header below 960px. Theme and account stay available after the sheet closes.
+- Match %, bands, Key facts, coverage counts, and the large synthetic latency check are still later.

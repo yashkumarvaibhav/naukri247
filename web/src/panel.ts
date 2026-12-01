@@ -1,0 +1,166 @@
+/** Signed-in job panel: history, Escape, focus return, and same-origin panel fetches. */
+export const JOB_PANEL_SCRIPT = `(function(){
+  var root = document.querySelector(".jobs-shell");
+  if (!root) return;
+  var ticket = 0;
+  var lastFocus = null;
+  var narrow = window.matchMedia("(max-width: 959px)");
+  function syncReturn() {
+    var next = location.pathname + location.search;
+    if (next.length > 500 || next.indexOf("\\\\") !== -1) return;
+    document.querySelectorAll('form[action="/theme"] input[name="next"]').forEach(function(input) { input.value = next; });
+  }
+  function syncChrome() {
+    var browse = root.querySelector(":scope > .browse");
+    var panel = document.getElementById("job-panel");
+    if (browse) {
+      if (panel && narrow.matches) browse.setAttribute("inert", "");
+      else browse.removeAttribute("inert");
+    }
+    if (panel) panel.setAttribute("aria-modal", narrow.matches ? "true" : "false");
+    document.querySelectorAll("[data-native-share]").forEach(function(button) {
+      if (typeof navigator.share === "function") button.hidden = false;
+    });
+  }
+  function listTitle(asHeading) {
+    var current = document.querySelector("main h1.page-title, main p.page-title");
+    if (!current) return;
+    if (asHeading && current.tagName === "H1") return;
+    if (!asHeading && current.tagName === "P") return;
+    var next = document.createElement(asHeading ? "h1" : "p");
+    next.className = "page-title";
+    next.textContent = current.textContent;
+    current.replaceWith(next);
+  }
+  function focusCard(id) {
+    var card = lastFocus && document.contains(lastFocus) ? lastFocus : null;
+    if (!card && id) card = document.querySelector('.cards a.card[href^="/jobs/' + id + '"]');
+    if (card) { card.focus(); return; }
+    var title = document.querySelector("main h1.page-title, main p.page-title");
+    if (!title) return;
+    title.setAttribute("tabindex", "-1");
+    title.focus();
+  }
+  function closePanel() {
+    ticket += 1;
+    var panel = document.getElementById("job-panel");
+    var id = panel ? (panel.getAttribute("data-job-id") || "") : "";
+    if (panel) panel.remove();
+    listTitle(true);
+    document.title = "Browse jobs — naukri24x7";
+    root.setAttribute("aria-busy", "false");
+    syncReturn();
+    syncChrome();
+    if (panel || lastFocus) focusCard(id);
+    lastFocus = null;
+  }
+  function mount(html) {
+    var parsed = new DOMParser().parseFromString(html, "text/html");
+    var next = parsed.getElementById("job-panel");
+    if (!next) return false;
+    var current = document.getElementById("job-panel");
+    if (current) current.replaceWith(next);
+    else root.insertBefore(next, root.firstChild);
+    listTitle(false);
+    var titled = next.getAttribute("data-document-title");
+    if (titled) document.title = titled;
+    root.setAttribute("aria-busy", "false");
+    syncChrome();
+    next.focus({ preventScroll: true });
+    return true;
+  }
+  function retreat() {
+    if (history.state && history.state.jobPanel === true) { history.back(); return; }
+    var panel = document.getElementById("job-panel");
+    if (!panel) { closePanel(); return; }
+    var back = panel.querySelector("[data-panel-close]");
+    var href = (back && back.getAttribute("href")) || "/jobs";
+    history.pushState({ jobPanel: false }, "", href);
+    closePanel();
+  }
+  async function openJob(href, push) {
+    var mine = ++ticket;
+    if (push) history.pushState({ jobPanel: true }, "", href);
+    listTitle(false);
+    syncReturn();
+    root.setAttribute("aria-busy", "true");
+    var response;
+    try {
+      response = await fetch(href, { headers: { "x-naukri247-panel": "1", accept: "text/html" }, cache: "no-store", credentials: "same-origin" });
+    } catch (error) {
+      if (mine === ticket) location.assign(href);
+      return;
+    }
+    if (mine !== ticket) return;
+    if (response.redirected) { location.assign(response.url); return; }
+    if (!response.ok) { location.assign(href); return; }
+    var html = await response.text();
+    if (mine !== ticket) return;
+    if (!mount(html)) location.assign(href);
+  }
+  document.addEventListener("click", function(event) {
+    var target = event.target && event.target.closest ? event.target : (event.target && event.target.parentElement);
+    if (!target || !target.closest) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var copy = target.closest("[data-copy-link]");
+    if (copy) {
+      event.preventDefault();
+      var url = copy.getAttribute("data-copy-link") || "";
+      var status = document.getElementById("share-status");
+      var write = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url) : Promise.reject();
+      write.then(function() { if (status) status.textContent = "Link copied"; }).catch(function() {
+        var box = document.querySelector("#job-panel .share-url");
+        if (box) { box.hidden = false; box.focus(); box.select(); }
+        if (status) status.textContent = "Select the link and copy it";
+      });
+      return;
+    }
+    var nativeShare = target.closest("[data-native-share]");
+    if (nativeShare) {
+      event.preventDefault();
+      var shareStatus = document.getElementById("share-status");
+      if (typeof navigator.share !== "function") return;
+      navigator.share({ title: nativeShare.getAttribute("data-share-title") || "", url: nativeShare.getAttribute("data-share-url") || "" }).then(function() {
+        if (shareStatus) shareStatus.textContent = "Share sheet opened";
+      }).catch(function(error) {
+        if (error && error.name === "AbortError") return;
+        if (shareStatus) shareStatus.textContent = "Couldn't open the share sheet. Copy the link instead.";
+      });
+      return;
+    }
+    if (target.closest("[data-panel-close]")) { event.preventDefault(); retreat(); return; }
+    var card = target.closest("a.card");
+    if (!card || !card.closest(".cards")) return;
+    var href = card.getAttribute("href") || "";
+    if (!/^\\/jobs\\/[A-Za-z0-9_-]{1,64}(?:\\?|$)/.test(href)) return;
+    event.preventDefault();
+    lastFocus = card;
+    openJob(href, true);
+  });
+  document.addEventListener("keydown", function(event) {
+    if (event.key !== "Escape") return;
+    var node = event.target && event.target.closest ? event.target : null;
+    var menu = node && node.closest(".account-menu");
+    if (menu && menu.open) return;
+    var share = node && node.closest(".share-menu");
+    if (share && share.open) {
+      share.open = false;
+      var summary = share.querySelector("summary");
+      if (summary) summary.focus();
+      event.preventDefault();
+      return;
+    }
+    if (!document.getElementById("job-panel") && !(history.state && history.state.jobPanel === true)) return;
+    event.preventDefault();
+    retreat();
+  });
+  window.addEventListener("popstate", function() {
+    syncReturn();
+    var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathname);
+    if (!match) { closePanel(); return; }
+    openJob(location.pathname + location.search, false);
+  });
+  narrow.addEventListener("change", syncChrome);
+  syncReturn();
+  syncChrome();
+})();`;

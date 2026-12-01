@@ -2,6 +2,7 @@ import { PROFILE_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
+import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, postedLabel } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import type { HomeStats } from "./stats.ts";
@@ -121,14 +122,14 @@ function shell(options: {
 </html>`;
 }
 
-function jobCard(job: PreviewJob, href: string): string {
+function jobCard(job: PreviewJob, href: string, selected = false): string {
   const type = job.jobType !== undefined && job.jobType !== "not-stated"
     ? `<span class="chip type">${escapeHtml(jobTypeLabel(job.jobType))}</span>`
     : "";
   const chips = type + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
-  return `<a class="card" href="${escapeHtml(href)}">
+  return `<a class="card" href="${escapeHtml(href)}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
@@ -174,7 +175,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
     ])}
     ${pairScene("how", "sheets", "How the list is made", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
-      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites. Signed-in browsing reads the saved snapshot.", ["Career sites"]],
+      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites.", ["Career sites"]],
       ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
     ])}
     ${pairScene("years", "panels", "Experience", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
@@ -318,10 +319,17 @@ function savedBanner(savedAt: string | null): string {
   return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
 }
 
-export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome): string {
+export interface OpenJob {
+  panel: string;
+  selectedId: string;
+  documentTitle: string;
+}
+
+export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null): string {
   const listHref = jobsHref(query, { page: view.page });
+  const panel = open?.panel ?? "";
   const cards = view.jobs
-    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`))
+    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`, job.id === open?.selectedId))
     .join("");
   const notes = [
     query.unrecognizedField ? "That field isn't in this list. Showing all jobs." : "",
@@ -334,22 +342,26 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome): str
   const lede = view.live
     ? "Live jobs from company career sites, newest first. Personal matching and saved searches are coming later."
     : "Explore the saved jobs. Personal matching and saved searches are coming later.";
-  const main = `<h1 class="page-title">Browse jobs</h1>
+  const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
+  const main = `${heading}
     <p class="lede">${lede}</p>
     ${savedBanner(view.savedAt)}
-    <div class="browse">
-      <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
-      <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
-      <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
-      <div class="results">
-        ${notes}
-        ${showing(view)}
-        ${listState(query, view)}
-        <div class="cards">${cards}</div>
-        ${pager(view)}
+    <div class="jobs-shell">
+      ${panel}
+      <div class="browse">
+        <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
+        <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
+        <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
+        <div class="results">
+          ${notes}
+          ${showing(view)}
+          ${listState(query, view)}
+          <div class="cards">${cards}</div>
+          ${pager(view)}
+        </div>
       </div>
     </div>`;
-  return shell({ title: "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
+  return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 
 /** Plain text from the API as escaped paragraphs: never HTML (D-068). */
@@ -363,7 +375,29 @@ export function descriptionHtml(text: string): string {
     .join("");
 }
 
-export function renderJob(job: PreviewJob | LiveJob, back: string, chrome: Chrome, savedAt: string | null = null): string {
+export function jobDocumentTitle(job: PreviewJob): string {
+  return `${job.title} — ${job.company} — naukri24x7`;
+}
+
+function shareMenu(job: PreviewJob, origin: string): string {
+  const url = canonicalJobUrl(origin, job.id);
+  if (url === null) return "";
+  const title = `${job.title} — ${job.company}`;
+  const links = shareDestinations(url, title).map((link) => {
+    const blank = link.label === "Email" ? "" : ` target="_blank" rel="noopener noreferrer"`;
+    return `<a href="${escapeHtml(link.href)}"${blank}>${link.label}</a>`;
+  }).join("");
+  return `<details class="share-menu"><summary class="btn tiny">Share</summary><div>
+      <button type="button" class="btn" data-copy-link="${escapeHtml(url)}">Copy link</button>
+      <p id="share-status" class="meta" role="status"></p>
+      <input class="share-url" type="text" readonly hidden spellcheck="false" aria-label="Job link" value="${escapeHtml(url)}">
+      ${links}
+      <button type="button" class="btn" hidden data-native-share data-share-url="${escapeHtml(url)}" data-share-title="${escapeHtml(title)}">Phone share sheet</button>
+    </div></details>`;
+}
+
+/** The signed-in job, with Apply before the plain-text detail. Share uses the canonical site URL. */
+export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p>This preview doesn't have a verified employer link for this job.</p>`
@@ -375,11 +409,15 @@ export function renderJob(job: PreviewJob | LiveJob, back: string, chrome: Chrom
     const rest = job.descriptionTruncated ? `<p class="meta">The rest of the description is on the company site.</p>` : "";
     about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
   }
-  const main = `<p><a href="${escapeHtml(back)}">Back to results</a></p>
-    ${savedBanner(savedAt)}
+  return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
+    <div class="job-panel-bar">
+      <a class="btn tiny" href="${escapeHtml(back)}" data-panel-close>Back to results</a>
+      ${shareMenu(job, origin)}
+    </div>
     <article class="detail">
+      ${applyBlock}
       <p class="meta">${escapeHtml(job.company)}</p>
-      <h1>${escapeHtml(job.title)}</h1>
+      <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
       <dl>
         <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
         <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
@@ -387,17 +425,22 @@ export function renderJob(job: PreviewJob | LiveJob, back: string, chrome: Chrom
         <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
         ${type}
       </dl>
-      ${applyBlock}
       ${about}
-    </article>`;
+    </article>
+  </aside>`;
+}
+
+/** A job the list could not be drawn beside. The panel is still the same detail. */
+export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: string, note = ""): string {
+  const notice = note === "" ? "" : `<p class="notice" role="status">${escapeHtml(note)}</p>`;
   return shell({
-    title: `${job.title} — ${job.company} — naukri24x7`,
+    title: documentTitle,
     chrome,
     intro: false,
     current: "jobs",
     snapshot: null,
     meta: null,
-    main,
+    main: `${notice}<div class="jobs-shell">${panel}</div>`,
   });
 }
 

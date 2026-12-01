@@ -1,4 +1,5 @@
 import { PROFILE_SCRIPT } from "./profile.ts";
+import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
@@ -6,14 +7,16 @@ import { fetchLiveJob, fetchLiveList } from "./live.ts";
 import { edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
-import type { JobQuery, PreviewSnapshot } from "./types.ts";
+import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot } from "./types.ts";
 import {
   FAVICON_SVG,
+  jobDocumentTitle,
   renderProfile,
   renderPrivacy,
   renderAccounts,
   renderHome,
-  renderJob,
+  renderJobFrame,
+  renderJobPanel,
   renderJobs,
   renderStatus,
 } from "./render.ts";
@@ -140,7 +143,8 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   const nonce = crypto.randomUUID().replaceAll("-", "");
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') ? PROFILE_SCRIPT : "";
-  const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
+  const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -168,6 +172,12 @@ function pageReturn(path: string, url: URL): string {
   const job = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (job) return `${path}?from=${encodeURIComponent(safeNext(url.searchParams.get("from"), "/jobs"))}`;
   return safeNext(path + url.search, path === "" ? "/" : path);
+}
+
+function listQueryFrom(from: string): JobQuery {
+  const parsed = new URL(from, BASE);
+  if (parsed.pathname !== "/jobs") return parseJobQuery(new URL("/jobs", BASE));
+  return parseJobQuery(parsed);
 }
 
 function liveView(query: JobQuery, list: LiveList): ListView {
@@ -371,17 +381,38 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
     const from = safeNext(url.searchParams.get("from"), "/jobs");
+    const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     const live = await fetchLiveJob(request, env, accountFetch, id);
-    if (live.kind === "ok") return respond(renderJob(live.value, from, chrome), 200);
     const denied = closed(live);
     if (denied) return denied;
     if (live.kind === "limited") return limited();
     if (live.kind === "not_found") {
       return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
     }
-    const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
-    if (loaded.ok && saved !== undefined) return respond(renderJob(saved, from, chrome, loaded.snapshot.exportedAt), 200);
-    return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
+    let job: PreviewJob | LiveJob;
+    if (live.kind === "ok") job = live.value;
+    else {
+      const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
+      if (saved === undefined) {
+        return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
+      }
+      job = saved;
+    }
+    const panel = renderJobPanel(job, from, url.origin);
+    const title = jobDocumentTitle(job);
+    if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
+    const listQuery = listQueryFrom(from);
+    const open = { panel, selectedId: job.id, documentTitle: title };
+    if (listQuery.yearsInvalid || listQuery.orderInvalid) return respond(renderJobs(listQuery, problemView(listQuery), chrome, open), 200);
+    const listLive = await fetchLiveList(request, env, accountFetch, listQuery);
+    const listDenied = closed(listLive);
+    if (listDenied) return listDenied;
+    if (listLive.kind === "ok") return respond(renderJobs(listQuery, liveView(listQuery, listLive.value), chrome, open), 200);
+    if (listLive.kind === "limited") {
+      return respond(renderJobFrame(panel, chrome, title, "You're searching very quickly. Please wait a minute, then try again."), 200);
+    }
+    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot), chrome, open), 200);
+    return respond(renderJobFrame(panel, chrome, title, "We can't reach our servers right now, and there's no saved list to show. Try again in a moment."), 200);
   }
 
   if (!loaded.ok) {

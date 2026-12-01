@@ -162,6 +162,9 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   assert.equal(again.includes('action="/motion"'), false);
   assert.equal(again.includes("170vh"), false);
   assert.match(again, /id="how"/);
+  assert.match(again, /Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites\./);
+  assert.equal(again.includes("saved snapshot"), false);
+  assert.equal(again.includes("just now"), false);
   assert.match(again, /prefers-reduced-motion/);
 
   const paused = await handleRequest(
@@ -282,18 +285,63 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.equal((await get("/api/jobs/soft-paypal")).status, 404);
 });
 
+function shareBlock(body: string): string {
+  const start = body.indexOf('class="share-menu"');
+  const end = body.indexOf("</details>", start);
+  return start === -1 || end === -1 ? "" : body.slice(start, end);
+}
+
 test("live job page: escaped text description, job type and the employer link", async () => {
   const intern = await text(await get("/jobs/soft-upto"));
   assert.match(intern, /<dt>Job type<\/dt><dd>Internship<\/dd>/);
   assert.match(intern, /<h2 id="about-job">About the job<\/h2><p>Line one<br>still one<\/p><p>&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt; &amp; &lt;b&gt;two&lt;\/b&gt;<\/p>/);
   assert.equal(intern.includes("<script>alert"), false);
   assert.equal(intern.includes("<b>two</b>"), false);
+  const article = intern.slice(intern.indexOf('<article class="detail">'), intern.indexOf("</article>"));
+  assert.ok(article.indexOf("Apply on the company site") < article.indexOf("<h1"));
+  assert.ok(article.indexOf("<h1") < article.indexOf("About the job"));
+  assert.match(intern, /id="job-panel"/);
+  assert.match(intern, /class="jobs-shell"/);
+  assert.match(intern, /class="cards"/);
+  assert.match(intern, /<p class="page-title">Browse jobs<\/p>/);
+  assert.equal(intern.includes('<h1 class="page-title">Browse jobs</h1>'), false);
+  const share = shareBlock(intern);
+  const canonical = "https://preview.local/jobs/soft-upto";
+  const encoded = encodeURIComponent(canonical);
+  for (const label of ["WhatsApp", "LinkedIn", "X", "Facebook", "Telegram", "Email"]) assert.match(share, new RegExp(`>${label}<`));
+  assert.match(share, /Copy link/);
+  assert.match(share, /Phone share sheet/);
+  assert.match(share, /hidden data-native-share/);
+  assert.ok(share.includes(encoded), share);
+  assert.equal(share.includes("example.com"), false);
+  assert.equal(share.includes("from="), false);
+  assert.equal(share.includes("type="), false);
+  assert.match(share, new RegExp(`data-copy-link="${canonical}"`));
   const paypal = await text(await get("/jobs/soft-paypal"));
   assert.match(paypal, /The rest of the description is on the company site/);
   assert.match(paypal, /This posting has no description here/);
   assert.match(paypal, /href="https:\/\/example.com\/jobs\/paypal" target="_blank" rel="noopener noreferrer"/);
+  assert.equal(shareBlock(paypal).includes("example.com"), false);
   const unknown = await text(await get("/jobs/soft-unknown"));
   assert.match(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
+  const filtered = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"));
+  assert.match(filtered, /href="\/jobs\?q=paypal" data-panel-close/);
+  assert.match(filtered, /aria-current="page"/);
+  const fragmentResponse = await handleRequest(
+    new Request("https://preview.local/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", { headers: { cookie: unitCookie, "x-naukri247-panel": "1" } }),
+    snapshot,
+    apiEnv,
+    apiFetch,
+  );
+  assert.equal(fragmentResponse.status, 200);
+  assert.match(fragmentResponse.headers.get("cache-control") ?? "", /no-store/);
+  const fragment = await text(fragmentResponse);
+  assert.match(fragment, /id="job-panel"/);
+  assert.equal(fragment.includes('class="cards"'), false);
+  assert.equal(fragment.includes("Firmware Engineer"), false);
+  assert.match(fragment, /data-copy-link="https:\/\/preview\.local\/jobs\/soft-paypal"/);
+  assert.equal(shareBlock(fragment).includes("example.com"), false);
+  assert.match(fragment, /href="\/jobs\?q=paypal" data-panel-close/);
 });
 
 test("jobs read failure after a valid session shows the saved list with updated X ago, never an error", async () => {

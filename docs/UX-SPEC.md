@@ -162,8 +162,16 @@ Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** row (`Not stated` when
 unknown) and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
-The company site has the details." when empty. No match %, bands, panel, share or Key facts yet.
+The company site has the details." when empty. No match %, bands or Key facts yet.
 When live jobs can't be read, the saved list keeps its old lede ("Explore the saved jobs. …") under the notice below.
+
+**Signed-in panel (D-052).** Choosing a job keeps the list and opens that job beside it from 960px up, and as a
+full-screen sheet below that. Apply is the first control in the detail; the description stays the same plain text.
+The address keeps the list filters in `from`, so Back, Forward, Escape, Back to results and a direct link all
+return to that list. Escape and Back to results return focus to the opened job. Share offers Copy link, WhatsApp,
+LinkedIn, X, Facebook, Telegram, Email and the device share sheet where the browser supports it. Every shared
+link is the canonical site URL `/jobs/<id>` on the public origin, without filters, the employer apply link or
+account state. Signed-out visitors still go to sign-in. The public title-and-company preview is separate (D-064).
 
 ## 6. Messages (exact copy; keep the tone)
 

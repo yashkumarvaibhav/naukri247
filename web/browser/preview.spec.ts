@@ -4,7 +4,7 @@ import type { Page, TestInfo } from "@playwright/test";
 
 async function tabTo(page: Page, selector: string): Promise<void> {
   const target = page.locator(selector);
-  for (let index = 0; index < 24; index += 1) {
+  for (let index = 0; index < 80; index += 1) {
     await page.keyboard.press("Tab");
     if (await target.evaluate((element) => element === document.activeElement)) break;
   }

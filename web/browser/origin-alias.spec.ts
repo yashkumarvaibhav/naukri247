@@ -41,7 +41,7 @@ test("served loopback alias establishes canonical browser origin before Google s
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(canonical + destination);
-  await expect(page.getByRole("heading", { name: "Sr Software Engineer", exact: true })).toBeVisible();
+  await expect(page.locator("#job-panel").getByRole("heading", { name: "Sr Software Engineer", exact: true })).toBeVisible();
   await page.goto(alias + "/signin?next=" + encodeURIComponent("https://evil.test/jobs"));
   await expect(page).toHaveURL(canonical + "/jobs");
 });

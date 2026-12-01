@@ -102,8 +102,10 @@ cannot bypass this authentication gate.
 
 ## 3a. Live jobs, lite (LJ-) — D-068, added 2026-11-06
 
-Today's jobs UI, read live from the database instead of the packaged snapshot. Deferred to full 03b: right-side
-job panel, share menu, public link preview (D-064), coverage page, facet counts, large synthetic latency test.
+Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
+share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
+beside the current list (full screen below 960px). Apply is first in the detail. Share uses the canonical origin
+plus `/jobs/<id>` only. Still deferred: public link preview (D-064), coverage page, facet counts, large synthetic latency test.
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
