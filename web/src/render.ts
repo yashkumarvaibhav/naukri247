@@ -502,6 +502,10 @@ export function renderStatus(
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#101012"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#ff7438">24x7</text></svg>`;
 
+/** Original check marks. Same-origin so img-src 'self' can paint them; data URLs cannot. */
+export const CHECK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#101012" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const CHECK_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
 
 export function renderPrivacy(chrome: Chrome): string {

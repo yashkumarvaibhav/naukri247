@@ -214,6 +214,8 @@ jobs:
             web/test-results/production-outage/**/account-unavailable-*.png
             web/test-results/production-connected/**/live-*.png
             web/test-results/production-connected/**/shared-*.png
+            web/test-results/production-connected/**/theme-*.png
+            web/test-results/production-jobs-down/**/theme-*.png
             web/test-results/production-jobs-down/**/fallback-*.png
       - name: Committed Java source matches CI formatting
         run: git diff --exit-code -- api/src

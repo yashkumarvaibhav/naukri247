@@ -23,7 +23,7 @@ export const SITE_CSS = `
 .account-panel h2:focus { outline:none; }
 .account-panel h2 { font-size:32px;line-height:1.12; }
 .account-panel label { display:block;margin:20px 0 6px;font-weight:500; }
-.account-panel input { width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit; }
+.account-panel input { width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--edge);border-radius:8px;padding:12px;font:inherit; }
 .account-panel .btn { margin:10px 0;max-width:100%; }
 .account-panel form>.btn,.account-panel>.google { width:100%; }
 .account-panel .consent { font-size:13px;margin-top:20px; }
@@ -57,7 +57,8 @@ export const SITE_CSS = `
   --surface-2: #202024;
   --text: #f4f4f5;
   --muted: #b4b4bc;
-  --line: #8a8a96;
+  --line: #303035;
+  --edge: #8a8a96;
   --accent: #ff7438;
   --accent-soft: #ff8f5a;
   --accent-deep: #de5820;
@@ -79,7 +80,8 @@ html[data-theme="light"] {
   --surface-2: #e4e4e7;
   --text: #18181b;
   --muted: #5c5c66;
-  --line: #6a6a74;
+  --line: #d4d4d8;
+  --edge: #6a6a74;
   --accent: #9a3412;
   --accent-soft: #ff8f5a;
   --accent-deep: #7c2d12;
@@ -177,7 +179,7 @@ p { margin: 0 0 12px; }
   min-height: 44px;
   padding: 0 18px;
   border-radius: 30px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -221,7 +223,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 30px;
   background: var(--surface);
   color: var(--text);
@@ -273,7 +275,7 @@ input[type="radio"] {
   height: 18px;
   margin: 0;
   flex: 0 0 auto;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   background: var(--surface-2);
   cursor: pointer;
 }
@@ -282,13 +284,13 @@ input[type="radio"] { border-radius: 50%; }
 input[type="checkbox"]:not(.filters-toggle):checked {
   border-color: var(--accent);
   background-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2 4.6 9 10 3' fill='none' stroke='%23101012' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("/check.svg");
   background-position: center;
   background-size: 12px 12px;
   background-repeat: no-repeat;
 }
 html[data-theme="light"] input[type="checkbox"]:not(.filters-toggle):checked {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2 4.6 9 10 3' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("/check-light.svg");
 }
 input[type="radio"]:checked {
   border-color: var(--accent);
@@ -298,7 +300,7 @@ input[type="search"], input[type="text"], input[type="number"] {
   width: 100%;
   min-height: 44px;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
@@ -326,7 +328,7 @@ input[type="search"], input[type="text"], input[type="number"] {
 }
 .job-split:hover::before, .job-split:focus-visible::before { left: 7px; width: 6px; background: var(--accent-soft); }
 .job-split:focus { outline: none; }
-.job-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.job-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: 0 0 0 4px var(--accent-glow); }
 .job-panel { display: flex; flex-direction: column; }
 .job-panel .detail { display: contents; }
 .job-panel .detail > :first-child { order: 1; }
@@ -342,7 +344,7 @@ input[type="search"], input[type="text"], input[type="number"] {
 .share-menu > div { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }
 .share-menu > div a, .share-menu > div button:not([hidden]), .share-menu > div .share-url:not([hidden]) {
   display: flex; align-items: center; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
-  border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text);
+  border-radius: 8px; border: 1px solid var(--edge); background: transparent; color: var(--text);
   font: inherit; text-align: left; text-decoration: none; cursor: pointer; overflow-wrap: anywhere;
 }
 .share-menu .share-url { cursor: text; }
@@ -571,7 +573,7 @@ html.intro-on { overflow: hidden; }
 .profile-resume .kicker{margin:8px 0 0}
 .profile-copy{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
 .profile-app .profile-copy .btn{width:auto;min-height:36px}
-.profile-viewbar{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:30px;width:max-content;max-width:100%;background:var(--surface)}
+.profile-viewbar{display:flex;gap:4px;padding:4px;border:1px solid var(--edge);border-radius:30px;width:max-content;max-width:100%;background:var(--surface)}
 .profile-app .profile-viewbar .btn{border:0;min-height:38px;padding:0 18px}
 .profile-viewbar [aria-pressed=true]{background:var(--control);color:var(--peach-text);font-weight:600}
 .profile-form{min-width:0}
@@ -580,7 +582,7 @@ html.intro-on { overflow: hidden; }
 .profile-section h2:focus{outline:none}
 .profile-field{display:flex;flex-direction:column;gap:8px;margin:0 0 18px;min-width:0}
 .profile-field>label,.profile-field legend{font-weight:600}
-.profile-app input:not([type=checkbox]):not([type=file]),.profile-app textarea,.profile-app select{width:100%;max-width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit;min-height:46px;box-sizing:border-box}
+.profile-app input:not([type=checkbox]):not([type=file]),.profile-app textarea,.profile-app select{width:100%;max-width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--edge);border-radius:8px;padding:12px;font:inherit;min-height:46px;box-sizing:border-box}
 .profile-app input[aria-invalid=true]{border-color:var(--accent)}
 .profile-app textarea{resize:vertical}
 .profile-app fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0 20px}

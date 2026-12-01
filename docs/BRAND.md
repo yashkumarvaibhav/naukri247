@@ -26,7 +26,8 @@ surfaces. `#ff7438` is too light for small text on those surfaces, so light text
 | `--surface-2` | `#202024` | `#e4e4e7` | Raised inputs and hover |
 | `--text` | `#f4f4f5` | `#18181b` | Main text |
 | `--muted` | `#b4b4bc` | `#5c5c66` | Secondary text and metadata |
-| `--line` | `#8a8a96` | `#6a6a74` | Borders that define cards and controls |
+| `--line` | `#303035` | `#d4d4d8` | Quiet structure lines on cards, panels and dividers. Dark matches the USS 360 border |
+| `--edge` | `#8a8a96` | `#6a6a74` | Strong borders on fields, buttons, checks and other controls |
 | `--accent` | `#ff7438` | `#9a3412` | Links, focus ring, selected checks. Brand orange where the contrast holds |
 | `--control` | `#ff7438` | `#ff7438` | Primary button and other orange fills |
 | `--peach-text` | `#101012` | `#101012` | Label on an orange fill |
@@ -41,7 +42,8 @@ surfaces. `#ff7438` is too light for small text on those surfaces, so light text
 | `--err` | `#ff8b9a` | `#881337` | Error, kept distinct from the brand orange |
 | `--info` | `#9dc2ff` | `#1e3a8a` | Info |
 
-Focus is a 2px `--accent` outline with a 3px offset (2px on the job panel) and the `--accent-glow` halo.
+Focus is a 2px `--accent` outline with a 3px offset (2px on the job panel and the resize divider) and the `--accent-glow` halo.
+A checked box keeps the orange fill and paints a geometric check from `/check.svg` (dark ink `#101012`) or `/check-light.svg` (white ink). Those are same-origin images, so the existing `img-src 'self'` policy can show them.
 The intro screen stays on the dark tokens even when the page theme is light: `#101012`, `#f4f4f5`, `#ff7438`.
 The authenticator QR stays black on white so it can be scanned. CI checks rendered text at 4.5:1 and
 control boundaries and focus at 3:1.

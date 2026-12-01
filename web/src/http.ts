@@ -9,6 +9,8 @@ import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot } from "./types.ts";
 import {
+  CHECK_LIGHT_SVG,
+  CHECK_SVG,
   FAVICON_SVG,
   escapeHtml,
   jobDocumentTitle,
@@ -305,6 +307,16 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   }
   if (path === "/favicon.svg" && request.method === "GET") {
     return new Response(FAVICON_SVG, {
+      status: 200,
+      headers: {
+        "content-type": "image/svg+xml; charset=utf-8",
+        "cache-control": "public, max-age=86400",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+  if ((path === "/check.svg" || path === "/check-light.svg") && request.method === "GET") {
+    return new Response(path === "/check.svg" ? CHECK_SVG : CHECK_LIGHT_SVG, {
       status: 200,
       headers: {
         "content-type": "image/svg+xml; charset=utf-8",

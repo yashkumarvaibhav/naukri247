@@ -1,6 +1,157 @@
+import { inflateSync } from "node:zlib";
 import { expect, test } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import type { Page, TestInfo } from "@playwright/test";
+
+type RGB = [number, number, number];
+
+function pngByte(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) throw new Error(`png truncated at ${index}`);
+  return value;
+}
+
+function readPng(buffer: Buffer): { width: number; height: number; pixels: Uint8Array } {
+  if (buffer.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new Error("not a png");
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = -1;
+  const parts: Buffer[] = [];
+  while (offset + 12 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    const start = offset + 8;
+    const end = start + length;
+    if (end + 4 > buffer.length) throw new Error("png chunk truncated");
+    const data = buffer.subarray(start, end);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      if (pngByte(data, 8) !== 8 || pngByte(data, 12) !== 0) throw new Error("unsupported png");
+      colorType = pngByte(data, 9);
+    } else if (type === "IDAT") parts.push(data);
+    else if (type === "IEND") break;
+    offset = end + 4;
+  }
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+  if (width < 1 || height < 1 || channels === 0) throw new Error(`unsupported png color ${colorType}`);
+  const raw = inflateSync(Buffer.concat(parts));
+  const stride = width * channels;
+  const pixels = new Uint8Array(width * height * 4);
+  const prior = new Uint8Array(stride);
+  const recon = new Uint8Array(stride);
+  let src = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = pngByte(raw, src);
+    src += 1;
+    for (let index = 0; index < stride; index += 1) {
+      const left = index >= channels ? pngByte(recon, index - channels) : 0;
+      const up = pngByte(prior, index);
+      const upLeft = index >= channels ? pngByte(prior, index - channels) : 0;
+      const value = pngByte(raw, src);
+      src += 1;
+      let next = value;
+      if (filter === 1) next = (value + left) & 255;
+      else if (filter === 2) next = (value + up) & 255;
+      else if (filter === 3) next = (value + Math.floor((left + up) / 2)) & 255;
+      else if (filter === 4) {
+        const estimate = left + up - upLeft;
+        const leftDistance = Math.abs(estimate - left);
+        const upDistance = Math.abs(estimate - up);
+        const diagonal = Math.abs(estimate - upLeft);
+        const predictor = leftDistance <= upDistance && leftDistance <= diagonal ? left : upDistance <= diagonal ? up : upLeft;
+        next = (value + predictor) & 255;
+      } else if (filter !== 0) throw new Error(`png filter ${filter}`);
+      recon[index] = next;
+    }
+    for (let x = 0; x < width; x += 1) {
+      const index = x * channels;
+      const out = (y * width + x) * 4;
+      pixels[out] = pngByte(recon, index);
+      pixels[out + 1] = pngByte(recon, index + 1);
+      pixels[out + 2] = pngByte(recon, index + 2);
+      pixels[out + 3] = channels === 4 ? pngByte(recon, index + 3) : 255;
+    }
+    prior.set(recon);
+  }
+  return { width, height, pixels };
+}
+
+function colorDistance(left: RGB, right: RGB): number {
+  const red = left[0] - right[0];
+  const green = left[1] - right[1];
+  const blue = left[2] - right[2];
+  return red * red + green * green + blue * blue;
+}
+
+// The checked control is 18px with a 1.5px border. The 12px mark is centered in the padding box,
+// so viewBox point (x, y) lands at element point (3 + x, 3 + y). These are the two stroke midpoints.
+const CHECK_ARMS: Array<[number, number]> = [[6.3, 10.6], [10.3, 9]];
+const CHECK_FILL: Array<[number, number]> = [[4, 4], [15, 14]];
+
+async function expectRenderedCheck(page: Page, label: string): Promise<void> {
+  const theme = await page.locator("html").getAttribute("data-theme");
+  const ink: RGB = theme === "light" ? [255, 255, 255] : [16, 16, 18];
+  const fill: RGB = theme === "light" ? [154, 52, 18] : [255, 116, 56];
+  await page.evaluate(() => {
+    document.getElementById("palette-check-probe")?.remove();
+    const probe = document.createElement("input");
+    probe.type = "checkbox";
+    probe.checked = true;
+    probe.id = "palette-check-probe";
+    probe.setAttribute("aria-label", "Checked state probe");
+    probe.style.position = "fixed";
+    probe.style.left = "12px";
+    probe.style.bottom = "12px";
+    probe.style.margin = "0";
+    probe.style.zIndex = "2147483647";
+    document.body.append(probe);
+  });
+  const probe = page.locator("#palette-check-probe");
+  try {
+    await expect(probe).toBeVisible();
+    await probe.evaluate(async (element) => {
+      const declared = getComputedStyle(element).backgroundImage;
+      const match = /url\((['"]?)([^'")]+)\1\)/.exec(declared);
+      const source = match?.[2];
+      if (!source || source.startsWith("data:")) throw new Error(`check image is not same-origin: ${declared}`);
+      await new Promise<void>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error(`check image blocked: ${source}`));
+        image.src = source;
+      });
+    });
+    const box = await probe.boundingBox();
+    if (!box || box.width < 8 || box.height < 8) throw new Error("check probe has no box");
+    const png = readPng(await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } }));
+    const sample = (x: number, y: number): RGB => {
+      const px = Math.min(png.width - 1, Math.max(0, Math.floor((x / box.width) * png.width)));
+      const py = Math.min(png.height - 1, Math.max(0, Math.floor((y / box.height) * png.height)));
+      const index = (py * png.width + px) * 4;
+      return [pngByte(png.pixels, index), pngByte(png.pixels, index + 1), pngByte(png.pixels, index + 2)];
+    };
+    const problems: string[] = [];
+    const radius = Math.max(4, Math.round((4 * png.width) / box.width));
+    for (const [x, y] of CHECK_ARMS) {
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        for (let dx = -radius; dx <= radius; dx += 1) {
+          nearest = Math.min(nearest, colorDistance(sample(x + dx, y + dy), ink));
+        }
+      }
+      if (nearest > 110 * 110) problems.push(`arm ${x},${y} is ${Math.sqrt(nearest).toFixed(0)} away from the check ink`);
+    }
+    for (const [x, y] of CHECK_FILL) {
+      const gap = colorDistance(sample(x, y), fill);
+      if (gap > 50 * 50) problems.push(`fill ${x},${y} is ${Math.sqrt(gap).toFixed(0)} away from the orange square`);
+    }
+    expect(problems, `${label} rendered check`).toEqual([]);
+  } finally {
+    await page.evaluate(() => document.getElementById("palette-check-probe")?.remove());
+  }
+}
 
 // D-072: rendered contrast for both themes. Phone and desktop are the Playwright projects.
 
@@ -173,6 +324,7 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     return problems;
   });
   expect(failures, `${label} contrast`).toEqual([]);
+  await expectRenderedCheck(page, label);
 }
 
 test("signed-out home and sign-in keep both palettes readable", async ({ page, context }, info) => {
