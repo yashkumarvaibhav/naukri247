@@ -7,7 +7,8 @@ Branch `task/03b-integrated-job-view`. 2026-12-02. CI only; nothing run on the l
 - [x] Confirmed the audited heads: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Both stay ancestors of this branch.
 - [x] Merged the preview into the panel head. Conflicts were only in `docs/SPEC.md`, `web/src/http.ts`, `web/src/http.test.ts` and `web/src/render.ts`.
 - [x] One jobs-list context (`jobsListContext`) serves the panel return and the sign-in return. A normal list keeps filters and page. An invalid value keeps the job and drops that context. An overlong original return does the same.
-- [ ] Final pushed SHA and the Actions evidence for API, web, crawler, and dev/production browsers. Filled in after the push.
+- [x] Merge commit `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`. Parents are the two audited heads.
+- [ ] Actions evidence for API, web, crawler, and dev/production browsers on the branch head.
 
 ## What changed
 
@@ -31,7 +32,14 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 
 ## CI evidence
 
-Pending the push of this integration. The final SHA and the run URLs go in the next update of this report.
+Merge commit `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`.
+
+Parents, both still ancestors:
+
+- signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75`
+- signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`
+
+The branch head that Actions builds includes this report update and no further behavior change. Run URLs are added when those runs finish.
 
 ## Open issues
 
