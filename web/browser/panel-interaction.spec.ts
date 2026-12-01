@@ -61,7 +61,7 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   await page.mouse.move(hx - 100, hy, { steps: 8 });
   await page.mouse.up();
   const widened = Math.round((await page.locator("#job-panel").boundingBox())!.width);
-  const variable = await page.evaluate(() => document.querySelector(".jobs-shell")!.style.getPropertyValue("--job-panel-width"));
+  const variable = await page.evaluate(() => (document.querySelector(".jobs-shell") as HTMLElement).style.getPropertyValue("--job-panel-width"));
   const toggle = page.getByRole("button", { name: "Hide results" });
   await toggle.focus();
   await page.evaluate(() => window.scrollTo(0, 220));
@@ -74,7 +74,7 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   await expect(page.locator(".cards > .card").first()).toBeAttached();
   await expect(page).toHaveURL(url);
   await expect(page.locator('.cards a[aria-current="page"]')).toHaveAttribute("href", selected ?? "");
-  expect(await page.evaluate(() => document.querySelector(".jobs-shell")!.style.getPropertyValue("--job-panel-width"))).toBe(variable);
+  expect(await page.evaluate(() => (document.querySelector(".jobs-shell") as HTMLElement).style.getPropertyValue("--job-panel-width"))).toBe(variable);
   await capture(page, info, "panel-collapsed-dark");
   await page.getByRole("button", { name: "Light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
