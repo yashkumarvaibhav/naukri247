@@ -24,8 +24,11 @@ and aggregate counts only. `/jobs` and job details redirect to separate signin, 
 validated same-origin intended job/search path. API failure stays calm and fails closed. Complete
 signup/username/TOTP and acknowledge the first-signin prompt before entering jobs. Profile Skip
 for now leads to authenticated jobs, not an anonymous list. Never include real snapshot sample
-cards/metadata in signed-out HTML or embedded data. The deployed preview is unchanged until a
-separate release authorization.
+cards/metadata in signed-out HTML or embedded data. **D-064 exception:** a shared `/jobs/<id>` with
+no session shows only that job's title and company, branding, the footer disclaimer and "Sign in to
+see the full job and apply" (returns to that job). No description, location, salary, apply link or
+other jobs. Expired, locked and onboarding sessions still go to sign-in and do not see the preview.
+The deployed preview is unchanged until a separate release authorization.
 
 **Earlier public preview (2026-11-04, D-040/D-041), superseded for the new build:** U-1/U-2 and basic public job detail use one approved saved
 metadata snapshot, without accounts or personalized matching. Keep desktop cards, collapsible mobile filters,
@@ -167,10 +170,10 @@ When live jobs can't be read, the saved list keeps its old lede ("Explore the sa
 
 **Signed-in panel (D-052).** Choosing a job keeps the list and opens that job beside it from 960px up, and as a
 full-screen sheet below that. Apply is the first control in the detail; the description stays the same plain text.
-The address keeps the list filters in `from`. That return path is only the jobs list: valid filters and the page stay, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live. Share opens over the description so Apply stays on screen. Share offers Copy link, WhatsApp,
+The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live. Share opens over the description so Apply stays on screen. Share offers Copy link, WhatsApp,
 LinkedIn, X, Facebook, Telegram, Email and the device share sheet where the browser supports it. Every shared
 link is the canonical site URL `/jobs/<id>` on the public origin, without filters, the employer apply link or
-account state. Signed-out visitors still go to sign-in. The public title-and-company preview is separate (D-064).
+account state. A shared link with no session shows title and company only (D-064). Signing in from that link opens this panel for the same job. A supported list context keeps the filters, page and close path. An invalid or overlong context keeps the job and returns the panel to `/jobs`.
 
 ## 6. Messages (exact copy; keep the tone)
 
@@ -199,6 +202,9 @@ account state. Signed-out visitors still go to sign-in. The public title-and-com
 | Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |
 | Job gone (live) | Title "Job not found" — "This job isn't open any more, or the link is out of date." + Browse jobs |
 | Job not in the saved list while live jobs are unreadable | Title "Job unavailable right now" — "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment." + Browse jobs |
+| Shared job link, signed out (D-064) | Title and company only, then "Sign in to see the full job and apply" (returns to that job). No description, location, salary or apply link. |
+| Shared job link missing or closed | Title "Job not found" — "This job isn't open any more, or the link is out of date." No job fields. |
+| Shared job link unreadable | Title "Job unavailable right now" — "We can't reach our servers right now. Try again in a moment." No saved job. |
 | Search rate limit | Title "Too many searches" — "You're searching very quickly. Please wait a minute, then try again." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 

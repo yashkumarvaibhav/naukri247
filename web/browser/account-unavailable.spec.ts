@@ -17,3 +17,19 @@ test("missing or stopped API fails closed without exposing job data", async ({ p
   await page.goto("/"); const html = await page.content();
   for (const forbidden of ["PayPal", "BlackRock", "RTL Design Engineer", "soft-paypal", "example.com/jobs/paypal"]) expect(html.includes(forbidden)).toBe(false);
 });
+
+test("signed-out shared link with the API stopped shows no job fields", async ({ page, context }) => {
+  await context.clearCookies();
+  const response = await page.goto("/jobs/soft-paypal");
+  expect(response?.status()).toBe(503);
+  const html = await page.content();
+  for (const forbidden of ["PayPal", "Sr Software Engineer", "Bengaluru", "example.com/jobs/paypal", "Apply on the company", "About the job", "Platform Engineer", "saved list"]) {
+    expect(html.includes(forbidden), forbidden).toBe(false);
+  }
+  await expect(page.getByRole("heading", { name: "Job unavailable right now" })).toBeVisible();
+  await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
+  const list = await page.request.get("/jobs?q=paypal", { maxRedirects: 0 });
+  expect(list.status()).toBe(303);
+  expect(list.headers().location).toContain("/signin?");
+  expect(await list.text()).toBe("");
+});

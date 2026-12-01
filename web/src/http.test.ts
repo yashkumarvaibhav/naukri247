@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
-import { handleRequest, renderFailure, safeListReturn, safeNext, safeJobNext } from "./http.ts";
+import { handleRequest, jobSignInReturn, renderFailure, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
@@ -46,6 +46,12 @@ const apiFetch: typeof fetch = async (input, init) => {
   const valid = new Headers(init?.headers).get("cookie")?.includes(unitCookie);
   const url = new URL(String(input));
   calls.push(url.pathname + url.search);
+  const preview = /^\/api\/jobs\/([A-Za-z0-9_-]+)\/preview$/.exec(url.pathname);
+  if (preview) {
+    const job = (raw as { jobs: PreviewJob[] }).jobs.find((item) => item.id === preview[1]);
+    if (!job) return Response.json({ code: "not_found" }, { status: 404 });
+    return Response.json({ title: job.title, company: job.company });
+  }
   if (url.pathname.startsWith("/api/jobs")) return valid ? fakeJobs(url) : Response.json({ code: "signed_out" }, { status: 401 });
   return new Response(JSON.stringify(valid ? { authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false } : { code: "signed_out" }), {
     status: valid ? 200 : 401, headers: { "content-type": "application/json", "set-cookie": valid ? unitCookie + "; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000" : "" },
@@ -283,6 +289,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.match(odd, /That job type isn&#39;t in this list. Showing all job types./);
   assert.equal((await get("/api/jobs")).status, 404);
   assert.equal((await get("/api/jobs/soft-paypal")).status, 404);
+  assert.equal((await get("/api/jobs/9001/preview")).status, 404);
 });
 
 function shareBlock(body: string): string {
@@ -421,14 +428,18 @@ test("jobs read failure after a valid session shows the saved list with updated 
 
 
 test("job list/detail require a freshly validated complete server session", async () => {
-  for (const path of ["/jobs?q=paypal", "/jobs/soft-paypal", "/jobs/missing-job"]) {
-    for (const cookie of ["", "__Host-naukri247_session=arbitrary"]) {
-      const response = await handleRequest(new Request("https://preview.local" + path, { headers: { cookie } }), snapshot, apiEnv, apiFetch);
-      assert.equal(response.status, 303); assert.equal(await response.text(), "");
-      const next = new URL(response.headers.get("location")!, "https://preview.local");
-      assert.equal(next.pathname, "/signin"); assert.equal(next.searchParams.get("next"), path);
-      assert.match(response.headers.get("cache-control")!, /private, no-store/);
-    }
+  for (const cookie of ["", "__Host-naukri247_session=arbitrary"]) {
+    const response = await handleRequest(new Request("https://preview.local/jobs?q=paypal", { headers: { cookie } }), snapshot, apiEnv, apiFetch);
+    assert.equal(response.status, 303); assert.equal(await response.text(), "");
+    const next = new URL(response.headers.get("location")!, "https://preview.local");
+    assert.equal(next.pathname, "/signin"); assert.equal(next.searchParams.get("next"), "/jobs?q=paypal");
+    assert.match(response.headers.get("cache-control")!, /private, no-store/);
+  }
+  for (const path of ["/jobs/soft-paypal", "/jobs/missing-job"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { headers: { cookie: "__Host-naukri247_session=arbitrary" } }), snapshot, apiEnv, apiFetch);
+    assert.equal(response.status, 303); assert.equal(await response.text(), "");
+    const next = new URL(response.headers.get("location")!, "https://preview.local");
+    assert.equal(next.pathname, "/signin"); assert.equal(next.searchParams.get("next"), path);
   }
   for (const identity of [{ authenticated: true, username: "unit.member", onboarding: true, profilePrompt: false }, { authenticated: false }, { authenticated: true, username: null }]) {
     const response = await handleRequest(new Request("https://preview.local/jobs"), snapshot, apiEnv, async () => Response.json(identity));
@@ -439,6 +450,115 @@ test("job list/detail require a freshly validated complete server session", asyn
   const authed = await get("/jobs"); assert.equal(authed.status, 200); assert.match(authed.headers.get("set-cookie")!, /Max-Age=2592000/); assert.equal(authed.headers.get("vary"), "Cookie");
 });
 
+test("signed-out single job is title and company, then a safe sign-in return", async () => {
+  const seen: string[] = [];
+  const upstream: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    seen.push(url.pathname);
+    assert.equal(new Headers(init?.headers).get("cookie") ?? "", "");
+    return apiFetch(input, init);
+  };
+  const page = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, upstream);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("cache-control") ?? "", /private, no-store/);
+  assert.equal(page.headers.get("vary"), "Cookie");
+  assert.equal(page.headers.get("x-robots-tag"), "noindex");
+  const html = await page.text();
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /<meta property="og:title" content="Sr Software Engineer">/);
+  assert.match(html, /<meta property="og:description" content="PayPal">/);
+  assert.match(html, /<meta property="og:site_name" content="naukri24x7">/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/preview\.local\/jobs\/soft-paypal">/);
+  assert.match(html, /<article class="shared-preview">/);
+  assert.match(html, /<h1>Sr Software Engineer<\/h1>/);
+  assert.match(html, /Sign in to see the full job and apply/);
+  assert.match(html, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
+  assert.match(html, /href="\/signup\?next=%2Fjobs%2Fsoft-paypal"/);
+  assert.match(html, /naukri<span>24x7<\/span>/);
+  assert.ok(html.includes(FOOTER_DISCLAIMER));
+  for (const forbidden of ["Bengaluru", "example.com", "Apply on the company", "About the job", "<dt>Location", "<dt>Experience", "Platform Engineer", "Cisco", "Hyderabad", 'class="detail"', 'class="card"', "og:description\" content=\"Sr"]) {
+    assert.equal(html.includes(forbidden), false, forbidden);
+  }
+  assert.deepEqual(seen, ["/api/jobs/soft-paypal/preview"]);
+
+  const markup = await text(await handleRequest(new Request("https://preview.local/jobs/soft-html"), snapshot, apiEnv, apiFetch));
+  assert.match(markup, /Designer &lt;b&gt;bold&lt;\/b&gt;/);
+  assert.equal(markup.includes("<b>bold</b>"), false);
+  assert.equal(markup.includes("example.com/jobs/safe"), false);
+  assert.equal(markup.includes("Delhi NCR"), false);
+
+  const back = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), snapshot, apiEnv, apiFetch));
+  assert.match(back, /next=%2Fjobs%2Fsoft-paypal%3Ffrom%3D%252Fjobs%253Fq%253Dpaypal/);
+  const evil = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=https://evil.example"), snapshot, apiEnv, apiFetch));
+  assert.equal(evil.includes("evil.example"), false);
+  assert.match(evil, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
+
+  const missing = await handleRequest(new Request("https://preview.local/jobs/missing-job"), snapshot, apiEnv, apiFetch);
+  assert.equal(missing.status, 404);
+  const missingHtml = await missing.text();
+  assert.match(missingHtml, /This job isn&#39;t open any more/);
+  assert.equal(missingHtml.includes("PayPal"), false);
+  assert.equal(missingHtml.includes("Platform Engineer"), false);
+  assert.equal(missingHtml.includes('class="shared-preview"'), false);
+
+  const leaky: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/preview")) {
+      return Response.json({ title: "Sr Software Engineer", company: "PayPal", description: "SECRET ROLE", applyUrl: "https://example.com/jobs/paypal", locations: ["Bengaluru"] });
+    }
+    return apiFetch(input);
+  };
+  const refused = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, leaky);
+  assert.equal(refused.status, 503);
+  const refusedHtml = await refused.text();
+  assert.match(refusedHtml, /Job unavailable right now/);
+  for (const forbidden of ["SECRET ROLE", "example.com", "Bengaluru", "PayPal", "Sr Software Engineer", 'class="shared-preview"']) {
+    assert.equal(refusedHtml.includes(forbidden), false, forbidden);
+  }
+
+  const down = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, async () => { throw new Error("offline"); });
+  assert.equal(down.status, 503);
+  const downHtml = await down.text();
+  assert.match(downHtml, /We can&#39;t reach our servers right now\. Try again in a moment\./);
+  assert.equal(downHtml.includes("saved list"), false);
+  assert.equal(downHtml.includes("example.com"), false);
+  assert.equal(downHtml.includes("PayPal"), false);
+
+  const limited = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/preview")) return Response.json({ code: "too_many_searches" }, { status: 429, headers: { "retry-after": "17" } });
+    return apiFetch(input);
+  });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "17");
+  const limitedHtml = await limited.text();
+  assert.match(limitedHtml, /You&#39;re searching very quickly/);
+  assert.equal(limitedHtml.includes("PayPal"), false);
+
+  const list = await handleRequest(new Request("https://preview.local/jobs?q=paypal"), snapshot, apiEnv, apiFetch);
+  assert.equal(list.status, 303);
+  assert.equal(new URL(list.headers.get("location")!, "https://preview.local").searchParams.get("next"), "/jobs?q=paypal");
+
+  for (const [identity, target] of [
+    [async () => Response.json({ authenticated: true, username: "unit.member", onboarding: true, profilePrompt: false }), /^\/signin\?next=%2Fjobs%2Fsoft-paypal&notice=unavailable$/],
+    [async () => Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true }), /^\/accounts\/welcome\?next=%2Fjobs%2Fsoft-paypal$/],
+    [async () => Response.json({ code: "account_unavailable" }, { status: 403 }), /^\/signin\?next=%2Fjobs%2Fsoft-paypal&notice=account_unavailable$/],
+    [async () => Response.json({ code: "signed_out" }, { status: 401 }), /^\/signin\?next=%2Fjobs%2Fsoft-paypal$/],
+  ] as const) {
+    const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), snapshot, apiEnv, identity);
+    assert.equal(response.status, 303);
+    assert.match(response.headers.get("location")!, target);
+    assert.equal(await response.text(), "");
+  }
+
+  const signed = await text(await get("/jobs/soft-paypal"));
+  assert.match(signed, /Apply on the company site/);
+  assert.match(signed, /href="https:\/\/example.com\/jobs\/paypal"/);
+  assert.equal(signed.includes('class="shared-preview"'), false);
+  assert.equal(signed.includes("og:title"), false);
+  assert.equal(signed.includes("Sign in to see the full job and apply"), false);
+});
+
 test("missing/offline backend and safe return targets fail closed without job HTML", async () => {
   for (const env of [publicEnv, apiEnv]) {
     const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), snapshot, env, async () => { throw new Error("offline"); });
@@ -446,6 +566,72 @@ test("missing/offline backend and safe return targets fail closed without job HT
   }
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
+  const overlong = "/jobs/" + "a".repeat(64) + "?from=" + encodeURIComponent("/jobs?q=" + "b".repeat(450));
+  assert.ok(overlong.length > 500);
+  assert.equal(safeJobNext(overlong), "/jobs");
+});
+
+test("sign-in keeps the job and drops list context that is unsupported or overlong", async () => {
+  const fit = "/jobs?q=paypal&field=software_it";
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", fit), "/jobs/soft-paypal?from=" + encodeURIComponent(fit));
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", null), "/jobs/soft-paypal");
+  for (const unsupported of ["/profile", "/jobs/other", "https://evil.example/jobs?q=paypal", "/jobs?q=paypal&q=other", "//evil.example/jobs", "/jobs#fragment"]) {
+    assert.equal(jobSignInReturn("/jobs/soft-paypal", unsupported), "/jobs/soft-paypal", unsupported);
+  }
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", "/jobs?q=paypal&next=/admin"), "/jobs/soft-paypal?from=" + encodeURIComponent("/jobs?q=paypal"));
+  const longList = "/jobs?q=" + "a".repeat(480);
+  assert.ok(("/jobs/soft-paypal?from=" + encodeURIComponent(longList)).length > 500);
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", longList), "/jobs/soft-paypal");
+
+  const kept = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(fit)), snapshot, apiEnv, apiFetch));
+  assert.match(kept, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal%3Ffrom%3D%252Fjobs%253Fq%253Dpaypal%2526field%253Dsoftware_it"/);
+
+  const dropped = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(longList)), snapshot, apiEnv, apiFetch));
+  assert.match(dropped, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
+  assert.equal(dropped.includes("aaaa"), false);
+
+  const expired = async (from: string) => {
+    const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(from), { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => Response.json({ code: "signed_out" }, { status: 401 }));
+    assert.equal(response.status, 303);
+    assert.equal(await response.text(), "");
+    return new URL(response.headers.get("location")!, "https://preview.local").searchParams.get("next");
+  };
+  assert.equal(await expired(fit), "/jobs/soft-paypal?from=" + encodeURIComponent(fit));
+  assert.equal(await expired(longList), "/jobs/soft-paypal");
+  assert.equal(await expired("/profile"), "/jobs/soft-paypal");
+});
+
+test("a shared link opens that job's panel after sign-in, with or without list context", async () => {
+  const open = async (from: string) => {
+    const shared = await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(from)), snapshot, apiEnv, apiFetch);
+    assert.equal(shared.status, 200);
+    const html = await shared.text();
+    assert.match(html, /class="shared-preview"/);
+    assert.match(html, /<h1>Sr Software Engineer<\/h1>/);
+    const href = html.match(/href="(\/signin\?[^"]+)"/);
+    if (href === null || href[1] === undefined) throw new Error("missing sign-in link");
+    const next = new URL(href[1], "https://preview.local").searchParams.get("next");
+    if (next === null) throw new Error("missing sign-in return");
+    assert.equal(next, jobSignInReturn("/jobs/soft-paypal", from));
+    const signed = await handleRequest(new Request("https://preview.local" + next, { headers: { cookie: unitCookie } }), snapshot, apiEnv, apiFetch);
+    assert.equal(signed.status, 200);
+    const panel = await signed.text();
+    assert.match(panel, /id="job-panel"/);
+    assert.match(panel, /id="job-panel-title">Sr Software Engineer/);
+    assert.match(panel, /Apply on the company site/);
+    assert.equal(panel.includes('class="shared-preview"'), false);
+    assert.equal(panel.includes("og:title"), false);
+    return panel;
+  };
+  const normal = await open("/jobs?q=paypal&type=internship&page=2");
+  assert.match(normal, /href="\/jobs\?q=paypal&amp;type=internship&amp;page=2" data-panel-close/);
+  const invalid = await open("/profile");
+  assert.match(invalid, /href="\/jobs" data-panel-close/);
+  assert.equal(invalid.includes("from=%2Fprofile"), false);
+  assert.equal(invalid.includes("from=/profile"), false);
+  const overlong = await open("/jobs?q=" + "a".repeat(480));
+  assert.match(overlong, /href="\/jobs" data-panel-close/);
+  assert.equal(overlong.includes("aaaa"), false);
 });
 
 test("signed-out landing and alternate routes contain no individual job metadata", async () => {

@@ -3,13 +3,14 @@ import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
-import { fetchLiveJob, fetchLiveList } from "./live.ts";
+import { fetchLiveJob, fetchLiveList, fetchSharedPreview } from "./live.ts";
 import { edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot } from "./types.ts";
 import {
   FAVICON_SVG,
+  escapeHtml,
   jobDocumentTitle,
   renderProfile,
   renderPrivacy,
@@ -18,6 +19,7 @@ import {
   renderJobFrame,
   renderJobPanel,
   renderJobs,
+  renderSharedJob,
   renderStatus,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
@@ -43,12 +45,45 @@ export function safeJobNext(raw: string | null): string {
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
 
-/** A panel may return only to the jobs list. Valid filters and the page are kept; anything else becomes /jobs. */
-export function safeListReturn(raw: string | null): string {
-  const next = safeNext(raw, "/jobs");
-  const url = new URL(next, BASE);
-  if (url.pathname !== "/jobs") return "/jobs";
+const SINGLE_JOB = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/;
+
+/**
+ * The one jobs-list context for the signed-in panel and the sign-in return.
+ * It must be a same-origin /jobs URL within 500 characters, with no credentials,
+ * hash, backslash or repeated parameter. Supported filters and the page are kept
+ * in canonical form. Any other parameter is omitted. Anything else is not a list.
+ */
+function jobsListContext(raw: string | null): string | null {
+  if (raw === null || raw.length === 0 || raw.length > 500 || raw.includes("\\")) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, BASE);
+  } catch {
+    return null;
+  }
+  if (url.origin !== BASE || url.username !== "" || url.password !== "" || url.hash !== "") return null;
+  if (url.pathname !== "/jobs") return null;
+  const keys = [...url.searchParams.keys()];
+  if (new Set(keys).size !== keys.length) return null;
   return jobsHref(parseJobQuery(url));
+}
+
+/** A panel returns only to that list. An unsupported context becomes /jobs. */
+export function safeListReturn(raw: string | null): string {
+  return jobsListContext(raw) ?? "/jobs";
+}
+
+/**
+ * Sign-in destination for one job. The same list context is kept only when the
+ * original assembled return still fits in 500 characters. Otherwise the job path is kept.
+ */
+export function jobSignInReturn(path: string, from: string | null): string {
+  if (!SINGLE_JOB.test(path)) return "/jobs";
+  const list = jobsListContext(from);
+  if (list === null || from === null) return path;
+  if (`${path}?from=${encodeURIComponent(from)}`.length > 500) return path;
+  const destination = `${path}?from=${encodeURIComponent(list)}`;
+  return destination.length <= 500 ? destination : path;
 }
 
 function nextCookie(next: string, secure: boolean): string {
@@ -177,15 +212,31 @@ function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
 }
 
 function pageReturn(path: string, url: URL): string {
-  const job = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
-  if (job) return `${path}?from=${encodeURIComponent(safeListReturn(url.searchParams.get("from")))}`;
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
   return safeNext(path + url.search, path === "" ? "/" : path);
+}
+
+function sessionReturn(path: string, url: URL): string {
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
+  return safeJobNext(url.pathname + url.search);
 }
 
 function listQueryFrom(from: string): JobQuery {
   const parsed = new URL(from, BASE);
   if (parsed.pathname !== "/jobs") return parseJobQuery(new URL("/jobs", BASE));
   return parseJobQuery(parsed);
+}
+
+function publicOrigin(env: AccountEnv): string | null {
+  try {
+    const configured = env.NAUKRI247_PUBLIC_ORIGIN ?? "https://naukri247.tech";
+    const canonical = new URL(configured);
+    if (configured !== canonical.origin || canonical.username || canonical.password ||
+      !(canonical.protocol === "https:" || (canonical.protocol === "http:" && canonical.hostname === "127.0.0.1"))) return null;
+    return canonical.origin;
+  } catch {
+    return null;
+  }
 }
 
 function liveView(query: JobQuery, list: LiveList): ListView {
@@ -270,17 +321,21 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
 
-  const protectedPage = path === "/profile" || path === "/jobs" || path.startsWith("/jobs/");
-  if (protectedPage || cookies.has("__Host-naukri247_session")) {
-    // Validate the opaque session on EVERY job response before parsing/looking up any job.
+  const singleJob = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.test(path);
+  const hasSession = cookies.has("__Host-naukri247_session");
+  // List, profile and any non-canonical job path stay signed-in. A single job with no session
+  // cookie is the public preview (D-064). A presented session is still validated first.
+  const protectedPage = path === "/profile" || path === "/jobs" || (path.startsWith("/jobs/") && !singleJob);
+  const sessionGate = protectedPage || (singleJob && hasSession);
+  if (sessionGate || hasSession) {
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
-    const destination = safeJobNext(url.pathname + url.search);
+    const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
     let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
-    if (protectedPage && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
+    if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
       const query = new URLSearchParams({ next: destination });
       if (notice) query.set("notice", notice);
@@ -288,7 +343,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    if (protectedPage && path !== "/profile" && identity.profilePrompt !== false) {
+    if (sessionGate && path !== "/profile" && identity.profilePrompt !== false) {
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
@@ -362,7 +417,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
   const closed = (live: Live<unknown>): Response | null => {
     if (live.kind !== "signed_out" && live.kind !== "account_unavailable" && live.kind !== "prompt") return null;
-    const destination = safeJobNext(url.pathname + url.search);
+    const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     const query = new URLSearchParams({ next: destination });
     if (live.kind === "account_unavailable") query.set("notice", "account_unavailable");
@@ -388,6 +443,26 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
+    if (!chrome.account) {
+      const destination = jobSignInReturn(path, url.searchParams.get("from"));
+      const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
+      const signUp = "/signup?" + new URLSearchParams({ next: destination }).toString();
+      const signInLink = `<a class="btn primary" href="${escapeHtml(signIn)}">Sign in to see the full job and apply</a>`;
+      const preview = await fetchSharedPreview(request, env, accountFetch, id);
+      if (preview.kind === "ok") {
+        const origin = publicOrigin(env);
+        return respond(renderSharedJob(preview.value, signIn, signUp, chrome, origin === null ? "" : `${origin}${path}`), 200);
+      }
+      if (preview.kind === "limited") {
+        const response = respond(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", signInLink), 429);
+        response.headers.set("retry-after", String(preview.retry));
+        return response;
+      }
+      if (preview.kind === "not_found") {
+        return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", signInLink), 404);
+      }
+      return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now. Try again in a moment.", signInLink), 503);
+    }
     const from = safeListReturn(url.searchParams.get("from"));
     const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     const live = await fetchLiveJob(request, env, accountFetch, id);

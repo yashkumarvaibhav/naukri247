@@ -53,6 +53,7 @@ class JobsIntegrationTest {
 
   @LocalServerPort int port;
   @Autowired Accounts a;
+  @Autowired Jobs jobs;
   @Autowired JdbcTemplate db;
   final HttpClient http = HttpClient.newHttpClient();
   String token;
@@ -289,13 +290,89 @@ class JobsIntegrationTest {
               null));
       assertEquals("9100", slugs(json("/api/jobs")).getFirst());
       assertEquals(200, get("/api/jobs/9100", token).statusCode());
+      var preview = get("/api/jobs/9100/preview", null);
+      assertEquals(200, preview.statusCode(), preview.body());
+      assertEquals(Set.of("title", "company"), JSONObjectUtils.parse(preview.body()).keySet());
+      assertEquals(
+          "Brand New Backend Engineer", JSONObjectUtils.parse(preview.body()).get("title"));
+      assertEquals("Live Co", JSONObjectUtils.parse(preview.body()).get("company"));
       try (var s = c.createStatement()) {
         s.execute("DELETE FROM jobs.jobs WHERE id = 9100");
         s.execute("DELETE FROM jobs.companies WHERE name = 'Live Co'");
       }
       assertEquals("9015", slugs(json("/api/jobs")).getFirst());
       assertEquals(404, get("/api/jobs/9100", token).statusCode());
+      var withdrawn = get("/api/jobs/9100/preview", null);
+      assertEquals(404, withdrawn.statusCode(), withdrawn.body());
+      assertFalse(withdrawn.body().contains("Live Co"));
+      assertFalse(withdrawn.body().contains("Brand New"));
     }
+  }
+
+  @Test
+  void publicPreviewSelectsTitleAndCompanyOnly() throws Exception {
+    assertTrue(Jobs.PREVIEW_SQL.contains("jobs.published_jobs"));
+    String sql = Jobs.PREVIEW_SQL.toLowerCase(Locale.ROOT);
+    for (String forbidden :
+        List.of("description", "apply", "location", "salary", "domains", "experience", "job_type"))
+      assertFalse(sql.contains(forbidden), forbidden);
+    var open = get("/api/jobs/9001/preview", null);
+    assertEquals(200, open.statusCode(), open.body());
+    assertEquals("private, no-store", open.headers().firstValue("Cache-Control").orElse(""));
+    var body = JSONObjectUtils.parse(open.body());
+    assertEquals(Set.of("title", "company"), body.keySet());
+    assertEquals("Sr Software Engineer", body.get("title"));
+    assertEquals("PayPal", body.get("company"));
+    for (String leaked :
+        List.of(
+            "Bengaluru",
+            "example.com",
+            "Role overview",
+            "payment systems",
+            "description",
+            "apply",
+            "location",
+            "salary"))
+      assertFalse(
+          open.body().toLowerCase(Locale.ROOT).contains(leaked.toLowerCase(Locale.ROOT)), leaked);
+    var signed = JSONObjectUtils.parse(get("/api/jobs/9001/preview", token).body());
+    assertEquals(Set.of("title", "company"), signed.keySet());
+    assertEquals(401, get("/api/jobs", null).statusCode());
+    assertEquals(401, get("/api/jobs/9001", null).statusCode());
+    var nested = get("/api/jobs/9001/preview/extra", null);
+    assertNotEquals(200, nested.statusCode());
+    assertFalse(nested.body().contains("PayPal"));
+    for (String missing : List.of("9025", "9026", "99999", "abc", "0", "9001x")) {
+      var gone = get("/api/jobs/" + missing + "/preview", null);
+      assertEquals(404, gone.statusCode(), missing + " " + gone.body());
+      assertEquals(Set.of("code"), JSONObjectUtils.parse(gone.body()).keySet(), missing);
+      assertFalse(gone.body().contains("PayPal"), missing);
+      assertFalse(gone.body().contains("US Only"), missing);
+      assertFalse(gone.body().contains("Sales"), missing);
+    }
+  }
+
+  @Test
+  void publicPreviewRateLimitAnswers429WithRetryAfter() throws Exception {
+    clock.instant = Instant.parse("2026-11-06T12:00:05Z");
+    int signedInKeys = jobs.windows.size();
+    for (int i = 0; i < Jobs.PREVIEW_PER_MINUTE; i++)
+      assertEquals(200, get("/api/jobs/9002/preview", null).statusCode(), "call " + i);
+    var limited = get("/api/jobs/9002/preview", null);
+    assertEquals(429, limited.statusCode());
+    assertEquals("55", limited.headers().firstValue("Retry-After").orElse(""));
+    assertEquals("too_many_searches", JSONObjectUtils.parse(limited.body()).get("code"));
+    assertEquals(Set.of("code", "retryAfter"), JSONObjectUtils.parse(limited.body()).keySet());
+    assertFalse(limited.body().contains("Cisco"));
+    assertFalse(limited.body().contains("Platform"));
+    assertEquals(signedInKeys, jobs.windows.size());
+    assertEquals(200, get("/api/jobs/9001", token).statusCode());
+    assertEquals(200, get("/api/jobs?q=paypal", token).statusCode());
+    assertTrue(jobs.windows.size() > signedInKeys);
+    clock.advance(Duration.ofSeconds(61));
+    assertEquals(200, get("/api/jobs/9002/preview", null).statusCode());
+    var again = JSONObjectUtils.parse(get("/api/jobs/9002/preview", null).body());
+    assertEquals(Set.of("title", "company"), again.keySet());
   }
 
   @Test

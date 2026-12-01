@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forwardAccount } from "./accounts.ts";
+import { forwardAccount, readApi } from "./accounts.ts";
 
 test("missing or malformed API is calm and cannot authenticate", async () => {
   for (const origin of [undefined, "http://evil.test", "https://u:p@evil.test", "https://api.test/path"]) {
@@ -19,6 +19,22 @@ test("fixed upstream strips forged proxy headers and relays cookies without cach
   const headers = new Headers(observed!.headers); assert.equal(headers.get("origin"), "https://evil.test");
   assert.equal(headers.get("x-csrf-token"), "wrong"); assert.equal(headers.has("x-forwarded-for"), false); assert.equal(headers.has("x-naukri247-client-ip"), false);
   assert.equal(response.headers.get("cache-control"), "private, no-store"); assert.equal(response.headers.getSetCookie().length, 1);
+});
+test("public job preview is gateway-only and is not a browser route", async () => {
+  assert.equal((await forwardAccount(new Request("https://naukri247.tech/api/jobs/9001/preview", { headers: { cookie: "__Host-naukri247_session=secret" } }), { NAUKRI247_API_ORIGIN: "https://api.test" }, async () => { throw new Error("must not forward"); })).status, 404);
+  let cookie: string | null = "unset";
+  const preview = await readApi(new Request("https://naukri247.tech/jobs/9001", { headers: { cookie: "__Host-naukri247_session=secret" } }), { NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "ephemeral-ci-boundary" }, async (_url, init) => {
+    cookie = new Headers(init?.headers).get("cookie");
+    return Response.json({ title: "T", company: "C" });
+  }, "/api/jobs/9001/preview");
+  assert.equal(preview?.status, 200);
+  assert.equal(cookie, null);
+  const detail = await readApi(new Request("https://naukri247.tech/jobs/9001", { headers: { cookie: "__Host-naukri247_session=secret" } }), { NAUKRI247_API_ORIGIN: "https://api.test" }, async (_url, init) => {
+    cookie = new Headers(init?.headers).get("cookie");
+    return Response.json({});
+  }, "/api/jobs/9001");
+  assert.equal(detail?.status, 200);
+  assert.match(cookie ?? "", /secret/);
 });
 test("unknown API routes never forward and callback failures land calmly", async () => {
   assert.equal((await forwardAccount(new Request("https://naukri247.tech/api/test/mail"), {})).status, 404);

@@ -1,0 +1,39 @@
+# 03b — integrated job view
+
+Branch `task/03b-integrated-job-view`. 2026-12-02. CI only; nothing run on the laptop; no merge to main, no deploy, no production access.
+
+## Progress (for a fresh chat)
+
+- [x] Confirmed the audited heads: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Both stay ancestors of this branch.
+- [x] Merged the preview into the panel head. Conflicts were only in `docs/SPEC.md`, `web/src/http.ts`, `web/src/http.test.ts` and `web/src/render.ts`.
+- [x] One jobs-list context (`jobsListContext`) serves the panel return and the sign-in return. A normal list keeps filters and page. An invalid value keeps the job and drops that context. An overlong original return does the same.
+- [ ] Final pushed SHA and the Actions evidence for API, web, crawler, and dev/production browsers. Filled in after the push.
+
+## What changed
+
+The signed-out `/jobs/<id>` page is still title and company only, with `noindex`, Open Graph title and company, branding, the footer disclaimer, and no description, location, pay, employer Apply link, or saved snapshot. The preview read stays gateway-only, off the browser allowlist, and on its own limiter (256 clients, 60 each, 1,024 overall per minute).
+
+A presented session is still checked first. An active complete session gets the signed-in panel: the list stays up, Apply is first, Share uses the canonical `/jobs/<id>`, a saved detail keeps its dated notice, and a phone sheet keeps keyboard focus inside. Expired, locked, onboarding and unanswered-prompt sessions still redirect and do not see the preview.
+
+`jobsListContext` is the only list parser. A value is kept when it is a same-origin `/jobs` URL within 500 characters, with no credentials, hash, backslash or repeated parameter. Supported filters and the page are canonical; any other parameter is omitted. The panel uses `/jobs` when that fails. Sign-in always names the same job, and adds the context only when the original assembled return still fits in 500 characters.
+
+Signing in from the shared link opens that job in the panel. A short list such as `/jobs?q=paypal&page=2` keeps the filters, the page and Back to results. `/profile`, a repeated parameter, or a non-list URL keeps the job and closes to `/jobs`. A list whose original return exceeds 500 characters does the same.
+
+## Tests
+
+- `web/src/http.test.ts` — signed-out title/company and Open Graph, the shared context, and a follow-through for a normal, invalid and overlong return into `#job-panel`. Panel checks for the saved-detail notice, standalone frame, Apply and share stay.
+- `web/browser/shared-preview.spec.ts` — shared link, sign-in, the exact job panel, Back to results with `q` and `page`, then the same job without context for `/profile` and for a 480-character query. Viewport capture `shared-03-panel` at 360 and 1280. The signed-out captures stay full page.
+- Existing API, web, crawler, and dev/production browser suites are unchanged in what they run. Production browsers include `shared-preview.spec.ts`.
+
+## Commands
+
+Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/api.yml`, `.github/workflows/web.yml` and `.github/workflows/crawler.yml`. No production or live-provider commands. `.cursor/` is not part of the commit.
+
+## CI evidence
+
+Pending the push of this integration. The final SHA and the run URLs go in the next update of this report.
+
+## Open issues
+
+- Not merged to main and not deployed.
+- The public preview limiter is still in memory on the single API process. A restart clears it.

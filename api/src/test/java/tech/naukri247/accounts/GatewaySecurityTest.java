@@ -57,6 +57,7 @@ class GatewaySecurityTest {
           "/api/account/sessions",
           "/api/jobs",
           "/api/jobs/9001",
+          "/api/jobs/9001/preview",
           "/api/stats",
           "/api/unknown"
         }) {
@@ -111,6 +112,7 @@ class GatewaySecurityTest {
           "/api/account/sessions",
           "/api/jobs",
           "/api/jobs/9001",
+          "/api/jobs/9001/preview",
           "/api/unknown"
         }) {
       // This MVC slice has only the health controller. Other routes reach routing (404),
