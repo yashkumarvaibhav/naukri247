@@ -9,7 +9,7 @@ Branch `task/03b-integrated-job-view`, starting from `551dcf392022262885c08a0b27
 - [x] The description scrolls inside the panel. A wheel over the panel does not move the results or the page, at the default width, after a drag, and at both scroll ends.
 - [x] Below 960px the sheet stays full screen, scrolls on its own, and has no divider. A standalone detail has no divider.
 - [x] `d2339fe` web and crawler passed. API browsers failed on desktop at 959px: a wheel over the sheet moved the page. The phone sheet now locks document scroll as well as the body.
-- [ ] Actions evidence for the fix is recorded after the push.
+- [x] `c26e376086d1b0b531a5515ab4364c53613aa79d` api, web, and crawler Actions passed, including connected and production browsers, jobs-down, the stopped API, and the resize captures.
 
 ## What changed
 
@@ -37,7 +37,17 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 - crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46732342241
 - api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46732341978 — desktop `live-jobs.spec.ts` at 959px, `window.scrollY` moved from 16 to 56 during a wheel over the sheet. Mobile passed. 59 passed, 1 failed, 12 skipped.
 
-The parent of this work is `551dcf392022262885c08a0b279eabc71452c552`. The fix's run URLs are added when those runs finish.
+`c26e376086d1b0b531a5515ab4364c53613aa79d` (exact SHA, resize behavior):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734992568
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734992553
+- api passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734992679 — connected browsers at 360 and 1280, production browsers (including `live-jobs.spec.ts`), jobs-down for dev and production, the stopped API, and `git diff --exit-code -- api/src`.
+
+Viewport captures from that run: `live-06-resize-wide` and `live-07-resize-narrow` at 1280, `live-08-resize-sheet` at 360, and `live-09-resize-960` with the viewport set to 960. They are in `naukri247-release-review-c26e376086d1b0b531a5515ab4364c53613aa79d` (`web/test-results/production-connected/**/live-*.png`).
+
+Nothing was built, linted, or browsed on the laptop. Pushes were `git add` of the named paths, then `git commit`, then `git push origin HEAD:task/03b-integrated-job-view`. `.cursor/` stayed untracked.
+
+This report is docs-only on top of `c26e376086d1b0b531a5515ab4364c53613aa79d`. That parent is the SHA Actions verified. The branch started from `551dcf392022262885c08a0b279eabc71452c552`.
 
 ## Open issues
 
