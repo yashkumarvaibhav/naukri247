@@ -6,7 +6,7 @@
 
 - **Done:** Keka and Zoho Recruit connectors, fixtures and tests carried onto this tree. Migration `010` sorts after `009` and only widens `boards_platform_check`. Saved Common Crawl rows normalized offline to `crawler/data/02c-1-lite/candidates.csv`. Darwinbox and Freshteam stay paused. No seed promotion.
 - **Audit fixes:** the three findings in the parent `audits/02c-1-lite-connector-prep.md` are fixed in `38f0c93c6c9c610e8988358e1766ecc1038494cb`. A broken Zoho portal or an unrecognized Publish value is a board error. Saved Zoho URLs use the whole decoded path segment, so the two invented `Carri` names are gone. Crawler run `46705855145` succeeded on that SHA. The recording commit is `600ac15a2f5b96e7273059379c5eb6e38a3d2ab8`; its crawler run `46706362148` is the head the follow-up audit reviewed.
-- **Connector correction:** the two findings in `audits/02c-1-lite-connector-fixes.md`. An empty Zoho list is a real board only when `pageJson` has a section block with `blocktype` `jobs`, the marker in the sanitised fixture. A title is optional. An empty `detail` object is a board failure. `1 year or 6 months` falls back to the description. `1 year 6 months` and `1 year and 6 months` stay 18 months. The 709-row manifest is unchanged. The crawler run for this correction is recorded under Validation once that exact SHA is green.
+- **Connector correction:** the two findings in `audits/02c-1-lite-connector-fixes.md` are fixed in `516d6eeeefd06c521056b6ac280dfad82d614516`. An empty Zoho list is a real board only when `pageJson` has a section block with `blocktype` `jobs`, the marker in the sanitised fixture. A title is optional. An empty `detail` object is a board failure. `1 year or 6 months` falls back to the description. `1 year 6 months` and `1 year and 6 months` stay 18 months. The 709-row manifest is unchanged. Crawler run `46707528120` succeeded on that SHA.
 - **Left:** the bounded verification pass below. It is not this task. The earlier docs commit records the crawler run of `bde04f727474952e7ad97075b9aeed387a8671d3`. That run is the preparation evidence. It does not cover these audit fixes.
 - **Not done here:** live board requests, Mudit, database writes, deploy, merge.
 - **CI:** crawler run `46694780446` on `bde04f727474952e7ad97075b9aeed387a8671d3` succeeded. See Validation.
@@ -178,6 +178,23 @@ gh run view 46705855145 --json headSha,status,conclusion,url,name
 
 Job `test` finished in 2m0s (job id `142851663077`). `headSha` is `38f0c93c6c9c610e8988358e1766ecc1038494cb`. Passed: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race ./...`, the classifier benchmark, the extraction sample, and `linux/amd64` plus `linux/arm64` builds. The only annotation is the existing Node.js 20 deprecation notice. The laptop did not run tests. The same push also started `web` run `46705855144` and `api` run `46705854979`. Those are not the crawler gate. This paragraph is a later docs commit and does not change the connectors.
 
+The docs commit that records that run is `600ac15a2f5b96e7273059379c5eb6e38a3d2ab8`. Its crawler run is [46706362148](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46706362148). The follow-up audit reviewed that SHA.
+
+Connector-correction evidence commit: `516d6eeeefd06c521056b6ac280dfad82d614516`.
+
+```text
+git push origin HEAD:task/02c-1-lite-connector-prep
+gh run list --commit 516d6eeeefd06c521056b6ac280dfad82d614516 --json databaseId,headSha,workflowName,status,conclusion,url
+gh run watch 46707528120 --exit-status
+gh run view 46707528120 --json headSha,status,conclusion,url,name
+```
+
+| Workflow | Run | SHA | Result |
+|---|---|---|---|
+| crawler | [46707528120](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46707528120) | `516d6eeeefd06c521056b6ac280dfad82d614516` | success |
+
+Job `test` finished in 1m56s (job id `142857684214`). `headSha` is `516d6eeeefd06c521056b6ac280dfad82d614516`. Passed: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race ./...`, the classifier benchmark, the extraction sample, and `linux/amd64` plus `linux/arm64` builds. The only annotation is the existing Node.js 20 deprecation notice. The laptop did not run tests. The same push also started `web` run `46707528055` and `api` run `46707528028`. Those are not the crawler gate. This paragraph is a later docs commit and does not change the connectors.
+
 ## Remaining gaps
 
 - Live verification of the 709 candidates, then any seed promotion, is a later pass. This preparation does not add companies or jobs.
@@ -185,4 +202,4 @@ Job `test` finished in 2m0s (job id `142851663077`). `headSha` is `38f0c93c6c9c6
 - `.eu`, `.com.au` and `.jp` Zoho hosts are outside D-067's lite scope.
 - Darwinbox and Freshteam stay paused, including the Darwinbox robots-redirect question in the `6e7db8a` report.
 - `010` is not applied to Azure. The orchestrator owns that.
-- The docs commit that records the audit-fix run is a later SHA. Its crawler run repeats the same checks and is not new connector evidence.
+- The docs commit that records the connector-correction run is a later SHA. Its crawler run repeats the same checks and is not new connector evidence.
