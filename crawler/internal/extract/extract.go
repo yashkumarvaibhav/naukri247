@@ -26,6 +26,9 @@ type Input struct {
 	Workplace    string
 	Compensation string
 	LocationMode string
+	// Experience is the source's structured experience field. When it parses,
+	// it wins over the description, like the API employment field.
+	Experience string
 }
 
 // Result is the facts worth storing. DetailsJSON is canonical.
@@ -36,6 +39,7 @@ type Result struct {
 	JobType             string
 	DurationMonths      *int16
 	Exp                 parse.Experience
+	ExpSource           string
 	Seniority           string
 	SeniorityConfidence string
 	Shift               string
@@ -66,7 +70,10 @@ func Run(in Input) Result {
 		v := int16(d) // #nosec G115 -- durationMonths only returns 1..36.
 		r.DurationMonths = &v
 	}
-	r.Exp = parse.ParseExperience(in.Title, text)
+	r.Exp, r.ExpSource = parse.ParseExperience(in.Title, text), "rules"
+	if e, ok := parse.StructuredExperience(in.Experience); ok {
+		r.Exp, r.ExpSource = e, "api"
+	}
 	r.WorkMode, r.OfficeDays, r.WorkSource = workMode(in)
 	r.Seniority, r.SeniorityConfidence = seniority(in.Title, r.JobType, r.Exp)
 	r.Shift = shiftOf(in.Title + "\n" + text)
@@ -436,17 +443,21 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 	if r.Shift != "" {
 		d.Shift = &strFact{Value: r.Shift, Source: "rules", Confidence: "high"}
 	}
+	expSource := r.ExpSource
+	if expSource == "" {
+		expSource = "rules"
+	}
 	if r.Exp.Known {
 		if !r.Exp.MaxOnly {
-			d.ExpMin = &intFact{Value: r.Exp.Min, Source: "rules", Confidence: "high"}
+			d.ExpMin = &intFact{Value: r.Exp.Min, Source: expSource, Confidence: "high"}
 		}
 		if !r.Exp.MaxNil {
-			d.ExpMax = &intFact{Value: r.Exp.Max, Source: "rules", Confidence: "high"}
+			d.ExpMax = &intFact{Value: r.Exp.Max, Source: expSource, Confidence: "high"}
 		}
 	}
 	if r.Exp.MonthsKnown {
-		d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
-		d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
+		d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: expSource, Confidence: "high"}
+		d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: expSource, Confidence: "high"}
 	}
 	if edu.Level != "" {
 		d.EducationLevel = &strFact{Value: edu.Level, Source: "rules", Confidence: "high"}

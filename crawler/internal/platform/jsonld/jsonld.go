@@ -134,7 +134,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			u, err := url.Parse(link)
 			if err == nil && u.Scheme == "https" && u.User == nil && len(out.DiscoveryLinks) < 500 {
 				host := strings.ToLower(u.Hostname())
-				for _, suffix := range []string{"greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "workable.com"} {
+				for _, suffix := range []string{"greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "workable.com", "keka.com", "zohorecruit.com", "zohorecruit.in"} {
 					if host == suffix || strings.HasSuffix(host, "."+suffix) {
 						out.DiscoveryLinks = append(out.DiscoveryLinks, link)
 						break

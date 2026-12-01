@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,9 +35,10 @@ func TestFreshExtractionMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := stringsJoin(versions, ",")
-	if got != "001,002,003,006,007,009" {
+	if got != "001,002,003,006,007,009,010" {
 		t.Fatalf("versions %s", got)
 	}
+	assertPlatformCheckAndPublishedView(t, ctx, s)
 	var details bool
 	if err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (
@@ -120,6 +122,61 @@ func TestUpgradeFrom003PreservesRows(t *testing.T) {
 	}
 	if searchSeniority != "" || searchSalary != 100 {
 		t.Fatalf("search seniority=%q salary=%d", searchSeniority, searchSalary)
+	}
+	var versions []string
+	rows, err := s.pool.Query(ctx, `SELECT version FROM jobs.schema_migrations ORDER BY version`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, v)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := stringsJoin(versions, ","); got != "001,002,003,006,007,009,010" {
+		t.Fatalf("upgrade versions %s", got)
+	}
+	assertPlatformCheckAndPublishedView(t, ctx, s)
+}
+
+func assertPlatformCheckAndPublishedView(t *testing.T, ctx context.Context, s *Store) {
+	t.Helper()
+	var def string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT pg_get_constraintdef(oid)
+		FROM pg_constraint
+		WHERE conname = 'boards_platform_check'
+		  AND conrelid = 'jobs.boards'::regclass`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "workable", "jsonld", "keka", "zohorecruit"} {
+		if !strings.Contains(def, "'"+name+"'") {
+			t.Fatalf("platform check missing %s: %s", name, def)
+		}
+	}
+	if strings.Contains(def, "darwinbox") || strings.Contains(def, "freshteam") {
+		t.Fatalf("paused platform admitted: %s", def)
+	}
+	var opts string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE(array_to_string(c.reloptions, ','), '')
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'jobs' AND c.relname = 'published_jobs'`).Scan(&opts); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(opts, "security_barrier=true") {
+		t.Fatalf("published_jobs options %q", opts)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_jobs`).Scan(&n); err != nil {
+		t.Fatal(err)
 	}
 }
 

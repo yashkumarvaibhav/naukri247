@@ -38,7 +38,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	ex := extract.Run(extract.Input{
 		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
-		LocationMode: place.WorkMode,
+		LocationMode: place.WorkMode, Experience: p.Experience,
 	})
 	var expMin, expMax *int16
 	if ex.Exp.Known {
