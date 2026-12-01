@@ -8,7 +8,8 @@ Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only;
 - [x] `3c59702` web unit test failed: the share-menu check treated `type="button"` as a filter. Assertion narrowed in `5f6e5ae`.
 - [x] `5f6e5ae` web and crawler Actions passed. API connected browsers failed on both viewports: Share is a `summary` with `display: inline-flex`, so Chromium does not expose it as a button.
 - [x] `5ec706f` web and crawler passed. API browsers: desktop live jobs passed. Mobile returned to the filter form's full query (`q=&field=all&type=internship&…`) via history, which the test had required to be exactly `/jobs?type=internship`.
-- [ ] Exact-SHA Actions for the list-URL assertion recorded below.
+- [x] `1b722a9` web, crawler, and api Actions passed, including both themes and 360/1280.
+- [x] This report records that evidence. It does not change the panel.
 
 ## What changed
 
@@ -43,7 +44,17 @@ If the extra list read is rate-limited after the job itself loaded, the job stil
 - crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699108080
 - api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699107851 — mobile `live-jobs.spec.ts` reached the light panel, then Back restored the filter form's full query string. Desktop passed. 53 passed, 1 failed, 8 skipped.
 
-The list assertion now accepts that query when it is still the jobs list and `type=internship`. Exact-SHA runs for that assertion are not recorded yet.
+`1b722a9d44caf9af3eb5bcfce1b34c6b20968743` (exact SHA, panel behavior):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46701220068
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46701219605
+- api passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46701219363
+  - connected browsers: 54 passed, 8 skipped (fallback and outage specs, which run in later steps)
+  - production browsers, including `live-jobs.spec.ts` at 360 and 1280: 52 passed
+  - jobs read revoked, dev and production: 2 passed each
+  - stopped API fails closed: setup 1 + 1, then 2 and 4 passed
+
+Nothing was built, linted, or browsed on the laptop. Pushes were `git add` of the named paths, then `git commit`, then `git push origin HEAD:task/03b-panel-share-controls`. Blocked and not run: a local `node --experimental-strip-types` syntax check, `gh run cancel` of the superseded api/crawler runs, `gh run download`, and `gh api` for the artifact list.
 
 ## Open issues
 
