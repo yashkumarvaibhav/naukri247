@@ -304,3 +304,14 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 |---|---|---|---|---|
 | D-071 | kept | `styles.ts` divider and contained scroll; `render.ts` separator; `panel.ts` drag, arrows, wheel | existing `http.test.ts` separator cases; `live-jobs.spec.ts`; `jobs-fallback.spec.ts` | Phone sheet stays full screen. Standalone detail has no divider. Public preview, sign-in return, Apply, Share, focus, Back/Escape and the saved notice stay. |
 | D-072 | corrected | `--line` `#303035` / `#d4d4d8` on static cards and panels; `--edge` `#8a8a96` / `#6a6a74` on fields, buttons and checks; focus stays `--accent` plus `--accent-glow`; `/check.svg` and `/check-light.svg` | `http.test.ts` tokens, both check assets, and `img-src 'self'` without a data URL; `theme-palette.spec.ts` reads pixels from a checked box in both themes | A blocked image leaves a solid orange square, which the pixel samples reject. |
+
+## 03e — job panel interaction (2026-12-02)
+
+Branch `task/03e-job-panel-interaction` from `60962d9`. Evidence: `docs/reports/03e-job-panel-interaction.md`. USS 360 tokens are unchanged.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| U-13 panel | updated | `render.ts` toolbar, heading and detail scroller; `styles.ts` collapse, anchored share menu, phone wrap; `panel.ts` pending, abort, in-place retry, Hide/Show results | `http.test.ts` toolbar order and standalone frame; `live-jobs.spec.ts` detail scroll and share anchor; `panel-interaction.spec.ts` collapse, 959/960, pending, stale reply, retry, both themes | Results stay mounted. Collapse keeps the selection, query, scroll and divider width. Ordinary fragment failure does not navigate again. Auth loss still goes to sign-in. |
+| U-13 share | updated | `shareMenu` Copy link, then native share, then the six destinations; canonical URL unchanged | `share.test.ts`; `http.test.ts`; `panel-interaction.spec.ts` keyboard, Escape, outside click, canonical link | Open job in new tab uses `layout=job` and is not the shared URL. |
+| LJ-3 / LJ-5 / LJ-9 | kept | `http.ts` starts the signed-in detail read with the session check and renders only after it; `layout=job` skips the list read; public preview stays title and company | `http.test.ts` overlap gates, 401 and profile-prompt bodies, standalone list-read count, signed-out `layout=job` | Saved fallback and employer URL checks are unchanged. A presented session is still validated before private or saved text is written. |
+| Theme | updated | `PAGE_SCRIPT` paints the theme before the preference POST; `POST /theme` returns 204 for `x-naukri247-theme: 1` and still 303 for the form | `http.test.ts` 204, 303 and a rejected origin; `preview.spec.ts` script-off form; `panel-interaction.spec.ts` held request, ordered clicks, reload | The open panel, scroll and URL stay. The last click is the stored theme. |

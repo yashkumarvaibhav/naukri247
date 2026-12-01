@@ -215,6 +215,29 @@ test("intro is first visit only and the how steps play in sequence", async () =>
   assert.equal(themed.status, 303);
   assert.equal(themed.headers.get("location"), "/jobs?field=software_it");
   assert.match(themed.headers.get("set-cookie") ?? "", /naukri247_theme=light/);
+  const preference = await handleRequest(
+    new Request("https://preview.local/theme", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local", "x-naukri247-theme": "1" },
+      body: "theme=dark&next=/jobs/soft-paypal",
+    }),
+    snapshot,
+    publicEnv,
+  );
+  assert.equal(preference.status, 204);
+  assert.equal(preference.headers.get("location"), null);
+  assert.match(preference.headers.get("set-cookie") ?? "", /naukri247_theme=dark/);
+  const preferenceOrigin = await handleRequest(
+    new Request("https://preview.local/theme", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.test", "x-naukri247-theme": "1" },
+      body: "theme=light&next=/jobs",
+    }),
+    snapshot,
+    publicEnv,
+  );
+  assert.equal(preferenceOrigin.status, 403);
+  assert.equal(preferenceOrigin.headers.get("set-cookie"), null);
   const light = await text(await get("/jobs?field=software_it", "naukri247_theme=light"));
   assert.match(light, /data-theme="light"/);
   assert.match(light, /Dark theme/);
@@ -304,23 +327,33 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.match(intern, /<h2 id="about-job">About the job<\/h2><p>Line one<br>still one<\/p><p>&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt; &amp; &lt;b&gt;two&lt;\/b&gt;<\/p>/);
   assert.equal(intern.includes("<script>alert"), false);
   assert.equal(intern.includes("<b>two</b>"), false);
-  const article = intern.slice(intern.indexOf('<article class="detail">'), intern.indexOf("</article>"));
-  assert.ok(article.indexOf("Apply on the company site") < article.indexOf("<h1"));
-  assert.ok(article.indexOf("<h1") < article.indexOf("About the job"));
+  const titleAt = intern.indexOf('id="job-panel-title"');
+  const applyAt = intern.indexOf("Apply on the company site");
+  const aboutAt = intern.indexOf("About the job");
+  assert.ok(titleAt > 0 && titleAt < applyAt && applyAt < aboutAt);
+  assert.match(intern, /<p class="company">/);
+  assert.match(intern, /aria-label="Hide results"/);
+  assert.match(intern, /aria-label="Share"/);
+  assert.match(intern, /aria-label="Open job in new tab"/);
+  assert.match(intern, /aria-label="Back to results"/);
+  assert.match(intern, /\/jobs\/soft-upto\?layout=job/);
   assert.match(intern, /id="job-panel"/);
+  assert.match(intern, /class="job-panel-scroll"/);
   assert.match(intern, /class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail"/);
   assert.match(intern, /class="jobs-shell"/);
+  assert.match(intern, /id="job-results"/);
   assert.match(intern, /class="cards"/);
   assert.match(intern, /<p class="page-title">Browse jobs<\/p>/);
   assert.equal(intern.includes('<h1 class="page-title">Browse jobs</h1>'), false);
   const share = shareBlock(intern);
   const canonical = "https://preview.local/jobs/soft-upto";
   const encoded = encodeURIComponent(canonical);
-  assert.match(share, /<summary class="btn tiny" role="button">Share<\/summary>/);
+  assert.match(share, /<summary class="btn tiny icon" role="button" aria-label="Share">/);
   for (const label of ["WhatsApp", "LinkedIn", "X", "Facebook", "Telegram", "Email"]) assert.match(share, new RegExp(`>${label}<`));
   assert.match(share, /Copy link/);
   assert.match(share, /Phone share sheet/);
   assert.match(share, /hidden data-native-share/);
+  assert.ok(share.indexOf("Copy link") < share.indexOf("data-native-share") && share.indexOf("data-native-share") < share.indexOf(">WhatsApp<"));
   assert.ok(share.includes(encoded), share);
   assert.equal(share.includes("example.com"), false);
   assert.equal(share.includes("from="), false);
@@ -401,6 +434,112 @@ test("a panel returns only to a jobs list and a saved detail keeps its own times
   assert.equal(frame.includes('role="separator"'), false);
   assert.match(frame, /href="\/jobs\?q=paypal&amp;page=2" data-panel-close/);
   assert.match(frame, /You&#39;re searching very quickly/);
+});
+
+test("detail read overlaps the session check and private text waits for it", async () => {
+  const events: string[] = [];
+  let releaseSession: () => void = () => {};
+  let releaseJob: () => void = () => {};
+  const sessionHeld = new Promise<void>((resolve) => { releaseSession = resolve; });
+  const jobHeld = new Promise<void>((resolve) => { releaseJob = resolve; });
+  const upstream: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    events.push("start " + url.pathname);
+    if (url.pathname === "/api/auth/me") await sessionHeld;
+    else if (/^\/api\/jobs\/[^/]+$/.test(url.pathname)) await jobHeld;
+    events.push("end " + url.pathname);
+    return apiFetch(input, init);
+  };
+  const pending = handleRequest(
+    new Request("https://preview.local/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", { headers: { cookie: unitCookie, "x-naukri247-panel": "1" } }),
+    snapshot,
+    apiEnv,
+    upstream,
+  );
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(events.includes("start /api/auth/me"), events.join(" "));
+    assert.ok(events.includes("start /api/jobs/soft-paypal"), events.join(" "));
+    assert.equal(events.includes("end /api/auth/me"), false);
+    assert.equal(events.includes("end /api/jobs/soft-paypal"), false);
+    assert.equal(events.some((event) => event === "start /api/jobs" || event.startsWith("start /api/jobs?")), false);
+  } finally {
+    releaseSession();
+    releaseJob();
+  }
+  const fragment = await pending;
+  assert.equal(fragment.status, 200);
+  const fragmentBody = await fragment.text();
+  assert.match(fragmentBody, /Sr Software Engineer/);
+  assert.match(fragmentBody, /class="company">PayPal/);
+  assert.equal(fragmentBody.includes('class="cards"'), false);
+
+  const secret = "SECRET DESCRIPTION";
+  const denied: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return Response.json({ authenticated: false }, { status: 401 });
+    if (/^\/api\/jobs\/[^/]+$/.test(url.pathname)) {
+      return Response.json({ slug: "soft-paypal", title: "SECRET TITLE", company: "SECRET CO", description: secret, descriptionTruncated: false, applyUrl: "https://example.com/jobs/paypal", domains: ["software_it"], locations: [], experienceMin: null, experienceMax: null, jobType: "full-time", postedAt: null });
+    }
+    return apiFetch(input, init);
+  };
+  const rejected = await get("/jobs/soft-paypal", "", denied);
+  assert.equal(rejected.status, 303);
+  assert.match(rejected.headers.get("location") ?? "", /^\/signin\?/);
+  assert.equal(await rejected.text(), "");
+  const prompted: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true });
+    if (/^\/api\/jobs\/[^/]+$/.test(url.pathname)) return Response.json({ slug: "soft-paypal", title: "SECRET TITLE", company: "SECRET CO", description: secret, descriptionTruncated: false, applyUrl: "https://example.com/jobs/paypal", domains: ["software_it"], locations: [], experienceMin: null, experienceMax: null, jobType: "full-time", postedAt: null });
+    return apiFetch(input, init);
+  };
+  const welcome = await get("/jobs/soft-paypal", "", prompted);
+  assert.equal(welcome.status, 303);
+  assert.match(welcome.headers.get("location") ?? "", /^\/accounts\/welcome\?/);
+  assert.equal((await welcome.text()).includes(secret), false);
+
+  const paths: string[] = [];
+  const recording: typeof fetch = async (input, init) => {
+    paths.push(new URL(String(input)).pathname);
+    return apiFetch(input, init);
+  };
+  const standalone = await get("/jobs/soft-paypal?layout=job&from=%2Fjobs%3Fq%3Dpaypal", "", recording);
+  assert.equal(standalone.status, 200);
+  assert.match(standalone.headers.get("cache-control") ?? "", /no-store/);
+  const standaloneBody = await standalone.text();
+  assert.match(standaloneBody, /data-panel-standalone/);
+  assert.match(standaloneBody, /Sr Software Engineer/);
+  assert.match(standaloneBody, /Apply on the company site/);
+  assert.match(standaloneBody, /href="\/jobs\?q=paypal" data-panel-close/);
+  assert.equal(standaloneBody.includes('class="cards"'), false);
+  assert.equal(standaloneBody.includes('class="job-split"'), false);
+  assert.equal(standaloneBody.includes("javascript:"), false);
+  assert.equal(paths.some((path) => path === "/api/jobs" || path.startsWith("/api/jobs?")), false);
+  assert.ok(paths.includes("/api/jobs/soft-paypal"));
+  assert.ok(paths.includes("/api/auth/me"));
+
+  const previewPaths: string[] = [];
+  const preview: typeof fetch = async (input, init) => {
+    previewPaths.push(new URL(String(input)).pathname);
+    return apiFetch(input, init);
+  };
+  const anon = await handleRequest(new Request("https://preview.local/jobs/soft-paypal?layout=job"), snapshot, apiEnv, preview);
+  assert.equal(anon.status, 200);
+  assert.match(anon.headers.get("cache-control") ?? "", /no-store/);
+  const anonBody = await anon.text();
+  assert.deepEqual(previewPaths, ["/api/jobs/soft-paypal/preview"]);
+  assert.match(anonBody, /Sr Software Engineer/);
+  assert.match(anonBody, /PayPal/);
+  assert.match(anonBody, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
+  assert.equal(anonBody.includes("layout=job"), false);
+  assert.equal(anonBody.includes("About the job"), false);
+  const unsafe = await text(await get("/jobs/soft-js?layout=job"));
+  assert.match(unsafe, /doesn&#39;t have a verified employer link/);
+  assert.equal(unsafe.includes("javascript:"), false);
+  assert.equal(unsafe.includes('class="cards"'), false);
+  assert.equal(unsafe.includes('class="job-split"'), false);
+  assert.equal(anonBody.includes("example.com"), false);
+  assert.equal(anonBody.includes(secret), false);
 });
 
 test("jobs read failure after a valid session shows the saved list with updated X ago, never an error", async () => {

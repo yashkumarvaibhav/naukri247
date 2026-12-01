@@ -48,7 +48,7 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   await page.goto("/jobs/9001");
   const apply = page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" });
   await expect(apply).toHaveAttribute("href", "https://example.com/jobs/paypal");
-  await tabTo(page, '.detail a[target="_blank"]');
+  await tabTo(page, '#job-panel a[aria-label="Apply on the company site (opens in a new tab)"]');
   await expect(apply).toBeFocused();
   if (testInfo.project.name === "mobile-360") {
     await page.keyboard.press("Escape");
@@ -59,6 +59,17 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await capture(page, testInfo, "detail-light");
   expect(errors).toEqual([]);
+});
+
+test("the theme form still switches theme when script is off", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/signin");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page).toHaveURL(/\/signin$/);
+  await context.close();
 });
 
 test("reduced motion makes the homepage static and skips the intro", async ({ page }) => {

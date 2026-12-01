@@ -1,0 +1,315 @@
+import { expect, test } from "./ci-test.ts";
+import { isolatedSession } from "./auth-fixture.ts";
+import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
+
+test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Panel interaction needs the isolated API with seeded jobs");
+
+async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  const path = info.outputPath(`${name}-${info.project.name}.png`);
+  await page.screenshot({ path, fullPage: false });
+  await info.attach(name, { path, contentType: "image/png" });
+}
+
+async function signedIn(page: Page, request: APIRequestContext, name: string): Promise<void> {
+  await page.context().addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await isolatedSession(page, request, name);
+}
+
+test("desktop results collapse in place and the phone sheet wraps Apply", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedIn(page, request, "collapse-" + info.project.name);
+
+  if (info.project.name === "mobile-360") {
+    await page.goto("/jobs/9001");
+    await expect(page.locator("#job-panel")).toBeFocused();
+    await expect(page.getByRole("button", { name: "Hide results" })).toBeHidden();
+    await expect(page.locator(".job-split")).toHaveCount(0);
+    const title = await page.locator("#job-panel-title").boundingBox();
+    const company = await page.locator("#job-panel .company").boundingBox();
+    const apply = await page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" }).boundingBox();
+    expect(title && company && apply).not.toBeNull();
+    expect(company!.y).toBeGreaterThan(title!.y);
+    expect(apply!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+    await capture(page, info, "panel-phone-dark");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.goto("/jobs/9001");
+    await capture(page, info, "panel-phone-light");
+    expect(errors).toEqual([]);
+    return;
+  }
+
+  await page.goto("/jobs");
+  await page.locator(".cards > .card").first().click();
+  await expect(page.locator("#job-panel-title")).toBeVisible();
+  const title = await page.locator("#job-panel-title").boundingBox();
+  const apply = await page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" }).boundingBox();
+  expect(title && apply && apply.x).toBeGreaterThan(title!.x + 24);
+  const url = page.url();
+  const selected = await page.locator('.cards a[aria-current="page"]').getAttribute("href");
+  const handle = await page.getByRole("separator", { name: "Resize job detail" }).boundingBox();
+  expect(handle).not.toBeNull();
+  const hx = handle!.x + handle!.width / 2;
+  const hy = handle!.y + Math.min(140, handle!.height / 2);
+  await page.mouse.move(hx, hy);
+  await page.mouse.down();
+  await page.mouse.move(hx - 100, hy, { steps: 8 });
+  await page.mouse.up();
+  const widened = Math.round((await page.locator("#job-panel").boundingBox())!.width);
+  const variable = await page.evaluate(() => document.querySelector(".jobs-shell")!.style.getPropertyValue("--job-panel-width"));
+  const toggle = page.getByRole("button", { name: "Hide results" });
+  await toggle.focus();
+  await page.evaluate(() => window.scrollTo(0, 220));
+  const scroll = await page.evaluate(() => window.scrollY);
+  expect(scroll).toBeGreaterThan(80);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Show results" })).toBeFocused();
+  await expect(page.locator("#job-results")).toBeHidden();
+  await expect(page.locator(".job-split")).toBeHidden();
+  await expect(page.locator(".cards > .card").first()).toBeAttached();
+  await expect(page).toHaveURL(url);
+  await expect(page.locator('.cards a[aria-current="page"]')).toHaveAttribute("href", selected ?? "");
+  expect(await page.evaluate(() => document.querySelector(".jobs-shell")!.style.getPropertyValue("--job-panel-width"))).toBe(variable);
+  await capture(page, info, "panel-collapsed-dark");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("#job-results")).toBeHidden();
+  await capture(page, info, "panel-collapsed-light");
+  await page.getByRole("button", { name: "Show results" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#job-results")).toBeVisible();
+  await expect(page.locator(".job-split")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+  expect(Math.abs(Math.round((await page.locator("#job-panel").boundingBox())!.width) - widened)).toBeLessThanOrEqual(2);
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await capture(page, info, "panel-desktop-dark");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await capture(page, info, "panel-desktop-light");
+
+  await page.setViewportSize({ width: 959, height: 900 });
+  await expect(page.getByRole("button", { name: /results/ })).toBeHidden();
+  await expect(page.locator(".job-split")).toHaveCount(0);
+  const sheet = await page.locator("#job-panel").boundingBox();
+  expect(sheet!.x).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 960, height: 900 });
+  await expect(page.getByRole("button", { name: "Hide results" })).toBeVisible();
+  await expect(page.locator(".job-split")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a held detail request paints pending, ignores a stale reply, and retries in place", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedIn(page, request, "pending-" + info.project.name);
+  await page.goto("/jobs");
+  const failed: string[] = [];
+  page.on("requestfailed", (req) => {
+    if (req.headers()["x-naukri247-panel"] === "1") failed.push(new URL(req.url()).pathname);
+  });
+  const queued: Array<{ path: string; done: () => void }> = [];
+  await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
+    if (route.request().headers()["x-naukri247-panel"] !== "1") {
+      await route.continue();
+      return;
+    }
+    await new Promise<void>((resolve) => queued.push({ path: new URL(route.request().url()).pathname, done: resolve }));
+    try { await route.continue(); } catch { /* the browser aborted this request */ }
+  });
+  const cards = page.locator(".cards > .card");
+  const firstTitle = (await cards.nth(0).locator("h2").innerText()).trim();
+  const secondTitle = (await cards.nth(1).locator("h2").innerText()).trim();
+  const firstPath = new URL((await cards.nth(0).getAttribute("href")) ?? "", "http://127.0.0.1:4173").pathname;
+  await cards.nth(0).click();
+  await expect(page.getByText("Loading this job")).toBeVisible();
+  await expect(page.locator("#job-panel")).toHaveAttribute("aria-busy", "true");
+  await expect(cards).toHaveCount(20);
+  await capture(page, info, "panel-pending");
+  await cards.nth(1).click();
+  await expect.poll(() => failed.includes(firstPath)).toBe(true);
+  await expect(page.getByText("Loading this job")).toBeVisible();
+  const latest = queued[queued.length - 1];
+  expect(latest).toBeTruthy();
+  latest!.done();
+  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+  await expect(page.locator("#job-panel-title")).not.toHaveText(firstTitle);
+  for (const item of queued) item.done();
+  await page.waitForTimeout(250);
+  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+  await page.unroute(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/);
+
+  const documents: string[] = [];
+  page.on("request", (req) => {
+    if (req.resourceType() === "document" && /\/jobs\/[A-Za-z0-9_-]+/.test(new URL(req.url()).pathname)) documents.push(req.url());
+  });
+  let hits = 0;
+  await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
+    if (route.request().headers()["x-naukri247-panel"] !== "1") {
+      await route.continue();
+      return;
+    }
+    hits += 1;
+    if (hits === 1) {
+      await route.fulfill({ status: 500, contentType: "text/html", body: "<p>nope</p>" });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/jobs");
+  await page.locator(".cards > .card").first().click();
+  await expect(page.getByRole("status").filter({ hasText: "This job didn't load. Try again." })).toBeVisible();
+  await expect(page.locator(".cards > .card")).toHaveCount(20);
+  expect(documents).toEqual([]);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+  expect(documents).toEqual([]);
+  expect(hits).toBe(2);
+
+  await page.unroute(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/);
+  await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
+    if (route.request().headers()["x-naukri247-panel"] !== "1") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:4173/signin?next=%2Fjobs%2F9001" } });
+  });
+  await page.locator(".cards > .card").nth(2).click();
+  await expect(page).toHaveURL(/\/signin\?/);
+  await expect(page.getByText("SECRET")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("theme updates before its request returns and the last click is stored", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedIn(page, request, "theme-" + info.project.name);
+  await page.goto(info.project.name === "mobile-360" ? "/jobs" : "/jobs/9001");
+  if (info.project.name !== "mobile-360") await expect(page.locator("#job-panel")).toBeVisible();
+  const place = await page.evaluate(() => {
+    const scroller = document.querySelector(".job-panel-scroll") as HTMLElement | null;
+    if (scroller) scroller.scrollTop = 80;
+    else window.scrollTo(0, 180);
+    const scrollerNow = document.querySelector(".job-panel-scroll") as HTMLElement | null;
+    return {
+      y: window.scrollY,
+      top: scrollerNow ? scrollerNow.scrollTop : 0,
+      id: document.getElementById("job-panel")?.getAttribute("data-job-id") ?? "",
+      url: location.pathname + location.search,
+    };
+  });
+  const bodies: string[] = [];
+  const gates: Array<() => void> = [];
+  await page.route("**/theme", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    bodies.push(route.request().postData() ?? "");
+    await new Promise<void>((resolve) => gates.push(resolve));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f4f4f5");
+  const during = await page.evaluate(() => {
+    const scroller = document.querySelector(".job-panel-scroll") as HTMLElement | null;
+    return {
+      y: window.scrollY,
+      top: scroller ? scroller.scrollTop : 0,
+      id: document.getElementById("job-panel")?.getAttribute("data-job-id") ?? "",
+      url: location.pathname + location.search,
+    };
+  });
+  expect(during).toEqual(place);
+  expect(gates).toHaveLength(1);
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(gates).toHaveLength(1);
+  gates[0]!();
+  await expect.poll(() => gates.length).toBe(2);
+  expect(bodies[0]).toContain("theme=light");
+  expect(bodies[1]).toContain("theme=dark");
+  const done = page.waitForResponse((response) => response.url().includes("/theme") && response.request().method() === "POST");
+  gates[1]!();
+  await done;
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page).toHaveURL(new RegExp(place.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"));
+  if (place.id !== "") await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", place.id);
+  expect(errors).toEqual([]);
+});
+
+test("share stays on the canonical link and a new tab skips the results list", async ({ page, browser, request }, info) => {
+  info.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    (navigator as Navigator & { share?: (data: { title?: string; url?: string }) => Promise<void> }).share = async () => {};
+  });
+  await signedIn(page, request, "share-" + info.project.name);
+  await page.goto("/jobs/9001?from=" + encodeURIComponent("/jobs?q=paypal&page=2"));
+  const share = page.getByRole("button", { name: "Share", exact: true });
+  await share.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+  const labels = await page.locator(".share-menu[open] > div").locator("a, button").evaluateAll((nodes) =>
+    nodes.filter((node) => !(node as HTMLElement).hidden).map((node) => (node as HTMLElement).innerText.trim()).filter((label) => label !== ""));
+  expect(labels[0]).toBe("Copy link");
+  expect(labels[1]).toBe("Phone share sheet");
+  expect(labels.slice(2, 8)).toEqual(["WhatsApp", "LinkedIn", "X", "Facebook", "Telegram", "Email"]);
+  await expect(page.locator("[data-copy-link]")).toHaveAttribute("data-copy-link", "http://127.0.0.1:4173/jobs/9001");
+  const whatsapp = await page.getByRole("link", { name: "WhatsApp", exact: true }).getAttribute("href");
+  expect(whatsapp ?? "").toContain(encodeURIComponent("http://127.0.0.1:4173/jobs/9001"));
+  expect(whatsapp ?? "").not.toContain("from=");
+  expect(whatsapp ?? "").not.toContain("layout");
+  expect(whatsapp ?? "").not.toContain("example.com");
+  await capture(page, info, "panel-share-dark");
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
+  await expect(page.locator(".share-menu[open]")).toHaveCount(0);
+  await expect(page.locator("#job-panel")).toBeVisible();
+  await share.click();
+  await page.locator("#job-panel-title").click();
+  await expect(page.locator(".share-menu[open]")).toHaveCount(0);
+  if (info.project.name === "mobile-360") {
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await page.goto("/jobs/9001?from=" + encodeURIComponent("/jobs?q=paypal&page=2"));
+  } else {
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  }
+  await share.click();
+  await capture(page, info, "panel-share-light");
+  await page.keyboard.press("Escape");
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Open job in new tab" }).click();
+  const popup = await popupPromise;
+  await expect(popup.locator("#job-panel-title")).toHaveText("Sr Software Engineer");
+  await expect(popup.locator(".jobs-shell")).toHaveAttribute("data-panel-standalone", "");
+  await expect(popup.locator(".cards")).toHaveCount(0);
+  await expect(popup.locator(".job-split")).toHaveCount(0);
+  await expect(popup).toHaveURL(/\/jobs\/9001\?layout=job/);
+  await expect(popup.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
+  await popup.close();
+
+  const anon = await browser.newContext();
+  const signedOut = await anon.newPage();
+  await signedOut.goto("/jobs/9001?layout=job");
+  await expect(signedOut.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
+  await expect(signedOut.getByText("PayPal")).toBeVisible();
+  await expect(signedOut.getByRole("link", { name: "Sign in to see the full job and apply" })).toHaveAttribute("href", "/signin?next=%2Fjobs%2F9001");
+  await expect(signedOut.getByText("About the job")).toHaveCount(0);
+  await expect(signedOut.locator(".cards")).toHaveCount(0);
+  await expect(signedOut.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveCount(0);
+  await anon.close();
+  expect(errors).toEqual([]);
+});

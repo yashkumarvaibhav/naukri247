@@ -365,7 +365,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
     <div class="jobs-shell">
       ${panel}
       ${split}
-      <div class="browse">
+      <div class="browse" id="job-results">
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
         <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
         <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
@@ -396,6 +396,19 @@ export function jobDocumentTitle(job: PreviewJob): string {
   return `${job.title} — ${job.company} — naukri24x7`;
 }
 
+const ICON_RESULTS = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h6v14H4zM13 7h7M13 12h7M13 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_SHARE = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M8 8l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_OPEN = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 5h5v5M19 5l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+/** Standalone detail. `layout=job` skips the results read. The shared URL stays `/jobs/<id>`. */
+function standaloneJobHref(id: string, back: string): string {
+  const params = new URLSearchParams();
+  params.set("layout", "job");
+  if (back !== "/jobs") params.set("from", back);
+  return `/jobs/${id}?${params.toString()}`;
+}
+
 function shareMenu(job: PreviewJob, origin: string): string {
   const url = canonicalJobUrl(origin, job.id);
   if (url === null) return "";
@@ -404,12 +417,12 @@ function shareMenu(job: PreviewJob, origin: string): string {
     const blank = link.label === "Email" ? "" : ` target="_blank" rel="noopener noreferrer"`;
     return `<a href="${escapeHtml(link.href)}"${blank}>${link.label}</a>`;
   }).join("");
-  return `<details class="share-menu"><summary class="btn tiny" role="button">Share</summary><div>
+  return `<details class="share-menu"><summary class="btn tiny icon" role="button" aria-label="Share">${ICON_SHARE}</summary><div>
       <button type="button" class="btn" data-copy-link="${escapeHtml(url)}">Copy link</button>
+      <button type="button" class="btn" hidden data-native-share data-share-url="${escapeHtml(url)}" data-share-title="${escapeHtml(title)}">Phone share sheet</button>
       <p id="share-status" class="meta" role="status"></p>
       <input class="share-url" type="text" readonly hidden spellcheck="false" aria-label="Job link" value="${escapeHtml(url)}">
       ${links}
-      <button type="button" class="btn" hidden data-native-share data-share-url="${escapeHtml(url)}" data-share-title="${escapeHtml(title)}">Phone share sheet</button>
     </div></details>`;
 }
 
@@ -434,12 +447,12 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
   });
 }
 
-/** The signed-in job, with Apply before the plain-text detail. Share uses the canonical site URL. */
+/** The signed-in job. Title and company lead; Apply sits with them. Share uses the canonical site URL. */
 export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
-    ? `<p>This preview doesn't have a verified employer link for this job.</p>`
-    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Apply on the company site (opens in a new tab)</a>`;
+    ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
+    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer" aria-label="Apply on the company site (opens in a new tab)">Apply</a>`;
   const type = job.jobType === undefined ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
   let about = "";
   if ("description" in job) {
@@ -449,24 +462,34 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
-    ${saved}
-    <div class="job-panel-bar">
-      <a class="btn tiny" href="${escapeHtml(back)}" data-panel-close>Back to results</a>
-      ${shareMenu(job, origin)}
+    <div class="job-panel-head">
+      <div class="job-panel-bar">
+        <button type="button" class="btn tiny icon" data-results-toggle aria-pressed="false" aria-controls="job-results" aria-label="Hide results">${ICON_RESULTS}</button>
+        ${shareMenu(job, origin)}
+        <a class="btn tiny icon" href="${escapeHtml(standaloneJobHref(job.id, back))}" target="_blank" rel="noopener noreferrer" aria-label="Open job in new tab">${ICON_OPEN}</a>
+        <a class="btn tiny icon" href="${escapeHtml(back)}" data-panel-close aria-label="Back to results">${ICON_CLOSE}</a>
+      </div>
+      <div class="job-heading">
+        <div class="job-heading-copy">
+          <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
+          <p class="company">${escapeHtml(job.company)}</p>
+        </div>
+        ${applyBlock}
+      </div>
     </div>
-    <article class="detail">
-      ${applyBlock}
-      <p class="meta">${escapeHtml(job.company)}</p>
-      <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
-      <dl>
-        <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
-        <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
-        <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
-        <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
-        ${type}
-      </dl>
-      ${about}
-    </article>
+    <div class="job-panel-scroll">
+      ${saved}
+      <article class="detail">
+        <dl>
+          <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
+          <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
+          <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
+          <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
+          ${type}
+        </dl>
+        ${about}
+      </article>
+    </div>
   </aside>`;
 }
 

@@ -182,6 +182,26 @@ const PAGE_SCRIPT = `(function(){
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){window.requestAnimationFrame(renderPair);});
     renderPair();
   });
+  var themeChain=Promise.resolve();
+  document.addEventListener("submit",function(event){
+    var form=event.target;
+    if(!form||form.getAttribute("action")!=="/theme")return;
+    var button=event.submitter;
+    if(!button||(button.value!=="light"&&button.value!=="dark"))return;
+    event.preventDefault();
+    var theme=button.value;
+    var nextTheme=theme==="dark"?"light":"dark";
+    document.documentElement.setAttribute("data-theme",theme);
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.setAttribute("content",theme==="light"?"#f4f4f5":"#101012");
+    button.value=nextTheme;
+    button.textContent=nextTheme==="light"?"Light theme":"Dark theme";
+    var nextField=form.querySelector('input[name="next"]');
+    var nextUrl=nextField&&nextField.value?nextField.value:"/";
+    themeChain=themeChain.then(function(){
+      return fetch("/theme",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"manual",headers:{"content-type":"application/x-www-form-urlencoded","x-naukri247-theme":"1"},body:"theme="+encodeURIComponent(theme)+"&next="+encodeURIComponent(nextUrl)}).catch(function(){});
+    });
+  });
 })();`;
 
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
@@ -333,8 +353,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
 
-  const singleJob = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.test(path);
+  const jobId = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1] ?? "";
+  const singleJob = jobId !== "";
   const hasSession = cookies.has("__Host-naukri247_session");
+  // The detail read starts with the session check. Nothing from it is written until both succeed.
+  const detailRead = jobId !== "" && hasSession && (request.method === "GET" || request.method === "HEAD")
+    ? fetchLiveJob(request, env, accountFetch, jobId)
+    : null;
   // List, profile and any non-canonical job path stay signed-in. A single job with no session
   // cookie is the public preview (D-064). A presented session is still validated first.
   const protectedPage = path === "/profile" || path === "/jobs" || (path.startsWith("/jobs/") && !singleJob);
@@ -387,15 +412,14 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
         );
         return respond(body, 400);
       }
-      return new Response(null, {
-        status: 303,
-        headers: {
-          location: next,
-          "set-cookie": cookieHeader("naukri247_theme", theme, secure),
-          "cache-control": "no-store",
-          "x-robots-tag": "noindex",
-        },
+      const headers = new Headers({
+        "set-cookie": cookieHeader("naukri247_theme", theme, secure),
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex",
       });
+      if (request.headers.get("x-naukri247-theme") === "1") return new Response(null, { status: 204, headers });
+      headers.set("location", next);
+      return new Response(null, { status: 303, headers });
     }
     return new Response(null, {
       status: 303,
@@ -477,7 +501,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     }
     const from = safeListReturn(url.searchParams.get("from"));
     const panelOnly = request.headers.get("x-naukri247-panel") === "1";
-    const live = await fetchLiveJob(request, env, accountFetch, id);
+    const live = detailRead ? await detailRead : await fetchLiveJob(request, env, accountFetch, id);
     const denied = closed(live);
     if (denied) return denied;
     if (live.kind === "limited") return limited();
@@ -498,6 +522,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
     if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
+    if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title), 200);
     const listQuery = listQueryFrom(from);
     const open = { panel, selectedId: job.id, documentTitle: title };
     if (listQuery.yearsInvalid || listQuery.orderInvalid) return respond(renderJobs(listQuery, problemView(listQuery), chrome, open), 200);
