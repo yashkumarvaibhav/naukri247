@@ -138,11 +138,12 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await expect(cards).toHaveCount(20);
   await capture(page, info, "panel-pending");
   if (info.project.name === "mobile-360") {
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#job-panel")).toHaveCount(0);
-    for (const item of queued) item.done();
-    await expect.poll(() => failed.includes(firstPath)).toBe(true);
+    const pending = queued[queued.length - 1];
+    expect(pending).toBeTruthy();
+    pending!.done();
+    await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
     await expect(cards).toHaveCount(20);
+    for (const item of queued) item.done();
   } else {
     await cards.nth(1).click();
     await expect.poll(() => failed.includes(firstPath)).toBe(true);
