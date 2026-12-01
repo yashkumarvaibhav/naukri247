@@ -65,6 +65,8 @@ test("signed-out share shows title and company, then sign-in returns to that job
   await expect(page.locator(".shared-preview")).toHaveCount(0);
   await expect(page.locator('meta[property="og:title"]')).toHaveCount(0);
 
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#job-panel")).toHaveCount(0);
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/signin/);

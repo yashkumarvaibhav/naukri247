@@ -9,6 +9,7 @@ Branch `task/03b-integrated-job-view`. 2026-12-02. CI only; nothing run on the l
 - [x] One jobs-list context (`jobsListContext`) serves the panel return and the sign-in return. A normal list keeps filters and page. An invalid value keeps the job and drops that context. An overlong original return does the same.
 - [x] Merge commit `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`. Parents are the two audited heads.
 - [ ] Actions evidence for API, web, crawler, and dev/production browsers on the branch head.
+- [x] `5f31776` web and crawler passed. API browsers failed on mobile: the open sheet covers Account, so sign-out now closes the panel with Escape first.
 
 ## What changed
 
