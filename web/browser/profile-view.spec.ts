@@ -113,7 +113,11 @@ test("saved profile view loads without edit data, then edits with save and cance
   await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   expect(catalog).toBeGreaterThan(0);
   await shot(page, info, "page-editing-dark");
-  await theme(page, "light", async () => { await expect(page.getByLabel("Full name", { exact: true })).toBeVisible(); });
+  await theme(page, "light", async () => {
+    await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+    await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+  });
   await shot(page, info, "page-editing-light");
 
   await page.getByLabel("Current city", { exact: true }).fill("Discarded city");
