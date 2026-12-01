@@ -204,6 +204,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   expect(await page.evaluate(() => !!document.activeElement?.closest("#profile-panel"))).toBe(true);
   await shot(page, info, "panel-populated-dark");
   await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
   expect(await page.evaluate(() => scrollY)).toBe(scrolled);
   await theme(page, "light", async () => {
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
