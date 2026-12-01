@@ -38,6 +38,68 @@ public class Jobs {
   final Accounts a;
   final JdbcTemplate read;
   final Map<String, long[]> windows = new ConcurrentHashMap<>();
+  final PreviewLimiter previewLimits = new PreviewLimiter();
+
+  /**
+   * Public preview windows only. Signed-in list and detail reads use {@link #windows}. At most
+   * {@link #CLIENTS} keys are stored. Each admit scans at most that many slots, then applies the
+   * per-client cap and the overall minute budget.
+   */
+  static final class PreviewLimiter {
+    static final int CLIENTS = 256;
+    static final int TOTAL = 1_024;
+
+    private long minute = Long.MIN_VALUE;
+    private int total;
+    private final String[] keys = new String[CLIENTS];
+    private final int[] counts = new int[CLIENTS];
+
+    void admit(String client, long epochSecond) {
+      long nowMinute = Math.floorDiv(epochSecond, 60);
+      int retry = 60 - Math.floorMod(epochSecond, 60);
+      synchronized (this) {
+        if (minute != nowMinute) {
+          minute = nowMinute;
+          total = 0;
+          Arrays.fill(keys, null);
+          Arrays.fill(counts, 0);
+        }
+        if (total >= TOTAL) throw limited(retry);
+        int slot = find(client);
+        if (slot < 0) throw limited(retry);
+        if (keys[slot] == null) {
+          keys[slot] = client;
+          counts[slot] = 0;
+        }
+        if (counts[slot] >= PREVIEW_PER_MINUTE) throw limited(retry);
+        counts[slot]++;
+        total++;
+      }
+    }
+
+    /** First empty or matching slot in the probe. -1 when every slot is another client. */
+    private int find(String client) {
+      int home = Math.floorMod(client.hashCode(), CLIENTS);
+      for (int n = 0; n < CLIENTS; n++) {
+        int i = home + n;
+        if (i >= CLIENTS) i -= CLIENTS;
+        if (keys[i] == null || keys[i].equals(client)) return i;
+      }
+      return -1;
+    }
+
+    int stored() {
+      synchronized (this) {
+        int n = 0;
+        for (String key : keys) if (key != null) n++;
+        return n;
+      }
+    }
+
+    private static ApiError limited(int retry) {
+      return new ApiError(429, "too_many_searches", retry);
+    }
+  }
 
   Jobs(Accounts a, DataSource dataSource) {
     this.a = a;
@@ -293,7 +355,7 @@ public class Jobs {
     String key = client == null ? "" : client.strip();
     if (key.isEmpty()) key = "unknown";
     if (key.length() > 80) key = key.substring(0, 80);
-    admit("preview:" + key, PREVIEW_PER_MINUTE);
+    previewLimits.admit(key, a.clock.instant().getEpochSecond());
     long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
     var rows =
         read.query(

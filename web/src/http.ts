@@ -166,17 +166,45 @@ function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
   return { theme: themeOf(cookies), returnTo };
 }
 
+const SINGLE_JOB = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/;
+const LIST_KEYS = new Set(["q", "field", "ymin", "ymax", "unknown", "type", "after", "before", "page"]);
+
+/**
+ * Sign-in destination for one job. A jobs-list `from` is kept only when every parameter is a list
+ * filter and the assembled path still fits in the 500-character return bound. Anything else is
+ * dropped, and the job path itself is kept.
+ */
+export function jobSignInReturn(path: string, from: string | null): string {
+  if (!SINGLE_JOB.test(path)) return "/jobs";
+  const list = jobsListContext(from);
+  if (list === null) return path;
+  const destination = `${path}?from=${encodeURIComponent(list)}`;
+  return destination.length <= 500 ? destination : path;
+}
+
+function jobsListContext(raw: string | null): string | null {
+  if (raw === null || raw.length === 0 || raw.length > 500 || raw.includes("\\")) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, BASE);
+  } catch {
+    return null;
+  }
+  if (url.origin !== BASE || url.username !== "" || url.password !== "" || url.hash !== "") return null;
+  if (url.pathname !== "/jobs") return null;
+  const keys = [...url.searchParams.keys()];
+  if (new Set(keys).size !== keys.length || keys.some((key) => !LIST_KEYS.has(key))) return null;
+  return url.pathname + url.search;
+}
+
 function pageReturn(path: string, url: URL): string {
-  const job = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
-  if (job) return `${path}?from=${encodeURIComponent(safeNext(url.searchParams.get("from"), "/jobs"))}`;
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
   return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
-/** The exact job URL a signed-out visitor should return to, with only a safe `from`. */
-function sharedJobReturn(path: string, url: URL): string {
-  const from = url.searchParams.get("from");
-  if (from === null) return path;
-  return `${path}?from=${encodeURIComponent(safeNext(from, "/jobs"))}`;
+function sessionReturn(path: string, url: URL): string {
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
+  return safeJobNext(url.pathname + url.search);
 }
 
 function publicOrigin(env: AccountEnv): string | null {
@@ -281,7 +309,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const sessionGate = protectedPage || (singleJob && hasSession);
   if (sessionGate || hasSession) {
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
-    const destination = safeJobNext(url.pathname + url.search);
+    const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
     let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
@@ -369,7 +397,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
   const closed = (live: Live<unknown>): Response | null => {
     if (live.kind !== "signed_out" && live.kind !== "account_unavailable" && live.kind !== "prompt") return null;
-    const destination = safeJobNext(url.pathname + url.search);
+    const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     const query = new URLSearchParams({ next: destination });
     if (live.kind === "account_unavailable") query.set("notice", "account_unavailable");
@@ -409,7 +437,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       if (loaded.ok && saved !== undefined) return respond(renderJob(saved, from, chrome, loaded.snapshot.exportedAt), 200);
       return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
     }
-    const destination = sharedJobReturn(path, url);
+    const destination = jobSignInReturn(path, url.searchParams.get("from"));
     const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
     const signUp = "/signup?" + new URLSearchParams({ next: destination }).toString();
     const signInLink = `<a class="btn primary" href="${escapeHtml(signIn)}">Sign in to see the full job and apply</a>`;

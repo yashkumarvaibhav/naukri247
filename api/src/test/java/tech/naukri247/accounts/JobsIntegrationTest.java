@@ -53,6 +53,7 @@ class JobsIntegrationTest {
 
   @LocalServerPort int port;
   @Autowired Accounts a;
+  @Autowired Jobs jobs;
   @Autowired JdbcTemplate db;
   final HttpClient http = HttpClient.newHttpClient();
   String token;
@@ -354,17 +355,24 @@ class JobsIntegrationTest {
   @Test
   void publicPreviewRateLimitAnswers429WithRetryAfter() throws Exception {
     clock.instant = Instant.parse("2026-11-06T12:00:05Z");
+    int signedInKeys = jobs.windows.size();
     for (int i = 0; i < Jobs.PREVIEW_PER_MINUTE; i++)
       assertEquals(200, get("/api/jobs/9002/preview", null).statusCode(), "call " + i);
     var limited = get("/api/jobs/9002/preview", null);
     assertEquals(429, limited.statusCode());
     assertEquals("55", limited.headers().firstValue("Retry-After").orElse(""));
     assertEquals("too_many_searches", JSONObjectUtils.parse(limited.body()).get("code"));
+    assertEquals(Set.of("code", "retryAfter"), JSONObjectUtils.parse(limited.body()).keySet());
     assertFalse(limited.body().contains("Cisco"));
     assertFalse(limited.body().contains("Platform"));
+    assertEquals(signedInKeys, jobs.windows.size());
     assertEquals(200, get("/api/jobs/9001", token).statusCode());
+    assertEquals(200, get("/api/jobs?q=paypal", token).statusCode());
+    assertTrue(jobs.windows.size() > signedInKeys);
     clock.advance(Duration.ofSeconds(61));
     assertEquals(200, get("/api/jobs/9002/preview", null).statusCode());
+    var again = JSONObjectUtils.parse(get("/api/jobs/9002/preview", null).body());
+    assertEquals(Set.of("title", "company"), again.keySet());
   }
 
   @Test

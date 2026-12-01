@@ -140,14 +140,13 @@ preview is LJ-9 (D-064).
 - **LJ-9 Shared job preview (D-064).** `GET /api/jobs/{slug}/preview` is gateway-only: the RL-3 key, no session and
   no visitor cookie. It runs `SELECT title, company FROM jobs.published_jobs WHERE id=?` and returns only those two
   fields. A non-numeric slug still queries id 0. An empty result is 404 `not_found`; a failed read is 503
-  `jobs_unavailable`. Unknown, hidden or withdrawn ids → 404 `not_found`. Per-client fixed one-minute window of 60 (429 + `Retry-After`); the client
+  `jobs_unavailable`. Unknown, hidden or withdrawn ids → 404 `not_found`. Preview rate limits are separate from signed-in list and detail windows: 60 per client and 1,024 overall each minute, remembering at most 256 clients. Each check scans at most those 256 slots (429 + `Retry-After`). The client
   address is `X-Naukri247-Client-IP` only when the gateway key matches, otherwise the API connection address. No query
   text, user or SQL in logs. `/api/jobs` and `GET /api/jobs/{slug}` stay signed-in, and the preview path is not on the
   browser forwarding allowlist.
   The website shows that preview only for `/jobs/<id>` when no session cookie is present: title, company, naukri24x7
   branding, the footer disclaimer, `noindex`, and Open Graph title + company (`og:description` is the company name,
-  not the posting). "Sign in to see the full job and apply" (and Sign up) return to that exact job, keeping only a
-  safe `from`. No description, location, pay, employer Apply link, other jobs, or saved-snapshot fallback. A presented
+  not the posting). "Sign in to see the full job and apply" (and Sign up) return to that exact job. A jobs-list `from` is kept only when its parameters are list filters and the assembled return still fits in 500 characters; unsupported or overlong context is dropped. The same destination is used when an expired, locked, onboarding or unanswered-prompt session is redirected. No description, location, pay, employer Apply link, other jobs, or saved-snapshot fallback. A presented
   session that is active and complete still gets today's signed-in job page. Expired, invalid, locked and onboarding
   sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
   If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.

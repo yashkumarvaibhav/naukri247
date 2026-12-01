@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
-import { handleRequest, renderFailure, safeNext, safeJobNext } from "./http.ts";
+import { handleRequest, jobSignInReturn, renderFailure, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
@@ -395,7 +395,7 @@ test("signed-out single job is title and company, then a safe sign-in return", a
   assert.match(back, /next=%2Fjobs%2Fsoft-paypal%3Ffrom%3D%252Fjobs%253Fq%253Dpaypal/);
   const evil = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=https://evil.example"), snapshot, apiEnv, apiFetch));
   assert.equal(evil.includes("evil.example"), false);
-  assert.match(evil, /next=%2Fjobs%2Fsoft-paypal%3Ffrom%3D%252Fjobs/);
+  assert.match(evil, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
 
   const missing = await handleRequest(new Request("https://preview.local/jobs/missing-job"), snapshot, apiEnv, apiFetch);
   assert.equal(missing.status, 404);
@@ -470,6 +470,37 @@ test("missing/offline backend and safe return targets fail closed without job HT
   }
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
+  const overlong = "/jobs/" + "a".repeat(64) + "?from=" + encodeURIComponent("/jobs?q=" + "b".repeat(450));
+  assert.ok(overlong.length > 500);
+  assert.equal(safeJobNext(overlong), "/jobs");
+});
+
+test("sign-in keeps the job and drops list context that is unsupported or overlong", async () => {
+  const fit = "/jobs?q=paypal&field=software_it";
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", fit), "/jobs/soft-paypal?from=" + encodeURIComponent(fit));
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", null), "/jobs/soft-paypal");
+  for (const unsupported of ["/profile", "/jobs/other", "https://evil.example/jobs?q=paypal", "/jobs?q=paypal&next=/admin", "/jobs?q=paypal&q=other", "//evil.example/jobs", "/jobs#fragment"]) {
+    assert.equal(jobSignInReturn("/jobs/soft-paypal", unsupported), "/jobs/soft-paypal", unsupported);
+  }
+  const longList = "/jobs?q=" + "a".repeat(450);
+  assert.equal(jobSignInReturn("/jobs/soft-paypal", longList), "/jobs/soft-paypal");
+
+  const kept = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(fit)), snapshot, apiEnv, apiFetch));
+  assert.match(kept, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal%3Ffrom%3D%252Fjobs%253Fq%253Dpaypal%2526field%253Dsoftware_it"/);
+
+  const dropped = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(longList)), snapshot, apiEnv, apiFetch));
+  assert.match(dropped, /href="\/signin\?next=%2Fjobs%2Fsoft-paypal"/);
+  assert.equal(dropped.includes("aaaa"), false);
+
+  const expired = async (from: string) => {
+    const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(from), { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => Response.json({ code: "signed_out" }, { status: 401 }));
+    assert.equal(response.status, 303);
+    assert.equal(await response.text(), "");
+    return new URL(response.headers.get("location")!, "https://preview.local").searchParams.get("next");
+  };
+  assert.equal(await expired(fit), "/jobs/soft-paypal?from=" + encodeURIComponent(fit));
+  assert.equal(await expired(longList), "/jobs/soft-paypal");
+  assert.equal(await expired("/profile"), "/jobs/soft-paypal");
 });
 
 test("signed-out landing and alternate routes contain no individual job metadata", async () => {
