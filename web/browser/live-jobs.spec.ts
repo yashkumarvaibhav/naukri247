@@ -57,10 +57,8 @@ async function dragDivider(page: Page, deltaX: number): Promise<void> {
 
 async function wheelInsidePanel(page: Page, deltaY: number) {
   const panel = await panelBox(page);
-  const description = await page.locator("#job-panel .description").boundingBox();
-  expect(description).not.toBeNull();
-  const y = Math.min(Math.max(description!.y + 16, panel.y + 80), panel.y + panel.height - 24);
-  await page.mouse.move(panel.x + 48, y);
+  await page.evaluate(() => { document.documentElement.style.scrollBehavior = "auto"; });
+  await page.mouse.move(panel.x + Math.min(48, panel.width / 3), panel.y + Math.min(220, panel.height - 40));
   const before = await page.evaluate(() => ({
     y: window.scrollY,
     top: document.getElementById("job-panel")!.scrollTop,
@@ -391,7 +389,10 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 0; });
   const phoneTop = await wheelInsidePanel(page, -200);
   expect(phoneTop.after.top).toBe(0);
-  expect(phoneTop.after.y).toBe(0);
+  expect(phoneTop.after.y).toBe(phoneTop.before.y);
+  const phoneMoved = await wheelInsidePanel(page, 240);
+  expect(phoneMoved.after.top).toBeGreaterThan(phoneMoved.before.top + 40);
+  expect(phoneMoved.after.y).toBe(phoneMoved.before.y);
 
   await page.setViewportSize({ width: 960, height: 900 });
   await expect(split).toBeVisible();

@@ -125,7 +125,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var box = menu && menu.scrollHeight > menu.clientHeight + 1 ? menu : panel;
     event.preventDefault();
     box.scrollTop += event.deltaY;
-  }, { passive: false });
+  }, { passive: false, capture: true });
   window.addEventListener("resize", function() { syncSplit(); });
   function focusables(panel) {
     return Array.prototype.filter.call(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary"), function(element) {

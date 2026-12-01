@@ -8,7 +8,8 @@ Branch `task/03b-integrated-job-view`, starting from `551dcf392022262885c08a0b27
 - [x] The divider is a vertical separator named "Resize job detail". Arrow keys move it and `aria-valuenow` follows the rendered width. Escape still closes the panel.
 - [x] The description scrolls inside the panel. A wheel over the panel does not move the results or the page, at the default width, after a drag, and at both scroll ends.
 - [x] Below 960px the sheet stays full screen, scrolls on its own, and has no divider. A standalone detail has no divider.
-- [ ] Actions evidence for this SHA is recorded after the push.
+- [x] `d2339fe` web and crawler passed. API browsers failed on desktop at 959px: a wheel over the sheet moved the page. The phone sheet now locks document scroll as well as the body.
+- [ ] Actions evidence for the fix is recorded after the push.
 
 ## What changed
 
@@ -30,7 +31,13 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 
 ## CI evidence
 
-Recorded after the push. The parent of this work is `551dcf392022262885c08a0b279eabc71452c552`.
+`d2339fe65e3e52129f7ba5e8c89039a0e29a729e`:
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46732341968
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46732342241
+- api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46732341978 — desktop `live-jobs.spec.ts` at 959px, `window.scrollY` moved from 16 to 56 during a wheel over the sheet. Mobile passed. 59 passed, 1 failed, 12 skipped.
+
+The parent of this work is `551dcf392022262885c08a0b279eabc71452c552`. The fix's run URLs are added when those runs finish.
 
 ## Open issues
 

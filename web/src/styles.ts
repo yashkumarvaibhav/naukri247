@@ -343,7 +343,7 @@ input[type="search"], input[type="text"], input[type="number"] {
   .job-split { display: none; }
   .job-panel { position: fixed; inset: 0; z-index: 20; width: auto; min-width: 0; max-width: none; overflow: auto; overscroll-behavior: contain; padding: 16px 16px 48px; background: var(--bg); touch-action: pan-y; }
   .job-panel .detail { border: 0; background: transparent; padding: 0; }
-  body:has(.job-panel) { overflow: hidden; }
+  html:has(.job-panel), body:has(.job-panel) { overflow: hidden; }
 }
 html.intro-on { overflow: hidden; }
 .intro {
