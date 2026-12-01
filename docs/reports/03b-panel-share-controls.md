@@ -9,7 +9,7 @@ Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only;
 - [x] `5f6e5ae` web and crawler Actions passed. API connected browsers failed on both viewports: Share is a `summary` with `display: inline-flex`, so Chromium does not expose it as a button.
 - [x] `5ec706f` web and crawler passed. API browsers: desktop live jobs passed. Mobile returned to the filter form's full query (`q=&field=all&type=internship&…`) via history, which the test had required to be exactly `/jobs?type=internship`.
 - [x] `1b722a9` web, crawler, and api Actions passed, including both themes and 360/1280. Report-only `e496357` re-ran green.
-- [x] Audit fixes: a standalone frame navigates to the jobs list, `from` is only that list, a saved detail keeps its dated notice on the page and the fragment, and a phone sheet traps Tab. Share no longer pushes Apply off the top. Viewport captures cover both widths.
+- [x] Audit fixes on `a64c456`: a standalone frame navigates to the jobs list, `from` is only that list, a saved detail keeps its dated notice on the page and the fragment, and a phone sheet traps Tab. Share no longer pushes Apply off the top. Viewport captures cover both widths. web, crawler, and api Actions passed.
 
 ## What changed
 
@@ -60,7 +60,13 @@ Below 960px the open sheet is focused on a direct visit. Header, footer and the 
 
 Nothing was built, linted, or browsed on the laptop. Pushes were `git add` of the named paths, then `git commit`, then `git push origin HEAD:task/03b-panel-share-controls`. Blocked and not run: a local `node --experimental-strip-types` syntax check, `gh run cancel` of the superseded api/crawler runs, `gh run download`, and `gh api` for the artifact list.
 
-Audit-fix Actions runs are recorded after the push. The signed-out preview stays on its own branch.
+`a64c456c7dc0ecfda7a2c6b337873c81f86cc134` (exact SHA, audit fixes):
+
+- web passed, including unit tests, typecheck and browser checks: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46708932250
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46708931977
+- api passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46708931912 — connected browsers, production browsers (live jobs at 360 and 1280), saved-list fallback, and the stopped API all succeeded.
+
+The signed-out preview stays on its own branch.
 
 ## Open issues
 
