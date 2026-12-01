@@ -297,13 +297,13 @@ input[type="search"], input[type="text"], input[type="number"] {
 .jobs-shell > .browse, .job-panel { min-width: 0; }
 .job-panel-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
 .share-menu { margin-left: auto; min-width: 0; max-width: 100%; }
-.share-menu summary { list-style: none; }
+.share-menu summary { display: list-item; list-style: none; }
 .share-menu summary::-webkit-details-marker { display: none; }
-.share-menu > div { display: grid; gap: 8px; margin-top: 8px; }
-.share-menu > div a, .share-menu > div button, .share-menu > div .share-url {
-  display: flex; align-items: center; width: 100%; min-height: 44px; padding: 8px 12px;
+.share-menu > div { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }
+.share-menu > div a, .share-menu > div button:not([hidden]), .share-menu > div .share-url:not([hidden]) {
+  display: flex; align-items: center; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
   border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text);
-  font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+  font: inherit; text-align: left; text-decoration: none; cursor: pointer; overflow-wrap: anywhere;
 }
 .share-menu .share-url { cursor: text; }
 .share-menu [role="status"]:empty { display: none; }

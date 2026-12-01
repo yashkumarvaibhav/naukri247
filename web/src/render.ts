@@ -387,7 +387,7 @@ function shareMenu(job: PreviewJob, origin: string): string {
     const blank = link.label === "Email" ? "" : ` target="_blank" rel="noopener noreferrer"`;
     return `<a href="${escapeHtml(link.href)}"${blank}>${link.label}</a>`;
   }).join("");
-  return `<details class="share-menu"><summary class="btn tiny">Share</summary><div>
+  return `<details class="share-menu"><summary class="btn tiny" role="button">Share</summary><div>
       <button type="button" class="btn" data-copy-link="${escapeHtml(url)}">Copy link</button>
       <p id="share-status" class="meta" role="status"></p>
       <input class="share-url" type="text" readonly hidden spellcheck="false" aria-label="Job link" value="${escapeHtml(url)}">

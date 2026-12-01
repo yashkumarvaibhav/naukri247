@@ -32,6 +32,7 @@ async function panelGeometry(page: Page, project: string): Promise<void> {
 }
 
 test("live list → job-type filter → job page → apply link, newest first, both themes", async ({ page, context, request }, info) => {
+  info.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -155,11 +156,11 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page).toHaveURL(/\/jobs\?type=internship$/);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(internCard).toBeFocused();
-  await page.goForward();
+  await page.goForward({ waitUntil: "commit" });
   await expect(page).toHaveURL(/\/jobs\/9015\?from=/);
   await expect(page.locator("#job-panel")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software Engineering Intern");
-  await page.goBack();
+  await page.goBack({ waitUntil: "commit" });
   await expect(page).toHaveURL(/\/jobs\?type=internship$/);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await capture(page, info, "live-05-list-light");

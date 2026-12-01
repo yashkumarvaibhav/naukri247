@@ -308,6 +308,7 @@ test("live job page: escaped text description, job type and the employer link", 
   const share = shareBlock(intern);
   const canonical = "https://preview.local/jobs/soft-upto";
   const encoded = encodeURIComponent(canonical);
+  assert.match(share, /<summary class="btn tiny" role="button">Share<\/summary>/);
   for (const label of ["WhatsApp", "LinkedIn", "X", "Facebook", "Telegram", "Email"]) assert.match(share, new RegExp(`>${label}<`));
   assert.match(share, /Copy link/);
   assert.match(share, /Phone share sheet/);

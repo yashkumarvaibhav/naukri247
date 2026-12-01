@@ -5,8 +5,9 @@ Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only;
 ## Progress (for a fresh chat)
 
 - [x] Signed-in panel, share controls, home Crawl-card sentence, unit and browser tests, traceability.
-- [x] `3c59702` web unit test failed: the share-menu check treated `type="button"` as a filter. Assertion narrowed.
-- [ ] Exact-SHA Actions runs recorded below after the fix is pushed.
+- [x] `3c59702` web unit test failed: the share-menu check treated `type="button"` as a filter. Assertion narrowed in `5f6e5ae`.
+- [x] `5f6e5ae` web and crawler Actions passed. API connected browsers failed on both viewports: Share is a `summary` with `display: inline-flex`, so Chromium does not expose it as a button.
+- [ ] Exact-SHA Actions for the Share-button fix recorded below.
 
 ## What changed
 
@@ -29,7 +30,13 @@ If the extra list read is rate-limited after the job itself loaded, the job stil
 
 ## CI evidence
 
-Pending the Actions run for this commit. Workflows: web, api (connected browser), crawler (unchanged).
+`5f6e5ae` (exact SHA):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696188811
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696188866
+- api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696188904 — `live-jobs.spec.ts` timed out waiting for a button named Share, on mobile-360 and desktop-1280. The same step's other 52 tests passed and 8 skipped.
+
+The Share control is now an exposed button (`role="button"` and `display: list-item`). Hidden share rows stay hidden. Exact-SHA runs for that fix are not recorded yet.
 
 ## Open issues
 
