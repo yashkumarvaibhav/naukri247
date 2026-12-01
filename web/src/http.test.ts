@@ -534,7 +534,7 @@ test("detail read overlaps the session check and private text waits for it", asy
   assert.equal(anonBody.includes("layout=job"), false);
   assert.equal(anonBody.includes("About the job"), false);
   const unsafe = await text(await get("/jobs/soft-js?layout=job"));
-  assert.match(unsafe, /doesn&#39;t have a verified employer link/);
+  assert.match(unsafe, /doesn't have a verified employer link/);
   assert.equal(unsafe.includes("javascript:"), false);
   assert.equal(unsafe.includes('class="cards"'), false);
   assert.equal(unsafe.includes('class="job-split"'), false);
