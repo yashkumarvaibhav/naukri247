@@ -8,7 +8,8 @@ Branch `task/03b-shared-job-preview` from main `7ae00af`. 2026-12-01. CI only; n
 - [x] Signed-out `/jobs/<id>` renders only those fields, noindex, Open Graph title + company, branding, footer and a safe sign-in return.
 - [x] Search, full detail and browser API forwarding stay gated. Active signed-in job HTML is unchanged.
 - [x] Expired, locked, onboarding and unanswered-prompt sessions still redirect. Invalid, closed and unreadable links show no other job fields.
-- [ ] Exact-SHA api and web Actions evidence (filled after the pushes below).
+- [x] First push `600fffc`: web and crawler green; api browser failed because the expiry check visited `/jobs` first (sign-in clears the cookie) and then treated the public preview as a miss. The job URL is now checked while the expired cookie is still presented.
+- [ ] Exact-SHA api evidence for the follow-up commit.
 
 ## What changed
 
@@ -24,7 +25,7 @@ Responses stay `private, no-store` and `Vary: Cookie`.
 
 - API: `publicPreviewSelectsTitleAndCompanyOnly` (keys, hidden/malformed 404, list and detail still 401 without a session); `publicPreviewRateLimitAnswers429WithRetryAfter` (Retry-After 55, detail still allowed); withdrawn id in `crawlerChangesShowUpOnTheNextRequest`. `GatewaySecurityTest` includes `/api/jobs/9001/preview`.
 - Web unit: signed-out HTML contract, escaped title, safe and evil `from`, missing id, extra API fields refused, offline and 429, list still gated, onboarding/prompt/locked/expired redirects, signed-in page still has the Apply link and no preview/OG. `accounts.test.ts` checks the preview read sends no cookie and is not forwarded.
-- Browser: `shared-preview.spec.ts` (dev via the full browser run, production via the explicit file list) at 360 and 1280: search stays on sign-in, preview has no location/apply/description, sign-in returns to the exact job, then the existing Apply link; closed ids have no job fields. `private-jobs.spec.ts` covers the unanswered prompt and an expired session on `/jobs/9001`. `jobs-fallback.spec.ts` and `account-unavailable.spec.ts` cover a revoked read and a stopped API without falling back to the saved job.
+- Browser: `shared-preview.spec.ts` (dev via the full browser run, production via the explicit file list) at 360 and 1280: search stays on sign-in, preview has no location/apply/description, sign-in returns to the exact job, then the existing Apply link; closed ids have no job fields. `private-jobs.spec.ts` covers the unanswered prompt and an expired session on `/jobs/9001` while that cookie is still presented. `jobs-fallback.spec.ts` and `account-unavailable.spec.ts` cover a revoked read and a stopped API without falling back to the saved job.
 
 ## Commands
 
@@ -32,7 +33,13 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 
 ## CI evidence
 
-Pending the exact-SHA runs recorded in the next commit.
+`600fffc581f3973452d3c1e56dd044134e5478dd` (also contains `d52dd8a`):
+
+- web [46696494981](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696494981) success.
+- crawler [46696495095](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696495095) success. No crawler changes.
+- api [46696495125](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696495125) failure. Java format, API suites and 54 connected browser tests passed, including `shared-preview.spec.ts` at 360 and 1280. The only failure was `private-jobs.spec.ts` expiry: `/jobs` redirected to sign-in, bootstrap cleared the expired cookie, and the following `/jobs/9001` was the public preview (`http://127.0.0.1:4173/jobs/9001`) instead of another sign-in redirect. Production browser, jobs-down and stopped-API steps did not run because that step failed first.
+
+The follow-up commit checks `/jobs/9001` before that cookie is cleared. Its api run is recorded below when it finishes.
 
 ## Remaining gaps
 

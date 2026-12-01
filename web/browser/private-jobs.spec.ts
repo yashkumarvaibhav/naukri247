@@ -42,8 +42,9 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   await oldPage.goBack(); await expect(oldPage).toHaveURL(/\/signin\?/); await expect(oldPage.locator(".detail")).toHaveCount(0); await other.close();
   await page.goto("/signin"); await page.getByLabel("Username or email").fill(actor.username); await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD); await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await request.get("http://127.0.0.1:8799/advance?seconds=2678400");
-  await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/); await expect(page.locator(".cards .card")).toHaveCount(0);
+  // Check the job while the expired cookie is still presented. Landing on sign-in runs bootstrap, which clears it, and a later visit is the public preview.
   await page.goto("/jobs/9001"); await expect(page).toHaveURL(/\/signin\?/);
   expect(new URL(page.url()).searchParams.get("next")).toBe("/jobs/9001");
   await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
+  await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/); await expect(page.locator(".cards .card")).toHaveCount(0);
 });
