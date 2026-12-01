@@ -7,7 +7,8 @@ Branch `task/03b-panel-share-controls` from main `7ae00af`. 2026-12-01. CI only;
 - [x] Signed-in panel, share controls, home Crawl-card sentence, unit and browser tests, traceability.
 - [x] `3c59702` web unit test failed: the share-menu check treated `type="button"` as a filter. Assertion narrowed in `5f6e5ae`.
 - [x] `5f6e5ae` web and crawler Actions passed. API connected browsers failed on both viewports: Share is a `summary` with `display: inline-flex`, so Chromium does not expose it as a button.
-- [ ] Exact-SHA Actions for the Share-button fix recorded below.
+- [x] `5ec706f` web and crawler passed. API browsers: desktop live jobs passed. Mobile returned to the filter form's full query (`q=&field=all&type=internship&…`) via history, which the test had required to be exactly `/jobs?type=internship`.
+- [ ] Exact-SHA Actions for the list-URL assertion recorded below.
 
 ## What changed
 
@@ -36,7 +37,13 @@ If the extra list read is rate-limited after the job itself loaded, the job stil
 - crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696188866
 - api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696188904 — `live-jobs.spec.ts` timed out waiting for a button named Share, on mobile-360 and desktop-1280. The same step's other 52 tests passed and 8 skipped.
 
-The Share control is now an exposed button (`role="button"` and `display: list-item`). Hidden share rows stay hidden. Exact-SHA runs for that fix are not recorded yet.
+`5ec706f` (exact SHA):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699107920
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699108080
+- api failed in the connected browser step: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46699107851 — mobile `live-jobs.spec.ts` reached the light panel, then Back restored the filter form's full query string. Desktop passed. 53 passed, 1 failed, 8 skipped.
+
+The list assertion now accepts that query when it is still the jobs list and `type=internship`. Exact-SHA runs for that assertion are not recorded yet.
 
 ## Open issues
 

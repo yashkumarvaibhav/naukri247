@@ -14,6 +14,13 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   await info.attach(name, { path, contentType: "image/png" });
 }
 
+async function expectInternshipList(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/jobs\?/);
+  const current = new URL(page.url());
+  expect(current.pathname).toBe("/jobs");
+  expect(current.searchParams.get("type")).toBe("internship");
+}
+
 async function panelGeometry(page: Page, project: string): Promise<void> {
   const box = await page.locator("#job-panel").boundingBox();
   expect(box).not.toBeNull();
@@ -147,13 +154,13 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await panelGeometry(page, info.project.name);
   await capture(page, info, "live-04-job-light");
   await page.getByRole("link", { name: "Back to results" }).click();
-  await expect(page).toHaveURL(/\/jobs\?type=internship$/);
+  await expectInternshipList(page);
   await expect(cards).toHaveCount(2);
   const internCard = page.getByRole("link", { name: /Software Engineering Intern/ });
   await internCard.click();
   await expect(page.locator("#job-panel")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/jobs\?type=internship$/);
+  await expectInternshipList(page);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(internCard).toBeFocused();
   await page.goForward({ waitUntil: "commit" });
@@ -161,7 +168,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page.locator("#job-panel")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software Engineering Intern");
   await page.goBack({ waitUntil: "commit" });
-  await expect(page).toHaveURL(/\/jobs\?type=internship$/);
+  await expectInternshipList(page);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await capture(page, info, "live-05-list-light");
 
