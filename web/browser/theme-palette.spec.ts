@@ -61,7 +61,9 @@ async function expectPalette(page: Page, label: string): Promise<void> {
       }
       let color: RGB = [255, 255, 255];
       for (let index = chain.length - 1; index >= 0; index -= 1) {
-        const parsed = parse(getComputedStyle(chain[index]).backgroundColor);
+        const layer = chain[index];
+        if (!layer) continue;
+        const parsed = parse(getComputedStyle(layer).backgroundColor);
         if (parsed) color = mix(parsed, color);
       }
       return color;
