@@ -482,7 +482,8 @@ test("sign-in keeps the job and drops list context that is unsupported or overlo
   for (const unsupported of ["/profile", "/jobs/other", "https://evil.example/jobs?q=paypal", "/jobs?q=paypal&next=/admin", "/jobs?q=paypal&q=other", "//evil.example/jobs", "/jobs#fragment"]) {
     assert.equal(jobSignInReturn("/jobs/soft-paypal", unsupported), "/jobs/soft-paypal", unsupported);
   }
-  const longList = "/jobs?q=" + "a".repeat(450);
+  const longList = "/jobs?q=" + "a".repeat(480);
+  assert.ok(("/jobs/soft-paypal?from=" + encodeURIComponent(longList)).length > 500);
   assert.equal(jobSignInReturn("/jobs/soft-paypal", longList), "/jobs/soft-paypal");
 
   const kept = await text(await handleRequest(new Request("https://preview.local/jobs/soft-paypal?from=" + encodeURIComponent(fit)), snapshot, apiEnv, apiFetch));

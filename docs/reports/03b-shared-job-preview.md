@@ -12,7 +12,7 @@ Branch `task/03b-shared-job-preview` from main `7ae00af`. 2026-12-01. CI only; n
 - [x] `1ac1230`: web and crawler green. API stopped at the Java format download (`curl` HTTP 618). `gh run rerun` was blocked, so the next commit retriggered Actions. No Java files changed in that commit.
 - [x] `6be1799`: web and crawler green. API suites and every browser step passed. The closing `git diff --exit-code -- api/src` failed. `aa68531` applies that formatter whitespace.
 - [x] `aa68531`: api, web and crawler all success. Evidence is below.
-- [ ] Audit fixes: bounded preview limiter, and sign-in always returns to the job. CI for this commit is recorded after Actions.
+- [ ] Audit fixes: bounded preview limiter, and sign-in always returns to the job. `3a1ae78` web failed because a 450-character list still fitted after encoding (487 characters). The test now uses a return that is over 500. CI for the follow-up is recorded after Actions.
 
 ## What changed
 
