@@ -22,8 +22,13 @@ func TestStructuredExperience(t *testing.T) {
 		"1-3 years":     {ok: true, min: 1, max: 3},
 		"7 - 5":         {ok: true, min: 5, max: 7},
 		"Fresher":       {ok: true, min: 0, max: 1},
-		"6 months":      {ok: true, min: 0, max: 1, months: true},
-		"18-24 months":  {ok: true, min: 1, max: 2, months: true},
+		"6 months":          {ok: true, min: 0, max: 1, months: true},
+		"18-24 months":      {ok: true, min: 1, max: 2, months: true},
+		"1 year 6 months":   {ok: true, min: 1, max: 2, months: true},
+		"2 yrs 3 mos":       {ok: true, min: 2, max: 3, months: true},
+		"1 year to 6 months": {},
+		"6 months to 1 year": {},
+		"1 year - 6 months":  {},
 		"Experienced":   {},
 		"Open for Both": {},
 		"":              {},
@@ -43,5 +48,9 @@ func TestStructuredExperience(t *testing.T) {
 		if !e.Known || e.Min != w.min || e.MaxNil != w.maxNil || e.MonthsKnown != w.months || (!w.maxNil && e.Max != w.max) {
 			t.Errorf("%q got %+v want %+v", in, e, w)
 		}
+	}
+	e, ok := StructuredExperience("1 year 6 months")
+	if !ok || e.MonthsMin != 18 || e.MonthsMax != 18 {
+		t.Fatalf("mixed months %+v ok=%v", e, ok)
 	}
 }

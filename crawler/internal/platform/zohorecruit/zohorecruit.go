@@ -86,6 +86,10 @@ func Parse(body []byte, base, portal string) (platform.Result, error) {
 	if !ok {
 		return platform.Result{}, fmt.Errorf("zohorecruit page has no jobs data")
 	}
+	title, err := portalTitle(pageJSON)
+	if err != nil {
+		return platform.Result{}, err
+	}
 	trimmed := bytes.TrimSpace([]byte(jobsJSON))
 	if len(trimmed) == 0 || trimmed[0] != '[' {
 		return platform.Result{}, fmt.Errorf("zohorecruit jobs data is not a list")
@@ -94,7 +98,7 @@ func Parse(body []byte, base, portal string) (platform.Result, error) {
 	if err := json.Unmarshal(trimmed, &jobs); err != nil {
 		return platform.Result{}, fmt.Errorf("zohorecruit jobs data: %w", err)
 	}
-	out := platform.Result{BoardName: boardName(pageJSON)}
+	out := platform.Result{BoardName: title}
 	seen := map[string]bool{}
 	for _, j := range jobs {
 		id := strings.TrimSpace(string(j.ID))
@@ -105,7 +109,7 @@ func Parse(body []byte, base, portal string) (platform.Result, error) {
 		if id == "" || title == "" {
 			return platform.Result{}, fmt.Errorf("zohorecruit job missing id or title")
 		}
-		if j.Publish != nil && !*j.Publish {
+		if j.Publish != nil && j.Publish.explicit && !j.Publish.value {
 			continue
 		}
 		if seen[id] {
@@ -168,20 +172,52 @@ func hiddenInputs(body []byte, ids ...string) map[string]string {
 	return out
 }
 
-func boardName(pageJSON string) string {
-	var p struct {
-		Detail struct {
-			Adv struct {
-				Meta struct {
-					Title string `json:"title"`
-				} `json:"meta"`
-			} `json:"advsettings"`
-		} `json:"detail"`
+// portalTitle requires a careers page object. Malformed JSON, or JSON that is
+// not a portal detail object, is an error. An empty job list on a real portal
+// stays a successful empty board, so a broken page cannot expire stored jobs.
+func portalTitle(pageJSON string) (string, error) {
+	var root struct {
+		Detail json.RawMessage `json:"detail"`
 	}
-	if json.Unmarshal([]byte(pageJSON), &p) != nil {
-		return ""
+	if err := json.Unmarshal([]byte(strings.TrimSpace(pageJSON)), &root); err != nil {
+		return "", fmt.Errorf("zohorecruit portal data is not valid JSON")
 	}
-	return strings.TrimSpace(p.Detail.Adv.Meta.Title)
+	detail := bytes.TrimSpace(root.Detail)
+	if len(detail) == 0 || detail[0] != '{' {
+		return "", fmt.Errorf("zohorecruit portal data is not a careers page")
+	}
+	var page struct {
+		Adv struct {
+			Meta struct {
+				Title string `json:"title"`
+			} `json:"meta"`
+		} `json:"advsettings"`
+	}
+	if err := json.Unmarshal(detail, &page); err != nil {
+		return "", fmt.Errorf("zohorecruit portal data is not a careers page")
+	}
+	return strings.TrimSpace(page.Adv.Meta.Title), nil
+}
+
+// publishFlag is an explicit true or false. null and a missing field stay
+// unset. Any other token is rejected so it cannot be skipped as unpublished.
+type publishFlag struct {
+	explicit bool
+	value    bool
+}
+
+func (p *publishFlag) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(strings.ToLower(string(bytes.TrimSpace(b))), `"`)
+	switch s {
+	case "true":
+		*p = publishFlag{explicit: true, value: true}
+		return nil
+	case "false":
+		*p = publishFlag{explicit: true, value: false}
+		return nil
+	default:
+		return fmt.Errorf("unsupported publish value %s", bytes.TrimSpace(b))
+	}
 }
 
 // flexBool accepts true/false, "true"/"false" and null (false).
@@ -205,7 +241,7 @@ type job struct {
 	Experience   string          `json:"Work_Experience"`
 	DateOpened   string          `json:"Date_Opened"`
 	Description  string          `json:"Job_Description"`
-	Publish      *flexBool       `json:"Publish"`
+	Publish      *publishFlag    `json:"Publish"`
 }
 
 func (j job) posting(id, title, base, portal string) platform.Posting {

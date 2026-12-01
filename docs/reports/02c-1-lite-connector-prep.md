@@ -5,7 +5,8 @@
 2026-12-01. Branch `task/02c-1-lite-connector-prep`, started at main `7ae00af`. The paused connector checkpoint is `6e7db8a` (parent migration `73e3db9`, research pause `4096e27`).
 
 - **Done:** Keka and Zoho Recruit connectors, fixtures and tests carried onto this tree. Migration `010` sorts after `009` and only widens `boards_platform_check`. Saved Common Crawl rows normalized offline to `crawler/data/02c-1-lite/candidates.csv`. Darwinbox and Freshteam stay paused. No seed promotion.
-- **Left:** the bounded verification pass below. It is not this task. This docs commit records the crawler run of `bde04f727474952e7ad97075b9aeed387a8671d3`; that run is the evidence. The follow-up docs SHA is checked separately and does not change the connectors.
+- **Audit fixes:** the three findings in the parent `audits/02c-1-lite-connector-prep.md` are fixed on this branch. A broken Zoho portal or an unrecognized Publish value is a board error. A real empty jobs list on a portal detail object still succeeds. Saved Zoho URLs use the whole decoded path segment, so the two invented `Carri` names are gone. Mixed experience is either one duration in months or left to the description. The crawler Actions run for this fix is recorded under Validation once that exact SHA is green.
+- **Left:** the bounded verification pass below. It is not this task. The earlier docs commit records the crawler run of `bde04f727474952e7ad97075b9aeed387a8671d3`. That run is the preparation evidence. It does not cover these audit fixes.
 - **Not done here:** live board requests, Mudit, database writes, deploy, merge.
 - **CI:** crawler run `46694780446` on `bde04f727474952e7ad97075b9aeed387a8671d3` succeeded. See Validation.
 
@@ -36,7 +37,7 @@ Research date 2026-11-06, report at `6e7db8a`. No new requests were made.
 | 403 | shared client returns `ErrForbidden`; the board fails | same |
 | 429 / 503 | shared client honours `Retry-After` and then `ErrRetriesExhausted`; a `[]` or HTML body is not an empty board | same |
 | Closed tenant | HTTP 200 that is not a JSON array is an error | HTTP 200 without both `pageJson` and `jobs` is an error |
-| Empty list | a real `[]`, or a portal whose published list is empty, is an empty board | same |
+| Empty list | a real `[]` is an empty board | a real `[]` whose `pageJson` is a portal `detail` object is an empty board. Malformed portal JSON, or a Publish value other than true, false, null or absent, is an error |
 | Expiry | fetch errors call `MarkBoardFailure` and do not apply; `Truncated` does not advance misses | same |
 
 Other Zoho data centres (`.eu`, `.com.au`, `.jp`) stay out of this lite pass. The authenticated Keka Hire API and the Zoho Recruit records API stay unused (D-004).
@@ -55,25 +56,37 @@ Normalized offline from:
 - `cc-zohorecruit.com.jsonl` (1,215 lines, 367 hosts)
 - `cc-zohorecruit.in.jsonl` (43 lines). The file starts with the 502 HTML page from the failed index and then the JSON rows. 17 hosts. Those rows were kept. The HTML was ignored. The index was not retried.
 
-Output: `crawler/data/02c-1-lite/candidates.csv` (header + 710 rows).
+Output: `crawler/data/02c-1-lite/candidates.csv` (header + 709 rows).
 
 | Set | Count |
 |---|---|
 | Keka tenants | 299 (304 subdomain hosts minus `www`, `api`, `app`, `developers`, `help`) |
 | Zoho hosts | 384 (367 `.com` + 17 `.in`) |
-| Zoho rows with an observed `/jobs/{portal}` | 319 rows, 292 hosts |
-| Zoho hosts with no observed portal | 92 |
+| Zoho rows with an observed `/jobs/{portal}` | 317 rows, 291 hosts |
+| Zoho hosts with no observed portal | 93 |
 | Duplicate `(platform, token, site)` | 0 |
 
-`url_rows` is the number of saved URL rows that produced that identity. For a portal row it counts URLs whose path started with `/jobs/{portal}`. For a no-portal Zoho row it counts every saved URL on that host. `portal_observed` is `true` only when a portal name was in a saved path. Portal spelling is kept (`Careers` and `careers` stay distinct). 21 hosts had more than one portal name, which is why Zoho has more rows than hosts.
+`url_rows` is the number of saved URL rows that produced that identity. A portal is the entire second path segment after `/jobs/`, percent-decoded once. It is kept only when that whole segment matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`. A prefix of an encoded segment is not a portal. For a portal row, `url_rows` counts URLs whose decoded segment is that portal. For a no-portal Zoho row it counts every saved URL on that host. `portal_observed` is `true` only when a portal name was in a saved path. Portal spelling is kept (`Careers` and `careers` stay distinct). 20 hosts had more than one portal name, which is why Zoho has more rows than hosts.
+
+The first normalization stopped at `%` and invented `Carri` from `Carri%C3%A8re` and `Carri%C3%A8res-Fran%C3%A7ais`. Those decode to `Carrière` and `Carrières-Français`, which do not match the portal grammar, so they are not candidates. `alsorecrutement.zohorecruit.com` stays in the file with an empty site, `portal_observed=false` and `url_rows=3`. `flipr.zohorecruit.com` / `Carrieres` and `recruteaction.zohorecruit.com` / `Careers` stay. Regenerating both platforms changed only those identities: the two `Carri` rows left, and the unknown-portal row for `alsorecrutement` was added. Every other identity kept its `url_rows`. Keka stayed at 299.
 
 Host total 299 + 384 = 683, in line with D-067's "~680 of the ~970 candidates". The other candidates were Darwinbox and Freshteam and are not in this file.
+
+## Audit fixes
+
+Parent audit `audits/02c-1-lite-connector-prep.md` against `66a4bd9f7f200f3d4b7728055e72aa31e04c42ef`. No live requests.
+
+Zoho `Parse` now requires `pageJson` to be an object with a `detail` object. Broken JSON, a missing `detail`, or a `detail` that is not an object returns an error even when `jobs` is `[]`. `{"detail":{}}` with `jobs` `[]` is a successful empty board, as is the fixture portal with an empty list. `Publish` accepts only `true` and `false` (either JSON type, any case). JSON `null` and a missing field stay listed. Any other value, including one bad job beside a valid job, fails the whole board. An explicit `false` still skips that job and can leave a real empty published list.
+
+`StructuredExperience` treats "1 year 6 months" as 18 months (`Min` 1, `Max` 2, `MonthsMin` 18) and "2 yrs 3 mos" as 27 months. A range or open-ended phrase that uses both units, such as "1 year to 6 months", returns false so the description rules decide. A single unit is unchanged: "6 months", "18-24 months" and "5 - 7 Years" stay on the old path.
+
+Focused regressions: `TestMalformedPortalIsNotAnEmptyBoard`, `TestUnrecognizedPublishIsNotAnEmptyBoard`, the mixed-unit cases in `TestStructuredExperience` and `TestStructuredExperienceWinsOverDescription`, and `TestPreparedCandidateInventory` (299 Keka, 410 Zoho, no `Carri`, `alsorecrutement` unknown portal with 3 URL rows).
 
 ## Follow-up verification (not run)
 
 This is the next pass. It is not coverage growth, and it does not write the database or `data/seed_boards.csv`.
 
-**Bound.** Only the 710 rows in `candidates.csv`, in file order. No extra discovery, no other data centre, no Darwinbox, no Freshteam, no Common Crawl retry.
+**Bound.** Only the 709 rows in `candidates.csv`, in file order. No extra discovery, no other data centre, no Darwinbox, no Freshteam, no Common Crawl retry.
 
 **Resume.** Append one JSON object per finished row to a checkpoint file the operator chooses: `platform`, `token`, `site`, `status`, `india`, `tech`, `truncated`, `detail`. On resume, skip a key that is already in the checkpoint. A row is finished when its one list request has succeeded, failed, or been refused by robots. Do not retry a finished failure inside the same pass.
 
@@ -104,9 +117,29 @@ rg -o --no-filename 'https?://[A-Za-z0-9._-]*\.keka\.com' cc-keka.com.jsonl | se
 rg -o --no-filename 'https?://[A-Za-z0-9._-]*\.zohorecruit\.com' cc-zohorecruit.com.jsonl | sed -E 's#https?://##; s/\.$//; s/.*/\L&/' | sort | uniq | wc -l
 ```
 
-The CSV was built with `rg`, `sed`, `sort`, `uniq`, `diff` and `cat`. No network.
+The first CSV was built with `rg`, `sed`, `sort`, `uniq`, `diff` and `cat`. No network.
 
-**Blocked here:** `python3` (including `--version`), `perl`, `awk`, and `rm` of the two intermediate files. Those intermediates are untracked and were not staged: `crawler/data/02c-1-lite/candidates.header`, `crawler/data/02c-1-lite/keka.csv`. `.cursor/cli.json` was not staged.
+**Blocked on that pass:** `python3` (including `--version`), `perl`, `awk`, and `rm` of the two intermediate files. Those intermediates stay untracked and unstaged: `crawler/data/02c-1-lite/candidates.header`, `crawler/data/02c-1-lite/keka.csv`. `.cursor/cli.json` was not staged.
+
+The audit regeneration used local Python only to read the three saved JSONL files and rewrite the CSV. No tests, builds or network requests.
+
+```text
+python3 /tmp/norm-02c1-fix.py
+```
+
+The script reads `cc-keka.com.jsonl`, `cc-zohorecruit.com.jsonl` and `cc-zohorecruit.in.jsonl`, skips non-JSON lines, lower-cases the hostname, and applies the same Keka and Zoho host rules as `platform.Board.Valid`. For Zoho it splits the raw path, and when the first segment is `jobs` it percent-decodes the entire second segment once. Comparison against the previous CSV was:
+
+```text
+old 710 new 709
+only_old
+  zohorecruit,alsorecrutement.zohorecruit.com,Carri,1,true
+  zohorecruit,recruteaction.zohorecruit.com,Carri,1,true
+only_new
+  zohorecruit,alsorecrutement.zohorecruit.com,,3,false
+skipped_segments
+  1 alsorecrutement.zohorecruit.com 'Carrière'
+  1 recruteaction.zohorecruit.com 'Carrières-Français'
+```
 
 ## Validation
 
@@ -129,7 +162,7 @@ The same push also started `web` run `46694780602` (success) and `api` run `4669
 
 ## Remaining gaps
 
-- Live verification of the 710 candidates, then any seed promotion, is a later pass. This preparation does not add companies or jobs.
+- Live verification of the 709 candidates, then any seed promotion, is a later pass. This preparation does not add companies or jobs.
 - The Zoho `.in` index capture is the failed 502 page plus the rows that followed. It was not re-fetched.
 - `.eu`, `.com.au` and `.jp` Zoho hosts are outside D-067's lite scope.
 - Darwinbox and Freshteam stay paused, including the Darwinbox robots-redirect question in the `6e7db8a` report.

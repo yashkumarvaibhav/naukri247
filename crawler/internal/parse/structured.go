@@ -12,6 +12,10 @@ var (
 	structAllowed = regexp.MustCompile(`^(?:\d+(?:\.\d+)?|[\s+\-–—/.,()]|to|years?|yrs?|months?|mos|experience|exp|and|above|plus|minimum|min|or|more)+$`)
 	structPlus    = regexp.MustCompile(`\+|\b(?:above|plus|more|minimum|min)\b`)
 	structFresher = regexp.MustCompile(`^(?:freshers?|fresh graduates?|entry[\s-]?level|no experience|0)$`)
+	structYear    = regexp.MustCompile(`\b(?:years?|yrs?)\b`)
+	structMonth   = regexp.MustCompile(`\b(?:months?|mos)\b`)
+	structRange   = regexp.MustCompile(`(?:\bto\b|[-–—/])`)
+	structPair    = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(years?|yrs?|months?|mos)\b`)
 )
 
 // StructuredExperience reads a hiring system's own experience field, such as
@@ -42,6 +46,12 @@ func StructuredExperience(s string) (Experience, bool) {
 		nums = append(nums, n)
 	}
 	plus := len(nums) == 1 && structPlus.MatchString(s)
+	// "1 year 6 months" is one duration. A range that mixes the two units,
+	// such as "1 year to 6 months", is unsupported and leaves the description
+	// in charge. A month word alone must not turn the year number into months.
+	if structYear.MatchString(s) && structMonth.MatchString(s) {
+		return mixedExperience(s)
+	}
 	if strings.Contains(s, "month") || strings.Contains(s, "mos") {
 		lo, hi := nums[0], nums[len(nums)-1]
 		if lo > hi {
@@ -65,4 +75,35 @@ func StructuredExperience(s string) (Experience, bool) {
 		e.MaxNil = true
 	}
 	return e, true
+}
+
+// mixedExperience adds a year amount and a month amount. It does not guess
+// which number belongs to which unit when the text is a range.
+func mixedExperience(s string) (Experience, bool) {
+	if structRange.MatchString(s) || structPlus.MatchString(s) {
+		return Experience{}, false
+	}
+	pairs := structPair.FindAllStringSubmatch(s, -1)
+	nums := structNumber.FindAllString(s, -1)
+	if len(pairs) == 0 || len(pairs) != len(nums) {
+		return Experience{}, false
+	}
+	total := 0.0
+	for _, p := range pairs {
+		n, err := strconv.ParseFloat(p[1], 64)
+		if err != nil {
+			return Experience{}, false
+		}
+		if strings.HasPrefix(p[2], "m") {
+			total += n
+		} else {
+			total += n * 12
+		}
+	}
+	if total <= 0 || total > 600 {
+		return Experience{}, false
+	}
+	lo := int(math.Floor(total + 1e-9))
+	hi := int(math.Ceil(total - 1e-9))
+	return monthsToYears(lo, hi, false), true
 }

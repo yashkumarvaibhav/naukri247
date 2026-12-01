@@ -159,10 +159,53 @@ func TestClosedOrBrokenPagesAreFailuresNotEmptyBoards(t *testing.T) {
 	t.Run("a published empty list is a real empty board", func(t *testing.T) {
 		srv := serve(t, "/jobs/Careers", 200, page(`[]`))
 		res, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "acme.zohorecruit.in"})
-		if err != nil || len(res.Postings) != 0 {
+		if err != nil || len(res.Postings) != 0 || res.Truncated || res.BoardName != "Jobs at Acme Labs" {
 			t.Fatalf("res=%+v err=%v", res, err)
 		}
 	})
+}
+
+func TestMalformedPortalIsNotAnEmptyBoard(t *testing.T) {
+	for _, pageJSON := range []string{`{`, `{}`, `{"detail":"page"}`, `{"detail":null}`, `{"detail":[]}`, `[]`} {
+		_, err := Parse(portalPage(pageJSON, `[]`), "https://acme.zohorecruit.in", DefaultPortal)
+		if err == nil {
+			t.Fatalf("accepted portal %s as an empty board", pageJSON)
+		}
+	}
+	res, err := Parse(page(`[]`), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || len(res.Postings) != 0 || res.Truncated || res.BoardName != "Jobs at Acme Labs" {
+		t.Fatalf("confirmed empty %+v %v", res, err)
+	}
+	res, err = Parse(portalPage(`{"detail":{}}`, `[]`), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || len(res.Postings) != 0 || res.Truncated || res.BoardName != "" {
+		t.Fatalf("untitled empty portal %+v %v", res, err)
+	}
+}
+
+func TestUnrecognizedPublishIsNotAnEmptyBoard(t *testing.T) {
+	for _, jobs := range []string{
+		`[{"id":"1","Posting_Title":"Software Engineer","Publish":"maybe"}]`,
+		`[{"id":"1","Posting_Title":"Software Engineer","Publish":1}]`,
+		`[{"id":"1","Posting_Title":"Software Engineer","Publish":"yes"}]`,
+		`[{"id":"1","Posting_Title":"Software Engineer","Publish":false},{"id":"2","Posting_Title":"QA Engineer","Publish":"maybe"}]`,
+	} {
+		_, err := Parse(page(jobs), "https://acme.zohorecruit.in", DefaultPortal)
+		if err == nil {
+			t.Fatalf("accepted %s", jobs)
+		}
+	}
+	res, err := Parse(page(`[{"id":"1","Posting_Title":"Software Engineer","Publish":false}]`), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || len(res.Postings) != 0 || res.BoardName != "Jobs at Acme Labs" {
+		t.Fatalf("explicit false %+v %v", res, err)
+	}
+	res, err = Parse(page(`[{"id":"1","Posting_Title":"Software Engineer","Publish":null},{"id":"2","Posting_Title":"QA Engineer"}]`), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || len(res.Postings) != 2 {
+		t.Fatalf("null or missing %+v %v", res, err)
+	}
+}
+
+func portalPage(pageJSON, jobsJSON string) []byte {
+	return []byte(`<html><body><input type="hidden" id="pageJson" value="` + html.EscapeString(pageJSON) + `"><input type="hidden" id="jobs" value="` + html.EscapeString(jobsJSON) + `"></body></html>`)
 }
 
 func TestTooManyRequestsDoesNotBecomeAnEmptyBoard(t *testing.T) {

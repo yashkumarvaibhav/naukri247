@@ -52,6 +52,9 @@ func TestPreparedCandidateInventory(t *testing.T) {
 			t.Fatalf("duplicate %s %s %s", platform, token, site)
 		}
 		seen[key] = true
+		if site == "Carri" {
+			t.Fatalf("invented portal %v", rec)
+		}
 		switch platform {
 		case Keka:
 			keka++
@@ -67,9 +70,12 @@ func TestPreparedCandidateInventory(t *testing.T) {
 			if observed != want {
 				t.Fatalf("portal flag %v", rec)
 			}
+			if token == "alsorecrutement.zohorecruit.com" && (site != "" || observed != "false" || rowsN != "3") {
+				t.Fatalf("alsorecrutement %v", rec)
+			}
 		}
 	}
-	if keka != 299 || zoho != 411 {
+	if keka != 299 || zoho != 410 {
 		t.Fatalf("keka=%d zoho=%d", keka, zoho)
 	}
 }
