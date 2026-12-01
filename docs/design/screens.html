@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>naukri24x7 — screen mockups</title>
-<meta name="theme-color" content="#15110f">
+<meta name="theme-color" content="#101012">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#15110f;--surface:#211813;--surface-2:#2a1d16;--surface-3:#241a14;
-  --text:#f5eee7;--muted:#b4a79e;--line:#ffffff1c;--line-faint:#ffffff12;
-  --accent:#ff9b57;--accent-soft:#ffb77f;--accent-deep:#8d4826;--glow:#ff9b5728;--glow-2:#ff9b571a;
-  --peach:#ffc391;--peach-text:#3b2112;--peach-muted:#785035;
-  --ok:#7fcf9a;--warn:#ffd166;--err:#ff7a6b;--info:#9cc3ff;
+  --bg:#101012;--surface:#18181b;--surface-2:#202024;--surface-3:#202024;
+  --text:#f4f4f5;--muted:#b4b4bc;--line:#8a8a96;--line-faint:#8a8a96;
+  --accent:#ff7438;--accent-soft:#ff8f5a;--accent-deep:#de5820;--glow:#ff743838;--glow-2:#ff74381a;
+  --peach:#ff7438;--peach-text:#101012;--peach-muted:#1a1a1e;
+  --ok:#3dd68c;--warn:#f5c451;--err:#ff8b9a;--info:#9dc2ff;
   --r-sm:8px;--r-md:14px;--r-pill:30px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -29,9 +29,9 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .gallery{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:28px;align-items:start}
 .wide{grid-column:1/-1}
 .frame-label{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
-.frame{background:var(--bg);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 0 0 6px #0c0907,0 20px 60px #0008}
+.frame{background:var(--bg);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 0 0 6px #101012,0 20px 60px #0008}
 .phone{max-width:390px}
-.bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:#15110fe8;backdrop-filter:blur(20px)}
+.bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:#101012e8;backdrop-filter:blur(20px)}
 .wordmark{font-family:'Bricolage Grotesque';font-weight:600;font-size:19px;letter-spacing:-.03em}
 .wordmark b{font-family:'DM Mono';font-weight:500;color:var(--accent);font-size:16px;margin-left:1px}
 .pad{padding:18px}
@@ -40,14 +40,14 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .tiny{font-size:10.5px}
 .stack>*+*{margin-top:12px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 18px;border-radius:var(--r-pill);border:1px solid var(--line);background:transparent;color:var(--text);font:600 14px 'DM Sans';cursor:pointer}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#2c160a}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#101012}
 .btn.block{width:100%}
 .btn.sm{height:30px;padding:0 12px;font-size:12.5px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line);font-size:12px;color:var(--text);background:var(--surface-3);white-space:nowrap}
 .chip.on{border-color:var(--accent);background:var(--glow-2);color:var(--accent-soft)}
-.chip.ok{border-color:#7fcf9a55;color:var(--ok)}
-.chip.warn{border-color:#ffd16655;color:var(--warn)}
-.chip.err{border-color:#ff7a6b55;color:var(--err)}
+.chip.ok{border-color:#3dd68c55;color:var(--ok)}
+.chip.warn{border-color:#f5c45155;color:var(--warn)}
+.chip.err{border-color:#ff8b9a55;color:var(--err)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px}
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
@@ -62,11 +62,11 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:13px}
 .box{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);flex:none;margin-top:1px;display:grid;place-items:center;font-size:12px}
-.box.on{background:var(--accent);border-color:var(--accent);color:#2c160a}
+.box.on{background:var(--accent);border-color:var(--accent);color:#101012}
 .note{border-radius:var(--r-sm);padding:10px 12px;font-size:13px;border:1px solid var(--line);background:var(--surface-3)}
-.note.warn{border-color:#ffd16644;background:#ffd16610}
-.note.err{border-color:#ff7a6b44;background:#ff7a6b10}
-.note.info{border-color:#9cc3ff44;background:#9cc3ff10}
+.note.warn{border-color:#f5c45144;background:#f5c45110}
+.note.err{border-color:#ff8b9a44;background:#ff8b9a10}
+.note.info{border-color:#9dc2ff44;background:#9dc2ff10}
 .divider{height:1px;background:var(--line);margin:14px 0}
 /* home */
 .home{display:grid;grid-template-columns:1.1fr .9fr;min-height:520px}
@@ -75,11 +75,11 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .home .lede{color:var(--muted);max-width:430px;margin:18px 0 24px}
 .stats{display:flex;gap:22px;margin-top:30px;font-size:10.5px;color:var(--muted);text-transform:uppercase}
 .stats b{display:block;font-family:'Bricolage Grotesque';font-size:22px;color:var(--text);letter-spacing:-.02em;text-transform:none}
-.scene{position:relative;background:radial-gradient(120% 90% at 70% 30%,#ff9b5722,transparent 60%),var(--surface-3);border-left:1px solid var(--line);padding:30px;overflow:hidden}
+.scene{position:relative;background:radial-gradient(120% 90% at 70% 30%,#ff743822,transparent 60%),var(--surface-3);border-left:1px solid var(--line);padding:30px;overflow:hidden}
 .scene .step{position:absolute;left:30px;right:30px;border-radius:16px;padding:16px;background:var(--surface);border:1px solid var(--line)}
 .scene .step:nth-child(1){top:40px;opacity:.55;transform:scale(.94)}
 .scene .step:nth-child(2){top:120px;opacity:.8;transform:scale(.97)}
-.scene .step:nth-child(3){top:200px;border-color:#ff9b5770;box-shadow:0 0 0 6px var(--glow-2)}
+.scene .step:nth-child(3){top:200px;border-color:#ff743870;box-shadow:0 0 0 6px var(--glow-2)}
 .scene .num{font-size:11px;color:var(--accent);text-transform:uppercase}
 .progress{position:absolute;left:30px;right:30px;bottom:30px}
 .progress .track{height:3px;background:var(--line);border-radius:3px}
@@ -110,13 +110,13 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .side-filters h5{font:600 12px 'DM Sans';color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 8px}
 .side-filters h5:first-child{margin-top:0}
 /* resume */
-.drop{border:1.5px dashed #ff9b5770;border-radius:var(--r-md);padding:16px;text-align:center;background:var(--glow-2)}
+.drop{border:1.5px dashed #ff743870;border-radius:var(--r-md);padding:16px;text-align:center;background:var(--glow-2)}
 .sec{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .sec+.sec{margin-top:8px}
 .sec b{font-weight:600;font-size:14px}
 /* totp */
-.qr{width:120px;height:120px;border-radius:10px;background:#f5eee7;padding:8px;display:grid;grid-template-columns:repeat(11,1fr);gap:1px}
-.qr i{background:#15110f;border-radius:1px}
+.qr{width:120px;height:120px;border-radius:10px;background:#f4f4f5;padding:8px;display:grid;grid-template-columns:repeat(11,1fr);gap:1px}
+.qr i{background:#101012;border-radius:1px}
 .qr i.w{background:transparent}
 .codes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:13px}
 .codes span{background:var(--surface-3);border:1px solid var(--line);border-radius:6px;padding:6px 8px;text-align:center}
@@ -137,7 +137,7 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
 .tcard+.tcard{margin-top:8px}
 .tcard h6{font:600 14px 'Bricolage Grotesque';letter-spacing:-.01em}
 .tcard.closed{opacity:.75;border-style:dashed}
-.banner{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#9cc3ff12;border-bottom:1px solid #9cc3ff33;font-size:13px}
+.banner{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#9dc2ff12;border-bottom:1px solid #9dc2ff33;font-size:13px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--info);flex:none}
 .tabbar{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:8px 0 10px;font-size:10.5px;color:var(--muted)}
 .tabbar span.on{color:var(--accent)}
@@ -189,7 +189,7 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
     </div>
     <div class="peach">
       <div><h3>Your profile, your filters — kept separate.</h3><p class="small muted">Search fresher roles with 2 years of experience? Go ahead. Your profile stays as it is.</p></div>
-      <span class="btn" style="border-color:#3b211255;color:#3b2112">See how matching works →</span>
+      <span class="btn" style="border-color:#101012;color:#101012">See how matching works →</span>
     </div>
   </div>
 </section>
@@ -202,7 +202,7 @@ em.serif{font-family:'Instrument Serif',serif;font-weight:400;font-style:italic;
     <div class="pad stack">
       <h3 style="font-size:26px">Find jobs that <em class="serif">fit you</em></h3>
       <p class="small muted">Sign up or sign in — it's the same step.</p>
-      <span class="btn block" style="background:#f5eee7;color:#15110f;border-color:#f5eee7">G&nbsp;&nbsp;Continue with Google</span>
+      <span class="btn block" style="background:#f4f4f5;color:#101012;border-color:#f4f4f5">G&nbsp;&nbsp;Continue with Google</span>
       <div class="row"><span class="divider" style="flex:1;margin:0"></span><span class="tiny muted mono">OR</span><span class="divider" style="flex:1;margin:0"></span></div>
       <div class="field"><label>Email</label><div class="input focus">yash@example.com</div></div>
       <span class="btn primary block">Continue with email</span>

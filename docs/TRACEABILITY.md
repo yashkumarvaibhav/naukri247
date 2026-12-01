@@ -61,7 +61,7 @@ the code is and which tests prove it. Auditors check it against the code._
 | EX-34 | done | `extract/terms.go` `dates` | `extract_test.go` | Apply-by and start date when a date is written. |
 | EX-35 | done | `extract/extract.go` `jdLength`, `jdLanguage`; `jd.EmptyWithAttachment` | `extract_test.go` | Length, English or Hindi, and an attachment link. |
 | WE-1 | partial | `web/src/http.ts`, `web/src/render.ts`, `web/scripts/release-preview.ts`, `web/scripts/prepare-snapshot.ts` | `web/src/http.test.ts`, `web/src/prepare.test.ts`, `web/src/release.test.ts`; CI before/after data hashes | Branded fallback pages remain. Test preparation is isolated; the supported release command refuses missing/fixture/tampered bytes before an uploader is called. Per-user outage lists remain later scope. |
-| WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts`, `web/browser/preview.spec.ts` | CI browser checks at 360px and 1280px cover horizontal overflow, keyboard disclosure/search/apply focus, remembered theme and reduced motion, with screenshots. No pause-motion control per the user's 2026-11-04 choice. Not a full WCAG audit. |
+| WE-2 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts`, `web/browser/preview.spec.ts`, `web/browser/theme-palette.spec.ts` | CI browser checks at 360px and 1280px cover horizontal overflow, keyboard disclosure/search/apply focus, remembered theme and reduced motion, with screenshots. D-072 palette contrast for home, sign-in, jobs, the job panel and profile is in `theme-palette.spec.ts` (dev and production, both themes). No pause-motion control per the user's 2026-11-04 choice. Not a full WCAG audit. |
 | WE-3 | partial | `web/src/styles.ts`, `web/src/render.ts`, `web/src/http.ts` | `web/src/http.test.ts`, `web/browser/preview.spec.ts` | Existing homepage scenes and static browse/detail are unchanged. Reduced-motion cards are checked in Chromium; responsive screenshots are saved in CI. Phone LCP remains unmeasured. |
 
 ## 04a-r — separate signup/signin (2026-11-04)
@@ -279,3 +279,11 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 ## 03b integrated — panel and shared preview (2026-12-02)
 
 Ancestors: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Integrated behavior `65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` (api, web, and crawler Actions passed, including dev and production browsers). Branch `task/03b-integrated-job-view`. Evidence: `docs/reports/03b-integrated-job-view.md`.
+
+## 03d — USS 360 black and orange (2026-12-02, D-072)
+
+Palette only, from `551dcf3` on `task/03d-uss360-black-orange`. Layout, motion and panel behaviour are unchanged. Panel resizing stays on its own branch.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| D-072 | implemented (CI contrast) | `web/src/styles.ts` tokens, `web/src/render.ts` `theme-color` and `FAVICON_SVG`, `docs/BRAND.md`, `docs/design/screens.html` | `http.test.ts` token/theme-color/favicon; `web/browser/theme-palette.spec.ts` both themes at 360 and 1280 for home, sign-in, jobs, job panel, profile, and the saved list while the jobs read is off. Dev browsers via `web.yml` and `api.yml`; production browsers via the explicit `api.yml` list | Dark default `#101012` / `#18181b` / `#202024` / `#ff7438`. Light surfaces `#f4f4f5` / `#ffffff` / `#e4e4e7` with text accent `#9a3412` because `#ff7438` is below 4.5:1 as text on white. Orange fills keep `#ff7438` and `#101012` labels. Theme cookie behaviour is unchanged. |

@@ -6,34 +6,45 @@ fonts, homepage scroll behaviour and the overall brand). Values below were read 
 
 ## 1. Feel
 
-Warm, dark and calm. Near-black warm brown background, off-white text, one warm orange accent, large tight
-headlines, small monospaced labels, and a few rich "scroll scenes" on the homepage. It should feel crafted and
-personal, not like a generic job board.
+Dark, calm and neutral. Near-black background, off-white text, one orange accent, large tight headlines,
+small monospaced labels, and a few rich "scroll scenes" on the homepage. It should feel crafted and personal,
+not like a generic job board. D-072 replaces the earlier warm-brown colours; the type, shape and motion below
+stay as they were.
 
 ## 2. Colours (design tokens)
 
-| Token | Value | Use |
-|---|---|---|
-| `--bg` | `#15110f` | Page background (also `theme-color`) |
-| `--surface` | `#211813` | Cards, panels |
-| `--surface-2` | `#2a1d16` / `#241a14` | Raised elements, nodes, hover |
-| `--text` | `#f5eee7` | Main text |
-| `--muted` | `#b4a79e` | Secondary text, metadata |
-| `--line` | `#ffffff1c` | Borders, dividers (also `#ffffff12` for faint ones) |
-| `--accent` | `#ff9b57` | Brand orange: links, highlights, key buttons, active states |
-| `--accent-soft` | `#ffb77f` / `#ffb379` | Hover/lighter accent |
-| `--accent-deep` | `#8d4826` | Pressed states, accent borders |
-| `--accent-glow` | `#ff9b57` at 4–50% alpha (`…09`, `…1a`, `…28`, `…50`) | Glows, focus rings, subtle fills |
-| `--tan` | `#d3a27b`, `#b99a83` | Illustrations, charts |
-| `--header-bg` | `#15110fe8` + `backdrop-filter: blur(20px)` | Sticky header |
-| `--intro-bg` | `#080604` | Intro screen |
+D-072 (2026-12-02). The owner chose the live USS 360 neutrals and brand orange: page `#101012`, panels
+`#18181b`, raised surfaces `#202024`, orange `#ff7438`. Supporting grays and status colours are set here so
+text and controls stay readable. Dark is the default. The remembered light theme uses neutral gray and white
+surfaces. `#ff7438` is too light for small text on those surfaces, so light text, links and focus use
+`#9a3412`. Orange fills stay `#ff7438` in both themes, with `#101012` labels.
 
-**Light "peach" sections** (used for one standout band per page, inverted colours):
-background `#ffc391`, text `#3b2112`, muted `#785035`, line `#3b211233`, accent `#4a2814`, accent text on accent
-`#fff0e2`.
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `--bg` | `#101012` | `#f4f4f5` | Page background and browser `theme-color` |
+| `--surface` | `#18181b` | `#ffffff` | Cards and panels |
+| `--surface-2` | `#202024` | `#e4e4e7` | Raised inputs and hover |
+| `--text` | `#f4f4f5` | `#18181b` | Main text |
+| `--muted` | `#b4b4bc` | `#5c5c66` | Secondary text and metadata |
+| `--line` | `#8a8a96` | `#6a6a74` | Borders that define cards and controls |
+| `--accent` | `#ff7438` | `#9a3412` | Links, focus ring, selected checks. Brand orange where the contrast holds |
+| `--control` | `#ff7438` | `#ff7438` | Primary button and other orange fills |
+| `--peach-text` | `#101012` | `#101012` | Label on an orange fill |
+| `--accent-soft` | `#ff8f5a` | `#ff8f5a` | Primary button hover fill |
+| `--accent-deep` | `#de5820` | `#7c2d12` | Darker orange. Dark remains a fill; light is a deeper text orange |
+| `--accent-glow` | `#ff743838` | `#9a341238` | Focus halo |
+| `--header` | `#101012e8` | `#f4f4f5f2` | Sticky header, plus `backdrop-filter: blur(20px)` |
+| `--peach` | `#ff7438` | `#ff7438` | The one homepage standout band |
+| `--peach-muted` | `#1a1a1e` | `#1a1a1e` | Secondary text on that band |
+| `--ok` | `#3dd68c` | `#064e3b` | Success |
+| `--warn` | `#f5c451` | `#78350f` | Warning |
+| `--err` | `#ff8b9a` | `#881337` | Error, kept distinct from the brand orange |
+| `--info` | `#9dc2ff` | `#1e3a8a` | Info |
 
-Status colours for the job app (new, not on the source site; keep them warm and readable on `--bg`):
-success `#7fcf9a`, warning `#ffd166`, error `#ff7a6b`, info `#9cc3ff`. Check WCAG AA contrast before use.
+Focus is a 2px `--accent` outline with a 3px offset (2px on the job panel) and the `--accent-glow` halo.
+The intro screen stays on the dark tokens even when the page theme is light: `#101012`, `#f4f4f5`, `#ff7438`.
+The authenticator QR stays black on white so it can be scanned. CI checks rendered text at 4.5:1 and
+control boundaries and focus at 3:1.
 
 ## 3. Fonts (Google Fonts, `display=swap`)
 
@@ -61,7 +72,7 @@ are available at `/fonts/licenses.txt`. Google sign-in remains an explicit choic
 ## 5. Motion and homepage scrolling
 
 The source site's homepage uses:
-1. **Intro screen** — full-screen `#080604` with a canvas starfield, a thin progress bar and text fading in, then
+1. **Intro screen** — full-screen `#101012` with a canvas starfield, a thin progress bar and text fading in, then
    fades out (~0.5s).
 2. **3D hero** (Three.js canvas) that pauses when off-screen (IntersectionObserver).
 3. **Pinned "scroll scenes"** — a section sticks (`position: sticky`) while scrolling drives a 0→1 progress value;
@@ -90,7 +101,7 @@ The source site's homepage uses:
 The user-facing name is **naukri24x7** (lowercase ASCII `x`). The header uses `naukri` in
 Bricolage Grotesque 600 and the theme's text colour, followed by `24x7` in DM Mono and
 `--accent` orange. Keep it readable and within the header at 360px in both themes.
-The favicon is orange `24x7` on the warm dark background, sized for 16–32px tabs.
+The favicon is `#ff7438` text reading `24x7` on `#101012`, drawn as our own SVG, sized for 16–32px tabs.
 
 Use naukri24x7 in page titles, visible copy, privacy copy, email subject/body and TOTP
 issuer/label. Domain `naukri247.tech`, email addresses and all internal identifiers
@@ -98,5 +109,6 @@ remain naukri247. Keep both `naukri247` and `naukri24x7` reserved as usernames.
 
 ## 7. Theme
 
-Dark by default (matches the source site). The current preview also has a remembered light theme, switched from
-the header and built from the peach palette (user request, 2026-11-04).
+Dark by default. The header theme control still stores `naukri247_theme` as `light` or `dark` and applies it
+on the next page. Light surfaces are the neutral grays in §2, with `#9a3412` for orange text and `#ff7438`
+for orange fills (user request, 2026-11-04, colours updated by D-072).
