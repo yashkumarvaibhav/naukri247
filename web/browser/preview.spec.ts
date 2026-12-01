@@ -62,7 +62,7 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
 });
 
 test("the theme form still switches theme when script is off", async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false });
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: "http://127.0.0.1:4173" });
   const page = await context.newPage();
   await page.goto("/signin");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

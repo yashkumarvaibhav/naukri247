@@ -301,7 +301,7 @@ test("share stays on the canonical link and a new tab skips the results list", a
   await expect(popup.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await popup.close();
 
-  const anon = await browser.newContext();
+  const anon = await browser.newContext({ baseURL: "http://127.0.0.1:4173" });
   const signedOut = await anon.newPage();
   await signedOut.goto("/jobs/9001?layout=job");
   await expect(signedOut.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
