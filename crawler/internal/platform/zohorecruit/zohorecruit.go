@@ -172,9 +172,10 @@ func hiddenInputs(body []byte, ids ...string) map[string]string {
 	return out
 }
 
-// portalTitle requires a careers page object. Malformed JSON, or JSON that is
-// not a portal detail object, is an error. An empty job list on a real portal
-// stays a successful empty board, so a broken page cannot expire stored jobs.
+// portalTitle requires a careers page. The sanitised fixture marks that page
+// with a section block whose blocktype is "jobs". A title is optional. An
+// empty detail object has no such marker, so an empty job list on it is a
+// board failure and cannot advance misses.
 func portalTitle(pageJSON string) (string, error) {
 	var root struct {
 		Detail json.RawMessage `json:"detail"`
@@ -192,9 +193,24 @@ func portalTitle(pageJSON string) (string, error) {
 				Title string `json:"title"`
 			} `json:"meta"`
 		} `json:"advsettings"`
+		Section struct {
+			Data []struct {
+				BlockType string `json:"blocktype"`
+			} `json:"data"`
+		} `json:"section"`
 	}
 	if err := json.Unmarshal(detail, &page); err != nil {
 		return "", fmt.Errorf("zohorecruit portal data is not a careers page")
+	}
+	jobsSection := false
+	for _, block := range page.Section.Data {
+		if block.BlockType == "jobs" {
+			jobsSection = true
+			break
+		}
+	}
+	if !jobsSection {
+		return "", fmt.Errorf("zohorecruit portal data has no jobs section")
 	}
 	return strings.TrimSpace(page.Adv.Meta.Title), nil
 }

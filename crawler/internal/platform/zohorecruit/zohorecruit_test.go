@@ -166,7 +166,13 @@ func TestClosedOrBrokenPagesAreFailuresNotEmptyBoards(t *testing.T) {
 }
 
 func TestMalformedPortalIsNotAnEmptyBoard(t *testing.T) {
-	for _, pageJSON := range []string{`{`, `{}`, `{"detail":"page"}`, `{"detail":null}`, `{"detail":[]}`, `[]`} {
+	for _, pageJSON := range []string{
+		`{`, `{}`, `{"detail":"page"}`, `{"detail":null}`, `{"detail":[]}`, `{"detail":{}}`,
+		`{"detail":{"advsettings":{"meta":{"title":"Jobs at Acme Labs"}}}}`,
+		`{"detail":{"section":{"data":[]}}}`,
+		`{"detail":{"section":{"data":[{"blocktype":"header"}]}}}`,
+		`[]`,
+	} {
 		_, err := Parse(portalPage(pageJSON, `[]`), "https://acme.zohorecruit.in", DefaultPortal)
 		if err == nil {
 			t.Fatalf("accepted portal %s as an empty board", pageJSON)
@@ -176,7 +182,7 @@ func TestMalformedPortalIsNotAnEmptyBoard(t *testing.T) {
 	if err != nil || len(res.Postings) != 0 || res.Truncated || res.BoardName != "Jobs at Acme Labs" {
 		t.Fatalf("confirmed empty %+v %v", res, err)
 	}
-	res, err = Parse(portalPage(`{"detail":{}}`, `[]`), "https://acme.zohorecruit.in", DefaultPortal)
+	res, err = Parse(portalPage(`{"detail":{"section":{"data":[{"blocktype":"jobs"}]}}}`, `[]`), "https://acme.zohorecruit.in", DefaultPortal)
 	if err != nil || len(res.Postings) != 0 || res.Truncated || res.BoardName != "" {
 		t.Fatalf("untitled empty portal %+v %v", res, err)
 	}

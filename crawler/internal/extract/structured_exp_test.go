@@ -26,10 +26,18 @@ func TestStructuredExperienceWinsOverDescription(t *testing.T) {
 	if !r.Exp.Known || r.Exp.Min != 1 || r.Exp.Max != 2 || !r.Exp.MonthsKnown || r.Exp.MonthsMin != 18 || r.ExpSource != "api" {
 		t.Fatalf("mixed exp=%+v source=%s", r.Exp, r.ExpSource)
 	}
-	// A range that mixes years and months is unsupported, so the description decides.
+	// A range or an alternative that mixes years and months is unsupported, so the description decides.
 	r = Run(Input{Title: "Backend Engineer", Text: "We need 2-4 years of experience with Go.", Experience: "1 year to 6 months"})
 	if r.Exp.Min != 2 || r.Exp.Max != 4 || r.Exp.MonthsKnown || r.ExpSource != "rules" {
 		t.Fatalf("mixed range exp=%+v source=%s", r.Exp, r.ExpSource)
+	}
+	r = Run(Input{Title: "Backend Engineer", Text: "We need 2-4 years of experience with Go.", Experience: "1 year or 6 months"})
+	if r.Exp.Min != 2 || r.Exp.Max != 4 || r.Exp.MonthsKnown || r.ExpSource != "rules" {
+		t.Fatalf("mixed alternative exp=%+v source=%s", r.Exp, r.ExpSource)
+	}
+	r = Run(Input{Title: "Backend Engineer", Text: "We need 2-4 years of experience with Go.", Experience: "1 year and 6 months"})
+	if !r.Exp.Known || r.Exp.Min != 1 || r.Exp.Max != 2 || !r.Exp.MonthsKnown || r.Exp.MonthsMin != 18 || r.ExpSource != "api" {
+		t.Fatalf("additive mixed exp=%+v source=%s", r.Exp, r.ExpSource)
 	}
 	r = Run(Input{Title: "Software Engineer", Text: "Build APIs.", Experience: "Fresher"})
 	if !r.Exp.Known || r.Exp.Min != 0 || r.Exp.Max != 1 || !r.Fresher {

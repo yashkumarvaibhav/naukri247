@@ -15,6 +15,7 @@ var (
 	structYear    = regexp.MustCompile(`\b(?:years?|yrs?)\b`)
 	structMonth   = regexp.MustCompile(`\b(?:months?|mos)\b`)
 	structRange   = regexp.MustCompile(`(?:\bto\b|[-–—/])`)
+	structAlt     = regexp.MustCompile(`\bor\b`)
 	structPair    = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(years?|yrs?|months?|mos)\b`)
 )
 
@@ -46,9 +47,10 @@ func StructuredExperience(s string) (Experience, bool) {
 		nums = append(nums, n)
 	}
 	plus := len(nums) == 1 && structPlus.MatchString(s)
-	// "1 year 6 months" is one duration. A range that mixes the two units,
-	// such as "1 year to 6 months", is unsupported and leaves the description
-	// in charge. A month word alone must not turn the year number into months.
+	// "1 year 6 months" and "1 year and 6 months" are one duration. A range or
+	// an alternative, such as "1 year to 6 months" or "1 year or 6 months",
+	// is unsupported and leaves the description in charge. A month word
+	// alone must not turn the year number into months.
 	if structYear.MatchString(s) && structMonth.MatchString(s) {
 		return mixedExperience(s)
 	}
@@ -77,10 +79,10 @@ func StructuredExperience(s string) (Experience, bool) {
 	return e, true
 }
 
-// mixedExperience adds a year amount and a month amount. It does not guess
-// which number belongs to which unit when the text is a range.
+// mixedExperience adds a year amount and a month amount. It does not choose
+// between the two units when the text is a range or an alternative.
 func mixedExperience(s string) (Experience, bool) {
-	if structRange.MatchString(s) || structPlus.MatchString(s) {
+	if structRange.MatchString(s) || structPlus.MatchString(s) || structAlt.MatchString(s) {
 		return Experience{}, false
 	}
 	pairs := structPair.FindAllStringSubmatch(s, -1)
