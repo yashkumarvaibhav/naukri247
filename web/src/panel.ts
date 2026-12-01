@@ -162,6 +162,14 @@ export const JOB_PANEL_SCRIPT = `(function(){
     title.setAttribute("tabindex", "-1");
     title.focus();
   }
+  function markSelected(id) {
+    document.querySelectorAll(".cards a.card").forEach(function(card) {
+      var href = card.getAttribute("href") || "";
+      var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})(?:\\?|$)/.exec(href);
+      if (id && match && match[1] === id) card.setAttribute("aria-current", "page");
+      else card.removeAttribute("aria-current");
+    });
+  }
   function stopFlight() {
     if (!flight) return;
     flight.abort();
@@ -173,6 +181,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var panel = document.getElementById("job-panel");
     var id = panel ? (panel.getAttribute("data-job-id") || "") : "";
     if (panel) panel.remove();
+    markSelected("");
     listTitle(true);
     document.title = "Browse jobs — naukri24x7";
     root.setAttribute("aria-busy", "false");
@@ -193,6 +202,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (titled) document.title = titled;
     root.setAttribute("aria-busy", "false");
     syncChrome();
+    markSelected(next.getAttribute("data-job-id") || "");
     next.focus({ preventScroll: true });
     return true;
   }
@@ -246,6 +256,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     status.textContent = "Loading this job";
     panel.appendChild(status);
     placePanel(panel);
+    markSelected(id);
     panel.focus({ preventScroll: true });
   }
   function showProblem(href) {

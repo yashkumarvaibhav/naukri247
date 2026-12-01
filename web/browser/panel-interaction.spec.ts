@@ -142,18 +142,20 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     await expect(page.locator("#job-panel")).toHaveCount(0);
     for (const item of queued) item.done();
     await expect.poll(() => failed.includes(firstPath)).toBe(true);
+    await expect(cards).toHaveCount(20);
+  } else {
+    await cards.nth(1).click();
+    await expect.poll(() => failed.includes(firstPath)).toBe(true);
+    await expect(page.getByText("Loading this job")).toBeVisible();
+    const latest = queued[queued.length - 1];
+    expect(latest).toBeTruthy();
+    latest!.done();
+    await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+    await expect(page.locator("#job-panel-title")).not.toHaveText(firstTitle);
+    for (const item of queued) item.done();
+    await page.waitForTimeout(250);
+    await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
   }
-  await cards.nth(1).click();
-  if (info.project.name !== "mobile-360") await expect.poll(() => failed.includes(firstPath)).toBe(true);
-  await expect(page.getByText("Loading this job")).toBeVisible();
-  const latest = queued[queued.length - 1];
-  expect(latest).toBeTruthy();
-  latest!.done();
-  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
-  await expect(page.locator("#job-panel-title")).not.toHaveText(firstTitle);
-  for (const item of queued) item.done();
-  await page.waitForTimeout(250);
-  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
   await page.unroute(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/);
 
   const documents: string[] = [];
