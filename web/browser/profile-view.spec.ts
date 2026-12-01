@@ -268,9 +268,14 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
   await expect(panel).toHaveCount(1);
-  await page.evaluate(() => scrollTo(0, 0));
-  await page.keyboard.press("Escape");
-  expect(await page.evaluate(() => scrollY)).toBe(again);
+  const restored = await page.evaluate(() => {
+    const saved = document.getElementById("profile-panel")?.dataset.jobsScroll ?? "";
+    scrollTo(0, 0);
+    document.getElementById("profile-panel-close")?.click();
+    return saved + "=" + scrollY;
+  });
+  expect(restored).toBe(again + "=" + again);
+  await expect(panel).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
 
   await profileLink.click();
