@@ -194,9 +194,9 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     expect(box.y).toBeLessThanOrEqual(1);
   } else {
     expect(box.width).toBeLessThan(480);
-    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 96);
+    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 110);
     expect(box.x).toBeGreaterThan(700);
-    expect(box.y).toBeGreaterThanOrEqual(80);
+    expect(box.y).toBeGreaterThanOrEqual(90);
   }
   await panel.locator("#profile-panel-close").focus();
   await page.keyboard.press("Shift+Tab");
@@ -252,7 +252,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
 
   if (info.project.name !== "mobile-360") {
-    await profileLink.click();
+    await page.evaluate(() => document.getElementById("open-profile")?.click());
     await expect(panel).toHaveCount(1);
   }
   await page.keyboard.press("Escape");

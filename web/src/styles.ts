@@ -671,7 +671,7 @@ html.intro-on { overflow: hidden; }
 }
 @media(min-width:700px) and (max-width:1023px){.profile-rail{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.profile-sections{grid-column:1/-1}.profile-checklist{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
-.profile-identity{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px 24px;margin:0 0 20px;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:anywhere}
+.profile-identity{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px 24px;margin:0 0 20px;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:break-word}
 .profile-identity-copy{min-width:0;flex:1 1 220px}
 .profile-identity .kicker{margin:0 0 6px}
 .profile-identity h1{margin:0;font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.03em}
@@ -683,7 +683,7 @@ html.intro-on { overflow: hidden; }
 .profile-saved{display:grid;gap:12px;min-width:0}
 .profile-saved-section{min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:anywhere}
 .profile-saved-section h2{margin:0 0 10px;font-size:22px}
-.profile-panel{position:fixed;z-index:40;top:88px;right:0;bottom:0;display:flex;flex-direction:column;width:min(440px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-16px 0 40px #00000055}
+.profile-panel{position:fixed;z-index:40;top:96px;right:0;bottom:0;display:flex;flex-direction:column;width:min(440px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-16px 0 40px #00000055}
 .profile-panel-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--header)}
 .profile-panel-bar .btn{min-height:40px}
 .profile-panel>.profile-app{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 16px 32px}
