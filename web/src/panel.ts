@@ -76,7 +76,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   }
   function syncSplit() {
     var split = splitEl();
-    if (!besideList()) { if (split) split.remove(); return; }
+    if (!besideList() || narrow.matches) { if (split) split.remove(); return; }
     if (!split) {
       split = document.createElement("div");
       split.className = "job-split";
@@ -86,7 +86,6 @@ export const JOB_PANEL_SCRIPT = `(function(){
       split.tabIndex = 0;
       root.insertBefore(split, root.querySelector(":scope > .browse"));
     }
-    if (narrow.matches) return;
     var saved = parseFloat(root.style.getPropertyValue("--job-panel-width"));
     var panel = document.getElementById("job-panel");
     clampWidth(isNaN(saved) ? panel.getBoundingClientRect().width : saved);
@@ -335,7 +334,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       if (root.hasAttribute("data-results-collapsed")) {
         root.removeAttribute("data-results-collapsed");
         void root.offsetWidth;
-        window.scrollTo(0, resultsScroll);
+        window.scrollTo({ left: 0, top: resultsScroll, behavior: "auto" });
       } else {
         resultsScroll = window.scrollY;
         root.setAttribute("data-results-collapsed", "");

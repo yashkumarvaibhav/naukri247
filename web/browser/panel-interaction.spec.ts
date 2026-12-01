@@ -36,7 +36,9 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
     expect(apply!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
     await capture(page, info, "panel-phone-dark");
     await page.keyboard.press("Escape");
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Light theme" }).click();
+    expect((await stored).status()).toBe(204);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.goto("/jobs/9001");
     await capture(page, info, "panel-phone-light");
@@ -46,7 +48,8 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
 
   await page.goto("/jobs");
   await page.locator(".cards > .card").first().click();
-  await expect(page.locator("#job-panel-title")).toBeVisible();
+  await expect(page.locator("#job-panel .company")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toBeVisible();
   const title = await page.locator("#job-panel-title").boundingBox();
   const apply = await page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" }).boundingBox();
   expect(title && apply && apply.x).toBeGreaterThan(title!.x + 24);
@@ -64,8 +67,11 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   const variable = await page.evaluate(() => (document.querySelector(".jobs-shell") as HTMLElement).style.getPropertyValue("--job-panel-width"));
   const toggle = page.getByRole("button", { name: "Hide results" });
   await toggle.focus();
-  await page.evaluate(() => window.scrollTo(0, 220));
-  const scroll = await page.evaluate(() => window.scrollY);
+  const scroll = await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo(0, 220);
+    return window.scrollY;
+  });
   expect(scroll).toBeGreaterThan(80);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Show results" })).toBeFocused();
@@ -131,8 +137,14 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await expect(page.locator("#job-panel")).toHaveAttribute("aria-busy", "true");
   await expect(cards).toHaveCount(20);
   await capture(page, info, "panel-pending");
+  if (info.project.name === "mobile-360") {
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#job-panel")).toHaveCount(0);
+    for (const item of queued) item.done();
+    await expect.poll(() => failed.includes(firstPath)).toBe(true);
+  }
   await cards.nth(1).click();
-  await expect.poll(() => failed.includes(firstPath)).toBe(true);
+  if (info.project.name !== "mobile-360") await expect.poll(() => failed.includes(firstPath)).toBe(true);
   await expect(page.getByText("Loading this job")).toBeVisible();
   const latest = queued[queued.length - 1];
   expect(latest).toBeTruthy();
@@ -193,6 +205,7 @@ test("theme updates before its request returns and the last click is stored", as
   await page.goto(info.project.name === "mobile-360" ? "/jobs" : "/jobs/9001");
   if (info.project.name !== "mobile-360") await expect(page.locator("#job-panel")).toBeVisible();
   const place = await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
     const scroller = document.querySelector(".job-panel-scroll") as HTMLElement | null;
     if (scroller) scroller.scrollTop = 80;
     else window.scrollTo(0, 180);
@@ -276,11 +289,15 @@ test("share stays on the canonical link and a new tab skips the results list", a
   await expect(page.locator(".share-menu[open]")).toHaveCount(0);
   await expect(page.locator("#job-panel")).toBeVisible();
   await share.click();
-  await page.locator("#job-panel-title").click();
+  const panelBox = await page.locator("#job-panel").boundingBox();
+  expect(panelBox).not.toBeNull();
+  await page.mouse.click(panelBox!.x + panelBox!.width / 2, panelBox!.y + panelBox!.height - 24);
   await expect(page.locator(".share-menu[open]")).toHaveCount(0);
   if (info.project.name === "mobile-360") {
     await page.keyboard.press("Escape");
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Light theme" }).click();
+    expect((await stored).status()).toBe(204);
     await page.goto("/jobs/9001?from=" + encodeURIComponent("/jobs?q=paypal&page=2"));
   } else {
     await page.getByRole("button", { name: "Light theme" }).click();
