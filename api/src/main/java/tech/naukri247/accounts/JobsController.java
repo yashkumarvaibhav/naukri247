@@ -5,14 +5,33 @@ import java.util.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** Signed-in, read-only job list and job page data for the Worker (D-068). */
+/** Signed-in job reads, plus the gateway-only title and company preview (D-064). */
 @RestController
 @RequestMapping("/api/jobs")
 public class JobsController {
   final Jobs jobs;
+  final Settings settings;
 
-  JobsController(Jobs jobs) {
+  JobsController(Jobs jobs, Settings settings) {
     this.jobs = jobs;
+    this.settings = settings;
+  }
+
+  /** No session. The client address is trusted only with the gateway key (same rule as accounts). */
+  @GetMapping("/{slug}/preview")
+  Map<String, Object> preview(HttpServletRequest req, @PathVariable String slug) {
+    return jobs.preview(slug, client(req));
+  }
+
+  String client(HttpServletRequest req) {
+    if (!settings.gatewayKey.isBlank()
+        && Crypto.equal(settings.gatewayKey, req.getHeader("X-Naukri247-Gateway"))) {
+      String candidate = req.getHeader("X-Naukri247-Client-IP");
+      if (candidate != null && candidate.length() <= 45 && candidate.matches("[0-9a-fA-F:.]+"))
+        return candidate;
+    }
+    String remote = req.getRemoteAddr();
+    return remote == null || remote.isBlank() ? "unknown" : remote;
   }
 
   @GetMapping

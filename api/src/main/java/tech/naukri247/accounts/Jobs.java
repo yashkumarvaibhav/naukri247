@@ -22,6 +22,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class Jobs {
   static final int PAGE = 20, LIST_PER_MINUTE = 60, DETAIL_PER_MINUTE = 120;
+  static final int PREVIEW_PER_MINUTE = 60;
+  /** Public preview (D-064): title and company from the published view, nothing else. */
+  static final String PREVIEW_SQL = "SELECT title, company FROM jobs.published_jobs WHERE id=?";
   static final int DESCRIPTION_LIMIT = 20_000;
   static final List<String> TYPES =
       List.of("full-time", "internship", "contract", "part-time", "apprenticeship");
@@ -278,6 +281,30 @@ public class Jobs {
     out.put("next", next);
     out.put("prev", prev);
     return out;
+  }
+
+  /**
+   * Signed-out single-job preview (D-064). No session. The statement reads only title and company;
+   * a non-numeric slug still queries id 0 so a broken read is a 503, not a 404.
+   */
+  Map<String, Object> preview(String slug, String client) {
+    String key = client == null ? "" : client.strip();
+    if (key.isEmpty()) key = "unknown";
+    if (key.length() > 80) key = key.substring(0, 80);
+    admit("preview:" + key, PREVIEW_PER_MINUTE);
+    long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
+    var rows =
+        read.query(
+            PREVIEW_SQL,
+            (rs, i) -> {
+              var out = new LinkedHashMap<String, Object>();
+              out.put("title", clip(rs.getString("title"), 300, "Untitled role"));
+              out.put("company", clip(rs.getString("company"), 200, "Company not stated"));
+              return out;
+            },
+            id);
+    if (rows.isEmpty()) throw new ApiError(404, "not_found");
+    return rows.getFirst();
   }
 
   Map<String, Object> job(long user, String slug) {
