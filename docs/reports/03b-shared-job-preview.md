@@ -9,7 +9,8 @@ Branch `task/03b-shared-job-preview` from main `7ae00af`. 2026-12-01. CI only; n
 - [x] Search, full detail and browser API forwarding stay gated. Active signed-in job HTML is unchanged.
 - [x] Expired, locked, onboarding and unanswered-prompt sessions still redirect. Invalid, closed and unreadable links show no other job fields.
 - [x] First push `600fffc`: web and crawler green; api browser failed because the expiry check visited `/jobs` first (sign-in clears the cookie) and then treated the public preview as a miss. The job URL is now checked while the expired cookie is still presented.
-- [ ] Exact-SHA api evidence for the follow-up commit.
+- [x] `1ac1230`: web and crawler green. API stopped at the Java format download (`curl` HTTP 618). `gh run rerun` was blocked, so the next commit retriggers Actions. No Java files changed.
+- [ ] Exact-SHA api evidence after that retrigger.
 
 ## What changed
 
@@ -39,7 +40,13 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 - crawler [46696495095](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696495095) success. No crawler changes.
 - api [46696495125](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46696495125) failure. Java format, API suites and 54 connected browser tests passed, including `shared-preview.spec.ts` at 360 and 1280. The only failure was `private-jobs.spec.ts` expiry: `/jobs` redirected to sign-in, bootstrap cleared the expired cookie, and the following `/jobs/9001` was the public preview (`http://127.0.0.1:4173/jobs/9001`) instead of another sign-in redirect. Production browser, jobs-down and stopped-API steps did not run because that step failed first.
 
-The follow-up commit checks `/jobs/9001` before that cookie is cleared. Its api run is recorded below when it finishes.
+`1ac1230` checks `/jobs/9001` before that cookie is cleared. Same Java sources as `600fffc`.
+
+- web [46698629255](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698629255) success.
+- crawler [46698629566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698629566) success.
+- api [46698630196](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46698630196) failure. The format step's `curl` to the google-java-format 1.37.0 jar returned HTTP 618 and exited 22. Later API and browser steps did not run. `gh run rerun 46698630196 --failed` was rejected by the terminal check, so it was not retried.
+
+The next commit only updates this report so Actions runs the same sources again. That api run is recorded below when it finishes.
 
 ## Remaining gaps
 
