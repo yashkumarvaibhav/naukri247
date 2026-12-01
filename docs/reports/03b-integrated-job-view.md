@@ -8,8 +8,8 @@ Branch `task/03b-integrated-job-view`. 2026-12-02. CI only; nothing run on the l
 - [x] Merged the preview into the panel head. Conflicts were only in `docs/SPEC.md`, `web/src/http.ts`, `web/src/http.test.ts` and `web/src/render.ts`.
 - [x] One jobs-list context (`jobsListContext`) serves the panel return and the sign-in return. A normal list keeps filters and page. An invalid value keeps the job and drops that context. An overlong original return does the same.
 - [x] Merge commit `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`. Parents are the two audited heads.
-- [ ] Actions evidence for API, web, crawler, and dev/production browsers on the branch head.
-- [x] `5f31776` web and crawler passed. API browsers failed on mobile: the open sheet covers Account, so sign-out now closes the panel with Escape first.
+- [x] `5f31776` web and crawler passed. API browsers failed on mobile: the open sheet covers Account, so sign-out now closes the panel with Escape first (`65295e0`).
+- [x] `65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` api, web, and crawler Actions passed, including connected and production browsers, jobs-down, the stopped API, and Java format. Combined-flow viewport captures are in the release-review artifact.
 
 ## What changed
 
@@ -33,14 +33,28 @@ Not run on the laptop. GitHub Actions on the pushed SHA runs `.github/workflows/
 
 ## CI evidence
 
-Merge commit `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`.
-
-Parents, both still ancestors:
+Merge `619b4771f5bfb4a8766bd06b3fc3121c68a94bd6`. Parents, both still ancestors:
 
 - signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75`
 - signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`
 
-The branch head that Actions builds includes this report update and no further behavior change. Run URLs are added when those runs finish.
+`5f31776e398eaf83c04a1f8bd6d6a242685c9cf7` (report only, before the phone sign-out fix):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46719519753
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46719519693
+- api failed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46719519942 — connected browsers, mobile `shared-preview.spec.ts`. The sheet was open, so the Account menu click never reached the header. Desktop passed. Java format and the API suites passed. Production browsers, jobs-down, and the stopped API did not run.
+
+`65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` (exact SHA, integrated behavior):
+
+- web passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46722165640
+- crawler passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46722165189
+- api passed: https://github.com/yashkumarvaibhav/naukri247/actions/runs/46722164987 — connected Worker browsers at 360 and 1280, production Worker browsers (including `shared-preview.spec.ts`), jobs-down for dev and production, the stopped API, and `git diff --exit-code -- api/src`.
+
+That production browser step writes the combined-flow captures: `shared-01-dark` and `shared-02-light` stay full page; `shared-03-panel` is the viewport (`fullPage: false`) at mobile-360 and desktop-1280. The release-review artifact is `naukri247-release-review-65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` (`web/test-results/production-connected/**/shared-*.png`). The full browser output is `naukri247-accounts-browser-65295e0ad15cac5a45f38b73dc55fc0e6f514ce8`.
+
+Nothing was built, linted, or browsed on the laptop. Pushes were `git add` of the named paths, then `git commit`, then `git push origin HEAD:task/03b-integrated-job-view`. `.cursor/` stayed untracked.
+
+This report is docs-only on top of `65295e0ad15cac5a45f38b73dc55fc0e6f514ce8`. That parent is the SHA Actions verified.
 
 ## Open issues
 

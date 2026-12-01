@@ -278,4 +278,4 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 ## 03b integrated — panel and shared preview (2026-12-02)
 
-Ancestors: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Branch `task/03b-integrated-job-view`. Evidence: `docs/reports/03b-integrated-job-view.md`.
+Ancestors: signed-in panel `936ee4fee91c52703487739cf79bbf824fcccd75` and signed-out preview `73a9459a7aa6c31ec57ce06e35c540ed80f93ef1`. Integrated behavior `65295e0ad15cac5a45f38b73dc55fc0e6f514ce8` (api, web, and crawler Actions passed, including dev and production browsers). Branch `task/03b-integrated-job-view`. Evidence: `docs/reports/03b-integrated-job-view.md`.
