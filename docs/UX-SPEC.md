@@ -24,8 +24,11 @@ and aggregate counts only. `/jobs` and job details redirect to separate signin, 
 validated same-origin intended job/search path. API failure stays calm and fails closed. Complete
 signup/username/TOTP and acknowledge the first-signin prompt before entering jobs. Profile Skip
 for now leads to authenticated jobs, not an anonymous list. Never include real snapshot sample
-cards/metadata in signed-out HTML or embedded data. The deployed preview is unchanged until a
-separate release authorization.
+cards/metadata in signed-out HTML or embedded data. **D-064 exception:** a shared `/jobs/<id>` with
+no session shows only that job's title and company, branding, the footer disclaimer and "Sign in to
+see the full job and apply" (returns to that job). No description, location, salary, apply link or
+other jobs. Expired, locked and onboarding sessions still go to sign-in and do not see the preview.
+The deployed preview is unchanged until a separate release authorization.
 
 **Earlier public preview (2026-11-04, D-040/D-041), superseded for the new build:** U-1/U-2 and basic public job detail use one approved saved
 metadata snapshot, without accounts or personalized matching. Keep desktop cards, collapsible mobile filters,
@@ -192,6 +195,9 @@ When live jobs can't be read, the saved list keeps its old lede ("Explore the sa
 | Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |
 | Job gone (live) | Title "Job not found" — "This job isn't open any more, or the link is out of date." + Browse jobs |
 | Job not in the saved list while live jobs are unreadable | Title "Job unavailable right now" — "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment." + Browse jobs |
+| Shared job link, signed out (D-064) | Title and company only, then "Sign in to see the full job and apply" (returns to that job). No description, location, salary or apply link. |
+| Shared job link missing or closed | Title "Job not found" — "This job isn't open any more, or the link is out of date." No job fields. |
+| Shared job link unreadable | Title "Job unavailable right now" — "We can't reach our servers right now. Try again in a moment." No saved job. |
 | Search rate limit | Title "Too many searches" — "You're searching very quickly. Please wait a minute, then try again." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 

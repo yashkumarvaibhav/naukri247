@@ -56,3 +56,20 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page.getByText("This page didn't load")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("a signed-out shared link does not fall back to the saved job when the preview read fails", async ({ page }, info) => {
+  const response = await page.goto("/jobs/soft-paypal");
+  expect(response?.status()).toBe(503);
+  const html = await page.content();
+  for (const forbidden of ["Sr Software Engineer", "PayPal", "Bengaluru", "example.com/jobs/paypal", "Apply on the company", "About the job", "Platform Engineer", "saved list"]) {
+    expect(html.includes(forbidden), forbidden).toBe(false);
+  }
+  await expect(page.getByRole("heading", { name: "Job unavailable right now" })).toBeVisible();
+  await expect(page.getByText("We can't reach our servers right now. Try again in a moment.")).toBeVisible();
+  await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
+  await expect(page.locator("footer .footer-note")).toContainText("naukri24x7 is not affiliated with the companies listed.");
+  const list = await page.request.get("/jobs?q=paypal", { maxRedirects: 0 });
+  expect(list.status()).toBe(303);
+  expect(list.headers().location).toContain("/signin?");
+  await capture(page, info, "fallback-05-signed-out");
+});

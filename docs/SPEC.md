@@ -86,7 +86,8 @@ the database stays in East Asia until Q-01's move before broad launch.
 an authoritative API session for every `/jobs`, job detail and job-data response. Anonymous,
 invalid/expired/revoked, locked/deleting and restricted signup/username/TOTP flows receive no
 job HTML or metadata; redirect to separate signin with a safe same-origin intended job/search
-path. Finish mandatory auth/onboarding and the profile prompt acknowledgement before job access.
+path. D-064 (LJ-9) is the one exception: a visitor with no session cookie may open a single
+`/jobs/<id>` and see that job's title and company only. Finish mandatory auth/onboarding and the profile prompt acknowledgement before the full job.
 Missing/unreachable API fails closed with a calm signin/unavailable flow. Never unlock jobs from
 an arbitrary cookie or serve cached job data without current server validation. The public home
 may show generic explanation and aggregate counts, but no individual snapshot samples, company/
@@ -103,7 +104,8 @@ cannot bypass this authentication gate.
 ## 3a. Live jobs, lite (LJ-) — D-068, added 2026-11-06
 
 Today's jobs UI, read live from the database instead of the packaged snapshot. Deferred to full 03b: right-side
-job panel, share menu, public link preview (D-064), coverage page, facet counts, large synthetic latency test.
+job panel, share menu, coverage page, facet counts, large synthetic latency test. The signed-out single-job
+preview is LJ-9 (D-064).
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
@@ -130,10 +132,25 @@ job panel, share menu, public link preview (D-064), coverage page, facet counts,
   snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." — never an error
   page. A job missing from the saved list shows a calm "Job unavailable right now" page. Session answers (401 / 403 /
   409) fail closed like `/api/auth/me`; 429 shows a calm "Too many searches" page. If the whole API is down the session
-  check fails first, so §3's signin/unavailable flow applies (no jobs without current validation).
+  check fails first, so §3's signin/unavailable flow applies (no jobs without current validation). A single job
+  with no session cookie is LJ-9 instead of this check.
 - **LJ-6 Job type in the UI.** Filter "Job type: Any type / Full-time / Internship" (other values work from the URL);
   a job-type badge on cards when stated; the job page shows "Job type" (`Not stated` when unknown). The snapshot has
   no job types, so in the saved list the filter is paused with a note.
+- **LJ-9 Shared job preview (D-064).** `GET /api/jobs/{slug}/preview` is gateway-only: the RL-3 key, no session and
+  no visitor cookie. It runs `SELECT title, company FROM jobs.published_jobs WHERE id=?` and returns only those two
+  fields. A non-numeric slug still queries id 0. An empty result is 404 `not_found`; a failed read is 503
+  `jobs_unavailable`. Unknown, hidden or withdrawn ids → 404 `not_found`. Per-client fixed one-minute window of 60 (429 + `Retry-After`); the client
+  address is `X-Naukri247-Client-IP` only when the gateway key matches, otherwise the API connection address. No query
+  text, user or SQL in logs. `/api/jobs` and `GET /api/jobs/{slug}` stay signed-in, and the preview path is not on the
+  browser forwarding allowlist.
+  The website shows that preview only for `/jobs/<id>` when no session cookie is present: title, company, naukri24x7
+  branding, the footer disclaimer, `noindex`, and Open Graph title + company (`og:description` is the company name,
+  not the posting). "Sign in to see the full job and apply" (and Sign up) return to that exact job, keeping only a
+  safe `from`. No description, location, pay, employer Apply link, other jobs, or saved-snapshot fallback. A presented
+  session that is active and complete still gets today's signed-in job page. Expired, invalid, locked and onboarding
+  sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
+  If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.
 
 ## 4. Crawler (milestone M1)
 

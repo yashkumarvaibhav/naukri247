@@ -66,17 +66,22 @@ function apiHeaders(request: Request, env: AccountEnv, copy: readonly string[]):
   }
   return headers;
 }
+/** Gateway-only reads: no visitor cookie. Stats are totals; a job preview is one title and company. */
+export function anonymousRead(pathAndQuery: string): boolean {
+  return pathAndQuery === "/api/stats" || /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/preview$/.test(pathAndQuery);
+}
+
 /**
- * Worker-internal read of the jobs API with the visitor's session cookie (D-068). Not a browser
- * route: /api/jobs is absent from the forwarding allowlist. Null means unreachable or misconfigured.
+ * Worker-internal read of the jobs API (D-068, D-064). Not a browser route: /api/jobs is absent
+ * from the forwarding allowlist. The public preview does not send the visitor's cookie. Null
+ * means unreachable or misconfigured.
  */
 export async function readApi(request: Request, env: AccountEnv, upstream: typeof fetch, pathAndQuery: string, timeoutMs = 4000): Promise<Response | null> {
   const origin = apiOrigin(env);
-  const stats = pathAndQuery === "/api/stats";
-  if (origin === null || !(stats || pathAndQuery.startsWith("/api/jobs"))) return null;
+  const anonymous = anonymousRead(pathAndQuery);
+  if (origin === null || !(anonymous || pathAndQuery.startsWith("/api/jobs"))) return null;
   try {
-    // /api/stats is aggregate totals for anonymous pages: gateway key only, never the visitor's cookie (D-069).
-    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, stats ? [] : ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {

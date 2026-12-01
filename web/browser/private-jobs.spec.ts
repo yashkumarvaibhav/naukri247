@@ -11,6 +11,12 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   const actor = await isolatedSession(page, request, "private-" + info.project.name, false);
   const pending = await page.request.get("/jobs?q=paypal&field=software_it", { maxRedirects: 0 });
   expect(pending.status()).toBe(303); expect(pending.headers().location).toContain("/accounts/welcome?");
+  const jobPending = await page.request.get("/jobs/9001", { maxRedirects: 0 });
+  expect(jobPending.status()).toBe(303);
+  const welcome = new URL(jobPending.headers().location!, "http://127.0.0.1:4173");
+  expect(welcome.pathname).toBe("/accounts/welcome");
+  expect(welcome.searchParams.get("next")).toBe("/jobs/9001");
+  expect(await jobPending.text()).toBe("");
   await page.goto(pending.headers().location!); await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs\?q=paypal&field=software_it$/);
   await expect(page.locator(".cards > .card")).toHaveCount(1); await expect(page.locator(".cards")).toContainText("PayPal");
@@ -37,4 +43,7 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   await page.goto("/signin"); await page.getByLabel("Username or email").fill(actor.username); await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD); await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await request.get("http://127.0.0.1:8799/advance?seconds=2678400");
   await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/); await expect(page.locator(".cards .card")).toHaveCount(0);
+  await page.goto("/jobs/9001"); await expect(page).toHaveURL(/\/signin\?/);
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/jobs/9001");
+  await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
 });

@@ -67,6 +67,10 @@ function shell(options: {
   snapshot: PreviewSnapshot | null;
   meta: SnapshotMeta | null;
   main: string;
+  /** D-064 preview only. og:description is the company name, not the job description. */
+  openGraph?: { title: string; description: string; url: string };
+  signInHref?: string;
+  signUpHref?: string;
 }): string {
   const current = (name: typeof options.current) => (options.current === name ? ' aria-current="page"' : "");
   const intro = options.intro
@@ -90,6 +94,16 @@ function shell(options: {
         <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
       </form>`;
   const themeColor = options.chrome.theme === "light" ? "#f6efe8" : "#15110f";
+  const signInHref = options.signInHref ?? "/signin";
+  const signUpHref = options.signUpHref ?? "/signup";
+  const graph = options.openGraph;
+  const openGraph = graph
+    ? `<meta property="og:title" content="${escapeHtml(graph.title)}">
+  <meta property="og:description" content="${escapeHtml(graph.description)}">
+  <meta property="og:site_name" content="naukri24x7">
+  <meta property="og:type" content="website">${graph.url === "" ? "" : `
+  <meta property="og:url" content="${escapeHtml(graph.url)}">`}`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${options.chrome.theme}">
 <head>
@@ -97,6 +111,7 @@ function shell(options: {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="${themeColor}">
   <meta name="robots" content="noindex">
+  ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>${SITE_CSS}</style>
@@ -108,7 +123,7 @@ function shell(options: {
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile">Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="/signin"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="/signup"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile">Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -361,6 +376,27 @@ export function descriptionHtml(text: string): string {
     .slice(0, 400)
     .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
     .join("");
+}
+
+/** Signed-out single job (D-064): title, company, branding and a sign-in return. No other job fields. */
+export function renderSharedJob(job: { title: string; company: string }, signInHref: string, signUpHref: string, chrome: Chrome, pageUrl: string): string {
+  const main = `<article class="shared-preview">
+      <p class="meta">${escapeHtml(job.company)}</p>
+      <h1>${escapeHtml(job.title)}</h1>
+      <div class="actions"><a class="btn primary" href="${escapeHtml(signInHref)}">Sign in to see the full job and apply</a></div>
+    </article>`;
+  return shell({
+    title: `${job.title} — ${job.company} — naukri24x7`,
+    chrome,
+    intro: false,
+    current: "jobs",
+    snapshot: null,
+    meta: null,
+    main,
+    openGraph: { title: job.title, description: job.company, url: pageUrl },
+    signInHref,
+    signUpHref,
+  });
 }
 
 export function renderJob(job: PreviewJob | LiveJob, back: string, chrome: Chrome, savedAt: string | null = null): string {

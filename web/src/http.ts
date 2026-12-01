@@ -2,19 +2,21 @@ import { PROFILE_SCRIPT } from "./profile.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
-import { fetchLiveJob, fetchLiveList } from "./live.ts";
+import { fetchLiveJob, fetchLiveList, fetchSharedPreview } from "./live.ts";
 import { edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, PreviewSnapshot } from "./types.ts";
 import {
   FAVICON_SVG,
+  escapeHtml,
   renderProfile,
   renderPrivacy,
   renderAccounts,
   renderHome,
   renderJob,
   renderJobs,
+  renderSharedJob,
   renderStatus,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
@@ -170,6 +172,25 @@ function pageReturn(path: string, url: URL): string {
   return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
+/** The exact job URL a signed-out visitor should return to, with only a safe `from`. */
+function sharedJobReturn(path: string, url: URL): string {
+  const from = url.searchParams.get("from");
+  if (from === null) return path;
+  return `${path}?from=${encodeURIComponent(safeNext(from, "/jobs"))}`;
+}
+
+function publicOrigin(env: AccountEnv): string | null {
+  try {
+    const configured = env.NAUKRI247_PUBLIC_ORIGIN ?? "https://naukri247.tech";
+    const canonical = new URL(configured);
+    if (configured !== canonical.origin || canonical.username || canonical.password ||
+      !(canonical.protocol === "https:" || (canonical.protocol === "http:" && canonical.hostname === "127.0.0.1"))) return null;
+    return canonical.origin;
+  } catch {
+    return null;
+  }
+}
+
 function liveView(query: JobQuery, list: LiveList): ListView {
   // The page number is for "Showing 21–40" only; the cursor decides what is shown.
   const cursor = query.after !== null || query.before !== null;
@@ -252,9 +273,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
 
-  const protectedPage = path === "/profile" || path === "/jobs" || path.startsWith("/jobs/");
-  if (protectedPage || cookies.has("__Host-naukri247_session")) {
-    // Validate the opaque session on EVERY job response before parsing/looking up any job.
+  const singleJob = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.test(path);
+  const hasSession = cookies.has("__Host-naukri247_session");
+  // List, profile and any non-canonical job path stay signed-in. A single job with no session
+  // cookie is the public preview (D-064). A presented session is still validated first.
+  const protectedPage = path === "/profile" || path === "/jobs" || (path.startsWith("/jobs/") && !singleJob);
+  const sessionGate = protectedPage || (singleJob && hasSession);
+  if (sessionGate || hasSession) {
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const destination = safeJobNext(url.pathname + url.search);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
@@ -262,7 +287,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
-    if (protectedPage && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
+    if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
       const query = new URLSearchParams({ next: destination });
       if (notice) query.set("notice", notice);
@@ -270,7 +295,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    if (protectedPage && path !== "/profile" && identity.profilePrompt !== false) {
+    if (sessionGate && path !== "/profile" && identity.profilePrompt !== false) {
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
@@ -371,17 +396,37 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
     const from = safeNext(url.searchParams.get("from"), "/jobs");
-    const live = await fetchLiveJob(request, env, accountFetch, id);
-    if (live.kind === "ok") return respond(renderJob(live.value, from, chrome), 200);
-    const denied = closed(live);
-    if (denied) return denied;
-    if (live.kind === "limited") return limited();
-    if (live.kind === "not_found") {
-      return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
+    if (chrome.account) {
+      const live = await fetchLiveJob(request, env, accountFetch, id);
+      if (live.kind === "ok") return respond(renderJob(live.value, from, chrome), 200);
+      const denied = closed(live);
+      if (denied) return denied;
+      if (live.kind === "limited") return limited();
+      if (live.kind === "not_found") {
+        return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
+      }
+      const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
+      if (loaded.ok && saved !== undefined) return respond(renderJob(saved, from, chrome, loaded.snapshot.exportedAt), 200);
+      return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
     }
-    const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
-    if (loaded.ok && saved !== undefined) return respond(renderJob(saved, from, chrome, loaded.snapshot.exportedAt), 200);
-    return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
+    const destination = sharedJobReturn(path, url);
+    const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
+    const signUp = "/signup?" + new URLSearchParams({ next: destination }).toString();
+    const signInLink = `<a class="btn primary" href="${escapeHtml(signIn)}">Sign in to see the full job and apply</a>`;
+    const live = await fetchSharedPreview(request, env, accountFetch, id);
+    if (live.kind === "ok") {
+      const origin = publicOrigin(env);
+      return respond(renderSharedJob(live.value, signIn, signUp, chrome, origin === null ? "" : `${origin}${path}`), 200);
+    }
+    if (live.kind === "limited") {
+      const response = respond(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", signInLink), 429);
+      response.headers.set("retry-after", String(live.retry));
+      return response;
+    }
+    if (live.kind === "not_found") {
+      return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", signInLink), 404);
+    }
+    return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now. Try again in a moment.", signInLink), 503);
   }
 
   if (!loaded.ok) {

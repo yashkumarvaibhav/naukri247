@@ -80,6 +80,22 @@ export function parseLiveList(value: unknown): LiveList | null {
   return { jobs, total, next: cursor(value.next), prev: cursor(value.prev) };
 }
 
+/** Title and company only (D-064). Any other key is refused so it cannot be rendered. */
+export interface SharedPreview {
+  title: string;
+  company: string;
+}
+
+export function parseSharedPreview(value: unknown): SharedPreview | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes("title") || !keys.includes("company")) return null;
+  const title = text(value.title, 300);
+  const company = text(value.company, 200);
+  if (title === null || company === null) return null;
+  return { title, company };
+}
+
 export function parseLiveJob(value: unknown): LiveJob | null {
   const card = parseLiveCard(value);
   if (card === null || !isRecord(value)) return null;
@@ -166,4 +182,9 @@ export function fetchLiveList(request: Request, env: AccountEnv, upstream: typeo
 export function fetchLiveJob(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<LiveJob>> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug)) return Promise.resolve({ kind: "not_found" });
   return call(request, env, upstream, `/api/jobs/${slug}`, parseLiveJob);
+}
+
+export function fetchSharedPreview(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<SharedPreview>> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug)) return Promise.resolve({ kind: "not_found" });
+  return call(request, env, upstream, `/api/jobs/${slug}/preview`, parseSharedPreview);
 }

@@ -102,7 +102,7 @@ h1, h2, h3, .wordmark {
   line-height: 0.99;
   overflow-wrap: anywhere;
 }
-.detail h1 { font-size: clamp(32px, 4vw, 56px); }
+.detail h1, .shared-preview h1 { font-size: clamp(32px, 4vw, 56px); }
 h1 { font-size: clamp(44px, 6vw, 92px); margin: 0 0 16px; }
 h1.page-title { font-size: clamp(28px, 3vw, 40px); }
 h2 { font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em; margin: 0 0 10px; }
@@ -180,7 +180,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
   outline-offset: 3px;
   box-shadow: 0 0 0 4px #ff9b5728;
 }
-.card, .step, .panel, .empty, .detail {
+.card, .step, .panel, .empty, .detail, .shared-preview {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -226,7 +226,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, .card:focus-visible 
 .filters-toggle:checked ~ .filters-rail { display: block; }
 .filters-rail .filters { margin: 0; }
 .filters-rail .hint { font-size: 13px; margin-top: 14px; }
-.step, .card, .empty, .detail, .panel { padding: 18px; }
+.step, .card, .empty, .detail, .panel, .shared-preview { padding: 18px; }
 .card { color: inherit; text-decoration: none; }
 .cards .card { display: flex; flex-direction: column; height: 100%; }
 .cards .card .chips { margin-top: auto; }
