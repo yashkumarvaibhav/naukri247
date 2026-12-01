@@ -2,7 +2,7 @@
 
 ## Progress
 
-2026-12-02. Palette is on `task/03d-uss360-black-orange` from `551dcf3`. Shared tokens, visible colour literals, focus, `theme-color`, the favicon and `docs/BRAND.md` now use the D-072 black and orange set. Contrast screenshots are taken in GitHub Actions (dev and production, 360 and 1280, both themes). This checkpoint is before those Actions runs are recorded. No local build or test was run. Nothing was merged or deployed. USS 360 was not edited.
+2026-12-02. Final source `76bf7f9c4309c730b52e37aca09f19a047c50705` on `task/03d-uss360-black-orange` from `551dcf3`. Palette, contrast checks and viewport captures are in. GitHub Actions on that commit: [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303402) passed, [api](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303526) passed, [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303421) passed. No local build or test was run. Nothing was merged or deployed. USS 360 was not edited.
 
 ## What changed
 
@@ -29,13 +29,22 @@ The favicon is the same `24x7` SVG with `#101012` and `#ff7438`. No third-party 
 
 ## Checks
 
-GitHub Actions, not this machine:
+GitHub Actions on `76bf7f9`, not this machine.
 
-- `web.yml` runs the signed-out home and sign-in contrast test in dev.
-- `api.yml` runs home, sign-in, live jobs, the job panel and profile in dev and production, at the existing 360 and 1280 projects.
-- The jobs-read-off step runs the saved list and saved panel in dev and production.
+| Workflow | Run | Result |
+|---|---|---|
+| web | [46734303402](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303402) | passed |
+| api | [46734303526](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303526) | passed |
+| crawler | [46734303421](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303421) | passed |
 
-Viewport files are attached as `theme-home-*`, `theme-signin-*`, `theme-jobs-*`, `theme-panel-*`, `theme-profile-*`, `theme-saved-jobs-*` and `theme-saved-panel-*`, each with `mobile-360` or `desktop-1280`. Artifacts: `naukri247-preview-browser-<sha>` and `naukri247-accounts-browser-<sha>`.
+The web browser step ran the signed-out home and sign-in contrast test at 360 and 1280. Signed-in cases skip there because that workflow has no API. The API workflow ran the same pages with a real sign-in form, then live jobs, the job panel and profile, in dev and production, and the saved list and saved panel while the jobs read was revoked. Each of those checks reloads after the theme control and measures text at 4.5:1 and borders, checks and the focus outline at 3:1.
+
+Viewport files are `theme-home-*`, `theme-signin-*`, `theme-jobs-*`, `theme-panel-*`, `theme-profile-*`, `theme-saved-jobs-*` and `theme-saved-panel-*`, each with `mobile-360` or `desktop-1280`.
+
+- [Preview browser artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303402) `naukri247-preview-browser-76bf7f9c4309c730b52e37aca09f19a047c50705`
+- [Account browser artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46734303526) `naukri247-accounts-browser-76bf7f9c4309c730b52e37aca09f19a047c50705`
+
+I looked at the connected captures for dark and light home at 1280, dark and light sign-in at 360, dark jobs and the light job panel at 1280, the dark phone sheet, light profile at 1280, dark profile at 360, the light saved list at 1280, and the production dark panel at 1280. The page background, panels and orange fills match the USS tokens. Light text and the wordmark accent are the deeper orange. Orange buttons keep dark labels. The phone sheet still covers the screen. The theme control’s focus ring is in those captures because the contrast check focuses it before the shot.
 
 `http.test.ts` locks the four USS values, the light text accent, both `theme-color` values and the favicon, and rejects the old warm-brown literals.
 
