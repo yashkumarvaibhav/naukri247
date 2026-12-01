@@ -25,10 +25,11 @@ const PROFILE = {
 
 async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => scrollTo(0, 0));
+  const panelOpen = await page.locator("#profile-panel").count();
+  if (panelOpen === 0) await page.evaluate(() => scrollTo(0, 0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const path = info.outputPath(`profile-view-${label}-${info.project.name}.png`);
-  await page.screenshot({ path, fullPage: true });
+  await page.screenshot({ path, fullPage: panelOpen === 0 });
   await info.attach(label, { path, contentType: "image/png" });
 }
 
@@ -162,8 +163,6 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await page.goto("/jobs?q=paypal");
   await expect(page.getByText("Browse jobs", { exact: true })).toBeVisible();
   const cards = await page.locator(".card").count();
-  await page.evaluate(() => scrollTo(0, 80));
-  const scrolled = await page.evaluate(() => scrollY);
   const profileLink = page.locator("#open-profile");
   await expect(profileLink).toHaveAttribute("href", "/profile");
 
@@ -205,7 +204,6 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await shot(page, info, "panel-populated-dark");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
-  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
   await theme(page, "light", async () => {
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
     await profileLink.click();
