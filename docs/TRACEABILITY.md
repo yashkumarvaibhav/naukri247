@@ -207,6 +207,18 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
 
 No API, crawler, workflow, release-gate, Worker binding or body-cap change. CI evidence: `docs/reports/04d-b-profile-page.md`.
 
+## 04e saved profile view and Jobs panel (2026-12-02, D-075 / PR-6)
+
+| Requirement | State | Implementation | Evidence / limits |
+|---|---|---|---|
+| D-075 / PR-6 saved view | implemented | `/profile` serves `PROFILE_VIEW_MAIN` (identity header, "Loading your profile…", skeleton). `load()` waits only for `/api/auth/me` and `/api/profile`, then `renderSaved()`. Empty account: headline hint plus "Nothing else is saved yet…"; empty sections say "Nothing here yet." **Edit profile** is the primary action. | `profile.test.ts` view-frame markup; `http.test.ts` view HTML has no editor frame before the script; `profile-view.spec.ts` empty and populated page captures, both themes, 360 and 1280 |
+| D-075 direct editor | implemented | `/profile?edit=1` still serves the §3a editor. Onboarding **Build profile** and account **Edit profile** use that URL. Any other `/profile` query 303s before the session gate; a lone extra `edit=1` keeps `/profile?edit=1`. Direct-editor Save stays in the editor. | `http.test.ts` edit HTML and the name/email query redirects; existing `profile.spec.ts` and `resume.spec.ts` now open `?edit=1` |
+| D-075 Jobs panel | implemented | Signed-in Jobs header: `<a href="/profile" id="open-profile">`. Unmodified primary click opens `#profile-panel` (Close, Edit profile, Open full page). Desktop: under the header, 440 px. ≤720 px: full screen, body scroll locked, scroll restored on close. Escape and Close return focus to Profile. One listener set (`dataset.profileListeners`) and one panel. | `profile-view.spec.ts` panel loading, populated, empty and editing captures; URL, card count and scroll held; phone box fills the viewport; desktop box is a side panel; second click does not duplicate the panel |
+| D-075 shared editor | implemented | Page and panel mount the same `profileClient`. Panel hides the preview and forces one column so one section is in focus. Save from the view or panel returns to the saved view; Cancel discards (confirm if dirty). Close, Escape, Open full page and other links use the existing confirm. Nested review dialogs still receive Escape. | `profile-view.spec.ts` Save, Cancel, dismissed Close and dismissed Open full page; existing resume import, review, copies, validation, conflict and link tests unchanged except the edit URL |
+| D-075 loading split / private data | implemented | Saved view does not request `/api/profile/catalog` or `/api/profile/resume`. Editor entry shows "Loading the editor…" before those return. Responses stay `private, no-store`. Personal state stays in memory; pagehide, BroadcastChannel, 401/403 and a changed session call `ended()`. | `profile-view.spec.ts` catalog/copy counts stay 0 until Edit, held catalog shows the editor loading line, 503 then Try again, sign-out from another tab scrubs the panel; URL and storage assertions |
+
+No API, schema, dependency or storage change. CI evidence: `docs/reports/04e-profile-view-and-edit.md`.
+
 ## 04d-a — resume accuracy (D-056 / D-057)
 
 - PR-1 / PR-3 / U-8: `ResumeExtraction.LinkedPdfText`, DOCX paragraph/hyperlink traversal and table rows;
