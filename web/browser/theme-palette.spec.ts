@@ -106,7 +106,7 @@ async function expectRenderedCheck(page: Page, label: string): Promise<void> {
     probe.style.bottom = "12px";
     probe.style.margin = "0";
     probe.style.zIndex = "2147483647";
-    document.body.append(probe);
+    document.body.appendChild(probe);
   });
   const probe = page.locator("#palette-check-probe");
   try {
