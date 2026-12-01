@@ -366,7 +366,8 @@ test("signed-in jobs, panel and profile keep both palettes readable", async ({ p
     await expectPalette(page, `panel ${theme}`);
     await shot(page, info, `theme-panel-${theme}`);
     await page.goto("/profile");
-    await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
     await expectPalette(page, `profile ${theme}`);
     await shot(page, info, `theme-profile-${theme}`);
   }

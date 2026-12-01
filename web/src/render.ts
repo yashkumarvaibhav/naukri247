@@ -1,4 +1,4 @@
-import { PROFILE_MAIN } from "./profile.ts";
+import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
@@ -124,7 +124,7 @@ function shell(options: {
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile">Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -506,7 +506,7 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 export const CHECK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#101012" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const CHECK_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
+export function renderProfile(chrome: Chrome, editing = false): string { return shell({ title: editing ? "Build your profile — naukri24x7" : "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: editing ? PROFILE_MAIN : PROFILE_VIEW_MAIN }); }
 
 export function renderPrivacy(chrome: Chrome): string {
   return shell({title:"Privacy notice — naukri24x7",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">

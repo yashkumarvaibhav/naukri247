@@ -12,7 +12,7 @@ async function uploadRead(page:Page,file:string):Promise<Record<string,string>>{
 const NO_SECTIONS="We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.";
 async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
 
-test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
+test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile?edit=1");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
 
 test("PDF upload review edit save reload and optional private copy delete",async({page},info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
