@@ -167,8 +167,7 @@ When live jobs can't be read, the saved list keeps its old lede ("Explore the sa
 
 **Signed-in panel (D-052).** Choosing a job keeps the list and opens that job beside it from 960px up, and as a
 full-screen sheet below that. Apply is the first control in the detail; the description stays the same plain text.
-The address keeps the list filters in `from`, so Back, Forward, Escape, Back to results and a direct link all
-return to that list. Escape and Back to results return focus to the opened job. Share offers Copy link, WhatsApp,
+The address keeps the list filters in `from`. That return path is only the jobs list: valid filters and the page stay, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live. Share opens over the description so Apply stays on screen. Share offers Copy link, WhatsApp,
 LinkedIn, X, Facebook, Telegram, Email and the device share sheet where the browser supports it. Every shared
 link is the canonical site URL `/jobs/<id>` on the public origin, without filters, the employer apply link or
 account state. Signed-out visitors still go to sign-in. The public title-and-company preview is separate (D-064).

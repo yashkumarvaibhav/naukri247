@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
-import { handleRequest, renderFailure, safeNext, safeJobNext } from "./http.ts";
+import { handleRequest, renderFailure, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
@@ -343,6 +343,53 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.match(fragment, /data-copy-link="https:\/\/preview\.local\/jobs\/soft-paypal"/);
   assert.equal(shareBlock(fragment).includes("example.com"), false);
   assert.match(fragment, /href="\/jobs\?q=paypal" data-panel-close/);
+  assert.equal(fragment.includes("saved list, updated"), false);
+});
+
+test("a panel returns only to a jobs list and a saved detail keeps its own timestamp", async () => {
+  assert.equal(safeListReturn(null), "/jobs");
+  assert.equal(safeListReturn("/profile"), "/jobs");
+  assert.equal(safeListReturn("/jobs/soft-paypal"), "/jobs");
+  assert.equal(safeListReturn("https://evil.example/jobs?q=paypal"), "/jobs");
+  assert.equal(safeListReturn("/jobs?q=paypal&type=internship&page=2&not=a-filter"), "/jobs?q=paypal&type=internship&page=2");
+  assert.equal(safeListReturn("/jobs?ymin=nope&q=paypal"), "/jobs?q=paypal");
+  const rejected = await text(await get("/jobs/soft-paypal?from=%2Fprofile"));
+  assert.match(rejected, /href="\/jobs" data-panel-close/);
+  assert.equal(rejected.includes("from=%2Fprofile"), false);
+  assert.equal(rejected.includes("from=/profile"), false);
+  const kept = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal%26type%3Dinternship%26page%3D2%26not%3Da-filter"));
+  assert.match(kept, /href="\/jobs\?q=paypal&amp;type=internship&amp;page=2" data-panel-close/);
+  const jobDown: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (/^\/api\/jobs\/[^/]+$/.test(url.pathname)) return Response.json({ code: "x" }, { status: 503 });
+    return apiFetch(input, init);
+  };
+  const mixed = await text(await get("/jobs/soft-paypal", "", jobDown));
+  assert.match(mixed, /Live jobs from company career sites/);
+  const panelAt = mixed.indexOf('id="job-panel"');
+  assert.equal(mixed.slice(0, panelAt).includes("saved list, updated"), false);
+  assert.match(mixed.slice(panelAt, mixed.indexOf("</aside>", panelAt)), /saved list, updated \d+ (?:day|days|hour|hours) ago/);
+  const savedFragment = await handleRequest(
+    new Request("https://preview.local/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", { headers: { cookie: unitCookie, "x-naukri247-panel": "1" } }),
+    snapshot,
+    apiEnv,
+    jobDown,
+  );
+  const savedBody = await text(savedFragment);
+  assert.equal(savedFragment.status, 200);
+  assert.match(savedBody, /id="job-panel"/);
+  assert.match(savedBody, /saved list, updated/);
+  assert.equal(savedBody.includes('class="cards"'), false);
+  const listLimited: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/jobs") return Response.json({ code: "limited" }, { status: 429, headers: { "retry-after": "42" } });
+    return apiFetch(input, init);
+  };
+  const frame = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal%26page%3D2", "", listLimited));
+  assert.match(frame, /data-panel-standalone/);
+  assert.equal(frame.includes('class="browse"'), false);
+  assert.match(frame, /href="\/jobs\?q=paypal&amp;page=2" data-panel-close/);
+  assert.match(frame, /You&#39;re searching very quickly/);
 });
 
 test("jobs read failure after a valid session shows the saved list with updated X ago, never an error", async () => {

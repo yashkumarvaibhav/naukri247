@@ -397,7 +397,7 @@ function shareMenu(job: PreviewJob, origin: string): string {
 }
 
 /** The signed-in job, with Apply before the plain-text detail. Share uses the canonical site URL. */
-export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string): string {
+export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p>This preview doesn't have a verified employer link for this job.</p>`
@@ -409,7 +409,9 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
     const rest = job.descriptionTruncated ? `<p class="meta">The rest of the description is on the company site.</p>` : "";
     about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
   }
+  const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
+    ${saved}
     <div class="job-panel-bar">
       <a class="btn tiny" href="${escapeHtml(back)}" data-panel-close>Back to results</a>
       ${shareMenu(job, origin)}
@@ -440,7 +442,7 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
     current: "jobs",
     snapshot: null,
     meta: null,
-    main: `${notice}<div class="jobs-shell">${panel}</div>`,
+    main: `${notice}<div class="jobs-shell" data-panel-standalone>${panel}</div>`,
   });
 }
 

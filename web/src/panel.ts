@@ -10,16 +10,47 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (next.length > 500 || next.indexOf("\\\\") !== -1) return;
     document.querySelectorAll('form[action="/theme"] input[name="next"]').forEach(function(input) { input.value = next; });
   }
+  function listPath(href) {
+    try {
+      var url = new URL(href, location.origin);
+      if (url.origin !== location.origin || url.username !== "" || url.password !== "" || url.hash !== "" || url.pathname !== "/jobs") return "/jobs";
+      return url.pathname + url.search;
+    } catch (error) {
+      return "/jobs";
+    }
+  }
+  function resultsHref(panel) {
+    var back = panel && panel.querySelector("[data-panel-close]");
+    return listPath((back && back.getAttribute("href")) || "/jobs");
+  }
   function syncChrome() {
-    var browse = root.querySelector(":scope > .browse");
     var panel = document.getElementById("job-panel");
-    if (browse) {
-      if (panel && narrow.matches) browse.setAttribute("inert", "");
-      else browse.removeAttribute("inert");
+    document.querySelectorAll("[data-panel-inert]").forEach(function(element) {
+      element.removeAttribute("inert");
+      element.removeAttribute("data-panel-inert");
+    });
+    if (panel && narrow.matches) {
+      var node = panel;
+      while (node.parentElement) {
+        Array.prototype.forEach.call(node.parentElement.children, function(child) {
+          if (child === node || child.tagName === "SCRIPT") return;
+          child.setAttribute("inert", "");
+          child.setAttribute("data-panel-inert", "");
+        });
+        if (node.parentElement === document.body) break;
+        node = node.parentElement;
+      }
     }
     if (panel) panel.setAttribute("aria-modal", narrow.matches ? "true" : "false");
     document.querySelectorAll("[data-native-share]").forEach(function(button) {
       if (typeof navigator.share === "function") button.hidden = false;
+    });
+  }
+  function focusables(panel) {
+    return Array.prototype.filter.call(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary"), function(element) {
+      if (element.hidden || element.closest("[hidden]") || element.type === "hidden") return false;
+      var menu = element.closest("details");
+      return !menu || menu.open || element.tagName === "SUMMARY";
     });
   }
   function listTitle(asHeading) {
@@ -70,11 +101,14 @@ export const JOB_PANEL_SCRIPT = `(function(){
     return true;
   }
   function retreat() {
-    if (history.state && history.state.jobPanel === true) { history.back(); return; }
     var panel = document.getElementById("job-panel");
+    var href = resultsHref(panel);
+    if (root.hasAttribute("data-panel-standalone") || !root.querySelector(":scope > .browse")) {
+      location.assign(href);
+      return;
+    }
+    if (history.state && history.state.jobPanel === true) { history.back(); return; }
     if (!panel) { closePanel(); return; }
-    var back = panel.querySelector("[data-panel-close]");
-    var href = (back && back.getAttribute("href")) || "/jobs";
     history.pushState({ jobPanel: false }, "", href);
     closePanel();
   }
@@ -138,6 +172,21 @@ export const JOB_PANEL_SCRIPT = `(function(){
     openJob(href, true);
   });
   document.addEventListener("keydown", function(event) {
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !narrow.matches) return;
+    var panel = document.getElementById("job-panel");
+    if (!panel) return;
+    var items = focusables(panel);
+    if (!items.length) { event.preventDefault(); panel.focus(); return; }
+    var active = document.activeElement;
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (event.shiftKey) {
+      if (active === first || active === panel || !panel.contains(active)) { event.preventDefault(); last.focus(); }
+      return;
+    }
+    if (active === last || !panel.contains(active)) { event.preventDefault(); first.focus(); }
+  }, true);
+  document.addEventListener("keydown", function(event) {
     if (event.key !== "Escape") return;
     var node = event.target && event.target.closest ? event.target : null;
     var menu = node && node.closest(".account-menu");
@@ -160,7 +209,13 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (!match) { closePanel(); return; }
     openJob(location.pathname + location.search, false);
   });
-  narrow.addEventListener("change", syncChrome);
+  narrow.addEventListener("change", function() {
+    syncChrome();
+    var panel = document.getElementById("job-panel");
+    if (panel && narrow.matches) panel.focus({ preventScroll: true });
+  });
   syncReturn();
   syncChrome();
+  var initial = document.getElementById("job-panel");
+  if (initial && narrow.matches) initial.focus({ preventScroll: true });
 })();`;

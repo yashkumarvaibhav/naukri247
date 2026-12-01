@@ -10,7 +10,7 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await expect(page.locator("footer .footer-note")).toContainText("naukri24x7 is not affiliated with the companies listed.");
   const path = info.outputPath(`${name}-${info.project.name}.png`);
-  await page.screenshot({ path, fullPage: true });
+  await page.screenshot({ path, fullPage: false });
   await info.attach(name, { path, contentType: "image/png" });
 }
 
@@ -189,5 +189,51 @@ test("live list → job-type filter → job page → apply link, newest first, b
   expect(gone?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Job not found" })).toBeVisible();
   await expect(page.getByText("This job isn't open any more, or the link is out of date.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("direct visit traps mobile focus, keeps Apply visible beside Share, and accepts only a list return", async ({ page, context, request }, info) => {
+  info.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await isolatedSession(page, request, "panel-" + info.project.name);
+  const listFrom = "/jobs?q=paypal&type=internship&page=2&not=a-filter";
+  await page.goto("/jobs/9001?from=" + encodeURIComponent(listFrom));
+  await expect(page.locator("[data-panel-close]")).toHaveAttribute("href", "/jobs?q=paypal&type=internship&page=2");
+  if (info.project.name === "mobile-360") {
+    await expect(page.locator("#job-panel")).toBeFocused();
+    await expect(page.locator("header")).toHaveAttribute("inert", "");
+    await expect(page.locator("footer")).toHaveAttribute("inert", "");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("[data-panel-close]")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => document.getElementById("job-panel")?.contains(document.activeElement) ?? false)).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("[data-panel-close]")).toBeFocused();
+  }
+  const apply = page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" });
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(apply).toBeInViewport();
+  const applyBox = await apply.boundingBox();
+  const menuBox = await page.locator(".share-menu[open] > div").boundingBox();
+  expect(applyBox !== null && menuBox !== null && applyBox.y + applyBox.height <= menuBox.y + 2).toBe(true);
+  await capture(page, info, "panel-share-apply-dark");
+  if (info.project.name === "mobile-360") {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#job-panel")).toHaveCount(0);
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await page.goto("/jobs/9001?from=" + encodeURIComponent(listFrom));
+    await expect(page.locator("#job-panel")).toBeFocused();
+  } else {
+    await page.getByRole("button", { name: "Light theme" }).click();
+    await expect(page.locator("#job-panel")).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(apply).toBeInViewport();
+  await capture(page, info, "panel-share-apply-light");
+  await page.goto("/jobs/9001?from=/profile");
+  await expect(page.locator("[data-panel-close]")).toHaveAttribute("href", "/jobs");
   expect(errors).toEqual([]);
 });

@@ -43,6 +43,14 @@ export function safeJobNext(raw: string | null): string {
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
 
+/** A panel may return only to the jobs list. Valid filters and the page are kept; anything else becomes /jobs. */
+export function safeListReturn(raw: string | null): string {
+  const next = safeNext(raw, "/jobs");
+  const url = new URL(next, BASE);
+  if (url.pathname !== "/jobs") return "/jobs";
+  return jobsHref(parseJobQuery(url));
+}
+
 function nextCookie(next: string, secure: boolean): string {
   return `naukri247_next=${encodeURIComponent(next)}; Path=/; Max-Age=1800; SameSite=Lax; HttpOnly${secure ? "; Secure" : ""}`;
 }
@@ -170,7 +178,7 @@ function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
 
 function pageReturn(path: string, url: URL): string {
   const job = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
-  if (job) return `${path}?from=${encodeURIComponent(safeNext(url.searchParams.get("from"), "/jobs"))}`;
+  if (job) return `${path}?from=${encodeURIComponent(safeListReturn(url.searchParams.get("from")))}`;
   return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
@@ -380,7 +388,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
-    const from = safeNext(url.searchParams.get("from"), "/jobs");
+    const from = safeListReturn(url.searchParams.get("from"));
     const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     const live = await fetchLiveJob(request, env, accountFetch, id);
     const denied = closed(live);
@@ -390,15 +398,17 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
     }
     let job: PreviewJob | LiveJob;
+    let savedAt: string | null = null;
+    const unavailable = () => respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
     if (live.kind === "ok") job = live.value;
+    else if (!loaded.ok) return unavailable();
     else {
-      const saved = loaded.ok ? loaded.snapshot.jobs.find((item) => item.id === id) : undefined;
-      if (saved === undefined) {
-        return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
-      }
+      const saved = loaded.snapshot.jobs.find((item) => item.id === id);
+      if (saved === undefined) return unavailable();
       job = saved;
+      savedAt = loaded.snapshot.exportedAt;
     }
-    const panel = renderJobPanel(job, from, url.origin);
+    const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
     if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
     const listQuery = listQueryFrom(from);

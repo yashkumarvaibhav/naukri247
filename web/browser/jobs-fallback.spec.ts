@@ -11,7 +11,7 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await expect(page.locator("footer .footer-note")).toContainText("naukri24x7 is not affiliated with the companies listed.");
   const path = info.outputPath(`${name}-${info.project.name}.png`);
-  await page.screenshot({ path, fullPage: true });
+  await page.screenshot({ path, fullPage: false });
   await info.attach(name, { path, contentType: "image/png" });
 }
 
@@ -42,7 +42,8 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await page.goto("/jobs?q=paypal");
   await page.getByRole("link", { name: /Sr Software Engineer/ }).click();
   await expect(page).toHaveURL(/\/jobs\/soft-paypal\?from=/);
-  await expect(page.locator(".notice")).toHaveText(NOTICE);
+  await expect(page.locator("main > .notice")).toHaveText(NOTICE);
+  await expect(page.locator("#job-panel .notice")).toHaveText(NOTICE);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await capture(page, info, "fallback-03-job");

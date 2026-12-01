@@ -295,8 +295,16 @@ input[type="search"], input[type="text"], input[type="number"] {
 .description p { margin: 0 0 12px; overflow-wrap: anywhere; line-height: 1.6; }
 .jobs-shell { min-width: 0; }
 .jobs-shell > .browse, .job-panel { min-width: 0; }
-.job-panel-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+.job-panel { display: flex; flex-direction: column; }
+.job-panel .detail { display: contents; }
+.job-panel .detail > :first-child { order: 1; }
+.job-panel-bar { order: 2; position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+.job-panel .detail > :not(:first-child) { order: 3; }
 .share-menu { margin-left: auto; min-width: 0; max-width: 100%; }
+.share-menu[open] > div {
+  position: absolute; z-index: 4; top: calc(100% + 8px); left: 0; right: 0; max-height: min(42vh, 280px); overflow: auto;
+  margin-top: 0; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
 .share-menu summary { display: list-item; list-style: none; }
 .share-menu summary::-webkit-details-marker { display: none; }
 .share-menu > div { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }

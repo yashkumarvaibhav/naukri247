@@ -50,6 +50,10 @@ test("authenticated routes, keyboard filters and remembered theme", async ({ pag
   await expect(apply).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await tabTo(page, '.detail a[target="_blank"]');
   await expect(apply).toBeFocused();
+  if (testInfo.project.name === "mobile-360") {
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#job-panel")).toHaveCount(0);
+  }
   await tabTo(page, 'button[name="theme"]');
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
