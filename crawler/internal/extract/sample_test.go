@@ -30,7 +30,7 @@ func TestFixedSample(t *testing.T) {
 		{"Data Scientist", "18 months of experience with Python.", true, "onsite", "unknown", true, false},
 		{"Software Engineer", "At least 2 years of experience in Go.", true, "onsite", "unknown", true, false},
 		{"Fresher Software Engineer", "2025/2026 graduates. B.Tech in Computer Science.", true, "onsite", "unknown", false, false},
-		{"Backend Intern", "6 month internship. Stipend of ₹25,000 per month.", true, "onsite", "unknown", false, false},
+		{"Backend Intern", "6 month internship. Stipend of ₹25,000 per month.", true, "onsite", "unknown", true, false},
 		{"Software Engineer", "India pay is 18-24 LPA CTC. USD $120,000 - $150,000.", true, "onsite", "unknown", false, true},
 		{"Software Engineer", "USD $140,000 - $180,000 per year for US locations.", true, "onsite", "unknown", false, false},
 		{"QA Engineer", "Salary of ₹80,000 per month.", true, "onsite", "unknown", false, true},

@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +23,8 @@ type existingSource struct {
 	ApplyNorm string
 	ApplyURL  string
 	Title     string
+	PostedAt  *time.Time
+	Version   int
 	Desc      []byte
 	DescHash  []byte
 	SkillIDs  []int32
@@ -36,6 +40,10 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 		return ApplyResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := lockJobWrites(ctx, tx); err != nil {
+		return ApplyResult{}, err
+	}
 
 	var res ApplyResult
 	if in.NotModified {
@@ -169,7 +177,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	rows, err := tx.Query(ctx, `
 		SELECT s.id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,
-		       j.title, j.description, j.description_hash,
+		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -182,7 +190,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.Desc, &ex.DescHash, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -194,10 +202,21 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 }
 
 func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16) (bool, error) {
-	desc, descHash, skillIDs, err := s.materialize(p, &ex)
-	if err != nil {
-		return false, err
+	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
+		return false, errors.New("stored extraction version is newer than this crawler")
 	}
+	if !p.HasPlain && p.ExtractionVersion > 0 {
+		if p.PostedAt == nil {
+			p.PostedAt = ex.PostedAt
+		}
+		facts, err := reextractPosting(p.Title, p.JobType, p.BatchYears, ex.Desc, p.Details)
+		if err != nil {
+			return false, err
+		}
+		p.ExpMin, p.ExpMax, p.Fresher, p.Seniority, p.Details = facts.Min, facts.Max, facts.Fresher, facts.Seniority, facts.Details
+	}
+
+	desc, descHash, skillIDs := s.materialize(p, &ex)
 	sum := hashPosting(p, descHash, skillIDs)
 	if bytesEqual(sum, ex.Hash) && ex.Missed == 0 {
 		return false, nil
@@ -219,21 +238,28 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	return true, nil
 }
 
-func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32, err error) {
-	plain := ""
+func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32) {
 	if p.HasPlain {
 		desc, descHash = gzipText(p.Plain)
-		plain = p.Plain
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash
-		plain = gunzipText(ex.Desc)
-		if p.Title == ex.Title {
-			return desc, descHash, append([]int32(nil), ex.SkillIDs...), nil
-		}
 	} else {
 		desc, descHash = gzipText("")
 	}
-	names := s.dict.Extract(p.Title + "\n" + plain)
+	if p.ExtractionVersion > 0 {
+		return desc, descHash, s.skillIDs(extract.CoverageSkills(p.Details))
+	}
+	if !p.HasPlain && ex != nil && p.Title == ex.Title {
+		return desc, descHash, append([]int32{}, ex.SkillIDs...)
+	}
+	plain := p.Plain
+	if !p.HasPlain && ex != nil {
+		plain = gunzipText(ex.Desc)
+	}
+	return desc, descHash, s.skillIDs(s.dict.Extract(p.Title + "\n" + plain))
+}
+
+func (s *Store) skillIDs(names []string) []int32 {
 	ids := make([]int32, 0, len(names))
 	s.mu.Lock()
 	for _, name := range names {
@@ -242,7 +268,8 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 		}
 	}
 	s.mu.Unlock()
-	return desc, descHash, ids, nil
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
@@ -262,7 +289,7 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 			department = $24, team = $25,
 			seniority = $26, office_days = $27, shift = $28, education_level = $29, min_cgpa = $30,
 			batch_years = $31, notice_period_max_days = $32, stipend_min = $33, stipend_max = $34,
-			bond_months = $35, via_agency = $36, apply_by = $37, details = $38::jsonb,
+			bond_months = $35, via_agency = $36, apply_by = $37, details = $38::jsonb, extraction_version = $39,
 			updated_at = now()
 		WHERE id = $1`,
 		jobID, p.Title, locs, codes, p.WorkMode, p.RemoteScope, p.LocationUnknown, p.JobType,
@@ -271,7 +298,7 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
 		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
-		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)))
+		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion)
 	if err != nil {
 		return err
 	}
@@ -282,22 +309,19 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 }
 
 func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) error {
-	desc, descHash, skillIDs, err := s.materialize(p, nil)
-	if err != nil {
-		return err
-	}
+	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var jobID int64
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		INSERT INTO jobs.jobs (
 			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
 			posted_at, apply_url, description, description_hash, domains, subdomains, tech_unsure,
 			fresher_friendly, content_hash, department, team,
 			seniority, office_days, shift, education_level, min_cgpa, batch_years,
-			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by, details)
+			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by, details, extraction_version)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
-			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb)
+			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39)
 		RETURNING id`,
 		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
@@ -305,7 +329,7 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
-		string(extract.CanonicalDetails(p.Details))).Scan(&jobID)
+		string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion).Scan(&jobID)
 	if err != nil {
 		return err
 	}
@@ -319,21 +343,25 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 }
 
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16) error {
-	desc, descHash, skillIDs, err := s.materialize(p, nil)
-	if err != nil {
-		return err
-	}
+	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
 		return err
 	}
 	var curLocs, curCodes []string
 	var curDescHash []byte
-	if err := tx.QueryRow(ctx, `SELECT locations, country_codes, description_hash FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash); err != nil {
+	var curTitle, curType string
+	var curBatch []int16
+	var curDetails []byte
+	var curVersion int
+	if err := tx.QueryRow(ctx, `
+		SELECT locations, country_codes, description_hash, title, job_type, batch_years, details, extraction_version
+		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curBatch, &curDetails, &curVersion); err != nil {
 		return err
 	}
 	locs := unionStrings(curLocs, p.Locations)
 	codes := unionStrings(curCodes, p.CountryCodes)
+	var err error
 	fillDesc := bytesEqual(curDescHash, emptyDescHash[:]) && p.HasPlain
 	if fillDesc {
 		_, err = tx.Exec(ctx, `
@@ -349,7 +377,18 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	if err != nil {
 		return err
 	}
-	if fillDesc {
+	if fillDesc && p.ExtractionVersion > 0 {
+		if curVersion > p.ExtractionVersion {
+			return errors.New("stored extraction version is newer than this crawler")
+		}
+		facts, err := reextractPosting(curTitle, curType, curBatch, desc, curDetails)
+		if err != nil {
+			return err
+		}
+		if err := s.writeCoverage(ctx, tx, jobID, facts); err != nil {
+			return err
+		}
+	} else if fillDesc {
 		if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
 			return err
 		}
@@ -381,12 +420,10 @@ func replaceSkills(ctx context.Context, tx pgx.Tx, jobID int64, ids []int32) err
 	if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_skills WHERE job_id = $1`, jobID); err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs.job_skills (job_id, skill_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, jobID, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := tx.Exec(ctx, `
+		INSERT INTO jobs.job_skills (job_id, skill_id)
+		SELECT $1, unnest($2::integer[]) ON CONFLICT DO NOTHING`, jobID, ids)
+	return err
 }
 
 func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {

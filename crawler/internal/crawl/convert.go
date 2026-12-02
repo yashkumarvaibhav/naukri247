@@ -40,17 +40,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
 		LocationMode: place.WorkMode,
 	})
-	var expMin, expMax *int16
-	if ex.Exp.Known {
-		if !ex.Exp.MaxOnly {
-			v := clamp16(ex.Exp.Min)
-			expMin = &v
-		}
-		if !ex.Exp.MaxNil {
-			m := clamp16(ex.Exp.Max)
-			expMax = &m
-		}
-	}
+	expMin, expMax := ex.YearBounds()
 	var salMin, salMax *int32
 	currency, period := "", ""
 	if ex.Pay.SalaryKnown {
@@ -64,46 +54,47 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		mode = "unknown"
 	}
 	return store.Posting{
-		SourceJobID:     p.SourceJobID,
-		RequisitionID:   p.RequisitionID,
-		Title:           p.Title,
-		Locations:       place.Cities,
-		CountryCodes:    place.CountryCodes,
-		WorkMode:        mode,
-		RemoteScope:     place.RemoteScope,
-		LocationUnknown: place.LocationUnknown,
-		JobType:         ex.JobType,
-		ExpMin:          expMin,
-		ExpMax:          expMax,
-		SalaryMin:       salMin,
-		SalaryMax:       salMax,
-		SalaryCurrency:  currency,
-		SalaryPeriod:    period,
-		PostedAt:        p.PostedAt,
-		ApplyURL:        p.ApplyURL,
-		ApplyNorm:       normalize.ApplyURL(p.ApplyURL),
-		Plain:           text,
-		HasPlain:        hasPlain,
-		Department:      p.Department,
-		Team:            p.Team,
-		Domains:         d.Domains,
-		Subdomains:      d.Subdomains,
-		TechUnsure:      d.Unsure,
-		Fresher:         ex.Fresher,
-		Seniority:       ex.Seniority,
-		OfficeDays:      ex.OfficeDays,
-		Shift:           ex.Shift,
-		EducationLevel:  ex.EducationLevel,
-		MinCGPA:         ex.MinCGPA,
-		BatchYears:      ex.BatchYears,
-		NoticeDays:      ex.NoticeDays,
-		StipendMin:      stipend(ex.Pay.StipendKnown, ex.Pay.StipendMin),
-		StipendMax:      stipend(ex.Pay.StipendKnown, ex.Pay.StipendMax),
-		BondMonths:      ex.BondMonths,
-		ViaAgency:       ex.ViaAgency,
-		ApplyBy:         ex.ApplyBy,
-		Details:         ex.DetailsJSON,
-		InternalOnly:    ex.InternalOnly,
+		SourceJobID:       p.SourceJobID,
+		RequisitionID:     p.RequisitionID,
+		Title:             p.Title,
+		Locations:         place.Cities,
+		CountryCodes:      place.CountryCodes,
+		WorkMode:          mode,
+		RemoteScope:       place.RemoteScope,
+		LocationUnknown:   place.LocationUnknown,
+		JobType:           ex.JobType,
+		ExpMin:            expMin,
+		ExpMax:            expMax,
+		SalaryMin:         salMin,
+		SalaryMax:         salMax,
+		SalaryCurrency:    currency,
+		SalaryPeriod:      period,
+		PostedAt:          p.PostedAt,
+		ApplyURL:          p.ApplyURL,
+		ApplyNorm:         normalize.ApplyURL(p.ApplyURL),
+		Plain:             text,
+		HasPlain:          hasPlain,
+		Department:        p.Department,
+		Team:              p.Team,
+		Domains:           d.Domains,
+		Subdomains:        d.Subdomains,
+		TechUnsure:        d.Unsure,
+		Fresher:           ex.Fresher,
+		Seniority:         ex.Seniority,
+		OfficeDays:        ex.OfficeDays,
+		Shift:             ex.Shift,
+		EducationLevel:    ex.EducationLevel,
+		MinCGPA:           ex.MinCGPA,
+		BatchYears:        ex.BatchYears,
+		NoticeDays:        ex.NoticeDays,
+		StipendMin:        stipend(ex.Pay.StipendKnown, ex.Pay.StipendMin),
+		StipendMax:        stipend(ex.Pay.StipendKnown, ex.Pay.StipendMax),
+		BondMonths:        ex.BondMonths,
+		ViaAgency:         ex.ViaAgency,
+		ApplyBy:           ex.ApplyBy,
+		Details:           ex.DetailsJSON,
+		ExtractionVersion: extract.Version,
+		InternalOnly:      ex.InternalOnly,
 	}
 }
 
@@ -167,16 +158,6 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.ApplyBy = info.ApplyBy
 	row.Details = append([]byte(nil), info.Details...)
 	return row
-}
-
-func clamp16(n int) int16 {
-	if n < 0 {
-		return 0
-	}
-	if n > 60 {
-		return 60
-	}
-	return int16(n)
 }
 
 func clamp32(n int) int32 {

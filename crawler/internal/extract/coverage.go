@@ -118,6 +118,19 @@ func skillSplit(secs jd.Sections) (required, preferred []string, years []skillYe
 	return required, preferred, skillYears(coverageSkills, strings.Join(requiredClauses, "\n"))
 }
 
+// YearBounds returns only the filter buckets, excluding title suggestions.
+func (r Coverage) YearBounds() (minYears, maxYears *int16) {
+	if r.Exp.Known && !r.Exp.MaxOnly {
+		n := int16(min(60, max(0, r.Exp.Min))) // #nosec G115 -- clamped to 0..60.
+		minYears = &n
+	}
+	if r.Exp.Known && !r.Exp.MaxNil {
+		n := int16(min(60, max(0, r.Exp.Max))) // #nosec G115 -- clamped to 0..60.
+		maxYears = &n
+	}
+	return minYears, maxYears
+}
+
 func (r Coverage) details() Details {
 	var d Details
 	req, pref, years := r.required, r.preferred, r.skillYears
@@ -176,8 +189,10 @@ func (r Coverage) details() Details {
 // keys, including facts written by a newer version of the crawler.
 func (r Coverage) CoverageDetails(previous []byte) ([]byte, error) {
 	var details map[string]json.RawMessage
-	if err := json.Unmarshal(previous, &details); err != nil {
-		return nil, err
+	if len(previous) != 0 {
+		if err := json.Unmarshal(previous, &details); err != nil {
+			return nil, err
+		}
 	}
 	for _, key := range coverageKeys {
 		delete(details, key)

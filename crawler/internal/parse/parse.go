@@ -245,15 +245,6 @@ func fresherFriendly(title, text string, exp Experience, allowIntern bool) bool 
 	if fresherRe.MatchString(blob) || juniorRe.MatchString(blob) || traineeRe.MatchString(blob) || (allowIntern && internRe.MatchString(blob)) {
 		return true
 	}
-	if rangeYears.MatchString(blob) {
-		m := rangeYears.FindStringSubmatch(blob)
-		if m != nil {
-			a, _ := strconv.Atoi(m[1])
-			if a <= 1 {
-				return true
-			}
-		}
-	}
 	return false
 }
 
