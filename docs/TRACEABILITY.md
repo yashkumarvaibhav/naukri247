@@ -274,6 +274,10 @@ Source preparation only. Carried forward from paused `6e7db8a` onto `7ae00af`. N
 | CR-7 | prepared | `parse.StructuredExperience`; source field wins over the description | `structured_test.go`, `structured_exp_test.go` | "1 year 6 months" and "1 year and 6 months" are 18 months. A mixed-unit range or "or" falls back to the description. Unstructured text such as "Experienced" still uses the description rules. |
 | CR-8 / CR-9 | prepared; store behaviour unchanged | `010` admits the two platforms; `apply.go` still skips misses when truncated or failed | `india_hr_store_test.go`; `TestFreshExtractionMigration` keeps `009` then `010` and `security_barrier` | 009's view, indexes and grant are not rewritten. |
 | CR-11 | not promoted | `data/02c-1-lite/candidates.csv` (299 Keka + 410 Zoho rows) | `TestPreparedCandidateInventory` | Offline dedupe of the saved Common Crawl files. Portal names are whole decoded path segments. `seed_boards.csv` is unchanged. |
-| CR-12 | names accepted by `crawl --platform` | `cmd/naukri247` | connector wiring in `crawl/run.go` | `seeds verify` is the later resumable pass. It was not run. |
+| CR-12 | names accepted by `crawl --platform` | `cmd/naukri247` | connector wiring in `crawl/run.go` | `seeds verify` was not run. The 2026-12-02 dispatch stopped before any live request: Mudit was unreachable. Resume from `docs/reports/02c-1-lite-coverage-dispatch.md`. |
 | CR-13 / CR-14 | out of scope | — | — | No schedule, no Mudit access, no crawl. |
 | DM-1 | `010` ordered after `009` | `migrations/009_published_jobs.sql`, `010_platforms_keka_zoho.sql`, `migrate.go` filename sort | fresh and upgrade migration tests | Versions `001,002,003,006,007,009,010`. Paused platforms stay out of the check. |
+
+## 02c-1-lite coverage dispatch (2026-12-02, D-067)
+
+The frozen 709-row file was recounted offline and matches the audited inventory. No board was requested, `data/seed_boards.csv` is unchanged, and the live feed baseline is still the 2026-11-06 scheduled-crawl row in the orchestration coverage log (136 companies, 138 boards, 4,584 open jobs). That baseline was not re-read from Azure.
