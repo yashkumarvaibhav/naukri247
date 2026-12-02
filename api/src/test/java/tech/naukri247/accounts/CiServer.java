@@ -32,7 +32,8 @@ public class CiServer {
     @Bean
     Filter holdJobsList() {
       return (request, response, chain) -> {
-        if (request instanceof HttpServletRequest http && "/api/jobs".equals(http.getRequestURI())) {
+        if (request instanceof HttpServletRequest http
+            && "/api/jobs".equals(http.getRequestURI())) {
           var wait = PROVIDERS.jobsWait.get();
           if (wait != null) {
             try {

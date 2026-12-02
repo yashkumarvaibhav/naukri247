@@ -19,7 +19,7 @@ Branch `task/03g-panel-feel` started at audited `309e46b` on 2026-12-02.
 ### Phase 3 · Waiting states
 
 - [x] Add delayed branded waiting states, reduced motion, and browser coverage.
-- [ ] Verify exact-head API, web and crawler Actions runs and inspect the captures.
+- [x] Connected and production browser checks passed on `4fd58e63af8f248409c114e4fe04f352e5ccf700`, and produced the waiting-state captures. The report commit includes the CI-formatted source. Exact-head runs are linked from the branch Actions view below.
 
 ## Verification
 
@@ -72,3 +72,41 @@ forms and loading messages while the fixed waiting layer is visible. The Google 
 query to the existing endpoint and clears the query from the browser address. Its cookie and same-origin
 return come from the existing auth flow. The streamed Jobs frame has already sent its response headers
 when a late failure happens, so it shows the usual fallback or sign-in continuation in that document.
+
+
+### Phase 3 Actions
+
+- [API, connected and production browser results](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46924554913)
+- [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46924554714)
+- [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46924554997)
+- [Production waiting-state captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46924554913/artifacts/15632025965)
+
+The browser obstruction on the initial Phase 3 push came from holding an entire navigation while
+inspecting the outgoing document. The replacement test holds only the list read in the CI API fixture.
+It checks the mark in the streamed document before releasing that read, then checks the rendered
+results in the same document. CI's production-JAR test excludes the fake provider and its read control.
+The other browser cases check the delayed sign-in and Google callback, the resume read, Profile's
+short-request path, the static reduced-motion mark and unchanged heading geometry.
+
+The API workflow on `4fd58e6` passed its Java suites, both browser builds, saved-list fallback, and
+stopped-API checks. Its final repository format assertion found one line wrap in `CiServer.java`.
+The file in this report commit is the CI formatter's output. The final regression also checks that
+Escape in the Account menu leaves the active Jobs panel open.
+
+## Recheck the branch
+
+All builds, lint, API and database tests, and browser runs used GitHub Actions. The connected API
+workflow runs Maven verification and Playwright against the dev and production Workers. The web
+workflow runs `npm test`, typecheck, the Worker build and its browser cases. The crawler runs
+`go test -race ./...` with both linux/amd64 and linux/arm64 build checks.
+
+```bash
+git status --short --branch
+gh run list --branch task/03g-panel-feel --commit "$(git rev-parse HEAD)"   --json headSha,name,status,conclusion,databaseId,url
+gh run view RUN_ID --log-failed
+```
+
+The production captures are in `naukri247-release-review-<sha>` under `production-connected`.
+[Actions for the task branch](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F03g-panel-feel)
+
+All changes were pushed to `task/03g-panel-feel` and production was left untouched.

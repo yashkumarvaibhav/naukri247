@@ -137,7 +137,7 @@ const PAGE_SCRIPT = `(function(){
   });
   var signout=document.getElementById("header-signout");
   if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}window.dispatchEvent(new Event("naukri247-signout"));location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
-  document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}});});
+  document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"&&menu.open){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector("summary").focus();}});});
   var intro=document.querySelector(".intro");
   var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
   if(intro && !reduce.matches){

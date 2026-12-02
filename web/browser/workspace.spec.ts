@@ -76,6 +76,12 @@ test("detail close and focused Escape remove only detail and replace the URL", a
   await page.setViewportSize({ width: 1920, height: 900 });
   await openProfile(page);
   await openJob(page);
+  const account = page.locator(".account-menu summary");
+  await account.click();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+  await expect(panel(page)).toBeVisible();
+  await panel(page).locator("h1").focus();
   await page.keyboard.press("j");
   const historySize = await page.evaluate(() => history.length);
   await panel(page).getByRole("button", { name: "Close job", exact: true }).click();
