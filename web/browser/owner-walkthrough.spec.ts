@@ -12,6 +12,7 @@ function widths(info: TestInfo): number[] {
 }
 
 async function capture(page: Page, info: TestInfo, name: string, width: number): Promise<void> {
+  expect(page.viewportSize()).toEqual({ width, height: HEIGHT });
   await page.evaluate(() => document.fonts.ready);
   const path = info.outputPath(`walkthrough-${name}-${width}.png`);
   await page.screenshot({ path });
@@ -154,6 +155,7 @@ test("closing collapsed results and opening the full job tab", async ({ page, re
       page.getByRole("link", { name: "Open job in new tab" }).click(),
     ]);
     try {
+      await tab.setViewportSize({ width, height: HEIGHT });
       await expect(tab).toHaveURL(/\/jobs\/9001\?layout=job/);
       await expect(tab.locator("#job-panel-title")).toHaveText("Sr Software Engineer");
       await expect(tab.locator(".cards, .job-split")).toHaveCount(0);
