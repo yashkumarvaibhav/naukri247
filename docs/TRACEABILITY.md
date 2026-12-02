@@ -331,7 +331,7 @@ Branch `task/03e-job-panel-interaction` from `60962d9`. Evidence: `docs/reports/
 
 ## 04f — Jobs and Profile together (2026-12-02)
 
-Ancestors: Jobs `a5100d09294a5e4cd17a875922f9a42e6efb6970` and Profile `56e0ab99edfd7ca8bc4b85603dd17187eaf3dfff`. Branch `task/04f-combined-job-profile`. Evidence: `docs/reports/04f-combined-job-profile.md`. No production merge or deployment.
+Ancestors: Jobs `a5100d09294a5e4cd17a875922f9a42e6efb6970` and Profile `56e0ab99edfd7ca8bc4b85603dd17187eaf3dfff`. Branch `task/04f-combined-job-profile`. Evidence commit `e331839d42e484fa478f84b66c37135716eb7c25`: web run 46796427354, crawler run 46796427339, api run 46796427406, all success. Production pngs are in artifact `naukri247-release-review-e331839d42e484fa478f84b66c37135716eb7c25`. Report: `docs/reports/04f-combined-job-profile.md`. No production merge or deployment.
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|

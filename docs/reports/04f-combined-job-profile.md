@@ -6,12 +6,12 @@ Branch `task/04f-combined-job-profile`. 2026-12-02. CI only; nothing built or te
 
 - [x] Merge Jobs `a5100d09294a5e4cd17a875922f9a42e6efb6970` and Profile `56e0ab99edfd7ca8bc4b85603dd17187eaf3dfff` with both commits as parents
 - [x] Production Playwright runs `panel-interaction.spec.ts` and `profile-view.spec.ts`; release-review stays on the small png globs
-- [x] Scrolled collapsed desktop toolbar stays under the header, and the detail body still scrolls
+- [x] Scrolled collapsed desktop toolbar stays under the header, and the long PayPal detail still scrolls
 - [x] Pending detail, including the phone sheet, shows Close and a compact skeleton
 - [x] Quieter share rows, Copy link first, utility icons, inlined social marks, menu fits a phone
 - [x] Desktop job-then-Profile flow: topmost Escape and focus, job state, in-place theme, save, navigation
 - [x] Resume reading is not described as a save
-- [ ] Actions evidence recorded below after a green run. `46791154691` (`8e1198d`) stopped in connected browsers. `46793397072` (`c1ffd0e`) stopped there again: the collapse check scrolled the short first card, the phone profile editor called smooth `scrollIntoView`, and the job URL check rejected `?from=`. The next commit opens the long PayPal description, scrolls profile fields inside the panel, and allows that query. Production screenshots still require the connected suite to pass.
+- [x] Actions evidence recorded below. `e331839d42e484fa478f84b66c37135716eb7c25` is green on web, crawler and api. Production viewport pngs were inspected from the release-review artifact.
 
 ## What changed
 
@@ -40,7 +40,26 @@ GitHub Actions on this branch runs the web unit tests and browsers, and the API 
 
 ## Actions
 
-Not recorded yet. This section is updated after the push.
+The green code is `e331839d42e484fa478f84b66c37135716eb7c25` on `task/04f-combined-job-profile`. This report records those runs. Nothing was merged or deployed.
+
+| Workflow | Run | Result |
+|---|---|---|
+| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46796427354 | success |
+| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46796427339 | success |
+| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46796427406 | success |
+
+The API job's connected browser step passed, so the production Playwright step ran. It includes `panel-interaction.spec.ts` and `profile-view.spec.ts`. The jobs-down and stopped-API steps also passed. The run's only annotations are the existing Node.js 20 and setup-java v4 deprecation notices.
+
+Earlier pushes on this branch did not reach production screenshots. API `46791154691` (`8e1198d`) and API `46793397072` (`c1ffd0e`) both stopped in the connected browsers. On `c1ffd0e` the collapse check was still opening the short first card, the phone profile editor waited on smooth `scrollIntoView`, and the combined flow rejected `/jobs/9015?from=%2Fjobs`. Web and crawler had already passed those commits.
+
+`naukri247-release-review-e331839d42e484fa478f84b66c37135716eb7c25` is the production viewport set. From `production-connected`:
+
+- `panel-collapsed-dark-desktop-1280.png` and `panel-collapsed-light-desktop-1280.png`: after a scrolled Hide results on the long PayPal job, Show results, Share, open-in-new-tab and Back to results sit under the sticky header. The body is scrolled into paragraphs 372–387, with the company-site note at the end. Compact Apply stays on the title row. Both themes use the existing naukri24x7 surfaces.
+- `panel-pending-mobile-360.png` and `panel-pending-desktop-1280.png`: Close is on the bar, the status says "Loading this job", and four skeleton bars sit under it. The phone sheet is the full viewport. The desktop pending card stays beside the list.
+- `panel-share-dark-mobile-360.png` and `panel-share-light-mobile-360.png`: all eight rows fit on the 360×900 sheet. Copy link is first, then Phone share sheet, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Social rows use the recognizable brand marks; Copy, the device sheet and Email use the utility icons. The rows are quiet, without heavy button borders.
+- `panel-share-dark-desktop-1280.png`: the same menu opens over the detail. Apply remains the compact orange control.
+- `profile-view-job-open-profile-desktop-1280.png`: Profile is the right-hand layer over the jobs list, showing Close, Edit profile, Open full page and "Loading your profile…". The shot is taken while that read is held, so the saved profile and the job title are not in this frame. The same test then checks Escape, focus return, the job id, both scroll positions, in-place theme, the dirty headline, save, and Open full page.
+- `profile-view-panel-editing-light-mobile-360.png`: the phone editor keeps Full name, Headline and Current city on screen, with Save profile and Cancel visible.
 
 ## Limitations
 
