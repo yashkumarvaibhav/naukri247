@@ -60,4 +60,4 @@ go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestTitleSeniorityA
 
 ## Exact CI
 
-Pending the Actions run for this commit.
+Corrected crawler run for `d6256ea86334c6c44cc6d7e3258d127e1d996359`: [crawler CI 46801923774](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46801923774). Passed vet, staticcheck, gosec, govulncheck, `go test -race ./...`, the classifier benchmark, the extraction sample including `TestTitleSeniorityAndSuggestions`, and linux/amd64 plus linux/arm64 builds. The earlier run [46801608268](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46801608268) failed the two label expectations fixed in that commit. A docs-only commit after this paragraph gets its own crawler run; that SHA and URL are in the handoff. No production crawl or deploy.
