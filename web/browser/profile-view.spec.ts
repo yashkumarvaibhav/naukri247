@@ -33,6 +33,20 @@ async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
   await info.attach(label, { path, contentType: "image/png" });
 }
 
+async function answerConfirm(page: Page, action: () => Promise<void>, accept: boolean): Promise<void> {
+  const pending = new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("confirm dialog did not open")), 8000);
+    page.once("dialog", (dialog) => {
+      clearTimeout(timer);
+      const type = dialog.type();
+      void (accept ? dialog.accept() : dialog.dismiss()).then(() => resolve(type), reject);
+    });
+  });
+  pending.catch(() => undefined);
+  await action();
+  expect(await pending).toBe("confirm");
+}
+
 async function theme(page: Page, value: "dark" | "light", ready: () => Promise<void>): Promise<void> {
   if (await page.locator("html").getAttribute("data-theme") !== value) {
     await page.getByRole("button", { name: /theme/i }).click();
@@ -138,12 +152,7 @@ test("saved profile view loads without edit data, then edits with save and cance
   await shot(page, info, "page-editing-light");
 
   await page.getByLabel("Current city", { exact: true }).fill("Discarded city");
-  const discard = page.waitForEvent("dialog");
-  const discardClick = page.getByRole("button", { name: "Cancel", exact: true }).click();
-  const discardDialog = await discard;
-  expect(discardDialog.type()).toBe("confirm");
-  await discardDialog.accept();
-  await discardClick;
+  await answerConfirm(page, () => page.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
@@ -247,20 +256,12 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(panel.locator(".profile-preview")).toBeHidden();
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await shot(page, info, "panel-editing-light");
-  await panel.getByLabel("Headline", { exact: true }).fill("Kept after a dismissed close", { timeout: 15000 });
-  const dismissed = page.waitForEvent("dialog", { timeout: 8000 });
-  const dismissClick = panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 });
-  const dismissDialog = await dismissed;
-  expect(dismissDialog.type()).toBe("confirm");
-  await dismissDialog.dismiss();
-  await dismissClick;
+  const kept = panel.getByLabel("Headline", { exact: true });
+  await kept.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await kept.fill("Kept after a dismissed close", { timeout: 15000 });
+  await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 }), false);
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
-  const leaving = page.waitForEvent("dialog", { timeout: 8000 });
-  const leaveClick = panel.getByRole("link", { name: "Open full page", exact: true }).click();
-  const leaveDialog = await leaving;
-  expect(leaveDialog.type()).toBe("confirm");
-  await leaveDialog.dismiss();
-  await leaveClick;
+  await answerConfirm(page, () => panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: 15000 }), false);
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await panel.getByLabel("Headline", { exact: true }).fill("Saved in the panel");
   await panel.getByRole("button", { name: "Save profile", exact: true }).click();
@@ -270,13 +271,10 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
 
   await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
   await expect(panel.getByLabel("Current city", { exact: true })).toBeVisible();
-  await panel.getByLabel("Current city", { exact: true }).fill("Panel discard");
-  const cancel = page.waitForEvent("dialog");
-  const cancelClick = panel.getByRole("button", { name: "Cancel", exact: true }).click();
-  const cancelDialog = await cancel;
-  expect(cancelDialog.type()).toBe("confirm");
-  await cancelDialog.accept();
-  await cancelClick;
+  const city = panel.getByLabel("Current city", { exact: true });
+  await city.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await city.fill("Panel discard");
+  await answerConfirm(page, () => panel.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
   await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
   await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
