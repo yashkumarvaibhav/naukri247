@@ -205,7 +205,7 @@ class MatchingJobsIntegrationTest {
 
     try (var c = crawler(); var s = c.createStatement()) {
       job(c, 100044, "Pune", 1, 2, GO);
-      s.executeUpdate("UPDATE jobs.jobs SET first_seen_at=clock_timestamp(), posted_at='2020-01-01' WHERE id=100044");
+      s.executeUpdate("UPDATE jobs.jobs SET posted_at='2020-01-01' WHERE id=100044");
       s.executeUpdate("UPDATE jobs.jobs SET apply_by='2000-01-01' WHERE id=100002");
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id=100001");
     }

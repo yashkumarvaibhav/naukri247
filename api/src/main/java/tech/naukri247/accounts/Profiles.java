@@ -361,6 +361,10 @@ public class Profiles {
   }
 
   Map<String, Object> computed(JsonNode p) {
+    return computed(p, LocalDate.now(a.clock));
+  }
+
+  Map<String, Object> computed(JsonNode p, LocalDate asOf) {
     var full = new HashSet<Long>();
     var interns = new HashSet<Long>();
     int unknownFull = 0, unknownIntern = 0;
@@ -369,7 +373,7 @@ public class Profiles {
       if (!Set.of("full_time", "internship").contains(type)) continue;
       var start = date(e, "start", true);
       var end =
-          bool(e, "ongoing") ? LocalDate.now(a.clock).withDayOfMonth(1) : date(e, "end", true);
+          bool(e, "ongoing") ? asOf.withDayOfMonth(1) : date(e, "end", true);
       if (start == null || end == null) {
         if (type.equals("full_time")) unknownFull++;
         else unknownIntern++;

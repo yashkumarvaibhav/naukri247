@@ -6,9 +6,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.function.Consumer;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Only the matching projection is queried. The scorer never receives descriptions or raw facts. */
 @Component
@@ -22,12 +25,18 @@ final class MatchingJobsRead {
   // Mirror ProfileCatalog.norm for public job strings. Always parameterize user input.
   private static final String NORMALIZE = "btrim(regexp_replace(lower(%s), '[^[:alnum:]+#./]+', ' ', 'g'))";
   private static final String CITY = NORMALIZE.formatted("city");
-  private final Jobs jobs;
+  private final JdbcTemplate read;
+  private final TransactionTemplate snapshotRead;
   private final List<String> roles;
   private final Map<String, List<String>> skillAliases = new HashMap<>();
 
   MatchingJobsRead(Jobs jobs, ProfileCatalog catalog) {
-    this.jobs = jobs;
+    read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
+    read.setQueryTimeout(jobs.read.getQueryTimeout());
+    read.setFetchSize(128);
+    snapshotRead = new TransactionTemplate(jobs.a.tx.getTransactionManager());
+    snapshotRead.setReadOnly(true);
+    snapshotRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     roles = catalog.roles.stream().sorted().toList();
     for (String alias : catalog.aliases.keySet()) {
       String canonical = ProfileCatalog.norm(catalog.resolve(alias));
@@ -35,32 +44,37 @@ final class MatchingJobsRead {
     }
   }
 
-  /** Bound both the freshness query and the number of calls to the Java scorer. */
-  boolean candidates(
-      Where filters, OffsetDateTime seenThrough, int cap, Consumer<Matching.JobOpening> score) {
-    var args = new ArrayList<>(filters.args);
-    args.add(seenThrough);
-    args.add(cap + 1);
-    int[] count = {0};
-    jobs.read.query(
-        "SELECT id,locations,experience_min,experience_max," + SCORER_FACTS + " FROM " + VIEW + filters.sql
-            + " AND first_seen_at <= ? ORDER BY listed_at DESC, id DESC LIMIT ?",
-        (RowCallbackHandler) rs -> {
-          if (count[0]++ < cap) score.accept(opening(rs));
-        },
-        args.toArray());
-    return count[0] > cap;
+  record Watermark(OffsetDateTime time, long highestId) {}
+
+  record Batch(Watermark seenThrough, boolean narrowed) {}
+
+  /** Consistent database cut and streaming fetch inside one read-only transaction. */
+  Batch candidates(Where filters, int cap, Consumer<Matching.JobOpening> score) {
+    return snapshotRead.execute(status -> {
+      Watermark watermark = read.queryForObject(
+          "SELECT statement_timestamp(), COALESCE((SELECT id FROM " + VIEW
+              + " ORDER BY id DESC LIMIT 1), 0)",
+          (rs, index) -> new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
+      var args = new ArrayList<>(filters.args);
+      args.add(cap + 1);
+      int[] count = {0};
+      read.query(
+          "SELECT id,locations,experience_min,experience_max," + SCORER_FACTS + " FROM " + VIEW
+              + filters.sql + " ORDER BY listed_at DESC, id DESC LIMIT ?",
+          (RowCallbackHandler) rs -> {
+            if (count[0]++ < cap) score.accept(opening(rs));
+          },
+          args.toArray());
+      return new Batch(watermark, count[0] > cap);
+    });
   }
 
-  OffsetDateTime watermark() {
-    return jobs.read.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class);
-  }
-
-  boolean newJobs(Where filters, OffsetDateTime seenThrough) {
+  boolean newJobs(Where filters, Watermark seenThrough) {
     var args = new ArrayList<>(filters.args);
-    args.add(seenThrough);
-    return Boolean.TRUE.equals(jobs.read.queryForObject(
-        "SELECT EXISTS (SELECT 1 FROM " + VIEW + filters.sql + " AND first_seen_at > ?)",
+    args.add(seenThrough.time());
+    args.add(seenThrough.highestId());
+    return Boolean.TRUE.equals(read.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM " + VIEW + filters.sql + " AND (first_seen_at > ? OR id > ?))",
         Boolean.class, args.toArray()));
   }
 
@@ -76,7 +90,7 @@ final class MatchingJobsRead {
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
-    return jobs.read.query(
+    return read.query(
         "SELECT " + Jobs.COLUMNS + "," + SCORER_FACTS
             + ",fresher_friendly,pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"

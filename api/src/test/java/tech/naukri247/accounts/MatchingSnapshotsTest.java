@@ -29,8 +29,8 @@ class MatchingSnapshotsTest {
   }
 
   private void put(String key, long user) {
-    snapshots.put(key, new MatchingJobs.Snapshot(user, 1, "synthetic", LocalDate.now(),
-        now.atOffset(ZoneOffset.UTC), now, new long[] {42}, new byte[] {75}, false, false), now);
+    snapshots.put(key, new MatchingJobs.Snapshot(user, 1, "synthetic", LocalDate.ofInstant(now, ZoneOffset.UTC),
+        new MatchingJobsRead.Watermark(now.atOffset(ZoneOffset.UTC), 42), now, new long[] {42}, new byte[] {75}, false, false), now);
   }
 
   private void expired(String key, Instant at) {

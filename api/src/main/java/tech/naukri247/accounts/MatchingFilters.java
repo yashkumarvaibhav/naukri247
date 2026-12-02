@@ -34,13 +34,13 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
 
     var search = Matching.SearchQuery.builder()
         .field(domain)
-        .roles(list(choose(filters, preferences, "roles"), id -> catalog.roles.contains(id) ? id : ""))
+        .roles(preference(filters, preferences, "roles", id -> catalog.roles.contains(id) ? id : ""))
         .experience(min, max)
         .fresherFriendly(flag(filters, "fresherFriendly", false))
         .hideUnknownExperience(flag(filters, "hideUnknownExperience", false))
-        .jobTypes(list(choose(filters, preferences, "jobTypes"), Matching::jobType))
-        .workModes(list(choose(filters, preferences, "workModes"), Matching::mode))
-        .locations(list(choose(filters, preferences, "locations"), ProfileCatalog::norm))
+        .jobTypes(preference(filters, preferences, "jobTypes", Matching::jobType))
+        .workModes(preference(filters, preferences, "workModes", Matching::mode))
+        .locations(preference(filters, preferences, "locations", ProfileCatalog::norm))
         .relocate(flag(filters, "relocate", preferences.path("relocate").asBoolean(false)))
         .remoteIndia(flag(filters, "remoteIndia", preferences.path("remoteIndia").asBoolean(false)))
         .hideUnknownLocation(flag(filters, "hideUnknownLocation", false))
@@ -66,17 +66,24 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
       if (!allowed.contains(name)) throw invalid();
   }
 
-  private static JsonNode choose(JsonNode filters, JsonNode preferences, String name) {
-    return filters.has(name) ? filters.path(name) : preferences.path(name);
+  private static List<String> preference(
+      JsonNode filters, JsonNode preferences, String name, UnaryOperator<String> normalize) {
+    if (filters.has(name)) return list(filters.path(name), normalize);
+    return StreamSupport.stream(preferences.path(name).spliterator(), false)
+        .map(item -> normalize.apply(item.asText().strip()))
+        .filter(item -> !item.isEmpty()).distinct().sorted().toList();
   }
 
   private static List<String> list(JsonNode value, UnaryOperator<String> normalize) {
     if (value.isMissingNode()) return List.of();
     if (!value.isArray() || value.size() > 40) throw invalid();
-    return StreamSupport.stream(value.spliterator(), false)
-        .map(item -> normalize.apply(string(item, 160)))
-        .peek(item -> { if (item.isEmpty()) throw invalid(); })
-        .distinct().sorted().toList();
+    var normalized = new TreeSet<String>();
+    for (var item : value) {
+      String name = normalize.apply(string(item, 160));
+      if (name.isEmpty()) throw invalid();
+      normalized.add(name);
+    }
+    return List.copyOf(normalized);
   }
 
   static String string(JsonNode value, int max) {

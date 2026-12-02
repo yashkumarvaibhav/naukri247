@@ -55,11 +55,11 @@ final class MatchingJobs {
     if (snapshot != null && (saved == null || saved.version != snapshot.profileVersion))
       throw new ApiError(409, "matching_profile_changed");
     if (saved == null) throw new ApiError(409, "matching_profile_required");
-    var computed = profiles.computed(saved.doc);
+    LocalDate asOf = snapshot == null ? LocalDate.ofInstant(now, ZoneOffset.UTC) : snapshot.asOf;
+    var computed = profiles.computed(saved.doc, asOf);
     if (!Boolean.TRUE.equals(computed.get("complete")))
       throw new ApiError(409, "matching_profile_required");
 
-    LocalDate asOf = snapshot == null ? LocalDate.ofInstant(now, ZoneOffset.UTC) : snapshot.asOf;
     var inputs = MatchingFilters.parse(filters, saved.doc.path("preferences"),
         ((Number) computed.get("effectiveYears")).doubleValue(), asOf, catalog);
     String filterKey = jobs.a.crypto.mac("matching-filters:" + Profiles.JSON.writeValueAsString(inputs));
@@ -87,10 +87,9 @@ final class MatchingJobs {
       long user, long version, MatchingFilters inputs, String filterKey,
       Matching.PreparedSkills prepared, MatchingJobsRead.Where where, Instant now) {
     var query = inputs.search();
-    var seenThrough = read.watermark();
     var ranked = new ArrayList<Ranked>();
     boolean[] showMore = {false};
-    boolean narrowed = read.candidates(where, seenThrough, CANDIDATE_CAP, opening -> {
+    var batch = read.candidates(where, CANDIDATE_CAP, opening -> {
       var score = scorer.scorePrepared(prepared, query, opening);
       if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent()) return;
       int band = Matching.bandRank(score.band());
@@ -108,8 +107,8 @@ final class MatchingJobs {
       ids[i] = ranked.get(i).id;
       scores[i] = ranked.get(i).score;
     }
-    return new Snapshot(user, version, filterKey, query.asOf(), seenThrough, now, ids, scores,
-        narrowed, showMore[0]);
+    return new Snapshot(user, version, filterKey, query.asOf(), batch.seenThrough(), now, ids, scores,
+        batch.narrowed(), showMore[0]);
   }
 
   private Page page(
@@ -179,7 +178,7 @@ final class MatchingJobs {
   private record Position(String key, int index) {}
 
   record Snapshot(
-      long user, long profileVersion, String filterKey, LocalDate asOf, OffsetDateTime seenThrough,
+      long user, long profileVersion, String filterKey, LocalDate asOf, MatchingJobsRead.Watermark seenThrough,
       Instant createdAt, long[] ids, byte[] scores, boolean narrowed, boolean hasShowMore) {}
 
   /**
