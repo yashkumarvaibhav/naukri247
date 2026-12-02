@@ -2,8 +2,8 @@
 
 ## Progress
 
-2026-12-02: `0d4e426` passed web, API and crawler CI. Production captures from that commit were
-reviewed. A follow-up keeps the narrow Save label on one line and dims the disabled panel Edit button.
+2026-12-02: done. `29cc3f1` passed web, API and crawler CI. Production captures reviewed from `0d4e426`;
+this commit only keeps the narrow Save label on one line and dims the disabled panel Edit button.
 No local build, test, production access, merge or deployment.
 
 ## Changes
@@ -52,6 +52,11 @@ under `web/test-results/production-connected/` and are copied into `naukri247-re
 ## Validation
 
 Local commands were git, `gh`, and file edits only. Tests ran in GitHub Actions.
+
+Implementation `29cc3f1bfce18681cf9cbe4f4a9700f4bc154425` passed:
+- [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251321): pass
+- [API CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251403): pass
+- [crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251398): pass
 
 Reviewed capture commit `0d4e4266b23f619f0c0f6553823c45bb0b1568a9`:
 - [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46775116914): pass
