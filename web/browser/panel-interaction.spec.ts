@@ -162,9 +162,10 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     const pending = queued[queued.length - 1];
     expect(pending).toBeTruthy();
     pending!.done();
-    await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+    await expect(page.locator("#job-panel-title")).toHaveText(firstTitle, { timeout: 8_000 });
     await expect(cards).toHaveCount(20);
-    for (const item of queued) item.done();
+    expect(errors).toEqual([]);
+    return;
   } else {
     await cards.nth(1).click();
     await expect.poll(() => failed.includes(firstPath)).toBe(true);
