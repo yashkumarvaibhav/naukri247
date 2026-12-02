@@ -1,6 +1,8 @@
 import { expect, test } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, Route, TestInfo } from "@playwright/test";
+
+const ACTION_MS = 15_000;
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Requires isolated connected API");
 
@@ -49,14 +51,48 @@ async function expectSavedStacks(scope: Locator, sideBySide: boolean): Promise<v
 }
 
 async function revealInPanel(page: Page, field: string): Promise<void> {
-  await page.locator("#profile-panel").getByLabel(field, { exact: true }).evaluate((el) => {
+  const input = page.locator("#profile-panel").getByLabel(field, { exact: true });
+  await expect(input, `revealInPanel ${field}`).toBeVisible({ timeout: ACTION_MS });
+  const placed = await input.evaluate((el) => {
     document.documentElement.style.scrollBehavior = "auto";
     const scroller = el.closest(".profile-app");
-    if (!(scroller instanceof HTMLElement)) return;
+    if (!(scroller instanceof HTMLElement)) return "scroller-missing";
     scroller.style.scrollBehavior = "auto";
     const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 3);
+    return "ok";
   });
+  expect(placed, `revealInPanel ${field}`).toBe("ok");
+}
+
+async function holdMethod(page: Page, pathname: string, method: string | null): Promise<{ release: () => void; stop: () => Promise<void> }> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  const matches = (url: URL) => url.pathname === pathname;
+  const handler = async (route: Route) => {
+    try {
+      if (method !== null && route.request().method() !== method) {
+        await route.fallback();
+        return;
+      }
+      await held;
+      await route.fallback();
+    } catch (error) {
+      await route.abort("failed").catch(() => undefined);
+      throw error;
+    }
+  };
+  await page.route(matches, handler);
+  let stopped = false;
+  return {
+    release,
+    stop: async () => {
+      release();
+      if (stopped) return;
+      stopped = true;
+      await page.unroute(matches, handler);
+    },
+  };
 }
 
 async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
@@ -70,17 +106,24 @@ async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
 }
 
 async function answerConfirm(page: Page, action: () => Promise<void>, accept: boolean): Promise<void> {
-  const pending = new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("confirm dialog did not open")), 8000);
-    page.once("dialog", (dialog) => {
-      clearTimeout(timer);
-      const type = dialog.type();
-      void (accept ? dialog.accept() : dialog.dismiss()).then(() => resolve(type), reject);
-    });
+  const dialogPromise = page.waitForEvent("dialog", { timeout: 8_000 }).then(async (dialog) => {
+    const type = dialog.type();
+    await (accept ? dialog.accept() : dialog.dismiss());
+    return type;
   });
-  pending.catch(() => undefined);
-  await action();
-  expect(await pending).toBe("confirm");
+  const acted = action().then(() => undefined, (error: unknown) => error);
+  let type: string;
+  try {
+    type = await dialogPromise;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const actionError = await acted;
+    const actionDetail = actionError instanceof Error ? ` Action: ${actionError.message}` : "";
+    throw new Error(`confirm dialog did not open on ${page.url()}: ${detail}.${actionDetail}`);
+  }
+  expect(type, `confirm dialog on ${page.url()}`).toBe("confirm");
+  const actionError = await acted;
+  if (actionError instanceof Error) throw actionError;
 }
 
 async function theme(page: Page, value: "dark" | "light", ready: () => Promise<void>): Promise<void> {
@@ -111,20 +154,17 @@ test("saved profile view loads without edit data, then edits with save and cance
     if (path === "/api/profile/catalog") catalog += 1;
     if (path === "/api/profile/resume" && req.method() === "GET") copies += 1;
   });
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = () => resolve(); });
-  await page.route((url) => url.pathname === "/api/profile", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    await held;
-    await route.continue();
-  });
-  await page.goto("/profile", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#profile-save-state")).toHaveText("Loading your profile…");
-  await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
-  await shot(page, info, "page-loading-dark");
-  release();
-  await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const profileLoad = await holdMethod(page, "/api/profile", "GET");
+  try {
+    await page.goto("/profile", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#profile-save-state")).toHaveText("Loading your profile…");
+    await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
+    await shot(page, info, "page-loading-dark");
+    profileLoad.release();
+    await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+  } finally {
+    await profileLoad.stop();
+  }
   await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
   await expect(page.getByText("Add a headline that describes what you do.", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nothing else is saved yet", exact: true })).toBeVisible();
@@ -165,16 +205,17 @@ test("saved profile view loads without edit data, then edits with save and cance
   await theme(page, "dark", async () => { await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible(); });
   await shot(page, info, "page-populated-dark");
 
-  let editorRelease!: () => void;
-  const editorHeld = new Promise<void>((resolve) => { editorRelease = () => resolve(); });
-  await page.route((url) => url.pathname === "/api/profile/catalog", async (route) => { await editorHeld; await route.continue(); });
-  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
-  await expect(page).toHaveURL(/\/profile\?edit=1$/);
-  await expect(page.locator("#profile-save-state")).toHaveText("Loading the editor…");
-  await shot(page, info, "page-editor-loading-dark");
-  editorRelease();
-  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Layout Example");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const editorLoad = await holdMethod(page, "/api/profile/catalog", null);
+  try {
+    await page.getByRole("button", { name: "Edit profile", exact: true }).click({ timeout: ACTION_MS });
+    await expect(page).toHaveURL(/\/profile\?edit=1$/);
+    await expect(page.locator("#profile-save-state")).toHaveText("Loading the editor…");
+    await shot(page, info, "page-editor-loading-dark");
+    editorLoad.release();
+    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Layout Example");
+  } finally {
+    await editorLoad.stop();
+  }
   await expect(page.getByText("Upload resume", { exact: true })).toBeVisible();
   await expect(page.locator(".profile-tools")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save profile", exact: true })).toBeVisible();
@@ -213,7 +254,7 @@ test("saved profile view loads without edit data, then edits with save and cance
   await page.reload();
   await expect(page.getByRole("heading", { name: "Your profile is taking a break", exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.getByRole("button", { name: "Try again", exact: true }).click({ timeout: ACTION_MS });
   await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
   expect(errors).toEqual([]);
@@ -229,29 +270,26 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   const profileLink = page.locator("#open-profile");
   await expect(profileLink).toHaveAttribute("href", "/profile");
 
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = () => resolve(); });
-  await page.route((url) => url.pathname === "/api/profile", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    await held;
-    await route.continue();
-  });
-  await profileLink.click();
+  const panelLoad = await holdMethod(page, "/api/profile", "GET");
   const panel = page.locator("#profile-panel");
-  await expect(panel).toBeVisible();
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
-  await expect(panel.locator("#profile-save-state")).toHaveText("Loading your profile…");
-  await expect(panel).toHaveAttribute("aria-label", "Your profile");
-  await expect(panel).toHaveAccessibleName(/^Your profile$/);
-  await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-  await shot(page, info, "panel-loading-dark");
-  release();
-  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
-  await expectSavedStacks(panel, false);
-  await expect(panel).toHaveAccessibleName(/^Layout Example$/);
-  const panelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  expect(panelName).toBeLessThanOrEqual(24);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  try {
+    await profileLink.click({ timeout: ACTION_MS });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+    await expect(panel.locator("#profile-save-state")).toHaveText("Loading your profile…");
+    await expect(panel).toHaveAttribute("aria-label", "Your profile");
+    await expect(panel).toHaveAccessibleName(/^Your profile$/);
+    await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    await shot(page, info, "panel-loading-dark");
+    panelLoad.release();
+    await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+    await expectSavedStacks(panel, false);
+    await expect(panel).toHaveAccessibleName(/^Layout Example$/);
+    const panelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(panelName).toBeLessThanOrEqual(24);
+  } finally {
+    await panelLoad.stop();
+  }
   await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeEnabled();
   await expect(panel.getByRole("link", { name: "Open full page", exact: true })).toHaveAttribute("href", "/profile");
   const box = (await panel.boundingBox())!;
@@ -294,69 +332,80 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(panel.locator(".profile-preview")).toBeHidden();
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await shot(page, info, "panel-editing-light");
-  const kept = panel.getByLabel("Headline", { exact: true });
-  await revealInPanel(page, "Headline");
-  await kept.fill("Kept after a dismissed close", { timeout: 15000 });
-  await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 }), false);
-  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
-  await answerConfirm(page, () => panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: 15000 }), false);
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
-  await panel.getByLabel("Headline", { exact: true }).fill("Saved in the panel");
-  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
-  await expect(panel.getByText("Saved in the panel", { exact: true })).toBeVisible();
-  await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
-
-  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
-  await expect(panel.getByLabel("Current city", { exact: true })).toBeVisible();
-  const city = panel.getByLabel("Current city", { exact: true });
-  await revealInPanel(page, "Current city");
-  await city.fill("Panel discard", { timeout: 15000 });
-  await answerConfirm(page, () => panel.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
-  await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
-  await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
-
-  await page.keyboard.press("Escape");
-  await expect(panel).toHaveCount(0);
-  await expect(profileLink).toBeFocused();
-  if (info.project.name !== "mobile-360") {
-    await page.keyboard.press("Enter");
-    await expect(panel).toHaveCount(1);
-    await page.keyboard.press("Escape");
+  await test.step("reveal the headline and dismiss close", async () => {
+    const kept = panel.getByLabel("Headline", { exact: true });
+    await revealInPanel(page, "Headline");
+    await kept.fill("Kept after a dismissed close", { timeout: ACTION_MS });
+    await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: ACTION_MS }), false);
+    await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
+  });
+  await test.step("dismiss open full page and save the headline", async () => {
+    await answerConfirm(page, () => panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS, noWaitAfter: true }), false);
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+    await panel.getByLabel("Headline", { exact: true }).fill("Saved in the panel", { timeout: ACTION_MS });
+    await panel.getByRole("button", { name: "Save profile", exact: true }).click({ timeout: ACTION_MS });
+    await expect(panel.getByText("Saved in the panel", { exact: true })).toBeVisible();
+    await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  });
+  await test.step("reveal the city and accept discard", async () => {
+    await panel.getByRole("button", { name: "Edit profile", exact: true }).click({ timeout: ACTION_MS });
+    await expect(panel.getByLabel("Current city", { exact: true })).toBeVisible();
+    await revealInPanel(page, "Current city");
+    await panel.getByLabel("Current city", { exact: true }).fill("Panel discard", { timeout: ACTION_MS });
+    await answerConfirm(page, () => panel.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: ACTION_MS }), true);
+    await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
+  });
+  await test.step("restore focus and the jobs scroll", async () => {
+    await page.keyboard.press("Escape", { timeout: ACTION_MS });
     await expect(panel).toHaveCount(0);
     await expect(profileLink).toBeFocused();
-  }
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
-  expect(await page.locator(".card").count()).toBe(cards);
-  await page.evaluate(() => scrollTo(0, 80));
-  const again = await page.evaluate(() => scrollY);
-  await page.evaluate(() => {
-    const link = document.getElementById("open-profile");
-    link?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
-    link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    if (info.project.name !== "mobile-360") {
+      await page.keyboard.press("Enter", { timeout: ACTION_MS });
+      await expect(panel).toHaveCount(1);
+      await page.keyboard.press("Escape", { timeout: ACTION_MS });
+      await expect(panel).toHaveCount(0);
+      await expect(profileLink).toBeFocused();
+    }
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+    expect(await page.locator(".card").count()).toBe(cards);
+    await page.evaluate(() => scrollTo(0, 80));
+    const again = await page.evaluate(() => scrollY);
+    await page.evaluate(() => {
+      const link = document.getElementById("open-profile");
+      link?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await expect(panel).toHaveCount(1);
+    const restored = await page.evaluate(() => {
+      const saved = document.getElementById("profile-panel")?.dataset.jobsScroll ?? "";
+      scrollTo(0, 0);
+      document.getElementById("profile-panel-close")?.click();
+      return saved + "=" + scrollY;
+    });
+    expect(restored).toBe(again + "=" + again);
+    await expect(panel).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
   });
-  await expect(panel).toHaveCount(1);
-  const restored = await page.evaluate(() => {
-    const saved = document.getElementById("profile-panel")?.dataset.jobsScroll ?? "";
-    scrollTo(0, 0);
-    document.getElementById("profile-panel-close")?.click();
-    return saved + "=" + scrollY;
+  await test.step("sign out this session from the accounts page", async () => {
+    await profileLink.click({ timeout: ACTION_MS });
+    await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+    const other = await context.newPage();
+    await other.goto("/accounts", { timeout: ACTION_MS, waitUntil: "domcontentloaded" });
+    await expect(other.getByRole("heading", { name: "Account & sessions", exact: true })).toBeVisible();
+    const signOut = other.getByRole("button", { name: "Sign out this session", exact: true });
+    await expect(signOut, "current-session sign-out").toBeVisible();
+    const signedOut = other.waitForURL(/\/signin(?:\?|$)/, { timeout: ACTION_MS, waitUntil: "commit" });
+    await signOut.click({ timeout: ACTION_MS, noWaitAfter: true });
+    await signedOut;
+    await expect(other.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible({ timeout: ACTION_MS });
+    await expect(panel.getByRole("heading", { name: "Sign in to open your profile", exact: true })).toBeVisible();
+    await expect(page.getByText(session.email, { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Layout Example", { exact: true })).toHaveCount(0);
+    await other.close({ timeout: ACTION_MS });
   });
-  expect(restored).toBe(again + "=" + again);
-  await expect(panel).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
-
-  await profileLink.click();
-  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
-  const other = await context.newPage();
-  await other.goto("/accounts");
-  await expect(other.getByRole("heading", { name: "Account & sessions", exact: true })).toBeVisible();
-  await other.getByRole("button", { name: "Sign out this session", exact: true }).click();
-  await expect(panel.getByRole("heading", { name: "Sign in to open your profile", exact: true })).toBeVisible();
-  await expect(page.getByText(session.email, { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Layout Example", { exact: true })).toHaveCount(0);
-  await other.close();
 });
 
 test("an empty profile is useful in the jobs panel", async ({ page, request }, info) => {
@@ -381,7 +430,7 @@ test("an empty profile is useful in the jobs panel", async ({ page, request }, i
     await expect(panel.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
   });
   await shot(page, info, "panel-empty-light");
-  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS });
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
 });
@@ -396,35 +445,33 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
   await expect(panel.getByLabel("Headline", { exact: true })).toBeVisible();
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = () => resolve(); });
-  await page.route((url) => url.pathname === "/api/profile", async (route) => {
-    if (route.request().method() !== "PUT") return route.continue();
-    await held;
-    await route.continue();
-  });
-  let confirmations = 0;
-  page.on("dialog", async (dialog) => { confirmations += 1; await dialog.dismiss(); });
-  await panel.getByLabel("Headline", { exact: true }).fill("Held save");
-  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
-  await expect(panel.locator("#profile-message")).toHaveText("Saving…");
-  await panel.getByRole("button", { name: "Cancel", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
-  await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
-  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(panel).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeVisible();
-  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
-  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
-  expect(confirmations).toBe(0);
-  release();
-  await expect(panel.getByText("Held save", { exact: true })).toBeVisible();
-  await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  const saveHold = await holdMethod(page, "/api/profile", "PUT");
+  try {
+    let confirmations = 0;
+    page.on("dialog", async (dialog) => { confirmations += 1; await dialog.dismiss(); });
+    await panel.getByLabel("Headline", { exact: true }).fill("Held save", { timeout: ACTION_MS });
+    await panel.getByRole("button", { name: "Save profile", exact: true }).click({ timeout: ACTION_MS });
+    await expect(panel.locator("#profile-message")).toHaveText("Saving…");
+    await panel.getByRole("button", { name: "Cancel", exact: true }).focus();
+    await page.keyboard.press("Enter", { timeout: ACTION_MS });
+    await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
+    await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
+    await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+    await panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: ACTION_MS });
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape", { timeout: ACTION_MS });
+    await expect(panel).toBeVisible();
+    await panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS });
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+    await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+    expect(confirmations).toBe(0);
+    saveHold.release();
+    await expect(panel.getByText("Held save", { exact: true })).toBeVisible();
+    await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  } finally {
+    await saveHold.stop();
+  }
 });
 
 test("an open desktop job stays put when Profile is the top layer", async ({ page, request }, info) => {
@@ -448,15 +495,10 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   });
   expect(place.y).toBeGreaterThan(80);
   const profileLink = page.locator("#open-profile");
-  let releaseProfile!: () => void;
-  const heldProfile = new Promise<void>((resolve) => { releaseProfile = () => resolve(); });
-  await page.route((url) => url.pathname === "/api/profile", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    await heldProfile;
-    await route.continue();
-  });
-  await profileLink.click();
+  const profileHold = await holdMethod(page, "/api/profile", "GET");
   const panel = page.locator("#profile-panel");
+  try {
+  await profileLink.click({ timeout: ACTION_MS });
   await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await expect(panel).toHaveAttribute("aria-label", "Your profile");
   const layer = await page.evaluate(() => {
@@ -473,10 +515,12 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   expect(layer.inProfile).toBe(true);
   expect(layer.profileZ).toBeGreaterThan(layer.jobZ);
   await shot(page, info, "job-open-profile");
-  releaseProfile();
+  profileHold.release();
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await page.keyboard.press("Escape");
+  } finally {
+    await profileHold.stop();
+  }
+  await page.keyboard.press("Escape", { timeout: ACTION_MS });
   await expect(panel).toHaveCount(0);
   await expect(profileLink).toBeFocused();
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
@@ -488,25 +532,25 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   expect(restored).toEqual(place);
   await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
 
-  await profileLink.click();
+  await profileLink.click({ timeout: ACTION_MS });
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Light theme" }).click();
+  await page.getByRole("button", { name: "Light theme" }).click({ timeout: ACTION_MS });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
   await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
-  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
-  await panel.getByLabel("Headline", { exact: true }).fill("Combined save");
-  await answerConfirm(page, () => page.keyboard.press("Escape"), false);
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).click({ timeout: ACTION_MS });
+  await panel.getByLabel("Headline", { exact: true }).fill("Combined save", { timeout: ACTION_MS });
+  await answerConfirm(page, () => page.keyboard.press("Escape", { timeout: ACTION_MS }), false);
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
-  await page.getByRole("button", { name: "Dark theme" }).click();
+  await page.getByRole("button", { name: "Dark theme" }).click({ timeout: ACTION_MS });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
-  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click({ timeout: ACTION_MS });
   await expect(panel.getByText("Combined save", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
-  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS });
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText("Combined save", { exact: true })).toBeVisible();
   await page.goto("/jobs/" + jobId);
