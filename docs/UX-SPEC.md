@@ -86,6 +86,7 @@ The address `/profile` is the saved view in §3b. This section is the editor ope
 by onboarding **Build profile**, by account **Edit profile**, and by **Edit profile** on the saved view.
 Saving from the direct editor stays in the editor. Saving from the saved view or the Jobs panel returns
 to the saved view. **Cancel** discards the draft (confirming when it is dirty) and returns to the saved view.
+If Save has already been sent, Cancel leaves that save running (UX-SPEC §3b).
 
 **Layout (like the jobs page).** Full app container width (`min(1680px, 100% − 48px)`), no narrow centred
 column. Title "Build your profile" with the save state on the right. **Save profile** and **Cancel** sit
@@ -145,29 +146,43 @@ a time…", "No AI is used", "Completion is advisory…", "Personalized matching
 
 ## 3b. Saved profile view and Jobs panel (D-075)
 
-**Page.** `/profile` leads with the saved profile. The server paints an identity header ("Profile",
-"Your profile", "Loading your profile…") and a short skeleton immediately. The client then requests only
-`/api/auth/me` and `/api/profile`. When both succeed it shows the name (or "Your profile"), the headline
-or "Add a headline so employers can see what you do.", city · email · phone, labelled links, a primary
-**Edit profile** button, "Saved ✓ · Version N" or "Not saved yet", the completion percent, and the same
-sections as the preview. An account that has only its name and contact email also says "Nothing else is
-saved yet. Edit your profile to add experience, projects, skills and what you're looking for." An empty
-section says "Nothing here yet." Role ids still read sensibly before the catalog has loaded.
+**Page.** `/profile` leads with the saved profile, in a column about 920 px wide. The server paints a compact
+identity header ("Profile", "Your profile", "Loading your profile…") and a short skeleton immediately. The
+client then requests only `/api/auth/me` and `/api/profile`. When both succeed it shows the name (or "Your
+profile"), the headline or "Add a headline that describes what you do.", city · email · phone, labelled
+links, a primary **Edit profile** button, "Saved ✓ · Version N" or "Not saved yet", and the completion
+percent. The profile is private, so that hint does not say an employer can see it. Only sections that have
+something saved are drawn. On a wide screen the narrative sections (summary, education, experience,
+projects) sit beside the supporting ones (skills, achievements, certifications, publications, availability,
+preferences). An account that has only its name and contact email gets one card: "Nothing else is saved
+yet.", the sentence "Edit your profile to add experience, projects, skills and what you're looking for.",
+and **Add the missing sections**. A profile that already has some sections gets one card, "Some sections
+are still empty", naming the empty ones, and **Add the empty sections**. Role ids still read sensibly
+before the catalog has loaded.
 
 **Panel.** On a signed-in Jobs page, **Profile** (`href="/profile"`) opens that same view in a side panel.
 An ordinary click is intercepted; modified clicks and no-JavaScript use the link. The panel has **Close**,
 **Edit profile** (disabled until the saved profile arrives) and **Open full page**. It sits under the
 header and is about 440 px wide; at 720 px and below it fills the screen and the page behind it does not
-scroll. Closing or Escape returns focus to Profile and does not change the jobs URL, filters or scroll
-position. While editing, the panel uses the same editor, one section at a time, and hides the live preview.
-**Open full page** goes to `/profile`, or `/profile?edit=1` while editing.
+scroll. The identity type is smaller than on the page. From the moment it opens, including while
+"Loading your profile…" is showing, the dialog's accessible name is "Your profile"; after the profile
+loads, the name is the person's name. Closing or Escape returns focus to Profile and does not change the
+jobs URL, filters or scroll position. **Cancel** returns focus to the toolbar **Edit profile** button.
+While editing, the panel uses the same editor, one section at a time, and hides the live preview. The
+section list stays one compact row, **Resume and progress** is a closed disclosure (completion and resume
+upload), and the fields start on the first screen. **Save profile** and **Cancel** stay pinned to the
+bottom of the panel. The full-page editor keeps its rail, upload and preview. **Open full page** goes to
+`/profile`, or `/profile?edit=1` while editing.
 
 **Leaving.** Close, Escape, Cancel, Open full page, other links and leaving the editor URL use the existing
-unsaved-changes confirmation. Dismissing it keeps the draft. A held profile request shows the loading line
-at once. A failed load shows "Your profile is taking a break" and **Try again**. Sign-out, expiry and an
-account switch clear the draft, copies and catalog from memory; the panel then says "Sign in to open your
-profile". Nothing personal is stored in the URL or in browser storage. Repeating Profile does not add
-another panel or another set of listeners.
+unsaved-changes confirmation. Dismissing it keeps the draft. If a save is already in flight, those actions
+do not ask to discard and do not close or navigate: the draft stays, the status says "Saving…", and the
+action line says "Still saving your profile. It stays here until that finishes." When the save succeeds,
+the saved view appears. A held profile request shows the loading line at once. A failed load shows "Your
+profile is taking a break" and **Try again**. Sign-out, expiry and an account switch clear the draft,
+copies and catalog from memory; the panel then says "Sign in to open your profile". Nothing personal is
+stored in the URL or in browser storage. Repeating Profile does not add another panel or another set of
+listeners.
 
 ## 4. "Your search" summary (SF-2) — copy
 

@@ -295,13 +295,18 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   highlight empty sections). The user can always continue manually.
 - **PR-5 Completion:** a profile is "complete enough" with basics, at least one of experience/projects/education,
   ≥5 skills, and work preferences. Then the app builds the default search (SF-2).
-- **PR-6 Saved view (D-075):** `/profile` shows the saved profile: a compact identity header, the existing
-  sections, profile links, a useful empty state, and a labelled **Edit profile** action. `/profile?edit=1`
-  opens the existing editor directly (onboarding "Build profile" and account "Edit profile"). Any other
-  `/profile` query is redirected away before the session gate, keeping only a lone `edit=1`. From signed-in
-  Jobs, **Profile** opens the same saved view in a side panel (full screen under 720 px) with Close, Edit
-  and Open full page. Page and panel share one client. The saved view renders from the session and profile
-  responses; catalog and resume copies load only when editing. No new API, schema or storage.
+- **PR-6 Saved view (D-075):** `/profile` shows the saved profile in a contained column: a compact identity
+  header, only the sections that have saved content, profile links, one actionable empty treatment, and a
+  labelled **Edit profile** action. The empty-headline hint describes the headline without saying an
+  employer can see the private profile. `/profile?edit=1` opens the existing editor directly (onboarding
+  "Build profile" and account "Edit profile"). Any other `/profile` query is redirected away before the
+  session gate, keeping only a lone `edit=1`. From signed-in Jobs, **Profile** opens the same saved view in
+  a side panel (full screen under 720 px) with Close, Edit and Open full page. The panel names itself while
+  loading. Its editor keeps the fields, Save and Cancel on the first screen; resume and completion stay in
+  a closed disclosure. Cancel, Close and Open full page do not drop a save that has already been sent; they
+  wait and say so. Page and panel share one client. The full-page editor keeps its rail, upload and preview.
+  The saved view renders from the session and profile responses; catalog and resume copies load only when
+  editing. No new API, schema or storage.
 
 ## 7. Search preferences — separate from the profile (milestone M5)
 

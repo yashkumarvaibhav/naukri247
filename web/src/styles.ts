@@ -671,15 +671,18 @@ html.intro-on { overflow: hidden; }
 }
 @media(min-width:700px) and (max-width:1023px){.profile-rail{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.profile-sections{grid-column:1/-1}.profile-checklist{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.profile-section,.profile-preview,.resume-import{padding:16px}.profile-app fieldset{padding:12px}.profile-row-actions{gap:6px}.profile-row-actions .btn{font-size:12px;padding:8px}.profile-actions .btn{flex:1 1 auto;white-space:nowrap}.profile-section h2,.resume-import>.resume-review-heading{font-size:24px}}
-.profile-identity{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px 24px;margin:0 0 20px;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:break-word}
+.profile-app[data-mode=saved]{width:min(920px,100%);margin-inline:auto}
+.profile-identity{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 20px;margin:0 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:break-word}
 .profile-identity-copy{min-width:0;flex:1 1 220px}
-.profile-identity .kicker{margin:0 0 6px}
-.profile-identity h1{margin:0;font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.03em}
+.profile-identity .kicker{margin:0 0 4px}
+.profile-identity h1{margin:0;font-size:clamp(26px,3vw,34px);line-height:1.12;letter-spacing:-.02em}
 .profile-identity .entry-sub,.profile-identity .muted{margin:8px 0 0}
 .profile-identity .entry-meta,.profile-identity .entry-links{margin-top:8px}
 .profile-identity-actions{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .profile-identity-actions .btn{min-height:44px}
-.profile-empty-note{margin:0 0 4px;max-width:65ch;color:var(--muted)}
+.profile-empty-card{padding:18px 20px;border:1px dashed var(--line);border-radius:16px;background:var(--surface)}
+.profile-empty-card h2{margin:0 0 8px;font-size:20px}
+.profile-empty-card p{margin:0 0 14px;max-width:62ch;color:var(--muted)}
 .profile-saved{display:grid;gap:12px;min-width:0}
 .profile-saved-section{min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:anywhere}
 .profile-saved-section h2{margin:0 0 10px;font-size:22px}
@@ -688,11 +691,38 @@ html.intro-on { overflow: hidden; }
 .profile-panel-bar .btn{min-height:40px}
 .profile-panel-bar .btn:disabled{opacity:.45;cursor:default}
 .profile-panel>.profile-app{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 16px 32px}
-.profile-panel .profile-shell{grid-template-columns:minmax(0,1fr)}
+.profile-panel .profile-shell{display:flex;flex-direction:column;gap:10px}
 .profile-panel .profile-preview,.profile-panel .profile-viewbar{display:none}
-.profile-panel .profile-rail,.profile-panel .profile-preview{position:static;max-height:none;overflow:visible}
-.profile-panel .profile-sections{flex-direction:row;overflow-x:auto}
-.profile-panel .profile-identity,.profile-panel .profile-saved-section,.profile-panel .profile-section{padding:16px}
+.profile-panel .profile-rail{display:contents}
+.profile-panel .profile-preview{position:static;max-height:none}
+.profile-panel .profile-sections{order:1;flex-direction:row;overflow-x:auto;min-width:0}
+.profile-panel .profile-tools{order:2;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 12px}
+.profile-panel .profile-tools>summary{display:flex;align-items:center;min-height:36px;cursor:pointer;font-size:14px;font-weight:600}
+.profile-panel .profile-tools[open]{padding-bottom:12px}
+.profile-panel .profile-tools .profile-completion,.profile-panel .profile-tools .profile-resume{margin-top:8px}
+.profile-panel .profile-main{order:3}
+.profile-panel .profile-top{margin:0 0 8px}
+.profile-panel .profile-top h1{font-size:20px;line-height:1.2}
+.profile-panel .profile-app .profile-sections .btn{min-height:32px;padding:0 10px;font-size:13px}
+.profile-panel .profile-section{padding:12px 14px}
+.profile-panel .profile-section h2{font-size:20px;margin:0 0 12px}
+.profile-panel .profile-field{margin:0 0 12px}
+.profile-panel .profile-actions{position:sticky;bottom:0;z-index:1;margin:8px 0 0;padding:12px 0;background:var(--bg);border-top:1px solid var(--line)}
+.profile-panel .profile-actions .btn{flex:1 1 auto}
+.profile-panel .profile-identity{padding:12px 14px;margin:0 0 12px;gap:8px 12px}
+.profile-panel .profile-identity h1{font-size:22px;letter-spacing:-.02em}
+.profile-panel .profile-identity .kicker{margin:0 0 2px}
+.profile-panel .profile-saved-section,.profile-panel .profile-empty-card{padding:14px}
+.profile-panel>.profile-app{padding-bottom:0}
+.profile-panel .profile-app[data-mode=saved]{width:auto;margin:0}
+@media(min-width:860px){
+  .profile-app[data-mode=saved] .profile-saved[data-balance=split]{grid-template-columns:minmax(0,1.55fr) minmax(220px,.85fr);align-items:start}
+  .profile-saved[data-balance=split]>[data-weight=main]{grid-column:1}
+  .profile-saved[data-balance=split]>[data-weight=support]{grid-column:2}
+  .profile-saved[data-balance=split]>.profile-empty-card{grid-column:1/-1}
+}
+.profile-panel .profile-app[data-mode=saved] .profile-saved[data-balance=split]{grid-template-columns:minmax(0,1fr)}
+.profile-panel .profile-saved[data-balance=split]>.profile-saved-section,.profile-panel .profile-saved[data-balance=split]>.profile-empty-card{grid-column:auto}
 @media(max-width:720px){
   .profile-panel{top:0;width:100%;border-left:0}
   html.profile-panel-open,html.profile-panel-open body{overflow:hidden}

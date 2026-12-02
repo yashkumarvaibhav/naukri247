@@ -2,9 +2,11 @@
 
 ## Progress
 
-2026-12-02: done. `29cc3f1` passed web, API and crawler CI. Production captures reviewed from `0d4e426`;
-this commit only keeps the narrow Save label on one line and dims the disabled panel Edit button.
-No local build, test, production access, merge or deployment.
+2026-12-02: audit follow-up is in the working tree and pushed on `task/04e-profile-view-and-edit`.
+Earlier behavior `29cc3f1bfce18681cf9cbe4f4a9700f4bc154425` passed web, API and crawler CI. The parent
+audit of tip `1601bea` asked for a tighter saved page, a first-screen panel editor, and protection for
+a save that is already in flight. This commit does that. Actions evidence for this commit is recorded
+below when the runs finish. No local build, test, production access, merge or deployment.
 
 ## Changes
 
@@ -13,10 +15,14 @@ Website and docs only. No API, schema, dependency, storage, Worker binding or wo
 and the new PNG glob to the existing release-review artifact.
 
 - **Saved view.** `/profile` paints an identity header and "Loading your profile…" before any request.
-  The client then loads `/api/auth/me` and `/api/profile` only. The result is the name, headline (or a
-  prompt to add one), contact line, labelled links, primary **Edit profile**, save state, completion and
-  the existing sections. A name-and-email account says nothing else is saved yet. Empty sections say
-  "Nothing here yet."
+  The client then loads `/api/auth/me` and `/api/profile` only. The finished view is a column at most
+  920 px wide. The identity is compact (name up to 34 px). It shows the headline, or "Add a headline
+  that describes what you do." A name-and-email account gets one card, "Nothing else is saved yet",
+  with **Add the missing sections**. A partly filled profile draws only the sections that have content.
+  From 860 px, summary, education, experience and projects sit in a left column and skills, achievements
+  and the other filled sections sit on the right. One further card, "Some sections are still empty",
+  names whatever is missing and offers **Add the empty sections**. The profile stays private, so the
+  empty headline does not mention employers.
 - **Direct editor.** `/profile?edit=1` is the previous editor. Onboarding **Build profile** and account
   **Edit profile** use it. Save from that URL stays in the editor, so the existing resume and profile
   tests keep their flow. Any other `/profile` query is a 303 before the session gate; a single `edit=1`
@@ -26,11 +32,20 @@ and the new PNG glob to the existing release-review artifact.
   navigate. The panel is a 440 px side panel under the header, and fills the screen at 720 px and below.
   Close and Escape restore focus and the jobs scroll position. The jobs URL and list are left alone.
   Opening it again reuses one panel and one listener set.
-- **Shared editing.** The panel hides the live preview and uses one column, so one section is in focus.
-  Save from the view or the panel returns to the saved view. Cancel discards, and asks first when the
-  draft is dirty. Close, Escape, Open full page, other links and leaving `?edit=1` use that same confirm.
-  Escape leaves an open review dialog to the dialog. Catalog and resume copies load when editing starts;
-  the saved view does not wait for them. "Loading the editor…" shows immediately.
+- **Shared editing.** The full page keeps the rail, resume upload and live preview. The panel hides the
+  preview. Its section list is one scrolling row, and completion plus resume upload sit in a closed
+  **Resume and progress** disclosure, so the fields start on the first screen. **Save profile** and
+  **Cancel** stay pinned to the bottom of the panel. Save from the view or the panel returns to the
+  saved view. Cancel discards, and asks first when the draft is dirty, then focuses **Edit profile**
+  (the toolbar button in the panel, `#profile-edit` on the page). Close, Escape, Open full page, other
+  links and leaving `?edit=1` use that same confirm. If a save is already in flight, those actions do
+  not confirm, do not close and do not navigate. The status stays "Saving…" and the action line says
+  "Still saving your profile. It stays here until that finishes." The request is left to finish, and a
+  successful save still opens the saved view. Escape leaves an open review dialog to the dialog. The
+  panel's accessible name is "Your profile" from the moment it opens, including while the profile
+  request is still running, and becomes the person's name once that view is drawn. Catalog and resume
+  copies load when editing starts; the saved view does not wait for them. "Loading the editor…" shows
+  immediately.
 - **Private data.** Responses stay `private, no-store`. Draft, copies, catalog and CSRF stay in memory.
   pagehide, a session end, a changed session and a sign-out in another tab clear them. The panel then
   says "Sign in to open your profile".
@@ -67,17 +82,18 @@ Reviewed capture commit `0d4e4266b23f619f0c0f6553823c45bb0b1568a9`:
 Existing resume and profile specs still run, pointed at `/profile?edit=1` where they expect the editor.
 Production PNGs are in `naukri247-release-review-0d4e4266b23f619f0c0f6553823c45bb0b1568a9`.
 
-Screenshot review of that set:
+Screenshot review of that earlier set (before this polish):
 - The saved page leads with the name, an orange **Edit profile**, and separate section cards. The empty
-  account explains what is missing and still lists every section as "Nothing here yet."
+  account explains what is missing and still lists every section as "Nothing here yet." That repetition
+  is what this commit removes.
 - Loading paints "Your profile" and "Loading your profile…" with skeleton bars before the data arrives.
   The panel shows the same line, with Edit present and not yet active.
 - The phone panel fills the screen. The desktop panel is a right-hand column under the header and leaves
   the jobs list in place. Close, Edit profile and Open full page read as the panel controls. Edit is the
   orange one.
 - Editing keeps one section in view, with Save profile and Cancel together. On a 360px editor, Save profile
-  wrapped inside its button because three actions shared one row. This commit lets that label stay on one
-  line. The section chips scroll sideways; the last chip is clipped until scrolled, which is the existing
+  wrapped inside its button because three actions shared one row. `29cc3f1` keeps that label on one line.
+  The section chips scroll sideways; the last chip is clipped until scrolled, which is the existing
   narrow editor behaviour.
 - A keyboard move inside the open panel drew the orange focus ring on the focused link. No horizontal
   overflow was reported by the checks (`scrollWidth` stayed within the viewport).
@@ -87,4 +103,5 @@ Screenshot review of that set:
 
 - Theme is still a full navigation. Panel captures close, switch theme, and open again. In-place theme
   belongs to the other session.
-- The action-row change in this commit is not in the reviewed PNG set. The rest of the layout is.
+- Viewport screenshots for this polish are produced by the Actions run of this commit. They are not
+  reviewed until that artifact is downloaded.

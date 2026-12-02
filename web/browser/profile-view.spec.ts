@@ -76,9 +76,14 @@ test("saved profile view loads without edit data, then edits with save and cance
   await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
-  await expect(page.getByText("Nothing else is saved yet.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Education", exact: true })).toBeVisible();
-  await expect(page.getByText("Nothing here yet.", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Add a headline that describes what you do.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing else is saved yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add the missing sections", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Education", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Nothing here yet.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/employers/i)).toHaveCount(0);
+  const emptyName = await page.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(emptyName).toBeLessThanOrEqual(36);
   expect(catalog).toBe(0);
   expect(copies).toBe(0);
   expect(page.url()).not.toContain("Browse");
@@ -93,7 +98,16 @@ test("saved profile view loads without edit data, then edits with save and cance
   await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "https://github.com/layout-example");
   await expect(page.getByText("Synthetic Institute of Technology", { exact: true })).toBeVisible();
   await expect(page.getByText("Aug 2023 – Jun 2027 (expected)", { exact: false })).toBeVisible();
-  await expect(page.getByText("Nothing here yet.", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Education", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Some sections are still empty", exact: true })).toBeVisible();
+  await expect(page.getByText("Certifications, Publications, Availability.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Certifications", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Nothing here yet.", { exact: true })).toHaveCount(0);
+  if (info.project.name !== "mobile-360") {
+    const app = (await page.locator("#profile-editor").boundingBox())!;
+    expect(app.width).toBeLessThanOrEqual(940);
+    expect(app.width).toBeGreaterThan(640);
+  }
   expect(page.url()).not.toContain("Layout");
   expect(page.url()).not.toContain("layout@example.test");
   await shot(page, info, "page-populated-light");
@@ -110,6 +124,8 @@ test("saved profile view loads without edit data, then edits with save and cance
   editorRelease();
   await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Layout Example");
   await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(page.getByText("Upload resume", { exact: true })).toBeVisible();
+  await expect(page.locator(".profile-tools")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save profile", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   expect(catalog).toBeGreaterThan(0);
@@ -129,6 +145,7 @@ test("saved profile view loads without edit data, then edits with save and cance
   await discardDialog.accept();
   await discardClick;
   await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   await expect(page.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("Discarded city", { exact: true })).toHaveCount(0);
@@ -178,10 +195,15 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(panel).toBeVisible();
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await expect(panel.locator("#profile-save-state")).toHaveText("Loading your profile…");
+  await expect(panel).toHaveAttribute("aria-label", "Your profile");
+  await expect(panel).toHaveAccessibleName(/^Your profile$/);
   await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await shot(page, info, "panel-loading-dark");
   release();
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(panel).toHaveAccessibleName(/^Layout Example$/);
+  const panelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(panelName).toBeLessThanOrEqual(24);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeEnabled();
   await expect(panel.getByRole("link", { name: "Open full page", exact: true })).toHaveAttribute("href", "/profile");
@@ -211,23 +233,30 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   });
   await shot(page, info, "panel-populated-light");
 
-  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).focus();
+  await page.keyboard.press("Enter");
   await expect(panel.getByLabel("Full name", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Save profile", exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  const nameBox = (await panel.getByLabel("Full name", { exact: true }).boundingBox())!;
+  expect(nameBox.y + nameBox.height).toBeLessThan(viewport.height);
+  await expect(panel.getByText("Upload resume", { exact: true })).toBeHidden();
+  const saveBox = (await panel.getByRole("button", { name: "Save profile", exact: true }).boundingBox())!;
+  const cancelBox = (await panel.getByRole("button", { name: "Cancel", exact: true }).boundingBox())!;
+  expect(saveBox.y).toBeGreaterThan(nameBox.y);
+  expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(viewport.height + 2);
+  expect(cancelBox.y + cancelBox.height).toBeLessThanOrEqual(viewport.height + 2);
   await expect(panel.locator(".profile-preview")).toBeHidden();
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await shot(page, info, "panel-editing-light");
   await panel.getByLabel("Headline", { exact: true }).fill("Kept after a dismissed close");
   const dismissed = page.waitForEvent("dialog", { timeout: 8000 });
-  const dismissClick = page.evaluate(() => document.getElementById("profile-panel-close")?.click());
+  const dismissClick = panel.getByRole("button", { name: "Close", exact: true }).click();
   const dismissDialog = await dismissed;
   expect(dismissDialog.type()).toBe("confirm");
   await dismissDialog.dismiss();
   await dismissClick;
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
   const leaving = page.waitForEvent("dialog", { timeout: 8000 });
-  const leaveClick = page.evaluate(() => document.querySelector<HTMLAnchorElement>("#profile-panel .profile-panel-bar a")?.click());
+  const leaveClick = panel.getByRole("link", { name: "Open full page", exact: true }).click();
   const leaveDialog = await leaving;
   expect(leaveDialog.type()).toBe("confirm");
   await leaveDialog.dismiss();
@@ -250,14 +279,18 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await cancelClick;
   await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
 
-  if (info.project.name !== "mobile-360") {
-    await page.evaluate(() => document.getElementById("open-profile")?.click());
-    await expect(panel).toHaveCount(1);
-  }
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(profileLink).toBeFocused();
+  if (info.project.name !== "mobile-360") {
+    await page.keyboard.press("Enter");
+    await expect(panel).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(profileLink).toBeFocused();
+  }
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   expect(await page.locator(".card").count()).toBe(cards);
   await page.evaluate(() => scrollTo(0, 80));
@@ -298,8 +331,13 @@ test("an empty profile is useful in the jobs panel", async ({ page, request }, i
   await page.locator("#open-profile").click();
   const panel = page.locator("#profile-panel");
   await expect(panel.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
-  await expect(panel.getByText("Nothing else is saved yet.", { exact: false })).toBeVisible();
+  await expect(panel.getByText("Add a headline that describes what you do.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Nothing else is saved yet", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Education", exact: true })).toHaveCount(0);
+  await expect(panel.getByText(/employers/i)).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeEnabled();
+  const emptyPanelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(emptyPanelName).toBeLessThanOrEqual(24);
   await shot(page, info, "panel-empty-dark");
   await page.keyboard.press("Escape");
   await theme(page, "light", async () => {
@@ -310,4 +348,45 @@ test("an empty profile is useful in the jobs panel", async ({ page, request }, i
   await panel.getByRole("link", { name: "Open full page", exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
+});
+
+test("panel cancel, close and open-full-page wait for a save already in flight", async ({ page, request }, info) => {
+  info.setTimeout(120_000);
+  await isolatedSession(page, request, "panel-save-" + info.project.name);
+  await saveProfile(page, PROFILE);
+  await page.goto("/jobs?q=paypal");
+  await page.locator("#open-profile").click();
+  const panel = page.locator("#profile-panel");
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await expect(panel.getByLabel("Headline", { exact: true })).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await held;
+    await route.continue();
+  });
+  let confirmations = 0;
+  page.on("dialog", async (dialog) => { confirmations += 1; await dialog.dismiss(); });
+  await panel.getByLabel("Headline", { exact: true }).fill("Held save");
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(panel.locator("#profile-message")).toHaveText("Saving…");
+  await panel.getByRole("button", { name: "Cancel", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
+  await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+  expect(confirmations).toBe(0);
+  release();
+  await expect(panel.getByText("Held save", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
 });
