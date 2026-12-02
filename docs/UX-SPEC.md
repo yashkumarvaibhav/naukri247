@@ -169,8 +169,8 @@ The company site has the details." when empty. No match %, bands or full Key fac
 **03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
 bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A suggestion requires no employer
 number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
-is labelled "a year" and, when the archive period is
-month, "a month". CTC or fixed pay is named. A stipend is its own row, "a month". A foreign range is shown in
+is labelled "a year" and monthly pay is labelled "a month". CTC or fixed pay is named. A stipend is its own row,
+"a month". A foreign range is shown in
 its own currency with "Not converted to INR" and is not an India salary. Missing pay says "Pay not stated".
 The suggestion's visible text is exactly "Naukri24x7 suggested", with a left border so it is not only a colour
 change. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out

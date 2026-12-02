@@ -24,6 +24,8 @@ WITH src AS (
            j.salary_period,
            j.stipend_min,
            j.stipend_max,
+           j.details -> 'salary_min' IS NULL AS sal_min_missing,
+           j.details -> 'salary_max' IS NULL AS sal_max_missing,
            j.details #> '{salary_min,value}' AS sal_min_value,
            j.details #>> '{salary_min,source}' AS sal_min_source,
            j.details #>> '{salary_min,confidence}' AS sal_min_confidence,
@@ -33,6 +35,8 @@ WITH src AS (
            j.details #>> '{pay_basis,value}' AS basis_value,
            j.details #>> '{pay_basis,source}' AS basis_source,
            j.details #>> '{pay_basis,confidence}' AS basis_confidence,
+           j.details -> 'stipend_min' IS NULL AS stip_min_missing,
+           j.details -> 'stipend_max' IS NULL AS stip_max_missing,
            j.details #> '{stipend_min,value}' AS stip_min_value,
            j.details #>> '{stipend_min,source}' AS stip_min_source,
            j.details #>> '{stipend_min,confidence}' AS stip_min_confidence,
@@ -50,6 +54,7 @@ WITH src AS (
            j.details #>> '{suggested_experience,confidence}' AS sug_confidence,
            (j.details -> 'employer_numeric_experience') IS NOT DISTINCT FROM 'true'::jsonb
                AS employer_numeric_experience,
+           (j.details -> 'exp_min' IS NULL AND j.details -> 'exp_max' IS NULL) AS no_archived_years,
            j.details -> 'exp_months_min' AS months_min_fact,
            j.details -> 'exp_months_max' AS months_max_fact
     FROM jobs.jobs AS j
@@ -83,8 +88,8 @@ checked AS (
                AND sal_max_source IN ('api', 'rules')
                AND sal_max_confidence IN ('high', 'medium')
            ) AS sal_max_ok,
-           (salary_min IS NULL AND sal_min_value IS NULL) AS sal_min_absent,
-           (salary_max IS NULL AND sal_max_value IS NULL) AS sal_max_absent,
+           (salary_min IS NULL AND sal_min_missing) AS sal_min_absent,
+           (salary_max IS NULL AND sal_max_missing) AS sal_max_absent,
            (
                stipend_min IS NOT NULL
                AND stipend_min BETWEEN 0 AND 1000000000
@@ -101,8 +106,8 @@ checked AS (
                AND stip_max_source IN ('api', 'rules')
                AND stip_max_confidence IN ('high', 'medium')
            ) AS stip_max_ok,
-           (stipend_min IS NULL AND stip_min_value IS NULL) AS stip_min_absent,
-           (stipend_max IS NULL AND stip_max_value IS NULL) AS stip_max_absent,
+           (stipend_min IS NULL AND stip_min_missing) AS stip_min_absent,
+           (stipend_max IS NULL AND stip_max_missing) AS stip_max_absent,
            CASE WHEN jsonb_typeof(sug_min) = 'number' AND sug_min::text ~ '^(?:[0-9]|[1-5][0-9]|60)$'
                 THEN sug_min::text::smallint END AS sug_min_years,
            CASE WHEN jsonb_typeof(sug_max) = 'number' AND sug_max::text ~ '^(?:[0-9]|[1-5][0-9]|60)$'
@@ -122,7 +127,7 @@ checked AS (
 experience AS (
     SELECT checked.*,
            (experience_min IS NULL AND experience_max IS NULL
-            AND NOT employer_numeric_experience
+            AND NOT employer_numeric_experience AND no_archived_years
             AND months_min_fact IS NULL AND months_max_fact IS NULL
             AND sug_label = 'Naukri24x7 suggested' AND sug_source = 'title' AND sug_confidence = 'medium'
             AND sug_min_years <= sug_max_years) AS suggestion_ok,

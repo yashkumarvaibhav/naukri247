@@ -400,7 +400,8 @@ class JobsIntegrationTest {
               "https://example.com/jobs/archive-fixture",
               null));
       try {
-        for (String bad : List.of("\"abc\"", "\"1e9\"", "\"-3\"", "\"\"", "1e99", "-3", "{}", "[]", "null")) {
+        for (String bad :
+            List.of("\"abc\"", "\"1e9\"", "\"-3\"", "\"\"", "1e99", "-3", "{}", "[]", "null")) {
           assertMalformedBoundsAbsent(c, bad, "7", 3, 7);
           assertMalformedBoundsAbsent(c, "3", bad, 3, 7);
         }
@@ -414,8 +415,8 @@ class JobsIntegrationTest {
     }
   }
 
-  void assertMalformedBoundsAbsent(
-      Connection c, String minValue, String maxValue, int min, int max) throws Exception {
+  void assertMalformedBoundsAbsent(Connection c, String minValue, String maxValue, int min, int max)
+      throws Exception {
     String details =
         """
         {"suggested_experience":{"min_years":%1$s,"max_years":%2$s,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"},
@@ -430,8 +431,16 @@ class JobsIntegrationTest {
     assertEquals("Archive Fixture Engineer", detail.get("title"));
     for (String field :
         List.of(
-            "suggestedMin", "suggestedMax", "suggestedLabel", "payMin", "payMax", "payUnit",
-            "payBasis", "stipendMin", "stipendMax", "stipendUnit")) {
+            "suggestedMin",
+            "suggestedMax",
+            "suggestedLabel",
+            "payMin",
+            "payMax",
+            "payUnit",
+            "payBasis",
+            "stipendMin",
+            "stipendMax",
+            "stipendUnit")) {
       assertNull(detail.get(field), field + " for " + minValue + " to " + maxValue);
     }
   }

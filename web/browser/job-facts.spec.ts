@@ -103,7 +103,7 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
       ["9023", "18+ months", "minimum-months"],
       ["9022", "Up to 6 months", "maximum-months"],
       ["9021", "0 months", "zero-months"],
-    ]) {
+    ] as const) {
       await page.goto(`/jobs/${id}`);
       const detail = page.locator(".detail");
       const experience = detail.locator("dt:text-is('Experience') + dd");

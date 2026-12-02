@@ -68,11 +68,17 @@ func TestPublishedJobFacts(t *testing.T) {
 		`{"foreign_pay_range":{"value":"USD 100000-120000","source":"rules","confidence":"high"}}`)
 	insert("foreign junk", nil, nil, nil, nil, "", "", nil, nil,
 		`{"foreign_pay_range":{"value":"see title","source":"rules","confidence":"high"}}`)
+	insert("foreign inverted", nil, nil, nil, nil, "", "", nil, nil,
+		`{"foreign_pay_range":{"value":"USD 10000-9999","source":"rules","confidence":"high"}}`)
+	insert("malformed opposite bound", nil, nil, 1800000, nil, "INR", "year", 25000, nil,
+		`{"salary_min":{"value":1800000,"source":"api","confidence":"medium"},"salary_max":{},"stipend_min":{"value":25000,"source":"rules","confidence":"high"},"stipend_max":"abc"}`)
 	insert("senior title only", nil, nil, nil, nil, "", "", nil, nil, `{}`)
 	insert("suggestion", nil, nil, nil, nil, "", "", nil, nil,
 		`{"suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}`)
 	insert("legacy years", 0, 1, nil, nil, "", "", nil, nil,
 		`{"suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}`)
+	insert("archived years", nil, nil, nil, nil, "", "", nil, nil,
+		`{"exp_min":{"value":4,"source":"rules","confidence":"high"},"suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}`)
 	insert("wrong label", nil, nil, nil, nil, "", "", nil, nil,
 		`{"suggested_experience":{"min_years":5,"max_years":7,"label":"suggested","source":"title","confidence":"medium"}}`)
 	insert("both pay", 4, 7, 2400000, 3600000, "INR", "year", 25000, 25000,
@@ -131,9 +137,12 @@ func TestPublishedJobFacts(t *testing.T) {
 		{title: "stipend without archive"},
 		{title: "foreign", foreign: "USD 100000-120000"},
 		{title: "foreign junk"},
+		{title: "foreign inverted"},
+		{title: "malformed opposite bound"},
 		{title: "senior title only"},
 		{title: "suggestion", sugMin: n(5), sugMax: n(7), label: "Naukri24x7 suggested"},
 		{title: "legacy years", expMin: n(0), expMax: n(1)},
+		{title: "archived years"},
 		{title: "wrong label"},
 		{title: "both pay", expMin: n(4), expMax: n(7), payMin: n(2400000), payMax: n(3600000), unit: "INR/year", stipMin: n(25000), stipMax: n(25000), stipUnit: "INR/month", foreign: "EUR 40000-50000"},
 	}

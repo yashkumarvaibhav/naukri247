@@ -454,8 +454,14 @@ public class Jobs {
     Object yearsMin = out.get("experienceMin");
     Object yearsMax = out.get("experienceMax");
     boolean stated =
-        employerNumber || yearsMin != null || yearsMax != null || monthsMin != null || monthsMax != null;
-    if (!employerNumber && Integer.valueOf(0).equals(yearsMin) && Integer.valueOf(1).equals(yearsMax)) {
+        employerNumber
+            || yearsMin != null
+            || yearsMax != null
+            || monthsMin != null
+            || monthsMax != null;
+    if (!employerNumber
+        && Integer.valueOf(0).equals(yearsMin)
+        && Integer.valueOf(1).equals(yearsMax)) {
       out.put("experienceMin", null);
       out.put("experienceMax", null);
     }
