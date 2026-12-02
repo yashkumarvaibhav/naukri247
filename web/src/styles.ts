@@ -965,4 +965,19 @@ html.intro-on { overflow: hidden; }
   @keyframes workspace-enter { from { opacity:.6; clip-path:inset(0 0 0 3%); } to { opacity:1; clip-path:inset(0); } }
 }
 
+/* Branded waiting screen. It is a fixed layer, including over a native dialog. */
+.brand-wait { position:fixed; inset:0; z-index:100; display:grid; place-content:center; justify-items:center; gap:20px; background:var(--bg); pointer-events:none; }
+.brand-wait-mark { display:block; width:106px; max-width:45vw; fill:none; stroke:var(--accent); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 7px var(--accent-glow)); }
+.brand-wait p { margin:0; color:var(--muted); font:500 12px "DM Mono",ui-monospace,monospace; letter-spacing:.13em; }
+.brand-wait[data-initial-jobs]:has(~ #content) { display:none; }
+body:has([data-google-callback]) :is(.header,footer,.skip) { display:none; }
+body:has([data-google-callback]) #content { padding:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .brand-wait-mark path { stroke-dasharray:1; stroke-dashoffset:1; animation:brand-mark-draw 650ms ease-out forwards; }
+  .brand-wait-mark path:nth-child(2) { animation-delay:80ms; }
+  .brand-wait-mark path:nth-child(3) { animation-delay:160ms; }
+  .brand-wait-mark path:nth-child(4) { animation-delay:220ms; }
+  @keyframes brand-mark-draw { to { stroke-dashoffset:0; } }
+}
+
 `.trim();

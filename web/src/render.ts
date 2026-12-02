@@ -5,6 +5,7 @@ import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
+import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { agoLabel, formatIstDate } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
@@ -119,6 +120,7 @@ function shell(options: {
   <style>${SITE_CSS}</style>
 </head>
 <body>
+  ${WAIT_TEMPLATE}
   <a class="skip" href="#content">Skip to content</a>
   ${intro}
   <header class="header">
@@ -333,6 +335,14 @@ function pager(view: ListView): string {
 
 function savedBanner(savedAt: string | null): string {
   return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
+}
+
+export function renderWaitingFrame(chrome: Chrome, google = false): string {
+  const title = google ? "Signing in — naukri24x7" : "Browse jobs — naukri24x7";
+  const main = google
+    ? '<div data-google-callback><noscript><a class="btn" href="/signin">Return to sign-in</a></noscript></div>'
+    : "";
+  return shell({ title, chrome, intro: false, current: google ? "accounts" : "jobs", snapshot: null, meta: null, main });
 }
 
 export interface OpenJob {

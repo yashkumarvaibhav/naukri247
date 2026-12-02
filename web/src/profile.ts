@@ -11,7 +11,7 @@ const PROFILE_FRAME = `<div class="profile-top"><h1 class="page-title">Build you
   + `<div class="profile-main"><div class="profile-section profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`
   + `<aside class="profile-preview" aria-labelledby="profile-preview-heading"><h2 class="kicker" id="profile-preview-heading">Preview</h2><div class="profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></aside></div>`;
 const PROFILE_VIEW_FRAME = `<div class="profile-identity"><div class="profile-identity-copy"><p class="kicker">Profile</p><h1 class="page-title" id="profile-identity-name">Your profile</h1><p id="profile-save-state" role="status">Loading your profile…</p></div></div>`
-  + `<div class="profile-saved"><div class="profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>`;
+  + `<div class="profile-saved" aria-hidden="true"><div class="profile-saved-section profile-skeleton"><i></i><i></i><i></i></div><div class="profile-saved-section profile-skeleton"><i></i><i></i><i></i><i></i></div></div>`;
 export const PROFILE_MAIN = `<section id="profile-editor" class="profile-app" aria-busy="true" data-view="edit" data-mode="editor">${PROFILE_FRAME}</section>`;
 export const PROFILE_VIEW_MAIN = `<section id="profile-editor" class="profile-app" aria-busy="true" data-mode="saved">${PROFILE_VIEW_FRAME}</section>`;
 
@@ -148,7 +148,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   let editorLabel="", sectionOnly=false, newEntry=false;
   const RECHECK_MS=60000;
   let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
-  let lastCheck=0, checking=false, offline=false, view="edit", stats: Row | null=null, livePending=0;
+  let lastCheck=0, checking=false, offline=false, firstLoad=true, view="edit", stats: Row | null=null, livePending=0;
   let resumeFile:File|null=null, imported:Row|null=null, original:Row|null=null, importMessage="", importError="", storageEnabled=false, keepCopy=false, copies:Row[]=[], copyVersion=0, originalDirty=false, copyNote="";
   const choices:Record<string,string>={};
   const autoLabel=new WeakSet<object>(), otherLabel=new WeakSet<object>();
@@ -328,7 +328,9 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   async function readResume(file:File):Promise<void>{
     if(busy||!draft)return;keepCopy=false;importError="";copyNote="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();toTop();return;}
     busy=true;reading=true;render();toTop();const turn=generation;let response:Response;
+    const stopWaiting=window.naukri247Wait?.("READING YOUR RESUME");
     try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;reading=false;if(turn!==generation)return;importError=resumeError("",503);render();toTop();return;}
+    finally{stopWaiting?.();}
     busy=false;reading=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
     let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
     if(!response.ok||!data.profile){importError=resumeError(data.code,response.status);render();toTop();return;}
@@ -615,7 +617,9 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   async function load():Promise<void>{
     const turn=++generation;clearImport();offline=false;copyNote="";if(!root)return;root.setAttribute("aria-busy","true");const editing=screen==="editor";
     if(editing){if(!root.querySelector(".profile-shell"))root.innerHTML=frame;}else if(!root.querySelector("#profile-save-state"))root.innerHTML=viewFrame;
-    const [boot,r,cat,stored]=await Promise.all([api("/api/auth/me"),api("/api/profile"),editing?(catalogReady?Promise.resolve({status:200,data:catalog as Row}):api("/api/profile/catalog")):Promise.resolve(null),editing?api("/api/profile/resume"):Promise.resolve(null)]);
+    const stopWaiting=surface==="page"&&firstLoad?window.naukri247Wait?.("LOADING PROFILE"):undefined;
+    if(surface==="page")firstLoad=false;
+    const [boot,r,cat,stored]=await Promise.all([api("/api/auth/me"),api("/api/profile"),editing?(catalogReady?Promise.resolve({status:200,data:catalog as Row}):api("/api/profile/catalog")):Promise.resolve(null),editing?api("/api/profile/resume"):Promise.resolve(null)]).finally(()=>stopWaiting?.());
     if(turn!==generation||!root)return;
     const replies=[boot,r,...(cat?[cat]:[]),...(stored?[stored]:[])];
     if(replies.some(x=>x.status===401||x.status===403)||boot.data.onboarding===true){ended();return;}

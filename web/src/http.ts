@@ -1,5 +1,6 @@
 import { PROFILE_SCRIPT } from "./profile.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
+import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
@@ -23,6 +24,7 @@ import {
   renderJobs,
   renderSharedJob,
   renderStatus,
+  renderWaitingFrame,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
@@ -127,6 +129,12 @@ const PAGE_SCRIPT = `(function(){
     window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri24x7";});
     window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
   }
+  window.addEventListener("click",function(event){
+    var link=event.target.closest && event.target.closest('.header a[href="/jobs"]');
+    if(!link||!document.getElementById("header-signout")||location.pathname.startsWith("/jobs")||
+       event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    window.naukri247Wait?.("LOADING JOBS");
+  });
   var signout=document.getElementById("header-signout");
   if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}window.dispatchEvent(new Event("naukri247-signout"));location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
   document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}});});
@@ -214,12 +222,19 @@ const PAGE_SCRIPT = `(function(){
   });
 })();`;
 
-function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false): Response {
-  const nonce = crypto.randomUUID().replaceAll("-", "");
+function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false, nonce = htmlNonce()): Response {
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
-  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
+}
+
+function htmlNonce(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+function htmlHeaders(nonce: string, cookies: string[]): Headers {
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -232,7 +247,52 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   headers.set("cache-control", "private, no-store");
   headers.set("vary", "Cookie");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(html, { status, headers });
+  return headers;
+}
+
+const MAIN_OPEN = '<main id="content" class="wrap">';
+
+function initialJobsStream(chrome: Chrome, cookies: string[], finish: (nonce: string) => Promise<Response>): Response {
+  const nonce = htmlNonce();
+  const waitingFrame = renderWaitingFrame(chrome);
+  const prefix = waitingFrame.slice(0, waitingFrame.indexOf(MAIN_OPEN));
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(prefix + waitMarkup("LOADING JOBS", "data-initial-jobs")));
+      void finish(nonce).then(async (response) => {
+        if (cancelled) return;
+        const redirect = response.headers.get("location");
+        if (redirect) {
+          const destination = safeJobNext(new URL(redirect, BASE).searchParams.get("next"));
+          const auth = new URL(redirect, BASE);
+          const next = auth.origin === BASE && (auth.pathname === "/signin" || auth.pathname === "/accounts/welcome")
+            ? auth.pathname + auth.search
+            : "/signin?next=" + encodeURIComponent(destination);
+          const scriptValue = JSON.stringify(next).replaceAll("<", "\\u003c");
+          controller.enqueue(encoder.encode(`${MAIN_OPEN}<a class="btn" href="${escapeHtml(next)}">Continue to sign-in</a></main><script nonce="${nonce}">location.replace(${scriptValue})</script></body></html>`));
+        } else {
+          const html = await response.text();
+          if (cancelled) return;
+          controller.enqueue(encoder.encode(html.slice(html.indexOf(MAIN_OPEN))));
+        }
+        controller.close();
+      }).catch((error: unknown) => { if (!cancelled) controller.error(error); });
+    },
+    cancel() { cancelled = true; },
+  });
+  return new Response(body, { headers: htmlHeaders(nonce, cookies) });
+}
+
+async function beforeWait<T>(pending: Promise<T>, delay: number): Promise<T | null> {
+  if (delay <= 0) return Promise.race([pending, Promise.resolve(null)]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([pending, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), delay); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function themeOf(cookies: Map<string, string>): "dark" | "light" {
@@ -330,6 +390,22 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (canonical) return canonical;
   const url = new URL(request.url);
   let path = url.pathname;
+  const requestStarted = Date.now();
+  const documentRead = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate";
+  if (path === "/api/auth/google/callback" && request.method === "GET") {
+    if (request.headers.get("x-naukri247-google-finish") === "1") {
+      const callback = await forwardAccount(request, env, accountFetch);
+      const headers = new Headers({ "cache-control": "private, no-store", "referrer-policy": "no-referrer" });
+      headers.set("x-naukri247-next", callback.headers.get("location") ?? "/signin?notice=unavailable");
+      for (const cookie of callback.headers.getSetCookie()) headers.append("set-cookie", cookie);
+      return new Response(null, { status: 204, headers });
+    }
+    if (documentRead) {
+      const response = htmlResponse(renderWaitingFrame(chromeOf(readCookies(request.headers.get("cookie")), "/signin"), true), 200);
+      response.headers.set("referrer-policy", "no-referrer");
+      return response;
+    }
+  }
   if (path.startsWith("/api/")) return forwardAccount(request, env, accountFetch);
   if (path.length > 1 && path.endsWith("/")) {
     path = path.slice(0, -1);
@@ -495,8 +571,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     headers.append("set-cookie", nextCookie(destination, secure));
     return new Response(null, { status: 303, headers });
   };
-  const limited = (retry = 60) => {
-    const response = respond(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", `<a class="btn" href="/jobs">Browse jobs</a>`), 429);
+  const limited = (retry = 60, nonce?: string) => {
+    const response = htmlResponse(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", `<a class="btn" href="/jobs">Browse jobs</a>`), 429, sessionCookies, false, nonce);
     response.headers.set("retry-after", String(retry));
     return response;
   };
@@ -504,17 +580,25 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (path === "/jobs") {
     const query = jobsQuery ?? parseJobQuery(url);
     const fragment = request.headers.get("x-naukri247-results") === "1";
-    const listResponse = (view: ListView) => htmlResponse(renderJobs(query, view, chrome, null, fragment), 200, sessionCookies, fragment);
+    const listResponse = (view: ListView, nonce?: string) => htmlResponse(renderJobs(query, view, chrome, null, fragment), 200, sessionCookies, fragment, nonce);
     if (query.yearsInvalid || query.orderInvalid) return listResponse(problemView(query));
-    const live = listRead ? await listRead : await fetchLiveList(request, env, accountFetch, query);
-    if (live.kind === "ok") return listResponse(liveView(query, live.value));
-    const denied = closed(live);
-    if (denied) return denied;
-    if (live.kind === "limited") return limited(live.retry);
-    if (!loaded.ok) {
-      return respond(renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`), 503);
-    }
-    return listResponse(savedView(query, loaded.snapshot));
+    const liveRead = listRead ?? fetchLiveList(request, env, accountFetch, query);
+    const complete = (live: Live<LiveList>, nonce?: string) => {
+      if (live.kind === "ok") return listResponse(liveView(query, live.value), nonce);
+      const denied = closed(live);
+      if (denied) return denied;
+      if (live.kind === "limited") return limited(live.retry, nonce);
+      if (!loaded.ok) {
+        const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
+        return htmlResponse(body, 503, sessionCookies, false, nonce);
+      }
+      return listResponse(savedView(query, loaded.snapshot), nonce);
+    };
+    if (!documentRead || fragment) return complete(await liveRead);
+    const ready = await beforeWait(liveRead, WAIT_DELAY_MS - (Date.now() - requestStarted));
+    return ready === null
+      ? initialJobsStream(chrome, sessionCookies, async (nonce) => complete(await liveRead, nonce))
+      : complete(ready);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
