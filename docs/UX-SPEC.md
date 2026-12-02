@@ -324,6 +324,13 @@ Rules that follow from slots:
 - C: Profile shell instantly; section skeletons; saves show "Saving… / Saved".
 - Full-screen branded loader only for sign-in/callback and first page loads slower than ~300 ms.
 
+The full-screen waiting mark draws naukri24x7's orange **24x7** outline in the current theme above
+a small mono status. Password, factor and Google sign-in use **SIGNING YOU IN**. First Jobs and
+Profile loads use **LOADING JOBS** and **LOADING PROFILE**. Resume import uses **READING YOUR RESUME**.
+The mark appears after 300 ms of pending work. Short requests leave it out. Reduced motion shows
+the static outline. The fixed layer leaves the page geometry alone and exposes its label through
+`role=status`. List changes and sidebar reads retain the local skeletons in the table above.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |

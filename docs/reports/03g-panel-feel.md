@@ -14,11 +14,11 @@ Branch `task/03g-panel-feel` started at audited `309e46b` on 2026-12-02.
 ### Phase 2 · Layout and editing
 
 - [x] Implement responsive slots, panel controls, profile dialogs and the visual changes.
-- [ ] Verify exact-head API, web and crawler Actions runs and inspect the captures.
+- [x] Exact-head API, web and crawler passed on `90ec2327e725e14cac68ac57f57d9a41815947f1`. Production captures were inspected at the requested widths.
 
 ### Phase 3 · Waiting states
 
-- [ ] Add delayed branded waiting states, reduced motion, and browser coverage.
+- [x] Add delayed branded waiting states, reduced motion, and browser coverage.
 - [ ] Verify exact-head API, web and crawler Actions runs and inspect the captures.
 
 ## Verification
@@ -49,3 +49,26 @@ Profile takes the side slot or opens full-screen. Expand preserves the underlyin
 section dialogs share the existing editor forms and API. The job facts strip shows available facts.
 Migration 012 exposes work mode only when the canonical value agrees with its recorded provenance.
 The migration is committed for CI. A later release must apply it before installing the matching API jar.
+
+
+### Phase 2 Actions
+
+- [API and production browser suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46919162661)
+- [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46919162773)
+- [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46919162927)
+- [Production layout, long job and profile dialog captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46919162661/artifacts/15629645062)
+
+The capture set includes both themes at 360, 1280, 1440 and 1920. At 1920 both panes and the list sit
+beside the folded filter rail. At 1440 and 1280 Profile offers Back to job. The 360 layouts occupy the
+viewport. The long job and employer wrap inside the detail, with omitted pay and work mode facts.
+
+## Phase 3 implementation
+
+The site draws the original 24x7 outline after 300 ms of waiting. It uses the current theme and a static
+outline for reduced motion. The Jobs Worker can stream the waiting frame after session validation and
+finish the same document with the result of its one list read. Fast initial reads render the full page.
+In-place filter and paging changes use the local skeleton. Profile and resume operations keep their
+forms and loading messages while the fixed waiting layer is visible. The Google callback passes its
+query to the existing endpoint and clears the query from the browser address. Its cookie and same-origin
+return come from the existing auth flow. The streamed Jobs frame has already sent its response headers
+when a late failure happens, so it shows the usual fallback or sign-in continuation in that document.

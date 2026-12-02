@@ -379,3 +379,8 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
   `JobsIntegrationTest` and `job-facts.spec.ts` check both present and withheld values.
 - **PR-6 / D-081 profile.** The context pane uses the shared profile forms in dialogs, with saved identity,
   section controls, versioned saves and the existing CSRF and unsaved-changes checks.
+
+- **D-081 waiting states.** `waiting.ts` and `styles.ts` provide the delayed, nonce-compatible waiting mark
+  and reduced-motion styles. `http.ts` streams slow verified Jobs documents and presents the Google callback
+  screen while preserving the API's cookies and validated destination. `waiting.spec.ts` checks the delay,
+  no-flash path, static outline, geometry, and sign-in, Jobs, Profile and resume states in the production suite.

@@ -1068,3 +1068,65 @@ test("profile opens on the saved view and drops every query except edit=1", asyn
   assert.match(jobs, /id="open-profile"/);
   assert.match(jobs, /href="\/profile"/);
 });
+
+test("a slow verified Jobs document streams the waiting mark before its single list read finishes", async () => {
+  const document = new Request("https://preview.local/jobs", {
+    headers: { cookie: unitCookie, "sec-fetch-mode": "navigate" },
+  });
+  let finish!: () => void;
+  const held = new Promise<void>((resolve) => { finish = resolve; });
+  let reads = 0;
+  const upstream: typeof fetch = async (input, init) => {
+    if (new URL(String(input)).pathname === "/api/jobs") {
+      reads++;
+      await held;
+    }
+    return apiFetch(input, init);
+  };
+  const pending = handleRequest(document, snapshot, apiEnv, upstream);
+  try {
+    const response = await pending;
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    const shell = decoder.decode((await reader.read()).value);
+    assert.match(shell, /<div class="brand-wait" data-initial-jobs>/);
+    assert.match(shell, /<p role="status">LOADING JOBS<\/p>/);
+    assert.doesNotMatch(shell, /Sr Software Engineer|<main id="content"/);
+    finish();
+    const complete = decoder.decode((await reader.read()).value);
+    assert.match(complete, /<main id="content" class="wrap">/);
+    assert.match(complete, /Sr Software Engineer/);
+    const nonce = /'nonce-([a-f0-9]+)'/.exec(response.headers.get("content-security-policy") ?? "")?.[1];
+    assert.ok(nonce && complete.includes(`<script nonce="${nonce}">`));
+    assert.equal((await reader.read()).done, true);
+    assert.equal(reads, 1);
+  } finally {
+    finish();
+  }
+  const fast = await handleRequest(document, snapshot, apiEnv, apiFetch);
+  assert.doesNotMatch(await fast.text(), /<div class="brand-wait" data-initial-jobs>/);
+});
+
+test("the Google navigation shell keeps the callback query out of its HTML and forwards cookies on completion", async () => {
+  const oauth = "https://preview.local/api/auth/google/callback?code=fixture-code&state=fixture-state";
+  const upstream: typeof fetch = async (input) => {
+    const forwarded = new URL(String(input));
+    assert.equal(forwarded.searchParams.get("code"), "fixture-code");
+    return new Response(null, { status: 303, headers: {
+      location: "/accounts",
+      "set-cookie": "__Host-naukri247_session=fixture; Secure; HttpOnly; Path=/",
+    } });
+  };
+  const shell = await handleRequest(new Request(oauth, { headers: { "sec-fetch-mode": "navigate" } }), snapshot, apiEnv, upstream);
+  assert.equal(shell.status, 200);
+  assert.equal(shell.headers.get("referrer-policy"), "no-referrer");
+  const page = await shell.text();
+  assert.match(page, /<div data-google-callback>/);
+  assert.doesNotMatch(page, /fixture-code|fixture-state/);
+  const finish = await handleRequest(new Request(oauth, { headers: { "x-naukri247-google-finish": "1" } }), snapshot, apiEnv, upstream);
+  assert.equal(finish.status, 204);
+  assert.equal(finish.headers.get("x-naukri247-next"), "/accounts");
+  assert.match(finish.headers.get("set-cookie") ?? "", /__Host-naukri247_session=fixture/);
+  assert.equal(await finish.text(), "");
+});
