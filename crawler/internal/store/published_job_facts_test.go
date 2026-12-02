@@ -165,13 +165,29 @@ func TestPublishedJobFacts(t *testing.T) {
 	}
 	if _, err := tx.Exec(ctx, `SELECT details FROM jobs.published_jobs`); err == nil {
 		t.Fatal("details column is visible on the view")
+	} else {
+		var missing *pgconn.PgError
+		if !errors.As(err, &missing) || missing.Code != "42703" {
+			t.Fatalf("published_jobs details: want undefined column, got %v", err)
+		}
 	}
-	_, err = tx.Exec(ctx, `SELECT details FROM jobs.jobs`)
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	denied, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = denied.Rollback(ctx) }()
+	if _, err := denied.Exec(ctx, `SET LOCAL ROLE naukri247_api`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = denied.Exec(ctx, `SELECT details FROM jobs.jobs`)
 	var pg *pgconn.PgError
 	if !errors.As(err, &pg) || pg.Code != "42501" {
 		t.Fatalf("jobs.jobs details: want permission denied, got %v", err)
 	}
-	if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+	if err := denied.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
 		t.Fatal(err)
 	}
 }

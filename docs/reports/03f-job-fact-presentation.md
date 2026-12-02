@@ -8,7 +8,8 @@ Date: 2026-12-02. Branch `task/03f-job-fact-presentation`, based on audited 02e-
 - Suggestions stay out of `experience_min` / `experience_max` and out of the hard years filter.
 - Signed-out preview stays title and company. The saved-list fallback does not grow a pay row.
 - Migration number 011 is reserved here. 010 is unused (Keka/Zoho).
-- CI run IDs and screenshot artifact IDs are filled in after the implementation push. This paragraph is updated in the follow-up commit.
+- Implementation commit `1241fdb6d66408c5d5a7a3cb8afb42cfb7ee13fa` failed all three workflows: crawler [46806931383](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931383), api [46806931333](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931333), web [46806931297](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931297). The Java suites passed. The failures were the migration-version lock, a transaction left aborted after the missing `details` column, a rupee sign in a job title, and browser assertions that expected a standalone frame on a normal job URL.
+- Green run IDs and the screenshot artifact are recorded after the fix is pushed.
 
 ## What changed
 
@@ -38,15 +39,15 @@ No local build or test was run. GitHub Actions on push of this branch:
 - api workflow, including `JobsIntegrationTest` and the connected browser run
 - web workflow (the new browser spec skips there because `NAUKRI247_ACCOUNT_CI` is unset)
 
-Connected screenshots are in the api artifact `naukri247-accounts-browser-<sha>` under `web/test-results/connected/`. Names:
+Connected screenshots are in the api artifact `naukri247-accounts-browser-<sha>` under `web/test-results/connected/`. Names, each captured at 360px and 1280px:
 
-- `facts-pay-panel-dark` and `facts-pay-panel-light`, panel beside the list
-- `facts-pay-standalone-dark` and `facts-pay-standalone-light`
+- `facts-pay-panel-dark` and `facts-pay-panel-light`, opened from the list
+- `facts-pay-direct-dark` and `facts-pay-direct-light`, a direct `/jobs/{id}` visit
 - `facts-suggested-panel-dark` and `facts-suggested-panel-light`
-- `facts-suggested-standalone-dark` and `facts-suggested-standalone-light`
-- `facts-stipend-standalone` and `facts-foreign-standalone`
+- `facts-suggested-direct-dark` and `facts-suggested-direct-light`
+- `facts-stipend-direct` and `facts-foreign-direct`
 
-Each of those is captured at 360px and 1280px.
+At 1280 the detail sits beside the list and the resize separator is visible. At 360 the same detail is a full-screen sheet and the separator is not shown. A successful job read does not use `data-panel-standalone`. That attribute is the rate-limit and no-list frame, covered by the Worker unit test.
 
 ## Limits
 

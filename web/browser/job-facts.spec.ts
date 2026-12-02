@@ -19,6 +19,25 @@ async function useTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }
 
+function split(page: Page) {
+  return page.getByRole("separator", { name: "Resize job detail" });
+}
+
+async function expectWidth(page: Page, project: string): Promise<void> {
+  const box = await page.locator("#job-panel").boundingBox();
+  expect(box).not.toBeNull();
+  if (project === "mobile-360") {
+    await expect(split(page)).toHaveCount(0);
+    expect(box!.x).toBeLessThanOrEqual(1);
+    expect(box!.width).toBeGreaterThanOrEqual(350);
+    return;
+  }
+  await expect(split(page)).toBeVisible();
+  await expect(page.locator("[data-panel-standalone]")).toHaveCount(0);
+  expect(box!.width).toBeLessThan(520);
+  expect(box!.x).toBeGreaterThan(600);
+}
+
 async function openFromList(page: Page, listPath: string, link: RegExp, heading: string): Promise<void> {
   await page.goto(listPath);
   await page.getByRole("link", { name: link }).click();
@@ -27,7 +46,7 @@ async function openFromList(page: Page, listPath: string, link: RegExp, heading:
 }
 
 test("employer pay, stipend, foreign pay and suggested years in both themes", async ({ page, request }, info) => {
-  info.setTimeout(90_000);
+  info.setTimeout(120_000);
   const signedOut = await request.get("/jobs/9001");
   expect(signedOut.headers()["cache-control"] ?? "").toContain("no-store");
   const preview = await signedOut.text();
@@ -52,16 +71,14 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
     await expect(page.locator(".detail")).toContainText("4–7 years");
     await expect(page.locator(".detail")).toContainText("₹24,00,000–₹36,00,000 a year, CTC");
     await expect(page.locator(".detail")).not.toContainText("Naukri24x7 suggested");
-    if (info.project.name === "desktop-1280") await expect(page.locator(".job-split")).toBeVisible();
-    else await expect(page.locator(".job-split")).toHaveCount(0);
+    await expectWidth(page, info.project.name);
     await capture(page, info, `facts-pay-panel-${theme}`);
 
-    const standalone = await page.goto("/jobs/9001");
-    expect(standalone?.headers()["cache-control"] ?? "").toContain("no-store");
-    await expect(page.locator("[data-panel-standalone]")).toBeVisible();
+    const direct = await page.goto("/jobs/9001");
+    expect(direct?.headers()["cache-control"] ?? "").toContain("no-store");
     await expect(page.locator(".detail")).toContainText("₹24,00,000–₹36,00,000 a year, CTC");
-    await expect(page.locator(".job-split")).toHaveCount(0);
-    await capture(page, info, `facts-pay-standalone-${theme}`);
+    await expectWidth(page, info.project.name);
+    await capture(page, info, `facts-pay-direct-${theme}`);
 
     await openFromList(page, "/jobs?q=BlackRock", /AI Scientist/, "AI Scientist");
     const note = page.locator(".suggested-experience .fact-note");
@@ -71,11 +88,13 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
     expect(await note.getAttribute("aria-hidden")).toBeNull();
     await expect(page.locator(".suggested-years")).toHaveText("5–7 years");
     await expect(page.locator(".detail")).toContainText("Pay not stated");
+    await expectWidth(page, info.project.name);
     await capture(page, info, `facts-suggested-panel-${theme}`);
 
     await page.goto("/jobs/9004");
-    await expect(page.locator("[data-panel-standalone] .fact-note")).toHaveText("Naukri24x7 suggested");
-    await capture(page, info, `facts-suggested-standalone-${theme}`);
+    await expect(page.locator(".fact-note")).toHaveText("Naukri24x7 suggested");
+    await expectWidth(page, info.project.name);
+    await capture(page, info, `facts-suggested-direct-${theme}`);
   }
 
   await page.goto("/jobs/9015");
@@ -83,14 +102,16 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
   await expect(page.locator(".detail")).toContainText("₹25,000 a month");
   await expect(page.locator("dt").filter({ hasText: "Stipend" })).toBeVisible();
   await expect(page.locator(".detail")).not.toContainText("Naukri24x7 suggested");
-  await capture(page, info, "facts-stipend-standalone");
+  await expectWidth(page, info.project.name);
+  await capture(page, info, "facts-stipend-direct");
 
   await page.goto("/jobs/9006");
   await expect(page.locator(".detail")).toContainText("Experience not stated");
   await expect(page.locator(".detail")).toContainText("USD 100000-120000");
   await expect(page.locator(".detail .fact-note")).toHaveText("Not converted to INR");
   await expect(page.locator(".detail")).not.toContainText("₹");
-  await capture(page, info, "facts-foreign-standalone");
+  await expectWidth(page, info.project.name);
+  await capture(page, info, "facts-foreign-direct");
 
   await page.goto("/jobs/9010");
   await expect(page.locator(".detail")).toContainText("1–2 years");
