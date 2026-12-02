@@ -40,8 +40,10 @@ SELECT p.id, p.title, p.company, p.domains, p.locations, p.job_type, p.posted_at
             END AS suggested_cohort,
        CASE WHEN p.suggested_min IS NOT NULL THEN left(j.details #>> '{suggested_experience,method}', 60)
             END AS suggested_method,
-       CASE WHEN p.suggested_min IS NOT NULL THEN left(j.details #>> '{suggested_experience,evidence_date}', 10)
-            END AS suggested_evidence_date,
+       CASE WHEN p.suggested_min IS NOT NULL
+              AND jsonb_typeof(j.details #> '{suggested_experience,evidence_date}') = 'string'
+              AND length(j.details #>> '{suggested_experience,evidence_date}') = 10
+            THEN j.details #>> '{suggested_experience,evidence_date}' END AS suggested_evidence_date,
        CASE WHEN p.suggested_min IS NOT NULL AND jsonb_typeof(j.details #> '{suggested_experience,evidence_employers}') = 'number'
               AND j.details #>> '{suggested_experience,evidence_employers}' ~ '^[0-9]{1,6}$'
             THEN (j.details #>> '{suggested_experience,evidence_employers}')::integer END AS suggested_employers,

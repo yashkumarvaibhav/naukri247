@@ -13,44 +13,13 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.*;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.*;
 
-/** CI Postgres with Azure-like roles: crawler migration 009 applied, jobs seeded by the crawler. */
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = {Application.class, JobsIntegrationTest.Fixtures.class})
-class JobsIntegrationTest {
-  static final AccountIntegrationTest.TestClock clock = new AccountIntegrationTest.TestClock();
+/** CI Postgres with Azure-like roles, seeded by the crawler. */
+class JobsIntegrationTest extends JobsIntegrationSupport {
   static final AtomicLong users = new AtomicLong(System.nanoTime() % 1_000_000);
-
-  static class Fixtures {
-    @Bean
-    @Primary
-    Clock testClock() {
-      return clock;
-    }
-
-    @Bean
-    @Primary
-    EmailSender quietSender() {
-      return (email, code) -> {};
-    }
-  }
-
-  @DynamicPropertySource
-  static void properties(DynamicPropertyRegistry p) {
-    p.add("NAUKRI247_AUTH_PEPPER", () -> UUID.randomUUID().toString() + UUID.randomUUID());
-    p.add(
-        "NAUKRI247_TOTP_KEY",
-        () ->
-            Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
-    p.add("NAUKRI247_PUBLIC_ORIGIN", () -> "https://naukri247.test");
-  }
 
   @LocalServerPort int port;
   @Autowired Accounts a;

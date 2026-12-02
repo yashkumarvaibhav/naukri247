@@ -12,16 +12,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.*;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = {Application.class, JobsIntegrationTest.Fixtures.class})
-class MatchingJobsIntegrationTest {
+class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   static final String PATH = "/api/matching/jobs";
   static final String COMPANY = "Synthetic Matching Company";
   static final String GO = """
@@ -39,11 +34,6 @@ class MatchingJobsIntegrationTest {
   static final AtomicLong USERS = new AtomicLong();
   static final HttpClient HTTP = HttpClient.newHttpClient();
 
-  @DynamicPropertySource
-  static void properties(DynamicPropertyRegistry properties) {
-    JobsIntegrationTest.properties(properties);
-  }
-
   @LocalServerPort int port;
   @Autowired Accounts accounts;
   @Autowired Profiles profiles;
@@ -52,7 +42,7 @@ class MatchingJobsIntegrationTest {
 
   @BeforeEach
   void resetClock() {
-    JobsIntegrationTest.clock.reset();
+    clock.reset();
   }
 
   @AfterEach
@@ -119,18 +109,20 @@ class MatchingJobsIntegrationTest {
       job(c, 100006, "Pune", 0, 0, PYTHON);
       job(c, 100007, "Pune", 5, 1, GO);
       job(c, 100008, "Pune", 0, null, GO);
+      job(c, 100010, "Pune", null, null, SUGGESTION.replace("2026-12-02", "2026-12-02-extra"));
       job(c, 100009, "Pune", 0, 1, "{\"skills_required\":{\"value\":{\"fake\":true}}}");
     }
     assertEquals(Set.of("100002", "100006", "100008"), Set.copyOf(slugs(page(person, search("""
         "experienceMin":0,"experienceMax":1,"hideUnknownExperience":true
         """, null)))));
     var unknown = page(person, search("\"experienceMin\":0,\"experienceMax\":1", null));
-    assertEquals(Set.of("100001", "100002", "100003", "100005", "100006", "100008", "100009"),
+    assertEquals(Set.of("100001", "100002", "100003", "100005", "100006", "100008", "100009", "100010"),
         Set.copyOf(slugs(unknown)));
     assertNull(card(unknown, "100001").get("experienceMin"));
     assertEquals(0, ((Number) card(unknown, "100002").get("experienceMin")).intValue());
     assertTrue(card(unknown, "100003").get("reasons").toString().contains("Naukri24x7 suggested"));
     assertFalse(card(unknown, "100003").get("reasons").toString().contains("your 0-1"));
+    assertFalse(card(unknown, "100010").get("reasons").toString().contains("Naukri24x7 suggested"));
     assertEquals(Set.of("100001", "100002", "100008"), Set.copyOf(slugs(page(person, search("""
         "experienceMin":0,"experienceMax":1,"mustHaveSkills":["Go", "golang"]
         """, null)))));
@@ -221,7 +213,7 @@ class MatchingJobsIntegrationTest {
 
     save(alice, 1, "Python");
     error(post(alice, search(filters, next)), 409, "matching_profile_changed");
-    JobsIntegrationTest.clock.advance(Duration.ofMinutes(30));
+    clock.advance(Duration.ofMinutes(30));
     error(post(bob, search(filters, (String) other.get("next"))), 410, "matching_snapshot_expired");
   }
 
