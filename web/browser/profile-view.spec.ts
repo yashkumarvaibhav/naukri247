@@ -1,6 +1,6 @@
 import { expect, test } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Requires isolated connected API");
 
@@ -22,6 +22,31 @@ const PROFILE = {
   achievements: [{ title: "Synthetic hackathon winner", issuer: "Example Club", date: "2025-03-01", description: "Created for CI evidence only" }],
   preferences: { jobTypes: ["internship"], workModes: ["remote", "hybrid"], locations: ["Delhi NCR"], remoteIndia: true },
 };
+
+async function expectSavedStacks(scope: Locator, sideBySide: boolean): Promise<void> {
+  const main = scope.locator(".profile-saved-section[data-weight=main]").first();
+  const support = scope.locator(".profile-saved-section[data-weight=support]").first();
+  const nextMain = scope.locator(".profile-saved-section[data-weight=main]").nth(1);
+  await expect(main).toBeVisible();
+  await expect(support).toBeVisible();
+  const mainBox = (await main.boundingBox())!;
+  const supportBox = (await support.boundingBox())!;
+  const card = (await scope.locator(".profile-empty-card").boundingBox())!;
+  expect(mainBox && supportBox && card).toBeTruthy();
+  if (sideBySide) {
+    expect(Math.abs(mainBox.y - supportBox.y)).toBeLessThanOrEqual(2);
+    expect(supportBox.x).toBeGreaterThanOrEqual(mainBox.x + mainBox.width - 1);
+    const nextBox = (await nextMain.boundingBox())!;
+    expect(Math.abs(nextBox.x - mainBox.x)).toBeLessThanOrEqual(2);
+    expect(nextBox.y).toBeGreaterThan(mainBox.y + 8);
+  } else {
+    expect(supportBox.y).toBeGreaterThanOrEqual(mainBox.y + mainBox.height - 1);
+    expect(Math.abs(supportBox.x - mainBox.x)).toBeLessThanOrEqual(2);
+  }
+  expect(card.y).toBeGreaterThan(Math.max(mainBox.y + mainBox.height, supportBox.y + supportBox.height) - 1);
+  expect(Math.abs(card.x - mainBox.x)).toBeLessThanOrEqual(2);
+  if (sideBySide) expect(card.width).toBeGreaterThan(mainBox.width + supportBox.width - 8);
+}
 
 async function revealInPanel(page: Page, field: string): Promise<void> {
   await page.locator("#profile-panel").getByLabel(field, { exact: true }).evaluate((el) => {
@@ -135,6 +160,7 @@ test("saved profile view loads without edit data, then edits with save and cance
   }
   expect(page.url()).not.toContain("Layout");
   expect(page.url()).not.toContain("layout@example.test");
+  await expectSavedStacks(page.locator("#profile-editor"), info.project.name === "desktop-1280");
   await shot(page, info, "page-populated-light");
   await theme(page, "dark", async () => { await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible(); });
   await shot(page, info, "page-populated-dark");
@@ -221,6 +247,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await shot(page, info, "panel-loading-dark");
   release();
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expectSavedStacks(panel, false);
   await expect(panel).toHaveAccessibleName(/^Layout Example$/);
   const panelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(panelName).toBeLessThanOrEqual(24);

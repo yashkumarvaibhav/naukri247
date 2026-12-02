@@ -729,6 +729,7 @@ html.intro-on { overflow: hidden; }
 .profile-empty-card h2{margin:0 0 8px;font-size:20px}
 .profile-empty-card p{margin:0 0 14px;max-width:62ch;color:var(--muted)}
 .profile-saved{display:grid;gap:12px;min-width:0}
+.profile-saved-stack{display:grid;gap:12px;align-content:start;min-width:0}
 .profile-saved-section{min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:anywhere}
 .profile-saved-section h2{margin:0 0 10px;font-size:22px}
 .profile-panel{position:fixed;z-index:40;top:96px;right:0;bottom:0;display:flex;flex-direction:column;width:min(440px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-16px 0 40px #00000055}
@@ -762,12 +763,18 @@ html.intro-on { overflow: hidden; }
 .profile-panel .profile-app[data-mode=saved]{width:auto;margin:0}
 @media(min-width:860px){
   .profile-app[data-mode=saved] .profile-saved[data-balance=split]{grid-template-columns:minmax(0,1.55fr) minmax(220px,.85fr);align-items:start}
-  .profile-saved[data-balance=split]>[data-weight=main]{grid-column:1}
-  .profile-saved[data-balance=split]>[data-weight=support]{grid-column:2}
+  .profile-saved[data-balance=split]>.profile-saved-stack{grid-row:1}
+  .profile-saved[data-balance=split]>.profile-saved-stack[data-stack=main]{grid-column:1}
+  .profile-saved[data-balance=split]>.profile-saved-stack[data-stack=support]{grid-column:2}
   .profile-saved[data-balance=split]>.profile-empty-card{grid-column:1/-1}
+  .profile-saved[data-balance=split]:has(>.profile-notice)>.profile-notice{grid-column:1/-1;grid-row:1}
+  .profile-saved[data-balance=split]:has(>.profile-notice)>.profile-saved-stack{grid-row:2}
 }
 .profile-panel .profile-app[data-mode=saved] .profile-saved[data-balance=split]{grid-template-columns:minmax(0,1fr)}
-.profile-panel .profile-saved[data-balance=split]>.profile-saved-section,.profile-panel .profile-saved[data-balance=split]>.profile-empty-card{grid-column:auto}
+.profile-panel .profile-saved[data-balance=split]>.profile-saved-stack,
+.profile-panel .profile-saved[data-balance=split]>.profile-empty-card,
+.profile-panel .profile-saved[data-balance=split]>.profile-notice,
+.profile-panel .profile-saved[data-balance=split]:has(>.profile-notice)>.profile-saved-stack{grid-column:auto;grid-row:auto}
 html.profile-panel-open,html.profile-panel-open body{overflow:hidden}
 @media(max-width:720px){
   .profile-panel{top:0;width:100%;border-left:0}

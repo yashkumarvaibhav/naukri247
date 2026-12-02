@@ -153,8 +153,10 @@ profile"), the headline or "Add a headline that describes what you do.", city ·
 links, a primary **Edit profile** button, "Saved ✓ · Version N" or "Not saved yet", and the completion
 percent. The profile is private, so that hint does not say an employer can see it. Only sections that have
 something saved are drawn. On a wide screen the narrative sections (summary, education, experience,
-projects) sit beside the supporting ones (skills, achievements, certifications, publications, availability,
-preferences). An account that has only its name and contact email gets one card: "Nothing else is saved
+projects) are one stack and the supporting ones (skills, achievements, certifications, publications,
+availability, preferences) are another. Those stacks start at the same top edge. Below 860 px, and in the
+Jobs panel, they stay in that document order in one column. The empty-sections card spans the full width
+under both stacks. An account that has only its name and contact email gets one card: "Nothing else is saved
 yet.", the sentence "Edit your profile to add experience, projects, skills and what you're looking for.",
 and **Add the missing sections**. A profile that already has some sections gets one card, "Some sections
 are still empty", naming the empty ones, and **Add the empty sections**. Role ids still read sensibly

@@ -12,6 +12,7 @@ Branch `task/04f-combined-job-profile`. 2026-12-02. CI only; nothing built or te
 - [x] Desktop job-then-Profile flow: topmost Escape and focus, job state, in-place theme, save, navigation
 - [x] Resume reading is not described as a save
 - [x] Actions evidence recorded below. `e331839d42e484fa478f84b66c37135716eb7c25` is green on web, crawler and api. Production viewport pngs were inspected from the release-review artifact.
+- [ ] Wide saved profile: narrative and supporting sections are separate stacks that share a top edge. Phone and panel keep document order. The empty card stays full width. Rectangle assertion is in `profile-view.spec.ts`. Actions for this polish are not recorded yet.
 
 ## What changed
 
@@ -27,6 +28,8 @@ On a wide page, Profile opened from an already selected job is the higher layer 
 
 If a resume upload is still being read, Close, Cancel and navigation stay put and say "Still reading your resume. It stays here until that finishes." They do not say the profile is saving. An in-flight profile save still says "Still saving your profile. It stays here until that finishes."
 
+On a wide saved page, summary, education, experience and projects are one stack, and skills, achievements, certifications, publications, availability and preferences are another. Both stacks are placed on the first grid row, so a tall narrative card no longer pushes the supporting column down. Below 860 px, and inside the Jobs panel, the stacks stay in that same order in one column. The empty-sections card still spans the full width underneath. The populated-page screenshots are unchanged in name.
+
 ## How to run
 
 GitHub Actions on this branch runs the web unit tests and browsers, and the API workflow runs the connected and production browsers, including both new suites. Nothing was run on the laptop.
@@ -35,7 +38,7 @@ GitHub Actions on this branch runs the web unit tests and browsers, and the API 
 
 - `web/src/http.test.ts` — share order, inlined marks, source note, and no `<img>` in the share menu.
 - `web/browser/panel-interaction.spec.ts` — scrolled collapse keeps Show results, Share and Back to results under the header while the detail body scrolls; pending Close and skeleton; share rows each have a mark and sit inside the viewport.
-- `web/browser/profile-view.spec.ts` — desktop job, then Profile, Escape, focus, preserved job and scroll, in-place theme, dirty draft, save, and Open full page.
+- `web/browser/profile-view.spec.ts` — desktop job, then Profile, Escape, focus, preserved job and scroll, in-place theme, dirty draft, save, and Open full page. Populated saved view checks the first narrative and supporting rectangles, and the full-width empty card.
 - `web/browser/resume.spec.ts` — a held resume read is not reported as a save.
 
 ## Actions
