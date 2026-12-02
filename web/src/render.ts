@@ -535,7 +535,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
       </div>
       <div class="job-heading">
         <div class="job-heading-copy">
-          <h1 id="job-panel-title" tabindex="-1">${escapeHtml(job.title)}</h1>
+          <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job.title)}</h1>
           <p class="company">${escapeHtml(job.company)}</p>
         </div>
         ${applyBlock}

@@ -624,7 +624,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var query = new URLSearchParams();
     ["q", "field", "ymin", "ymax", "unknown", "type"].forEach(function(key) {
       var value = String(data.get(key) || "").trim();
-      if (value && value !== "all" && (key !== "unknown" || value !== "1")) query.set(key, value);
+      if (!value || ((key === "field" || key === "type") && value === "all") || (key === "unknown" && value === "1")) return;
+      query.set(key, value);
     });
     var href = "/jobs" + (query.size ? "?" + query : "");
     updateResults(href, true, false);
