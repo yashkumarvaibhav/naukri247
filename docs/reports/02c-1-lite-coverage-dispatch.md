@@ -9,7 +9,7 @@
 - **Not done:** scheduler/lock check, robots and terms re-read, `seeds verify`, per-row outcomes, Zoho jobs-section confirmation on live pages, seed promotion, receipt of live results.
 - **Do not promote** any of the 709 rows from this checkpoint. Unknown and blocked rows stay out. No live seed file, cron, database, or `app/main` change was made. No crawl and no migrate.
 
-Connector-head CI, already audited, remains [46707985629](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46707985629) on `9d05c70d744d70858419ca775f471140d498d076`. This checkpoint does not add a live-verification run.
+Connector-head CI, already audited, remains [46707985629](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46707985629) on `9d05c70d744d70858419ca775f471140d498d076`. That run is the connector evidence. It is not a live verification of the 709 rows.
 
 ## Live baseline, separate from this branch
 
@@ -58,4 +58,20 @@ SSH exit 255, `Connection timed out`. Gateway port open. Mudit port timed out.
 
 ## Validation
 
-No production database, no live boards, no seed promotion, no deploy. The laptop did not run `go test`. No new Actions run was started for this checkpoint.
+No production database, no live boards, no seed promotion, no deploy. The laptop did not run `go test`.
+
+Checkpoint commit `6d71f6d49d517047d8e7c43ba2250819ede81142` is docs only. Its push started the usual workflows. `headSha` on each run is that commit.
+
+| Workflow | Run | Result |
+|---|---|---|
+| crawler | [46800626022](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46800626022) | success |
+| web | [46800626135](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46800626135) | success |
+| api | [46800626175](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46800626175) | success |
+
+```text
+gh run view 46800626022 --json headSha,status,conclusion,url,name
+gh run view 46800626135 --json headSha,status,conclusion,url,name
+gh run view 46800626175 --json headSha,status,conclusion,url,name
+```
+
+These runs do not verify the 709 boards. Crawler job `test` ran 03:10:47–03:12:51 UTC and repeated `go vet`, `staticcheck`, `gosec`, `govulncheck`, and `go test -race` on unchanged connector code. The commit that records these ids is docs-only and is not further connector evidence.
