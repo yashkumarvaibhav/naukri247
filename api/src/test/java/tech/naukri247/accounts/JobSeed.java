@@ -378,7 +378,8 @@ public final class JobSeed {
 
   /**
    * Provenance for 03f. Experience columns stay as seeded. Pay and suggestions are written only
-   * where the details archive agrees; a suggestion on a row that already has years must stay hidden.
+   * where the details archive agrees; a suggestion on a row that already has years must stay
+   * hidden.
    */
   static void applyFacts(Connection c) throws SQLException {
     fact(
@@ -423,8 +424,8 @@ public final class JobSeed {
         "",
         null,
         null,
-        "{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\","
-            + "\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
+        "{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"Naukri24x7"
+            + " suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
     fact(
         c,
         9006,
@@ -434,17 +435,9 @@ public final class JobSeed {
         "",
         null,
         null,
-        "{\"foreign_pay_range\":{\"value\":\"USD 100000-120000\",\"source\":\"rules\",\"confidence\":\"high\"}}");
-    fact(
-        c,
-        9010,
-        9_990_001,
-        9_990_002,
-        "",
-        "",
-        null,
-        null,
-        "{}");
+        "{\"foreign_pay_range\":{\"value\":\"USD"
+            + " 100000-120000\",\"source\":\"rules\",\"confidence\":\"high\"}}");
+    fact(c, 9010, 9_990_001, 9_990_002, "", "", null, null, "{}");
     fact(
         c,
         9015,
@@ -456,8 +449,8 @@ public final class JobSeed {
         25_000,
         "{\"stipend_min\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
             + "\"stipend_max\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
-            + "\"suggested_experience\":{\"min_years\":5,\"max_years\":7,"
-            + "\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
+            + "\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"label\":\"Naukri24x7"
+            + " suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
   }
 
   static void fact(

@@ -446,7 +446,8 @@ public class Jobs {
       payMax = null;
     }
     String unit = rs.getString("pay_unit");
-    if ((!"INR/year".equals(unit) && !"INR/month".equals(unit)) || (payMin == null && payMax == null)) {
+    if ((!"INR/year".equals(unit) && !"INR/month".equals(unit))
+        || (payMin == null && payMax == null)) {
       unit = null;
       payMin = null;
       payMax = null;

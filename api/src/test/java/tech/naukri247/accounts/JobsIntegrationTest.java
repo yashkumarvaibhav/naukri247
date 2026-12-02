@@ -296,7 +296,9 @@ class JobsIntegrationTest {
             "postedAt"),
         card.keySet());
     var paypal = json("/api/jobs/9001");
-    assertEquals("private, no-store", get("/api/jobs/9001", token).headers().firstValue("Cache-Control").orElse(""));
+    assertEquals(
+        "private, no-store",
+        get("/api/jobs/9001", token).headers().firstValue("Cache-Control").orElse(""));
     assertEquals(4, ((Number) paypal.get("experienceMin")).intValue());
     assertEquals(7, ((Number) paypal.get("experienceMax")).intValue());
     assertEquals(2_400_000, ((Number) paypal.get("payMin")).intValue());
@@ -341,7 +343,8 @@ class JobsIntegrationTest {
       assertEquals("private, no-store", preview.headers().firstValue("Cache-Control").orElse(""));
       assertEquals(Set.of("title", "company"), JSONObjectUtils.parse(preview.body()).keySet());
       String body = preview.body().toLowerCase(Locale.ROOT);
-      for (String leaked : List.of("2400000", "naukri24x7", "suggested", "25000", "usd", "ctc", "stipend"))
+      for (String leaked :
+          List.of("2400000", "naukri24x7", "suggested", "25000", "usd", "ctc", "stipend"))
         assertFalse(body.contains(leaked), id + " " + leaked);
     }
   }
