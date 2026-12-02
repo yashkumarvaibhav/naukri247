@@ -1486,7 +1486,7 @@ public class Matching {
     return "years";
   }
 
-  private static String searchYears(SearchQuery search) {
+  static String searchYears(SearchQuery search) {
     if (search.experienceMin() != null && search.experienceMax() != null) {
       return search.experienceMin() + "-" + search.experienceMax() + " year search";
     }
@@ -1564,7 +1564,7 @@ public class Matching {
     return "Work mode is " + actual + ", outside your preferences.";
   }
 
-  private static String mode(String raw) {
+  static String mode(String raw) {
     if (raw == null) return "";
     return switch (raw.strip().toLowerCase(Locale.ROOT)) {
       case "remote", "hybrid", "onsite" -> raw.strip().toLowerCase(Locale.ROOT);
@@ -1572,7 +1572,7 @@ public class Matching {
     };
   }
 
-  private static String jobType(String raw) {
+  static String jobType(String raw) {
     if (raw == null) return "";
     String value = raw.strip().toLowerCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
     return switch (value) {
@@ -1649,7 +1649,7 @@ public class Matching {
     return out;
   }
 
-  private static boolean engineeringFamily(Set<String> fields) {
+  static boolean engineeringFamily(Set<String> fields) {
     return fields.contains("cs")
         || fields.contains("it")
         || fields.contains("ece")
@@ -1675,12 +1675,12 @@ public class Matching {
     return (" " + normalized + " ").contains(" " + token + " ");
   }
 
-  private static boolean percentGrade(String grade) {
+  static boolean percentGrade(String grade) {
     String text = grade.toLowerCase(Locale.ROOT);
     return text.contains("%") || text.contains("percent");
   }
 
-  private static Double leadingNumber(String raw) {
+  static Double leadingNumber(String raw) {
     if (raw == null) return null;
     String text = raw.strip();
     int start = 0;
@@ -1707,7 +1707,7 @@ public class Matching {
     return left.strip().toLowerCase(Locale.ROOT).equals(right.strip().toLowerCase(Locale.ROOT));
   }
 
-  private static int bandRank(String band) {
+  static int bandRank(String band) {
     return switch (band == null ? "" : band) {
       case "Strong match" -> 0;
       case "Good match" -> 1;
