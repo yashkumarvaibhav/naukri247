@@ -177,7 +177,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function append(parent:Node|null|undefined,...children:(Node|null|undefined)[]):void{if(parent)for(const child of children)if(child)parent.appendChild(child);}
   function button(text:string,fn:()=>void,cls="btn tiny"):HTMLButtonElement{const b=node("button",text,{type:"button",class:cls});b.addEventListener("click",fn);return b;}
   function message(text:string):void{const m=root!.querySelector("#profile-message");if(m)m.textContent=text;}
-  function saveState():string{return version?(dirty?"Unsaved changes":"Saved ✓ · Version "+version):"New draft · not saved";}
+  function saveState():string{return version?(dirty?"Unsaved changes":"Saved ✓"):"New draft · not saved";}
   function changed():void{dirty=true;const s=root!.querySelector("#profile-save-state");if(s)s.textContent="Unsaved changes";scheduleLive();}
   function scheduleLive():void{if(livePending)return;livePending=requestAnimationFrame(()=>{livePending=0;refreshLive();});}
   function prepare(profile:Row):Row{if(!profile.basics||typeof profile.basics!=="object")profile.basics={};profile.basics.links=h.withDefaultLinks(profile.basics.links);return profile;}
@@ -512,7 +512,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(surface==="page")edit.className="btn primary";
     append(actions,edit);
     const c=h.profileCompletion(p);
-    append(actions,node("p",version?"Saved ✓ · Version "+version:"Not saved yet",{id:surface==="panel"?"profile-saved-state":"profile-save-state",role:"status"}),node("p",c.percent+"% profile complete",{class:"meta",id:surface==="panel"?"profile-saved-completion":"profile-completion-percent"}));append(top,copy,actions);
+    append(actions,node("p",version?"Saved ✓":"Not saved yet",{id:surface==="panel"?"profile-saved-state":"profile-save-state",role:"status"}),node("p",c.percent+"% profile complete",{class:"meta",id:surface==="panel"?"profile-saved-completion":"profile-completion-percent"}));append(top,copy,actions);
     const saved=node("div","",{class:"profile-saved"}),mainIds=new Set(["summary","education","experience","projects"]);const empty:string[]=[];let firstEmpty="basics",mainCount=0,supportCount=0;
     const mainStack=node("div","",{class:"profile-saved-stack","data-stack":"main"}),supportStack=node("div","",{class:"profile-saved-stack","data-stack":"support"});
     const add=(key:string,title:string,value:unknown)=>{
@@ -523,7 +523,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       if(surface==="panel"){
         const count=Array.isArray(value)?value.filter(filled).length:0;
         const bar=node("div","",{class:"profile-section-bar"});
-        append(bar,node("h2",title),count?node("span",String(count),{class:"meta"}):null);
+        append(bar,node("h2",title),count?node("span",String(count),{class:"section-count meta"}):null);
         const edit=cardEdit("Edit "+title.toLowerCase(),key);append(bar,edit);
         if(count)append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
         for(const item of body.querySelectorAll<HTMLElement>(".entry")){

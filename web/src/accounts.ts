@@ -123,7 +123,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
 }
 
 export const ACCOUNT_MAIN = `<section class="account-page">
-  <div class="account-intro"><p class="kicker">Your next chapter</p><h1>Jobs that<br><span class="serif">fit you.</span></h1>
+  <div class="account-intro"><p class="kicker">Your next chapter</p><h1>Jobs that<br><span class="heading-accent">fit you.</span></h1>
   <p class="lede">One account, whenever you're ready.<br>Keep exploring tech jobs across India.</p>
   <a href="/jobs">Sign in to browse jobs →</a></div>
   <div class="account-panel" id="account-panel" aria-busy="true"><p role="status">Connecting securely…</p></div>

@@ -172,10 +172,10 @@ function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): s
 }
 
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean, stats: HomeStats = { kind: "snapshot" }, now: number = Date.now()): string {
-  const samples = `<article class="card"><p class="kicker">01 / Discover</p><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><p class="kicker">02 / Refine</p><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><p class="kicker">03 / Apply</p><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
-  const main = `<section class="grid-2">
+  const samples = `<article class="card"><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
+  const main = `<section class="grid-2 home-hero">
       <div>
-        <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
+        <h1>Every tech job in India. <span class="heading-accent">Matched to you.</span></h1>
         <p class="lede">Sign in to browse jobs collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
@@ -188,15 +188,15 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       </div>
       <div class="deck">${samples}</div>
     </section>
-    ${pairScene("serve", "rings", "What we serve", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
+    ${pairScene("serve", "rings", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
       ["Software & IT", "CSE and IT roles across company career pages.", ["Software & IT"]],
       ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
     ])}
-    ${pairScene("how", "sheets", "How the list is made", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
+    ${pairScene("how", "sheets", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
       ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites.", ["Career sites"]],
       ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
     ])}
-    ${pairScene("years", "panels", "Experience", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
+    ${pairScene("years", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
       ["A stated range", "Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.", ["4–7 years"]],
       ["Not stated", "Jobs with no stated range stay in the list unless you untick that box.", ["Not stated"]],
     ])}
@@ -211,7 +211,6 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
 function pairScene(
   id: string,
   art: "rings" | "sheets" | "panels",
-  kicker: string,
   title: string,
   lede: string,
   cards: readonly (readonly [string, string, readonly string[]])[],
@@ -224,10 +223,9 @@ function pairScene(
     })
     .join("");
   const articles = cards
-    .map(([label, body, chips], index) => {
-      const number = String(index + 1).padStart(2, "0");
+    .map(([label, body, chips]) => {
       const chipHtml = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
-      return `<article class="pair-card"><p class="kicker">${number} / ${String(cards.length).padStart(2, "0")}</p><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
+      return `<article class="pair-card"><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
     })
     .join("");
   return `<section class="pair" id="${id}">
@@ -235,7 +233,6 @@ function pairScene(
         <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
         <div class="pair-grid">
           <div class="pair-copy">
-            <p class="kicker">${escapeHtml(kicker)}</p>
             <h2>${escapeHtml(title)}</h2>
             <p>${escapeHtml(lede)}</p>
             <div class="pair-steps">${steps}</div>
@@ -255,14 +252,14 @@ function filters(query: JobQuery): string {
   return `<form class="filters" method="get" action="/jobs">
     <div>
       <label for="q">Keywords</label>
-      <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, or city">
+      <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, city">
     </div>
     <fieldset>
       <legend>Field</legend>
       <div class="choices">
         <label><input type="radio" name="field" value="all"${checked(query.field === "all")}> All jobs</label>
-        <label><input type="radio" name="field" value="software_it"${checked(query.field === "software_it")}> Software &amp; IT (CSE/IT)</label>
-        <label><input type="radio" name="field" value="hardware_electronics"${checked(query.field === "hardware_electronics")}> Chips &amp; Electronics (ECE)</label>
+        <label><input type="radio" name="field" value="software_it"${checked(query.field === "software_it")}> Software &amp; IT</label>
+        <label><input type="radio" name="field" value="hardware_electronics"${checked(query.field === "hardware_electronics")}> Electronics (ECE)</label>
       </div>
     </fieldset>
     <fieldset>

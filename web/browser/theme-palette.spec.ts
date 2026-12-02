@@ -256,7 +256,7 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     const themeColor = document.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.toLowerCase();
     if (themeColor !== expected.bg) problems.push(`theme-color ${themeColor} not ${expected.bg}`);
     checkText(document.body, 4.5, "body");
-    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .serif, .text-button, .account-panel, .job-panel, .description, footer")) {
+    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .heading-accent, .text-button, .account-panel, .job-panel, .description, footer")) {
       if (element.closest("a, button")) continue;
       checkText(element, 4.5, element.className || element.tagName);
     }
