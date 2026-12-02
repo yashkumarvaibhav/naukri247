@@ -723,9 +723,9 @@ html.intro-on { overflow: hidden; }
 }
 .profile-panel .profile-app[data-mode=saved] .profile-saved[data-balance=split]{grid-template-columns:minmax(0,1fr)}
 .profile-panel .profile-saved[data-balance=split]>.profile-saved-section,.profile-panel .profile-saved[data-balance=split]>.profile-empty-card{grid-column:auto}
+html.profile-panel-open,html.profile-panel-open body{overflow:hidden}
 @media(max-width:720px){
   .profile-panel{top:0;width:100%;border-left:0}
-  html.profile-panel-open,html.profile-panel-open body{overflow:hidden}
   .profile-identity-actions,.profile-identity-actions .btn{width:100%}
 }
 

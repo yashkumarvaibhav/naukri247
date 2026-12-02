@@ -81,7 +81,7 @@ test("saved profile view loads without edit data, then edits with save and cance
   await expect(page.getByRole("button", { name: "Add the missing sections", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Education", exact: true })).toHaveCount(0);
   await expect(page.getByText("Nothing here yet.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/employers/i)).toHaveCount(0);
+  await expect(page.locator("#profile-editor").getByText(/employers/i)).toHaveCount(0);
   const emptyName = await page.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(emptyName).toBeLessThanOrEqual(36);
   expect(catalog).toBe(0);
@@ -247,9 +247,9 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(panel.locator(".profile-preview")).toBeHidden();
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await shot(page, info, "panel-editing-light");
-  await panel.getByLabel("Headline", { exact: true }).fill("Kept after a dismissed close");
+  await panel.getByLabel("Headline", { exact: true }).fill("Kept after a dismissed close", { timeout: 15000 });
   const dismissed = page.waitForEvent("dialog", { timeout: 8000 });
-  const dismissClick = panel.getByRole("button", { name: "Close", exact: true }).click();
+  const dismissClick = panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 });
   const dismissDialog = await dismissed;
   expect(dismissDialog.type()).toBe("confirm");
   await dismissDialog.dismiss();

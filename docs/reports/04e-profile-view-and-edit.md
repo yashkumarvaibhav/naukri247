@@ -30,6 +30,7 @@ and the new PNG glob to the existing release-review artifact.
 - **Jobs panel.** Signed-in Jobs shows **Profile** with `href="/profile"`. An ordinary primary click opens
   the same view in `#profile-panel` with Close, Edit profile and Open full page. Modified clicks still
   navigate. The panel is a 440 px side panel under the header, and fills the screen at 720 px and below.
+  The page behind it does not scroll while the panel is open.
   Close and Escape restore focus and the jobs scroll position. The jobs URL and list are left alone.
   Opening it again reuses one panel and one listener set.
 - **Shared editing.** The full page keeps the rail, resume upload and live preview. The panel hides the

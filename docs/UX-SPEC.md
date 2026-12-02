@@ -163,8 +163,8 @@ before the catalog has loaded.
 **Panel.** On a signed-in Jobs page, **Profile** (`href="/profile"`) opens that same view in a side panel.
 An ordinary click is intercepted; modified clicks and no-JavaScript use the link. The panel has **Close**,
 **Edit profile** (disabled until the saved profile arrives) and **Open full page**. It sits under the
-header and is about 440 px wide; at 720 px and below it fills the screen and the page behind it does not
-scroll. The identity type is smaller than on the page. From the moment it opens, including while
+header and is about 440 px wide; at 720 px and below it fills the screen. The page behind it does not
+scroll while the panel is open. The identity type is smaller than on the page. From the moment it opens, including while
 "Loading your profile…" is showing, the dialog's accessible name is "Your profile"; after the profile
 loads, the name is the person's name. Closing or Escape returns focus to Profile and does not change the
 jobs URL, filters or scroll position. **Cancel** returns focus to the toolbar **Edit profile** button.
