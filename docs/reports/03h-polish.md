@@ -22,7 +22,7 @@ Scope follows the owner's 2026-12-03 measurements and D-082 checklist.
 
 GitHub Actions runs builds and tests. The API workflow verifies the Java/API suites and the production
 Worker against the isolated API. The web workflow runs unit tests, typecheck, Worker build and browser
-checks. The crawler workflow runs the Go gates including the race suite and dual-architecture builds.
+checks, including the built Worker’s packaged totals with a cold cache. The crawler workflow runs the Go gates including the race suite and dual-architecture builds.
 The branch was pushed with `git push origin HEAD:refs/heads/task/03h-polish`. No merge or deployment.
 
 Use the exact commit's push runs to check the final gate from this branch:
@@ -43,7 +43,10 @@ The API run's Playwright report covers the production suite and the stopped-API 
 The first CI pass caught the wordmark briefly holding the old theme colour. It now changes colour
 immediately with the palette. The evidence spec accepts Chromium's computed `superellipse(2)` form of
 `squircle` and checks the document's width without treating the clipped offstage homepage cards as
-visible horizontal overflow.
+visible horizontal overflow. The first production connected run passed on `0f6463c`. Its stopped-API
+run still had recently cached homepage totals. The packaged-totals test now runs on the built Worker
+in web CI, which starts without a configured API or a primed cache. The live-totals check stays in
+production connected CI.
 
 For the before and after, compare `walkthrough-01-aligned-1440.png` from the base's
 [production walkthrough artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46983359754/artifacts/15662490774)

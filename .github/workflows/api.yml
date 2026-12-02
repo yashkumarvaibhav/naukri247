@@ -189,7 +189,7 @@ jobs:
             sleep 1
           done
           PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
-          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts browser/privacy.spec.ts browser/stats-home.spec.ts --grep-invert 'signup states' --output=test-results/production-outage
+          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts browser/privacy.spec.ts --grep-invert 'signup states' --output=test-results/production-outage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
