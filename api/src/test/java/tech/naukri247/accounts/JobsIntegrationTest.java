@@ -177,23 +177,19 @@ class JobsIntegrationTest {
       try (var s = c.createStatement()) {
         s.execute(
             "INSERT INTO jobs.crawl_runs (started_at, finished_at, platform, board, boards_ok,"
-                + " boards_not_modified, boards_failed, jobs_new, notes, error, catalog_refreshed_at)"
-                + " VALUES"
-                + " ('2026-11-06 03:08:00+00','2026-11-06 03:08:00+00','','',130,8,0,12,"
-                + " '02d-fixture','','2026-11-06 03:08:00+00'),"
+                + " boards_not_modified, boards_failed, jobs_new, notes, error,"
+                + " catalog_refreshed_at) VALUES ('2026-11-06 03:08:00+00','2026-11-06"
+                + " 03:08:00+00','','',130,8,0,12, '02d-fixture','','2026-11-06 03:08:00+00'),"
                 + " ('2026-11-07 03:08:00+00','2026-11-07 03:08:00+00','','',100,0,5,40,"
-                + " '02d-fixture','',NULL),"
-                + " ('2026-11-08 03:08:00+00','2026-11-08 03:08:00+00','greenhouse','',20,0,0,3,"
-                + " '02d-fixture','',NULL),"
-                + " ('2026-11-08 04:08:00+00','2026-11-08 04:08:00+00','','secret-board',1,0,0,1,"
-                + " '02d-fixture','',NULL),"
-                + " ('2026-11-08 05:08:00+00','2026-11-08 05:08:00+00','','',0,0,138,0,"
-                + " '02d-fixture','timeout',NULL),"
-                + " ('2026-11-09 03:08:00+00','2026-11-09 03:08:00+00','','',0,0,0,0,"
-                + " '02d-fixture','',NULL),"
+                + " '02d-fixture','',NULL), ('2026-11-08 03:08:00+00','2026-11-08"
+                + " 03:08:00+00','greenhouse','',20,0,0,3, '02d-fixture','',NULL), ('2026-11-08"
+                + " 04:08:00+00','2026-11-08 04:08:00+00','','secret-board',1,0,0,1,"
+                + " '02d-fixture','',NULL), ('2026-11-08 05:08:00+00','2026-11-08"
+                + " 05:08:00+00','','',0,0,138,0, '02d-fixture','timeout',NULL), ('2026-11-09"
+                + " 03:08:00+00','2026-11-09 03:08:00+00','','',0,0,0,0, '02d-fixture','',NULL),"
                 + " ('2026-11-07 08:00:00+00','2026-11-07 08:00:00+00','','',138,0,0,0,"
-                + " '02d-fixture','','2026-11-07 08:00:00+00'),"
-                + " ('2026-11-08 02:30:00+00','2026-11-08 02:30:00+00','','',0,138,0,0,"
+                + " '02d-fixture','','2026-11-07 08:00:00+00'), ('2026-11-08"
+                + " 02:30:00+00','2026-11-08 02:30:00+00','','',0,138,0,0,"
                 + " '02d-fixture','','2026-11-08 02:30:00+00')");
       }
     }
@@ -202,8 +198,7 @@ class JobsIntegrationTest {
       assertEquals(200, response.statusCode(), response.body());
       var stats = JSONObjectUtils.parse(response.body());
       assertEquals(
-          Instant.parse("2026-11-08T02:30:00Z"),
-          Instant.parse((String) stats.get("updatedAt")));
+          Instant.parse("2026-11-08T02:30:00Z"), Instant.parse((String) stats.get("updatedAt")));
       assertNotEquals(
           db.queryForObject(
                   "SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
