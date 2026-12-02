@@ -403,6 +403,7 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 		d.Shift = &strFact{Value: r.Shift, Source: "rules", Confidence: "high"}
 	}
 	if r.Exp.Known {
+		d.EmployerNumericExperience = !r.Exp.FromTitle
 		if !r.Exp.MaxOnly {
 			d.ExpMin = &intFact{Value: r.Exp.Min, Source: "rules", Confidence: "high"}
 		}
@@ -411,8 +412,12 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 		}
 	}
 	if r.Exp.MonthsKnown {
-		d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
-		d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
+		if !r.Exp.MonthsMaxOnly {
+			d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
+		}
+		if !r.Exp.MonthsMinOnly {
+			d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
+		}
 	}
 	if r.Suggested != nil {
 		s := r.Suggested

@@ -96,6 +96,7 @@ func TestPublishedJobFacts(t *testing.T) {
 		"job_type", "posted_at", "listed_at", "apply_url", "description",
 		"pay_min", "pay_max", "pay_unit", "pay_basis", "stipend_min", "stipend_max", "stipend_unit",
 		"foreign_pay", "suggested_min", "suggested_max", "suggested_label",
+		"employer_numeric_experience", "experience_months_min", "experience_months_max",
 	}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("columns %v", columns)

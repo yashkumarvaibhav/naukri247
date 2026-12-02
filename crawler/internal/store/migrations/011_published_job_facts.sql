@@ -1,7 +1,7 @@
--- 011: typed pay and suggested-experience projection on jobs.published_jobs (D-077, 03f).
+-- 011: typed experience and pay projection on jobs.published_jobs (D-077, 03f).
 -- Migration 010 belongs to Keka/Zoho and is not used here.
 -- The API login still has only SELECT on this view. details stays on jobs.jobs.
--- A number is published only when the column and the details fact agree, and the unit is explicit.
+-- Pay requires agreement between the column and the archive, and an explicit unit.
 -- Title text is never read. Suggested years stay out of experience_min / experience_max.
 
 CREATE OR REPLACE VIEW jobs.published_jobs WITH (security_barrier = true) AS
@@ -24,29 +24,34 @@ WITH src AS (
            j.salary_period,
            j.stipend_min,
            j.stipend_max,
-           j.details #>> '{salary_min,value}' AS sal_min_value,
+           j.details #> '{salary_min,value}' AS sal_min_value,
            j.details #>> '{salary_min,source}' AS sal_min_source,
            j.details #>> '{salary_min,confidence}' AS sal_min_confidence,
-           j.details #>> '{salary_max,value}' AS sal_max_value,
+           j.details #> '{salary_max,value}' AS sal_max_value,
            j.details #>> '{salary_max,source}' AS sal_max_source,
            j.details #>> '{salary_max,confidence}' AS sal_max_confidence,
            j.details #>> '{pay_basis,value}' AS basis_value,
            j.details #>> '{pay_basis,source}' AS basis_source,
            j.details #>> '{pay_basis,confidence}' AS basis_confidence,
-           j.details #>> '{stipend_min,value}' AS stip_min_value,
+           j.details #> '{stipend_min,value}' AS stip_min_value,
            j.details #>> '{stipend_min,source}' AS stip_min_source,
            j.details #>> '{stipend_min,confidence}' AS stip_min_confidence,
-           j.details #>> '{stipend_max,value}' AS stip_max_value,
+           j.details #> '{stipend_max,value}' AS stip_max_value,
            j.details #>> '{stipend_max,source}' AS stip_max_source,
            j.details #>> '{stipend_max,confidence}' AS stip_max_confidence,
            j.details #>> '{foreign_pay_range,value}' AS foreign_value,
+           jsonb_typeof(j.details #> '{foreign_pay_range,value}') AS foreign_type,
            j.details #>> '{foreign_pay_range,source}' AS foreign_source,
            j.details #>> '{foreign_pay_range,confidence}' AS foreign_confidence,
-           j.details #>> '{suggested_experience,min_years}' AS sug_min,
-           j.details #>> '{suggested_experience,max_years}' AS sug_max,
+           j.details #> '{suggested_experience,min_years}' AS sug_min,
+           j.details #> '{suggested_experience,max_years}' AS sug_max,
            j.details #>> '{suggested_experience,label}' AS sug_label,
            j.details #>> '{suggested_experience,source}' AS sug_source,
-           j.details #>> '{suggested_experience,confidence}' AS sug_confidence
+           j.details #>> '{suggested_experience,confidence}' AS sug_confidence,
+           (j.details -> 'employer_numeric_experience') IS NOT DISTINCT FROM 'true'::jsonb
+               AS employer_numeric_experience,
+           j.details -> 'exp_months_min' AS months_min_fact,
+           j.details -> 'exp_months_max' AS months_max_fact
     FROM jobs.jobs AS j
     JOIN jobs.companies AS c ON c.id = j.company_id
     WHERE j.domains && ARRAY['software_it', 'hardware_electronics']::text[]
@@ -55,13 +60,16 @@ WITH src AS (
            OR j.location_unknown)
 ),
 checked AS (
+    -- Pay validates against the canonical JSON number for a bounded column.
+    -- Comparisons and casts elsewhere in the view use only validated values.
     SELECT src.*,
            (
                salary_currency = 'INR'
                AND salary_period IN ('year', 'month')
                AND salary_min IS NOT NULL
                AND salary_min BETWEEN 0 AND 1000000000
-               AND sal_min_value = salary_min::text
+               AND jsonb_typeof(sal_min_value) = 'number'
+               AND sal_min_value::text = salary_min::text
                AND sal_min_source IN ('api', 'rules')
                AND sal_min_confidence IN ('high', 'medium')
            ) AS sal_min_ok,
@@ -70,7 +78,8 @@ checked AS (
                AND salary_period IN ('year', 'month')
                AND salary_max IS NOT NULL
                AND salary_max BETWEEN 0 AND 1000000000
-               AND sal_max_value = salary_max::text
+               AND jsonb_typeof(sal_max_value) = 'number'
+               AND sal_max_value::text = salary_max::text
                AND sal_max_source IN ('api', 'rules')
                AND sal_max_confidence IN ('high', 'medium')
            ) AS sal_max_ok,
@@ -79,20 +88,48 @@ checked AS (
            (
                stipend_min IS NOT NULL
                AND stipend_min BETWEEN 0 AND 1000000000
-               AND stip_min_value = stipend_min::text
+               AND jsonb_typeof(stip_min_value) = 'number'
+               AND stip_min_value::text = stipend_min::text
                AND stip_min_source IN ('api', 'rules')
                AND stip_min_confidence IN ('high', 'medium')
            ) AS stip_min_ok,
            (
                stipend_max IS NOT NULL
                AND stipend_max BETWEEN 0 AND 1000000000
-               AND stip_max_value = stipend_max::text
+               AND jsonb_typeof(stip_max_value) = 'number'
+               AND stip_max_value::text = stipend_max::text
                AND stip_max_source IN ('api', 'rules')
                AND stip_max_confidence IN ('high', 'medium')
            ) AS stip_max_ok,
            (stipend_min IS NULL AND stip_min_value IS NULL) AS stip_min_absent,
-           (stipend_max IS NULL AND stip_max_value IS NULL) AS stip_max_absent
+           (stipend_max IS NULL AND stip_max_value IS NULL) AS stip_max_absent,
+           CASE WHEN jsonb_typeof(sug_min) = 'number' AND sug_min::text ~ '^(?:[0-9]|[1-5][0-9]|60)$'
+                THEN sug_min::text::smallint END AS sug_min_years,
+           CASE WHEN jsonb_typeof(sug_max) = 'number' AND sug_max::text ~ '^(?:[0-9]|[1-5][0-9]|60)$'
+                THEN sug_max::text::smallint END AS sug_max_years,
+           CASE WHEN months_min_fact ->> 'source' IN ('api', 'rules')
+                  AND months_min_fact ->> 'confidence' IN ('high', 'medium')
+                  AND jsonb_typeof(months_min_fact -> 'value') = 'number'
+                  AND months_min_fact ->> 'value' ~ '^(?:[0-9]|[1-9][0-9]|[1-6][0-9]{2}|7[01][0-9]|720)$'
+                THEN (months_min_fact ->> 'value')::smallint END AS months_min,
+           CASE WHEN months_max_fact ->> 'source' IN ('api', 'rules')
+                  AND months_max_fact ->> 'confidence' IN ('high', 'medium')
+                  AND jsonb_typeof(months_max_fact -> 'value') = 'number'
+                  AND months_max_fact ->> 'value' ~ '^(?:[0-9]|[1-9][0-9]|[1-6][0-9]{2}|7[01][0-9]|720)$'
+                THEN (months_max_fact ->> 'value')::smallint END AS months_max
     FROM src
+),
+experience AS (
+    SELECT checked.*,
+           (experience_min IS NULL AND experience_max IS NULL
+            AND NOT employer_numeric_experience
+            AND months_min_fact IS NULL AND months_max_fact IS NULL
+            AND sug_label = 'Naukri24x7 suggested' AND sug_source = 'title' AND sug_confidence = 'medium'
+            AND sug_min_years <= sug_max_years) AS suggestion_ok,
+           ((months_min_fact IS NULL OR months_min IS NOT NULL)
+            AND (months_max_fact IS NULL OR months_max IS NOT NULL)
+            AND (months_min IS NULL OR months_max IS NULL OR months_min <= months_max)) AS months_ok
+    FROM checked
 )
 SELECT id,
        title,
@@ -144,45 +181,28 @@ SELECT id,
            THEN 'INR/month'
        END AS stipend_unit,
        CASE
-           WHEN foreign_source IN ('api', 'rules')
+           WHEN foreign_type = 'string'
+            AND foreign_source IN ('api', 'rules')
             AND foreign_confidence IN ('high', 'medium')
             AND foreign_value ~ '^[A-Z]{3} [0-9]{4,12}(-[0-9]{4,12})?$'
-           THEN foreign_value
+           THEN CASE
+               WHEN strpos(foreign_value, '-') = 0
+                 OR lpad(split_part(substr(foreign_value, 5), '-', 1), 12, '0') COLLATE "C"
+                    <= lpad(split_part(foreign_value, '-', 2), 12, '0') COLLATE "C"
+               THEN foreign_value
+           END
        END AS foreign_pay,
+       CASE WHEN suggestion_ok THEN sug_min_years END AS suggested_min,
+       CASE WHEN suggestion_ok THEN sug_max_years END AS suggested_max,
+       CASE WHEN suggestion_ok THEN sug_label END AS suggested_label,
+       employer_numeric_experience,
+       CASE WHEN months_ok THEN months_min END AS experience_months_min,
+       -- The older archive duplicated the minimum into the maximum for N+ months.
        CASE
-           WHEN experience_min IS NULL
-            AND experience_max IS NULL
-            AND sug_label = 'Naukri24x7 suggested'
-            AND sug_source = 'title'
-            AND sug_confidence = 'medium'
-            AND sug_min ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_max ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_min::integer <= sug_max::integer
-           THEN sug_min::smallint
-       END AS suggested_min,
-       CASE
-           WHEN experience_min IS NULL
-            AND experience_max IS NULL
-            AND sug_label = 'Naukri24x7 suggested'
-            AND sug_source = 'title'
-            AND sug_confidence = 'medium'
-            AND sug_min ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_max ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_min::integer <= sug_max::integer
-           THEN sug_max::smallint
-       END AS suggested_max,
-       CASE
-           WHEN experience_min IS NULL
-            AND experience_max IS NULL
-            AND sug_label = 'Naukri24x7 suggested'
-            AND sug_source = 'title'
-            AND sug_confidence = 'medium'
-            AND sug_min ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_max ~ '^(?:[0-9]|[1-5][0-9]|60)$'
-            AND sug_min::integer <= sug_max::integer
-           THEN 'Naukri24x7 suggested'
-       END AS suggested_label
-FROM checked;
+           WHEN months_ok AND (employer_numeric_experience OR experience_max IS NOT NULL)
+           THEN months_max
+       END AS experience_months_max
+FROM experience;
 
 REVOKE ALL ON jobs.published_jobs FROM PUBLIC;
 

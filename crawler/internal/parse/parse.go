@@ -17,7 +17,11 @@ type Experience struct {
 	MonthsMin   int
 	MonthsMax   int
 	MonthsKnown bool
-	MaxOnly     bool
+	// One-sided month statements retain their bounds for display. The year
+	// bucket above keeps its existing filter and eligibility semantics.
+	MonthsMinOnly bool
+	MonthsMaxOnly bool
+	MaxOnly       bool
 	// FromTitle recorded the old synthetic 0–1 year guess for an intern,
 	// junior, or trainee title. ParseExperience no longer sets it. Explicit
 	// employer years stay in Min/Max/Known. Title suggestions live outside
@@ -26,18 +30,20 @@ type Experience struct {
 }
 
 var (
-	rangeYears = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*(?:\+\s*)?(?:years|yrs|yr)\b`)
-	plusYears  = regexp.MustCompile(`(?i)\b(\d+)\s*\+\s*(?:years|yrs|yr)\b`)
-	atLeast    = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+(\d+)\s*\+?\s*(?:years|yrs|yr)\b`)
-	upToYears  = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+(\d+)\s*(?:years|yrs|yr)\b`)
-	monthRange = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*months?\b`)
-	monthOne   = regexp.MustCompile(`(?i)\b(\d+)\s*\+?\s*months?\s+of\s+experience\b`)
-	exactYears = regexp.MustCompile(`(?i)\b(\d+)\s*(?:years|yrs|yr)\b`)
-	fresherRe  = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
-	internRe   = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
-	juniorRe   = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
-	traineeRe  = regexp.MustCompile(`(?i)\btrainees?\b`)
-	notExp     = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
+	rangeYears     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*(?:\+\s*)?(?:years|yrs|yr)\b`)
+	plusYears      = regexp.MustCompile(`(?i)\b(\d+)\s*\+\s*(?:years|yrs|yr)\b`)
+	atLeast        = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+(\d+)\s*\+?\s*(?:years|yrs|yr)\b`)
+	upToYears      = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+(\d+)\s*(?:years|yrs|yr)\b`)
+	monthRange     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*months?\b`)
+	monthOne       = regexp.MustCompile(`(?i)\b(\d+)\s*\+?\s*months?\s+of\s+experience\b`)
+	monthMinPrefix = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+$`)
+	monthMaxPrefix = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+$`)
+	exactYears     = regexp.MustCompile(`(?i)\b(\d+)\s*(?:years|yrs|yr)\b`)
+	fresherRe      = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
+	internRe       = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
+	juniorRe       = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
+	traineeRe      = regexp.MustCompile(`(?i)\btrainees?\b`)
+	notExp         = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
 )
 
 // ParseExperience reads a range from title and description.
@@ -108,7 +114,11 @@ func monthsExperience(blob string) (Experience, bool) {
 		if m != nil {
 			n, _ := strconv.Atoi(m[1])
 			plus := strings.Contains(m[0], "+")
-			return monthsToYears(n, n, plus), true
+			e := monthsToYears(n, n, plus)
+			prefix := blob[:loc[0]]
+			e.MonthsMinOnly = plus || monthMinPrefix.MatchString(prefix)
+			e.MonthsMaxOnly = !e.MonthsMinOnly && monthMaxPrefix.MatchString(prefix)
+			return e, true
 		}
 	}
 	return Experience{}, false

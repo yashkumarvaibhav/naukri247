@@ -3,11 +3,13 @@ package crawl
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -514,6 +516,47 @@ func TestSuggestedYearsStayOutOfExperienceColumns(t *testing.T) {
 	}
 	if strings.Contains(string(stated.Details), "suggested_experience") {
 		t.Fatal(string(stated.Details))
+	}
+}
+
+func TestEmployerNumericExperienceArchive(t *testing.T) {
+	for _, tc := range []struct {
+		text               string
+		yearMin, yearMax   *int16
+		monthMin, monthMax *int
+		stated             bool
+	}{
+		{text: "Freshers welcome."},
+		{text: "0-1 years of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), stated: true},
+		{text: "6 months of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), monthMin: new(6), monthMax: new(6), stated: true},
+		{text: "18+ months of experience.", yearMin: new(int16(1)), monthMin: new(18), stated: true},
+		{text: "Minimum of 18 months of experience.", yearMin: new(int16(1)), yearMax: new(int16(2)), monthMin: new(18), stated: true},
+		{text: "Up to 6 months of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), monthMax: new(6), stated: true},
+		{text: "0 months of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), monthMin: new(0), monthMax: new(0), stated: true},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			row := toStore(platform.Posting{Title: "Backend Engineer", DescriptionPlain: tc.text}, filter.Place{}, filter.Decision{}, true)
+			var details struct {
+				Stated   bool `json:"employer_numeric_experience"`
+				MonthMin *struct {
+					Value int `json:"value"`
+				} `json:"exp_months_min"`
+				MonthMax *struct {
+					Value int `json:"value"`
+				} `json:"exp_months_max"`
+			}
+			if err := json.Unmarshal(row.Details, &details); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(row.ExpMin, tc.yearMin) || !reflect.DeepEqual(row.ExpMax, tc.yearMax) {
+				t.Fatalf("filter years changed for %q", tc.text)
+			}
+			if details.Stated != tc.stated ||
+				(details.MonthMin == nil) != (tc.monthMin == nil) || (details.MonthMin != nil && details.MonthMin.Value != *tc.monthMin) ||
+				(details.MonthMax == nil) != (tc.monthMax == nil) || (details.MonthMax != nil && details.MonthMax.Value != *tc.monthMax) {
+				t.Fatal(string(row.Details))
+			}
+		})
 	}
 }
 

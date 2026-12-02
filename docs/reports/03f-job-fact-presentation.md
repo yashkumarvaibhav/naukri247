@@ -4,6 +4,7 @@ Date: 2026-12-02. Branch `task/03f-job-fact-presentation`, based on audited 02e-
 
 ## Progress
 
+- Audit follow-up from `caaf3c1`: 011 guards archive numbers before casting. The crawler now marks new employer numeric experience and archives the original month bounds for the private detail. CI verification is in progress.
 - Private job detail reads a typed projection of employer experience, India pay, stipend, foreign pay, and title-suggested years.
 - Suggestions stay out of `experience_min` / `experience_max` and out of the hard years filter.
 - Signed-out preview stays title and company. The saved-list fallback does not grow a pay row.
