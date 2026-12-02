@@ -918,7 +918,7 @@ html.intro-on { overflow: hidden; }
 .job-heading h1 { margin:12px 0 0; font-size:clamp(24px,2.1vw,35px); line-height:1.12; letter-spacing:-.035em; }
 .job-heading h1:focus { outline:none; }
 .job-panel .job-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,97px),1fr)); gap:0; padding:4px; margin:12px 0 0; border:1px solid var(--line); border-radius:13px; background:var(--surface); }
-.job-panel .job-facts div { min-width:0; padding:9px 10px; border-inline-end:1px solid var(--line); }
+.job-panel .job-facts div { min-width:0; padding:9px 6px; border-inline-end:1px solid var(--line); }
 .job-panel .job-facts div:last-child { border-inline-end:0; }
 .job-panel .job-facts dt { font-family:inherit; font-size:12px; text-transform:none; letter-spacing:0; }
 .job-panel .job-facts dd { margin-top:4px; font-size:14px; line-height:1.35; }
@@ -988,9 +988,9 @@ html.intro-on { overflow: hidden; }
   :is(.card, .step, .panel, .empty, .pair-card, .peach, .account-panel, .profile-section,
     .profile-preview, .resume-import, .profile-identity, .profile-saved-section, .profile-empty-card, dialog) {
     corner-shape: squircle;
-    border-radius: 22px;
+    border-radius: 26px;
   }
-  .cards .card { border-radius: 20px; }
+  .cards .card { border-radius: 24px; }
   .pair-card { border-radius: 28px; }
   :is(.account-menu > div, .share-menu[open] > div, .filters-rail fieldset, .job-panel .job-facts,
     .profile-completion, .profile-resume, .resume-card, .profile-panel .profile-tools) {
@@ -1008,7 +1008,7 @@ html.intro-on { overflow: hidden; }
   @media (width >= 900px) {
     .jobs-shell:not([data-panel-standalone], [data-workspace-overlay]) > :is(.job-panel, .profile-panel) {
       corner-shape: squircle;
-      border-radius: 22px;
+      border-radius: 26px;
     }
     .profile-panel-bar { corner-shape: inherit; }
   }

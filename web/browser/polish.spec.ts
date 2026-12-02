@@ -110,7 +110,7 @@ test("hover and press leave Jobs geometry in place and respect reduced motion", 
     const computed = getComputedStyle(el);
     return { supported: CSS.supports("corner-shape: squircle"), corner: computed.getPropertyValue("corner-shape"), radius: computed.borderRadius };
   });
-  expect(style.radius).toBe(style.supported ? "20px" : "14px");
+  expect(style.radius).toBe(style.supported ? "24px" : "14px");
   if (style.supported) expect(["squircle", "superellipse(2)"]).toContain(style.corner);
 
   await page.keyboard.press("Tab");
