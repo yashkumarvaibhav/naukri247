@@ -349,19 +349,32 @@ input[type="search"], input[type="text"], input[type="number"] {
 .job-panel .detail { display: block; border: 0; background: transparent; padding: 0; }
 .job-panel .detail h2 { font-size: 16px; line-height: 1.35; letter-spacing: -0.02em; margin: 18px 0 8px; }
 .job-panel .detail dd, .job-panel .description { overflow-wrap: anywhere; }
+.job-skeleton { display: grid; gap: 10px; margin-top: 16px; max-width: 420px; }
+.job-skeleton i { display: block; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.job-skeleton i:nth-child(1) { width: 72%; height: 18px; }
+.job-skeleton i:nth-child(2) { width: 40%; }
+.job-skeleton i:nth-child(3) { width: 90%; }
+.job-skeleton i:nth-child(4) { width: 58%; }
 .share-menu { position: relative; margin: 0; min-width: 0; }
 .share-menu[open] > div {
-  position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: auto; width: min(220px, calc(100vw - 24px));
-  max-height: min(42vh, 280px); overflow: auto; margin: 0; padding: 8px;
+  position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; right: auto; width: min(232px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px); overflow: auto; margin: 0; padding: 6px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
 }
 .share-menu summary { display: inline-flex; list-style: none; }
 .share-menu summary::-webkit-details-marker { display: none; }
-.share-menu > div { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }
-.share-menu > div a, .share-menu > div button:not([hidden]), .share-menu > div .share-url:not([hidden]) {
-  display: flex; align-items: center; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
-  border-radius: 8px; border: 1px solid var(--edge); background: transparent; color: var(--text);
-  font: inherit; text-align: left; text-decoration: none; cursor: pointer; overflow-wrap: anywhere;
+.share-menu > div { display: grid; gap: 2px; margin: 0; min-width: 0; }
+.share-menu > div a, .share-menu > div button:not([hidden]) {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; min-height: 36px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.share-menu > div a:hover, .share-menu > div button:not([hidden]):hover,
+.share-menu > div a:focus-visible, .share-menu > div button:not([hidden]):focus-visible { background: var(--surface-2); }
+.share-menu .share-mark { width: 18px; height: 18px; max-width: 18px; flex: 0 0 18px; display: block; }
+.share-menu .share-url:not([hidden]) {
+  display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 6px 8px;
+  border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit;
 }
 .share-menu .share-url { cursor: text; }
 .share-menu [role="status"]:empty { display: none; }
@@ -380,9 +393,14 @@ input[type="search"], input[type="text"], input[type="number"] {
   .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .browse,
   .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .job-split { display: none; }
   .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .job-panel {
-    flex: 1 1 auto; width: auto; max-width: none; min-width: 0;
+    position: fixed; z-index: 4;
+    top: calc(var(--site-header, 96px) + 8px);
+    left: max(24px, calc((100vw - 1680px) / 2));
+    right: max(24px, calc((100vw - 1680px) / 2));
+    width: auto; max-width: none; min-width: 0; flex: none;
+    max-height: calc(100vh - var(--site-header, 96px) - 24px);
   }
-  .job-panel { position: sticky; top: 88px; max-height: calc(100vh - 104px); overflow: hidden; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .job-panel { position: sticky; top: calc(var(--site-header, 96px) + 8px); max-height: calc(100vh - var(--site-header, 96px) - 24px); overflow: hidden; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
   .jobs-shell[data-panel-standalone] > .job-panel { width: min(760px, 100%); min-width: 0; max-width: none; }
 }
 @media (max-width: 959px) {

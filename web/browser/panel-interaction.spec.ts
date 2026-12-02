@@ -108,6 +108,30 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   await expect(page).toHaveURL(url);
   await expect(page.locator('.cards a[aria-current="page"]')).toHaveAttribute("href", selected ?? "");
   expect(await page.evaluate(() => (document.querySelector(".jobs-shell") as HTMLElement).style.getPropertyValue("--job-panel-width"))).toBe(variable);
+  const collapsed = await page.evaluate(() => {
+    const header = document.querySelector("header")!.getBoundingClientRect();
+    const names = ["Show results", "Share", "Back to results"];
+    const controls = names.map((name) => {
+      const el = document.querySelector(`[aria-label="${name}"]`) as HTMLElement;
+      const box = el.getBoundingClientRect();
+      return box.top >= header.bottom - 0.5 && box.bottom <= window.innerHeight + 0.5 && box.left >= -0.5 && box.right <= window.innerWidth + 0.5 && box.height >= 20;
+    });
+    const bar = document.querySelector(".job-panel-bar")!.getBoundingClientRect();
+    const scroller = document.querySelector(".job-panel-scroll") as HTMLElement;
+    const before = scroller.scrollTop;
+    scroller.scrollTop = scroller.scrollHeight;
+    const barAfter = document.querySelector(".job-panel-bar")!.getBoundingClientRect();
+    return {
+      controls,
+      belowHeader: bar.top >= header.bottom - 0.5,
+      scrolled: scroller.scrollTop > before,
+      toolbarStable: Math.abs(barAfter.top - bar.top) < 1,
+    };
+  });
+  expect(collapsed.controls).toEqual([true, true, true]);
+  expect(collapsed.belowHeader).toBe(true);
+  expect(collapsed.scrolled).toBe(true);
+  expect(collapsed.toolbarStable).toBe(true);
   await capture(page, info, "panel-collapsed-dark");
   await page.getByRole("button", { name: "Light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -191,6 +215,8 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await cards.nth(0).click();
   await expect(page.getByText("Loading this job")).toBeVisible();
   await expect(page.locator("#job-panel")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByRole("link", { name: "Close", exact: true })).toBeVisible();
+  await expect(page.locator(".job-skeleton i")).toHaveCount(4);
   await expect(cards).toHaveCount(20);
   await capture(page, info, "panel-pending");
   if (info.project.name === "mobile-360") {
@@ -347,6 +373,15 @@ test("share stays on the canonical link and a new tab skips the results list", a
   expect(labels[0]).toBe("Copy link");
   expect(labels[1]).toBe("Phone share sheet");
   expect(labels.slice(2, 8)).toEqual(["WhatsApp", "LinkedIn", "X", "Facebook", "Telegram", "Email"]);
+  const fitted = await page.locator(".share-menu[open] > div").locator("a, button").evaluateAll((nodes) =>
+    nodes.filter((node) => !(node as HTMLElement).hidden).map((node) => {
+      const box = (node as HTMLElement).getBoundingClientRect();
+      const mark = (node as HTMLElement).querySelector(".share-mark");
+      return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight + 1 && box.left >= 0 && box.right <= window.innerWidth + 1 && mark !== null;
+    }));
+  expect(fitted).toHaveLength(8);
+  expect(fitted.every(Boolean)).toBe(true);
+  expect(await page.locator(".share-menu img").count()).toBe(0);
   await expect(page.locator("[data-copy-link]")).toHaveAttribute("data-copy-link", "http://127.0.0.1:4173/jobs/9001");
   const whatsapp = await page.getByRole("link", { name: "WhatsApp", exact: true }).getAttribute("href");
   expect(whatsapp ?? "").toContain(encodeURIComponent("http://127.0.0.1:4173/jobs/9001"));

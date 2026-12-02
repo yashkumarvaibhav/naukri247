@@ -388,3 +388,80 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
 });
+
+test("an open desktop job stays put when Profile is the top layer", async ({ page, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "Both layers are visible together from 960px; the phone sheet keeps the header inert.");
+  info.setTimeout(120_000);
+  await page.context().addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await isolatedSession(page, request, "job-profile-" + info.project.name);
+  await saveProfile(page, PROFILE);
+  await page.goto("/jobs");
+  await page.locator(".cards > .card").first().click();
+  await expect(page.locator("#job-panel .company")).toBeVisible();
+  const jobId = await page.locator("#job-panel").getAttribute("data-job-id");
+  expect(jobId).toBeTruthy();
+  const selected = await page.locator('.cards a[aria-current="page"]').getAttribute("href");
+  const place = await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
+    const scroller = document.querySelector(".job-panel-scroll") as HTMLElement;
+    scroller.scrollTop = 48;
+    window.scrollTo(0, 160);
+    return { y: window.scrollY, top: scroller.scrollTop };
+  });
+  expect(place.y).toBeGreaterThan(80);
+  const profileLink = page.locator("#open-profile");
+  await profileLink.click();
+  const panel = page.locator("#profile-panel");
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  const layer = await page.evaluate(() => {
+    const host = document.getElementById("profile-panel")!;
+    const box = host.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + 24, box.top + 28);
+    const job = document.getElementById("job-panel");
+    return {
+      inProfile: !!hit && host.contains(hit),
+      profileZ: Number(getComputedStyle(host).zIndex),
+      jobZ: job ? Number(getComputedStyle(job).zIndex) || 0 : 0,
+    };
+  });
+  expect(layer.inProfile).toBe(true);
+  expect(layer.profileZ).toBeGreaterThan(layer.jobZ);
+  await shot(page, info, "job-open-profile");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(profileLink).toBeFocused();
+  await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
+  await expect(page.locator('.cards a[aria-current="page"]')).toHaveAttribute("href", selected ?? "");
+  const restored = await page.evaluate(() => ({
+    y: window.scrollY,
+    top: (document.querySelector(".job-panel-scroll") as HTMLElement).scrollTop,
+  }));
+  expect(restored).toEqual(place);
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+
+  await profileLink.click();
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await panel.getByLabel("Headline", { exact: true }).fill("Combined save");
+  await answerConfirm(page, () => page.keyboard.press("Escape"), false);
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
+  await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(panel.getByText("Combined save", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText("Combined save", { exact: true })).toBeVisible();
+  await page.goto("/jobs/" + jobId);
+  await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
+  await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toHaveCount(0);
+});

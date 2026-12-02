@@ -44,6 +44,7 @@ surfaces. `#ff7438` is too light for small text on those surfaces, so light text
 
 Focus is a 2px `--accent` outline with a 3px offset (2px on the job panel and the resize divider) and the `--accent-glow` halo.
 A checked box keeps the orange fill and paints a geometric check from `/check.svg` (dark ink `#101012`) or `/check-light.svg` (white ink). Those are same-origin images, so the existing `img-src 'self'` policy can show them.
+Share rows stay in this palette. Copy, Email and the device share sheet use original utility icons in `currentColor`. WhatsApp, LinkedIn, X, Facebook and Telegram use the Simple Icons glyphs (CC0-1.0, https://github.com/simple-icons/simple-icons), inlined in the page. Those names and logos belong to their owners. The page does not request an external image for them.
 The intro screen stays on the dark tokens even when the page theme is light: `#101012`, `#f4f4f5`, `#ff7438`.
 The authenticator QR stays black on white so it can be scanned. CI checks rendered text at 4.5:1 and
 control boundaries and focus at 3:1.

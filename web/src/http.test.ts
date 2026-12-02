@@ -353,6 +353,9 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.match(share, /Copy link/);
   assert.match(share, /Phone share sheet/);
   assert.match(share, /hidden data-native-share/);
+  assert.match(share, /class="share-mark"/);
+  assert.match(share, /Simple Icons/);
+  assert.equal(/<img\b/.test(share), false);
   assert.ok(share.indexOf("Copy link") < share.indexOf("data-native-share") && share.indexOf("data-native-share") < share.indexOf(">WhatsApp<"));
   assert.ok(share.includes(encoded), share);
   assert.equal(share.includes("example.com"), false);

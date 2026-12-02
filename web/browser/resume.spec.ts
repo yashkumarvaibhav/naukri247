@@ -104,3 +104,22 @@ test("review heading spacing and account menu button in both themes",async({page
     await actions.click();
   }
 });
+
+test("closing while a resume is still being read does not say the profile is saving", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route("**/api/profile/resume", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await held;
+    await route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ code: "resume_timeout" }) });
+  });
+  const reading = upload(page);
+  await expect(page.getByText("Reading your resume…", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("#profile-message")).toHaveText("Still reading your resume. It stays here until that finishes.");
+  await expect(page.getByText("Still saving your profile. It stays here until that finishes.")).toHaveCount(0);
+  await expect(page.locator("#profile-save-state")).not.toHaveText("Saving…");
+  release();
+  await reading;
+  await expect(page.getByRole("alert")).toHaveText("Reading this file took too long. Try a simpler PDF, or fill your profile by hand.");
+});
