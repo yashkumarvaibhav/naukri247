@@ -491,6 +491,32 @@ func TestConvertSalary(t *testing.T) {
 	}
 }
 
+func TestSuggestedYearsStayOutOfExperienceColumns(t *testing.T) {
+	row := toStore(platform.Posting{
+		Title: "Senior Backend Engineer", DescriptionPlain: "Pay is 20-40 LPA.",
+		ApplyURL: "https://example.com/jobs/2",
+	}, filter.Place{}, filter.Decision{}, true)
+	if row.ExpMin != nil || row.ExpMax != nil || row.Seniority != "senior" {
+		t.Fatalf("exp %v %v seniority %s", row.ExpMin, row.ExpMax, row.Seniority)
+	}
+	if row.SalaryCurrency != "INR" || row.SalaryPeriod != "year" || row.SalaryMin == nil || *row.SalaryMin != 2_000_000 {
+		t.Fatalf("pay %s %s %v", row.SalaryCurrency, row.SalaryPeriod, row.SalaryMin)
+	}
+	details := string(row.Details)
+	if !strings.Contains(details, `"label":"Naukri24x7 suggested"`) || strings.Contains(details, `"exp_min"`) {
+		t.Fatal(details)
+	}
+	stated := toStore(platform.Posting{
+		Title: "Sr. Engineer", DescriptionPlain: "Minimum 4 years of experience.",
+	}, filter.Place{}, filter.Decision{}, true)
+	if stated.ExpMin == nil || *stated.ExpMin != 4 || stated.ExpMax != nil {
+		t.Fatalf("explicit %+v %+v", stated.ExpMin, stated.ExpMax)
+	}
+	if strings.Contains(string(stated.Details), "suggested_experience") {
+		t.Fatal(string(stated.Details))
+	}
+}
+
 func TestVerifyRequiresTechWitnessAndReportsFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, status string

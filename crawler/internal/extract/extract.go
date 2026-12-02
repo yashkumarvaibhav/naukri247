@@ -44,6 +44,7 @@ type Result struct {
 	BatchYears          []int16
 	NoticeDays          *int16
 	Fresher             bool
+	Suggested           *SuggestedExperience
 	Pay                 parse.Pay
 	BondMonths          *int16
 	BondAmount          *int32
@@ -69,6 +70,7 @@ func Run(in Input) Result {
 	r.Exp = parse.ParseExperience(in.Title, text)
 	r.WorkMode, r.OfficeDays, r.WorkSource = workMode(in)
 	r.Seniority, r.SeniorityConfidence = seniority(in.Title, r.JobType, r.Exp)
+	r.Suggested = suggestExperience(r.Seniority, r.SeniorityConfidence, r.Exp.Known)
 	r.Shift = shiftOf(in.Title + "\n" + text)
 	edu, fields, batches := eligibility(text)
 	r.EducationLevel = edu.Level
@@ -254,7 +256,7 @@ func officeDays(text string) (int, bool) {
 }
 
 func seniority(title, jobType string, exp parse.Experience) (string, string) {
-	if s, ok := seniorityTitle(title, jobType); ok {
+	if s, ok := titleSeniority(title, jobType); ok {
 		return s, "high"
 	}
 	if !exp.Known || exp.MaxOnly {
@@ -271,42 +273,6 @@ func seniority(title, jobType string, exp parse.Experience) (string, string) {
 		return "entry", "medium"
 	}
 }
-
-func seniorityTitle(title, jobType string) (string, bool) {
-	t := strings.ToLower(title)
-	skipIntern := jobType == "full-time" || jobType == "contract" || jobType == "part-time"
-	switch {
-	case !skipIntern && internRe.MatchString(t):
-		return "intern", true
-	case directorRe.MatchString(t):
-		return "director+", true
-	case principalRe.MatchString(t):
-		return "principal", true
-	case managerRe.MatchString(t):
-		return "manager", true
-	case leadRe.MatchString(t):
-		return "lead/staff", true
-	case seniorRe.MatchString(t):
-		return "senior", true
-	case entryRe.MatchString(t):
-		return "entry", true
-	case midRe.MatchString(t):
-		return "mid", true
-	default:
-		return "", false
-	}
-}
-
-var (
-	internRe    = regexp.MustCompile(`(?i)\b(intern(?:ship)?s?|trainee)\b`)
-	directorRe  = regexp.MustCompile(`(?i)\b(director|vice president|\bvp\b|head of|chief)\b`)
-	principalRe = regexp.MustCompile(`(?i)\bprincipal\b`)
-	managerRe   = regexp.MustCompile(`(?i)\bmanager\b`)
-	leadRe      = regexp.MustCompile(`(?i)\b(staff|tech lead|\blead\b)\b`)
-	seniorRe    = regexp.MustCompile(`(?i)\b(senior|\bsr\.?\b)\b`)
-	entryRe     = regexp.MustCompile(`(?i)\b(junior|fresher|new grad|entry[- ]level)\b`)
-	midRe       = regexp.MustCompile(`(?i)\bmid[- ]level\b`)
-)
 
 func shiftOf(blob string) string {
 	switch {
@@ -447,6 +413,14 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 	if r.Exp.MonthsKnown {
 		d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
 		d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
+	}
+	if r.Suggested != nil {
+		s := r.Suggested
+		d.SuggestedExperience = &suggestedFact{
+			MinYears: s.MinYears, MaxYears: s.MaxYears, Cohort: s.Cohort, Label: s.Label,
+			Source: s.Source, Confidence: s.Confidence, Method: s.Method,
+			EvidenceDate: s.EvidenceDate, EvidenceEmployers: s.EvidenceEmployers, EvidencePosts: s.EvidencePosts,
+		}
 	}
 	if edu.Level != "" {
 		d.EducationLevel = &strFact{Value: edu.Level, Source: "rules", Confidence: "high"}

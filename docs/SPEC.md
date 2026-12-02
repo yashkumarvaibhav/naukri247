@@ -188,8 +188,10 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
-  **experience range** in years when stated (parse "2-4 years", "0-1 yrs", "3+ years", "fresher", "new grad",
-  "intern"), salary/stipend when stated, posted date, first seen, apply URL, plain-text description (HTML →
+  **experience range** in years when the employer states a number ("2-4 years", "0-1 yrs", "3+ years",
+  months). Qualitative fresher, new-grad, intern, junior, and trainee wording is not that range. A supported
+  title cohort may add a separate suggested range, labelled `Naukri24x7 suggested`, only in extraction details
+  (D-077); it is not a hard experience filter. Salary/stipend when stated, posted date, first seen, apply URL, plain-text description (HTML →
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
   `tech_category`).

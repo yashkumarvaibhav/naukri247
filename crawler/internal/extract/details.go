@@ -40,6 +40,20 @@ type yearsFact struct {
 	Confidence string      `json:"confidence"`
 }
 
+// suggestedFact is title-cohort provenance. It is not employer-stated experience.
+type suggestedFact struct {
+	MinYears          int    `json:"min_years"`
+	MaxYears          int    `json:"max_years"`
+	Cohort            string `json:"cohort"`
+	Label             string `json:"label"`
+	Source            string `json:"source"`
+	Confidence        string `json:"confidence"`
+	Method            string `json:"method"`
+	EvidenceDate      string `json:"evidence_date"`
+	EvidenceEmployers int    `json:"evidence_employers"`
+	EvidencePosts     int    `json:"evidence_posts"`
+}
+
 // Details is every extracted fact that has a value. Filter columns repeat the
 // subset used for search. Empty means the posting did not state it.
 type Details struct {
@@ -51,8 +65,9 @@ type Details struct {
 	Shift                *strFact   `json:"shift,omitempty"`
 	ExpMin               *intFact   `json:"exp_min,omitempty"`
 	ExpMax               *intFact   `json:"exp_max,omitempty"`
-	ExpMonthsMin         *intFact   `json:"exp_months_min,omitempty"`
-	ExpMonthsMax         *intFact   `json:"exp_months_max,omitempty"`
+	ExpMonthsMin         *intFact       `json:"exp_months_min,omitempty"`
+	ExpMonthsMax         *intFact       `json:"exp_months_max,omitempty"`
+	SuggestedExperience  *suggestedFact `json:"suggested_experience,omitempty"`
 	EducationLevel       *strFact   `json:"education_level,omitempty"`
 	EquivalentExperience *boolFact  `json:"equivalent_experience,omitempty"`
 	EducationFields      *strsFact  `json:"education_fields,omitempty"`
