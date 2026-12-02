@@ -13,7 +13,7 @@ Branch `task/04f-combined-job-profile`. 2026-12-02. CI only; nothing built or te
 - [x] Resume reading is not described as a save
 - [x] Actions evidence recorded below. `e331839d42e484fa478f84b66c37135716eb7c25` is green on web, crawler and api. Production viewport pngs were inspected from the release-review artifact.
 - [x] Wide saved profile stacks share a top edge. Phone and panel keep document order. The empty card stays full width. `c80e9deaa679f2a4800d40a780e62dae03388232` is green on web, crawler and api.
-- [ ] Panel sign-out timeout is diagnosed and bounded. Exact-head Actions for that fix are not recorded yet.
+- [x] Panel sign-out timeout is diagnosed and bounded. Exact-head Actions for `50ede6d1623d7cf9f1c88134e7bd3c9097c35f8a` passed on web, crawler and api.
 
 ## What changed
 
@@ -88,7 +88,17 @@ The rectangle check in `profile-view.spec.ts` passed on both projects in the con
 
 The timeout snapshots are the jobs page still filtered to paypal, with the signed-in header, and the profile dialog already replaced by "Sign in to open your profile" / "Your session has ended or this account is unavailable." Focus sits on the document root. That panel body is what `ended()` writes when the accounts page posts `BroadcastChannel("naukri247-account")`, which the "Sign out this session" handler does immediately before `location.assign("/signin")`. The desktop snapshot is `46801662435` `error-context.md`. The mobile snapshot from `46796427406` attempt 2 is the same dialog. `revealInPanel` and the Close / Open full page / Cancel confirms had already run; the editor in `panel-editing-light` is still the normal Basics form. The waiter was the sign-out click. Its action timeout is the Playwright default of 0, and a click waits for a navigation that starts during it. The jobs panel had already updated, and the click never returned before the test clock ran out.
 
-The profile-view helpers now name that sequence. A held profile or catalog request is released in `finally` and then falls through, so a failed assertion cannot leave the route parked for the rest of the test. `revealInPanel` fails within 15s with the field name if the input is gone. `answerConfirm` accepts or dismisses inside the dialog event and reports the page URL if the dialog does not open; it no longer swallows that timeout. The sign-out is still a pointer click. The click does not wait for the next document's load. The test waits until the accounts URL commits to `/signin`, then until the Sign in heading is visible, and still requires the jobs panel to show the signed-out copy. Close, Cancel, Escape, Enter and Open full page stay pointer or keyboard actions. Nothing was retried, skipped, or given a longer test timeout. The screenshots and the layout are unchanged. The product already showed the signed-out panel in both failure snapshots, so the sign-out screen was not changed.
+The profile-view helpers now name that sequence. A held profile or catalog request is released in `finally` and then falls through, so a failed assertion cannot leave the route parked for the rest of the test. `revealInPanel` fails within 15s with the field name if the input is gone. `answerConfirm` accepts or dismisses inside the dialog event and reports the page URL if the dialog does not open; it no longer swallows that timeout. The sign-out is still a pointer click. The click does not wait for the next document's load. The test waits until the accounts URL commits to `/signin`, then until the Sign in heading is visible, and still requires the jobs panel to show the signed-out copy. Close, Cancel, Escape, Enter and Open full page stay pointer or keyboard actions. Keyboard and page close do not accept an action timeout, so those calls are raced against a 15s timer that names the key or the close. Nothing was retried, skipped, or given a longer test timeout. The screenshots and the layout are unchanged. The product already showed the signed-out panel in both failure snapshots, so the sign-out screen was not changed.
+
+The tested head is `50ede6d1623d7cf9f1c88134e7bd3c9097c35f8a`. `cbbef8e` pushed the same browser bounds but failed web typecheck because `keyboard.press` and `page.close` do not take `timeout` (web run `46806658354`). That commit is not the result below.
+
+| Workflow | Run | Result |
+|---|---|---|
+| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806847383 | success |
+| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806847459 | success |
+| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806847368 | success |
+
+On that API run the connected browser step and the production step both passed, so the jobs-down step ran as well. The production command is still the full file list, including `profile-view.spec.ts` and `panel-interaction.spec.ts`, with retries left at 0 and the 180s panel test timeout left as it was. Nothing was merged or deployed.
 
 ## Limitations
 
