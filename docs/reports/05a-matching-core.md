@@ -4,7 +4,7 @@
 
 ## Progress / handoff
 
-**Provenance correction is in this commit.** The earlier green API run https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 is `f26120c68083ce021f9cb15e509875366d147b3d` and does not include this correction. Local Maven was not run. No production data is read.
+**Provenance correction is green.** Verified SHA `83edecd5c5607e943e2683364374de13df36857e`. API https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016273, web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016410, and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016406 all succeeded. `MatchingTest` is 20/20. The earlier green API run https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 is `f26120c68083ce021f9cb15e509875366d147b3d` and does not include this correction. Local Maven was not run. No production data is read.
 
 The correction follows audited 02e-b (`e6a8fc3` in `naukri247-02e-b-title-seniority`) and the 03f checklist: employer numbers win, and a numeric estimate exists only as a validated `details.suggested_experience` fact.
 
@@ -108,7 +108,8 @@ Runs on this branch:
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run before the provenance correction. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809516192 failed test compile: `score(null, …)` matched both the profile overload and a prepared-skill overload. The prepared path is now `scorePrepared`.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809981943 compiled and failed one label: a score of 42 is Possible match, not Show more. The other 19 `MatchingTest` cases passed.
-- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810456778 (`ff6d0c634674c5f22b97a2c55af7c0aef3c298a7`) passed `mvn verify`, including `MatchingTest`. Its final formatting check is the reason the following commit matches google-java-format 1.37.0.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810456778 (`ff6d0c634674c5f22b97a2c55af7c0aef3c298a7`) passed `mvn verify`, including `MatchingTest`, then failed the final formatting check.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016273 (`83edecd5c5607e943e2683364374de13df36857e`) is the green `api` run. Surefire: `Tests run: 20, Failures: 0, Errors: 0, Skipped: 0` in `MatchingTest`. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016410 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46811016406 also succeeded.
 
 The helper is `readBatchYears`. The four `fitJob` arguments call `build()`.
 
