@@ -157,6 +157,9 @@ export function parseLiveJob(value: unknown): LiveJob | null {
     applyUrl: typeof value.applyUrl === "string" ? value.applyUrl.slice(0, 2000) : "",
     description,
     descriptionTruncated: value.descriptionTruncated === true,
+    ...(value.workMode === "remote" || value.workMode === "hybrid" || value.workMode === "onsite"
+      ? { workMode: value.workMode, workModeFromDescription: value.workModeFromDescription === true }
+      : {}),
     facts: parseJobFacts(value, card.experienceMin, card.experienceMax),
   };
 }

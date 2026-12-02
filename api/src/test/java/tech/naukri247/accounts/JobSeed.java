@@ -466,6 +466,16 @@ public final class JobSeed {
     monthFacts(c, 9022, true, null, 6);
     monthFacts(c, 9023, false, 18, 18); // Older archive included both bounds for 18+ months.
     monthFacts(c, 9024, true, 6, 6);
+    try (var statement = c.createStatement()) {
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET work_mode = 'hybrid',
+                 details = details || '{"work_mode":{"value":"hybrid","source":"rules","confidence":"high"}}'::jsonb
+           WHERE id = 9001
+          """);
+      statement.executeUpdate("UPDATE jobs.jobs SET work_mode = 'onsite' WHERE id = 9004");
+    }
   }
 
   private static void monthFacts(Connection c, long id, boolean marked, Integer min, Integer max)

@@ -259,10 +259,14 @@ class JobsIntegrationTest {
     assertEquals(List.of("software_it"), intern.get("domains"));
     var paypal = json("/api/jobs/9001");
     assertEquals(true, paypal.get("descriptionTruncated"));
+    assertEquals("hybrid", paypal.get("workMode"));
+    assertEquals(true, paypal.get("workModeFromDescription"));
     assertTrue(((String) paypal.get("description")).length() <= Jobs.DESCRIPTION_LIMIT);
     assertTrue(((String) paypal.get("description")).startsWith("Role overview\n\nParagraph 1."));
     var unstated = json("/api/jobs/9004");
     assertEquals("not-stated", unstated.get("jobType"));
+    assertNull(unstated.get("workMode"));
+    assertEquals(false, unstated.get("workModeFromDescription"));
     assertEquals("", unstated.get("description"));
     assertNull(unstated.get("experienceMin"));
     assertNull(unstated.get("experienceMax"));

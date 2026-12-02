@@ -37,12 +37,12 @@ public class Jobs {
       "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at";
 
   /**
-   * Detail-only projection from migration 011. List and preview queries do not select these.
+   * Detail-only projection from migrations 011 and 012. List and preview queries do not select these.
    * Suggested years are not a hard experience filter.
    */
   static final String FACT_COLUMNS =
       "pay_min,pay_max,pay_unit,pay_basis,stipend_min,stipend_max,stipend_unit,foreign_pay,suggested_min,suggested_max,suggested_label,"
-          + "employer_numeric_experience,experience_months_min,experience_months_max";
+          + "employer_numeric_experience,experience_months_min,experience_months_max,published_work_mode,work_mode_from_description";
 
   static final int MONEY_LIMIT = 1_000_000_000;
   static final Pattern FOREIGN_PAY = Pattern.compile("[A-Z]{3} \\d{4,12}(-\\d{4,12})?");
@@ -444,6 +444,10 @@ public class Jobs {
 
   /** Private detail facts. Employer numbers and ambiguous legacy years suppress the suggestion. */
   static void facts(ResultSet rs, Map<String, Object> out) throws SQLException {
+    String workMode = rs.getString("published_work_mode");
+    out.put("workMode", workMode);
+    out.put(
+        "workModeFromDescription", workMode != null && rs.getBoolean("work_mode_from_description"));
     Integer monthsMin = month(rs.getObject("experience_months_min", Integer.class));
     Integer monthsMax = month(rs.getObject("experience_months_max", Integer.class));
     if (monthsMin != null && monthsMax != null && monthsMin > monthsMax) {

@@ -47,6 +47,8 @@ export interface LiveJob extends PreviewJob {
   jobType: JobType;
   description: string;
   descriptionTruncated: boolean;
+  workMode?: "remote" | "hybrid" | "onsite";
+  workModeFromDescription?: boolean;
   facts: JobFacts;
 }
 
