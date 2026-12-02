@@ -595,7 +595,7 @@ public class Matching {
           strs(details, "education_fields"),
           strFact(details, "min_cgpa"),
           strFact(details, "min_percent"),
-          batchYears(details),
+          readBatchYears(details),
           salary,
           postedAt);
     }
@@ -1811,7 +1811,7 @@ public class Matching {
     return List.copyOf(out);
   }
 
-  private static List<Integer> batchYears(JsonNode details) {
+  private static List<Integer> readBatchYears(JsonNode details) {
     JsonNode node = fact(details, "batch_years");
     if (node == null) return List.of();
     JsonNode value = node.get("value");

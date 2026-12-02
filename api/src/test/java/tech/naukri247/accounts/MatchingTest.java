@@ -46,18 +46,18 @@ class MatchingTest {
 
   @Test
   void bandEdgesComeFromTheScore() {
-    var perfect = score(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()));
+    var perfect = score(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()).build());
     assertScore(perfect, 100, "Strong match", 1000, 1000, 1000, 1000);
 
     var strongEdge =
-        score(custom("Matchskill", 3), fitSearch(), fitJob(names("Matchskill", 5), List.of()));
+        score(custom("Matchskill", 3), fitSearch(), fitJob(names("Matchskill", 5), List.of()).build());
     assertScore(strongEdge, 80, "Strong match", 600, 1000, 1000, 1000);
 
     var goodEdge =
         score(
             profile(names("Matchskill", 9), names("Prefskill", 2)),
             fitSearch(),
-            fitJob(names("Matchskill", 9), names("Prefskill", 23)));
+            fitJob(names("Matchskill", 9), names("Prefskill", 23)).build());
     assertScore(goodEdge, 79, "Good match", 580, 1000, 1000, 1000);
 
     var goodFloor = score(recent("Java"), missSearch(), missJob(List.of("Java")));
@@ -98,7 +98,7 @@ class MatchingTest {
 
   @Test
   void evaluateKeepsEdgesThatPassAndDropsHardMisses() {
-    var shown = matching.evaluate(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()));
+    var shown = matching.evaluate(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()).build());
     assertTrue(shown.shown());
     assertEquals(100, shown.score());
     assertEquals("Strong match", shown.band());

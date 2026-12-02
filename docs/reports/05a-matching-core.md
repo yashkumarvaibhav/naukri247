@@ -4,7 +4,7 @@
 
 ## Progress / handoff
 
-**Ready for API Actions.** The scoring core, synthetic tests, this report, and the traceability rows are in the branch. Local Maven was not run: the laptop does not run the API suite, and verification is the `accounts` job in `.github/workflows/api.yml`. The completion note adds the pushed SHA and the Actions run URL. No production data is read.
+**Compile fix pushed for API Actions.** The first `api` run failed in `mvn verify` before tests: inside `JobOpening`, the record accessor `batchYears()` hid the helper that reads extraction JSON, and four tests passed a builder where `JobOpening` was required. That run is https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804456833 on `a4499e073f4797d3061a644110eeb4af3d3b8d9c`. This commit is the one to re-run. Local Maven was not run. No production data is read.
 
 The next private on-demand slice calls `Matching.evaluate`. It still has to load openings (columns plus `jobs.details`), apply the same filters in SQL where that is cheaper, and persist a snapshot. This slice does not do that.
 
@@ -92,6 +92,8 @@ Shift, notice, and bond are not filtered.
 ## CI
 
 Workflow `.github/workflows/api.yml`, job `accounts`, on push. `MatchingTest` runs inside the suite step because Surefire runs every test under `api/src/test`. The matching tests do not need the database; the job still provisions Postgres 18 and the other API checks.
+
+Failed compile (not a test result): https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804456833 — `Matching.java:598` `batchYears(JsonNode)` resolved to the record accessor. Fixed by renaming the helper to `readBatchYears` and calling `build()` on the four `fitJob` arguments.
 
 Exact suite command, after Temurin 25, the profile-catalog parity check, and google-java-format 1.37.0 `--replace` (whitespace only; the step does not fail the build on a diff):
 
