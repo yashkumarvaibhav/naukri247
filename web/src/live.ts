@@ -1,7 +1,7 @@
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { DOMAIN_IDS, JOB_TYPES } from "./types.ts";
-import type { Domain, JobQuery, JobType, LiveJob, PreviewJob } from "./types.ts";
+import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, PreviewJob } from "./types.ts";
 
 /** One page of the live list (D-068): newest first, 20 per page, opaque keyset cursors. */
 export interface LiveList {
@@ -39,6 +39,49 @@ function text(value: unknown, limit: number): string | null {
 
 function year(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 60 ? value : null;
+}
+
+const MONEY_LIMIT = 1_000_000_000;
+const FOREIGN_PAY = /^[A-Z]{3} \d{4,12}(?:-\d{4,12})?$/;
+
+function money(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MONEY_LIMIT ? value : null;
+}
+
+function bounds(minRaw: unknown, maxRaw: unknown, read: (value: unknown) => number | null): { min: number | null; max: number | null } {
+  const min = read(minRaw);
+  const max = read(maxRaw);
+  if (min !== null && max !== null && min > max) return { min: null, max: null };
+  return { min, max };
+}
+
+/**
+ * Detail-only facts. A number without an explicit unit is dropped. A suggestion is dropped when
+ * the employer already stated years, or when the label is not the calibrated text.
+ */
+export function parseJobFacts(value: Record<string, unknown>, experienceMin: number | null, experienceMax: number | null): JobFacts {
+  const pay = bounds(value.payMin, value.payMax, money);
+  const payUnit: PayUnit | null = value.payUnit === "INR/year" || value.payUnit === "INR/month" ? value.payUnit : null;
+  const payOk = payUnit !== null && (pay.min !== null || pay.max !== null);
+  const payBasis: PayBasis | null = payOk && (value.payBasis === "ctc" || value.payBasis === "fixed") ? value.payBasis : null;
+  const stipend = bounds(value.stipendMin, value.stipendMax, money);
+  const stipendOk = value.stipendUnit === "INR/month" && (stipend.min !== null || stipend.max !== null);
+  const foreignPay = typeof value.foreignPay === "string" && FOREIGN_PAY.test(value.foreignPay) ? value.foreignPay : null;
+  const suggested = bounds(value.suggestedMin, value.suggestedMax, year);
+  const suggestOk = experienceMin === null && experienceMax === null && value.suggestedLabel === "Naukri24x7 suggested" && suggested.min !== null && suggested.max !== null;
+  return {
+    payMin: payOk ? pay.min : null,
+    payMax: payOk ? pay.max : null,
+    payUnit: payOk ? payUnit : null,
+    payBasis,
+    stipendMin: stipendOk ? stipend.min : null,
+    stipendMax: stipendOk ? stipend.max : null,
+    stipendUnit: stipendOk ? "INR/month" : null,
+    foreignPay,
+    suggestedMin: suggestOk ? suggested.min : null,
+    suggestedMax: suggestOk ? suggested.max : null,
+    suggestedLabel: suggestOk ? "Naukri24x7 suggested" : null,
+  };
 }
 
 /** One card from the API, or null when it can't be shown safely (skipped, not fatal). */
@@ -106,6 +149,7 @@ export function parseLiveJob(value: unknown): LiveJob | null {
     applyUrl: typeof value.applyUrl === "string" ? value.applyUrl.slice(0, 2000) : "",
     description,
     descriptionTruncated: value.descriptionTruncated === true,
+    facts: parseJobFacts(value, card.experienceMin, card.experienceMax),
   };
 }
 

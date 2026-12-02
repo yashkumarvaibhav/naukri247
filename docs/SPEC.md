@@ -112,7 +112,12 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
   worldwide, or `location_unknown`; at least one known domain) with id, title, company, domains, locations,
   experience range, `job_type`, `posted_at`, `listed_at = COALESCE(posted_at, first_seen_at)`, apply URL and the
-  gzip description (CR-7). Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
+  gzip description (CR-7). Migration `011_published_job_facts` (010 is reserved for Keka/Zoho) appends a typed
+  projection: India pay (`pay_min` / `pay_max`, `pay_unit` `INR/year` or `INR/month`, `pay_basis` `ctc` or `fixed`),
+  stipend (`INR/month`), `foreign_pay`, and `suggested_min` / `suggested_max` / `suggested_label`. A number is
+  present only when the jobs column and `details` provenance agree and the unit is explicit. Suggested years are
+  published only when `experience_min` and `experience_max` are both null, and they are not copied into those
+  columns. The view still does not expose `details`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
   `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
   or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
@@ -124,7 +129,10 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
-  Unknown or hidden ids → 404.
+  The same read adds the 011 projection: `payMin`, `payMax`, `payUnit` (`INR/year` or `INR/month`), `payBasis`
+  (`ctc` or `fixed`), `stipendMin`, `stipendMax`, `stipendUnit` (`INR/month`), `foreignPay`, `suggestedMin`,
+  `suggestedMax`, and `suggestedLabel` (exactly `Naukri24x7 suggested`, and only when both employer year bounds
+  are null). The list does not select these columns. Unknown or hidden ids → 404.
 - **LJ-4 Limits.** Gateway key, Origin/CSRF and session rules as RL-3 / AU-; per-user fixed one-minute windows: 60
   list and 120 job-page reads (429 + `Retry-After`); 3 s statement timeout; the existing pool of 4; no query text,
   user or SQL in logs.

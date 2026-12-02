@@ -3,7 +3,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, postedLabel } from "./labels.ts";
+import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import type { HomeStats } from "./stats.ts";
 import { agoLabel, formatIstDate } from "./time.ts";
@@ -434,6 +434,42 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
   });
 }
 
+/** Employer years, or the calibrated suggestion when the employer stated none. */
+function experienceFact(job: PreviewJob | LiveJob): string {
+  const facts = "facts" in job ? job.facts : null;
+  if (
+    facts !== null
+    && facts.suggestedLabel === "Naukri24x7 suggested"
+    && job.experienceMin === null
+    && job.experienceMax === null
+    && facts.suggestedMin !== null
+    && facts.suggestedMax !== null
+  ) {
+    return `<div><dt>Experience</dt><dd class="suggested-experience"><span class="suggested-years">${escapeHtml(yearInterval(facts.suggestedMin, facts.suggestedMax))}</span><span class="fact-note">${escapeHtml(facts.suggestedLabel)}</span></dd></div>`;
+  }
+  return `<div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>`;
+}
+
+/** Supported compensation only. The saved snapshot has no facts object, so this row stays off that fallback. */
+function payFacts(job: PreviewJob | LiveJob): string {
+  if (!("facts" in job)) return "";
+  const facts = job.facts;
+  const rows: string[] = [];
+  const period = facts.payUnit === "INR/year" ? "a year" : facts.payUnit === "INR/month" ? "a month" : null;
+  const pay = period === null ? null : moneyInterval(facts.payMin, facts.payMax, period);
+  if (pay !== null) {
+    const basis = facts.payBasis === "ctc" ? ", CTC" : facts.payBasis === "fixed" ? ", fixed pay" : "";
+    rows.push(`<div><dt>Pay</dt><dd>${escapeHtml(pay + basis)}</dd></div>`);
+  }
+  const stipend = facts.stipendUnit === "INR/month" ? moneyInterval(facts.stipendMin, facts.stipendMax, "a month") : null;
+  if (stipend !== null) rows.push(`<div><dt>Stipend</dt><dd>${escapeHtml(stipend)}</dd></div>`);
+  if (facts.foreignPay !== null) {
+    rows.push(`<div><dt>Stated pay</dt><dd>${escapeHtml(facts.foreignPay)}<span class="fact-note">Not converted to INR</span></dd></div>`);
+  }
+  if (rows.length === 0) rows.push(`<div><dt>Pay</dt><dd>Pay not stated</dd></div>`);
+  return rows.join("");
+}
+
 /** The signed-in job, with Apply before the plain-text detail. Share uses the canonical site URL. */
 export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null): string {
   const apply = employerApplyUrl(job.applyUrl);
@@ -460,7 +496,8 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
       <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
       <dl>
         <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
-        <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
+        ${experienceFact(job)}
+        ${payFacts(job)}
         <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
         <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
         ${type}

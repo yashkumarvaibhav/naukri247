@@ -311,7 +311,17 @@ input[type="search"], input[type="text"], input[type="number"] {
 .footer { margin-bottom: 40px; font-size: 13px; }
 .detail dl { display: grid; gap: 12px; margin: 18px 0; }
 .detail dt { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.detail dd { margin: 2px 0 0; }
+.detail dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.suggested-years { display: block; }
+.fact-note {
+  display: block;
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+  font: 500 12px "DM Mono", ui-monospace, monospace;
+  letter-spacing: 0.02em;
+}
 .chip.type { border-color: var(--accent); color: var(--text); }
 .notice { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin: 14px 0; color: var(--text); max-width: 72ch; }
 .description { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; max-width: 72ch; }

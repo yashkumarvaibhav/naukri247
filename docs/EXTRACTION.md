@@ -137,7 +137,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - **Job card:** match %, title, company, sub-domain tags, city / work mode, experience, INR pay or stipend, "fresher
   friendly", "bond" warning, "closes in N days".
 - **Job page "Key facts" box:** every extracted field that has a value, grouped as above, with "from the description"
-  hints for medium/low confidence.
+  hints for medium/low confidence. **03f shows a narrower private-detail slice:** employer years, India pay with
+  an explicit `INR/year` or `INR/month` unit (CTC or fixed when recorded), monthly stipend, a foreign range
+  labelled as not converted, and `details.suggested_experience` only when employer years are absent. The visible
+  suggestion text is `suggested_experience.label` (`Naukri24x7 suggested`). Pay is not inferred from a title.
 - **Filters (SF-4 additions):** seniority, shift, education level, **batch year** ("I graduate in 2026"), max notice
   period, no bond, internship stipend, benefits (later).
 - **Matching (MA-1):** required skills count more than preferred; education/batch eligibility can be a hard filter

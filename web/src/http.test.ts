@@ -333,6 +333,8 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.equal(shareBlock(paypal).includes("example.com"), false);
   const unknown = await text(await get("/jobs/soft-unknown"));
   assert.match(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
+  assert.match(unknown, /<dt>Pay<\/dt><dd>Pay not stated<\/dd>/);
+  assert.equal(unknown.includes("Naukri24x7 suggested"), false);
   const filtered = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"));
   assert.match(filtered, /href="\/jobs\?q=paypal" data-panel-close/);
   assert.match(filtered, /aria-current="page"/);
@@ -418,6 +420,9 @@ test("jobs read failure after a valid session shows the saved list with updated 
     assert.match(page, /You&#39;re seeing the saved list, updated/);
     assert.match(page, /href="https:\/\/example.com\/jobs\/paypal"/);
     assert.equal(page.includes("About the job"), false);
+    assert.equal(page.includes("<dt>Pay"), false);
+    assert.equal(page.includes("Naukri24x7 suggested"), false);
+    assert.equal(page.includes("₹"), false);
   }
   const limited = await get("/jobs", "", jobsAnswer(429));
   assert.equal(limited.status, 429);
@@ -480,7 +485,7 @@ test("signed-out single job is title and company, then a safe sign-in return", a
   assert.match(html, /href="\/signup\?next=%2Fjobs%2Fsoft-paypal"/);
   assert.match(html, /naukri<span>24x7<\/span>/);
   assert.ok(html.includes(FOOTER_DISCLAIMER));
-  for (const forbidden of ["Bengaluru", "example.com", "Apply on the company", "About the job", "<dt>Location", "<dt>Experience", "Platform Engineer", "Cisco", "Hyderabad", 'class="detail"', 'class="card"', 'class="job-split"', "og:description\" content=\"Sr"]) {
+  for (const forbidden of ["Bengaluru", "example.com", "Apply on the company", "About the job", "<dt>Location", "<dt>Experience", "<dt>Pay", "Naukri24x7 suggested", "₹", "Platform Engineer", "Cisco", "Hyderabad", 'class="detail"', 'class="card"', 'class="job-split"', "og:description\" content=\"Sr"]) {
     assert.equal(html.includes(forbidden), false, forbidden);
   }
   assert.deepEqual(seen, ["/api/jobs/soft-paypal/preview"]);

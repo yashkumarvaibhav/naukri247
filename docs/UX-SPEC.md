@@ -165,7 +165,14 @@ Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** row (`Not stated` when
 unknown) and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
-The company site has the details." when empty. No match %, bands or Key facts yet.
+The company site has the details." when empty. No match %, bands or full Key facts box yet.
+**03f (D-077).** The private detail also shows employer experience with its year unit, supported pay, and a
+suggestion when the employer stated no years. Annual pay is labelled "a year" and, when the archive period is
+month, "a month". CTC or fixed pay is named. A stipend is its own row, "a month". A foreign range is shown in
+its own currency with "Not converted to INR" and is not an India salary. Missing pay says "Pay not stated".
+The suggestion's visible text is exactly "Naukri24x7 suggested", with a left border so it is not only a colour
+change. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out
+title/company preview do not show pay or the suggestion.
 When live jobs can't be read, the saved list keeps its old lede ("Explore the saved jobs. …") under the notice below.
 
 **Signed-in panel (D-052).** Choosing a job keeps the list and opens that job beside it from 960px up, and as a
