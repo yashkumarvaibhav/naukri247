@@ -23,7 +23,8 @@ final class MatchingJobsRead {
           + "suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,"
           + "suggested_evidence_date,suggested_employers,suggested_posts";
   // Mirror ProfileCatalog.norm for public job strings. Always parameterize user input.
-  private static final String NORMALIZE = "btrim(regexp_replace(lower(%s), '[^[:alnum:]+#./]+', ' ', 'g'))";
+  private static final String NORMALIZE =
+      "btrim(regexp_replace(lower(%s), '[^[:alnum:]+#./]+', ' ', 'g'))";
   private static final String CITY = NORMALIZE.formatted("city");
   private final JdbcTemplate read;
   private final TransactionTemplate snapshotRead;
@@ -50,32 +51,46 @@ final class MatchingJobsRead {
 
   /** Consistent database cut and streaming fetch inside one read-only transaction. */
   Batch candidates(Where filters, int cap, Consumer<Matching.JobOpening> score) {
-    return snapshotRead.execute(status -> {
-      Watermark watermark = read.queryForObject(
-          "SELECT statement_timestamp(), COALESCE((SELECT id FROM " + VIEW
-              + " ORDER BY id DESC LIMIT 1), 0)",
-          (rs, index) -> new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
-      var args = new ArrayList<>(filters.args);
-      args.add(cap + 1);
-      int[] count = {0};
-      read.query(
-          "SELECT id,locations,experience_min,experience_max," + SCORER_FACTS + " FROM " + VIEW
-              + filters.sql + " ORDER BY listed_at DESC, id DESC LIMIT ?",
-          (RowCallbackHandler) rs -> {
-            if (count[0]++ < cap) score.accept(opening(rs));
-          },
-          args.toArray());
-      return new Batch(watermark, count[0] > cap);
-    });
+    return snapshotRead.execute(
+        status -> {
+          Watermark watermark =
+              read.queryForObject(
+                  "SELECT statement_timestamp(), COALESCE((SELECT id FROM "
+                      + VIEW
+                      + " ORDER BY id DESC LIMIT 1), 0)",
+                  (rs, index) ->
+                      new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
+          var args = new ArrayList<>(filters.args);
+          args.add(cap + 1);
+          int[] count = {0};
+          read.query(
+              "SELECT id,locations,experience_min,experience_max,"
+                  + SCORER_FACTS
+                  + " FROM "
+                  + VIEW
+                  + filters.sql
+                  + " ORDER BY listed_at DESC, id DESC LIMIT ?",
+              (RowCallbackHandler)
+                  rs -> {
+                    if (count[0]++ < cap) score.accept(opening(rs));
+                  },
+              args.toArray());
+          return new Batch(watermark, count[0] > cap);
+        });
   }
 
   boolean newJobs(Where filters, Watermark seenThrough) {
     var args = new ArrayList<>(filters.args);
     args.add(seenThrough.time());
     args.add(seenThrough.highestId());
-    return Boolean.TRUE.equals(read.queryForObject(
-        "SELECT EXISTS (SELECT 1 FROM " + VIEW + filters.sql + " AND (first_seen_at > ? OR id > ?))",
-        Boolean.class, args.toArray()));
+    return Boolean.TRUE.equals(
+        read.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM "
+                + VIEW
+                + filters.sql
+                + " AND (first_seen_at > ? OR id > ?))",
+            Boolean.class,
+            args.toArray()));
   }
 
   /**
@@ -91,28 +106,48 @@ final class MatchingJobsRead {
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
     return read.query(
-        "SELECT " + Jobs.COLUMNS + "," + SCORER_FACTS
+        "SELECT "
+            + Jobs.COLUMNS
+            + ","
+            + SCORER_FACTS
             + ",fresher_friendly,pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
-            + " JOIN " + VIEW + " AS p USING (id)" + filters.sql
+            + " JOIN "
+            + VIEW
+            + " AS p USING (id)"
+            + filters.sql
             + " ORDER BY ranked.ord LIMIT ?",
-        (rs, n) -> new LiveRow(start + rs.getInt("ord") - 1, Jobs.card(rs), opening(rs),
-            rs.getBoolean("fresher_friendly"), pay(rs, "pay"), pay(rs, "stipend")),
+        (rs, n) ->
+            new LiveRow(
+                start + rs.getInt("ord") - 1,
+                Jobs.card(rs),
+                opening(rs),
+                rs.getBoolean("fresher_friendly"),
+                pay(rs, "pay"),
+                pay(rs, "stipend")),
         args.toArray());
   }
 
   record LiveRow(
-      int position, Map<String, Object> card, Matching.JobOpening opening, boolean fresherFriendly,
-      Pay pay, Pay stipend) {}
+      int position,
+      Map<String, Object> card,
+      Matching.JobOpening opening,
+      boolean fresherFriendly,
+      Pay pay,
+      Pay stipend) {}
 
   record Pay(Integer min, Integer max, String unit, String basis) {}
 
   private static Pay pay(ResultSet rs, String prefix) throws SQLException {
     String unit = rs.getString(prefix + "_unit");
-    return unit == null ? null : new Pay(rs.getObject(prefix + "_min", Integer.class),
-        rs.getObject(prefix + "_max", Integer.class), unit,
-        prefix.equals("pay") ? rs.getString("pay_basis") : null);
+    return unit == null
+        ? null
+        : new Pay(
+            rs.getObject(prefix + "_min", Integer.class),
+            rs.getObject(prefix + "_max", Integer.class),
+            unit,
+            prefix.equals("pay") ? rs.getString("pay_basis") : null);
   }
 
   private static Matching.JobOpening opening(ResultSet rs) throws SQLException {
@@ -149,10 +184,15 @@ final class MatchingJobsRead {
     Integer min = rs.getObject("suggested_min", Integer.class);
     if (min == null) return null;
     return new Matching.SuggestedExperience(
-        min, rs.getInt("suggested_max"), Objects.toString(rs.getString("suggested_cohort"), ""),
-        rs.getString("suggested_label"), Matching.SuggestedExperience.SOURCE,
-        Matching.SuggestedExperience.CONFIDENCE, rs.getString("suggested_method"),
-        rs.getString("suggested_evidence_date"), rs.getInt("suggested_employers"),
+        min,
+        rs.getInt("suggested_max"),
+        Objects.toString(rs.getString("suggested_cohort"), ""),
+        rs.getString("suggested_label"),
+        Matching.SuggestedExperience.SOURCE,
+        Matching.SuggestedExperience.CONFIDENCE,
+        rs.getString("suggested_method"),
+        rs.getString("suggested_evidence_date"),
+        rs.getInt("suggested_employers"),
         rs.getInt("suggested_posts"));
   }
 
@@ -170,15 +210,20 @@ final class MatchingJobsRead {
     var where = new Where();
     if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
     if (!query.roles().isEmpty())
-      where.and("(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
-          array(roles), array(query.roles()));
+      where.and(
+          "(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
+          array(roles),
+          array(query.roles()));
     if (!query.jobTypes().isEmpty()) {
       var types = query.jobTypes().stream().map(type -> type.replace('_', '-')).toList();
-      where.and("(job_type <> ALL (?::text[]) OR job_type = ANY (?::text[]))",
-          array(Jobs.TYPES), array(types));
+      where.and(
+          "(job_type <> ALL (?::text[]) OR job_type = ANY (?::text[]))",
+          array(Jobs.TYPES),
+          array(types));
     }
     if (!query.workModes().isEmpty())
-      where.and("(published_work_mode IS NULL OR published_work_mode = ANY (?::text[]))",
+      where.and(
+          "(published_work_mode IS NULL OR published_work_mode = ANY (?::text[]))",
           array(query.workModes()));
     experience(where, query);
     location(where, query);
@@ -186,7 +231,9 @@ final class MatchingJobsRead {
     for (String name : query.mustHaveSkills())
       where.and(
           "EXISTS (SELECT FROM unnest(skills_required || skills_preferred) AS skill"
-              + " WHERE " + NORMALIZE.formatted("skill") + " = ANY (?::text[]))",
+              + " WHERE "
+              + NORMALIZE.formatted("skill")
+              + " = ANY (?::text[]))",
           array(skillAliases.getOrDefault(name, List.of(name))));
 
     if (!query.includeCompanies().isEmpty())
@@ -194,11 +241,15 @@ final class MatchingJobsRead {
     if (!query.excludeCompanies().isEmpty())
       where.and("lower(btrim(company)) <> ALL (?::text[])", array(query.excludeCompanies()));
     if (query.postedWithinDays() != null)
-      where.and("posted_at >= ?", query.asOf().minusDays(query.postedWithinDays())
-          .atStartOfDay().atOffset(ZoneOffset.UTC));
+      where.and(
+          "posted_at >= ?",
+          query.asOf().minusDays(query.postedWithinDays()).atStartOfDay().atOffset(ZoneOffset.UTC));
     if (query.minimumSalaryInr() != null)
-      where.and(query.hideUnstatedSalary() ? "salary_min_inr >= ?"
-          : "(salary_min_inr IS NULL OR salary_min_inr >= ?)", query.minimumSalaryInr());
+      where.and(
+          query.hideUnstatedSalary()
+              ? "salary_min_inr >= ?"
+              : "(salary_min_inr IS NULL OR salary_min_inr >= ?)",
+          query.minimumSalaryInr());
     else if (query.hideUnstatedSalary()) where.and("salary_min_inr IS NOT NULL");
     if (query.educationEligibility()) education(where, profile);
     return where;
@@ -207,25 +258,32 @@ final class MatchingJobsRead {
   private static void experience(Where where, Matching.SearchQuery query) {
     boolean bounded = query.experienceMin() != null || query.experienceMax() != null;
     if (!bounded && !query.hideUnknownExperience()) return;
-    where.and("(experience_min IS NULL OR experience_max IS NULL OR experience_min <= experience_max)");
+    where.and(
+        "(experience_min IS NULL OR experience_max IS NULL OR experience_min <= experience_max)");
     String stated = "(experience_min IS NOT NULL OR experience_max IS NOT NULL)";
     if (!bounded) {
       where.and(stated);
       return;
     }
-    String pass = "(" + stated + " AND COALESCE(experience_min, 0) <= ?"
-        + " AND COALESCE(experience_max, 60) >= ?)";
+    String pass =
+        "("
+            + stated
+            + " AND COALESCE(experience_min, 0) <= ?"
+            + " AND COALESCE(experience_max, 60) >= ?)";
     if (!query.hideUnknownExperience()) pass += " OR NOT " + stated;
     if (query.fresherFriendly()) pass += " OR fresher_friendly";
-    where.and("(" + pass + ")", Objects.requireNonNullElse(query.experienceMax(), 60),
+    where.and(
+        "(" + pass + ")",
+        Objects.requireNonNullElse(query.experienceMax(), 60),
         Objects.requireNonNullElse(query.experienceMin(), 0));
   }
 
   private static void location(Where where, Matching.SearchQuery query) {
     boolean placeFilter = !query.locations().isEmpty() || query.remoteIndia();
     if (!placeFilter && !query.hideUnknownLocation()) return;
-    String remote = "(published_work_mode IS NOT DISTINCT FROM 'remote'"
-        + " AND remote_scope IN ('india','apac','worldwide'))";
+    String remote =
+        "(published_work_mode IS NOT DISTINCT FROM 'remote'"
+            + " AND remote_scope IN ('india','apac','worldwide'))";
     String known = "EXISTS (SELECT FROM unnest(locations) AS city WHERE " + CITY + " <> '')";
     if (query.remoteIndia() || query.workModes().contains("remote"))
       known = "(" + known + " OR " + remote + ")";
@@ -237,7 +295,9 @@ final class MatchingJobsRead {
       matches.add(
           "EXISTS (SELECT FROM unnest(locations) AS city"
               + " CROSS JOIN unnest(?::text[]) AS wanted"
-              + " CROSS JOIN LATERAL (SELECT " + CITY + " AS actual) n"
+              + " CROSS JOIN LATERAL (SELECT "
+              + CITY
+              + " AS actual) n"
               + " WHERE actual = wanted OR (length(actual) >= 3 AND length(wanted) >= 3"
               + " AND (strpos(actual,wanted) > 0 OR strpos(wanted,actual) > 0)))");
       args.add(array(query.locations()));
@@ -255,10 +315,12 @@ final class MatchingJobsRead {
     if (!fields.isEmpty()) {
       if (Matching.engineeringFamily(fields)) fields.add("any engineering");
       fields.add("any degree");
-      where.and("(cardinality(education_fields) = 0 OR education_fields && ?::text[])", array(fields));
+      where.and(
+          "(cardinality(education_fields) = 0 OR education_fields && ?::text[])", array(fields));
     }
     if (profile.graduationYear() != null)
-      where.and("(cardinality(batch_years) = 0 OR ? = ANY (batch_years))", profile.graduationYear());
+      where.and(
+          "(cardinality(batch_years) = 0 OR ? = ANY (batch_years))", profile.graduationYear());
     Double grade = Matching.leadingNumber(profile.grade());
     if (grade != null && Double.isFinite(grade)) {
       String column = Matching.percentGrade(profile.grade()) ? "min_percent" : "min_cgpa";

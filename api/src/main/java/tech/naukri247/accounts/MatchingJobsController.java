@@ -42,9 +42,11 @@ final class MatchingJobsController {
     try {
       byte[] bytes = request.getInputStream().readNBytes(BODY_LIMIT + 1);
       if (bytes.length > BODY_LIMIT) throw new ApiError(413, "matching_request_too_large");
-      return Profiles.JSON.reader()
+      return Profiles.JSON
+          .reader()
           .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-          .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(bytes);
+          .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+          .readTree(bytes);
     } catch (ApiError e) {
       throw e;
     } catch (Exception e) {
@@ -55,7 +57,8 @@ final class MatchingJobsController {
   @ExceptionHandler(ApiError.class)
   ResponseEntity<?> expected(ApiError e) {
     if (e.retryAfter > 0)
-      return ResponseEntity.status(e.status).header("Retry-After", Long.toString(e.retryAfter))
+      return ResponseEntity.status(e.status)
+          .header("Retry-After", Long.toString(e.retryAfter))
           .body(Map.of("code", e.code, "retryAfter", e.retryAfter));
     return ResponseEntity.status(e.status).body(Map.of("code", e.code));
   }

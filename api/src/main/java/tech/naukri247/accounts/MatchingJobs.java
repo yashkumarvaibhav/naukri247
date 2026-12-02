@@ -22,7 +22,12 @@ final class MatchingJobs {
   private final Snapshots snapshots = new Snapshots();
   private final Semaphore active = new Semaphore(2);
 
-  MatchingJobs(Jobs jobs, Profiles profiles, ProfileCatalog catalog, Matching scorer, MatchingJobsRead read) {
+  MatchingJobs(
+      Jobs jobs,
+      Profiles profiles,
+      ProfileCatalog catalog,
+      Matching scorer,
+      MatchingJobsRead read) {
     this.jobs = jobs;
     this.profiles = profiles;
     this.catalog = catalog;
@@ -47,10 +52,11 @@ final class MatchingJobs {
     if (snapshot != null && (snapshot.user != user || position.index >= snapshot.ids.length))
       throw invalidCursor();
 
-    var profilesFound = jobs.a.db.query(
-        "SELECT version, document::text FROM app.profiles WHERE user_id=?",
-        (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2))),
-        user);
+    var profilesFound =
+        jobs.a.db.query(
+            "SELECT version, document::text FROM app.profiles WHERE user_id=?",
+            (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2))),
+            user);
     Saved saved = profilesFound.isEmpty() ? null : profilesFound.getFirst();
     if (snapshot != null && (saved == null || saved.version != snapshot.profileVersion))
       throw new ApiError(409, "matching_profile_changed");
@@ -60,9 +66,15 @@ final class MatchingJobs {
     if (!Boolean.TRUE.equals(computed.get("complete")))
       throw new ApiError(409, "matching_profile_required");
 
-    var inputs = MatchingFilters.parse(filters, saved.doc.path("preferences"),
-        ((Number) computed.get("effectiveYears")).doubleValue(), asOf, catalog);
-    String filterKey = jobs.a.crypto.mac("matching-filters:" + Profiles.JSON.writeValueAsString(inputs));
+    var inputs =
+        MatchingFilters.parse(
+            filters,
+            saved.doc.path("preferences"),
+            ((Number) computed.get("effectiveYears")).doubleValue(),
+            asOf,
+            catalog);
+    String filterKey =
+        jobs.a.crypto.mac("matching-filters:" + Profiles.JSON.writeValueAsString(inputs));
     if (snapshot != null && !Crypto.equal(filterKey, snapshot.filterKey))
       throw new ApiError(409, "matching_filters_changed");
 
@@ -79,26 +91,42 @@ final class MatchingJobs {
       return page;
     }
 
-    return page(snapshot, position.key, position.index, prepared, query, where,
+    return page(
+        snapshot,
+        position.key,
+        position.index,
+        prepared,
+        query,
+        where,
         read.newJobs(where, snapshot.seenThrough));
   }
 
   private Snapshot rank(
-      long user, long version, MatchingFilters inputs, String filterKey,
-      Matching.PreparedSkills prepared, MatchingJobsRead.Where where, Instant now) {
+      long user,
+      long version,
+      MatchingFilters inputs,
+      String filterKey,
+      Matching.PreparedSkills prepared,
+      MatchingJobsRead.Where where,
+      Instant now) {
     var query = inputs.search();
     var ranked = new ArrayList<Ranked>();
     boolean[] showMore = {false};
-    var batch = read.candidates(where, CANDIDATE_CAP, opening -> {
-      var score = scorer.scorePrepared(prepared, query, opening);
-      if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent()) return;
-      int band = Matching.bandRank(score.band());
-      if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
-        showMore[0] = true;
-        return;
-      }
-      ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
-    });
+    var batch =
+        read.candidates(
+            where,
+            CANDIDATE_CAP,
+            opening -> {
+              var score = scorer.scorePrepared(prepared, query, opening);
+              if (query.minimumMatchPercent() != null
+                  && score.score() < query.minimumMatchPercent()) return;
+              int band = Matching.bandRank(score.band());
+              if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
+                showMore[0] = true;
+                return;
+              }
+              ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
+            });
     // SQL already ordered by listing freshness and stable ID. Java's stable sort groups by band.
     ranked.sort(Comparator.comparingInt(Ranked::band));
     long[] ids = new long[ranked.size()];
@@ -107,13 +135,27 @@ final class MatchingJobs {
       ids[i] = ranked.get(i).id;
       scores[i] = ranked.get(i).score;
     }
-    return new Snapshot(user, version, filterKey, query.asOf(), batch.seenThrough(), now, ids, scores,
-        batch.narrowed(), showMore[0]);
+    return new Snapshot(
+        user,
+        version,
+        filterKey,
+        query.asOf(),
+        batch.seenThrough(),
+        now,
+        ids,
+        scores,
+        batch.narrowed(),
+        showMore[0]);
   }
 
   private Page page(
-      Snapshot snapshot, String key, int start, Matching.PreparedSkills prepared,
-      Matching.SearchQuery query, MatchingJobsRead.Where where, boolean newJobs) {
+      Snapshot snapshot,
+      String key,
+      int start,
+      Matching.PreparedSkills prepared,
+      Matching.SearchQuery query,
+      MatchingJobsRead.Where where,
+      boolean newJobs) {
     var live = read.page(snapshot.ids, start, where);
     var cards = new ArrayList<Map<String, Object>>();
     int end = Math.min(Jobs.PAGE, live.size());
@@ -130,18 +172,29 @@ final class MatchingJobs {
       card.put("matchPercent", score);
       card.put("band", Matching.band(score));
       // A listing can be edited during paging. Only explain a score supported by its current facts.
-      card.put("reasons", current.score() == score ? publicReasons(current.reasons(), query) : null);
+      card.put(
+          "reasons", current.score() == score ? publicReasons(current.reasons(), query) : null);
       cards.add(card);
     }
-    String next = live.size() > Jobs.PAGE
-        ? cursor(new Position(key, live.get(end - 1).position() + 1), snapshot.user) : null;
-    return new Page(cards, next, snapshot.ids.length, snapshot.narrowed,
-        snapshot.hasShowMore, newJobs, snapshot.createdAt.toString());
+    String next =
+        live.size() > Jobs.PAGE
+            ? cursor(new Position(key, live.get(end - 1).position() + 1), snapshot.user)
+            : null;
+    return new Page(
+        cards,
+        next,
+        snapshot.ids.length,
+        snapshot.narrowed,
+        snapshot.hasShowMore,
+        newJobs,
+        snapshot.createdAt.toString());
   }
 
-  private static Matching.Reasons publicReasons(Matching.Reasons reasons, Matching.SearchQuery query) {
+  private static Matching.Reasons publicReasons(
+      Matching.Reasons reasons, Matching.SearchQuery query) {
     // The 05a explanation can quote search bounds computed from the saved profile. Omit the bounds.
-    String experience = reasons.experience().replace("your " + Matching.searchYears(query), "your search");
+    String experience =
+        reasons.experience().replace("your " + Matching.searchYears(query), "your search");
     String location = reasons.location().replace("; you're open to relocate", "");
     return new Matching.Reasons(
         reasons.matchedSkills(), reasons.missingSkills(), experience, location, reasons.role());
@@ -159,7 +212,8 @@ final class MatchingJobs {
     String payload = raw.substring(0, dot);
     if (!Crypto.equal(signature(payload, user), raw.substring(dot + 1))) throw invalidCursor();
     int split = payload.indexOf('.');
-    return new Position(payload.substring(0, split), Integer.parseInt(payload.substring(split + 1)));
+    return new Position(
+        payload.substring(0, split), Integer.parseInt(payload.substring(split + 1)));
   }
 
   private String signature(String payload, long user) {
@@ -171,19 +225,35 @@ final class MatchingJobs {
   }
 
   record Page(
-      List<Map<String, Object>> jobs, String next, int snapshotCount, boolean narrowed,
-      boolean hasShowMore, boolean newJobsAvailable, String snapshotAt) {}
+      List<Map<String, Object>> jobs,
+      String next,
+      int snapshotCount,
+      boolean narrowed,
+      boolean hasShowMore,
+      boolean newJobsAvailable,
+      String snapshotAt) {}
+
   private record Saved(long version, JsonNode doc) {}
+
   private record Ranked(long id, byte score, int band) {}
+
   private record Position(String key, int index) {}
 
   record Snapshot(
-      long user, long profileVersion, String filterKey, LocalDate asOf, MatchingJobsRead.Watermark seenThrough,
-      Instant createdAt, long[] ids, byte[] scores, boolean narrowed, boolean hasShowMore) {}
+      long user,
+      long profileVersion,
+      String filterKey,
+      LocalDate asOf,
+      MatchingJobsRead.Watermark seenThrough,
+      Instant createdAt,
+      long[] ids,
+      byte[] scores,
+      boolean narrowed,
+      boolean hasShowMore) {}
 
   /**
-   * Private process memory. Payload is at most 64 × 20,000 pairs of one long and one byte.
-   * Account, version, and filter MAC stay internal. No profile documents, cards, or explanations.
+   * Private process memory. Payload is at most 64 × 20,000 pairs of one long and one byte. Account,
+   * version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {
     private final SequencedMap<String, Snapshot> entries = new LinkedHashMap<>();
@@ -197,8 +267,11 @@ final class MatchingJobs {
 
     synchronized void put(String key, Snapshot snapshot, Instant now) {
       discardExpired(now);
-      var owned = entries.entrySet().stream()
-          .filter(entry -> entry.getValue().user == snapshot.user).map(Map.Entry::getKey).toList();
+      var owned =
+          entries.entrySet().stream()
+              .filter(entry -> entry.getValue().user == snapshot.user)
+              .map(Map.Entry::getKey)
+              .toList();
       if (owned.size() >= SNAPSHOTS_PER_USER) entries.remove(owned.getFirst());
       if (entries.size() >= MAX_SNAPSHOTS) entries.pollFirstEntry();
       entries.put(key, snapshot);

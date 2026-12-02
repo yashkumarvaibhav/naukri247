@@ -14,18 +14,20 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.JsonNode;
 
 class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   static final String PATH = "/api/matching/jobs";
   static final String COMPANY = "Synthetic Matching Company";
-  static final String GO = """
+  static final String GO =
+      """
       {"skills_required":{"value":["golang"]},"seniority":{"value":"senior","confidence":"high"}}
       """;
-  static final String PYTHON = """
+  static final String PYTHON =
+      """
       {"skills_preferred":{"value":["Python"]},"seniority":{"value":"senior","confidence":"high"}}
       """;
-  static final String SUGGESTION = """
+  static final String SUGGESTION =
+      """
       {"suggested_experience":{"min_years":5,"max_years":7,"cohort":"senior",
       "label":"Naukri24x7 suggested","source":"title","confidence":"medium",
       "method":"employer-median nearest-rank middle half","evidence_date":"2026-12-02",
@@ -47,7 +49,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void clearJobs() throws Exception {
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
       s.executeUpdate("DELETE FROM jobs.companies WHERE domain='syntheticmatchingcompany.example'");
     }
@@ -66,25 +69,31 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     error(post(person, "{}"), 409, "matching_profile_required");
     save(person, 1, "Go");
 
-    for (String input : List.of(
-        "{\"userId\":" + pending.id + "}",
-        "{\"profile\":{\"skills\":[\"Privacy canary\"]}}",
-        "{\"filters\":{\"account\":42}}",
-        "{\"filters\":{\"roles\":[\"not-a-role\"]}}",
-        "{\"filters\":{\"locations\":\"Pune\"}}",
-        "{\"filters\":{\"postedWithinDays\":11}}",
-        "{\"filters\":{},\"filters\":{}}",
-        "{} {}")) {
+    for (String input :
+        List.of(
+            "{\"userId\":" + pending.id + "}",
+            "{\"profile\":{\"skills\":[\"Privacy canary\"]}}",
+            "{\"filters\":{\"account\":42}}",
+            "{\"filters\":{\"roles\":[\"not-a-role\"]}}",
+            "{\"filters\":{\"locations\":\"Pune\"}}",
+            "{\"filters\":{\"postedWithinDays\":11}}",
+            "{\"filters\":{},\"filters\":{}}",
+            "{} {}")) {
       error(post(person, input), 400, "invalid_matching_filters");
     }
-    error(post(PATH + "?userId=1", "__Host-naukri247_session", person.token, "{}"),
-        400, "invalid_matching_filters");
-    error(post(person, "{\"filters\":{\"experienceMin\":4,\"experienceMax\":3}}"),
-        400, "experience_order");
+    error(
+        post(PATH + "?userId=1", "__Host-naukri247_session", person.token, "{}"),
+        400,
+        "invalid_matching_filters");
+    error(
+        post(person, "{\"filters\":{\"experienceMin\":4,\"experienceMax\":3}}"),
+        400,
+        "experience_order");
     error(post(person, "{\"cursor\":\"malformed\"}"), 400, "invalid_cursor");
     error(post(person, " ".repeat(8193)), 413, "matching_request_too_large");
 
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       s.execute("REVOKE SELECT ON jobs.published_matching_jobs FROM naukri247_api");
       try {
         error(post(person, "{}"), 503, "matching_unavailable");
@@ -102,7 +111,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     try (var c = crawler()) {
       job(c, 100001, "Pune", 0, 1, GO);
-      job(c, 100002, "Pune", 0, 1, GO.replaceFirst("\\{", "{\"employer_numeric_experience\":true,"));
+      job(
+          c,
+          100002,
+          "Pune",
+          0,
+          1,
+          GO.replaceFirst("\\{", "{\"employer_numeric_experience\":true,"));
       job(c, 100003, "Pune", null, null, SUGGESTION);
       job(c, 100004, "Pune", 5, 7, GO);
       job(c, 100005, "Pune", null, null, "{}");
@@ -112,31 +127,51 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100010, "Pune", null, null, SUGGESTION.replace("2026-12-02", "2026-12-02-extra"));
       job(c, 100009, "Pune", 0, 1, "{\"skills_required\":{\"value\":{\"fake\":true}}}");
     }
-    assertEquals(Set.of("100002", "100006", "100008"), Set.copyOf(slugs(page(person, search("""
-        "experienceMin":0,"experienceMax":1,"hideUnknownExperience":true
-        """, null)))));
+    assertEquals(
+        Set.of("100002", "100006", "100008"),
+        Set.copyOf(
+            slugs(
+                page(
+                    person,
+                    search(
+                        """
+                        "experienceMin":0,"experienceMax":1,"hideUnknownExperience":true
+                        """,
+                        null)))));
     var unknown = page(person, search("\"experienceMin\":0,\"experienceMax\":1", null));
-    assertEquals(Set.of("100001", "100002", "100003", "100005", "100006", "100008", "100009", "100010"),
+    assertEquals(
+        Set.of("100001", "100002", "100003", "100005", "100006", "100008", "100009", "100010"),
         Set.copyOf(slugs(unknown)));
     assertNull(card(unknown, "100001").get("experienceMin"));
     assertEquals(0, ((Number) card(unknown, "100002").get("experienceMin")).intValue());
     assertTrue(card(unknown, "100003").get("reasons").toString().contains("Naukri24x7 suggested"));
     assertFalse(card(unknown, "100003").get("reasons").toString().contains("your 0-1"));
     assertFalse(card(unknown, "100010").get("reasons").toString().contains("Naukri24x7 suggested"));
-    assertEquals(Set.of("100001", "100002", "100008"), Set.copyOf(slugs(page(person, search("""
-        "experienceMin":0,"experienceMax":1,"mustHaveSkills":["Go", "golang"]
-        """, null)))));
-    assertEquals(List.of("100006"), slugs(page(person, search("\"mustHaveSkills\":[\"Python\"]", null))));
+    assertEquals(
+        Set.of("100001", "100002", "100008"),
+        Set.copyOf(
+            slugs(
+                page(
+                    person,
+                    search(
+                        """
+                        "experienceMin":0,"experienceMax":1,"mustHaveSkills":["Go", "golang"]
+                        """,
+                        null)))));
+    assertEquals(
+        List.of("100006"), slugs(page(person, search("\"mustHaveSkills\":[\"Python\"]", null))));
   }
 
   @Test
   void appliesRoleWorkModeLocationSalaryAndEducationFiltersBeforeRanking() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       for (long id = 100001; id <= 100009; id++)
         job(c, id, id == 100003 ? "Chennai" : "Pune, India", 1, 2, GO);
-      s.executeUpdate("""
+      s.executeUpdate(
+          """
           UPDATE jobs.jobs SET work_mode='hybrid', salary_min=100000, salary_currency='INR',
             salary_period='month', education_level='bachelor''s', min_cgpa=8.1, batch_years='{2026}',
             details=details || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"},
@@ -147,22 +182,29 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate("UPDATE jobs.jobs SET subdomains='{frontend}' WHERE id=100002");
       s.executeUpdate("UPDATE jobs.jobs SET education_level='phd' WHERE id=100004");
       s.executeUpdate("UPDATE jobs.jobs SET salary_min=1000 WHERE id=100005");
-      s.executeUpdate("""
+      s.executeUpdate(
+          """
           UPDATE jobs.jobs SET work_mode='onsite', details=jsonb_set(details,'{work_mode,value}','"onsite"')
           WHERE id=100006
           """);
       s.executeUpdate("UPDATE jobs.jobs SET batch_years='{2025}' WHERE id=100007");
       s.executeUpdate("UPDATE jobs.jobs SET min_cgpa=9.0 WHERE id=100008");
-      s.executeUpdate("""
+      s.executeUpdate(
+          """
           UPDATE jobs.jobs SET details = jsonb_set(details,'{education_fields,value}','["EE"]')
           WHERE id=100009
           """);
     }
-    var result = page(person, search("""
-        "roles":["backend"],"workModes":["hybrid"],"locations":["Pune"],"remoteIndia":false,
-        "minimumSalaryInr":1200000,"hideUnstatedSalary":true,"educationEligibility":true,
-        "experienceMin":0,"experienceMax":2
-        """, null));
+    var result =
+        page(
+            person,
+            search(
+                """
+                "roles":["backend"],"workModes":["hybrid"],"locations":["Pune"],"remoteIndia":false,
+                "minimumSalaryInr":1200000,"hideUnstatedSalary":true,"educationEligibility":true,
+                "experienceMin":0,"experienceMax":2
+                """,
+                null));
     assertEquals(List.of("100001"), slugs(result));
     assertEquals("hybrid", card(result, "100001").get("workMode"));
     assertTrue(card(result, "100001").get("pay").toString().contains("INR/month"));
@@ -178,9 +220,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       for (long id = 100001; id <= 100043; id++)
         job(c, id, "Pune", 1, 2, id <= 100022 ? GO : PYTHON);
     }
-    String filters = "\"roles\":[\"backend\"],\"locations\":[\"Pune\"],\"experienceMin\":0,\"experienceMax\":2";
+    String filters =
+        "\"roles\":[\"backend\"],\"locations\":[\"Pune\"],\"experienceMin\":0,\"experienceMax\":2";
     var first = page(alice, search(filters, null));
-    assertEquals(LongStream.iterate(100022L, id -> id - 1).limit(20).mapToObj(Long::toString).toList(),
+    assertEquals(
+        LongStream.iterate(100022L, id -> id - 1).limit(20).mapToObj(Long::toString).toList(),
         slugs(first));
     assertEquals("Strong match", card(first, "100022").get("band"));
     var other = page(bob, search(filters, null));
@@ -190,12 +234,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String next = (String) first.get("next");
     assertNotNull(next);
     error(post(bob, search(filters, next)), 400, "invalid_cursor");
-    error(post(alice, search(filters, (next.startsWith("a") ? "b" : "a") + next.substring(1))),
-        400, "invalid_cursor");
-    error(post(alice, search(filters + ",\"hideUnknownLocation\":true", next)),
-        409, "matching_filters_changed");
+    error(
+        post(alice, search(filters, (next.startsWith("a") ? "b" : "a") + next.substring(1))),
+        400,
+        "invalid_cursor");
+    error(
+        post(alice, search(filters + ",\"hideUnknownLocation\":true", next)),
+        409,
+        "matching_filters_changed");
 
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       job(c, 100044, "Pune", 1, 2, GO);
       s.executeUpdate("UPDATE jobs.jobs SET posted_at='2020-01-01' WHERE id=100044");
       s.executeUpdate("UPDATE jobs.jobs SET apply_by='2000-01-01' WHERE id=100002");
@@ -221,9 +270,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       job(c, 100001, "Pune", 0, 1, "{}");
-      s.executeUpdate("""
+      s.executeUpdate(
+          """
           INSERT INTO jobs.jobs
             (id, company_id, title, locations, country_codes, work_mode, job_type,
              posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details)
@@ -235,16 +286,28 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
           FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
           """);
-      s.executeUpdate("UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE id=100001");
+      s.executeUpdate(
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
+              + " id=100001");
     }
-    var broad = page(person, search("\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false", null));
+    var broad =
+        page(
+            person,
+            search(
+                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
+                null));
     assertEquals(true, broad.get("narrowed"));
     assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
     assertNotNull(broad.get("next"));
-    var narrow = page(person, search("""
-        "locations":["Pune"],"remoteIndia":false,"postedWithinDays":1
-        """, null));
+    var narrow =
+        page(
+            person,
+            search(
+                """
+                "locations":["Pune"],"remoteIndia":false,"postedWithinDays":1
+                """,
+                null));
     assertEquals(false, narrow.get("narrowed"));
     assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(narrow)));
     assertNull(narrow.get("next"));
@@ -254,43 +317,56 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void processesMinimumMatchAndKeepsLowScoresBehindShowMore() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       job(c, 100001, "Pune", 0, 1, PYTHON);
-      s.executeUpdate("""
+      s.executeUpdate(
+          """
           UPDATE jobs.jobs SET locations='{}', subdomains='{}', experience_min=0, experience_max=10
           WHERE id=100001
           """);
     }
     String filter = "\"experienceMin\":0,\"experienceMax\":0";
-    var hidden = page(person, search(filter, null).replace("\"showMore\":true", "\"showMore\":false"));
+    var hidden =
+        page(person, search(filter, null).replace("\"showMore\":true", "\"showMore\":false"));
     assertEquals(List.of(), slugs(hidden));
     assertEquals(true, hidden.get("hasShowMore"));
     assertEquals("Show more", card(page(person, search(filter, null)), "100001").get("band"));
-    assertEquals(List.of(), slugs(page(person, search(filter + ",\"minimumMatchPercent\":40", null))));
+    assertEquals(
+        List.of(), slugs(page(person, search(filter + ",\"minimumMatchPercent\":40", null))));
   }
 
   private record User(long id, String token) {}
 
   private User user(boolean acknowledged) {
     String name = "matchingseeker" + USERS.incrementAndGet();
-    long id = db.queryForObject("""
-        INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,
-            profile_prompt_ack_at) VALUES (?,now(),?,'Private Synthetic Name',now(),now(),?)
-        RETURNING id
-        """, Long.class, name + "@example.test", name, acknowledged ? accounts.now() : null);
+    long id =
+        db.queryForObject(
+            """
+            INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,
+                profile_prompt_ack_at) VALUES (?,now(),?,'Private Synthetic Name',now(),now(),?)
+            RETURNING id
+            """,
+            Long.class,
+            name + "@example.test",
+            name,
+            acknowledged ? accounts.now() : null);
     return new User(id, accounts.transaction(() -> accounts.issueSession(id)).token());
   }
 
   private void save(User user, long version, String skill) {
-    var document = Profiles.JSON.readTree("""
-        {"version":%d,"profile":{
-          "basics":{"name":"Private Synthetic Name","headline":"Private headline","city":"Private city"},
-          "education":[{"institute":"Private School","degree":"Bachelor's","branch":"Computer Science","grade":"8.2"}],
-          "availability":{"graduation":"2026-06-01"},
-          "skills":[{"name":"%s"},{"name":"Java"},{"name":"React"},{"name":"Kubernetes"},{"name":"PostgreSQL"}],
-          "preferences":{"roles":["backend"],"jobTypes":["full_time"],"workModes":["hybrid"],
-          "locations":["Pune"],"remoteIndia":true},"experienceOverride":2}}
-        """.formatted(version, skill));
+    var document =
+        Profiles.JSON.readTree(
+            """
+            {"version":%d,"profile":{
+              "basics":{"name":"Private Synthetic Name","headline":"Private headline","city":"Private city"},
+              "education":[{"institute":"Private School","degree":"Bachelor's","branch":"Computer Science","grade":"8.2"}],
+              "availability":{"graduation":"2026-06-01"},
+              "skills":[{"name":"%s"},{"name":"Java"},{"name":"React"},{"name":"Kubernetes"},{"name":"PostgreSQL"}],
+              "preferences":{"roles":["backend"],"jobTypes":["full_time"],"workModes":["hybrid"],
+              "locations":["Pune"],"remoteIndia":true},"experienceOverride":2}}
+            """
+                .formatted(version, skill));
     var saved = profiles.save(user.token, document);
     assertEquals(true, ((Map<?, ?>) saved.get("computed")).get("complete"));
   }
@@ -301,14 +377,28 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private void job(Connection c, long id, String city, Integer min, Integer max, String details)
       throws Exception {
-    JobSeed.insert(c, companies, JobSeed.job(id, "Synthetic engineer", COMPANY,
-        "software_it", city, "full-time", min, max, "2026-11-04T00:00:00Z",
-        "https://example.test/jobs/" + id, null));
-    try (var ps = c.prepareStatement("""
-        UPDATE jobs.jobs SET work_mode='hybrid', subdomains='{backend}', seniority='senior',
-          details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"}}'
-        WHERE id=?
-        """)) {
+    JobSeed.insert(
+        c,
+        companies,
+        JobSeed.job(
+            id,
+            "Synthetic engineer",
+            COMPANY,
+            "software_it",
+            city,
+            "full-time",
+            min,
+            max,
+            "2026-11-04T00:00:00Z",
+            "https://example.test/jobs/" + id,
+            null));
+    try (var ps =
+        c.prepareStatement(
+            """
+            UPDATE jobs.jobs SET work_mode='hybrid', subdomains='{backend}', seniority='senior',
+              details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"}}'
+            WHERE id=?
+            """)) {
       ps.setString(1, details);
       ps.setLong(2, id);
       ps.executeUpdate();
@@ -316,8 +406,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private static String search(String filters, String cursor) {
-    return "{\"filters\":{\"includeCompanies\":[\"" + COMPANY + "\"],\"showMore\":true,"
-        + filters + "}" + (cursor == null ? "" : ",\"cursor\":\"" + cursor + "\"") + "}";
+    return "{\"filters\":{\"includeCompanies\":[\""
+        + COMPANY
+        + "\"],\"showMore\":true,"
+        + filters
+        + "}"
+        + (cursor == null ? "" : ",\"cursor\":\"" + cursor + "\"")
+        + "}";
   }
 
   private HttpResponse<String> post(User user, String body) throws Exception {
@@ -326,20 +421,30 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private HttpResponse<String> post(String path, String cookie, String token, String body)
       throws Exception {
-    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-        .header("Origin", "https://naukri247.test")
-        .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString(body));
-    if (token != null) request.header("Cookie", cookie + "=" + token).header("X-CSRF-Token", accounts.csrf(token));
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Origin", "https://naukri247.test")
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body));
+    if (token != null)
+      request.header("Cookie", cookie + "=" + token).header("X-CSRF-Token", accounts.csrf(token));
     var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
     assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());
-    for (String privateValue : List.of("Private Synthetic Name", "Private headline", "Private city",
-        "Private School", "@example.test", "Privacy canary", "\"profileVersion\"", "\"userId\""))
-      assertFalse(response.body().contains(privateValue), privateValue);
+    for (String privateValue :
+        List.of(
+            "Private Synthetic Name",
+            "Private headline",
+            "Private city",
+            "Private School",
+            "@example.test",
+            "Privacy canary",
+            "\"profileVersion\"",
+            "\"userId\"")) assertFalse(response.body().contains(privateValue), privateValue);
     return response;
   }
 
-  private static void error(HttpResponse<String> response, int status, String code) throws Exception {
+  private static void error(HttpResponse<String> response, int status, String code)
+      throws Exception {
     assertEquals(status, response.statusCode(), response.body());
     assertEquals(Map.of("code", code), JSONObjectUtils.parse(response.body()));
   }
@@ -356,6 +461,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private static Map<String, Object> card(Map<String, Object> page, String slug) {
     return JobsIntegrationTest.jobs(page).stream()
-        .filter(job -> slug.equals(job.get("slug"))).findFirst().orElseThrow();
+        .filter(job -> slug.equals(job.get("slug")))
+        .findFirst()
+        .orElseThrow();
   }
 }

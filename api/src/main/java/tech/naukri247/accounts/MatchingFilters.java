@@ -9,14 +9,35 @@ import tools.jackson.databind.JsonNode;
 /** Validates and canonicalizes the private search inputs before SQL or cursor binding. */
 record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
   private static final Set<String> FIELDS =
-      Set.of("field", "roles", "experienceMin", "experienceMax", "fresherFriendly",
-          "hideUnknownExperience", "jobTypes", "workModes", "locations", "relocate",
-          "remoteIndia", "hideUnknownLocation", "mustHaveSkills", "minimumMatchPercent",
-          "educationEligibility", "includeCompanies", "excludeCompanies", "postedWithinDays",
-          "minimumSalaryInr", "hideUnstatedSalary", "showMore");
+      Set.of(
+          "field",
+          "roles",
+          "experienceMin",
+          "experienceMax",
+          "fresherFriendly",
+          "hideUnknownExperience",
+          "jobTypes",
+          "workModes",
+          "locations",
+          "relocate",
+          "remoteIndia",
+          "hideUnknownLocation",
+          "mustHaveSkills",
+          "minimumMatchPercent",
+          "educationEligibility",
+          "includeCompanies",
+          "excludeCompanies",
+          "postedWithinDays",
+          "minimumSalaryInr",
+          "hideUnstatedSalary",
+          "showMore");
 
   static MatchingFilters parse(
-      JsonNode filters, JsonNode preferences, double years, LocalDate asOf, ProfileCatalog catalog) {
+      JsonNode filters,
+      JsonNode preferences,
+      double years,
+      LocalDate asOf,
+      ProfileCatalog catalog) {
     requireFields(filters, FIELDS);
     var field = filters.path("field");
     String domain = field.isMissingNode() ? "all" : string(field, 32).toLowerCase(Locale.ROOT);
@@ -27,43 +48,53 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
     boolean explicitYears = filters.has("experienceMin") || filters.has("experienceMax");
     Integer min = explicitYears ? number(filters, "experienceMin", 60) : Integer.valueOf(0);
     Integer max =
-        explicitYears ? number(filters, "experienceMax", 60) : Integer.valueOf((int) Math.min(60, Math.ceil(years)));
+        explicitYears
+            ? number(filters, "experienceMax", 60)
+            : Integer.valueOf((int) Math.min(60, Math.ceil(years)));
     if (min != null && max != null && min > max) throw new ApiError(400, "experience_order");
     Integer days = number(filters, "postedWithinDays", 30);
     if (days != null && !Set.of(1, 3, 7, 30).contains(days)) throw invalid();
 
-    var search = Matching.SearchQuery.builder()
-        .field(domain)
-        .roles(preference(filters, preferences, "roles", id -> catalog.roles.contains(id) ? id : ""))
-        .experience(min, max)
-        .fresherFriendly(flag(filters, "fresherFriendly", false))
-        .hideUnknownExperience(flag(filters, "hideUnknownExperience", false))
-        .jobTypes(preference(filters, preferences, "jobTypes", Matching::jobType))
-        .workModes(preference(filters, preferences, "workModes", Matching::mode))
-        .locations(preference(filters, preferences, "locations", ProfileCatalog::norm))
-        .relocate(flag(filters, "relocate", preferences.path("relocate").asBoolean(false)))
-        .remoteIndia(flag(filters, "remoteIndia", preferences.path("remoteIndia").asBoolean(false)))
-        .hideUnknownLocation(flag(filters, "hideUnknownLocation", false))
-        .mustHaveSkills(list(filters.path("mustHaveSkills"), name -> {
-          String canonical = catalog.resolve(name);
-          return ProfileCatalog.norm(canonical == null ? name : canonical);
-        }))
-        .minimumMatchPercent(number(filters, "minimumMatchPercent", 100))
-        .educationEligibility(flag(filters, "educationEligibility", false))
-        .includeCompanies(list(filters.path("includeCompanies"), value -> value.toLowerCase(Locale.ROOT)))
-        .excludeCompanies(list(filters.path("excludeCompanies"), value -> value.toLowerCase(Locale.ROOT)))
-        .postedWithinDays(days)
-        .minimumSalaryInr(number(filters, "minimumSalaryInr", Jobs.MONEY_LIMIT))
-        .hideUnstatedSalary(flag(filters, "hideUnstatedSalary", false))
-        .asOf(asOf)
-        .build();
+    var search =
+        Matching.SearchQuery.builder()
+            .field(domain)
+            .roles(
+                preference(
+                    filters, preferences, "roles", id -> catalog.roles.contains(id) ? id : ""))
+            .experience(min, max)
+            .fresherFriendly(flag(filters, "fresherFriendly", false))
+            .hideUnknownExperience(flag(filters, "hideUnknownExperience", false))
+            .jobTypes(preference(filters, preferences, "jobTypes", Matching::jobType))
+            .workModes(preference(filters, preferences, "workModes", Matching::mode))
+            .locations(preference(filters, preferences, "locations", ProfileCatalog::norm))
+            .relocate(flag(filters, "relocate", preferences.path("relocate").asBoolean(false)))
+            .remoteIndia(
+                flag(filters, "remoteIndia", preferences.path("remoteIndia").asBoolean(false)))
+            .hideUnknownLocation(flag(filters, "hideUnknownLocation", false))
+            .mustHaveSkills(
+                list(
+                    filters.path("mustHaveSkills"),
+                    name -> {
+                      String canonical = catalog.resolve(name);
+                      return ProfileCatalog.norm(canonical == null ? name : canonical);
+                    }))
+            .minimumMatchPercent(number(filters, "minimumMatchPercent", 100))
+            .educationEligibility(flag(filters, "educationEligibility", false))
+            .includeCompanies(
+                list(filters.path("includeCompanies"), value -> value.toLowerCase(Locale.ROOT)))
+            .excludeCompanies(
+                list(filters.path("excludeCompanies"), value -> value.toLowerCase(Locale.ROOT)))
+            .postedWithinDays(days)
+            .minimumSalaryInr(number(filters, "minimumSalaryInr", Jobs.MONEY_LIMIT))
+            .hideUnstatedSalary(flag(filters, "hideUnstatedSalary", false))
+            .asOf(asOf)
+            .build();
     return new MatchingFilters(search, flag(filters, "showMore", false));
   }
 
   static void requireFields(JsonNode object, Set<String> allowed) {
     if (object == null || !object.isObject()) throw invalid();
-    for (String name : object.propertyNames())
-      if (!allowed.contains(name)) throw invalid();
+    for (String name : object.propertyNames()) if (!allowed.contains(name)) throw invalid();
   }
 
   private static List<String> preference(
@@ -71,7 +102,10 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
     if (filters.has(name)) return list(filters.path(name), normalize);
     return StreamSupport.stream(preferences.path(name).spliterator(), false)
         .map(item -> normalize.apply(item.asText().strip()))
-        .filter(item -> !item.isEmpty()).distinct().sorted().toList();
+        .filter(item -> !item.isEmpty())
+        .distinct()
+        .sorted()
+        .toList();
   }
 
   private static List<String> list(JsonNode value, UnaryOperator<String> normalize) {
