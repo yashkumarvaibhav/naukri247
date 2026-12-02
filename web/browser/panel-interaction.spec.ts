@@ -12,6 +12,29 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   await info.attach(name, { path, contentType: "image/png" });
 }
 
+function watchJobsPending(page: Page): Promise<unknown> {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const ready = () => document.getElementById("jobs-pending")?.textContent === "Loading jobs";
+    let observer = new MutationObserver(() => undefined);
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+      reject(new Error("Loading jobs did not appear"));
+    }, 8000);
+    observer = new MutationObserver(() => {
+      if (!ready()) return;
+      window.clearTimeout(timer);
+      observer.disconnect();
+      resolve(true);
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    if (ready()) {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      resolve(true);
+    }
+  }));
+}
+
 async function signedIn(page: Page, request: APIRequestContext, name: string): Promise<void> {
   await page.context().addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await isolatedSession(page, request, name);
@@ -404,21 +427,19 @@ test("filters and paging show Loading jobs before the next list arrives", async 
     queued[count - 1]!();
   };
   hold = true;
-  const paging = page.getByRole("status", { name: "Loading jobs" }).waitFor({ state: "visible", timeout: 8_000 });
-  const next = page.getByRole("link", { name: "Next", exact: true }).click();
+  const paging = watchJobsPending(page);
+  await page.getByRole("link", { name: "Next", exact: true }).click({ noWaitAfter: true });
   await paging;
   await releaseLatest(1);
-  await next;
   await expect(page).toHaveURL(/after=/);
   await expect(page).toHaveURL(/page=2/);
   await expect(page.locator(".cards > .card")).toHaveCount(4);
 
   if (info.project.name === "mobile-360") await page.locator(".filters-toggle-label").click();
-  const filtering = page.getByRole("status", { name: "Loading jobs" }).waitFor({ state: "visible", timeout: 8_000 });
-  const filter = page.getByRole("radio", { name: "Internship", exact: true }).check();
+  const filtering = watchJobsPending(page);
+  await page.getByRole("radio", { name: "Internship", exact: true }).check({ noWaitAfter: true });
   await filtering;
   await releaseLatest(2);
-  await filter;
   await expect(page).toHaveURL(/type=internship/);
   expect(page.url()).not.toContain("layout=");
   expect(errors).toEqual([]);
