@@ -105,6 +105,20 @@ async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
   await info.attach(label, { path, contentType: "image/png" });
 }
 
+async function finishWithin(label: string, work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const guarded = work.then(() => undefined, (error: unknown) => error);
+  const limit = new Promise<unknown>((resolve) => {
+    timer = setTimeout(() => resolve(new Error(`${label} did not finish within ${ACTION_MS}ms`)), ACTION_MS);
+  });
+  try {
+    const result = await Promise.race([guarded, limit]);
+    if (result instanceof Error) throw result;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function answerConfirm(page: Page, action: () => Promise<void>, accept: boolean): Promise<void> {
   const dialogPromise = page.waitForEvent("dialog", { timeout: 8_000 }).then(async (dialog) => {
     const type = dialog.type();
@@ -359,13 +373,13 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
   });
   await test.step("restore focus and the jobs scroll", async () => {
-    await page.keyboard.press("Escape", { timeout: ACTION_MS });
+    await finishWithin("Escape", page.keyboard.press("Escape"));
     await expect(panel).toHaveCount(0);
     await expect(profileLink).toBeFocused();
     if (info.project.name !== "mobile-360") {
-      await page.keyboard.press("Enter", { timeout: ACTION_MS });
+      await finishWithin("Enter", page.keyboard.press("Enter"));
       await expect(panel).toHaveCount(1);
-      await page.keyboard.press("Escape", { timeout: ACTION_MS });
+      await finishWithin("Escape", page.keyboard.press("Escape"));
       await expect(panel).toHaveCount(0);
       await expect(profileLink).toBeFocused();
     }
@@ -404,7 +418,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await expect(panel.getByRole("heading", { name: "Sign in to open your profile", exact: true })).toBeVisible();
     await expect(page.getByText(session.email, { exact: true })).toHaveCount(0);
     await expect(page.getByText("Layout Example", { exact: true })).toHaveCount(0);
-    await other.close({ timeout: ACTION_MS });
+    await finishWithin("close accounts page", other.close());
   });
 });
 
@@ -453,13 +467,13 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
     await panel.getByRole("button", { name: "Save profile", exact: true }).click({ timeout: ACTION_MS });
     await expect(panel.locator("#profile-message")).toHaveText("Saving…");
     await panel.getByRole("button", { name: "Cancel", exact: true }).focus();
-    await page.keyboard.press("Enter", { timeout: ACTION_MS });
+    await finishWithin("Enter", page.keyboard.press("Enter"));
     await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
     await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
     await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
     await panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: ACTION_MS });
     await expect(panel).toBeVisible();
-    await page.keyboard.press("Escape", { timeout: ACTION_MS });
+    await finishWithin("Escape", page.keyboard.press("Escape"));
     await expect(panel).toBeVisible();
     await panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS });
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
@@ -520,7 +534,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   } finally {
     await profileHold.stop();
   }
-  await page.keyboard.press("Escape", { timeout: ACTION_MS });
+  await finishWithin("Escape", page.keyboard.press("Escape"));
   await expect(panel).toHaveCount(0);
   await expect(profileLink).toBeFocused();
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
@@ -541,7 +555,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
   await panel.getByRole("button", { name: "Edit profile", exact: true }).click({ timeout: ACTION_MS });
   await panel.getByLabel("Headline", { exact: true }).fill("Combined save", { timeout: ACTION_MS });
-  await answerConfirm(page, () => page.keyboard.press("Escape", { timeout: ACTION_MS }), false);
+  await answerConfirm(page, () => finishWithin("Escape", page.keyboard.press("Escape")), false);
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
   await page.getByRole("button", { name: "Dark theme" }).click({ timeout: ACTION_MS });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
