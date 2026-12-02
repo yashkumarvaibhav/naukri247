@@ -22,7 +22,13 @@ async function expectInternshipList(page: Page): Promise<void> {
 }
 
 async function panelGeometry(page: Page, project: string): Promise<void> {
-  const box = await page.locator("#job-panel").boundingBox();
+  const panel = page.locator("#job-panel");
+  await expect(panel.locator(".company")).toBeVisible();
+  let box = await panel.boundingBox();
+  if (box === null) {
+    await expect.poll(async () => (await panel.boundingBox()) !== null).toBe(true);
+    box = await panel.boundingBox();
+  }
   expect(box).not.toBeNull();
   if (project === "mobile-360") {
     expect(box!.x).toBeLessThanOrEqual(1);
@@ -181,7 +187,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
     await page.getByRole("button", { name: "Light theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("link", { name: /Software Engineering Intern/ }).click();
-    await expect(page.locator("#job-panel")).toBeVisible();
+    await expect(page.locator("#job-panel .company")).toBeVisible();
   } else {
     await page.getByRole("button", { name: "Light theme" }).click();
     await expect(page).toHaveURL(/\/jobs\/9015/);
