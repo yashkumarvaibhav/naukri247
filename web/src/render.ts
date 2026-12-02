@@ -3,7 +3,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { domainList, experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
+import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import type { HomeStats } from "./stats.ts";
 import { agoLabel, formatIstDate } from "./time.ts";
@@ -355,30 +355,29 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
-  const lede = view.live
-    ? "Live jobs from company career sites, newest first. Personal matching and saved searches are coming later."
-    : "Explore the saved jobs. Personal matching and saved searches are coming later.";
+  const lede = view.live ? "" : '<p class="lede">Explore the saved jobs.</p>';
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
   const browse = `<div class="browse" id="job-results">
         <div class="jobs-intro">
           ${heading}
-          <p class="lede">${lede}</p>
+          ${showing(view)}
+          ${lede}
           ${savedBanner(view.savedAt)}
+          <button class="btn tiny" type="button" data-results-toggle aria-controls="job-results" hidden>Show results</button>
         </div>
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
-        <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
+        <label class="filters-toggle-label" for="filters-toggle">${ICON_FILTER}<span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
         <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
         <div class="results">
           ${notes}
-          ${showing(view)}
           ${listState(query, view)}
           <div class="cards">${cards}</div>
           ${pager(view)}
         </div>
       </div>`;
   if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
-  const main = `<div class="jobs-shell">${panel}${split}${browse}</div>`;
+  const main = `<div class="jobs-shell">${panel}${split}${browse}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
   return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 
@@ -389,7 +388,16 @@ export function descriptionHtml(text: string): string {
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph !== "")
     .slice(0, 400)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
+    .map((paragraph) => {
+      if (/^(?:About (?:us|the role|the company)|What you(?: will|'ll) do|Responsibilities|Qualifications|Requirements|Preferred qualifications|Benefits|How to apply):?$/i.test(paragraph)) {
+        return `<h3>${escapeHtml(paragraph.replace(/:$/, ""))}</h3>`;
+      }
+      const lines = paragraph.split("\n");
+      if (lines.length > 1 && lines.every((line) => /^[•*-] +/.test(line))) {
+        return `<ul>${lines.map((line) => `<li>${escapeHtml(line.replace(/^[•*-] +/, ""))}</li>`).join("")}</ul>`;
+      }
+      return `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`;
+    })
     .join("");
 }
 
@@ -488,6 +496,7 @@ function experienceFact(job: PreviewJob | LiveJob): string {
   ) {
     return `<div><dt>Experience</dt><dd class="suggested-experience"><span class="suggested-years">${escapeHtml(yearInterval(facts.suggestedMin, facts.suggestedMax))}</span><span class="fact-note">${escapeHtml(facts.suggestedLabel)}</span></dd></div>`;
   }
+  if (job.experienceMin === null && job.experienceMax === null) return "";
   return `<div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>`;
 }
 
@@ -507,8 +516,40 @@ function payFacts(job: PreviewJob | LiveJob): string {
   if (facts.foreignPay !== null) {
     rows.push(`<div><dt>Stated pay</dt><dd>${escapeHtml(facts.foreignPay)}<span class="fact-note">Not converted to INR</span></dd></div>`);
   }
-  if (rows.length === 0) rows.push(`<div><dt>Pay</dt><dd>Pay not stated</dd></div>`);
   return rows.join("");
+}
+
+const ICON_FILTER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M6 12h12M9 18h6"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m14 5-7 7 7 7"/></svg>';
+const ICON_EXPAND = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>';
+
+function jobPanelHead(job: PreviewJob | null, back: string, origin: string, apply: string): string {
+  const company = job?.company ?? "";
+  const initials = company.trim().split(/\s+/u).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toUpperCase();
+  const pending = job === null;
+  const actions = pending
+    ? '<span data-job-actions aria-hidden="true"></span>'
+    : `${shareMenu(job, origin)}<a class="btn tiny icon" href="${escapeHtml(standaloneJobHref(job.id, back))}" target="_blank" rel="noopener noreferrer" aria-label="Open job in new tab">${ICON_OPEN}</a>`;
+  const backLabel = pending ? "Close" : "Back to results";
+  return `<div class="job-panel-head">
+    <div class="job-panel-bar">
+      <a class="btn tiny icon" href="${escapeHtml(back)}" data-panel-close aria-label="${backLabel}">${ICON_BACK}</a>
+      <button type="button" class="btn tiny icon" data-results-toggle aria-pressed="false" aria-controls="job-results" aria-label="Hide results">${ICON_RESULTS}</button>
+      <span class="job-crumb"><span>Jobs</span><span aria-hidden="true">/</span><strong data-job-crumb>${escapeHtml(company)}</strong></span>
+      ${actions}
+      <button type="button" class="btn tiny icon" data-pane-expand="detail" aria-label="Expand job">${ICON_EXPAND}</button>
+      <button type="button" class="btn tiny icon" data-close-job aria-label="Close job">${ICON_CLOSE}</button>
+      <button type="button" class="btn tiny" data-jobs-profile>Profile</button>
+    </div>
+    <div class="job-heading">
+      <div class="job-company-row">
+        <span class="identity-tile" aria-hidden="true">${escapeHtml(initials)}</span>
+        <div class="job-heading-copy"><p class="company">${escapeHtml(company)}</p><p class="meta" data-job-location>${job && job.locations.length ? escapeHtml(locationLabel(job)) : ""}</p></div>
+        ${pending ? '<span class="job-apply-placeholder" aria-hidden="true"></span>' : apply}
+      </div>
+      <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job?.title ?? "")}</h1>
+    </div>
+  </div>`;
 }
 
 /** The signed-in job. Title and company lead; Apply sits with them. Share uses the canonical site URL. */
@@ -517,7 +558,13 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   const applyBlock = apply === null
     ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
     : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer" aria-label="Apply on the company site (opens in a new tab)">Apply</a>`;
-  const type = job.jobType === undefined ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
+  const type = job.jobType === undefined || job.jobType === "not-stated" ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
+  const workMode = "workMode" in job ? job.workMode : null;
+  const work = workMode === "remote" ? "Remote" : workMode === "hybrid" ? "Hybrid" : workMode === "onsite" ? "On-site" : "";
+  const workFact = work ? `<div><dt>Work mode</dt><dd>${work}${"workModeFromDescription" in job && job.workModeFromDescription ? '<span class="fact-note">From the description</span>' : ""}</dd></div>` : "";
+  const date = postedLabel(job.postedAt);
+  const posted = date.startsWith("Posted ") && date !== "Posted date not stated" ? `<div><dt>Posted</dt><dd>${escapeHtml(date.slice(7))}</dd></div>` : "";
+  const facts = experienceFact(job) + payFacts(job) + workFact + type + posted;
   let about = "";
   if ("description" in job) {
     const body = descriptionHtml(job.description);
@@ -526,32 +573,11 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
-    <div class="job-panel-head">
-      <div class="job-panel-bar">
-        <button type="button" class="btn tiny icon" data-results-toggle aria-pressed="false" aria-controls="job-results" aria-label="Hide results">${ICON_RESULTS}</button>
-        ${shareMenu(job, origin)}
-        <a class="btn tiny icon" href="${escapeHtml(standaloneJobHref(job.id, back))}" target="_blank" rel="noopener noreferrer" aria-label="Open job in new tab">${ICON_OPEN}</a>
-        <a class="btn tiny icon" href="${escapeHtml(back)}" data-panel-close aria-label="Back to results">${ICON_CLOSE}</a>
-      </div>
-      <div class="job-heading">
-        <div class="job-heading-copy">
-          <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job.title)}</h1>
-          <p class="company">${escapeHtml(job.company)}</p>
-        </div>
-        ${applyBlock}
-      </div>
-    </div>
+    ${jobPanelHead(job, back, origin, applyBlock)}
     <div class="job-panel-scroll">
       ${saved}
       <article class="detail">
-        <dl>
-          <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
-          ${experienceFact(job)}
-          ${payFacts(job)}
-          <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
-          <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
-          ${type}
-        </dl>
+        ${facts ? `<dl class="job-facts">${facts}</dl>` : ""}
         ${about}
       </article>
     </div>

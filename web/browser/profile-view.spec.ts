@@ -315,13 +315,15 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     expect(box.y).toBeLessThanOrEqual(1);
   } else {
     expect(box.width).toBeLessThan(480);
-    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 110);
+    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 145);
     expect(box.x).toBeGreaterThan(700);
     expect(box.y).toBeGreaterThanOrEqual(90);
   }
   await panel.locator("#profile-panel-close").focus();
-  await page.keyboard.press("Shift+Tab");
-  expect(await page.evaluate(() => !!document.activeElement?.closest("#profile-panel"))).toBe(true);
+  if (info.project.name === "mobile-360") {
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("#profile-panel"))).toBe(true);
+  }
   await shot(page, info, "panel-populated-dark");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
@@ -354,7 +356,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
   });
   await test.step("dismiss open full page and save the headline", async () => {
-    await answerConfirm(page, () => panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS, noWaitAfter: true }), false);
+    await answerConfirm(page, () => panel.getByRole("link", { name: "Open full editor", exact: true }).click({ timeout: ACTION_MS, noWaitAfter: true }), false);
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
     await panel.getByLabel("Headline", { exact: true }).fill("Saved in the panel", { timeout: ACTION_MS });
     await panel.getByRole("button", { name: "Save profile", exact: true }).click({ timeout: ACTION_MS });
@@ -476,7 +478,7 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
     await expect(panel).toBeVisible();
     await finishWithin("Escape", page.keyboard.press("Escape"));
     await expect(panel).toBeVisible();
-    await panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: ACTION_MS });
+    await panel.getByRole("link", { name: "Open full editor", exact: true }).click({ timeout: ACTION_MS });
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
     await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
     expect(confirmations).toBe(0);
@@ -489,8 +491,8 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
   }
 });
 
-test("an open desktop job stays put when Profile is the top layer", async ({ page, request }, info) => {
-  test.skip(info.project.name !== "desktop-1280", "Both layers are visible together from 960px; the phone sheet keeps the header inert.");
+test("an open desktop job stays loaded while Profile takes the side slot", async ({ page, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "This test exercises the single sidebar at 1280 CSS px.");
   info.setTimeout(120_000);
   await page.context().addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await isolatedSession(page, request, "job-profile-" + info.project.name);
@@ -523,12 +525,11 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
     const job = document.getElementById("job-panel");
     return {
       inProfile: !!hit && host.contains(hit),
-      profileZ: Number(getComputedStyle(host).zIndex),
-      jobZ: job ? Number(getComputedStyle(job).zIndex) || 0 : 0,
+      jobHidden: job?.hidden === true,
     };
   });
   expect(layer.inProfile).toBe(true);
-  expect(layer.profileZ).toBeGreaterThan(layer.jobZ);
+  expect(layer.jobHidden).toBe(true);
   await shot(page, info, "job-open-profile");
   profileHold.release();
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
@@ -537,7 +538,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   }
   await finishWithin("Escape", page.keyboard.press("Escape"));
   await expect(panel).toHaveCount(0);
-  await expect(profileLink).toBeFocused();
+  await expect(page.locator("#job-panel-title")).toBeFocused();
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
   await expect(page.locator('.cards a[aria-current="page"]')).toHaveAttribute("href", selected ?? "");
   const restored = await page.evaluate(() => ({

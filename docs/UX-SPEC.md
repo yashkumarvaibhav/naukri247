@@ -162,19 +162,12 @@ and **Add the missing sections**. A profile that already has some sections gets 
 are still empty", naming the empty ones, and **Add the empty sections**. Role ids still read sensibly
 before the catalog has loaded.
 
-**Panel.** On a signed-in Jobs page, **Profile** (`href="/profile"`) opens that same view in a side panel.
-An ordinary click is intercepted; modified clicks and no-JavaScript use the link. The panel has **Close**,
-**Edit profile** (disabled until the saved profile arrives) and **Open full page**. It sits under the
-header and is about 440 px wide; at 720 px and below it fills the screen. The page behind it does not
-scroll while the panel is open. The identity type is smaller than on the page. From the moment it opens, including while
-"Loading your profile…" is showing, the dialog's accessible name is "Your profile"; after the profile
-loads, the name is the person's name. Closing or Escape returns focus to Profile and does not change the
-jobs URL, filters or scroll position. **Cancel** returns focus to the toolbar **Edit profile** button.
-While editing, the panel uses the same editor, one section at a time, and hides the live preview. The
-section list stays one compact row, **Resume and progress** is a closed disclosure (completion and resume
-upload), and the fields start on the first screen. **Save profile** and **Cancel** stay pinned to the
-bottom of the panel. The full-page editor keeps its rail, upload and preview. **Open full page** goes to
-`/profile`, or `/profile?edit=1` while editing.
+**Jobs context panel (D-081).** Profile opens the context slot in §5a. The panel shows an initials
+avatar, name, headline or college, and location. Details and Bio sit side by side when they fit. Saved
+sections show their count and edit or add controls. Long entries can be opened with **More**. An edit
+or add opens a dialog with **Cancel** and **Save profile**. The dialog uses the existing editor fields,
+validation, version and CSRF. **Full editor** in the expanded Profile opens `/profile?edit=1`. On a
+signed-in Jobs page, modified clicks and no-JavaScript still use the header's `/profile` link.
 
 **Leaving.** Close, Escape, Cancel, Open full page, other links and leaving the editor URL use the existing
 unsaved-changes confirmation. Dismissing it keeps the draft. If a save is already in flight, those actions
@@ -210,12 +203,10 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
 
-**03b-lite (D-068, 2026-11-06) — what ships now.** The list keeps today's layout (filters rail, cards, Previous /
-Next of 20, "Showing 1–20 of N"), reads live jobs newest first, and its lede reads "Live jobs from company career
-sites, newest first. Personal matching and saved searches are coming later." Filters add **Job type: Any type /
+**Browse (D-068, D-081).** The compact **Browse jobs** heading includes the results count. The list reads live jobs
+newest first and keeps the filter rail and page links. Filters add **Job type: Any type /
 Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type badge (accent outline) before the
-field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** row (`Not stated` when
-unknown) and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
+field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** fact when known and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
 The company site has the details." when empty. No match %, bands or full Key facts box yet.
 **03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
@@ -223,15 +214,20 @@ bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A su
 number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
 is labelled "a year" and monthly pay is labelled "a month". CTC or fixed pay is named. A stipend is its own row,
 "a month". A foreign range is shown in
-its own currency with "Not converted to INR" and is not an India salary. Missing pay says "Pay not stated".
+its own currency with "Not converted to INR" and is not an India salary. The facts strip omits missing pay and other missing facts.
 The suggestion's visible text is exactly "Naukri24x7 suggested", with a left border so it is not only a colour
 change. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out
 title/company preview do not show pay or the suggestion.
-When live jobs can't be read, the saved list keeps its old lede ("Explore the saved jobs. …") under the notice below.
+When live jobs can't be read, the list shows "Explore the saved jobs." alongside the saved-data notice.
 
-**Signed-in panel (D-052).** Choosing a job keeps the list mounted and opens that job beside it from 960px up, and as a full-screen sheet below that. The detail shows "Loading this job" at once, with a **Close** control and a compact skeleton, including on the phone sheet. The results, filters and selection stay where they are while the detail is read. A newer choice cancels the previous read, and an older reply cannot replace the newer job. If that read fails in an ordinary way, the detail says "This job didn't load. Try again." and Try again repeats it. A closed job says "This job isn't open any more, or the link is out of date." with Back to results and no Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The page does not load a second time for those results. A redirect to sign-in still leaves the page.
-
-The detail toolbar is four icon controls, each with its own name: Hide results (Show results once the list is collapsed), Share, Open job in new tab, and Back to results. Below 960px Hide results is not shown. The job title is the heading and the company sits under it. Apply is a compact primary button beside that pair from 960px up, and on the next line on a phone. Its name is still "Apply on the company site (opens in a new tab)". The description is the same plain text and scrolls in its own area; the toolbar and heading stay put. Inside the panel, About the job is a 16px heading, and a long title, company or description wraps instead of widening the page.
+**Signed-in detail (D-052, D-081).** The toolbar has back, **Jobs / Company**, the current-page pager,
+Share, Open job in new tab, Expand and Close. The identity row has an initials tile, company and location
+with Apply on the right. The title leads into a facts card with thin dividers and the posting in readable
+sections. The facts card includes only available experience, pay or stipend, work mode, job type and posted
+date. A supported work mode from the posting description says "From the description". 360 CSS px wraps
+the toolbar and the facts. The posting scrolls inside its pane. An in-flight read shows "Loading this job"
+and a skeleton. A failed detail offers Try again when appropriate. A closed job explains that the posting
+is gone. A rate-limited read gives the user a retry message, and a session redirect opens sign-in.
 
 The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Close and Escape remove the job from the current address with `replaceState` and return to that list. Browser Back and Forward step through job selections and list changes. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live.
 
@@ -254,13 +250,75 @@ tab clears the workspace and returns to sign-in.
 
 Open job in new tab opens `/jobs/<id>?layout=job` in a new tab. That page is the standalone detail: no results list and no divider. Back to results still uses the list context. The shared URL does not include `layout`.
 
-Hide results, from 960px, collapses the results and filters without removing them. The selected card, the query, the results scroll position and the divider width all remain, and Show results puts them back. If the list was scrolled, Show results, Share and Back to results stay fully visible under the sticky header, and the description still scrolls inside the detail. The control is a button, so Enter and Space operate it, and focus stays on it.
+The results and filters have their own collapse controls. Session storage remembers choices the user made.
+Automatic folding follows the viewport and open panes. Resize controls clamp to readable widths. The active
+pane has an orange header edge.
 
 The header theme control changes the theme on the current page immediately. The open job, the scroll position and the address stay. The choice is saved with the existing same-origin theme form, and that save does not wait for an account lookup. Clicks are saved in order, so a slow earlier click cannot overwrite a later one. If the save does not succeed, the page says "This theme couldn't be saved. It will reset when you leave this page." With script off, the form still posts and the next page comes back in the chosen theme.
 
 Filters and paging still load a new document and stay in history. The page shows "Loading jobs" as soon as Show jobs, a filter change, Clear, Previous or Next is used. For a signed-in list, the session check and the list read overlap, and the cards or the saved list are written only after the session and profile checks succeed. A signed-out visit still does not read the private list.
 
 **Desktop resize (D-071).** From 960px a visible divider sits between the list and the detail. It is a vertical separator named "Resize job detail". Dragging it left widens the detail and dragging it right narrows the detail. Left and Right arrows do the same while it is focused, and its value follows the detail's width. The detail stays at least 280px and the list keeps the filters and a card. The description scrolls inside the detail at the default width and after a resize, including at the top and bottom of that scroll, without moving the results or the page. Hide results removes the divider from view and keeps its width for Show results. Below 960px the detail remains a full-screen sheet with its own scroll and no divider. A job shown without a list has no divider. At 959 the sheet has no divider and no Hide results; at 960 both are back.
+
+## 5a. Panel management model (D-081, 03g)
+
+
+| Slot | Holds | Opened by | Replaced by |
+|---|---|---|---|
+| **L — list** | Filters (collapsible rail) + results list | `/jobs` (always the base) | never; it only collapses |
+| **D — detail** | One job | clicking a card, pager ‹ ›, keyboard j/k, a shared `/jobs/<id>` link | another job (same slot, in place) |
+| **C — context** | Profile (later: Tracker, Saved searches, Account) | header Profile, "Edit profile" links, later Tracker | another context panel (Profile ↔ Tracker swap in place) |
+
+Rules that follow from slots:
+- Job and Profile live in different slots: side by side at ≥1500 px; at 900–1499 px Profile temporarily takes the side
+  panel with "← Back to job" (the job stays loaded); on phones each is a full-screen view.
+- Opening a job while one is open **replaces** it (no stack of jobs). Opening Profile while Profile is open = focus it.
+
+### How many panels are visible (by the browser's CSS width, not the device) — owner chose 2 / 1 / full-screen
+
+| Width | Side panels next to the list | When the user opens Profile while a job is open |
+|---|---|---|
+| ≥ 1500 px | **2** (D + C), list stays visible | Both show: list \| job \| profile. Filters fold into an icon rail. |
+| 900–1499 px | **1** | Profile takes the side-panel place; the job stays loaded underneath and a **"← Back to job"** chip at the top of Profile returns to it instantly (and closing Profile does the same). |
+| < 900 px (phones, small tablets) | **0** — no side panels | Job and Profile open as **full-screen views** that slide in; Back/close returns to the previous view and the list keeps its scroll position. |
+
+- A 1920 px screen at 125 % scaling is 1536 CSS px → 2 side panels. 1366/1440 laptops → 1.
+- Anything collapsed automatically comes back when the panel that caused it closes. A pane the **user** collapsed stays
+  collapsed until the user opens it (remember both in session storage).
+- Each pane has a minimum and maximum width where its layout holds (e.g. list ≥ 320, job ≥ 480, profile ≥ 420 px).
+  Dividers clamp to those limits. If the window shrinks below what the open panes need, drop to the next row of the
+  table (2 → 1 → full-screen) instead of squeezing. Never horizontal scrolling.
+
+### Actions → result
+
+| Action | Result |
+|---|---|
+| Click a job card | D shows that job (instant shell, fills in); focus moves to D's heading; C untouched. |
+| ‹ › / j k in D | Next/previous job of the current result page in D; list highlights the same card and scrolls it into view. |
+| × on D, or Esc while D is focused | D closes; auto-collapsed L/filters return; URL drops the job (replaceState, **never history.back**). |
+| Header **Profile** | C opens with Profile (or focuses it); at ≥1500 px D stays beside it; at 900–1499 px Profile takes the side panel with "← Back to job"; on phones it opens full-screen. |
+| × on C, or Esc while C is focused | C closes; layout returns to what it was before C opened (at 900–1499 px the job comes back). |
+| Expand (⤢) on D or C | That panel takes the full content width; others fold away; ⤢ again restores the previous layout exactly. Not shown on phones (already full-screen). |
+| Open in new tab (↗) | Standalone full-width job page (`?layout=job`). |
+| Filters/paging change | L updates in place; D stays open if its job is still in the new results, otherwise D shows "not in these results" with keep-open/close. |
+| Sign-out (any tab) | All panes scrub private data; land on sign-in. |
+
+- **Esc** closes only the focused/top-most panel, one at a time. Focus never jumps to a hidden pane.
+- The **active** panel (last clicked/focused) gets a subtle orange header accent.
+
+### URL and history
+
+- URL reflects layout so reload and share restore it: `/jobs/<id>` (D) and `?pane=profile` (C); list filters stay in the
+  query. Opening panels pushes history; × and Esc use replaceState (close is not "back").
+- Browser Back steps through what the user opened (job B → job A → list), as browsers do; it never reopens a closed pane
+  unless the user goes Back to it.
+
+### Waiting states per slot
+
+- L: list skeleton rows in place (no page reload).
+- D: shell with the card's data immediately; description skeleton; prefetched jobs show instantly.
+- C: Profile shell instantly; section skeletons; saves show "Saving… / Saved".
+- Full-screen branded loader only for sign-in/callback and first page loads slower than ~300 ms.
 
 ## 6. Messages (exact copy; keep the tone)
 

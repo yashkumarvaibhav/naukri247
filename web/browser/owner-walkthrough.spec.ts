@@ -144,9 +144,10 @@ test("closing collapsed results and opening the full job tab", async ({ page, re
       }
       await expect(page).toHaveURL(listUrl);
       await expect(page.locator("#job-panel")).toHaveCount(0);
-      await expect(page.locator(".jobs-shell")).not.toHaveAttribute("data-results-collapsed", "");
+      await expect(page.locator(".jobs-shell")).toHaveAttribute("data-results-collapsed", "");
       await expect(page.getByRole("heading", { name: "Browse jobs" })).toBeVisible();
-      await expect(paypalCard(page)).toBeFocused();
+      await page.getByRole("button", { name: "Show results" }).click();
+      await expect(paypalCard(page)).toBeVisible();
       if (action === "close") await capture(page, info, "02-results-restored", width);
     }
 
@@ -204,6 +205,7 @@ test("profile resize and horizontal fit across jobs and profile surfaces", async
     await noSidewaysScroll(page, "Collapsed job");
     await page.keyboard.press("Escape");
     await expect(page.locator("#job-panel")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show results" }).click();
 
     await page.locator("#open-profile").click();
     const profile = page.locator("#profile-panel");
@@ -226,13 +228,13 @@ test("profile resize and horizontal fit across jobs and profile surfaces", async
       await page.keyboard.press("ArrowRight");
       await expect(split).toHaveAttribute("aria-valuenow", String(Math.round(previous + 48)));
       await page.keyboard.press("Home");
-      await expect(split).toHaveAttribute("aria-valuenow", "280");
-      expect((await profile.boundingBox())!.width).toBe(280);
+      await expect(split).toHaveAttribute("aria-valuenow", "420");
+      expect((await profile.boundingBox())!.width).toBe(420);
       await noSidewaysScroll(page, "Profile panel at minimum width");
       await capture(page, info, "04-profile-narrow", width);
       await page.keyboard.press("End");
       const max = Number(await split.getAttribute("aria-valuemax"));
-      expect(max).toBe(Math.floor((await page.locator(".jobs-shell").boundingBox())!.width - 568));
+      expect(max).toBe(Math.min(720, Math.floor((await page.locator(".jobs-shell").boundingBox())!.width - 334)));
       await expect(split).toHaveAttribute("aria-valuenow", String(max));
       expect((await profile.boundingBox())!.width).toBe(max);
       await expect(split).toBeFocused();
@@ -241,9 +243,11 @@ test("profile resize and horizontal fit across jobs and profile surfaces", async
       await page.keyboard.press("Home");
     }
     await profile.getByRole("button", { name: "Edit profile" }).click();
-    await expect(body).toHaveAttribute("data-mode", "editor");
-    await expect(body.getByLabel("Full name", { exact: true })).toBeVisible();
+    const editor = profile.getByRole("dialog", { name: "Edit profile" });
+    await expect(editor.getByLabel("Full name", { exact: true })).toBeVisible();
     await noSidewaysScroll(page, "Profile panel editor");
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(profile).toHaveCount(0);
 

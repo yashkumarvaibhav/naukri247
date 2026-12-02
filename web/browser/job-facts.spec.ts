@@ -70,6 +70,8 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
     await openFromList(page, "/jobs?q=paypal", /Sr Software Engineer/, "Sr Software Engineer");
     await expect(page.locator(".detail")).toContainText("4–7 years");
     await expect(page.locator(".detail")).toContainText("₹24,00,000–₹36,00,000 a year, CTC");
+    await expect(page.locator(".detail dt:text-is('Work mode') + dd")).toContainText("Hybrid");
+    await expect(page.locator(".detail dt:text-is('Work mode') + dd")).toContainText("From the description");
     await expect(page.locator(".detail")).not.toContainText("Naukri24x7 suggested");
     await expectWidth(page, info.project.name);
     await capture(page, info, `facts-pay-panel-${theme}`);
@@ -87,7 +89,7 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
     expect(await note.evaluate((element) => getComputedStyle(element).borderLeftWidth)).toBe("3px");
     expect(await note.getAttribute("aria-hidden")).toBeNull();
     await expect(page.locator(".suggested-years")).toHaveText("5–7 years");
-    await expect(page.locator(".detail")).toContainText("Pay not stated");
+    await expect(page.locator(".detail dt").filter({ hasText: /^Pay$/ })).toHaveCount(0);
     await expectWidth(page, info.project.name);
     await capture(page, info, `facts-suggested-panel-${theme}`);
 
@@ -107,10 +109,11 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
       await page.goto(`/jobs/${id}`);
       const detail = page.locator(".detail");
       const experience = detail.locator("dt:text-is('Experience') + dd");
-      await expect(experience).toHaveText(label);
+      if (id === "9009") await expect(experience).toHaveCount(0);
+      else await expect(experience).toHaveText(label);
       await expect(detail).not.toContainText("Naukri24x7 suggested");
       await expectWidth(page, info.project.name);
-      await experience.scrollIntoViewIfNeeded();
+      if (id !== "9009") await experience.scrollIntoViewIfNeeded();
       await capture(page, info, `facts-${name}-${theme}`);
     }
   }
@@ -124,7 +127,7 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
   await capture(page, info, "facts-stipend-direct");
 
   await page.goto("/jobs/9006");
-  await expect(page.locator(".detail")).toContainText("Experience not stated");
+  await expect(page.locator(".detail dt").filter({ hasText: /^Experience$/ })).toHaveCount(0);
   await expect(page.locator(".detail")).toContainText("USD 100000-120000");
   await expect(page.locator(".detail .fact-note")).toHaveText("Not converted to INR");
   await expect(page.locator(".detail")).not.toContainText("₹");
@@ -133,7 +136,7 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
 
   await page.goto("/jobs/9010");
   await expect(page.locator(".detail")).toContainText("1–2 years");
-  await expect(page.locator(".detail")).toContainText("Pay not stated");
+  await expect(page.locator(".detail dt").filter({ hasText: /^Pay$/ })).toHaveCount(0);
   await expect(page.locator(".detail")).not.toContainText("9990001");
 
   await page.goto("/jobs/9002");

@@ -143,6 +143,9 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   let root:HTMLElement|null=document.getElementById("profile-editor");
   let surface:"page"|"panel"="page",screen:"saved"|"editor"="saved",directEdit=false,returnToSaved=false,copiesLoaded=false;
   let savedProfile:Row|null=null,panelHost:HTMLElement|null=null,opener:HTMLElement|null=null,panelScroll=0,scrollMarked=false;
+  const workspace=document.querySelector<HTMLElement>(".jobs-shell:not([data-panel-standalone])");
+  let savedBody:HTMLElement|null=null, editorDialog:HTMLDialogElement|null=null, editorTrigger:HTMLElement|null=null;
+  let editorLabel="", sectionOnly=false;
   const RECHECK_MS=60000;
   let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
   let lastCheck=0, checking=false, offline=false, view="edit", stats: Row | null=null, livePending=0;
@@ -180,7 +183,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function prepare(profile:Row):Row{if(!profile.basics||typeof profile.basics!=="object")profile.basics={};profile.basics.links=h.withDefaultLinks(profile.basics.links);return profile;}
   function payload():Row{const p=structuredClone(draft!);p.basics={...(p.basics||{}),links:h.cleanLinks(p.basics?.links)};return p;}
   async function api(path:string,data?:unknown,method?:string):Promise<{status:number;data:Row}>{try{const r=await fetch(path,{method:method||(data?"PUT":"GET"),credentials:"same-origin",cache:"no-store",headers:data?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},body:data?JSON.stringify(data):undefined});let payload:Row={};try{payload=await r.json() as Row;}catch{/* Proxy limits may intentionally have no body. Preserve the HTTP status. */}return {status:r.status,data:payload};}catch{return {status:503,data:{code:"unavailable"}};}}
-  function ended():void{dirty=false;generation++;offline=false;view="edit";screen="saved";returnToSaved=false;directEdit=false;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;copyNote="";csrf="";catalog={skills:[],roles:[]};catalogReady=false;dialogName("Sign in to open your profile");if(surface==="panel"&&root){root.hidden=false;root.dataset.mode="saved";root.setAttribute("aria-busy","false");root.replaceChildren(node("h1","Sign in to open your profile",{id:"profile-identity-name"}),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));syncPanelBar();return;}if(!root)return;root.hidden=false;root.dataset.view="edit";root.dataset.mode="editor";root.setAttribute("aria-busy","false");root.replaceChildren(node("h1","Sign in to open your profile"),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));}
+  function ended():void{removeEditorDialog();dirty=false;generation++;offline=false;view="edit";screen="saved";returnToSaved=false;directEdit=false;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;copyNote="";csrf="";catalog={skills:[],roles:[]};catalogReady=false;dialogName("Sign in to open your profile");if(surface==="panel"&&root){root.hidden=false;root.dataset.mode="saved";root.setAttribute("aria-busy","false");root.replaceChildren(node("h1","Sign in to open your profile",{id:"profile-identity-name"}),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));syncPanelBar();return;}if(!root)return;root.hidden=false;root.dataset.view="edit";root.dataset.mode="editor";root.setAttribute("aria-busy","false");root.replaceChildren(node("h1","Sign in to open your profile"),node("p","Your session has ended or this account is unavailable."),node("a","Sign in",{href:"/signin",class:"btn primary"}));}
   function error(text:string):void{if(!root)return;dialogName("Your profile is taking a break");root.replaceChildren(node("h1","Your profile is taking a break",{id:"profile-identity-name"}),node("p",text),node("div","",{class:"profile-actions"}));const actions=root.lastElementChild!;append(actions,button("Try again",()=>{void load();},"btn primary"),node("a","Browse jobs",{href:"/jobs",class:"btn"}));root.setAttribute("aria-busy","false");syncPanelBar();}
 
   // ---- Read-only rendering shared by the live preview and the resume review ----
@@ -195,11 +198,16 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function bulletList(items:unknown):HTMLElement|null{const list=(Array.isArray(items)?items:[]).map(txt).filter(Boolean);if(!list.length)return null;const ul=node("ul","",{class:"entry-bullets"});for(const item of list)append(ul,node("li",item));return ul;}
   function entry(key:string,e:Row):HTMLElement{
     const box=node("div","",{class:"entry"});
-    if(key==="education"){const courses=(Array.isArray(e.coursework)?e.coursework:[]).map(txt).filter(Boolean);append(box,strong(txt(e.institute)),joined("entry-sub",e.degree,e.branch),joined("entry-meta",h.formatPeriod(e.start,e.end,false,e.expectedGraduation===true),txt(e.grade)?"Grade "+txt(e.grade):""),courses.length?node("p","Coursework: "+courses.join(", "),{class:"entry-meta"}):null);}
-    else if(key==="experience"){append(box,strong(txt(e.company)||txt(e.role)),joined("entry-sub",txt(e.company)?e.role:"",words[e.type]||""),joined("entry-meta",h.formatPeriod(e.start,e.end,e.ongoing===true),e.location,words[e.workMode]||""),chipList(skillNames(e.skills)),bulletList(e.bullets));}
-    else if(key==="projects"){const size=Number(e.teamSize);append(box,strong(txt(e.title)),txt(e.oneLiner)?node("p",txt(e.oneLiner),{class:"entry-sub"}):null,joined("entry-meta",e.role,size===1?"Solo":size>1?"Team of "+size:"",h.formatPeriod(e.start,e.end)),linkRow(e.links),chipList(skillNames(e.skills)),bulletList(e.bullets));}
+    if(key==="education"){const courses=(Array.isArray(e.coursework)?e.coursework:[]).map(txt).filter(Boolean);append(box,strong(txt(e.institute)),joined("entry-sub",e.degree,e.branch),joined("entry-meta",surface==="panel"?"":h.formatPeriod(e.start,e.end,false,e.expectedGraduation===true),txt(e.grade)?"Grade "+txt(e.grade):""),courses.length?node("p","Coursework: "+courses.join(", "),{class:"entry-meta"}):null);}
+    else if(key==="experience"){append(box,strong(txt(e.company)||txt(e.role)),joined("entry-sub",txt(e.company)?e.role:"",words[e.type]||""),joined("entry-meta",surface==="panel"?"":h.formatPeriod(e.start,e.end,e.ongoing===true),e.location,words[e.workMode]||""),chipList(skillNames(e.skills)),bulletList(e.bullets));}
+    else if(key==="projects"){const size=Number(e.teamSize);append(box,strong(txt(e.title)),txt(e.oneLiner)?node("p",txt(e.oneLiner),{class:"entry-sub"}):null,joined("entry-meta",e.role,size===1?"Solo":size>1?"Team of "+size:"",surface==="panel"?"":h.formatPeriod(e.start,e.end)),linkRow(e.links),chipList(skillNames(e.skills)),bulletList(e.bullets));}
     else{const day=(v:unknown,prefix="")=>{const d=h.formatDay(v);return d?prefix+d:"";};const meta=key==="certifications"?[e.issuer,day(e.date,"Issued "),day(e.expiry,"Expires ")]:key==="publications"?[e.publisher,e.authors,day(e.date)]:[e.issuer,day(e.date)];
       append(box,strong(txt(e.title)),joined("entry-meta",...meta),key==="certifications"&&txt(e.credentialId)?node("p","Credential ID "+txt(e.credentialId),{class:"entry-meta"}):null,txt(e.description)?node("p",txt(e.description),{class:"entry-text"}):null,linkRow([{label:key==="certifications"?"Credential":key==="publications"?"Read":"Link",url:e.link}]));}
+    if(surface==="panel"){
+      const date=key==="education"||key==="experience"||key==="projects"
+        ? h.formatPeriod(e.start,e.end,e.ongoing===true,e.expectedGraduation===true) : h.formatDay(e.date);
+      if(date)append(box,node("p",date,{class:"entry-period"}));
+    }
     return box;
   }
   function skillsBlock(list:unknown):HTMLElement|null{
@@ -300,7 +308,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function repeat(parent:HTMLElement,obj:Row,key:string,label:string,specs:Field[],limit:number,path:string):void{
     const box=node("div","",{class:"profile-repeat"});append(parent,box);const list=(obj[key]||[]) as Row[];obj[key]=list;
     const plural=label.toLowerCase()+(/s$|^education$|^experience$/i.test(label)?"":"s");
-    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+plural+" added yet.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.disabled=list.length>=limit;append(box,add);}draw();
+    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+plural+" added yet.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.dataset.addEntry=key;add.disabled=list.length>=limit;append(box,add);}draw();
   }
   function normalize(s:string):string{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}+#./]+/gu," ").trim().replace(/\s+/g," ");}
   function known(value:string):{Name:string;Category:string;Aliases:string[]|null}|undefined{const n=normalize(value);return catalog.skills.find(s=>normalize(s.Name)===n)||catalog.skills.find(s=>(s.Aliases||[]).some(a=>normalize(a)===n));}
@@ -350,7 +358,22 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   }
   async function refreshCopies():Promise<void>{const r=await api("/api/profile/resume");if(r.status===401||r.status===403){ended();return;}if(r.status===200){storageEnabled=!!r.data.storageEnabled;copies=r.data.copies||[];copiesLoaded=true;}}
   async function deleteCopy(id:string):Promise<void>{const turn=generation;const r=await api("/api/profile/resume/"+id,{},"DELETE");if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){await refreshCopies();copyNote="Private resume copy deleted. Your saved profile is unchanged.";}else copyNote="We couldn't delete this copy. Try again.";render();}
-  function showSaved():void{screen="saved";returnToSaved=false;directEdit=false;if(surface==="page")history.replaceState(null,"","/profile");renderSaved();}
+  function showSaved():void{
+    screen="saved";returnToSaved=false;directEdit=false;
+    if(surface==="page")history.replaceState(null,"","/profile");
+    const trigger=editorTrigger;
+    removeEditorDialog();
+    renderSaved();
+    if(trigger?.isConnected)trigger.focus({preventScroll:true});
+    else if(trigger)panelHost?.querySelector<HTMLElement>("#profile-panel-edit")?.focus({preventScroll:true});
+  }
+  function removeEditorDialog():void{
+    if(!editorDialog)return;
+    editorDialog.close();
+    editorDialog.remove();
+    editorDialog=null;editorTrigger=null;editorLabel="";sectionOnly=false;
+    root=savedBody;
+  }
   async function keepResumeCopy(savedVersion:number):Promise<void>{if(!resumeFile)return;copyVersion=savedVersion;const turn=generation;try{const r=await fetch("/api/profile/resume?saveVersion="+savedVersion,{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:resumeFile});if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(!r.ok){const data=await r.json() as Row;await refreshCopies();render();message(resumeError(data.code,r.status));return;}clearImport();await refreshCopies();if(returnToSaved)showSaved();else render();message("Profile saved and private resume copy kept.");}catch{if(turn===generation){render();message(resumeError("resume_storage_unavailable",503));}}}
 
   // ---- Page layout: rail · editor · preview ----
@@ -390,14 +413,15 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       if(active==="experience"){field(content,draft!,["experienceOverride","Override full-time years (optional)","number"],"main");append(content,node("p","Leave blank to use the calculated total. Contract and freelance time are not counted.",{class:"muted"}));
         if(stats){append(content,node("p","Last saved: full-time "+stats.fullTimeYears+" years · internships "+stats.internshipYears+" years · counted "+stats.effectiveYears+" years"+(stats.overridden?" (your override)":""),{class:"meta"}));if(stats.unknownFullTimePeriods||stats.unknownInternshipPeriods)append(content,node("p",stats.unknownFullTimePeriods+" full-time and "+stats.unknownInternshipPeriods+" internship periods have unknown duration.",{class:"meta"}));}}}
     append(form,content);const actions=node("div","",{class:"profile-actions"});const save=node("button",imported?"Looks good — save profile":"Save profile",{type:"submit",class:"btn primary"});save.disabled=busy||conflicted;
-    const cancel=button("Cancel",()=>{cancelEdit();},"btn");append(actions,save,cancel);if(surface==="page")append(actions,node("a","Browse jobs",{href:"/jobs",class:"btn"}));append(actions,node("p","",{id:"profile-message",role:"status"}));append(form,actions);form.addEventListener("submit",event=>{event.preventDefault();void saveProfile(save);});append(main,form);
+    const cancel=button("Cancel",()=>{cancelEdit();},"btn");append(actions,save,cancel);if(surface==="page")append(actions,node("a","Browse jobs",{href:"/jobs",class:"btn"}));else if(editorDialog)append(actions,node("a","Open full editor",{href:"/profile?edit=1",class:"btn"}));append(actions,node("p","",{id:"profile-message",role:"status"}));append(form,actions);form.addEventListener("submit",event=>{event.preventDefault();void saveProfile(save);});append(main,form);
     return main;
   }
   function render(computed?:Row):void {
     if(!draft||!root)return;if(computed)stats=computed;screen="editor";root.setAttribute("aria-busy","false");root.dataset.view=view;root.dataset.mode="editor";
     const top=node("div","",{class:"profile-top"});append(top,node("h1","Build your profile",{class:"page-title"}),node("p",saveState(),{id:"profile-save-state",role:"status"}));
     const shell=node("div","",{class:"profile-shell"});const preview=node("aside","",{class:"profile-preview","aria-labelledby":"profile-preview-heading"});append(preview,node("h2","Preview",{class:"kicker",id:"profile-preview-heading"}),node("div","",{class:"preview-doc"}));
-    append(shell,rail(),viewbar(),mainColumn(),preview);root.replaceChildren(top,shell);
+    if(editorDialog)top.querySelector("h1")?.replaceWith(node("h2",editorLabel,{class:"page-title",id:"profile-dialog-title",tabindex:"-1"}));
+    append(shell,sectionOnly?null:rail(),editorDialog?null:viewbar(),mainColumn(),editorDialog?null:preview);root.replaceChildren(top,shell);
     refreshLive();connection();if(conflicted)conflict();dialogName(txt(draft.basics?.name)||"Your profile");syncPanelBar();
   }
   function conflict():void{message("A newer profile was saved in another tab. Your draft is still here. Review it, then reload the saved version before editing again.");const m=root!.querySelector("#profile-message");append(m,button("Review saved version",()=>{void review();},"btn"));}
@@ -418,20 +442,104 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function dialogName(text:string):void{panelHost?.setAttribute("aria-label",text);}
   function leaveBlocked():boolean{if(!busy||!root)return false;if(reading){message("Still reading your resume. It stays here until that finishes.");return true;}message("Still saving your profile. It stays here until that finishes.");const status=root.querySelector("#profile-save-state");if(status)status.textContent="Saving…";return true;}
   function allowLeave(text:string):boolean{if(leaveBlocked())return false;if(screen!=="editor"||!dirty||!draft)return true;if(window.confirm(text)){dirty=false;return true;}return false;}
-  function syncPanelBar():void{if(!panelHost)return;let bar=panelHost.querySelector<HTMLElement>(".profile-panel-bar");if(!bar){bar=node("div","",{class:"profile-panel-bar"});panelHost.insertBefore(bar,panelHost.firstChild);}bar.replaceChildren();const close=button("Close",()=>{if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel();},"btn tiny");close.id="profile-panel-close";append(bar,close);if(screen==="saved"&&(savedProfile||root?.getAttribute("aria-busy")==="true")){const edit=button("Edit profile",()=>{if(savedProfile)void enterEdit("basics");},"btn primary");edit.id="profile-panel-edit";edit.disabled=!savedProfile;append(bar,edit);}const full=node("a","Open full page",{href:screen==="editor"?"/profile?edit=1":"/profile",class:"btn tiny"});append(bar,full);}
+  function syncPanelBar():void{
+    if(!panelHost)return;
+    let bar=panelHost.querySelector<HTMLElement>(".profile-panel-bar");
+    if(!bar){
+      bar=node("div","",{class:"profile-panel-bar"});panelHost.prepend(bar);
+      const back=button("← Back to job",()=>{},"btn tiny");back.setAttribute("data-back-to-job","");back.hidden=true;
+      const expand=button("⤢",()=>{},"btn tiny pane-icon");expand.dataset.paneExpand="profile";expand.setAttribute("aria-label","Expand profile");
+      const close=button("×",()=>{if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel(true);},"btn tiny pane-icon");
+      close.id="profile-panel-close";close.setAttribute("aria-label","Close");
+      const full=node("a","Open full page",{href:"/profile",class:"btn tiny"});
+      const results=button("Results",()=>{},"btn tiny");results.setAttribute("data-results-toggle","");results.setAttribute("aria-controls","job-results");
+      const editor=node("a","Full editor",{href:"/profile?edit=1",class:"btn tiny profile-full-editor"});
+      append(bar,node("span","Profile",{class:"panel-label"}),results,full,editor,expand,close,back);
+    }
+  }
+  function profileTile(name:string,cls="identity-tile"):HTMLElement{
+    const letters=name.split(/\s+/u).slice(0,2).map(word=>Array.from(word)[0]||"").join("").toUpperCase();
+    return node("span",letters,{class:cls,"aria-hidden":"true"});
+  }
+  function cardEdit(label:string,section:string,add=false,compact=false):HTMLButtonElement{
+    const edit=button(compact?"+":label,()=>{void enterEdit(section,edit,add);},"btn tiny");
+    if(compact)edit.setAttribute("aria-label",label);
+    return edit;
+  }
+  function profileIntro(p:Row):HTMLElement|null{
+    const b=p.basics||{},recentEducation=(p.education||[]).at(-1);
+    const details=facts([["Location",txt(b.city)],["Email",txt(b.contactEmail)],["Phone",txt(b.phone)],["College",txt(recentEducation?.institute)]]);
+    const links=linkRow(b.links);
+    const summary=txt(p.summary);
+    if(!details&&!links&&!summary)return null;
+    const grid=node("div","",{class:"profile-intro-grid"});
+    if(details||links){const block=node("section","",{class:"profile-saved-section"});append(block,node("h2","Details"),details,links);append(grid,block);}
+    if(summary){const block=node("section","",{class:"profile-saved-section"});append(block,node("h2","Bio"),node("h3","Summary",{class:"sr-only"}),node("p",summary,{class:"entry-text"}));append(grid,block);}
+    return grid;
+  }
+  function addReadMore(entryNode:HTMLElement):void{
+    for(const text of entryNode.querySelectorAll<HTMLElement>(".entry-text, .entry-bullets, .entry-sub")){
+      if((text.textContent||"").trim().length<135)continue;
+      text.classList.add("entry-clamp");
+      const more=button("More",()=>{
+        const open=text.classList.toggle("entry-unclamped");
+        more.textContent=open?"Less":"More";
+        more.setAttribute("aria-expanded",String(open));
+      },"entry-more");
+      more.setAttribute("aria-expanded","false");text.after(more);
+    }
+  }
   function renderSaved():void{if(!root||!savedProfile)return;const p=savedProfile;screen="saved";root.setAttribute("aria-busy","false");root.dataset.mode="saved";root.dataset.view="saved";const name=txt(p.basics?.name)||"Your profile",headline=txt(p.basics?.headline),detail=hasDetail(p);
     dialogName(name);const top=node("div","",{class:"profile-identity"}),copy=node("div","",{class:"profile-identity-copy"});append(copy,node("p","Profile",{class:"kicker"}),node("h1",name,{class:"page-title",id:"profile-identity-name"}));
-    const hint=headline||(detail?"":"Add a headline that describes what you do.");if(hint)append(copy,node("p",hint,{class:headline?"entry-sub":"muted"}));const meta=joined("entry-meta",p.basics?.city,p.basics?.contactEmail,p.basics?.phone);if(meta)append(copy,meta);const links=linkRow(p.basics?.links);if(links)append(copy,links);
-    const actions=node("div","",{class:"profile-identity-actions"});if(surface!=="panel"){const edit=button("Edit profile",()=>{void enterEdit("basics");},"btn primary");edit.id="profile-edit";append(actions,edit);}const c=h.profileCompletion(p);
-    append(actions,node("p",version?"Saved ✓ · Version "+version:"Not saved yet",{id:"profile-save-state",role:"status"}),node("p",c.percent+"% profile complete",{class:"meta",id:"profile-completion-percent"}));append(top,copy,actions);
+    const hint=headline||(surface==="panel"?txt((p.education||[]).at(-1)?.institute):"")||(detail?"":"Add a headline that describes what you do.");
+    if(hint)append(copy,node("p",hint,{class:headline?"entry-sub":"muted"}));
+    if(surface==="panel"){
+      const city=txt(p.basics?.city);if(city)append(copy,node("span",city,{class:"chip profile-location"}));
+      append(top,profileTile(name));
+    }else{
+      const meta=joined("entry-meta",p.basics?.city,p.basics?.contactEmail,p.basics?.phone);if(meta)append(copy,meta);
+      const links=linkRow(p.basics?.links);if(links)append(copy,links);
+    }
+    const actions=node("div","",{class:"profile-identity-actions"});
+    const edit=cardEdit("Edit profile","basics");edit.id=surface==="panel"?"profile-panel-edit":"profile-edit";
+    if(surface==="page")edit.className="btn primary";
+    append(actions,edit);
+    const c=h.profileCompletion(p);
+    append(actions,node("p",version?"Saved ✓ · Version "+version:"Not saved yet",{id:surface==="panel"?"profile-saved-state":"profile-save-state",role:"status"}),node("p",c.percent+"% profile complete",{class:"meta",id:surface==="panel"?"profile-saved-completion":"profile-completion-percent"}));append(top,copy,actions);
     const saved=node("div","",{class:"profile-saved"}),mainIds=new Set(["summary","education","experience","projects"]);const empty:string[]=[];let firstEmpty="basics",mainCount=0,supportCount=0;
     const mainStack=node("div","",{class:"profile-saved-stack","data-stack":"main"}),supportStack=node("div","",{class:"profile-saved-stack","data-stack":"support"});
-    const add=(key:string,title:string,value:unknown)=>{const body=key==="summary"?(txt(value)?node("p",txt(value),{class:"entry-text"}):null):sectionBody(key,value);if(!body){if(!empty.length)firstEmpty=key==="summary"?"basics":key;empty.push(title);return;}const weight=mainIds.has(key)?"main":"support";const section=node("section","",{class:"profile-saved-section","data-weight":weight,"aria-label":title});append(section,node("h2",title),body);append(weight==="main"?mainStack:supportStack,section);if(weight==="main")mainCount++;else supportCount++;};
-    add("summary","Summary",p.summary);for(const [id,title]of sections)if(id!=="basics")add(id,title,p[id]);
-    if(mainCount&&supportCount){saved.dataset.balance="split";append(saved,mainStack,supportStack);}else append(saved,...Array.from(mainStack.children),...Array.from(supportStack.children));
+    const add=(key:string,title:string,value:unknown)=>{
+      const body=key==="summary"?(txt(value)?node("p",txt(value),{class:"entry-text"}):null):sectionBody(key,value);
+      if(!body){if(!empty.length)firstEmpty=key==="summary"?"basics":key;empty.push(title);return;}
+      const weight=mainIds.has(key)?"main":"support";
+      const section=node("section","",{class:"profile-saved-section","data-weight":weight,"aria-label":title});
+      if(surface==="panel"){
+        const count=Array.isArray(value)?value.filter(filled).length:0;
+        const bar=node("div","",{class:"profile-section-bar"});
+        append(bar,node("h2",title),count?node("span",String(count),{class:"meta"}):null);
+        const edit=cardEdit("Edit "+title.toLowerCase(),key);append(bar,edit);
+        if(count&&key!=="skills")append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
+        for(const item of body.querySelectorAll<HTMLElement>(".entry")){
+          const label=item.querySelector(".entry-title")?.textContent||title;
+          item.prepend(profileTile(label,"identity-tile entry-tile"));
+          addReadMore(item);
+        }
+        append(section,bar,body);append(saved,section);
+        return;
+      }
+      append(section,node("h2",title),body);append(weight==="main"?mainStack:supportStack,section);if(weight==="main")mainCount++;else supportCount++;
+    };
+    if(surface==="page")add("summary","Summary",p.summary);
+    for(const [id,title]of sections)if(id!=="basics")add(id,title,p[id]);
+    if(surface==="page"){
+      if(mainCount&&supportCount){saved.dataset.balance="split";append(saved,mainStack,supportStack);}
+      else append(saved,...Array.from(mainStack.children),...Array.from(supportStack.children));
+    }
     if(!detail){const card=node("section","",{class:"profile-empty-card"});append(card,node("h2","Nothing else is saved yet"),node("p","Edit your profile to add experience, projects, skills and what you're looking for."),button("Add the missing sections",()=>{void enterEdit("basics");},"btn"));append(saved,card);}
     else if(empty.length){const card=node("section","",{class:"profile-empty-card"});append(card,node("h2","Some sections are still empty"),node("p",empty.join(", ")+"."),button("Add the empty sections",()=>{void enterEdit(firstEmpty);},"btn"));append(saved,card);}
-    root.replaceChildren(top,saved);syncPanelBar();connection();
+    root.replaceChildren(top);
+    if(surface==="panel")append(root,profileIntro(p));
+    append(root,saved);syncPanelBar();connection();
   }
   function cancelEdit():void{if(!allowLeave("Discard these edits? Your unsaved profile changes will be lost."))return;dirty=false;conflicted=false;clearImport();if(savedProfile)draft=prepare(structuredClone(savedProfile));showSaved();(surface==="panel"?panelHost?.querySelector<HTMLElement>("#profile-panel-edit"):root?.querySelector<HTMLElement>("#profile-edit"))?.focus({preventScroll:true});}
   async function ensureEditorData(turn:number):Promise<boolean>{
@@ -439,16 +547,60 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(turn!==generation)return false;if(cat.status===401||cat.status===403||stored.status===401||stored.status===403){ended();return false;}if(cat.status!==200)return false;
     catalog=cat.data as typeof catalog;catalogReady=true;if(stored.status===200){storageEnabled=!!stored.data.storageEnabled;copies=stored.data.copies||[];copiesLoaded=true;}return true;
   }
-  async function enterEdit(section="basics"):Promise<void>{
-    if(!root||!savedProfile)return;if(screen==="editor"&&catalogReady){go(section);return;}returnToSaved=true;directEdit=false;screen="editor";active=section;view="edit";draft=prepare(structuredClone(savedProfile));dirty=false;conflicted=false;
-    root.setAttribute("aria-busy","true");root.dataset.mode="editor";root.innerHTML=frame;const status=root.querySelector("#profile-save-state");if(status)status.textContent="Loading the editor…";syncPanelBar();
+  async function enterEdit(section="basics",trigger?:HTMLElement,add=false):Promise<void>{
+    if(!root||!savedProfile)return;
+    if(screen==="editor"&&catalogReady){go(section);return;}
+    returnToSaved=true;directEdit=false;screen="editor";active=section;view="edit";draft=prepare(structuredClone(savedProfile));dirty=false;conflicted=false;
+    if(surface==="panel"&&panelHost){
+      editorTrigger=trigger??null;sectionOnly=section!=="basics";
+      editorLabel=(add?"Add ":"Edit ")+(section==="basics"?"profile":titleOf(section).toLowerCase());
+      editorDialog=node("dialog","",{class:"profile-editor-dialog","aria-labelledby":"profile-dialog-title"});
+      root=node("section","",{class:"profile-app",id:"profile-dialog-editor"});
+      const dialogBar=node("div","",{class:"profile-dialog-bar"});
+      const close=button("×",cancelEdit,"btn tiny pane-icon");close.setAttribute("aria-label","Close");
+      const theme=document.querySelector<HTMLFormElement>('.header form[action="/theme"]')?.cloneNode(true) as HTMLFormElement|undefined;
+      theme?.querySelector("#theme-status")?.remove();
+      append(dialogBar,theme??null,close);
+      append(editorDialog,dialogBar,root);append(panelHost,editorDialog);
+      editorDialog.addEventListener("cancel",event=>{event.preventDefault();cancelEdit();});
+      bindSurface(root);
+    }
+    root.setAttribute("aria-busy","true");root.dataset.mode="editor";root.innerHTML=frame;
+    if(editorDialog)root.querySelector("h1")?.replaceWith(node("h2",editorLabel,{class:"page-title",id:"profile-dialog-title",tabindex:"-1"}));
+    const status=root.querySelector("#profile-save-state");if(status)status.textContent="Loading the editor…";syncPanelBar();
+    editorDialog?.showModal();
     if(surface==="page")history.pushState({profile:"edit"},"","/profile?edit=1");
-    const turn=++generation;const ok=await ensureEditorData(turn);if(turn!==generation||!root)return;if(!ok){if(!savedProfile)return;screen="saved";returnToSaved=false;if(surface==="page")history.replaceState(null,"","/profile");renderSaved();const note=node("div","",{id:"profile-editor-error",class:"profile-notice",role:"alert"});append(note,node("p","We couldn't open the editor. Your saved profile is still here."),button("Try again",()=>{void enterEdit(section);},"btn"));const saved=root.querySelector(".profile-saved");if(saved)saved.insertBefore(note,saved.firstChild);return;}
-    render();root.querySelector<HTMLElement>("#section-heading")?.focus();
+    const turn=++generation;const ok=await ensureEditorData(turn);if(turn!==generation||!root)return;if(!ok){if(!savedProfile)return;screen="saved";returnToSaved=false;if(surface==="page")history.replaceState(null,"","/profile");removeEditorDialog();renderSaved();const note=node("div","",{id:"profile-editor-error",class:"profile-notice",role:"alert"});append(note,node("p","We couldn't open the editor. Your saved profile is still here."),button("Try again",()=>{void enterEdit(section);},"btn"));const saved=root.querySelector(".profile-saved");if(saved)saved.insertBefore(note,saved.firstChild);return;}
+    render();
+    if(add)root.querySelector<HTMLButtonElement>('[data-add-entry="'+section+'"]')?.click();
+    else root.querySelector<HTMLElement>("#section-heading")?.focus();
   }
-  function closePanel():void{generation++;dirty=false;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;copyNote="";csrf="";screen="saved";returnToSaved=false;panelHost?.remove();panelHost=null;root=null;surface="page";document.documentElement.classList.remove("profile-panel-open");const back=opener;opener=null;const top=panelScroll;window.scrollTo(0,top);back?.focus({preventScroll:true});window.scrollTo(0,top);}
+  function closePanel(historyChange:boolean):void{
+    generation++;dirty=false;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;copyNote="";csrf="";screen="saved";returnToSaved=false;
+    removeEditorDialog();
+    panelHost?.remove();panelHost=null;root=null;savedBody=null;surface="page";
+    const back=opener;opener=null;
+    workspace?.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:false,history:historyChange}}));
+    if(!workspace?.hasAttribute("data-visible-detail")){window.scrollTo(0,panelScroll);back?.focus({preventScroll:true});window.scrollTo(0,panelScroll);}
+  }
   function bindSurface(element:HTMLElement):void{if(element.dataset.profileDrag==="1")return;element.dataset.profileDrag="1";element.addEventListener("dragover",event=>{if(screen==="editor"&&event.dataTransfer?.types.includes("Files"))event.preventDefault();});element.addEventListener("drop",event=>{const f=event.dataTransfer?.files[0];if(!f||screen!=="editor")return;event.preventDefault();void readResume(f);});}
-  function openPanel(trigger:HTMLElement):void{if(panelHost){panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});return;}opener=trigger;if(!scrollMarked)panelScroll=window.scrollY;scrollMarked=false;panelHost=node("div","",{id:"profile-panel",class:"profile-panel",role:"dialog","aria-modal":"true","aria-label":"Your profile","data-jobs-scroll":String(panelScroll)});const body=node("section","",{id:"profile-panel-body",class:"profile-app","aria-busy":"true","data-mode":"saved"});body.innerHTML=viewFrame;append(panelHost,body);document.body.appendChild(panelHost);surface="panel";root=body;screen="saved";directEdit=false;returnToSaved=false;bindSurface(body);document.documentElement.classList.add("profile-panel-open");syncPanelBar();panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});void load();}
+  function openPanel(trigger:HTMLElement,historyChange:boolean):void{
+    if(!workspace)return;
+    if(panelHost){
+      if(historyChange)workspace.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:true,history:true}}));
+      if(!panelHost.hidden)panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});
+      return;
+    }
+    opener=trigger;if(!scrollMarked)panelScroll=window.scrollY;scrollMarked=false;
+    panelHost=node("div","",{id:"profile-panel",class:"profile-panel",role:"dialog","aria-modal":"false","aria-label":"Your profile","data-jobs-scroll":String(panelScroll)});
+    const body=node("section","",{id:"profile-panel-body",class:"profile-app","aria-busy":"true","data-mode":"saved"});
+    body.innerHTML=viewFrame;append(panelHost,body);workspace.append(panelHost);
+    surface="panel";root=body;savedBody=body;screen="saved";directEdit=false;returnToSaved=false;bindSurface(body);
+    syncPanelBar();
+    workspace.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:true,history:historyChange}}));
+    if(!panelHost.hidden)panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});
+    void load();
+  }
   // Saved view waits only for the session and profile. The editor still starts catalog and copies with them.
   async function load():Promise<void>{
     const turn=++generation;clearImport();offline=false;copyNote="";if(!root)return;root.setAttribute("aria-busy","true");const editing=screen==="editor";
@@ -479,13 +631,28 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void revalidate();});
     window.addEventListener("beforeunload",event=>{if(screen==="editor"&&draft&&(busy||dirty)){event.preventDefault();event.returnValue="";}});
     document.addEventListener("click",event=>{const target=event.target instanceof Element?event.target.closest("a"):null;const plain=!!target&&!event.defaultPrevented&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey&&!target.hasAttribute("download")&&(!target.target||target.target==="_self");if(screen==="editor"&&plain&&leaveBlocked()){event.preventDefault();return;}if(screen!=="editor"||!dirty||!draft||!plain||!target)return;const url=new URL(target.href,location.href);if(url.origin===location.origin&&url.pathname===location.pathname&&url.search===location.search&&url.hash)return;if(!window.confirm("Leave this page? Your unsaved profile changes will be lost.")){event.preventDefault();return;}dirty=false;});
-    window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;csrf="";catalog={skills:[],roles:[]};catalogReady=false;if(surface==="page"&&root){root.replaceChildren();document.title="naukri24x7";}panelHost?.remove();panelHost=null;if(surface==="panel")root=null;document.documentElement.classList.remove("profile-panel-open");});
+    window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;csrf="";catalog={skills:[],roles:[]};catalogReady=false;if(surface==="page"&&root){root.replaceChildren();document.title="naukri24x7";}removeEditorDialog();panelHost?.remove();panelHost=null;savedBody=null;if(surface==="panel")root=null;});
     window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
     window.addEventListener("popstate",()=>{if(surface!=="page"||!root)return;const editing=new URLSearchParams(location.search).get("edit")==="1";if(screen==="editor"&&!editing){if(!allowLeave("Leave this page? Your unsaved profile changes will be lost.")){history.pushState({profile:"edit"},"","/profile?edit=1");return;}dirty=false;clearImport();if(savedProfile)draft=prepare(structuredClone(savedProfile));screen="saved";returnToSaved=false;directEdit=false;renderSaved();}});
-    document.addEventListener("keydown",event=>{if(!panelHost)return;if(event.key==="Escape"){if(panelHost.querySelector("dialog[open]"))return;event.preventDefault();event.stopPropagation();if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel();return;}if(event.key!=="Tab")return;const items=[...panelHost.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length>0);if(!items.length)return;const first=items[0]!,last=items[items.length-1]!;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}},true);
     const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",()=>ended());
     const openerLink=document.getElementById("open-profile");
-    if(openerLink&&openerLink.dataset.profileBound!=="1"){openerLink.dataset.profileBound="1";const markScroll=()=>{panelScroll=window.scrollY;scrollMarked=true;};openerLink.addEventListener("pointerdown",markScroll);openerLink.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")markScroll();});openerLink.addEventListener("click",event=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();openPanel(openerLink);});}
+    if(workspace&&openerLink&&openerLink.dataset.profileBound!=="1"){
+      openerLink.dataset.profileBound="1";
+      const markScroll=()=>{panelScroll=window.scrollY;scrollMarked=true;};
+      openerLink.addEventListener("pointerdown",markScroll);
+      openerLink.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")markScroll();});
+      openerLink.addEventListener("click",event=>{
+        if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();openPanel(openerLink,true);
+      });
+      workspace.addEventListener("naukri247:profile-request",event=>{
+        const action=(event as CustomEvent<{open:boolean;history:boolean;trigger?:HTMLElement}>).detail;
+        if(action.open)openPanel(action.trigger??openerLink,action.history);
+        else if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel(action.history);
+        else event.preventDefault();
+      });
+      if(new URLSearchParams(location.search).get("pane")==="profile")openPanel(openerLink,false);
+    }
   }
   if(root){const params=new URLSearchParams(location.search);directEdit=params.get("edit")==="1";screen=directEdit?"editor":"saved";returnToSaved=false;bindSurface(root);void load();}
   installListeners();

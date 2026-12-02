@@ -55,8 +55,8 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
     const company = await page.locator("#job-panel .company").boundingBox();
     const apply = await page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" }).boundingBox();
     expect(title && company && apply).not.toBeNull();
-    expect(company!.y).toBeGreaterThan(title!.y);
-    expect(apply!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+    expect(company!.y).toBeLessThan(title!.y);
+    expect(apply!.x).toBeGreaterThan(company!.x + 45);
     const headingSize = await page.locator("#about-job").evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     expect(headingSize).toBeLessThanOrEqual(18);
     await capture(page, info, "panel-phone-dark");
@@ -149,12 +149,12 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   await page.getByRole("button", { name: "Light theme" }).click();
   await capture(page, info, "panel-desktop-light");
 
-  await page.setViewportSize({ width: 959, height: 900 });
+  await page.setViewportSize({ width: 899, height: 900 });
   await expect(page.getByRole("button", { name: /results/ })).toBeHidden();
   await expect(page.locator(".job-split")).toHaveCount(0);
   const sheet = await page.locator("#job-panel").boundingBox();
   expect(sheet!.x).toBeLessThanOrEqual(1);
-  await page.setViewportSize({ width: 960, height: 900 });
+  await page.setViewportSize({ width: 900, height: 900 });
   await expect(page.getByRole("button", { name: "Hide results" })).toBeVisible();
   await expect(page.locator(".job-split")).toBeVisible();
   expect(errors).toEqual([]);

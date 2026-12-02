@@ -192,8 +192,10 @@ const PAGE_SCRIPT = `(function(){
     document.documentElement.setAttribute("data-theme",theme);
     var meta=document.querySelector('meta[name="theme-color"]');
     if(meta)meta.setAttribute("content",theme==="light"?"#f4f4f5":"#101012");
-    button.value=nextTheme;
-    button.textContent=nextTheme==="light"?"Light theme":"Dark theme";
+    document.querySelectorAll('form[action="/theme"] button[name="theme"]').forEach(function(toggle){
+      toggle.value=nextTheme;
+      toggle.textContent=nextTheme==="light"?"Light theme":"Dark theme";
+    });
     var nextField=form.querySelector('input[name="next"]');
     var nextUrl=nextField&&nextField.value?nextField.value:"/";
     var body="theme="+encodeURIComponent(theme)+"&next="+encodeURIComponent(nextUrl);

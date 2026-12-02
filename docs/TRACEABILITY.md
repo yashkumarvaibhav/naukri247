@@ -370,3 +370,12 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
   private speculative reads, the card-first shell and in-place list updates. `render.ts` and `http.ts`
   keep server-rendered links and forms. The production `panel-interaction.spec.ts` exercises request
   counts, pending and loaded heading geometry, browser history, 429, and the no-script list.
+
+- **D-081 slots and layout.** The Jobs workspace uses a list, detail and context slot at the width
+  thresholds in UX-SPEC §5a, with separate filter and results collapse, pane resizing, URL restoration,
+  keyboard focus, and expandable reading surfaces. `workspace.spec.ts` exercises each action in the model
+  at the production Worker boundary. Existing walkthrough specs still run.
+- **EX-5 / LJ-3.** Migration 012 and the private job detail publish supported work mode with its provenance.
+  `JobsIntegrationTest` and `job-facts.spec.ts` check both present and withheld values.
+- **PR-6 / D-081 profile.** The context pane uses the shared profile forms in dialogs, with saved identity,
+  section controls, versioned saves and the existing CSRF and unsaved-changes checks.

@@ -276,7 +276,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.match(body, /<span class="chip type">Internship<\/span>/);
   assert.match(body, /<input type="radio" name="type" value="internship" checked> Internship/);
   assert.match(body, /<input type="radio" name="type" value="full-time"> Full-time/);
-  assert.match(body, /Live jobs from company career sites, newest first/);
+  assert.match(body, /<h1 class="page-title">Browse jobs<\/h1>/);
   assert.equal(body.toLowerCase().includes("updated"), false);
   assert.equal(body.includes('class="notice"'), false);
   const all = await text(await get("/jobs"));
@@ -368,8 +368,8 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.match(paypal, /href="https:\/\/example.com\/jobs\/paypal" target="_blank" rel="noopener noreferrer"/);
   assert.equal(shareBlock(paypal).includes("example.com"), false);
   const unknown = await text(await get("/jobs/soft-unknown"));
-  assert.match(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
-  assert.match(unknown, /<dt>Pay<\/dt><dd>Pay not stated<\/dd>/);
+  assert.doesNotMatch(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
+  assert.doesNotMatch(unknown, /<dt>Pay<\/dt><dd>Pay not stated<\/dd>/);
   assert.equal(unknown.includes("Naukri24x7 suggested"), false);
   const filtered = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"));
   assert.match(filtered, /href="\/jobs\?q=paypal" data-panel-close/);
@@ -412,7 +412,7 @@ test("a panel returns only to a jobs list and a saved detail keeps its own times
     return apiFetch(input, init);
   };
   const mixed = await text(await get("/jobs/soft-paypal", "", jobDown));
-  assert.match(mixed, /Live jobs from company career sites/);
+  assert.match(mixed, /Showing 1–14 of 14/);
   const panelAt = mixed.indexOf('id="job-panel"');
   assert.equal(mixed.slice(0, panelAt).includes("saved list, updated"), false);
   assert.match(mixed.slice(panelAt, mixed.indexOf("</aside>", panelAt)), /saved list, updated \d+ (?:day|days|hour|hours) ago/);

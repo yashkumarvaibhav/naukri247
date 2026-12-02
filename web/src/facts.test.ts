@@ -43,7 +43,7 @@ test("a title does not become pay, and a suggestion needs the exact label and no
   const titled = parseLiveJob(base);
   assert.equal(titled?.facts.payMin, null);
   assert.equal(titled?.facts.suggestedLabel, null);
-  assert.match(panel(titled!), /<dt>Pay<\/dt><dd>Pay not stated<\/dd>/);
+  assert.doesNotMatch(panel(titled!), /<dt>Pay<\/dt>/);
   assert.equal(panel(titled!).includes("<dd>₹"), false);
   assert.equal(panel(titled!).includes(SUGGESTED_EXPERIENCE_LABEL), false);
 

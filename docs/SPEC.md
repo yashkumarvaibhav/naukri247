@@ -117,7 +117,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `experience_months_max`, and `suggested_min` / `suggested_max` / `suggested_label`. India pay and stipend
   require matching jobs columns and archive values with explicit units. Suggested years require null filter-year
   bounds and no employer numeric experience in the archive. Filter-year bounds are unchanged. The view still
-  does not expose `details`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
+  does not expose `details`. Migration `012_published_work_mode` adds the detail-only work mode when the canonical
+  column and archived API/rules value agree at high or medium confidence. The API receives the mode and whether it
+  came from the description. The API login still has SELECT only on `jobs.published_jobs`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
   `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
   or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
@@ -146,7 +148,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   check fails first, so §3's signin/unavailable flow applies (no jobs without current validation). A single job
   with no session cookie is LJ-9 instead of this check.
 - **LJ-6 Job type in the UI.** Filter "Job type: Any type / Full-time / Internship" (other values work from the URL);
-  a job-type badge on cards when stated; the job page shows "Job type" (`Not stated` when unknown). The snapshot has
+  a job-type badge on cards when stated. The job detail shows the job type when known. The snapshot has
   no job types, so in the saved list the filter is paused with a note.
 - **LJ-9 Shared job preview (D-064).** `GET /api/jobs/{slug}/preview` is gateway-only: the RL-3 key, no session and
   no visitor cookie. It runs `SELECT title, company FROM jobs.published_jobs WHERE id=?` and returns only those two
