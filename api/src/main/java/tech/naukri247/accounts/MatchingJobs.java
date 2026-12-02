@@ -192,9 +192,12 @@ final class MatchingJobs {
 
   private static Matching.Reasons publicReasons(
       Matching.Reasons reasons, Matching.SearchQuery query) {
-    // The 05a explanation can quote search bounds computed from the saved profile. Omit the bounds.
+    // Show the employer range and fit without revealing search years derived from the profile.
     String experience =
-        reasons.experience().replace("your " + Matching.searchYears(query), "your search");
+        reasons
+            .experience()
+            .replace("your " + Matching.searchYears(query), "your search")
+            .replaceFirst(", [0-9]+ years? outside your search\\.$", ", outside your search.");
     String location = reasons.location().replace("; you're open to relocate", "");
     return new Matching.Reasons(
         reasons.matchedSkills(), reasons.missingSkills(), experience, location, reasons.role());

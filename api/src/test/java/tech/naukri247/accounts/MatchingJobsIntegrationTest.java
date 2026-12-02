@@ -146,6 +146,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(0, ((Number) card(unknown, "100002").get("experienceMin")).intValue());
     assertTrue(card(unknown, "100003").get("reasons").toString().contains("Naukri24x7 suggested"));
     assertFalse(card(unknown, "100003").get("reasons").toString().contains("your 0-1"));
+    assertFalse(card(unknown, "100003").get("reasons").toString().contains("5 years outside"));
     assertFalse(card(unknown, "100010").get("reasons").toString().contains("Naukri24x7 suggested"));
     assertEquals(
         Set.of("100001", "100002", "100008"),
