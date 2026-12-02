@@ -596,7 +596,7 @@ class JobsIntegrationTest {
           Set.of("42501", "55000").contains(((java.sql.SQLException) cause).getSQLState()), sql);
     }
     assertEquals(
-        List.of("published_jobs"),
+        List.of("published_jobs", "published_matching_jobs"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
