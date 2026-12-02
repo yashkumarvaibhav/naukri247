@@ -64,9 +64,9 @@ test("a missing catalog time stays unknown and is not the moment the page was op
   assert.doesNotMatch(html, /just now|Updated /);
   const store = memoryStatsStore();
   await home(api([], () => Response.json({ ...BODY, updatedAt: null })), store, T0);
-  const cached = await home(api([], down), store, T0 + 60_000);
+  const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
   assert.match(cached, /Last known numbers, refresh time unknown/);
-  assert.doesNotMatch(cached, /just now|1 minute ago/);
+  assert.doesNotMatch(cached, /just now|Updated /);
 });
 
 test("API down: last cached numbers with their time; never an error or blank", async () => {
