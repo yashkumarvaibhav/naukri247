@@ -1037,9 +1037,9 @@ class MatchingTest {
     var java = job().skillsRequired(List.of("Java")).build();
     var go = job().id(2).skillsRequired(List.of("Go")).build();
     var search = query().build();
-    assertEquals(matching.score(person, search, java), matching.score(prepared, search, java));
-    assertEquals(1000, matching.score(prepared, search, java).components().skills());
-    assertEquals(0, matching.score(prepared, search, go).components().skills());
+    assertEquals(matching.score(person, search, java), matching.scorePrepared(prepared, search, java));
+    assertEquals(1000, matching.scorePrepared(prepared, search, java).components().skills());
+    assertEquals(0, matching.scorePrepared(prepared, search, go).components().skills());
   }
 
   @Test

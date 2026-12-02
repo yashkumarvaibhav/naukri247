@@ -112,11 +112,14 @@ public class Matching {
    */
   public Scored score(ProfileSignals profile, SearchQuery search, JobOpening opening) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
-    return score(prepare(profile, query.asOf()), query, opening);
+    return scorePrepared(prepare(profile, query.asOf()), query, opening);
   }
 
-  /** Same percentage as {@link #score(ProfileSignals, SearchQuery, JobOpening)} for a prepared profile. */
-  public Scored score(PreparedSkills prepared, SearchQuery search, JobOpening opening) {
+  /**
+   * Same percentage as {@link #score(ProfileSignals, SearchQuery, JobOpening)} for skills prepared
+   * once. A separate name keeps {@code score(null, …)} meaning an empty profile.
+   */
+  public Scored scorePrepared(PreparedSkills prepared, SearchQuery search, JobOpening opening) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
     var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
@@ -167,7 +170,7 @@ public class Matching {
           List.copyOf(checks),
           opening == null ? null : opening.postedAt());
     }
-    Scored scored = score(prepared, search, opening);
+    Scored scored = scorePrepared(prepared, search, opening);
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     Prerequisite minimum = minimumCheck(query, scored.score());
     checks.add(minimum);

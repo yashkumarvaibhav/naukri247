@@ -16,7 +16,7 @@ The next private on-demand slice calls `Matching.evaluate`. It still has to load
 
 - `evaluate(profile, search, opening)` is the integration entry. It runs hard filters, scores only when none fail, then applies the minimum-match bar. A failed filter leaves score, band, components, and reasons null. A minimum-match miss keeps the percentage and sets `shown` false.
 - `score(...)` is the percentage only. It ignores posted time, salary, education, companies, and the fresher flag.
-- `prepare(profile, asOf)` resolves skill strengths once. `evaluate(profile, prepared, search, opening)` and `score(prepared, search, opening)` reuse that map. Education filters still read the profile.
+- `prepare(profile, asOf)` resolves skill strengths once. `evaluate(profile, prepared, search, opening)` and `scorePrepared(prepared, search, opening)` reuse that map. `score(null, …)` stays an empty profile. Education filters still read the profile.
 - `prerequisites(...)` is the hard-filter list without the minimum-match check, so a later SQL layer can mirror the same outcomes.
 - `percentage`, `band`, and `compare` are static. `compare` orders by band, then newer `postedAt` (null last), then higher id. It does not rescore.
 
@@ -105,7 +105,8 @@ Runs on this branch:
 
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804456833 (`a4499e073f4797d3061a644110eeb4af3d3b8d9c`) failed compile. Inside `JobOpening`, `batchYears()` hid `batchYears(JsonNode)`. Four tests also passed a builder where an opening was required.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804850331 (`5b2b29ebd75cd907948d90677b9340624c43167d`) compiled the formatter's rewrite, ran the suite, and passed the browser steps. Surefire: `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0` in `MatchingTest` (0.684 s). The job failed afterwards because committed source was not yet formatted.
-- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run on the formatted source. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push. Web and crawler are unchanged by this slice.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run before the provenance correction. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809516192 failed test compile: `score(null, …)` matched both the profile overload and a prepared-skill overload. The prepared path is now `scorePrepared`.
 
 The helper is `readBatchYears`. The four `fitJob` arguments call `build()`.
 
