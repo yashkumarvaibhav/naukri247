@@ -75,17 +75,17 @@ GitHub Actions on this branch runs the web unit tests and browsers, and the API 
 
 ## Actions
 
-Code `917b686`. All three workflows passed. No laptop builds or tests.
+Code `8ad8a6b` (`8ad8a6b726cde826b140d8979ebe7a06c8c879dd`). All three workflows passed. No laptop builds or tests. Earlier runs on `a97de38` and `39cfae7` are not the evidence: the filter check was waiting on the next page, and the mobile sheet was measured before its contents had loaded.
 
 | Workflow | Run | What it proved |
 |---|---|---|
-| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777331272 | Unit tests and typecheck. Signed-out browsers, including the theme form with script off and the palette reload after `POST /theme` returns 204. |
-| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777330564 | Crawler checks, unchanged by this task. |
-| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777330380 | Connected and production browsers at 360 and 1280, then the saved-list fallback and the stopped-API checks. |
+| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46785848835 | Unit tests and typecheck. Signed-out browsers, including the theme form with script off and the palette reload after `POST /theme` returns 204. |
+| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46785848805 | Crawler checks, unchanged by this task. |
+| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46785848876 | Connected and production browsers at 360 and 1280, including the held fragment, closed job, rate limit, failed theme save, and held filter and paging. Then the saved-list fallback and the stopped-API checks. |
 
 The API browsers hold the fragment and the theme POST. A delayed fragment paints "Loading this job" with the 20 results still mounted, then the loaded title. On desktop a second click aborts the first fragment, ignores its body, retries a 500 in place, shows a closed job without Try again, shows the rate-limit sentence and retries that fragment, and follows a sign-in redirect. The theme button paints before the held POST returns, the later click is the one stored after reload, and a failed save says the choice will reset on leaving the page. Collapse keeps the card, the URL, the scroll and the divider width. Share stays on `/jobs/<id>`, including from the standalone tab. Open job in new tab is `layout=job` with no results list. A signed-out `layout=job` page is title and company, and sign-in returns to `/jobs/<id>?layout=job`. Filters and paging show "Loading jobs" while the next document is held.
 
-Screenshots from `web/browser/panel-interaction.spec.ts`, saved in artifact `naukri247-accounts-browser-917b6863e16ef067d00d0e77f1f42b52a1c1fb03` under `test-results/connected/` and `test-results/production-connected/`:
+Screenshots from `web/browser/panel-interaction.spec.ts`, saved in artifact `naukri247-accounts-browser-8ad8a6b726cde826b140d8979ebe7a06c8c879dd` under `test-results/connected/` and `test-results/production-connected/`:
 
 - `panel-collapsed-dark-desktop-1280.png`, `panel-collapsed-light-desktop-1280.png`
 - `panel-desktop-dark-desktop-1280.png`, `panel-desktop-light-desktop-1280.png`
@@ -94,8 +94,8 @@ Screenshots from `web/browser/panel-interaction.spec.ts`, saved in artifact `nau
 - `panel-share-dark-desktop-1280.png`, `panel-share-light-desktop-1280.png`
 - `panel-share-dark-mobile-360.png`, `panel-share-light-mobile-360.png`
 
-The release-review artifact for `917b686` has the production theme, live-job and shared-preview captures. This follow-up adds `web/test-results/production-connected/**/panel-*.png` to that same lightweight artifact.
+The release-review artifact `naukri247-release-review-8ad8a6b726cde826b140d8979ebe7a06c8c879dd` has the production theme, live-job and shared-preview captures, and the same `panel-*.png` files. They are viewport shots. The phone panel shots are about 40 KB and the wide ones about 140 KB. The long PayPal description wraps under a 16px About heading in both themes, and Apply stays beside the title from 960px and on the next line on the phone.
 
 ## Open
 
-No merge and no deploy. The full split-view document still reads the list after the detail. Filters and paging still navigate; they now overlap the list read with the session check and show "Loading jobs" first. The Actions table above is the green run before this audit follow-up. The follow-up runs are added when those workflows finish.
+No merge and no deploy. The full split-view document still reads the list after the detail. Filters and paging still navigate; they overlap the list read with the session check and show "Loading jobs" first.
