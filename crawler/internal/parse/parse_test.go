@@ -16,16 +16,30 @@ func TestExperience(t *testing.T) {
 		t.Fatalf("3+ %+v", e)
 	}
 	e = ParseExperience("Fresher software engineer", "")
-	if !e.Known || e.Min != 0 || e.Max != 1 {
-		t.Fatalf("fresher %+v", e)
+	if e.Known || e.FromTitle {
+		t.Fatalf("fresher is not explicit years %+v", e)
 	}
 	e = ParseExperience("New grad", "")
-	if !e.Known || e.Max != 1 {
-		t.Fatalf("new grad %+v", e)
+	if e.Known || e.FromTitle {
+		t.Fatalf("new grad is not explicit years %+v", e)
 	}
 	e = ParseExperience("Software Engineering Intern", "")
-	if !e.Known || e.Min != 0 {
-		t.Fatalf("intern %+v", e)
+	if e.Known || e.FromTitle {
+		t.Fatalf("intern title is not explicit years %+v", e)
+	}
+	e = ParseExperience("Jr. Engineer", "")
+	if e.Known || e.FromTitle {
+		t.Fatalf("jr is not explicit years %+v", e)
+	}
+	e = ParseExperience("Trainee Engineer", "")
+	if e.Known || e.FromTitle {
+		t.Fatalf("trainee is not explicit years %+v", e)
+	}
+	if !FresherFriendly("Jr. Engineer", "", Experience{}) || !FresherFriendly("Trainee Engineer", "", Experience{}) {
+		t.Fatal("jr and trainee stay fresher-friendly")
+	}
+	if JobType("", "Trainee Engineer", "") == "internship" {
+		t.Fatal("trainee is not an internship")
 	}
 	if JobType("Full-time", "Software Engineer", "") != "full-time" {
 		t.Fatal("ft")

@@ -11,7 +11,7 @@ async function known(page:Page,name:string,selected:string):Promise<void>{await 
 test("first nudge to real student profile, every section, explicit save, reload and repeated edits",async({page,request},info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   await isolatedSession(page,request,"editor-"+info.project.name,false);await page.goto("/accounts/welcome");
-  await expect(page.getByRole("heading",{name:"Complete your profile for personalized job matching"})).toBeVisible();await page.getByRole("button",{name:"Build profile",exact:true}).click();await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("heading",{name:"Complete your profile for personalized job matching"})).toBeVisible();await page.getByRole("button",{name:"Build profile",exact:true}).click();await expect(page).toHaveURL(/\/profile\?edit=1$/);
   await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Browse Fixture");await expect(page.getByLabel("Profile contact email")).toHaveValue("editor-"+info.project.name+"@example.test");await capture(page,info,"01-unsaved-basics");
   expect((await(await page.request.get("/api/profile")).json()).version).toBe(0);
   await page.getByLabel("Full name",{exact:true}).fill("Student Example");await page.getByLabel("Headline",{exact:true}).fill("Embedded systems student");await page.getByLabel("Current city").fill("Delhi NCR");await page.getByLabel("Summary",{exact:true}).fill("Synthetic student profile. <script>text only</script>");
@@ -32,13 +32,13 @@ test("first nudge to real student profile, every section, explicit save, reload 
 });
 
 test("experienced profile large save, conflict review, failed save/load and account switching scrub",async({page,request,context},info)=>{
-  await isolatedSession(page,request,"experienced-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
+  await isolatedSession(page,request,"experienced-"+info.project.name);await page.goto("/profile?edit=1");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
   const boot=await(await page.request.get("/api/auth/me")).json();const headers={Origin:"http://127.0.0.1:4173","X-CSRF-Token":boot.csrf as string};
   const synthetic={basics:{name:"Experienced Example",headline:"Systems engineer",city:"Bengaluru"},summary:"Synthetic experience summary ".repeat(150),experience:[{company:"Example Systems",role:"Engineer",type:"full_time",start:"2020-01",end:"2022-12",bullets:Array.from({length:20},()=>"Synthetic detailed work bullet ".repeat(25))},{company:"Example Devices",role:"Senior engineer",type:"full_time",start:"2022-01",ongoing:true}],experienceOverride:7.5};
   expect(JSON.stringify(synthetic).length).toBeGreaterThan(8192);expect((await page.request.put("/api/profile",{headers,data:{version:0,profile:synthetic}})).status()).toBe(200);
   await page.reload();await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Experienced Example");await section(page,"Experience");await expect(page.getByLabel("Override full-time years (optional)")).toHaveValue("7.5");await capture(page,info,"11-experienced");
   await page.getByLabel("Start month",{exact:true}).first().fill("2099-01");await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.getByText(/Check .* and try saving again/)).toBeVisible();await expect(page.getByLabel("Start month",{exact:true}).first()).toHaveValue("2099-01");await capture(page,info,"17-validation-retains-draft");await page.getByLabel("Start month",{exact:true}).first().fill("2020-01");
-  const second=await context.newPage();await second.goto("/profile");await expect(second.getByLabel("Full name",{exact:true})).toBeVisible();await second.getByLabel("Headline",{exact:true}).fill("Newer saved headline");await save(second);
+  const second=await context.newPage();await second.goto("/profile?edit=1");await expect(second.getByLabel("Full name",{exact:true})).toBeVisible();await second.getByLabel("Headline",{exact:true}).fill("Newer saved headline");await save(second);
   await page.getByLabel("Role",{exact:true}).first().fill("Draft role retained");await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.getByText(/A newer profile was saved/)).toBeVisible();await expect(page.getByLabel("Role",{exact:true}).first()).toHaveValue("Draft role retained");await capture(page,info,"12-conflict-draft");await page.getByRole("button",{name:"Review saved version",exact:true}).click();await expect(page.getByRole("dialog")).toBeVisible();await expect(page.getByRole("heading",{name:"Latest saved profile",exact:true})).toBeInViewport();await capture(page,info,"13-review-saved");await page.getByRole("button",{name:"Replace draft with saved version",exact:true}).click();await expect(page.getByLabel("Role",{exact:true}).first()).toHaveValue("Engineer");await second.close();
   await page.route("**/api/profile",route=>route.request().method()==="PUT"?route.fulfill({status:503,contentType:"application/json",body:'{"code":"unavailable"}'}):route.continue());await page.getByLabel("Role",{exact:true}).first().fill("Offline draft");await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.getByText(/We couldn't save right now/)).toBeVisible();await expect(page.getByLabel("Role",{exact:true}).first()).toHaveValue("Offline draft");await expect(page.locator("#profile-save-state")).toHaveText("Unsaved changes");await capture(page,info,"14-save-unavailable");await page.unroute("**/api/profile");await save(page);
   await page.route("**/api/profile",route=>route.request().method()==="PUT"?route.fulfill({status:413,body:""}):route.continue());await page.getByRole("button",{name:"Save profile",exact:true}).click();await expect(page.getByText(/This profile is too large/)).toBeVisible();await capture(page,info,"19-body-limit-retains-draft");await page.unroute("**/api/profile");
@@ -49,13 +49,13 @@ test("experienced profile large save, conflict review, failed save/load and acco
 
 
 test("unsaved draft warns on links and unload, saves cleanly and still scrubs on pagehide",async({page,request},info)=>{
-  await isolatedSession(page,request,"leave-"+info.project.name);await page.goto("/profile");
+  await isolatedSession(page,request,"leave-"+info.project.name);await page.goto("/profile?edit=1");
   await expect(page.getByLabel("Headline",{exact:true})).toBeVisible();
   await expect(page.getByText(/periods have unknown duration/)).toHaveCount(0);
   await page.getByLabel("Headline",{exact:true}).fill("Unsaved headline");
   const cancelled=page.waitForEvent("dialog");const click=page.getByRole("link",{name:"Browse jobs",exact:true}).last().click();
   const warning=await cancelled;expect(warning.type()).toBe("confirm");await warning.dismiss();await click;
-  await expect(page).toHaveURL(/\/profile$/);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
+  await expect(page).toHaveURL(/\/profile\?edit=1$/);await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   const unload=page.waitForEvent("dialog");await page.close({runBeforeUnload:true});const unloadWarning=await unload;
   expect(unloadWarning.type()).toBe("beforeunload");await unloadWarning.dismiss();expect(page.isClosed()).toBe(false);
   await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
@@ -63,7 +63,7 @@ test("unsaved draft warns on links and unload, saves cleanly and still scrubs on
   await page.getByLabel("Headline",{exact:true}).fill("Discarded only on confirmation");
   await page.locator(".account-menu summary").click();const accepted=page.waitForEvent("dialog");const leave=page.locator('.nav a[href="/accounts"]').click();
   const acceptWarning=await accepted;expect(acceptWarning.type()).toBe("confirm");await acceptWarning.accept();await leave;
-  await expect(page).toHaveURL(/\/accounts/);await page.goto("/profile");
+  await expect(page).toHaveURL(/\/accounts/);await page.goto("/profile?edit=1");
   await expect(page.getByLabel("Headline",{exact:true})).toHaveValue("Unsaved headline");
   await page.getByLabel("Headline",{exact:true}).fill("Scrub this draft");
   await page.evaluate(()=>dispatchEvent(new Event("pagehide")));
@@ -76,7 +76,7 @@ test("frame paints first and the four profile calls run in one parallel wave",as
   const wanted=["/api/auth/me","/api/profile","/api/profile/catalog","/api/profile/resume"],started:Record<string,number>={},finished:Record<string,number>={};
   // 800 ms of added latency per call: four sequential calls would need at least 3.2 s.
   await page.route(url=>wanted.includes(url.pathname),async route=>{if(route.request().method()!=="GET")return route.continue();const path=new URL(route.request().url()).pathname;started[path]??=Date.now();const response=await route.fetch();await new Promise(resolve=>setTimeout(resolve,800));finished[path]??=Date.now();await route.fulfill({response});});
-  await page.goto("/profile",{waitUntil:"domcontentloaded"});
+  await page.goto("/profile?edit=1",{waitUntil:"domcontentloaded"});
   await expect(page.locator("#profile-save-state")).toHaveText("Loading your profile…");
   await expect(page.getByRole("heading",{name:"Build your profile",exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Profile sections"})).toBeVisible();await expect(page.locator(".profile-rail .profile-resume")).toBeVisible();
   if(info.project.name==="desktop-1280")await expect(page.locator(".profile-preview")).toBeVisible();
@@ -90,7 +90,7 @@ test("frame paints first and the four profile calls run in one parallel wave",as
 
 test("window focus and visibility never hide the editor or drop the upload click; session checks are silent and throttled",async({page,request},info)=>{
   await isolatedSession(page,request,"focus-"+info.project.name);await page.clock.install();
-  await page.goto("/profile");await expect(page.getByLabel("Headline",{exact:true})).toBeVisible();
+  await page.goto("/profile?edit=1");await expect(page.getByLabel("Headline",{exact:true})).toBeVisible();
   let checks=0;page.on("request",r=>{if(new URL(r.url()).pathname==="/api/auth/me")checks++;});
   await page.getByLabel("Headline",{exact:true}).fill("Draft kept through focus changes");
   const editor=page.locator("#profile-editor"),upload=page.getByRole("button",{name:"Upload resume",exact:true});
@@ -123,7 +123,7 @@ test("window focus and visibility never hide the editor or drop the upload click
 
 test("rail, editor and live structured preview at 360, 1024 and 1280 in both themes, with the footer disclaimer",async({page,request},info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
-  await isolatedSession(page,request,"layout-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
+  await isolatedSession(page,request,"layout-"+info.project.name);await page.goto("/profile?edit=1");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
   const boot=await(await page.request.get("/api/auth/me")).json();const skill=(name:string,group="languages")=>({name,custom:false,group,level:"",years:null});
   const profile={basics:{name:"Layout Example",headline:"Firmware and backend student",city:"Delhi NCR",contactEmail:"layout@example.test",phone:"+91 90000 00000",links:[{label:"GitHub",url:"https://github.com/layout-example"},{label:"LeetCode",url:"https://leetcode.com/u/layout-example"}]},summary:"Synthetic profile for layout checks.",
     education:[{institute:"Synthetic Institute of Technology",degree:"BTech",branch:"Electronics and Communication",start:"2023-08",end:"2027-06",expectedGraduation:true,grade:"8.7/10",coursework:["Digital design","Operating systems"]}],
@@ -174,7 +174,7 @@ test("rail, editor and live structured preview at 360, 1024 and 1280 in both the
 });
 
 test("profile links: default rows, label picker, host suggestion, custom label, http(s) only and up to 10",async({page,request},info)=>{
-  await isolatedSession(page,request,"links-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
+  await isolatedSession(page,request,"links-"+info.project.name);await page.goto("/profile?edit=1");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();
   for(const [i,label]of ["LinkedIn","GitHub","Portfolio"].entries()){await expect(page.getByLabel(label+" URL",{exact:true})).toHaveValue("");await expect(page.getByLabel("Label for link "+(i+1),{exact:true})).toHaveValue(label);}
   await page.getByLabel("GitHub URL",{exact:true}).fill("https://github.com/links-example");
   const add=page.getByRole("button",{name:"+ Add link",exact:true}),url=(i:number)=>page.locator(`#profile-link-${i}-url`);

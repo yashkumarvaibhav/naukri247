@@ -276,8 +276,8 @@ public final class JobSeed {
               SW,
               "Gurugram",
               "full-time",
-              2,
-              6,
+              i <= 3 ? 2 : i == 6 ? 1 : 0,
+              i == 6 ? null : i <= 3 ? 6 : 1,
               "2026-10-1" + i + "T00:00:00Z",
               "https://example.com/jobs/delta-cloud-" + i,
               null));
@@ -373,6 +373,148 @@ public final class JobSeed {
     }
     var companies = new HashMap<String, Long>();
     for (Job job : jobs()) insert(c, companies, job);
+    applyFacts(c);
+  }
+
+  /** 03f pay, suggestions, and numeric experience archives alongside the seeded filter years. */
+  static void applyFacts(Connection c) throws SQLException {
+    fact(
+        c,
+        9001,
+        2_400_000,
+        3_600_000,
+        "INR",
+        "year",
+        null,
+        null,
+        "{\"salary_min\":{\"value\":2400000,\"source\":\"rules\",\"confidence\":\"high\"},"
+            + "\"salary_max\":{\"value\":3600000,\"source\":\"rules\",\"confidence\":\"high\"},"
+            + "\"pay_basis\":{\"value\":\"ctc\",\"source\":\"rules\",\"confidence\":\"high\"}}");
+    fact(
+        c,
+        9002,
+        1_800_000,
+        null,
+        "INR",
+        "year",
+        null,
+        null,
+        "{\"salary_min\":{\"value\":1800000,\"source\":\"api\",\"confidence\":\"medium\"}}");
+    fact(
+        c,
+        9003,
+        100_000,
+        200_000,
+        "INR",
+        "year",
+        null,
+        null,
+        "{\"salary_min\":{\"value\":100000,\"source\":\"rules\",\"confidence\":\"high\"},"
+            + "\"salary_max\":{\"value\":100000,\"source\":\"rules\",\"confidence\":\"high\"}}");
+    fact(
+        c,
+        9004,
+        null,
+        null,
+        "",
+        "",
+        null,
+        null,
+        "{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"Naukri24x7"
+            + " suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
+    fact(
+        c,
+        9006,
+        null,
+        null,
+        "",
+        "",
+        null,
+        null,
+        "{\"foreign_pay_range\":{\"value\":\"USD"
+            + " 100000-120000\",\"source\":\"rules\",\"confidence\":\"high\"}}");
+    fact(c, 9010, 9_990_001, 9_990_002, "", "", null, null, "{}");
+    fact(
+        c,
+        9009,
+        null,
+        null,
+        "",
+        "",
+        null,
+        null,
+        """
+        {"exp_min":{"value":0,"source":"rules","confidence":"high"},
+         "exp_max":{"value":1,"source":"rules","confidence":"high"},
+         "suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}
+        """);
+    fact(
+        c,
+        9015,
+        null,
+        null,
+        "",
+        "",
+        25_000,
+        25_000,
+        "{\"employer_numeric_experience\":true,"
+            + "\"stipend_min\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
+            + "\"stipend_max\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
+            + "\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"label\":\"Naukri24x7"
+            + " suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
+    monthFacts(c, 9021, true, 0, 0);
+    monthFacts(c, 9022, true, null, 6);
+    monthFacts(c, 9023, false, 18, 18); // Older archive included both bounds for 18+ months.
+    monthFacts(c, 9024, true, 6, 6);
+    try (var statement = c.createStatement()) {
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET work_mode = 'hybrid',
+                 details = details || '{"work_mode":{"value":"hybrid","source":"rules","confidence":"high"}}'::jsonb
+           WHERE id = 9001
+          """);
+      statement.executeUpdate("UPDATE jobs.jobs SET work_mode = 'onsite' WHERE id = 9004");
+    }
+  }
+
+  private static void monthFacts(Connection c, long id, boolean marked, Integer min, Integer max)
+      throws SQLException {
+    String shape = ",\"exp_months_%s\":{\"value\":%s,\"source\":\"rules\",\"confidence\":\"high\"}";
+    String details =
+        "{\"employer_numeric_experience\":"
+            + marked
+            + (min == null ? "" : shape.formatted("min", min))
+            + (max == null ? "" : shape.formatted("max", max))
+            + "}";
+    fact(c, id, null, null, "", "", null, null, details);
+  }
+
+  static void fact(
+      Connection c,
+      long id,
+      Integer salaryMin,
+      Integer salaryMax,
+      String currency,
+      String period,
+      Integer stipendMin,
+      Integer stipendMax,
+      String details)
+      throws SQLException {
+    try (var ps =
+        c.prepareStatement(
+            "UPDATE jobs.jobs SET salary_min=?, salary_max=?, salary_currency=?, salary_period=?,"
+                + " stipend_min=?, stipend_max=?, details=?::jsonb WHERE id=?")) {
+      ps.setObject(1, salaryMin);
+      ps.setObject(2, salaryMax);
+      ps.setString(3, currency);
+      ps.setString(4, period);
+      ps.setObject(5, stipendMin);
+      ps.setObject(6, stipendMax);
+      ps.setString(7, details);
+      ps.setLong(8, id);
+      if (ps.executeUpdate() != 1) throw new SQLException("job " + id + " was not seeded");
+    }
   }
 
   static void insert(Connection c, Map<String, Long> companies, Job job) throws Exception {

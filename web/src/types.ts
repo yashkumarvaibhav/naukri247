@@ -22,11 +22,34 @@ export interface PreviewJob {
   jobType?: JobType;
 }
 
+export type PayUnit = "INR/year" | "INR/month";
+export type PayBasis = "ctc" | "fixed";
+
+/** Typed experience and pay from the private job detail. Absent fields stay null. */
+export interface JobFacts {
+  experienceMonthsMin: number | null;
+  experienceMonthsMax: number | null;
+  payMin: number | null;
+  payMax: number | null;
+  payUnit: PayUnit | null;
+  payBasis: PayBasis | null;
+  stipendMin: number | null;
+  stipendMax: number | null;
+  stipendUnit: "INR/month" | null;
+  foreignPay: string | null;
+  suggestedMin: number | null;
+  suggestedMax: number | null;
+  suggestedLabel: "Naukri24x7 suggested" | null;
+}
+
 /** The job page from the live API (D-068): plain-text description, escaped when rendered. */
 export interface LiveJob extends PreviewJob {
   jobType: JobType;
   description: string;
   descriptionTruncated: boolean;
+  workMode?: "remote" | "hybrid" | "onsite";
+  workModeFromDescription?: boolean;
+  facts: JobFacts;
 }
 
 export interface LastFullCrawl {

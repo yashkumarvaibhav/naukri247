@@ -1,5 +1,6 @@
 import { PROFILE_SCRIPT } from "./profile.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
+import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
@@ -23,6 +24,7 @@ import {
   renderJobs,
   renderSharedJob,
   renderStatus,
+  renderWaitingFrame,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
 import type { LoadedPreview } from "./snapshot.ts";
@@ -78,14 +80,18 @@ export function safeListReturn(raw: string | null): string {
 /**
  * Sign-in destination for one job. The same list context is kept only when the
  * original assembled return still fits in 500 characters. Otherwise the job path is kept.
+ * A recognized `layout=job` stays on that return. Any other layout is omitted.
  */
-export function jobSignInReturn(path: string, from: string | null): string {
+export function jobSignInReturn(path: string, from: string | null, layout: string | null = null): string {
   if (!SINGLE_JOB.test(path)) return "/jobs";
+  const job = layout === "job" ? `${path}?layout=job` : path;
   const list = jobsListContext(from);
-  if (list === null || from === null) return path;
-  if (`${path}?from=${encodeURIComponent(from)}`.length > 500) return path;
-  const destination = `${path}?from=${encodeURIComponent(list)}`;
-  return destination.length <= 500 ? destination : path;
+  if (list === null || from === null) return job;
+  if (`${path}?from=${encodeURIComponent(from)}`.length > 500) return job;
+  const destination = layout === "job"
+    ? `${path}?layout=job&from=${encodeURIComponent(list)}`
+    : `${path}?from=${encodeURIComponent(list)}`;
+  return destination.length <= 500 ? destination : job;
 }
 
 function nextCookie(next: string, secure: boolean): string {
@@ -123,15 +129,15 @@ const PAGE_SCRIPT = `(function(){
     window.addEventListener("pagehide",function(){var content=document.getElementById("content");if(content){content.replaceChildren();content.setAttribute("aria-busy","true");}document.title="naukri24x7";});
     window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
   }
+  window.addEventListener("click",function(event){
+    var link=event.target.closest && event.target.closest('.header a[href="/jobs"]');
+    if(!link||!document.getElementById("header-signout")||location.pathname.startsWith("/jobs")||
+       event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    window.naukri247Wait?.("LOADING JOBS");
+  });
   var signout=document.getElementById("header-signout");
-  if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
-  document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}});});
-  var form=document.querySelector("form.filters");
-  if(form){
-    var timer=0;
-    form.addEventListener("change",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox")form.requestSubmit();});
-    form.addEventListener("input",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox"||t.type==="hidden")return;window.clearTimeout(timer);timer=window.setTimeout(function(){form.requestSubmit();},350);});
-  }
+  if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}window.dispatchEvent(new Event("naukri247-signout"));location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
+  document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"&&menu.open){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector("summary").focus();}});});
   var intro=document.querySelector(".intro");
   var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
   if(intro && !reduce.matches){
@@ -182,14 +188,53 @@ const PAGE_SCRIPT = `(function(){
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){window.requestAnimationFrame(renderPair);});
     renderPair();
   });
+  var themeChain=Promise.resolve();
+  document.addEventListener("submit",function(event){
+    var form=event.target;
+    if(!form||form.getAttribute("action")!=="/theme")return;
+    var button=event.submitter;
+    if(!button||(button.value!=="light"&&button.value!=="dark"))return;
+    event.preventDefault();
+    var theme=button.value;
+    var nextTheme=theme==="dark"?"light":"dark";
+    document.documentElement.setAttribute("data-theme",theme);
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.setAttribute("content",theme==="light"?"#f4f4f5":"#101012");
+    document.querySelectorAll('form[action="/theme"] button[name="theme"]').forEach(function(toggle){
+      toggle.value=nextTheme;
+      toggle.textContent=nextTheme==="light"?"Light theme":"Dark theme";
+    });
+    var nextField=form.querySelector('input[name="next"]');
+    var nextUrl=nextField&&nextField.value?nextField.value:"/";
+    var body="theme="+encodeURIComponent(theme)+"&next="+encodeURIComponent(nextUrl);
+    var status=document.getElementById("theme-status");
+    if(status)status.textContent="";
+    themeChain=themeChain.then(function(){
+      return fetch("/theme",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"manual",keepalive:true,headers:{"content-type":"application/x-www-form-urlencoded","x-naukri247-theme":"1"},body:body}).then(function(response){
+        if(!response||!response.ok)throw new Error("theme");
+        var saved=document.getElementById("theme-status");
+        if(saved)saved.textContent="";
+      }).catch(function(){
+        var note=document.getElementById("theme-status");
+        if(note)note.textContent="This theme couldn't be saved. It will reset when you leave this page.";
+      });
+    });
+  });
 })();`;
 
-function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
-  const nonce = crypto.randomUUID().replaceAll("-", "");
+function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false, nonce = htmlNonce()): Response {
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
-  const profile = body.includes('id="profile-editor"') ? PROFILE_SCRIPT : "";
+  const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
-  const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
+}
+
+function htmlNonce(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+function htmlHeaders(nonce: string, cookies: string[]): Headers {
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -202,7 +247,52 @@ function htmlResponse(body: string, status: number, cookies: string[] = []): Res
   headers.set("cache-control", "private, no-store");
   headers.set("vary", "Cookie");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(html, { status, headers });
+  return headers;
+}
+
+const MAIN_OPEN = '<main id="content" class="wrap">';
+
+function initialJobsStream(chrome: Chrome, cookies: string[], finish: (nonce: string) => Promise<Response>): Response {
+  const nonce = htmlNonce();
+  const waitingFrame = renderWaitingFrame(chrome);
+  const prefix = waitingFrame.slice(0, waitingFrame.indexOf(MAIN_OPEN));
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(prefix + waitMarkup("LOADING JOBS", "data-initial-jobs")));
+      void finish(nonce).then(async (response) => {
+        if (cancelled) return;
+        const redirect = response.headers.get("location");
+        if (redirect) {
+          const destination = safeJobNext(new URL(redirect, BASE).searchParams.get("next"));
+          const auth = new URL(redirect, BASE);
+          const next = auth.origin === BASE && (auth.pathname === "/signin" || auth.pathname === "/accounts/welcome")
+            ? auth.pathname + auth.search
+            : "/signin?next=" + encodeURIComponent(destination);
+          const scriptValue = JSON.stringify(next).replaceAll("<", "\\u003c");
+          controller.enqueue(encoder.encode(`${MAIN_OPEN}<a class="btn" href="${escapeHtml(next)}">Continue to sign-in</a></main><script nonce="${nonce}">location.replace(${scriptValue})</script></body></html>`));
+        } else {
+          const html = await response.text();
+          if (cancelled) return;
+          controller.enqueue(encoder.encode(html.slice(html.indexOf(MAIN_OPEN))));
+        }
+        controller.close();
+      }).catch((error: unknown) => { if (!cancelled) controller.error(error); });
+    },
+    cancel() { cancelled = true; },
+  });
+  return new Response(body, { headers: htmlHeaders(nonce, cookies) });
+}
+
+async function beforeWait<T>(pending: Promise<T>, delay: number): Promise<T | null> {
+  if (delay <= 0) return Promise.race([pending, Promise.resolve(null)]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([pending, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), delay); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function themeOf(cookies: Map<string, string>): "dark" | "light" {
@@ -214,12 +304,12 @@ function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
 }
 
 function pageReturn(path: string, url: URL): string {
-  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"), url.searchParams.get("layout"));
   return safeNext(path + url.search, path === "" ? "/" : path);
 }
 
 function sessionReturn(path: string, url: URL): string {
-  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"));
+  if (SINGLE_JOB.test(path)) return jobSignInReturn(path, url.searchParams.get("from"), url.searchParams.get("layout"));
   return safeJobNext(url.pathname + url.search);
 }
 
@@ -300,10 +390,31 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (canonical) return canonical;
   const url = new URL(request.url);
   let path = url.pathname;
+  const requestStarted = Date.now();
+  const documentRead = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate";
+  if (path === "/api/auth/google/callback" && request.method === "GET") {
+    if (request.headers.get("x-naukri247-google-finish") === "1") {
+      const callback = await forwardAccount(request, env, accountFetch);
+      const headers = new Headers({ "cache-control": "private, no-store", "referrer-policy": "no-referrer" });
+      headers.set("x-naukri247-next", callback.headers.get("location") ?? "/signin?notice=unavailable");
+      for (const cookie of callback.headers.getSetCookie()) headers.append("set-cookie", cookie);
+      return new Response(null, { status: 204, headers });
+    }
+    if (documentRead) {
+      const response = htmlResponse(renderWaitingFrame(chromeOf(readCookies(request.headers.get("cookie")), "/signin"), true), 200);
+      response.headers.set("referrer-policy", "no-referrer");
+      return response;
+    }
+  }
   if (path.startsWith("/api/")) return forwardAccount(request, env, accountFetch);
   if (path.length > 1 && path.endsWith("/")) {
     path = path.slice(0, -1);
     return Response.redirect(new URL(path + url.search, url).toString(), 301);
+  }
+  if (path === "/profile" && url.search !== "" && url.search !== "?edit=1") {
+    const edits = url.searchParams.getAll("edit");
+    const location = edits.length === 1 && edits[0] === "1" ? "/profile?edit=1" : "/profile";
+    return new Response(null, { status: 303, headers: { location, "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
   }
   if (path === "/favicon.svg" && request.method === "GET") {
     return new Response(FAVICON_SVG, {
@@ -333,8 +444,51 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const sessionCookies: string[] = [];
   const respond = (body: string, status: number, extraCookies: string[] = []) => htmlResponse(body, status, [...sessionCookies, ...extraCookies]);
 
-  const singleJob = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.test(path);
+  // Theme is a cookie-only preference. The origin check and the response happen before any account lookup.
+  if (request.method === "POST" && path === "/theme") {
+    if (request.headers.get("origin") !== url.origin) {
+      return respond(renderStatus(null, null, chrome, "Open the page again", "Open the site again before changing preferences.", `<a class="btn" href="/">Home</a>`), 403);
+    }
+    const form = await request.formData();
+    const nextRaw = form.get("next");
+    const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
+    const theme = form.get("theme");
+    if (theme !== "light" && theme !== "dark") {
+      const body = renderStatus(
+        loaded.ok ? loaded.snapshot : null,
+        loaded.ok ? loaded.meta : null,
+        chrome,
+        "Theme",
+        "That theme isn't available.",
+        `<a class="btn" href="/">Home</a>`,
+      );
+      return respond(body, 400);
+    }
+    const headers = new Headers({
+      "set-cookie": cookieHeader("naukri247_theme", theme, secure),
+      "cache-control": "no-store",
+      "x-robots-tag": "noindex",
+    });
+    if (request.headers.get("x-naukri247-theme") === "1") return new Response(null, { status: 204, headers });
+    headers.set("location", next);
+    return new Response(null, { status: 303, headers });
+  }
+
+  const jobId = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1] ?? "";
+  const singleJob = jobId !== "";
+  const panelOnly = singleJob && request.headers.get("x-naukri247-panel") === "1";
+  const speculative = panelOnly && request.headers.get("x-naukri247-prefetch") === "1";
+  const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
+  const readable = request.method === "GET" || request.method === "HEAD";
+  // Detail and list reads start with the session check. Nothing from them is written until both succeed.
+  const detailRead = jobId !== "" && hasSession && readable
+    ? fetchLiveJob(request, env, accountFetch, jobId)
+    : null;
+  const jobsQuery = path === "/jobs" && readable ? parseJobQuery(url) : null;
+  const listRead = jobsQuery !== null && hasSession && !jobsQuery.yearsInvalid && !jobsQuery.orderInvalid
+    ? fetchLiveList(request, env, accountFetch, jobsQuery)
+    : null;
   // List, profile and any non-canonical job path stay signed-in. A single job with no session
   // cookie is the public preview (D-064). A presented session is still validated first.
   const protectedPage = path === "/profile" || path === "/jobs" || (path.startsWith("/jobs/") && !singleJob);
@@ -348,6 +502,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
+      if (speculative) return skipPrefetch();
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
       const query = new URLSearchParams({ next: destination });
       if (notice) query.set("notice", notice);
@@ -356,47 +511,25 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return new Response(null, { status: 303, headers });
     }
     if (sessionGate && path !== "/profile" && identity.profilePrompt !== false) {
+      if (speculative) return skipPrefetch();
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
     chrome.account = valid;
-    sessionCookies.push(...check.headers.getSetCookie());
+    if (!speculative) sessionCookies.push(...check.headers.getSetCookie());
   }
 
   if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
   if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
 
-  if (request.method === "POST" && (path === "/skip-intro" || path === "/theme")) {
+  if (request.method === "POST" && path === "/skip-intro") {
     if (request.headers.get("origin") !== url.origin) {
       return respond(renderStatus(null, null, chrome, "Open the page again", "Open the site again before changing preferences.", `<a class="btn" href="/">Home</a>`), 403);
     }
     const form = await request.formData();
     const nextRaw = form.get("next");
     const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
-    if (path === "/theme") {
-      const theme = form.get("theme");
-      if (theme !== "light" && theme !== "dark") {
-        const body = renderStatus(
-          loaded.ok ? loaded.snapshot : null,
-          loaded.ok ? loaded.meta : null,
-          chrome,
-          "Theme",
-          "That theme isn't available.",
-          `<a class="btn" href="/">Home</a>`,
-        );
-        return respond(body, 400);
-      }
-      return new Response(null, {
-        status: 303,
-        headers: {
-          location: next,
-          "set-cookie": cookieHeader("naukri247_theme", theme, secure),
-          "cache-control": "no-store",
-          "x-robots-tag": "noindex",
-        },
-      });
-    }
     return new Response(null, {
       status: 303,
       headers: {
@@ -424,11 +557,12 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
 
-  if (path === "/profile") return respond(renderProfile(chrome), 200);
+  if (path === "/profile") return respond(renderProfile(chrome, url.search === "?edit=1"), 200);
 
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
   const closed = (live: Live<unknown>): Response | null => {
     if (live.kind !== "signed_out" && live.kind !== "account_unavailable" && live.kind !== "prompt") return null;
+    if (speculative) return skipPrefetch();
     const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     const query = new URLSearchParams({ next: destination });
@@ -437,27 +571,43 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     headers.append("set-cookie", nextCookie(destination, secure));
     return new Response(null, { status: 303, headers });
   };
-  const limited = () => respond(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", `<a class="btn" href="/jobs">Browse jobs</a>`), 429);
+  const limited = (retry = 60, nonce?: string) => {
+    const response = htmlResponse(renderStatus(null, null, chrome, "Too many searches", "You're searching very quickly. Please wait a minute, then try again.", `<a class="btn" href="/jobs">Browse jobs</a>`), 429, sessionCookies, false, nonce);
+    response.headers.set("retry-after", String(retry));
+    return response;
+  };
 
   if (path === "/jobs") {
-    const query = parseJobQuery(url);
-    if (query.yearsInvalid || query.orderInvalid) return respond(renderJobs(query, problemView(query), chrome), 200);
-    const live = await fetchLiveList(request, env, accountFetch, query);
-    if (live.kind === "ok") return respond(renderJobs(query, liveView(query, live.value), chrome), 200);
-    const denied = closed(live);
-    if (denied) return denied;
-    if (live.kind === "limited") return limited();
-    if (!loaded.ok) {
-      return respond(renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`), 503);
-    }
-    return respond(renderJobs(query, savedView(query, loaded.snapshot), chrome), 200);
+    const query = jobsQuery ?? parseJobQuery(url);
+    const fragment = request.headers.get("x-naukri247-results") === "1";
+    const listResponse = (view: ListView, nonce?: string) => htmlResponse(renderJobs(query, view, chrome, null, fragment), 200, sessionCookies, fragment, nonce);
+    if (query.yearsInvalid || query.orderInvalid) return listResponse(problemView(query));
+    const liveRead = listRead ?? fetchLiveList(request, env, accountFetch, query);
+    const complete = (live: Live<LiveList>, nonce?: string) => {
+      if (live.kind === "ok") return listResponse(liveView(query, live.value), nonce);
+      const denied = closed(live);
+      if (denied) return denied;
+      if (live.kind === "limited") return limited(live.retry, nonce);
+      if (!loaded.ok) {
+        const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
+        return htmlResponse(body, 503, sessionCookies, false, nonce);
+      }
+      return listResponse(savedView(query, loaded.snapshot), nonce);
+    };
+    if (!documentRead || fragment) return complete(await liveRead);
+    const ready = await beforeWait(liveRead, WAIT_DELAY_MS - (Date.now() - requestStarted));
+    return ready === null
+      ? initialJobsStream(chrome, sessionCookies, async (nonce) => complete(await liveRead, nonce))
+      : complete(ready);
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
     if (!chrome.account) {
-      const destination = jobSignInReturn(path, url.searchParams.get("from"));
+      if (speculative) return skipPrefetch();
+      const destination = jobSignInReturn(path, url.searchParams.get("from"), url.searchParams.get("layout"));
       const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
+      if (panelOnly) return new Response(null, { status: 303, headers: { location: signIn, "cache-control": "private, no-store", vary: "Cookie" } });
       const signUp = "/signup?" + new URLSearchParams({ next: destination }).toString();
       const signInLink = `<a class="btn primary" href="${escapeHtml(signIn)}">Sign in to see the full job and apply</a>`;
       const preview = await fetchSharedPreview(request, env, accountFetch, id);
@@ -476,11 +626,10 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now. Try again in a moment.", signInLink), 503);
     }
     const from = safeListReturn(url.searchParams.get("from"));
-    const panelOnly = request.headers.get("x-naukri247-panel") === "1";
-    const live = await fetchLiveJob(request, env, accountFetch, id);
+    const live = detailRead ? await detailRead : await fetchLiveJob(request, env, accountFetch, id);
     const denied = closed(live);
     if (denied) return denied;
-    if (live.kind === "limited") return limited();
+    if (live.kind === "limited") return limited(live.retry);
     if (live.kind === "not_found") {
       return respond(renderStatus(null, null, chrome, "Job not found", "This job isn't open any more, or the link is out of date.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 404);
     }
@@ -497,7 +646,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     }
     const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
-    if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
+    if (panelOnly) return htmlResponse(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200, sessionCookies, true);
+    if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);
     const listQuery = listQueryFrom(from);
     const open = { panel, selectedId: job.id, documentTitle: title };
     if (listQuery.yearsInvalid || listQuery.orderInvalid) return respond(renderJobs(listQuery, problemView(listQuery), chrome, open), 200);

@@ -32,8 +32,12 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
    - **Not extractable — never guessed:** pay that isn't disclosed, true work-from-office policy when unstated, exact
      posting date behind Workday's "30+ days ago", which city a multi-city role sits in, the real employer behind
      "a leading MNC", ghost/evergreen postings (only *signals* like age and reposts), visa sponsorship when not
-     mentioned, team culture, interview difficulty, company size/funding (comes from company data, EX-36), and text
-     inside scanned-image attachments (needs OCR, later). Absent means **"not stated"**, never "no".
+   mentioned, team culture, interview difficulty, company size/funding (comes from company data, EX-36), and text
+   inside scanned-image attachments (needs OCR, later). Absent means **"not stated"**, never "no".
+   **D-077 exception:** when no numeric experience is stated, a supported title cohort with enough distinct
+   employers may store a suggested year band in `details.suggested_experience`. The label is exactly
+   `Naukri24x7 suggested`. It is not `exp_min` / `exp_max` and it is not a hard years filter. Cohorts without
+   that evidence store no number. Compensation is never inferred from a title.
 7. **Users can report wrong details** ("Report incorrect info" on the job page) — reports feed the benchmark and fixes.
 
 ## 2. Fixes to current extraction (from the 2026-11-03 review)
@@ -64,7 +68,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
 | EX-1 | `domains[]`, `subdomains[]` | Per `docs/TAXONOMY.md` (title → department → JD requirements) | filters, matching, card |
-| EX-2 | `seniority` | intern · entry · mid · senior · lead/staff · principal · manager · director+ (from title + years) | filter, matching |
+| EX-2 | `seniority` | intern · entry · mid · senior · lead/staff · principal · manager · director+ (role-qualified title, else years). Lead generation, growth/sales/marketing/business lead, project or group leader, and generic support staff are not title evidence | filter, matching |
 | EX-3 | `department`, `team` | API fields (EX-F4) | classification, job page |
 | EX-4 | `job_type` | full-time · internship · contract · part-time · apprenticeship; internship `duration_months` | filter |
 | EX-5 | `work_mode`, `office_days` | onsite · hybrid · remote (EX-F1); "3 days a week in office" → 3 | filter, card |
@@ -76,7 +80,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 ### Requirements / eligibility
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
-| EX-10 | `exp_min`, `exp_max` (years) | EX-F5 | filter, matching, fresher flag |
+| EX-10 | `exp_min`, `exp_max` (years) | EX-F5. Numeric employer statements only. A title cohort with enough distinct-employer evidence can add `details.suggested_experience` (D-077), labelled `Naukri24x7 suggested`, and that object is not these columns | filter, matching, fresher flag |
 | EX-11 | `education_level` | diploma · bachelor's · master's · PhD; "or equivalent experience" flag | filter, matching |
 | EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
 | EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
@@ -125,6 +129,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   shift, exp_min/max, education_level, min_cgpa, batch_years, notice_period_max_days, salary (INR), stipend,
   bond_months, fresher_friendly, via_agency, apply_by. Compact copies of the filter ones go in `job_search`.
 - Everything else in one `details JSONB` column: `{field: {value, source, confidence}}`.
+- New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
+  and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
+  The year buckets used for filtering and eligibility stay as before.
+- `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`. It is not copied to `experience_min` / `experience_max`.
 - Expected extra size: ~0.5–1 KB per job — fine for the 32 GB database (RESEARCH §3.1).
 
 ## 5. Where it shows up (UX-SPEC)
@@ -132,7 +140,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - **Job card:** match %, title, company, sub-domain tags, city / work mode, experience, INR pay or stipend, "fresher
   friendly", "bond" warning, "closes in N days".
 - **Job page "Key facts" box:** every extracted field that has a value, grouped as above, with "from the description"
-  hints for medium/low confidence.
+  hints for medium/low confidence. **03f private detail** shows employer years or stated months, India pay with an
+  explicit `INR/year` or `INR/month` unit (CTC or fixed when recorded), monthly stipend, and a foreign range labelled
+  as not converted. When there is no employer number or ambiguous legacy 0–1 year range, the detail can show
+  `details.suggested_experience` with the exact label `Naukri24x7 suggested`.
 - **Filters (SF-4 additions):** seniority, shift, education level, **batch year** ("I graduate in 2026"), max notice
   period, no bond, internship stipend, benefits (later).
 - **Matching (MA-1):** required skills count more than preferred; education/batch eligibility can be a hard filter

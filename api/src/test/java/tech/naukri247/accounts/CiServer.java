@@ -1,6 +1,9 @@
 package tech.naukri247.accounts;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.annotation.*;
 
@@ -24,6 +27,24 @@ public class CiServer {
     @Primary
     java.time.Clock ciClock() {
       return CLOCK;
+    }
+
+    @Bean
+    Filter holdJobsList() {
+      return (request, response, chain) -> {
+        if (request instanceof HttpServletRequest http
+            && "/api/jobs".equals(http.getRequestURI())) {
+          var wait = PROVIDERS.jobsWait.get();
+          if (wait != null) {
+            try {
+              wait.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        }
+        chain.doFilter(request, response);
+      };
     }
 
     @Bean
@@ -82,12 +103,13 @@ public class CiServer {
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     PROVIDERS.isolate =
         () -> {
+          // Keep IDs distinct across browser scenarios. Jobs keeps per-user limits in memory.
           context
               .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
               .execute(
                   "TRUNCATE"
                       + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts"
-                      + " RESTART IDENTITY CASCADE");
+                      + " CONTINUE IDENTITY CASCADE");
           CLOCK.offset.set(0);
         };
   }

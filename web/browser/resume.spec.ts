@@ -12,7 +12,7 @@ async function uploadRead(page:Page,file:string):Promise<Record<string,string>>{
 const NO_SECTIONS="We read the file but couldn't find clear sections. We've filled what we could — please check the empty parts.";
 async function save(page:Page){await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();await expect(page.locator("#profile-save-state")).toContainText("Saved ✓");}
 
-test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
+test.beforeEach(async({page,request},info)=>{test.skip(process.env.NAUKRI247_ACCOUNT_CI!=="1","Needs isolated API and generated synthetic files");await isolatedSession(page,request,"resume-"+info.project.name);await page.goto("/profile?edit=1");await expect(page.getByLabel("Full name",{exact:true})).toBeVisible();});
 
 test("PDF upload review edit save reload and optional private copy delete",async({page},info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
@@ -103,4 +103,23 @@ test("review heading spacing and account menu button in both themes",async({page
     await expect(page.getByRole("button",{name:"Sign out",exact:true})).toBeHidden();
     await actions.click();
   }
+});
+
+test("closing while a resume is still being read does not say the profile is saving", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route("**/api/profile/resume", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await held;
+    await route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ code: "resume_timeout" }) });
+  });
+  const reading = upload(page);
+  await expect(page.getByText("Reading your resume…", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("#profile-message")).toHaveText("Still reading your resume. It stays here until that finishes.");
+  await expect(page.getByText("Still saving your profile. It stays here until that finishes.")).toHaveCount(0);
+  await expect(page.locator("#profile-save-state")).not.toHaveText("Saving…");
+  release();
+  await reading;
+  await expect(page.getByRole("alert")).toHaveText("Reading this file took too long. Try a simpler PDF, or fill your profile by hand.");
 });
