@@ -311,7 +311,7 @@ Scoring only. No route, migration, UI, personal-data write, or production read. 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| MA-1 | partial | `Matching` weights 50/20/20/10; `ProfileCatalog` aliases | `MatchingTest` band edges, aliases, missing-vs-known, deterministic repeats | Percentage and compact reasons only. Freshness orders inside a band. No on-demand SQL or snapshot. |
-| MA-1b | partial | required weight 3, preferred weight 1; education/batch/CGPA/percent checks behind `educationEligibility` | alias collapse, required-vs-preferred, education unknown-vs-miss | Catalog names, not `jobs.skills` serial IDs. Level and years on a profile skill are ignored. |
-| MA-3 | partial | `Matching.band` | 80/79, 60/59, 40/39, 100, 50, 0 | Strong / Good / Possible / Show more. No match badge in the UI. |
-| MA-4 | partial | `Matching.Reasons` | top matched and missing skills, one experience line, one location line, one role line | Employer years and “Naukri24x7 suggested” title years stay separate. |
+| MA-1 | partial | `Matching` weights 50/20/20/10; employer years suppress `suggested_experience` | `MatchingTest` band edges, validated suggestion receipt, employer 0–1 / one-sided / zero suppression | Percentage and compact reasons only. The estimate is soft and never a hard years filter. No on-demand SQL or snapshot. |
+| MA-1b | partial | required weight 3, preferred weight 1; must-have reads the job’s skill facts; education checks behind `educationEligibility` | alias collapse, two listings on one profile, unknown when the job states no skills | Catalog names, not `jobs.skills` serial IDs. Level and years on a profile skill are ignored. |
+| MA-3 | partial | `Matching.band` | 80/79, 60/59, 40/39 via `percentage`; score fixtures 3, 42, 43, 50, 59, 60, 79, 80, 100 | Strong / Good / Possible / Show more. No match badge in the UI. |
+| MA-4 | partial | `Matching.Reasons`; suggestion label is the crawler string `Naukri24x7 suggested` | employer line versus labelled estimate; title seniority without a year estimate | A stored 0–1 cannot be told from the retired synthetic 0–1. Typed callers supply that provenance. |

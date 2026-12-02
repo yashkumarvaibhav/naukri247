@@ -75,18 +75,18 @@ class MatchingTest {
 
     var possibleFloor =
         score(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)));
-    assertScore(possibleFloor, 40, "Possible match", 800, 0, 0, 0);
+    assertScore(possibleFloor, 43, "Possible match", 800, 125, 0, 0);
 
     var hidden =
         score(
             profile(names("Matchskill", 13), List.of()),
             zeroSearch(),
             zeroJob(names("Matchskill", 13), names("Prefskill", 11)));
-    assertScore(hidden, 39, "Show more", 780, 0, 0, 0);
+    assertScore(hidden, 42, "Show more", 780, 125, 0, 0);
 
     var none =
         score(Matching.ProfileSignals.empty(), zeroSearch(), zeroJob(List.of("Matchskill0")));
-    assertScore(none, 0, "Show more", 0, 0, 0, 0);
+    assertScore(none, 3, "Show more", 0, 125, 0, 0);
 
     var neutral = matching.score(null, null, null);
     assertScore(neutral, 50, "Possible match", 500, 500, 500, 500);
@@ -115,7 +115,7 @@ class MatchingTest {
     assertEquals("Backend matches your roles. Title suggests senior.", shown.reasons().role());
     assertEquals(List.of("Java"), shown.reasons().matchedSkills());
     assertEquals(new Matching.YearRange(4, 6), shown.statedExperience());
-    assertEquals(new Matching.YearRange(5, 7), shown.suggestedExperience());
+    assertNull(shown.suggestedExperience());
 
     var filtered =
         matching.evaluate(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)));
@@ -123,7 +123,7 @@ class MatchingTest {
     assertNull(filtered.score());
     assertNull(filtered.band());
     assertEquals(
-        40,
+        43,
         matching
             .score(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)))
             .score());
@@ -374,14 +374,8 @@ class MatchingTest {
   @Test
   void inferredYearsStayDistinctFromEmployerYears() {
     var search = query().experience(0, 2).build();
-    var title =
-        job()
-            .seniority("senior")
-            .seniorityConfidence("high")
-            .employerExperience(false)
-            .experienceMin(5)
-            .experienceMax(7)
-            .build();
+    var fact = suggestion("senior");
+    var title = job().seniority("senior").seniorityConfidence("high").suggestion(fact).build();
     var employer =
         job()
             .seniority("senior")
@@ -389,76 +383,58 @@ class MatchingTest {
             .employerExperience(true)
             .experienceMin(5)
             .experienceMax(7)
+            .suggestion(fact)
             .build();
     var scored = matching.score(Matching.ProfileSignals.empty(), search, title);
     assertEquals("inferred", scored.experienceProvenance());
     assertNull(scored.statedExperience());
-    assertEquals(new Matching.YearRange(5, 7), scored.suggestedExperience());
+    assertEquals(fact, scored.suggestedExperience());
+    assertEquals(5, scored.suggestedExperience().minYears());
+    assertEquals(7, scored.suggestedExperience().maxYears());
+    assertEquals(Matching.SuggestedExperience.LABEL, scored.suggestedExperience().label());
     assertEquals(200, scored.components().experience());
     assertEquals(
-        "Title suggests 5-7 years (Naukri24x7 suggested), 4 years outside your 0-2 year search.",
+        "Naukri24x7 suggested 5-7 years, 4 years outside your 0-2 year search.",
         scored.reasons().experience());
     assertFalse(scored.reasons().experience().contains("Employer"));
 
-    var allowed =
+    var evaluated = matching.evaluate(Matching.ProfileSignals.empty(), search, title);
+    assertEquals("unknown", check(evaluated, "experience").outcome());
+    assertTrue(evaluated.passesFilters());
+    assertEquals(scored.score(), evaluated.score());
+    assertFalse(check(evaluated, "experience").detail().contains("Naukri24x7"));
+
+    var hidden =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
-            query().experience(0, 2).allowInferredExperience(true).build(),
+            query().experience(0, 2).hideUnknownExperience(true).build(),
             title);
-    assertFalse(allowed.passesFilters());
-    assertNull(allowed.score());
-    assertTrue(check(allowed, "experience").detail().contains("Naukri24x7 suggested"));
-    assertFalse(check(allowed, "experience").detail().contains("Employer"));
-
-    var notAllowed = matching.evaluate(Matching.ProfileSignals.empty(), search, title);
-    assertEquals("unknown", check(notAllowed, "experience").outcome());
-    assertTrue(notAllowed.passesFilters());
-    assertEquals(scored.score(), notAllowed.score());
+    assertEquals("fail", check(hidden, "experience").outcome());
+    assertEquals("Experience not stated.", check(hidden, "experience").detail());
+    assertNull(hidden.score());
 
     var stated = matching.evaluate(Matching.ProfileSignals.empty(), search, employer);
     assertEquals("fail", check(stated, "experience").outcome());
     assertNull(stated.score());
     assertTrue(check(stated, "experience").detail().contains("Employer asks for 5-7 years"));
     assertFalse(check(stated, "experience").detail().contains("Naukri24x7"));
+    var statedScore = matching.score(Matching.ProfileSignals.empty(), search, employer);
+    assertNull(statedScore.suggestedExperience());
+    assertEquals("employer", statedScore.experienceProvenance());
+    assertFalse(statedScore.reasons().experience().contains("Naukri24x7"));
 
-    var inside = query().experience(0, 10).build();
-    var open = matching.score(Matching.ProfileSignals.empty(), inside, title);
-    var switched =
-        matching.score(
-            Matching.ProfileSignals.empty(),
-            query().experience(0, 10).allowInferredExperience(true).build(),
-            title);
-    assertEquals(open, switched);
+    var open = matching.score(Matching.ProfileSignals.empty(), query().experience(0, 10).build(), title);
     assertEquals("inferred", open.experienceProvenance());
-    assertEquals(500, open.components().role());
-    assertTrue(open.reasons().role().contains("counted under experience"));
+    assertEquals(625, open.components().role());
+    assertTrue(open.reasons().role().contains("Title suggests senior."));
+    assertFalse(open.reasons().role().contains("counted under experience"));
 
-    var aligned = query().roles(List.of("backend")).experience(0, 10).build();
-    var inferredRole =
-        matching.score(
-            Matching.ProfileSignals.empty(),
-            aligned,
-            job()
-                .subdomains(List.of("backend"))
-                .seniority("senior")
-                .seniorityConfidence("high")
-                .build());
-    var statedRole =
-        matching.score(
-            Matching.ProfileSignals.empty(),
-            aligned,
-            job()
-                .subdomains(List.of("backend"))
-                .seniority("senior")
-                .seniorityConfidence("high")
-                .employerExperience(true)
-                .experienceMin(5)
-                .experienceMax(7)
-                .build());
-    assertEquals(875, inferredRole.components().role());
-    assertEquals(1000, statedRole.components().role());
-    assertTrue(statedRole.reasons().role().contains("Title suggests senior."));
-    assertEquals("employer", statedRole.experienceProvenance());
+    var noFact = job().seniority("director+").seniorityConfidence("high").build();
+    var director = matching.score(Matching.ProfileSignals.empty(), search, noFact);
+    assertNull(director.suggestedExperience());
+    assertEquals("Experience not stated.", director.reasons().experience());
+    assertTrue(director.reasons().role().contains("Title suggests director+."));
+    assertEquals("unknown", check(matching.evaluate(Matching.ProfileSignals.empty(), search, noFact), "experience").outcome());
   }
 
   @Test
@@ -517,20 +493,16 @@ class MatchingTest {
     assertEquals("employer", included.experienceProvenance());
     assertEquals("Fresher-friendly flag from extraction.", check(included, "experience").detail());
 
-    var intern = job().seniority("intern").seniorityConfidence("high").build();
-    var inferredOff =
+    var intern = job().seniority("intern").seniorityConfidence("high").suggestion(suggestion("senior")).build();
+    var titled =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
             query().experience(5, 8).fresherFriendly(true).build(),
             intern);
-    assertEquals("unknown", check(inferredOff, "experience").outcome());
-    var inferredOn =
-        matching.evaluate(
-            Matching.ProfileSignals.empty(),
-            query().experience(5, 8).fresherFriendly(true).allowInferredExperience(true).build(),
-            intern);
-    assertEquals("pass", check(inferredOn, "experience").outcome());
-    assertTrue(check(inferredOn, "experience").detail().contains("Naukri24x7 suggested"));
+    assertEquals("unknown", check(titled, "experience").outcome());
+    assertTrue(titled.passesFilters());
+    assertEquals("Fresher-friendly flag from extraction.", check(included, "experience").detail());
+    assertFalse(check(titled, "experience").detail().contains("Naukri24x7"));
   }
 
   @Test
@@ -745,19 +717,25 @@ class MatchingTest {
                 "work_mode")
             .outcome());
 
-    assertEquals(
-        "pass",
-        check(
-                matching.evaluate(
-                    recent("JavaScript"),
-                    query().mustHaveSkills(List.of("js", "javascript")).build(),
-                    job().build()),
-                "must_have")
-            .outcome());
-    var missingSkill =
-        matching.evaluate(person, query().mustHaveSkills(List.of("Python")).build(), job().build());
-    assertNull(missingSkill.score());
-    assertEquals("Missing Python.", check(missingSkill, "must_have").detail());
+    var mustHave = query().mustHaveSkills(List.of("js", "javascript")).build();
+    var listsIt =
+        matching.evaluate(
+            Matching.ProfileSignals.empty(), mustHave, job().skillsRequired(List.of("JavaScript")).build());
+    var listsOther =
+        matching.evaluate(
+            Matching.ProfileSignals.empty(),
+            mustHave,
+            job().id(2).skillsPreferred(List.of("Python")).build());
+    var listsNone =
+        matching.evaluate(recent("JavaScript"), mustHave, job().id(3).build());
+    assertEquals("pass", check(listsIt, "must_have").outcome());
+    assertTrue(listsIt.passesFilters());
+    assertEquals("fail", check(listsOther, "must_have").outcome());
+    assertEquals("Job doesn't list JavaScript.", check(listsOther, "must_have").detail());
+    assertNull(listsOther.score());
+    assertEquals("unknown", check(listsNone, "must_have").outcome());
+    assertNotNull(listsNone.score());
+    assertNotEquals(listsIt.passesFilters(), listsOther.passesFilters());
 
     assertNull(
         matching
@@ -923,7 +901,7 @@ class MatchingTest {
             query().experience(0, 10).roles(List.of("embedded_firmware")).build(),
             stored);
     assertEquals("employer", scored.experienceProvenance());
-    assertEquals(new Matching.YearRange(5, 7), scored.suggestedExperience());
+    assertNull(scored.suggestedExperience());
     assertEquals(List.of("JavaScript", "Kubernetes"), scored.reasons().matchedSkills());
     assertTrue(scored.reasons().role().startsWith("Embedded / firmware matches"));
 
@@ -963,6 +941,105 @@ class MatchingTest {
     assertEquals(matching.score(person, search, opening), matching.score(person, search, opening));
     assertEquals(
         matching.evaluate(person, search, opening), matching.evaluate(person, search, opening));
+  }
+
+  @Test
+  void suggestionFactIsValidatedAndEmployerYearsSuppressIt() {
+    assertEquals(suggestion("senior"), suggestion("senior"));
+    assertEquals(6, suggestion("lead/staff").minYears());
+    assertEquals(9, suggestion("lead/staff").maxYears());
+    assertEquals(10, suggestion("principal").minYears());
+    assertEquals(14, suggestion("principal").maxYears());
+    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5,\"max_years\":8,\"cohort\":\"senior\",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5.5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(suggestionJson("{}"));
+    assertNull(Matching.readSuggestion(null));
+
+    var legacy =
+        Matching.JobOpening.fromStored(
+            9,
+            "Senior Engineer",
+            "Example",
+            List.of(),
+            List.of(),
+            List.of(),
+            false,
+            "",
+            "",
+            "",
+            0,
+            1,
+            false,
+            null,
+            null,
+            suggestionDetails("senior"));
+    assertTrue(legacy.employerExperience());
+    assertNull(legacy.suggestion());
+    assertEquals("employer", matching.score(null, query().experience(0, 2).build(), legacy).experienceProvenance());
+
+    var oneSided =
+        Matching.JobOpening.fromStored(
+            10,
+            "Engineer",
+            "Example",
+            List.of(),
+            List.of(),
+            List.of(),
+            false,
+            "",
+            "",
+            "",
+            4,
+            null,
+            false,
+            null,
+            null,
+            suggestionDetails("senior"));
+    assertTrue(oneSided.employerExperience());
+    assertNull(oneSided.suggestion());
+
+    var zero =
+        job().employerExperience(true).experienceMin(0).experienceMax(0).suggestion(suggestion("senior")).build();
+    assertNull(matching.score(null, query().experience(0, 1).build(), zero).suggestedExperience());
+    assertEquals("employer", matching.score(null, query().experience(0, 1).build(), zero).experienceProvenance());
+
+    var onlySuggested =
+        Matching.JobOpening.fromStored(
+            11,
+            "Senior Engineer",
+            "Example",
+            List.of(),
+            List.of(),
+            List.of(),
+            false,
+            "",
+            "",
+            "",
+            null,
+            null,
+            false,
+            null,
+            null,
+            suggestionDetails("senior"));
+    assertFalse(onlySuggested.employerExperience());
+    assertEquals(suggestion("senior"), onlySuggested.suggestion());
+    var unbound = matching.score(null, query().build(), onlySuggested);
+    assertEquals(500, unbound.components().experience());
+    assertTrue(unbound.reasons().experience().startsWith("Naukri24x7 suggested 5-7 years."));
+  }
+
+  @Test
+  void preparedSkillsCanScoreTwoListings() {
+    var person = recent("Java", "Python");
+    var prepared = matching.prepare(person, DAY);
+    assertEquals(prepared, matching.prepare(person, DAY));
+    var java = job().skillsRequired(List.of("Java")).build();
+    var go = job().id(2).skillsRequired(List.of("Go")).build();
+    var search = query().build();
+    assertEquals(matching.score(person, search, java), matching.score(prepared, search, java));
+    assertEquals(1000, matching.score(prepared, search, java).components().skills());
+    assertEquals(0, matching.score(prepared, search, go).components().skills());
   }
 
   @Test
@@ -1072,8 +1149,6 @@ class MatchingTest {
   private static Matching.JobOpening zeroJob(List<String> required, List<String> preferred) {
     return job()
         .subdomains(List.of("frontend"))
-        .seniority("director+")
-        .seniorityConfidence("high")
         .employerExperience(true)
         .experienceMin(20)
         .experienceMax(20)
@@ -1154,6 +1229,39 @@ class MatchingTest {
 
   private static Matching.SkillUse use(String name, LocalDate end, boolean endKnown) {
     return new Matching.SkillUse(name, false, end, false, endKnown);
+  }
+
+  private static Matching.SuggestedExperience suggestion(String cohort) {
+    String years =
+        switch (cohort) {
+          case "senior" ->
+              "\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"evidence_employers\":39,\"evidence_posts\":100";
+          case "lead/staff" ->
+              "\"min_years\":6,\"max_years\":9,\"cohort\":\"lead/staff\",\"evidence_employers\":33,\"evidence_posts\":101";
+          case "principal" ->
+              "\"min_years\":10,\"max_years\":14,\"cohort\":\"principal\",\"evidence_employers\":29,\"evidence_posts\":97";
+          default -> throw new IllegalArgumentException(cohort);
+        };
+    return suggestionJson(
+        "{\"suggested_experience\":{"
+            + years
+            + ",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}}");
+  }
+
+  private static Matching.SuggestedExperience suggestionJson(String json) {
+    return Matching.readSuggestion(JSON.readTree(json));
+  }
+
+  private static tools.jackson.databind.JsonNode suggestionDetails(String cohort) {
+    suggestion(cohort);
+    return JSON.readTree(
+        "{\"suggested_experience\":"
+            + switch (cohort) {
+              case "senior" ->
+                  "{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"evidence_employers\":39,\"evidence_posts\":100,\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}";
+              default -> throw new IllegalArgumentException(cohort);
+            }
+            + "}");
   }
 
   private static Matching.Prerequisite check(Matching.Result result, String id) {

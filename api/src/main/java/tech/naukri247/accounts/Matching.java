@@ -31,9 +31,10 @@ import tools.jackson.databind.JsonNode;
  * is {@code 500} (half), not zero. A known miss is lower. Freshness is not in the percentage;
  * {@link #compare} orders a band by posted time, then id.
  *
- * <p>Employer years count only when {@code employerExperience} is set. A title suggestion is a
- * separate range, labeled Naukri24x7 suggested, and only when seniority confidence is {@code high}.
- * {@code allowInferredExperience} changes the experience filter, not the percentage.
+ * <p>Employer years count only when {@code employerExperience} is set. A numeric estimate is used
+ * only when those years are absent and {@code details.suggested_experience} validates as the
+ * crawler's calibrated fact. The hard experience filter never reads that fact. Title seniority can
+ * still affect role fit, without turning the title into a year range.
  */
 @Component
 public class Matching {
@@ -79,7 +80,7 @@ public class Matching {
     checks.add(jobTypeCheck(query, opening));
     checks.add(workModeCheck(query, opening));
     checks.add(locationCheck(query, opening));
-    checks.add(mustHaveCheck(person, query));
+    checks.add(mustHaveCheck(query, opening));
     if (!query.educationEligibility()) {
       checks.add(na("education", "Education filter is off."));
     } else {
@@ -97,14 +98,28 @@ public class Matching {
   }
 
   /**
+   * Skill strengths for one profile at one search date. Safe to reuse across openings. It does not
+   * include education or the search.
+   */
+  public PreparedSkills prepare(ProfileSignals profile, LocalDate asOf) {
+    ProfileSignals person = profile == null ? ProfileSignals.empty() : profile;
+    return new PreparedSkills(index(person, asOf).strength());
+  }
+
+  /**
    * Percentage, band, and reasons. Does not apply hard filters and does not read posted time,
-   * salary, education, companies, or the inferred-experience filter flag.
+   * salary, education, companies, or the fresher-friendly flag.
    */
   public Scored score(ProfileSignals profile, SearchQuery search, JobOpening opening) {
-    ProfileSignals person = profile == null ? ProfileSignals.empty() : profile;
+    SearchQuery query = search == null ? SearchQuery.off(null) : search;
+    return score(prepare(profile, query.asOf()), query, opening);
+  }
+
+  /** Same percentage as {@link #score(ProfileSignals, SearchQuery, JobOpening)} for a prepared profile. */
+  public Scored score(PreparedSkills prepared, SearchQuery search, JobOpening opening) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
-    var skills = skillPart(index(person, query.asOf()), job);
+    var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
     var roles = rolePart(query, job);
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
@@ -123,6 +138,16 @@ public class Matching {
 
   /** Filters, then the score when they pass, then the minimum-match filter. */
   public Result evaluate(ProfileSignals profile, SearchQuery search, JobOpening opening) {
+    SearchQuery query = search == null ? SearchQuery.off(null) : search;
+    return evaluate(profile, prepare(profile, query.asOf()), query, opening);
+  }
+
+  /**
+   * Same evaluation with skill strengths prepared once. Education filters still read {@code
+   * profile}.
+   */
+  public Result evaluate(
+      ProfileSignals profile, PreparedSkills prepared, SearchQuery search, JobOpening opening) {
     var checks = new ArrayList<>(prerequisites(profile, search, opening));
     boolean passes = checks.stream().noneMatch(check -> check.outcome().equals("fail"));
     if (!passes || opening == null) {
@@ -142,7 +167,7 @@ public class Matching {
           List.copyOf(checks),
           opening == null ? null : opening.postedAt());
     }
-    Scored scored = score(profile, search, opening);
+    Scored scored = score(prepared, search, opening);
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     Prerequisite minimum = minimumCheck(query, scored.score());
     checks.add(minimum);
@@ -276,7 +301,6 @@ public class Matching {
       Integer experienceMax,
       boolean fresherFriendly,
       boolean hideUnknownExperience,
-      boolean allowInferredExperience,
       List<String> jobTypes,
       List<String> workModes,
       List<String> locations,
@@ -335,7 +359,6 @@ public class Matching {
       private Integer experienceMax;
       private boolean fresherFriendly;
       private boolean hideUnknownExperience;
-      private boolean allowInferredExperience;
       private List<String> jobTypes = List.of();
       private List<String> workModes = List.of();
       private List<String> locations = List.of();
@@ -375,11 +398,6 @@ public class Matching {
 
       public Builder hideUnknownExperience(boolean value) {
         hideUnknownExperience = value;
-        return this;
-      }
-
-      public Builder allowInferredExperience(boolean value) {
-        allowInferredExperience = value;
         return this;
       }
 
@@ -466,7 +484,6 @@ public class Matching {
             experienceMax,
             fresherFriendly,
             hideUnknownExperience,
-            allowInferredExperience,
             jobTypes,
             workModes,
             locations,
@@ -512,7 +529,8 @@ public class Matching {
       String minPercent,
       List<Integer> batchYears,
       Integer salaryMinInr,
-      Instant postedAt) {
+      Instant postedAt,
+      SuggestedExperience suggestion) {
     public JobOpening {
       title = title == null ? "" : title.strip();
       company = company == null ? "" : company.strip();
@@ -542,10 +560,16 @@ public class Matching {
     }
 
     /**
-     * Columns supply identity, place, employer years, job type, and posted time. Skills, seniority
-     * confidence, education, and batch years come from the extraction {@code details} object. Years
-     * count as employer-stated only when a column or, if both columns are empty, {@code
-     * exp_min}/{@code exp_max} has a number. Title text is stored and not parsed.
+     * Columns supply identity, place, job type, and posted time. A column year, or {@code exp_min}
+     * / {@code exp_max} when both columns are empty, is employer-stated, including zero, one-sided,
+     * and a real 0–1. Stored rows do not record whether an old 0–1 was that real range or the
+     * retired synthetic guess: both were written as source {@code rules} and confidence {@code
+     * high}, and {@code FromTitle} was not stored. This adapter cannot tell them apart, so it keeps
+     * the number. A typed caller that knows a row is the old guess builds the opening with {@code
+     * employerExperience} false and without those years.
+     *
+     * <p>A numeric estimate is copied only from a valid {@code suggested_experience} object, and
+     * only when no employer year is present. Title text is not parsed.
      */
     public static JobOpening fromStored(
         long id,
@@ -571,6 +595,7 @@ public class Matching {
         max = intFact(details, "exp_max");
       }
       Integer salary = salaryMinInr != null ? salaryMinInr : intFact(details, "salary_min");
+      boolean employer = min != null || max != null;
       return new JobOpening(
           id,
           title,
@@ -581,7 +606,7 @@ public class Matching {
           confidence(details, "seniority"),
           min,
           max,
-          min != null || max != null,
+          employer,
           fresherFriendly || boolFact(details, "fresher_friendly"),
           jobType,
           workMode,
@@ -597,7 +622,8 @@ public class Matching {
           strFact(details, "min_percent"),
           readBatchYears(details),
           salary,
-          postedAt);
+          postedAt,
+          employer ? null : readSuggestion(details));
     }
 
     public static final class Builder {
@@ -627,6 +653,7 @@ public class Matching {
       private List<Integer> batchYears = List.of();
       private Integer salaryMinInr;
       private Instant postedAt;
+      private SuggestedExperience suggestion;
 
       public Builder id(long value) {
         id = value;
@@ -758,6 +785,11 @@ public class Matching {
         return this;
       }
 
+      public Builder suggestion(SuggestedExperience value) {
+        suggestion = value;
+        return this;
+      }
+
       public JobOpening build() {
         return new JobOpening(
             id,
@@ -785,12 +817,64 @@ public class Matching {
             minPercent,
             batchYears,
             salaryMinInr,
-            postedAt);
+            postedAt,
+            suggestion);
       }
     }
   }
 
   public record YearRange(Integer min, Integer max) {}
+
+  /** Skill strengths resolved once. Reuse it when scoring many openings for one profile. */
+  public record PreparedSkills(Map<String, Integer> strength) {
+    public PreparedSkills {
+      strength = strength == null ? Map.of() : Map.copyOf(strength);
+    }
+  }
+
+  /**
+   * Calibrated title-cohort years from {@code details.suggested_experience}. {@link #accepted()}
+   * is the 2026-12-02 crawler receipt: label, source, confidence, method, evidence, and band.
+   */
+  public record SuggestedExperience(
+      int minYears,
+      int maxYears,
+      String cohort,
+      String label,
+      String source,
+      String confidence,
+      String method,
+      String evidenceDate,
+      int evidenceEmployers,
+      int evidencePosts) {
+    public static final String LABEL = "Naukri24x7 suggested";
+    static final String SOURCE = "title";
+    static final String CONFIDENCE = "medium";
+    static final String METHOD = "employer-median nearest-rank middle half";
+    static final String EVIDENCE_DATE = "2026-12-02";
+
+    private record Band(int min, int max, int employers, int posts) {}
+
+    private static final Map<String, Band> BANDS =
+        Map.of(
+            "senior", new Band(5, 7, 39, 100),
+            "lead/staff", new Band(6, 9, 33, 101),
+            "principal", new Band(10, 14, 29, 97));
+
+    public boolean accepted() {
+      Band band = BANDS.get(cohort);
+      return band != null
+          && minYears == band.min
+          && maxYears == band.max
+          && LABEL.equals(label)
+          && SOURCE.equals(source)
+          && CONFIDENCE.equals(confidence)
+          && METHOD.equals(method)
+          && EVIDENCE_DATE.equals(evidenceDate)
+          && evidenceEmployers == band.employers
+          && evidencePosts == band.posts;
+    }
+  }
 
   public record Components(int skills, int role, int experience, int location) {}
 
@@ -812,7 +896,7 @@ public class Matching {
       Reasons reasons,
       String experienceProvenance,
       YearRange statedExperience,
-      YearRange suggestedExperience) {}
+      SuggestedExperience suggestedExperience) {}
 
   public record Prerequisite(String id, String outcome, String detail) {}
 
@@ -828,7 +912,7 @@ public class Matching {
       Reasons reasons,
       String experienceProvenance,
       YearRange statedExperience,
-      YearRange suggestedExperience,
+      SuggestedExperience suggestedExperience,
       List<Prerequisite> prerequisites,
       Instant postedAt) {}
 
@@ -867,46 +951,19 @@ public class Matching {
             && opening.experienceMin() > opening.experienceMax();
     if (corrupt) return fail("experience", "Experience range isn't usable.");
     YearRange stated = statedRange(opening);
-    YearRange suggested = suggestedRange(opening);
     if (bounded && stated != null && overlaps(stated, search)) {
       return pass("experience", "Employer-stated experience overlaps your search.");
     }
     if (bounded && search.fresherFriendly() && opening.fresherFriendly()) {
       return pass("experience", "Fresher-friendly flag from extraction.");
     }
-    if (bounded
-        && search.fresherFriendly()
-        && search.allowInferredExperience()
-        && stated == null
-        && titleFresher(opening)) {
-      return pass("experience", "Title suggests a fresher role (Naukri24x7 suggested).");
-    }
-    if (bounded
-        && stated == null
-        && search.allowInferredExperience()
-        && suggested != null
-        && overlaps(suggested, search)) {
-      return pass("experience", "Naukri24x7 suggested experience overlaps your search.");
-    }
     if (bounded && stated != null) {
       return fail(
           "experience",
           "Employer asks for " + years(stated) + ", outside your " + searchYears(search) + ".");
     }
-    if (bounded && stated == null && search.allowInferredExperience() && suggested != null) {
-      return fail(
-          "experience",
-          "Title suggests "
-              + years(suggested)
-              + " (Naukri24x7 suggested), outside your "
-              + searchYears(search)
-              + ".");
-    }
     if (!bounded && stated != null) {
       return pass("experience", "Employer-stated experience is present.");
-    }
-    if (!bounded && search.allowInferredExperience() && suggested != null) {
-      return pass("experience", "Naukri24x7 suggested experience is present.");
     }
     if (search.hideUnknownExperience()) return fail("experience", "Experience not stated.");
     return unknown("experience", "Experience not stated.");
@@ -950,18 +1007,30 @@ public class Matching {
     return fail("location", "Outside your locations.");
   }
 
-  private Prerequisite mustHaveCheck(ProfileSignals profile, SearchQuery search) {
+  private Prerequisite mustHaveCheck(SearchQuery search, JobOpening opening) {
     if (search.mustHaveSkills().isEmpty()) return na("must_have", "Must-have skills are off.");
-    var have = index(profile, search.asOf()).strength;
-    String missing = null;
-    var seen = new HashSet<String>();
+    var wanted = new LinkedHashMap<String, String>();
     for (String skill : search.mustHaveSkills()) {
       String key = skillKey(skill);
-      if (key == null || !seen.add(key)) continue;
-      if (!have.containsKey(key) && missing == null) missing = skillName(skill);
+      if (key != null) wanted.putIfAbsent(key, skillName(skill));
     }
-    if (missing == null) return pass("must_have", "Must-have skills are on the profile.");
-    return fail("must_have", "Missing " + missing + ".");
+    if (wanted.isEmpty()) return na("must_have", "Must-have skills are off.");
+    var listed = new HashSet<String>();
+    for (String skill : opening.skillsRequired()) {
+      String key = skillKey(skill);
+      if (key != null) listed.add(key);
+    }
+    for (String skill : opening.skillsPreferred()) {
+      String key = skillKey(skill);
+      if (key != null) listed.add(key);
+    }
+    if (listed.isEmpty()) return unknown("must_have", "Job skills not stated.");
+    for (var skill : wanted.entrySet()) {
+      if (!listed.contains(skill.getKey())) {
+        return fail("must_have", "Job doesn't list " + skill.getValue() + ".");
+      }
+    }
+    return pass("must_have", "Job lists the must-have skills.");
   }
 
   private Prerequisite levelCheck(ProfileSignals profile, JobOpening opening) {
@@ -1159,44 +1228,37 @@ public class Matching {
                 + " more match your roles.";
       }
     }
-    YearRange suggested = suggestedRange(opening);
-    boolean withhold = bounds(search) && statedRange(opening) == null && suggested != null;
-    int seniority;
-    String extra = "";
-    if (withhold) {
-      seniority = HALF;
-      extra = " Title suggestion is counted under experience.";
-    } else if (!bounds(search) || suggested == null) seniority = HALF;
-    else {
-      Fit fit = fit(suggested, search);
-      seniority = fit.milli;
-      String label = seniorityLabel(seniorityKey(opening.seniority()));
-      extra =
-          fit.gap == 0
-              ? " Title suggests " + label + "."
-              : " Title suggests " + label + ", outside your search.";
-    }
+    String level = seniorityKey(opening.seniority());
+    boolean titled = "high".equalsIgnoreCase(opening.seniorityConfidence()) && !level.isEmpty();
+    int seniority = titled ? 1000 : HALF;
+    String extra = titled ? " Title suggests " + seniorityLabel(level) + "." : "";
     return new RolePart((overlap * 3 + seniority) / 4, evidence, base + extra);
   }
 
   private ExpPart experiencePart(SearchQuery search, JobOpening opening) {
     YearRange stated = statedRange(opening);
-    YearRange suggested = suggestedRange(opening);
+    SuggestedExperience suggested = usableSuggestion(opening);
     boolean corrupt =
         opening.employerExperience()
             && opening.experienceMin() != null
             && opening.experienceMax() != null
             && opening.experienceMin() > opening.experienceMax();
-    if (reversed(search) || (corrupt && suggested == null)) {
+    if (reversed(search) || corrupt) {
       return new ExpPart(
-          HALF, "missing", "Experience range isn't usable.", "missing", stated, suggested);
+          HALF, "missing", "Experience range isn't usable.", "missing", stated, null);
     }
     if (!bounds(search)) {
       String line =
           stated == null && suggested == null
               ? "Experience not stated."
-              : "Experience range not in this search.";
-      return new ExpPart(HALF, "missing", line, "missing", stated, suggested);
+              : suggested == null
+                  ? "Experience range not in this search."
+                  : suggested.label()
+                      + " "
+                      + years(new YearRange(suggested.minYears(), suggested.maxYears()))
+                      + ". Experience range not in this search.";
+      return new ExpPart(
+          HALF, "missing", line, suggested == null ? "missing" : "inferred", stated, suggested);
     }
     if (stated != null) {
       Fit fit = fit(stated, search);
@@ -1206,14 +1268,15 @@ public class Matching {
           experienceLine("Employer asks for ", ", ", stated, search, fit),
           "employer",
           stated,
-          suggested);
+          null);
     }
     if (suggested != null) {
-      Fit fit = fit(suggested, search);
+      YearRange range = new YearRange(suggested.minYears(), suggested.maxYears());
+      Fit fit = fit(range, search);
       return new ExpPart(
           fit.milli,
           "known",
-          experienceLine("Title suggests ", " (Naukri24x7 suggested), ", suggested, search, fit),
+          experienceLine(suggested.label() + " ", ", ", range, search, fit),
           "inferred",
           null,
           suggested);
@@ -1362,29 +1425,15 @@ public class Matching {
     return new YearRange(opening.experienceMin(), opening.experienceMax());
   }
 
-  private static YearRange suggestedRange(JobOpening opening) {
-    if (!"high".equalsIgnoreCase(opening.seniorityConfidence())) return null;
-    return suggestion(seniorityKey(opening.seniority()));
+  private static boolean explicitEmployer(JobOpening opening) {
+    return opening.employerExperience()
+        && (opening.experienceMin() != null || opening.experienceMax() != null);
   }
 
-  private static YearRange suggestion(String seniority) {
-    return switch (seniority) {
-      case "intern" -> new YearRange(0, 0);
-      case "entry" -> new YearRange(0, 1);
-      case "mid" -> new YearRange(2, 4);
-      case "senior" -> new YearRange(5, 7);
-      case "lead/staff" -> new YearRange(8, 12);
-      case "principal" -> new YearRange(10, 15);
-      case "manager" -> new YearRange(6, 12);
-      case "director+" -> new YearRange(12, 20);
-      default -> null;
-    };
-  }
-
-  private static boolean titleFresher(JobOpening opening) {
-    if (suggestedRange(opening) == null) return false;
-    String seniority = seniorityKey(opening.seniority());
-    return seniority.equals("intern") || seniority.equals("entry");
+  private static SuggestedExperience usableSuggestion(JobOpening opening) {
+    if (explicitEmployer(opening)) return null;
+    SuggestedExperience fact = opening.suggestion();
+    return fact != null && fact.accepted() ? fact : null;
   }
 
   private static String seniorityKey(String raw) {
@@ -1828,6 +1877,38 @@ public class Matching {
     return List.copyOf(out);
   }
 
+  static SuggestedExperience readSuggestion(JsonNode details) {
+    if (details == null || !details.isObject()) return null;
+    JsonNode node = details.get("suggested_experience");
+    if (node == null || !node.isObject()) return null;
+    Integer min = integral(node.get("min_years"));
+    Integer max = integral(node.get("max_years"));
+    Integer employers = integral(node.get("evidence_employers"));
+    Integer posts = integral(node.get("evidence_posts"));
+    if (min == null || max == null || employers == null || posts == null) return null;
+    var parsed =
+        new SuggestedExperience(
+            min,
+            max,
+            text(node, "cohort"),
+            text(node, "label"),
+            text(node, "source"),
+            text(node, "confidence"),
+            text(node, "method"),
+            text(node, "evidence_date"),
+            employers,
+            posts);
+    return parsed.accepted() ? parsed : null;
+  }
+
+  private static Integer integral(JsonNode node) {
+    if (node == null || !node.isNumber()) return null;
+    double number = node.asDouble();
+    if (!Double.isFinite(number) || number != Math.rint(number)) return null;
+    if (number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) return null;
+    return (int) number;
+  }
+
   private static List<Integer> readBatchYears(JsonNode details) {
     JsonNode node = fact(details, "batch_years");
     if (node == null) return List.of();
@@ -1867,7 +1948,7 @@ public class Matching {
       String line,
       String provenance,
       YearRange stated,
-      YearRange suggested) {}
+      SuggestedExperience suggested) {}
 
   private record LocPart(int milli, String evidence, String line) {}
 }
