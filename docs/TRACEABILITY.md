@@ -384,3 +384,15 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
   and reduced-motion styles. `http.ts` streams slow verified Jobs documents and presents the Google callback
   screen while preserving the API's cookies and validated destination. `waiting.spec.ts` checks the delay,
   no-flash path, static outline, geometry, and sign-in, Jobs, Profile and resume states in the production suite.
+
+## 03h — visual polish (D-082)
+
+- **WE-2 / WE-3 / UX-SPEC §5 and §7.** The desktop filter width, shorter Field labels, local
+  typography, squircle enhancement and reduced-motion feedback live in `web/src/styles.ts` and
+  `web/src/render.ts`. The home hero and section headings use the updated BRAND §3 typography.
+- **PR-6 / D-081.** `web/src/profile.ts` keeps the saved status concise and the version in the
+  save protocol. Profile facts use normal-case labels. Job facts retain provenance (D-077).
+- **Production evidence.** `polish.spec.ts` covers horizontal fit, rendered typography,
+  filter width and label wrapping, keyboard focus, hover and press, and reduced motion.
+  Both themes and all four widths are captured by the built Worker. Existing slot, privacy,
+  shared-preview, and outage coverage stays in the production runs.

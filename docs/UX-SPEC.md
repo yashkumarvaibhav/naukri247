@@ -16,7 +16,7 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
    changing one never silently changes the other.
 2. Every ranking is explained: a match % on every card and "Why this job" on every job page.
 3. Never a dead end: every error says what happened and what to do next; manual entry is always possible.
-4. Calm app, rich homepage: motion lives on the homepage only (BRAND §5).
+4. Calm app, rich homepage. Scroll scenes live on the homepage. App controls use brief feedback (BRAND §5).
 5. Works on a phone first.
 
 **New-build access revision (user, 2026-11-04):** signed-out visitors see generic landing content
@@ -55,7 +55,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-9 | Profile editor | Rail · editor · live preview (§3a); sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker, labelled profile links |
 | U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
 | U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
-| U-12 | Filters drawer | **Field** (Software & IT / Chips & Electronics) then sub-domain chips (multi-select); all other SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
+| U-12 | Filters drawer | **Field** (Software & IT / Electronics (ECE)) then sub-domain chips (multi-select); all other SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
@@ -150,7 +150,7 @@ a time…", "No AI is used", "Completion is advisory…", "Personalized matching
 identity header ("Profile", "Your profile", "Loading your profile…") and a short skeleton immediately. The
 client then requests only `/api/auth/me` and `/api/profile`. When both succeed it shows the name (or "Your
 profile"), the headline or "Add a headline that describes what you do.", city · email · phone, labelled
-links, a primary **Edit profile** button, "Saved ✓ · Version N" or "Not saved yet", and the completion
+links, a primary **Edit profile** button, "Saved ✓" or "Not saved yet", and the completion
 percent. The profile is private, so that hint does not say an employer can see it. Only sections that have
 something saved are drawn. On a wide screen the narrative sections (summary, education, experience,
 projects) are one stack and the supporting ones (skills, achievements, certifications, publications,
@@ -163,7 +163,8 @@ are still empty", naming the empty ones, and **Add the empty sections**. Role id
 before the catalog has loaded.
 
 **Jobs context panel (D-081).** Profile opens the context slot in §5a. The panel shows an initials
-avatar, name, headline or college, and location. Details and Bio sit side by side when they fit. Saved
+avatar, name, headline or college, and location. Details and Bio sit side by side when they fit. Detail labels
+use normal case, e.g. "Location", "Email" and "College". Saved
 sections show their count and edit or add controls. Long entries can be opened with **More**. An edit
 or add opens a dialog with **Cancel** and **Save profile**. The dialog uses the existing editor fields,
 validation, version and CSRF. **Full editor** in the expanded Profile opens `/profile?edit=1`. On a
@@ -204,7 +205,8 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
 
 **Browse (D-068, D-081).** The compact **Browse jobs** heading includes the results count. The list reads live jobs
-newest first and keeps the filter rail and page links. Filters add **Job type: Any type /
+newest first and keeps the filter rail and page links. At ≥1280 CSS px the open desktop filter column
+is 216 px wide, with even group padding and shorter Field labels. Filters add **Job type: Any type /
 Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type badge (accent outline) before the
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** fact when known and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
@@ -215,8 +217,7 @@ number and no ambiguous legacy range. The card and hard years filter use the exi
 is labelled "a year" and monthly pay is labelled "a month". CTC or fixed pay is named. A stipend is its own row,
 "a month". A foreign range is shown in
 its own currency with "Not converted to INR" and is not an India salary. The facts strip omits missing pay and other missing facts.
-The suggestion's visible text is exactly "Naukri24x7 suggested", with a left border so it is not only a colour
-change. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out
+The suggestion's visible text is exactly "Naukri24x7 suggested", in small muted type with a left border. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out
 title/company preview do not show pay or the suggestion.
 When live jobs can't be read, the list shows "Explore the saved jobs." alongside the saved-data notice.
 
@@ -224,7 +225,7 @@ When live jobs can't be read, the list shows "Explore the saved jobs." alongside
 Share, Open job in new tab, Expand and Close. The identity row has an initials tile, company and location
 with Apply on the right. The title leads into a facts card with thin dividers and the posting in readable
 sections. The facts card includes only available experience, pay or stipend, work mode, job type and posted
-date. A supported work mode from the posting description says "From the description". 360 CSS px wraps
+date. A supported work mode from the posting description uses the same quiet treatment and says "From the description". 360 CSS px wraps
 the toolbar and the facts. The posting scrolls inside its pane. An in-flight read shows "Loading this job"
 and a skeleton. A failed detail offers Try again when appropriate. A closed job explains that the posting
 is gone. A rate-limited read gives the user a retry message, and a session redirect opens sign-in.
@@ -377,6 +378,7 @@ value/focus/caret and supports mouse/keyboard without submitting or persisting v
 
 ## 7. Accessibility and motion
 
-WCAG 2.2 AA contrast on the warm dark palette; focus rings in accent glow; all actions keyboard reachable;
-`prefers-reduced-motion`; no motion on app pages beyond small fades. The current preview has no visible
+WCAG 2.2 AA contrast in both themes. All actions are keyboard reachable, with an accent focus ring.
+Hover and press feedback uses 170 ms transitions without changing layout.
+`prefers-reduced-motion` turns off the transitions and movement. The current preview has no visible
 "Pause motion" switch, as requested by the user on 2026-11-04 (D-041).

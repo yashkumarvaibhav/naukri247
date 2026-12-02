@@ -1026,7 +1026,7 @@ a:not(.btn, .card, .share-row):is(:hover, :focus-visible) { text-decoration: und
 .pair-steps button:hover { color: var(--text); }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(a, button, summary.btn, .chip, .filters-toggle-label) {
+  :is(a:not(.wordmark), button, summary.btn, .chip, .filters-toggle-label) {
     transition: color 170ms ease, background-color 170ms ease, border-color 170ms ease,
       box-shadow 170ms ease, translate 170ms ease;
   }
