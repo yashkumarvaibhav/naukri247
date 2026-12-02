@@ -90,6 +90,18 @@ test("detail close and focused Escape remove only detail and replace the URL", a
 });
 
 test("Profile uses two, one or zero side panels and restores the URL on reload", async ({ page }, info) => {
+  const identity = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
+  const current = await (await page.request.get("/api/profile")).json();
+  const populated = {
+    ...current.profile,
+    basics: { ...current.profile.basics, headline: "Platform engineering student", city: "Delhi NCR" },
+    summary: "I build reliable services and enjoy making infrastructure easier for developers to use.",
+    education: [{ institute: "Example Institute of Technology", degree: "BTech", start: "2023-08" }],
+    experience: [{ company: "Example Research Lab", role: "Software engineer", type: "internship", start: "2025-06", end: "2025-08", bullets: ["Built a data quality dashboard with reusable checks and documented the handoff. Added a scheduled workflow to alert the team when a daily dataset needed attention."] }],
+    projects: [{ title: "Service Monitor", oneLiner: "A lightweight health dashboard for small teams." }],
+  };
+  const headers = { origin: "http://127.0.0.1:4173", "x-csrf-token": identity.csrf };
+  expect((await page.request.put("/api/profile", { data: { version: current.version, profile: populated }, headers })).ok()).toBe(true);
   const widths = info.project.name === "mobile-360" ? [360] : [1920, 1440, 1280];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -249,7 +261,9 @@ test("a section editor opens in a dialog and saves through the existing CSRF end
   await expect(profile(page).getByText("Updated Lab", { exact: true })).toBeVisible();
   await expect(editor).toHaveCount(0);
   await profile(page).getByRole("button", { name: "Add experience", exact: true }).click();
-  await expect(profile(page).getByRole("dialog", { name: "Add experience" })).toBeVisible();
+  const add = profile(page).getByRole("dialog", { name: "Add experience" });
+  await expect(add).toBeVisible();
+  await expect(add.getByLabel("Company", { exact: true })).toHaveValue("");
   await fit(page, info, "section-dialog");
   page.once("dialog", (confirmation) => { void confirmation.accept(); });
   await page.keyboard.press("Escape");

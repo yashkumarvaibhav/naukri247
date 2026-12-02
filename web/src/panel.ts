@@ -132,7 +132,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       pager.className = "job-stepper";
       pager.setAttribute("aria-label", "Jobs on this page");
       pager.innerHTML = '<span class="job-step-count"></span><button type="button" class="btn tiny" aria-label="Previous job" data-job-step="prev">‹</button><button type="button" class="btn tiny" aria-label="Next job" data-job-step="next">›</button>';
-      bar.insertBefore(pager, bar.querySelector(".share-menu, [data-job-actions], [data-panel-close]"));
+      bar.insertBefore(pager, bar.querySelector(".share-menu, [data-job-actions], [data-pane-expand]"));
     }
     var around = nearby(panel);
     pager.hidden = around.at < 0;

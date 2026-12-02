@@ -918,7 +918,10 @@ html.intro-on { overflow: hidden; }
   .job-panel-bar [data-close-job] { order:-1; }
   .job-panel-bar [data-jobs-profile] { margin-left:auto; }
   .job-panel-bar .share-menu[open] > div { right:0; }
-  .job-panel .job-facts { grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr)); }
+  .job-panel .job-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .job-panel .job-facts div:nth-child(even) { border-inline-end:0; }
+  .job-panel .job-facts div:nth-child(n+3) { border-block-start:1px solid var(--line); }
+  .job-panel .job-facts div:last-child:nth-child(odd) { grid-column:span 2; }
 }
 .jobs-shell .profile-panel>.profile-app { padding:12px 14px 22px; }
 .profile-panel .profile-identity { align-items:center; flex-wrap:nowrap; padding:14px; }

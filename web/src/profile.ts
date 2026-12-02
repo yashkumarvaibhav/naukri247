@@ -145,7 +145,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   let savedProfile:Row|null=null,panelHost:HTMLElement|null=null,opener:HTMLElement|null=null,panelScroll=0,scrollMarked=false;
   const workspace=document.querySelector<HTMLElement>(".jobs-shell:not([data-panel-standalone])");
   let savedBody:HTMLElement|null=null, editorDialog:HTMLDialogElement|null=null, editorTrigger:HTMLElement|null=null;
-  let editorLabel="", sectionOnly=false;
+  let editorLabel="", sectionOnly=false, newEntry=false;
   const RECHECK_MS=60000;
   let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
   let lastCheck=0, checking=false, offline=false, view="edit", stats: Row | null=null, livePending=0;
@@ -308,7 +308,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   function repeat(parent:HTMLElement,obj:Row,key:string,label:string,specs:Field[],limit:number,path:string):void{
     const box=node("div","",{class:"profile-repeat"});append(parent,box);const list=(obj[key]||[]) as Row[];obj[key]=list;
     const plural=label.toLowerCase()+(/s$|^education$|^experience$/i.test(label)?"":"s");
-    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+plural+" added yet.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.dataset.addEntry=key;add.disabled=list.length>=limit;append(box,add);}draw();
+    function draw():void{box.replaceChildren();if(!list.length)append(box,node("p","No "+plural+" added yet.",{class:"muted"}));list.forEach((item,i)=>{const row=node("fieldset","",{class:"profile-entry"});append(row,node("legend",label+" "+(i+1)));for(const spec of specs)field(row,item,spec,path+"-"+key+"-"+i);controls(row,list,i,draw,label);append(box,row);});const add=button("+ Add "+label.toLowerCase(),()=>{list.push({});changed();draw();const row=box.querySelectorAll(".profile-entry");row[row.length-1]?.querySelector<HTMLInputElement>("input")?.focus();},"btn");add.disabled=list.length>=limit;append(box,add);}draw();
   }
   function normalize(s:string):string{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}+#./]+/gu," ").trim().replace(/\s+/g," ");}
   function known(value:string):{Name:string;Category:string;Aliases:string[]|null}|undefined{const n=normalize(value);return catalog.skills.find(s=>normalize(s.Name)===n)||catalog.skills.find(s=>(s.Aliases||[]).some(a=>normalize(a)===n));}
@@ -371,7 +371,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(!editorDialog)return;
     editorDialog.close();
     editorDialog.remove();
-    editorDialog=null;editorTrigger=null;editorLabel="";sectionOnly=false;
+    editorDialog=null;editorTrigger=null;editorLabel="";sectionOnly=false;newEntry=false;
     root=savedBody;
     panelHost?.querySelector(".profile-panel-bar")?.removeAttribute("aria-hidden");
   }
@@ -408,7 +408,11 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(imported)append(main,reviewPanel());
     if(copyVersion&&resumeFile)append(main,button("Retry keeping private copy",()=>{void keepResumeCopy(copyVersion);},"btn"));
     const form=node("form","",{class:"profile-form"});const content=node("div","",{class:"profile-section"});append(content,node("h2",titleOf(active),{id:"section-heading",tabindex:"-1"}));
-    if(active==="skills")skillEditor(content,draft!,"skills","Your grouped skills","main");
+    if(newEntry){
+      const entries=draft![active] as Row[];
+      const index=entries.length-1;
+      for(const spec of schema[active]!)field(content,entries[index]!,spec,"main-"+active+"-"+index);
+    }else if(active==="skills")skillEditor(content,draft!,"skills","Your grouped skills","main");
     else if(["basics","availability","preferences"].includes(active)){const obj=draft![active] as Row;for(const spec of schema[active]!)field(content,obj,spec,active);if(active==="basics"){field(content,draft!,["summary","Summary","textarea"],"main");append(content,node("p","Contact details here do not change your verified account email or username.",{class:"muted"}));}}
     else{repeat(content,draft!,active,active==="experience"?"Experience":active==="education"?"Education":active==="projects"?"Project":active==="achievements"?"Achievement":active==="certifications"?"Certification":"Publication",schema[active]!,active==="education"?30:40,"main");
       if(active==="experience"){field(content,draft!,["experienceOverride","Override full-time years (optional)","number"],"main");append(content,node("p","Leave blank to use the calculated total. Contract and freelance time are not counted.",{class:"muted"}));
@@ -430,7 +434,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     const values=r.data.profile as Row;
     const names:Record<string,string>={name:"Name",headline:"Headline",city:"City",contactEmail:"Contact email",phone:"Phone",oneLiner:"Description",teamSize:"Team size",ongoing:"Current",workMode:"Work mode",jobTypes:"Job types",workModes:"Work modes",salaryMin:"Minimum annual salary (INR)",salaryMax:"Maximum annual salary (INR)",stipendMin:"Monthly stipend (INR)",remoteIndia:"Remote in India",relocate:"Open to relocate",noticeDays:"Notice period (days)",earliestJoining:"Earliest joining",experienceOverride:"Full-time years override"};
     function readable(value:unknown,key:string):HTMLElement{const block=node("div","",{class:"profile-review-value"});if(value===null||value===""||value===undefined)return block;if(Array.isArray(value)){value.forEach((item,i)=>append(block,readable(item,typeof item==="object"?String(i+1):key)));return block;}if(typeof value==="object"){for(const [k,v]of Object.entries(value))append(block,readable(v,names[k]||k.replace(/([A-Z])/g," $1").replaceAll("_"," ")));return block;}let text=typeof value==="boolean"?(value?"Yes":"No"):String(value);if(key==="roles")text=catalog.roles.find(role=>role.id===text)?.name||text;append(block,node("p",(key?key+": ":"")+text.replaceAll("_"," ")));return block;}
-    for(const [id,title]of sections){const area=node("section");append(area,node("h3",title!),readable(values[id!],""));if(id==="basics")append(area,node("p",values.summary||""));append(dialog,area);}append(dialog,readable(values.experienceOverride,"Full-time years override"),button("Keep my draft",()=>dialog.remove()),button("Replace draft with saved version",()=>{dialog.remove();savedProfile=structuredClone(r.data.profile);draft=prepare(r.data.profile);version=r.data.version;dirty=false;conflicted=false;clearImport();render(r.data.computed);},"btn primary"));append(root!,dialog);dialog.showModal();dialog.querySelector<HTMLElement>("#review-heading")?.focus({preventScroll:true});dialog.scrollTop=0;}
+    for(const [id,title]of sections){const area=node("section");append(area,node("h3",title!),readable(values[id!],""));if(id==="basics")append(area,node("p",values.summary||""));append(dialog,area);}append(dialog,readable(values.experienceOverride,"Full-time years override"),button("Keep my draft",()=>dialog.remove()),button("Replace draft with saved version",()=>{dialog.remove();savedProfile=structuredClone(r.data.profile);draft=prepare(r.data.profile);version=r.data.version;dirty=false;conflicted=false;newEntry=false;if(editorDialog)editorLabel="Edit "+titleOf(active).toLowerCase();clearImport();render(r.data.computed);},"btn primary"));append(root!,dialog);dialog.showModal();dialog.querySelector<HTMLElement>("#review-heading")?.focus({preventScroll:true});dialog.scrollTop=0;}
   function linkProblem():string{
     const bad=(link:unknown)=>txt(link)!==""&&!h.safeHttpUrl(link);const p=draft!;
     if((p.basics?.links||[]).some((l:Row)=>bad(l?.url)))return "Check your profile links: each one needs a full link that starts with https://. Your draft is still here.";
@@ -554,6 +558,10 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     returnToSaved=true;directEdit=false;screen="editor";active=section;view="edit";draft=prepare(structuredClone(savedProfile));dirty=false;conflicted=false;
     if(surface==="panel"&&panelHost){
       editorTrigger=trigger??null;sectionOnly=section!=="basics";
+      const entries=draft[section] as Row[]|undefined;
+      if(add&&schema[section]&&Array.isArray(entries)&&entries.length<(section==="education"?30:40)){
+        entries.push({});newEntry=true;dirty=true;
+      }
       editorLabel=(add?"Add ":"Edit ")+(section==="basics"?"profile":titleOf(section).toLowerCase());
       editorDialog=node("dialog","",{class:"profile-editor-dialog","aria-labelledby":"profile-dialog-title"});
       root=node("section","",{class:"profile-app",id:"profile-dialog-editor"});
@@ -574,8 +582,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(surface==="page")history.pushState({profile:"edit"},"","/profile?edit=1");
     const turn=++generation;const ok=await ensureEditorData(turn);if(turn!==generation||!root)return;if(!ok){if(!savedProfile)return;screen="saved";returnToSaved=false;if(surface==="page")history.replaceState(null,"","/profile");removeEditorDialog();renderSaved();const note=node("div","",{id:"profile-editor-error",class:"profile-notice",role:"alert"});append(note,node("p","We couldn't open the editor. Your saved profile is still here."),button("Try again",()=>{void enterEdit(section);},"btn"));const saved=root.querySelector(".profile-saved");if(saved)saved.insertBefore(note,saved.firstChild);return;}
     render();
-    const addEntry=add?root.querySelector<HTMLButtonElement>('[data-add-entry="'+section+'"]'):null;
-    if(addEntry&&!addEntry.disabled)addEntry.click();
+    if(newEntry)root.querySelector<HTMLElement>(".profile-form input")?.focus({preventScroll:true});
     else root.querySelector<HTMLElement>("#section-heading")?.focus();
   }
   function closePanel(historyChange:boolean):void{
