@@ -71,7 +71,7 @@ At 1280 the detail sits beside the list and the resize separator is visible. At 
 - Suggestions are not on the card. The card still says "Experience not stated" when the employer left years blank, including when the detail shows a suggestion. Hard filters keep that unknown-years behaviour.
 - The full Key facts box, match score, and "from the description" hints for other extracted fields are still not on the page.
 - Screenshot fonts are the CI fallback fonts. Production was not opened. At 1280 the sticky panel shows the new rows; the job-type value can sit on the bottom edge and the panel scrolls for the rest.
-- 04f is on its own worktree. These captures cover the panel layout on 03f. The integrated 04f layout will need its own evidence.
+- The original 03f-b captures predate 04f. The D-080 section below covers the newly integrated panel.
 - Migration numbers 010, 012 and 013 are outside this change. No production queries, deployment or merge were run.
 
 ## Audit follow-up CI
@@ -118,5 +118,7 @@ The header used to end at the company line. It now ends with padding and a theme
 ### Sign-in navigation check
 
 The fixture keeps its session, so the sign-in bootstrap can redirect immediately back to the job. The test registers a waiter for the document navigation to `/signin?next=/jobs/9001` before clicking. The route and bootstrap behavior stay as on 04f.
+
+The merged production suite also exposed test data sharing through the jobs rate limiter. Browser isolation truncated accounts and restarted their IDs, while the Java process kept its rate windows. The CI fixture now keeps identity sequences advancing, so independent browser sessions receive different account IDs.
 
 The connected and production-build browser runs retain all 04f suites and include `job-facts.spec.ts` and `owner-walkthrough.spec.ts`. The fact captures cover 360px and 1280px. The desktop walkthrough runs at 1280px, 1440px and 1920px.

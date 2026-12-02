@@ -20,7 +20,7 @@ async function capture(page: Page, info: TestInfo, name: string, width: number):
 
 async function noSidewaysScroll(page: Page, surface: string): Promise<void> {
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
-    "html, body, #content, .jobs-shell, .browse, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .profile-main, .profile-preview, .profile-sections",
+    "html, body, #content, .jobs-shell, .browse, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .profile-main, .profile-rail, .profile-preview, .profile-sections",
   )).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth)
     .map((el) => ({ element: el.id || el.className || el.tagName, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })));
   expect(overflow, `${surface} at ${page.viewportSize()?.width}px`).toEqual([]);
@@ -84,8 +84,9 @@ test("aligned detail stays pinned at the footer and contains its own scroll", as
     const results = (await page.locator(".results").boundingBox())!;
     await page.mouse.move(results.x + Math.min(70, results.width / 2), 500);
     await page.mouse.wheel(0, 700);
-    await expect.poll(async () => (await jobPosition(page)).footerTop).toBeLessThan(HEIGHT - 20);
+    await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollHeight - window.innerHeight - window.scrollY)).toBeLessThanOrEqual(1);
     const after = await jobPosition(page);
+    expect(after.footerTop).toBeLessThan(HEIGHT - 20);
     expect(after.documentY).toBeGreaterThan(before.documentY + 10);
     expect(Math.abs(after.panelTop - first.panelTop)).toBeLessThanOrEqual(1);
     expect(after.scrollTop).toBe(before.scrollTop);
