@@ -1,0 +1,148 @@
+package skills
+
+import "strings"
+
+// Only the extraction dictionary uses these aliases and context rules.
+var extractionAliases = map[string][]string{
+	"JavaScript":                  {"java script"},
+	"TypeScript":                  {"type script"},
+	"Python":                      {"python 3"},
+	"Go":                          {"go programming"},
+	"Spring":                      {"spring"},
+	"React":                       {"react js"},
+	"Node.js":                     {"node js"},
+	"Next.js":                     {"next js"},
+	"Vue":                         {"vue js"},
+	"PostgreSQL":                  {"postgre sql"},
+	"Kubernetes":                  {"k8"},
+	"CI/CD":                       {"ci cd", "continuous integration and continuous delivery", "continuous integration and deployment"},
+	"Google Cloud":                {"google cloud platform"},
+	"LLM":                         {"llm", "llms", "large language models"},
+	"REST":                        {"restful api", "restful apis", "rest web services"},
+	"SRE":                         {"site reliability engineering"},
+	"Object-Oriented Programming": {"object oriented programming", "object oriented design", "ood"},
+}
+
+// Keep the canonical spelling the profile resolver already returned for
+// each case or punctuation collision.
+var duplicateCanonical = map[string]bool{
+	"e language": true, "EditorConfig": true, "ruff": true, "lakeFS": true,
+}
+
+var coverageVocabulary = []Skill{
+	{Name: "Microsoft Excel", Category: "tools", Aliases: []string{"excel", "ms excel", "advanced excel"}},
+	{Name: "Google Sheets", Category: "tools", Aliases: []string{"google sheets"}},
+	{Name: "SAP S/4HANA", Category: "software", Aliases: []string{"sap s/4hana", "s/4hana", "sap s4 hana"}},
+	{Name: "Workday HCM", Category: "software", Aliases: []string{"workday hcm", "workday human capital management"}},
+	{Name: "OpenShift", Category: "cloud", Aliases: []string{"red hat openshift", "openshift container platform"}},
+	{Name: "OpenTelemetry", Category: "cloud", Aliases: []string{"opentelemetry", "otel"}},
+	{Name: "eBPF", Category: "cloud", Aliases: []string{"ebpf", "extended berkeley packet filter"}},
+	{Name: "GitOps", Category: "cloud", Aliases: []string{"gitops"}},
+	{Name: "OpenTofu", Category: "cloud", Aliases: []string{"opentofu", "open tofu"}},
+	{Name: "OPC UA", Category: "chips_electronics", Aliases: []string{"opc ua", "opc unified architecture"}},
+	{Name: "Finacle", Category: "software", Aliases: []string{"infosys finacle"}},
+	{Name: "Murex", Category: "software", Aliases: []string{"murex mx.3", "mx.3"}},
+}
+
+var coverageAmbiguous = map[string]bool{
+	"spring": true, "excel": true, "react": true, "express": true, "helm": true,
+	"salt": true, "flask": true, "bootstrap": true, "hive": true, "snowflake": true,
+	"cypress": true, "playwright": true, "postman": true, "burp": true,
+	"arm": true, "cadence": true, "kernel": true, "rails": true, "puppet": true,
+	"less": true, "port": true, "rush": true, "lint": true, "airflow": true,
+	"compose": true, "notion": true, "harness": true, "funnel": true, "access": true,
+	"systems": true, "apex": true, "lean": true, "unity": true, "carbon": true,
+	"warp": true, "ice": true, "beam": true, "ant": true, "vale": true, "yup": true,
+	"js": true, "ts": true, "ui": true, "ux": true, "ams": true, "def": true,
+}
+
+func (d *Dictionary) splitSlash(toks []string) []string {
+	var out []string
+	for _, tok := range toks {
+		if _, exact := d.alias[tok]; exact || !strings.Contains(tok, "/") {
+			out = append(out, tok)
+			continue
+		}
+		parts := strings.Split(tok, "/")
+		allSkills := true
+		for _, part := range parts {
+			if _, ok := d.alias[part]; !ok {
+				allSkills = false
+				break
+			}
+		}
+		if allSkills {
+			out = append(out, parts...)
+		} else {
+			out = append(out, tok)
+		}
+	}
+	return out
+}
+
+func anyCovered(tokens []bool) bool {
+	for _, covered := range tokens {
+		if covered {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Dictionary) contextOK(toks []string, covered []bool, i int) bool {
+	before, after := "", ""
+	if i > 0 {
+		before = toks[i-1]
+	}
+	if i+1 < len(toks) {
+		after = toks[i+1]
+	}
+	switch after {
+	case "language", "programming", "developer", "framework":
+		return true
+	case "in", "to", "through", "beyond", "across", "with", "from":
+		// Ordinary verbs ("excel in", "react to", "go with") and prose.
+		return false
+	}
+	if toks[i] == "excel" && (after == "formulas" || after == "macros" || after == "spreadsheet" || after == "spreadsheets") {
+		return true
+	}
+	if after != "" && !skillListWord[after] && !covered[i+1] && d.alias[after] == "" {
+		return false
+	}
+	switch before {
+	case "in", "with", "using", "of":
+		for p := max(0, i-4); p < i-1; p++ {
+			if skillContextWord[toks[p]] {
+				return true
+			}
+		}
+	}
+	for _, dir := range []int{-1, 1} {
+		for p := i + dir; p >= 0 && p < len(toks) && p >= i-5 && p <= i+5; p += dir {
+			if covered[p] {
+				return true
+			}
+			if !skillListWord[toks[p]] && d.alias[toks[p]] == "" {
+				break
+			}
+		}
+	}
+	for _, tok := range toks {
+		if d.alias[tok] == "" && !skillListWord[tok] {
+			return false
+		}
+	}
+	return true
+}
+
+var skillListWord = map[string]bool{
+	"and": true, "or": true, "also": true,
+	"required": true, "preferred": true, "mandatory": true, "optional": true, "is": true, "are": true,
+}
+
+var skillContextWord = map[string]bool{
+	"experience": true, "experienced": true, "proficient": true, "proficiency": true,
+	"fluency": true, "fluent": true, "written": true, "coding": true, "familiarity": true,
+	"programming": true, "knowledge": true, "skills": true, "expertise": true, "hands": true,
+}

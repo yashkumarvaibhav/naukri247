@@ -28,7 +28,7 @@ func titleSeniority(title, jobType string) (string, bool) {
 		return "senior", true
 	case entryTitle(title):
 		return "entry", true
-	case midTitle.MatchString(title):
+	case midTitle.MatchString(title) || secondLevel.MatchString(title):
 		return "mid", true
 	default:
 		return "", false
@@ -44,6 +44,7 @@ var (
 	juniorTitle    = regexp.MustCompile(`(?:^|[^a-z0-9])(?:junior|jr\.?)(?:[^a-z0-9]|$)`)
 	entryWords     = regexp.MustCompile(`\b(?:freshers?|trainees?|new\s+grads?|new\s+graduates?|entry[\s-]?level)\b`)
 	associateRole  = regexp.MustCompile(`\bassociate\s+(?:[a-z0-9]+\s+){0,3}(?:engineers?|developers?|designers?|scientists?|programmers?)\b`)
+	secondLevel    = regexp.MustCompile(`\b(?:sde|software (?:development )?engineer|software developer)[ -]+(?:ii|2)\b`)
 	midTitle       = regexp.MustCompile(`\bmid[\s-]+level\b`)
 	titleWord      = regexp.MustCompile(`[a-z0-9]+`)
 	leadNoise      = regexp.MustCompile(`\blead[\s-]+gen(?:eration)?\b|\b(?:growth|sales|marketing|business)\s+leads?\b`)
@@ -151,4 +152,14 @@ func near(toks []string, i, dist int, set map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// A role-qualified second level and an explicitly junior or senior title
+// can describe different jobs in a combined advertisement. Bare L-codes
+// are employer-specific and never identify a cohort by themselves.
+func conflictingTitle(title string) bool {
+	title = strings.ToLower(title)
+	rank, _ := titleSeniority(title, "unknown")
+	advanced := rank == "senior" || rank == "lead/staff" || rank == "principal"
+	return advanced && (entryTitle(title) || secondLevel.MatchString(title))
 }

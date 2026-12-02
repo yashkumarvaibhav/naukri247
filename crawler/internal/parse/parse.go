@@ -27,101 +27,120 @@ type Experience struct {
 	// employer years stay in Min/Max/Known. Title suggestions live outside
 	// this struct.
 	FromTitle bool
+	// Conflicting role-level ranges suppress both employer years and title suggestions.
+	Conflict bool
 }
 
 var (
-	rangeYears     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*(?:\+\s*)?(?:years|yrs|yr)\b`)
-	plusYears      = regexp.MustCompile(`(?i)\b(\d+)\s*\+\s*(?:years|yrs|yr)\b`)
-	atLeast        = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+(\d+)\s*\+?\s*(?:years|yrs|yr)\b`)
-	upToYears      = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+(\d+)\s*(?:years|yrs|yr)\b`)
-	monthRange     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*months?\b`)
-	monthOne       = regexp.MustCompile(`(?i)\b(\d+)\s*\+?\s*months?\s+of\s+experience\b`)
-	monthMinPrefix = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+$`)
-	monthMaxPrefix = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+$`)
-	exactYears     = regexp.MustCompile(`(?i)\b(\d+)\s*(?:years|yrs|yr)\b`)
-	fresherRe      = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
-	internRe       = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
-	juniorRe       = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
-	traineeRe      = regexp.MustCompile(`(?i)\btrainees?\b`)
-	notExp         = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
+	experienceNumber = regexp.MustCompile(`(?i)\b(?:(at least|minimum(?: of)?|min\.?|up to|maximum(?: of)?|max\.?)\s+)?(\d{1,3})(?:\s*(?:[-–—]|to)\s*(\d{1,3}))?\s*(\+)?\s*(years?|yrs?|months?|mos?)\b`)
+	expBefore        = regexp.MustCompile(`(?i)\b(?:experience|exp\.?)\s*(?::|[-–—])?\s*$`)
+	expAfter         = regexp.MustCompile(`(?i)^\s*(?:\+\s*)?(?:of\s+)?(?:[a-z0-9+#./-]+\s+){0,12}(?:experience|exp)\b`)
+	skillExpAfter    = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands-on\s+)?(?:experience\s+)?(?:with|using|in)\b`)
+	expOptional      = regexp.MustCompile(`(?i)\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary)|no minimum)\b`)
+	expOther         = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:age|service|history)|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:the )?(?:company|business))\b`)
+	yearWords        = regexp.MustCompile(`(?i)\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten) (?:years?|months?)\b`)
+	expClause        = regexp.MustCompile(`[;•\n]|[.!?]\s+`)
+	titleYears       = regexp.MustCompile(`(?i)\(\s*\d{1,2}[^()]{0,24}\b(?:years?|yrs?)\s*\)`)
+	fresherRe        = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
+	internRe         = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
+	juniorRe         = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
+	traineeRe        = regexp.MustCompile(`(?i)\btrainees?\b`)
+	notExp           = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
 )
 
-// ParseExperience reads a range from title and description.
+// ParseExperience reads numeric employer evidence. Overall experience outranks
+// skill-specific minima. Different readings at the same priority are withheld.
 func ParseExperience(title, text string) Experience {
-	blob := title + "\n" + text
-	if e, ok := yearsFrom(blob, rangeYears, true); ok {
-		return e
+	var best Experience
+	bestRank := 0
+	clauses := expClause.Split(text, -1)
+	for _, m := range titleYears.FindAllString(title, -1) {
+		clauses = append(clauses, strings.Trim(m, "()"))
 	}
-	if e, ok := yearsFrom(blob, plusYears, false); ok {
-		e.MaxNil = true
-		return e
-	}
-	if e, ok := yearsFrom(blob, atLeast, false); ok {
-		e.MaxNil = true
-		return e
-	}
-	if loc := upToYears.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
-		m := upToYears.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			n, _ := strconv.Atoi(m[1])
-			return Experience{Min: 0, Max: n, Known: true, MaxOnly: true}
-		}
-	}
-	if e, ok := monthsExperience(blob); ok {
-		return e
-	}
-	if e, ok := yearsFrom(blob, exactYears, false); ok {
-		e.Max = e.Min
-		return e
-	}
-	return Experience{}
-}
-
-func yearsFrom(blob string, re *regexp.Regexp, isRange bool) (Experience, bool) {
-	loc := re.FindStringIndex(blob)
-	if loc == nil || skippedWindow(blob, loc) {
-		return Experience{}, false
-	}
-	m := re.FindStringSubmatch(blob[loc[0]:loc[1]])
-	if m == nil {
-		return Experience{}, false
-	}
-	a, _ := strconv.Atoi(m[1])
-	if !isRange {
-		return Experience{Min: a, Known: true}, true
-	}
-	b, _ := strconv.Atoi(m[2])
-	if a > b {
-		a, b = b, a
-	}
-	return Experience{Min: a, Max: b, Known: true}, true
-}
-
-func monthsExperience(blob string) (Experience, bool) {
-	if loc := monthRange.FindStringIndex(blob); loc != nil && experienceNear(blob, loc) && !skippedWindow(blob, loc) {
-		m := monthRange.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			a, _ := strconv.Atoi(m[1])
-			b, _ := strconv.Atoi(m[2])
-			if a > b {
-				a, b = b, a
+	for _, clause := range clauses {
+		clause = yearWords.ReplaceAllStringFunc(clause, func(s string) string {
+			word, unit, _ := strings.Cut(strings.ToLower(s), " ")
+			return strconv.Itoa(smallNumbers[word]) + " " + unit
+		})
+		for _, m := range experienceNumber.FindAllStringSubmatchIndex(clause, -1) {
+			before, after := clause[:m[0]], clause[m[1]:]
+			if notExp.MatchString(before) || expOther.MatchString(after) || expOptional.MatchString(clause) ||
+				m[0] >= 2 && isDigit(before[m[0]-2]) && (strings.HasSuffix(before, ".") || strings.HasSuffix(before, ",")) {
+				continue
 			}
-			return monthsToYears(a, b, false), true
+			rank := 2
+			switch {
+			case expBefore.MatchString(before):
+				if !skillExpAfter.MatchString(after) {
+					rank = 2
+				} else {
+					rank = 1
+				}
+			case skillExpAfter.MatchString(after):
+				rank = 1
+			case expAfter.MatchString(after), strings.Trim(before+after, " \t:-–—.()[]") == "":
+			default:
+				continue
+			}
+			e := numericExperience(clause, m)
+			if !e.Known || rank < bestRank {
+				continue
+			}
+			if rank > bestRank {
+				best, bestRank = e, rank
+			} else if best != e {
+				best.Conflict = true
+			}
 		}
 	}
-	if loc := monthOne.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
-		m := monthOne.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			n, _ := strconv.Atoi(m[1])
-			plus := strings.Contains(m[0], "+")
-			e := monthsToYears(n, n, plus)
-			prefix := blob[:loc[0]]
-			e.MonthsMinOnly = plus || monthMinPrefix.MatchString(prefix)
-			e.MonthsMaxOnly = !e.MonthsMinOnly && monthMaxPrefix.MatchString(prefix)
-			return e, true
-		}
+	if best.Conflict {
+		return Experience{Conflict: true}
 	}
-	return Experience{}, false
+	return best
+}
+
+var smallNumbers = map[string]int{
+	"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+	"six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+
+func isDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+func numericExperience(clause string, m []int) Experience {
+	part := func(n int) string {
+		if m[2*n] < 0 {
+			return ""
+		}
+		return strings.ToLower(clause[m[2*n]:m[2*n+1]])
+	}
+	a, _ := strconv.Atoi(part(2))
+	b := a
+	if end := part(3); end != "" {
+		b, _ = strconv.Atoi(end)
+	}
+	unit, bound := part(5), part(1)
+	months := strings.HasPrefix(unit, "m")
+	minOnly := part(3) == "" && (part(4) == "+" || strings.HasPrefix(bound, "min") || bound == "at least")
+	maxOnly := strings.HasPrefix(bound, "max") || bound == "up to"
+	if a > b || (!months && b > 60) || (months && b > 720) || (maxOnly && (a != b || part(4) == "+")) {
+		return Experience{}
+	}
+	if months {
+		e := monthsToYears(a, b, part(4) == "+" && part(3) == "")
+		e.MonthsMinOnly, e.MonthsMaxOnly = minOnly, maxOnly
+		if maxOnly {
+			e.MonthsMin = 0
+		}
+		return e
+	}
+	e := Experience{Min: a, Max: b, Known: true, MaxNil: minOnly, MaxOnly: maxOnly}
+	if minOnly {
+		e.Max = 0
+	}
+	if maxOnly {
+		e.Min = 0
+	}
+	return e
 }
 
 func monthsToYears(minM, maxM int, plus bool) Experience {
@@ -145,31 +164,6 @@ func monthsToYears(minM, maxM int, plus bool) Experience {
 		e.Max = e.Min
 	}
 	return e
-}
-
-func skippedWindow(blob string, loc []int) bool {
-	start := loc[0] - 40
-	if start < 0 {
-		start = 0
-	}
-	end := loc[1] + 40
-	if end > len(blob) {
-		end = len(blob)
-	}
-	return notExp.MatchString(blob[start:end])
-}
-
-func experienceNear(blob string, loc []int) bool {
-	start := loc[0] - 50
-	if start < 0 {
-		start = 0
-	}
-	end := loc[1] + 50
-	if end > len(blob) {
-		end = len(blob)
-	}
-	w := strings.ToLower(blob[start:end])
-	return strings.Contains(w, "experience") || strings.Contains(w, "exp.")
 }
 
 var (

@@ -66,6 +66,7 @@ type Details struct {
 	ExpMin                    *intFact       `json:"exp_min,omitempty"`
 	ExpMax                    *intFact       `json:"exp_max,omitempty"`
 	EmployerNumericExperience bool           `json:"employer_numeric_experience,omitempty"`
+	EmployerEarlyCareerCue    *strFact       `json:"employer_early_career_cue,omitempty"`
 	ExpMonthsMin              *intFact       `json:"exp_months_min,omitempty"`
 	ExpMonthsMax              *intFact       `json:"exp_months_max,omitempty"`
 	SuggestedExperience       *suggestedFact `json:"suggested_experience,omitempty"`
