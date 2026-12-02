@@ -398,6 +398,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
   const jobId = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1] ?? "";
   const singleJob = jobId !== "";
+  const panelOnly = singleJob && request.headers.get("x-naukri247-panel") === "1";
+  const speculative = panelOnly && request.headers.get("x-naukri247-prefetch") === "1";
+  const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
   const readable = request.method === "GET" || request.method === "HEAD";
   // Detail and list reads start with the session check. Nothing from them is written until both succeed.
@@ -421,6 +424,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
+      if (speculative) return skipPrefetch();
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
       const query = new URLSearchParams({ next: destination });
       if (notice) query.set("notice", notice);
@@ -429,12 +433,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return new Response(null, { status: 303, headers });
     }
     if (sessionGate && path !== "/profile" && identity.profilePrompt !== false) {
+      if (speculative) return skipPrefetch();
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
     chrome.account = valid;
-    sessionCookies.push(...check.headers.getSetCookie());
+    if (!speculative) sessionCookies.push(...check.headers.getSetCookie());
   }
 
   if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
@@ -479,6 +484,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
   const closed = (live: Live<unknown>): Response | null => {
     if (live.kind !== "signed_out" && live.kind !== "account_unavailable" && live.kind !== "prompt") return null;
+    if (speculative) return skipPrefetch();
     const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     const query = new URLSearchParams({ next: destination });
@@ -511,8 +517,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
-    const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     if (!chrome.account) {
+      if (speculative) return skipPrefetch();
       const destination = jobSignInReturn(path, url.searchParams.get("from"), url.searchParams.get("layout"));
       const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
       if (panelOnly) return new Response(null, { status: 303, headers: { location: signIn, "cache-control": "private, no-store", vary: "Cookie" } });

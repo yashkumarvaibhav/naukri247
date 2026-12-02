@@ -403,11 +403,11 @@ export const JOB_PANEL_SCRIPT = `(function(){
       warming.delete(href);
     });
   }
-  function limited(response) {
+  function limited(response, except) {
     if (response.status !== 429) return;
     var wait = Number(response.headers.get("retry-after"));
     pauseUntil = Math.max(pauseUntil, Date.now() + 1000 * (wait > 0 ? wait : 60));
-    stopWarming();
+    stopWarming(except);
   }
   function requestDetail(href, signal, speculative) {
     var headers = { "x-naukri247-panel": "1", accept: "text/html" };
@@ -433,7 +433,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     reads.push(now);
     var controller = new AbortController();
     var promise = requestDetail(href, controller.signal, true).then(async function(response) {
-      limited(response);
+      limited(response, href);
       if (response.redirected || !response.ok) return null;
       var html = await response.text();
       if (!controller.signal.aborted && !stale) {
@@ -643,6 +643,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   root.addEventListener("input", function(event) {
     var input = event.target;
     if (!input.form?.matches(".filters") || (input.type !== "text" && input.type !== "search")) return;
+    listFlight?.abort();
     clearTimeout(filterTimer);
     filterTimer = setTimeout(function() { submitFilters(root.querySelector("form.filters")); }, 350);
   });

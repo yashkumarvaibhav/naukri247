@@ -522,6 +522,7 @@ test("prefetched neighbours open without a selected-job request and Close replac
   const response = await prepared;
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("private, no-store");
+  expect(await response.headerValue("set-cookie")).toBeNull();
   await response.finished();
   const historyAtFirst = await page.evaluate(() => history.length);
   const pager = page.getByRole("navigation", { name: "Jobs on this page" });
@@ -561,14 +562,15 @@ test("a rejected speculative job read pauses further prefetch", async ({ page, r
   await page.route(/\/jobs\/[^/?]+\?/, async (route) => {
     if (route.request().headers()["x-naukri247-prefetch"] !== "1") { await route.fallback(); return; }
     calls.push(route.request().url());
-    await route.fulfill({ status: 429, headers: { "retry-after": "60" } });
+    await route.fulfill({ status: 429, headers: { "retry-after": "60" }, body: "Try again later" });
   });
   const cards = page.locator(".cards > .card");
-  const denied = page.waitForResponse((res) => res.status() === 429 && res.request().headers()["x-naukri247-prefetch"] === "1");
+  const denied = page.waitForResponse((res) => res.status() === 429 && res.request().headers()["x-naukri247-prefetch"] === "1", { timeout: 8000 });
   await cards.nth(0).focus();
   await (await denied).finished();
   await cards.nth(2).focus();
   await cards.nth(2).hover();
+  await page.evaluate(() => new Promise((settled) => setTimeout(settled, 120)));
   await cards.nth(0).click();
   await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
   await expect(page.locator("#job-panel")).toBeVisible();
