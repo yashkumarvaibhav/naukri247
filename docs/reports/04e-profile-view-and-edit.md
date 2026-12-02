@@ -2,11 +2,12 @@
 
 ## Progress
 
-2026-12-02: audit follow-up is in the working tree and pushed on `task/04e-profile-view-and-edit`.
-Earlier behavior `29cc3f1bfce18681cf9cbe4f4a9700f4bc154425` passed web, API and crawler CI. The parent
-audit of tip `1601bea` asked for a tighter saved page, a first-screen panel editor, and protection for
-a save that is already in flight. This commit does that. Actions evidence for this commit is recorded
-below when the runs finish. No local build, test, production access, merge or deployment.
+2026-12-02: audit follow-up is done on `task/04e-profile-view-and-edit` at
+`429cb60d5a0ad7c62d4467728d4006844eb81497`. Web, API and crawler CI passed, including the production
+browser step. The parent audit of tip `1601bea` asked for a tighter saved page, a first-screen panel
+editor, and protection for a save that is already in flight. Production viewport shots were inspected
+for page and panel, dark and light, at 360 and 1280. No local build, test, production access, merge
+or deployment.
 
 ## Changes
 
@@ -69,7 +70,14 @@ under `web/test-results/production-connected/` and are copied into `naukri247-re
 
 Local commands were git, `gh`, and file edits only. Tests ran in GitHub Actions.
 
-Implementation `29cc3f1bfce18681cf9cbe4f4a9700f4bc154425` passed:
+Polish `429cb60d5a0ad7c62d4467728d4006844eb81497` passed:
+- [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46787447746): pass
+- [API CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46787447661): pass. Connected and production account browsers both passed, including `profile-view.spec.ts` at 360 and 1280. The delayed-save test holds the PUT, then uses keyboard Cancel, a pointer Close, Escape and a pointer Open full page. None of them opens a confirm or leaves the jobs URL, and the saved headline appears after the response.
+- [crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46787447870): pass
+
+`9c4ddae` failed the connected browser step: the page assertion matched the footer disclaimer’s “employers”, and the desktop panel test hit its 180s timeout after the editing shot. `53b96a2` fixed the assertion and locked background scroll; the desktop panel test then passed and the mobile one timed out at the same shot. `429cb60` answers the confirm as soon as it opens. That run is the one reviewed below.
+
+Earlier implementation `29cc3f1bfce18681cf9cbe4f4a9700f4bc154425` passed:
 - [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251321): pass
 - [API CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251403): pass
 - [crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777251398): pass
@@ -83,7 +91,14 @@ Reviewed capture commit `0d4e4266b23f619f0c0f6553823c45bb0b1568a9`:
 Existing resume and profile specs still run, pointed at `/profile?edit=1` where they expect the editor.
 Production PNGs are in `naukri247-release-review-0d4e4266b23f619f0c0f6553823c45bb0b1568a9`.
 
-Screenshot review of that earlier set (before this polish):
+Screenshot review of production captures from `429cb60` (`naukri247-release-review-429cb60d5a0ad7c62d4467728d4006844eb81497`), viewport shots at 360 and 1280, dark and light:
+- The saved page is a centered column. The name is a compact header with an orange **Edit profile** beside it. Populated sections are cards. From 1280 px, summary, education, experience and projects form the left column and skills, achievements and work preferences sit on the right. One dashed card at the bottom says "Some sections are still empty" and lists Certifications, Publications, Availability, with **Add the empty sections**. Empty accounts show one card, "Nothing else is saved yet", and "Add a headline that describes what you do." There is no stack of empty section cards.
+- The same empty treatment is the whole phone page and the whole phone panel. The panel name is smaller than the page name. The headline does not say an employer can see the profile. The contact line wraps on spaces inside the narrow panel.
+- The desktop panel is a right-hand column over the jobs list. Close, the orange **Edit profile** and Open full page are the top bar. The light populated shot shows the identity, summary, education and the start of experience. The dark populated shot was taken after Shift+Tab wrapped to the last control, so it shows skills, achievements, preferences and the empty card.
+- The narrow and desktop editors show Basics & summary, Full name, Headline, city, email and phone on the first screen. **Resume and progress** is a single closed row. **Save profile** and **Cancel** sit on the bottom edge; Save is the orange button and both labels stay on one line. The jobs search is still "paypal" behind the desktop panel.
+- Loading still paints "Your profile" and "Loading your profile…" before the data arrives. No horizontal overflow was reported (`scrollWidth` stayed within the viewport).
+
+Screenshot review of the earlier set from `0d4e426` (before this polish):
 - The saved page leads with the name, an orange **Edit profile**, and separate section cards. The empty
   account explains what is missing and still lists every section as "Nothing here yet." That repetition
   is what this commit removes.
@@ -104,5 +119,3 @@ Screenshot review of that earlier set (before this polish):
 
 - Theme is still a full navigation. Panel captures close, switch theme, and open again. In-place theme
   belongs to the other session.
-- Viewport screenshots for this polish are produced by the Actions run of this commit. They are not
-  reviewed until that artifact is downloaded.
