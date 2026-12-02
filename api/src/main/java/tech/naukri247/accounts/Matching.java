@@ -1,0 +1,1855 @@
+package tech.naukri247.accounts;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Rule-based match for one opening. There is no database read, HTTP route, or stored personal
+ * data. {@link #evaluate} is the entry point for a private search: hard filters first, then the
+ * score. {@link #score} is only the percentage and can be called after the same filters have
+ * already been applied.
+ *
+ * <p>Weights are skills {@value #SKILLS}, role {@value #ROLE}, experience {@value #EXPERIENCE},
+ * and location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. Missing
+ * evidence is {@code 500} (half), not zero. A known miss is lower. Freshness is not in the
+ * percentage; {@link #compare} orders a band by posted time, then id.
+ *
+ * <p>Employer years count only when {@code employerExperience} is set. A title suggestion is a
+ * separate range, labeled Naukri24x7 suggested, and only when seniority confidence is {@code
+ * high}. {@code allowInferredExperience} changes the experience filter, not the percentage.
+ */
+@Component
+public class Matching {
+  public static final int SKILLS = 50;
+  public static final int ROLE = 20;
+  public static final int EXPERIENCE = 20;
+  public static final int LOCATION = 10;
+  public static final int REQUIRED_SKILL = 3;
+  public static final int PREFERRED_SKILL = 1;
+
+  static final int LISTED = 700;
+  static final int USED = 850;
+  static final int RECENT = 1000;
+  static final int HALF = 500;
+  static final int RECENT_MONTHS = 24;
+  static final int FALLOFF_YEARS = 5;
+  static final int SKILL_CAP = 200;
+
+  private final ProfileCatalog catalog;
+  private final Map<String, String> roleNames;
+
+  public Matching(ProfileCatalog catalog) {
+    this.catalog = catalog;
+    var names = new LinkedHashMap<String, String>();
+    for (var role : catalog.document.get("roles")) {
+      names.put(role.get("id").asText(), role.get("name").asText());
+    }
+    roleNames = Collections.unmodifiableMap(names);
+  }
+
+  /** Hard filters only. The minimum-match check is applied in {@link #evaluate} after scoring. */
+  public List<Prerequisite> prerequisites(
+      ProfileSignals profile, SearchQuery search, JobOpening opening) {
+    if (opening == null) {
+      return List.of(fail("opening", "Opening is missing."));
+    }
+    ProfileSignals person = profile == null ? ProfileSignals.empty() : profile;
+    SearchQuery query = search == null ? SearchQuery.off(null) : search;
+    var checks = new ArrayList<Prerequisite>();
+    checks.add(fieldCheck(query, opening));
+    checks.add(roleCheck(query, opening));
+    checks.add(experienceCheck(query, opening));
+    checks.add(jobTypeCheck(query, opening));
+    checks.add(workModeCheck(query, opening));
+    checks.add(locationCheck(query, opening));
+    checks.add(mustHaveCheck(person, query));
+    if (!query.educationEligibility()) {
+      checks.add(na("education", "Education filter is off."));
+    } else {
+      checks.add(levelCheck(person, opening));
+      checks.add(fieldOfStudyCheck(person, opening));
+      checks.add(batchCheck(person, opening));
+      checks.add(cgpaCheck(person, opening));
+      checks.add(percentCheck(person, opening));
+    }
+    checks.add(includeCheck(query, opening));
+    checks.add(excludeCheck(query, opening));
+    checks.add(postedCheck(query, opening));
+    checks.add(salaryCheck(query, opening));
+    return List.copyOf(checks);
+  }
+
+  /**
+   * Percentage, band, and reasons. Does not apply hard filters and does not read posted time,
+   * salary, education, companies, or the inferred-experience filter flag.
+   */
+  public Scored score(ProfileSignals profile, SearchQuery search, JobOpening opening) {
+    ProfileSignals person = profile == null ? ProfileSignals.empty() : profile;
+    SearchQuery query = search == null ? SearchQuery.off(null) : search;
+    JobOpening job = opening == null ? JobOpening.empty() : opening;
+    var skills = skillPart(index(person, query.asOf()), job);
+    var roles = rolePart(query, job);
+    var experience = experiencePart(query, job);
+    var location = locationPart(query, job);
+    var components =
+        new Components(skills.milli, roles.milli, experience.milli, location.milli);
+    int percentage = percentage(components);
+    return new Scored(
+        percentage,
+        band(percentage),
+        components,
+        new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
+        new Reasons(
+            skills.matched, skills.missing, experience.line, location.line, roles.line),
+        experience.provenance,
+        experience.stated,
+        experience.suggested);
+  }
+
+  /** Filters, then the score when they pass, then the minimum-match filter. */
+  public Result evaluate(ProfileSignals profile, SearchQuery search, JobOpening opening) {
+    var checks = new ArrayList<>(prerequisites(profile, search, opening));
+    boolean passes = checks.stream().noneMatch(check -> check.outcome().equals("fail"));
+    if (!passes || opening == null) {
+      return new Result(
+          opening == null ? 0 : opening.id(),
+          false,
+          false,
+          false,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          List.copyOf(checks),
+          opening == null ? null : opening.postedAt());
+    }
+    Scored scored = score(profile, search, opening);
+    SearchQuery query = search == null ? SearchQuery.off(null) : search;
+    Prerequisite minimum = minimumCheck(query, scored.score());
+    checks.add(minimum);
+    boolean meets = !minimum.outcome().equals("fail");
+    return new Result(
+        opening.id(),
+        true,
+        meets,
+        meets,
+        scored.score(),
+        scored.band(),
+        scored.components(),
+        scored.evidence(),
+        scored.reasons(),
+        scored.experienceProvenance(),
+        scored.statedExperience(),
+        scored.suggestedExperience(),
+        List.copyOf(checks),
+        opening.postedAt());
+  }
+
+  /** Rounds per-mille parts with the fixed weights. Half rounds away from zero. */
+  public static int percentage(Components components) {
+    long total =
+        (long) components.skills() * SKILLS
+            + (long) components.role() * ROLE
+            + (long) components.experience() * EXPERIENCE
+            + (long) components.location() * LOCATION;
+    long rounded = (total + 500) / 1000;
+    return (int) Math.max(0, Math.min(100, rounded));
+  }
+
+  public static String band(int score) {
+    int bounded = Math.max(0, Math.min(100, score));
+    if (bounded >= 80) return "Strong match";
+    if (bounded >= 60) return "Good match";
+    if (bounded >= 40) return "Possible match";
+    return "Show more";
+  }
+
+  /** Band, then newer {@code postedAt} first (missing time last), then higher id. Not a rescore. */
+  public static int compare(Result left, Result right) {
+    int bandOrder = Integer.compare(bandRank(left.band()), bandRank(right.band()));
+    if (bandOrder != 0) return bandOrder;
+    int timeOrder = compareTime(left.postedAt(), right.postedAt());
+    if (timeOrder != 0) return timeOrder;
+    return Long.compare(right.openingId(), left.openingId());
+  }
+
+  public record SkillSignal(String name, boolean custom) {
+    public SkillSignal {
+      name = name == null ? "" : name.strip();
+    }
+  }
+
+  public record SkillUse(
+      String name, boolean custom, LocalDate end, boolean ongoing, boolean endKnown) {
+    public SkillUse {
+      name = name == null ? "" : name.strip();
+    }
+  }
+
+  public record ProfileSignals(
+      List<SkillSignal> skills,
+      List<SkillUse> projects,
+      List<SkillUse> experience,
+      String degree,
+      String branch,
+      String grade,
+      Integer graduationYear) {
+    public ProfileSignals {
+      skills = cleanUses(skills);
+      projects = cleanUses(projects);
+      experience = cleanUses(experience);
+      degree = degree == null ? "" : degree.strip();
+      branch = branch == null ? "" : branch.strip();
+      grade = grade == null ? "" : grade.strip();
+    }
+
+    public static ProfileSignals empty() {
+      return new ProfileSignals(List.of(), List.of(), List.of(), "", "", "", null);
+    }
+
+    /** Reads a saved profile document. Search preferences and the experience override are not read. */
+    public static ProfileSignals fromDocument(JsonNode document) {
+      if (document == null || !document.isObject()) return empty();
+      var skills = new ArrayList<SkillSignal>();
+      var projects = new ArrayList<SkillUse>();
+      var experience = new ArrayList<SkillUse>();
+      collectSkills(document.get("skills"), skills);
+      collectUses(document.get("projects"), projects, false);
+      collectUses(document.get("experience"), experience, true);
+      String degree = "";
+      String branch = "";
+      String grade = "";
+      int best = -1;
+      JsonNode education = document.get("education");
+      if (education != null && education.isArray()) {
+        for (JsonNode entry : education) {
+          if (entry == null || !entry.isObject()) continue;
+          String nextDegree = text(entry, "degree");
+          Integer rank = levelRank(nextDegree);
+          int value = rank == null ? 0 : rank;
+          if (value > best) {
+            best = value;
+            degree = nextDegree;
+            branch = text(entry, "branch");
+            grade = text(entry, "grade");
+          }
+        }
+      }
+      Integer graduation = yearOf(text(document.get("availability"), "graduation"));
+      if (graduation == null && education != null && education.isArray()) {
+        for (JsonNode entry : education) {
+          if (entry != null && entry.isObject() && bool(entry, "expectedGraduation")) {
+            graduation = yearOf(text(entry, "end"));
+            if (graduation != null) break;
+          }
+        }
+      }
+      return new ProfileSignals(skills, projects, experience, degree, branch, grade, graduation);
+    }
+  }
+
+  public record SearchQuery(
+      String field,
+      List<String> roles,
+      Integer experienceMin,
+      Integer experienceMax,
+      boolean fresherFriendly,
+      boolean hideUnknownExperience,
+      boolean allowInferredExperience,
+      List<String> jobTypes,
+      List<String> workModes,
+      List<String> locations,
+      boolean relocate,
+      boolean remoteIndia,
+      boolean hideUnknownLocation,
+      List<String> mustHaveSkills,
+      Integer minimumMatchPercent,
+      boolean educationEligibility,
+      List<String> includeCompanies,
+      List<String> excludeCompanies,
+      Integer postedWithinDays,
+      Integer minimumSalaryInr,
+      boolean hideUnstatedSalary,
+      LocalDate asOf) {
+    public SearchQuery {
+      field = blankToNull(field);
+      roles = clean(roles);
+      jobTypes = clean(jobTypes);
+      workModes = clean(workModes);
+      locations = clean(locations);
+      mustHaveSkills = clean(mustHaveSkills);
+      includeCompanies = clean(includeCompanies);
+      excludeCompanies = clean(excludeCompanies);
+    }
+
+    public static SearchQuery off(LocalDate asOf) {
+      return builder().asOf(asOf).build();
+    }
+
+    /**
+     * Copies target roles, job types, work modes, locations, relocate, and remote India. The
+     * experience range stays empty until the caller sets one.
+     */
+    public static SearchQuery fromPreferences(JsonNode preferences, LocalDate asOf) {
+      if (preferences == null || !preferences.isObject()) return off(asOf);
+      return builder()
+          .roles(strings(preferences.get("roles")))
+          .jobTypes(strings(preferences.get("jobTypes")))
+          .workModes(strings(preferences.get("workModes")))
+          .locations(strings(preferences.get("locations")))
+          .relocate(bool(preferences, "relocate"))
+          .remoteIndia(bool(preferences, "remoteIndia"))
+          .asOf(asOf)
+          .build();
+    }
+
+    public static Builder builder() {
+      return new Builder();
+    }
+
+    public static final class Builder {
+      private String field;
+      private List<String> roles = List.of();
+      private Integer experienceMin;
+      private Integer experienceMax;
+      private boolean fresherFriendly;
+      private boolean hideUnknownExperience;
+      private boolean allowInferredExperience;
+      private List<String> jobTypes = List.of();
+      private List<String> workModes = List.of();
+      private List<String> locations = List.of();
+      private boolean relocate;
+      private boolean remoteIndia;
+      private boolean hideUnknownLocation;
+      private List<String> mustHaveSkills = List.of();
+      private Integer minimumMatchPercent;
+      private boolean educationEligibility;
+      private List<String> includeCompanies = List.of();
+      private List<String> excludeCompanies = List.of();
+      private Integer postedWithinDays;
+      private Integer minimumSalaryInr;
+      private boolean hideUnstatedSalary;
+      private LocalDate asOf;
+
+      public Builder field(String value) {
+        field = value;
+        return this;
+      }
+
+      public Builder roles(List<String> value) {
+        roles = value;
+        return this;
+      }
+
+      public Builder experience(Integer min, Integer max) {
+        experienceMin = min;
+        experienceMax = max;
+        return this;
+      }
+
+      public Builder fresherFriendly(boolean value) {
+        fresherFriendly = value;
+        return this;
+      }
+
+      public Builder hideUnknownExperience(boolean value) {
+        hideUnknownExperience = value;
+        return this;
+      }
+
+      public Builder allowInferredExperience(boolean value) {
+        allowInferredExperience = value;
+        return this;
+      }
+
+      public Builder jobTypes(List<String> value) {
+        jobTypes = value;
+        return this;
+      }
+
+      public Builder workModes(List<String> value) {
+        workModes = value;
+        return this;
+      }
+
+      public Builder locations(List<String> value) {
+        locations = value;
+        return this;
+      }
+
+      public Builder relocate(boolean value) {
+        relocate = value;
+        return this;
+      }
+
+      public Builder remoteIndia(boolean value) {
+        remoteIndia = value;
+        return this;
+      }
+
+      public Builder hideUnknownLocation(boolean value) {
+        hideUnknownLocation = value;
+        return this;
+      }
+
+      public Builder mustHaveSkills(List<String> value) {
+        mustHaveSkills = value;
+        return this;
+      }
+
+      public Builder minimumMatchPercent(Integer value) {
+        minimumMatchPercent = value;
+        return this;
+      }
+
+      public Builder educationEligibility(boolean value) {
+        educationEligibility = value;
+        return this;
+      }
+
+      public Builder includeCompanies(List<String> value) {
+        includeCompanies = value;
+        return this;
+      }
+
+      public Builder excludeCompanies(List<String> value) {
+        excludeCompanies = value;
+        return this;
+      }
+
+      public Builder postedWithinDays(Integer value) {
+        postedWithinDays = value;
+        return this;
+      }
+
+      public Builder minimumSalaryInr(Integer value) {
+        minimumSalaryInr = value;
+        return this;
+      }
+
+      public Builder hideUnstatedSalary(boolean value) {
+        hideUnstatedSalary = value;
+        return this;
+      }
+
+      public Builder asOf(LocalDate value) {
+        asOf = value;
+        return this;
+      }
+
+      public SearchQuery build() {
+        return new SearchQuery(
+            field,
+            roles,
+            experienceMin,
+            experienceMax,
+            fresherFriendly,
+            hideUnknownExperience,
+            allowInferredExperience,
+            jobTypes,
+            workModes,
+            locations,
+            relocate,
+            remoteIndia,
+            hideUnknownLocation,
+            mustHaveSkills,
+            minimumMatchPercent,
+            educationEligibility,
+            includeCompanies,
+            excludeCompanies,
+            postedWithinDays,
+            minimumSalaryInr,
+            hideUnstatedSalary,
+            asOf);
+      }
+    }
+  }
+
+  public record JobOpening(
+      long id,
+      String title,
+      String company,
+      List<String> domains,
+      List<String> subdomains,
+      String seniority,
+      String seniorityConfidence,
+      Integer experienceMin,
+      Integer experienceMax,
+      boolean employerExperience,
+      boolean fresherFriendly,
+      String jobType,
+      String workMode,
+      List<String> locations,
+      boolean locationUnknown,
+      String remoteScope,
+      List<String> skillsRequired,
+      List<String> skillsPreferred,
+      String educationLevel,
+      boolean equivalentExperience,
+      List<String> educationFields,
+      String minCgpa,
+      String minPercent,
+      List<Integer> batchYears,
+      Integer salaryMinInr,
+      Instant postedAt) {
+    public JobOpening {
+      title = title == null ? "" : title.strip();
+      company = company == null ? "" : company.strip();
+      domains = clean(domains);
+      subdomains = clean(subdomains);
+      seniority = seniority == null ? "" : seniority.strip();
+      seniorityConfidence = seniorityConfidence == null ? "" : seniorityConfidence.strip();
+      jobType = jobType == null ? "" : jobType.strip();
+      workMode = workMode == null ? "" : workMode.strip();
+      locations = clean(locations);
+      remoteScope = remoteScope == null ? "" : remoteScope.strip();
+      skillsRequired = clean(skillsRequired);
+      skillsPreferred = clean(skillsPreferred);
+      educationLevel = educationLevel == null ? "" : educationLevel.strip();
+      educationFields = clean(educationFields);
+      minCgpa = minCgpa == null ? "" : minCgpa.strip();
+      minPercent = minPercent == null ? "" : minPercent.strip();
+      batchYears = cleanInts(batchYears);
+    }
+
+    public static JobOpening empty() {
+      return builder().build();
+    }
+
+    public static Builder builder() {
+      return new Builder();
+    }
+
+    /**
+     * Columns supply identity, place, employer years, job type, and posted time. Skills, seniority
+     * confidence, education, and batch years come from the extraction {@code details} object.
+     * Years count as employer-stated only when a column or, if both columns are empty, {@code
+     * exp_min}/{@code exp_max} has a number. Title text is stored and not parsed.
+     */
+    public static JobOpening fromStored(
+        long id,
+        String title,
+        String company,
+        List<String> domains,
+        List<String> subdomains,
+        List<String> locations,
+        boolean locationUnknown,
+        String workMode,
+        String remoteScope,
+        String jobType,
+        Integer experienceMin,
+        Integer experienceMax,
+        boolean fresherFriendly,
+        Instant postedAt,
+        Integer salaryMinInr,
+        JsonNode details) {
+      Integer min = experienceMin;
+      Integer max = experienceMax;
+      if (min == null && max == null) {
+        min = intFact(details, "exp_min");
+        max = intFact(details, "exp_max");
+      }
+      Integer salary = salaryMinInr != null ? salaryMinInr : intFact(details, "salary_min");
+      return new JobOpening(
+          id,
+          title,
+          company,
+          domains,
+          subdomains,
+          strFact(details, "seniority"),
+          confidence(details, "seniority"),
+          min,
+          max,
+          min != null || max != null,
+          fresherFriendly || boolFact(details, "fresher_friendly"),
+          jobType,
+          workMode,
+          locations,
+          locationUnknown,
+          remoteScope,
+          strs(details, "skills_required"),
+          strs(details, "skills_preferred"),
+          strFact(details, "education_level"),
+          boolFact(details, "equivalent_experience"),
+          strs(details, "education_fields"),
+          strFact(details, "min_cgpa"),
+          strFact(details, "min_percent"),
+          batchYears(details),
+          salary,
+          postedAt);
+    }
+
+    public static final class Builder {
+      private long id;
+      private String title = "";
+      private String company = "";
+      private List<String> domains = List.of();
+      private List<String> subdomains = List.of();
+      private String seniority = "";
+      private String seniorityConfidence = "";
+      private Integer experienceMin;
+      private Integer experienceMax;
+      private boolean employerExperience;
+      private boolean fresherFriendly;
+      private String jobType = "";
+      private String workMode = "";
+      private List<String> locations = List.of();
+      private boolean locationUnknown;
+      private String remoteScope = "";
+      private List<String> skillsRequired = List.of();
+      private List<String> skillsPreferred = List.of();
+      private String educationLevel = "";
+      private boolean equivalentExperience;
+      private List<String> educationFields = List.of();
+      private String minCgpa = "";
+      private String minPercent = "";
+      private List<Integer> batchYears = List.of();
+      private Integer salaryMinInr;
+      private Instant postedAt;
+
+      public Builder id(long value) {
+        id = value;
+        return this;
+      }
+
+      public Builder title(String value) {
+        title = value;
+        return this;
+      }
+
+      public Builder company(String value) {
+        company = value;
+        return this;
+      }
+
+      public Builder domains(List<String> value) {
+        domains = value;
+        return this;
+      }
+
+      public Builder subdomains(List<String> value) {
+        subdomains = value;
+        return this;
+      }
+
+      public Builder seniority(String value) {
+        seniority = value;
+        return this;
+      }
+
+      public Builder seniorityConfidence(String value) {
+        seniorityConfidence = value;
+        return this;
+      }
+
+      public Builder experienceMin(Integer value) {
+        experienceMin = value;
+        return this;
+      }
+
+      public Builder experienceMax(Integer value) {
+        experienceMax = value;
+        return this;
+      }
+
+      public Builder employerExperience(boolean value) {
+        employerExperience = value;
+        return this;
+      }
+
+      public Builder fresherFriendly(boolean value) {
+        fresherFriendly = value;
+        return this;
+      }
+
+      public Builder jobType(String value) {
+        jobType = value;
+        return this;
+      }
+
+      public Builder workMode(String value) {
+        workMode = value;
+        return this;
+      }
+
+      public Builder locations(List<String> value) {
+        locations = value;
+        return this;
+      }
+
+      public Builder locationUnknown(boolean value) {
+        locationUnknown = value;
+        return this;
+      }
+
+      public Builder remoteScope(String value) {
+        remoteScope = value;
+        return this;
+      }
+
+      public Builder skillsRequired(List<String> value) {
+        skillsRequired = value;
+        return this;
+      }
+
+      public Builder skillsPreferred(List<String> value) {
+        skillsPreferred = value;
+        return this;
+      }
+
+      public Builder educationLevel(String value) {
+        educationLevel = value;
+        return this;
+      }
+
+      public Builder equivalentExperience(boolean value) {
+        equivalentExperience = value;
+        return this;
+      }
+
+      public Builder educationFields(List<String> value) {
+        educationFields = value;
+        return this;
+      }
+
+      public Builder minCgpa(String value) {
+        minCgpa = value;
+        return this;
+      }
+
+      public Builder minPercent(String value) {
+        minPercent = value;
+        return this;
+      }
+
+      public Builder batchYears(List<Integer> value) {
+        batchYears = value;
+        return this;
+      }
+
+      public Builder salaryMinInr(Integer value) {
+        salaryMinInr = value;
+        return this;
+      }
+
+      public Builder postedAt(Instant value) {
+        postedAt = value;
+        return this;
+      }
+
+      public JobOpening build() {
+        return new JobOpening(
+            id,
+            title,
+            company,
+            domains,
+            subdomains,
+            seniority,
+            seniorityConfidence,
+            experienceMin,
+            experienceMax,
+            employerExperience,
+            fresherFriendly,
+            jobType,
+            workMode,
+            locations,
+            locationUnknown,
+            remoteScope,
+            skillsRequired,
+            skillsPreferred,
+            educationLevel,
+            equivalentExperience,
+            educationFields,
+            minCgpa,
+            minPercent,
+            batchYears,
+            salaryMinInr,
+            postedAt);
+      }
+    }
+  }
+
+  public record YearRange(Integer min, Integer max) {}
+
+  public record Components(int skills, int role, int experience, int location) {}
+
+  /** {@code missing} is absent evidence. {@code known} was compared with the search. */
+  public record Evidence(String skills, String roles, String experience, String location) {}
+
+  public record Reasons(
+      List<String> matchedSkills,
+      List<String> missingSkills,
+      String experience,
+      String location,
+      String role) {}
+
+  public record Scored(
+      int score,
+      String band,
+      Components components,
+      Evidence evidence,
+      Reasons reasons,
+      String experienceProvenance,
+      YearRange statedExperience,
+      YearRange suggestedExperience) {}
+
+  public record Prerequisite(String id, String outcome, String detail) {}
+
+  public record Result(
+      long openingId,
+      boolean passesFilters,
+      boolean passesMinimum,
+      boolean shown,
+      Integer score,
+      String band,
+      Components components,
+      Evidence evidence,
+      Reasons reasons,
+      String experienceProvenance,
+      YearRange statedExperience,
+      YearRange suggestedExperience,
+      List<Prerequisite> prerequisites,
+      Instant postedAt) {}
+
+  private Prerequisite fieldCheck(SearchQuery search, JobOpening opening) {
+    String field = search.field();
+    if (field == null || field.equals("all") || field.equals("both")) {
+      return na("field", "Field filter is off.");
+    }
+    if (!field.equals("software_it") && !field.equals("hardware_electronics")) {
+      return fail("field", "Field isn't recognised.");
+    }
+    if (opening.domains().isEmpty()) return unknown("field", "Field not stated.");
+    if (opening.domains().contains(field)) return pass("field", "Field matches your search.");
+    return fail("field", "Field is outside your search.");
+  }
+
+  private Prerequisite roleCheck(SearchQuery search, JobOpening opening) {
+    List<String> wanted = knownRoles(search.roles());
+    if (wanted.isEmpty()) return na("roles", "Role filter is off.");
+    List<String> got = knownRoles(opening.subdomains());
+    if (got.isEmpty()) return unknown("roles", "Job roles not stated.");
+    for (String role : got) if (wanted.contains(role)) return pass("roles", "A role matches.");
+    return fail("roles", "No overlap with your roles.");
+  }
+
+  private Prerequisite experienceCheck(SearchQuery search, JobOpening opening) {
+    if (reversed(search)) return fail("experience_order", "Experience range is reversed.");
+    boolean bounded = bounds(search);
+    if (!bounded && !search.hideUnknownExperience()) {
+      return na("experience", "Experience filter is off.");
+    }
+    boolean corrupt =
+        opening.employerExperience()
+            && opening.experienceMin() != null
+            && opening.experienceMax() != null
+            && opening.experienceMin() > opening.experienceMax();
+    if (corrupt) return fail("experience", "Experience range isn't usable.");
+    YearRange stated = statedRange(opening);
+    YearRange suggested = suggestedRange(opening);
+    if (bounded && stated != null && overlaps(stated, search)) {
+      return pass("experience", "Employer-stated experience overlaps your search.");
+    }
+    if (bounded && search.fresherFriendly() && opening.fresherFriendly()) {
+      return pass("experience", "Fresher-friendly flag from extraction.");
+    }
+    if (bounded
+        && search.fresherFriendly()
+        && search.allowInferredExperience()
+        && stated == null
+        && titleFresher(opening)) {
+      return pass("experience", "Title suggests a fresher role (Naukri24x7 suggested).");
+    }
+    if (bounded
+        && stated == null
+        && search.allowInferredExperience()
+        && suggested != null
+        && overlaps(suggested, search)) {
+      return pass("experience", "Naukri24x7 suggested experience overlaps your search.");
+    }
+    if (bounded && stated != null) {
+      return fail(
+          "experience",
+          "Employer asks for " + years(stated) + ", outside your " + searchYears(search) + ".");
+    }
+    if (bounded && stated == null && search.allowInferredExperience() && suggested != null) {
+      return fail(
+          "experience",
+          "Title suggests "
+              + years(suggested)
+              + " (Naukri24x7 suggested), outside your "
+              + searchYears(search)
+              + ".");
+    }
+    if (!bounded && stated != null) {
+      return pass("experience", "Employer-stated experience is present.");
+    }
+    if (!bounded && search.allowInferredExperience() && suggested != null) {
+      return pass("experience", "Naukri24x7 suggested experience is present.");
+    }
+    if (search.hideUnknownExperience()) return fail("experience", "Experience not stated.");
+    return unknown("experience", "Experience not stated.");
+  }
+
+  private Prerequisite jobTypeCheck(SearchQuery search, JobOpening opening) {
+    List<String> wanted = normalizeTypes(search.jobTypes());
+    if (wanted.isEmpty()) return na("job_type", "Job type filter is off.");
+    String actual = jobType(opening.jobType());
+    if (actual.isEmpty()) return unknown("job_type", "Job type not stated.");
+    if (wanted.contains(actual)) return pass("job_type", "Job type matches.");
+    return fail("job_type", "Job type is " + actual + ".");
+  }
+
+  private Prerequisite workModeCheck(SearchQuery search, JobOpening opening) {
+    List<String> wanted = normalizeModes(search.workModes());
+    if (wanted.isEmpty()) return na("work_mode", "Work mode filter is off.");
+    String actual = mode(opening.workMode());
+    if (actual.isEmpty()) return unknown("work_mode", "Work mode not stated.");
+    if (wanted.contains(actual)) return pass("work_mode", "Work mode matches.");
+    return fail("work_mode", "Work mode is " + actual + ".");
+  }
+
+  private Prerequisite locationCheck(SearchQuery search, JobOpening opening) {
+    boolean remote = remoteOpen(opening);
+    boolean cities = hasCity(opening.locations());
+    boolean remoteFit = remote && wantsRemote(search);
+    boolean unknown = !cities && !remoteFit;
+    if (search.hideUnknownLocation() && unknown) {
+      return fail("location", "Location not stated.");
+    }
+    boolean wantsPlace = !search.locations().isEmpty() || search.remoteIndia();
+    if (!wantsPlace) {
+      if (search.hideUnknownLocation()) return pass("location", "Location is stated.");
+      return na("location", "Location filter is off.");
+    }
+    if (cityMatch(search.locations(), opening.locations()) || (search.remoteIndia() && remote)) {
+      return pass("location", "Location matches your search.");
+    }
+    if (unknown) return unknown("location", "Location not stated.");
+    return fail("location", "Outside your locations.");
+  }
+
+  private Prerequisite mustHaveCheck(ProfileSignals profile, SearchQuery search) {
+    if (search.mustHaveSkills().isEmpty()) return na("must_have", "Must-have skills are off.");
+    var have = index(profile, search.asOf()).strength;
+    String missing = null;
+    var seen = new HashSet<String>();
+    for (String skill : search.mustHaveSkills()) {
+      String key = skillKey(skill);
+      if (key == null || !seen.add(key)) continue;
+      if (!have.containsKey(key) && missing == null) missing = skillName(skill);
+    }
+    if (missing == null) return pass("must_have", "Must-have skills are on the profile.");
+    return fail("must_have", "Missing " + missing + ".");
+  }
+
+  private Prerequisite levelCheck(ProfileSignals profile, JobOpening opening) {
+    if (opening.educationLevel().isBlank()) return na("education_level", "Degree level not stated.");
+    if (opening.equivalentExperience()) {
+      return pass("education_level", "Equivalent experience is accepted.");
+    }
+    Integer need = levelRank(opening.educationLevel());
+    if (need == null) return na("education_level", "Degree level isn't recognised.");
+    Integer have = levelRank(profile.degree());
+    if (have == null) return unknown("education_level", "Degree not stated.");
+    if (have >= need) return pass("education_level", "Degree meets the stated level.");
+    return fail("education_level", "Degree is below the stated level.");
+  }
+
+  private Prerequisite fieldOfStudyCheck(ProfileSignals profile, JobOpening opening) {
+    var wanted = new LinkedHashSet<String>();
+    for (String field : opening.educationFields()) {
+      String canon = canonField(field);
+      if (!canon.isEmpty()) wanted.add(canon);
+    }
+    if (wanted.isEmpty()) return na("education_fields", "Fields of study not stated.");
+    if (wanted.contains("any degree")) return pass("education_fields", "Any degree is accepted.");
+    Set<String> have = fieldsOf(profile.branch());
+    if (have.isEmpty()) return unknown("education_fields", "Branch not stated.");
+    if (wanted.contains("any engineering") && engineeringFamily(have)) {
+      return pass("education_fields", "Branch meets the stated fields.");
+    }
+    for (String field : have) if (wanted.contains(field)) return pass("education_fields", "Branch meets the stated fields.");
+    return fail("education_fields", "Branch is outside the stated fields.");
+  }
+
+  private Prerequisite batchCheck(ProfileSignals profile, JobOpening opening) {
+    if (opening.batchYears().isEmpty()) return na("batch_years", "Batch years not stated.");
+    if (profile.graduationYear() == null) return unknown("batch_years", "Graduation year not stated.");
+    if (opening.batchYears().contains(profile.graduationYear())) {
+      return pass("batch_years", "Graduation year is in the stated batches.");
+    }
+    return fail("batch_years", "Graduation year is outside the stated batches.");
+  }
+
+  private Prerequisite cgpaCheck(ProfileSignals profile, JobOpening opening) {
+    Double minimum = leadingNumber(opening.minCgpa());
+    if (minimum == null) return na("cgpa", "CGPA minimum not stated.");
+    if (profile.grade().isBlank()) return unknown("cgpa", "Grade not stated.");
+    if (percentGrade(profile.grade())) return unknown("cgpa", "Grade is a percentage, not a CGPA.");
+    Double grade = leadingNumber(profile.grade());
+    if (grade == null) return unknown("cgpa", "Grade isn't a number.");
+    if (grade + 0.001 < minimum) return fail("cgpa", "CGPA is below the stated minimum.");
+    return pass("cgpa", "CGPA meets the stated minimum.");
+  }
+
+  private Prerequisite percentCheck(ProfileSignals profile, JobOpening opening) {
+    Double minimum = leadingNumber(opening.minPercent());
+    if (minimum == null) return na("percent", "Percentage minimum not stated.");
+    if (profile.grade().isBlank()) return unknown("percent", "Grade not stated.");
+    if (!percentGrade(profile.grade())) return unknown("percent", "Grade is not a percentage.");
+    Double grade = leadingNumber(profile.grade());
+    if (grade == null) return unknown("percent", "Grade isn't a number.");
+    if (grade + 0.001 < minimum) return fail("percent", "Percentage is below the stated minimum.");
+    return pass("percent", "Percentage meets the stated minimum.");
+  }
+
+  private Prerequisite includeCheck(SearchQuery search, JobOpening opening) {
+    if (search.includeCompanies().isEmpty()) return na("company_include", "Company include list is off.");
+    if (opening.company().isBlank()) return fail("company_include", "Company not stated.");
+    for (String company : search.includeCompanies()) {
+      if (sameCompany(company, opening.company())) return pass("company_include", "Company is included.");
+    }
+    return fail("company_include", "Company is not in the include list.");
+  }
+
+  private Prerequisite excludeCheck(SearchQuery search, JobOpening opening) {
+    if (search.excludeCompanies().isEmpty()) return na("company_exclude", "Company exclude list is off.");
+    if (opening.company().isBlank()) return unknown("company_exclude", "Company not stated.");
+    for (String company : search.excludeCompanies()) {
+      if (sameCompany(company, opening.company())) return fail("company_exclude", "Company is excluded.");
+    }
+    return pass("company_exclude", "Company is not excluded.");
+  }
+
+  private Prerequisite postedCheck(SearchQuery search, JobOpening opening) {
+    if (search.postedWithinDays() == null || search.postedWithinDays() < 0) {
+      return na("posted_within", "Posted-within filter is off.");
+    }
+    if (search.asOf() == null) return fail("posted_within", "Search date is missing.");
+    if (opening.postedAt() == null) return fail("posted_within", "Posted time not stated.");
+    Instant cutoff =
+        search
+            .asOf()
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .minus(Duration.ofDays(search.postedWithinDays()));
+    if (opening.postedAt().isBefore(cutoff)) {
+      return fail("posted_within", "Posted time is outside the window.");
+    }
+    return pass("posted_within", "Posted time is inside the window.");
+  }
+
+  private Prerequisite salaryCheck(SearchQuery search, JobOpening opening) {
+    if (search.minimumSalaryInr() == null && !search.hideUnstatedSalary()) {
+      return na("salary", "Salary filter is off.");
+    }
+    if (opening.salaryMinInr() == null) {
+      if (search.hideUnstatedSalary()) return fail("salary", "Salary not stated.");
+      return unknown("salary", "Salary not stated.");
+    }
+    if (search.minimumSalaryInr() != null && opening.salaryMinInr() < search.minimumSalaryInr()) {
+      return fail("salary", "Salary is below your minimum.");
+    }
+    return pass("salary", "Salary meets your minimum.");
+  }
+
+  private Prerequisite minimumCheck(SearchQuery search, int score) {
+    if (search.minimumMatchPercent() == null) return na("minimum_match", "Minimum match is off.");
+    int bar = Math.max(0, Math.min(100, search.minimumMatchPercent()));
+    if (score >= bar) return pass("minimum_match", "Match meets " + bar + "%.");
+    return fail("minimum_match", "Match is " + score + "%, below " + bar + "%.");
+  }
+
+  private SkillPart skillPart(Indexed index, JobOpening opening) {
+    var wanted = new LinkedHashMap<String, Wanted>();
+    addSkills(wanted, opening.skillsRequired(), true);
+    addSkills(wanted, opening.skillsPreferred(), false);
+    if (wanted.isEmpty()) return new SkillPart(HALF, "missing", List.of(), List.of());
+    long weighted = 0;
+    long total = 0;
+    var hits = new ArrayList<Hit>();
+    var misses = new ArrayList<Hit>();
+    for (Wanted skill : wanted.values()) {
+      total += skill.weight;
+      Integer strength = index.strength.get(skill.key);
+      if (strength == null) misses.add(new Hit(skill.name, skill.required, 0));
+      else {
+        weighted += (long) skill.weight * strength;
+        hits.add(new Hit(skill.name, skill.required, strength));
+      }
+    }
+    hits.sort(
+        Comparator.comparing(Hit::required)
+            .reversed()
+            .thenComparing(Comparator.comparingInt(Hit::strength).reversed())
+            .thenComparing(Hit::name, String.CASE_INSENSITIVE_ORDER));
+    misses.sort(
+        Comparator.comparing(Hit::required)
+            .reversed()
+            .thenComparing(Hit::name, String.CASE_INSENSITIVE_ORDER));
+    return new SkillPart((int) (weighted / total), "known", names(hits, 3), names(misses, 2));
+  }
+
+  private RolePart rolePart(SearchQuery search, JobOpening opening) {
+    List<String> wanted = knownRoles(search.roles());
+    List<String> got = knownRoles(opening.subdomains());
+    String base;
+    int overlap;
+    String evidence;
+    if (wanted.isEmpty() && got.isEmpty()) {
+      base = "Roles not stated.";
+      overlap = HALF;
+      evidence = "missing";
+    } else if (wanted.isEmpty()) {
+      base = "No target roles in this search.";
+      overlap = HALF;
+      evidence = "missing";
+    } else if (got.isEmpty()) {
+      base = "Job roles not stated.";
+      overlap = HALF;
+      evidence = "missing";
+    } else {
+      var matched = new ArrayList<String>();
+      var selected = new HashSet<>(wanted);
+      for (String role : got) if (selected.contains(role)) matched.add(roleNames.getOrDefault(role, role));
+      overlap = matched.size() * 1000 / got.size();
+      evidence = "known";
+      if (matched.isEmpty()) base = "No overlap with your roles.";
+      else if (matched.size() == 1) base = matched.get(0) + " matches your roles.";
+      else if (matched.size() == 2)
+        base = matched.get(0) + " and " + matched.get(1) + " match your roles.";
+      else {
+        base =
+            matched.get(0)
+                + ", "
+                + matched.get(1)
+                + " and "
+                + (matched.size() - 2)
+                + " more match your roles.";
+      }
+    }
+    YearRange suggested = suggestedRange(opening);
+    boolean withhold = bounds(search) && statedRange(opening) == null && suggested != null;
+    int seniority;
+    String extra = "";
+    if (withhold) {
+      seniority = HALF;
+      extra = " Title suggestion is counted under experience.";
+    } else if (!bounds(search) || suggested == null) seniority = HALF;
+    else {
+      Fit fit = fit(suggested, search);
+      seniority = fit.milli;
+      String label = seniorityLabel(seniorityKey(opening.seniority()));
+      extra =
+          fit.gap == 0
+              ? " Title suggests " + label + "."
+              : " Title suggests " + label + ", outside your search.";
+    }
+    return new RolePart((overlap * 3 + seniority) / 4, evidence, base + extra);
+  }
+
+  private ExpPart experiencePart(SearchQuery search, JobOpening opening) {
+    YearRange stated = statedRange(opening);
+    YearRange suggested = suggestedRange(opening);
+    boolean corrupt =
+        opening.employerExperience()
+            && opening.experienceMin() != null
+            && opening.experienceMax() != null
+            && opening.experienceMin() > opening.experienceMax();
+    if (reversed(search) || (corrupt && suggested == null)) {
+      return new ExpPart(
+          HALF, "missing", "Experience range isn't usable.", "missing", stated, suggested);
+    }
+    if (!bounds(search)) {
+      String line =
+          stated == null && suggested == null
+              ? "Experience not stated."
+              : "Experience range not in this search.";
+      return new ExpPart(HALF, "missing", line, "missing", stated, suggested);
+    }
+    if (stated != null) {
+      Fit fit = fit(stated, search);
+      return new ExpPart(
+          fit.milli,
+          "known",
+          experienceLine("Employer asks for ", ", ", stated, search, fit),
+          "employer",
+          stated,
+          suggested);
+    }
+    if (suggested != null) {
+      Fit fit = fit(suggested, search);
+      return new ExpPart(
+          fit.milli,
+          "known",
+          experienceLine("Title suggests ", " (Naukri24x7 suggested), ", suggested, search, fit),
+          "inferred",
+          null,
+          suggested);
+    }
+    return new ExpPart(HALF, "missing", "Experience not stated.", "missing", null, null);
+  }
+
+  private LocPart locationPart(SearchQuery search, JobOpening opening) {
+    String modeLine = modeSentence(mode(opening.workMode()), normalizeModes(search.workModes()));
+    boolean remote = remoteOpen(opening) && wantsRemote(search);
+    boolean cities = hasCity(opening.locations());
+    if (!cities && !remote) {
+      return new LocPart(HALF, "missing", "Location not stated. " + modeLine);
+    }
+    int placeScore;
+    String place;
+    if (cityMatch(search.locations(), opening.locations())) {
+      placeScore = 1000;
+      place = matchedCity(search.locations(), opening.locations()) + " matches your locations.";
+    } else if (remote) {
+      placeScore = 1000;
+      place = "Remote, open to India.";
+    } else if (search.locations().isEmpty() && !search.remoteIndia()) {
+      placeScore = HALF;
+      place = "Location preference not set.";
+    } else if (search.relocate()) {
+      placeScore = 600;
+      place = displayCity(opening) + " is outside your locations; you're open to relocate.";
+    } else {
+      placeScore = 0;
+      place = displayCity(opening) + " is outside your locations.";
+    }
+    String actual = mode(opening.workMode());
+    List<String> wanted = normalizeModes(search.workModes());
+    int modeScore =
+        wanted.isEmpty() || actual.isEmpty() ? HALF : wanted.contains(actual) ? 1000 : 0;
+    return new LocPart((placeScore + modeScore) / 2, "known", place + " " + modeLine);
+  }
+
+  private Indexed index(ProfileSignals profile, LocalDate asOf) {
+    var strength = new HashMap<String, Integer>();
+    for (SkillSignal skill : profile.skills()) possess(strength, skill.name(), LISTED);
+    for (SkillUse use : profile.projects()) possess(strength, use.name(), useStrength(use, asOf));
+    for (SkillUse use : profile.experience()) possess(strength, use.name(), useStrength(use, asOf));
+    return new Indexed(strength);
+  }
+
+  private void possess(Map<String, Integer> strength, String name, int value) {
+    String key = skillKey(name);
+    if (key != null) strength.merge(key, value, Math::max);
+  }
+
+  private void addSkills(Map<String, Wanted> into, List<String> names, boolean required) {
+    int seen = 0;
+    for (String raw : names) {
+      if (raw == null || raw.isBlank()) continue;
+      if (seen++ == SKILL_CAP) break;
+      String key = skillKey(raw);
+      if (key == null) continue;
+      Wanted prior = into.get(key);
+      if (prior == null) {
+        into.put(key, new Wanted(key, skillName(raw), required, required ? REQUIRED_SKILL : PREFERRED_SKILL));
+      } else if (required && !prior.required) {
+        into.put(key, new Wanted(key, prior.name, true, REQUIRED_SKILL));
+      }
+    }
+  }
+
+  private String skillKey(String name) {
+    if (name == null || name.isBlank()) return null;
+    String resolved = catalog.resolve(name);
+    if (resolved != null) return "k:" + ProfileCatalog.norm(resolved);
+    String raw = ProfileCatalog.norm(name);
+    return raw.isEmpty() ? null : "r:" + raw;
+  }
+
+  private String skillName(String name) {
+    if (name == null || name.isBlank()) return "";
+    String resolved = catalog.resolve(name);
+    return resolved == null ? name.strip() : resolved;
+  }
+
+  private List<String> knownRoles(List<String> roles) {
+    var out = new ArrayList<String>();
+    var seen = new HashSet<String>();
+    for (String role : roles) {
+      if (role == null) continue;
+      String id = role.strip();
+      if (catalog.roles.contains(id) && seen.add(id)) out.add(id);
+    }
+    return out;
+  }
+
+  private static int useStrength(SkillUse use, LocalDate asOf) {
+    if (asOf != null && use.ongoing()) return RECENT;
+    if (asOf != null
+        && use.endKnown()
+        && use.end() != null
+        && !use.end().isBefore(asOf.minusMonths(RECENT_MONTHS))) return RECENT;
+    return USED;
+  }
+
+  private static Fit fit(YearRange range, SearchQuery search) {
+    Integer representative = representative(range.min(), range.max());
+    if (representative == null) return new Fit(HALF, -1);
+    int gap = 0;
+    if (search.experienceMax() != null && representative > search.experienceMax()) {
+      gap = representative - search.experienceMax();
+    } else if (search.experienceMin() != null && representative < search.experienceMin()) {
+      gap = search.experienceMin() - representative;
+    }
+    int milli = gap >= FALLOFF_YEARS ? 0 : (FALLOFF_YEARS - gap) * (1000 / FALLOFF_YEARS);
+    return new Fit(milli, gap);
+  }
+
+  static Integer representative(Integer min, Integer max) {
+    if (min != null && max != null) {
+      if (min > max) return null;
+      return Math.floorDiv(min + max, 2);
+    }
+    if (min != null) return min;
+    if (max != null) return max;
+    return null;
+  }
+
+  private static boolean overlaps(YearRange range, SearchQuery search) {
+    return overlaps(range.min(), range.max(), search.experienceMin(), search.experienceMax());
+  }
+
+  private static boolean overlaps(Integer leftMin, Integer leftMax, Integer rightMin, Integer rightMax) {
+    if (leftMin != null && leftMax != null && leftMin > leftMax) return false;
+    if (rightMin != null && rightMax != null && rightMin > rightMax) return false;
+    int left = leftMin == null ? Integer.MIN_VALUE : leftMin;
+    int leftEnd = leftMax == null ? Integer.MAX_VALUE : leftMax;
+    int right = rightMin == null ? Integer.MIN_VALUE : rightMin;
+    int rightEnd = rightMax == null ? Integer.MAX_VALUE : rightMax;
+    return left <= rightEnd && right <= leftEnd;
+  }
+
+  private static YearRange statedRange(JobOpening opening) {
+    if (!opening.employerExperience()) return null;
+    if (representative(opening.experienceMin(), opening.experienceMax()) == null) return null;
+    return new YearRange(opening.experienceMin(), opening.experienceMax());
+  }
+
+  private static YearRange suggestedRange(JobOpening opening) {
+    if (!"high".equalsIgnoreCase(opening.seniorityConfidence())) return null;
+    return suggestion(seniorityKey(opening.seniority()));
+  }
+
+  private static YearRange suggestion(String seniority) {
+    return switch (seniority) {
+      case "intern" -> new YearRange(0, 0);
+      case "entry" -> new YearRange(0, 1);
+      case "mid" -> new YearRange(2, 4);
+      case "senior" -> new YearRange(5, 7);
+      case "lead/staff" -> new YearRange(8, 12);
+      case "principal" -> new YearRange(10, 15);
+      case "manager" -> new YearRange(6, 12);
+      case "director+" -> new YearRange(12, 20);
+      default -> null;
+    };
+  }
+
+  private static boolean titleFresher(JobOpening opening) {
+    if (suggestedRange(opening) == null) return false;
+    String seniority = seniorityKey(opening.seniority());
+    return seniority.equals("intern") || seniority.equals("entry");
+  }
+
+  private static String seniorityKey(String raw) {
+    if (raw == null) return "";
+    return switch (raw.strip().toLowerCase(Locale.ROOT)) {
+      case "intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+" ->
+          raw.strip().toLowerCase(Locale.ROOT);
+      default -> "";
+    };
+  }
+
+  private static String seniorityLabel(String key) {
+    return switch (key) {
+      case "mid" -> "mid-level";
+      case "lead/staff" -> "lead";
+      case "intern", "entry", "senior", "principal", "manager", "director+" -> key;
+      default -> key;
+    };
+  }
+
+  private static boolean reversed(SearchQuery search) {
+    return search.experienceMin() != null
+        && search.experienceMax() != null
+        && search.experienceMin() > search.experienceMax();
+  }
+
+  private static boolean bounds(SearchQuery search) {
+    return !reversed(search) && (search.experienceMin() != null || search.experienceMax() != null);
+  }
+
+  private static String experienceLine(
+      String prefix, String suffix, YearRange range, SearchQuery search, Fit fit) {
+    String tail =
+        fit.gap == 0
+            ? "inside your " + searchYears(search) + "."
+            : (fit.gap == 1 ? "1 year outside your " : fit.gap + " years outside your ")
+                + searchYears(search)
+                + ".";
+    return prefix + years(range) + suffix + tail;
+  }
+
+  private static String years(YearRange range) {
+    if (range.min() != null && range.max() != null) return range.min() + "-" + range.max() + " years";
+    if (range.min() != null) return range.min() + "+ years";
+    if (range.max() != null) return "up to " + range.max() + " years";
+    return "years";
+  }
+
+  private static String searchYears(SearchQuery search) {
+    if (search.experienceMin() != null && search.experienceMax() != null) {
+      return search.experienceMin() + "-" + search.experienceMax() + " year search";
+    }
+    if (search.experienceMin() != null) return search.experienceMin() + "+ year search";
+    if (search.experienceMax() != null) return "up to " + search.experienceMax() + " year search";
+    return "search";
+  }
+
+  private static boolean wantsRemote(SearchQuery search) {
+    return search.remoteIndia() || containsMode(search.workModes(), "remote");
+  }
+
+  private static boolean remoteOpen(JobOpening opening) {
+    return "remote".equals(mode(opening.workMode())) && indiaScope(opening.remoteScope());
+  }
+
+  private static boolean indiaScope(String scope) {
+    if (scope == null) return false;
+    return switch (scope.strip().toLowerCase(Locale.ROOT)) {
+      case "india", "apac", "worldwide" -> true;
+      default -> false;
+    };
+  }
+
+  private static boolean hasCity(List<String> locations) {
+    for (String location : locations) {
+      if (location != null && !ProfileCatalog.norm(location).isEmpty()) return true;
+    }
+    return false;
+  }
+
+  private static boolean cityMatch(List<String> wanted, List<String> stated) {
+    for (String city : wanted) {
+      String left = ProfileCatalog.norm(city);
+      if (left.isEmpty()) continue;
+      for (String location : stated) {
+        String right = ProfileCatalog.norm(location);
+        if (right.isEmpty()) continue;
+        if (right.equals(left)) return true;
+        if (left.length() >= 3 && right.length() >= 3 && (right.contains(left) || left.contains(right))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static String matchedCity(List<String> wanted, List<String> stated) {
+    for (String location : stated) {
+      if (cityMatch(wanted, List.of(location))) return clip(location);
+    }
+    return displayCity(stated);
+  }
+
+  private static String displayCity(JobOpening opening) {
+    return displayCity(opening.locations());
+  }
+
+  private static String displayCity(List<String> locations) {
+    for (String location : locations) if (location != null && !location.isBlank()) return clip(location);
+    return "The stated location";
+  }
+
+  private static String clip(String value) {
+    String trimmed = value.strip();
+    return trimmed.length() <= 60 ? trimmed : trimmed.substring(0, 60);
+  }
+
+  private static String modeSentence(String actual, List<String> wanted) {
+    if (actual.isEmpty()) return "Work mode not stated.";
+    if (wanted.isEmpty() || wanted.contains(actual)) return "Work mode is " + actual + ".";
+    return "Work mode is " + actual + ", outside your preferences.";
+  }
+
+  private static String mode(String raw) {
+    if (raw == null) return "";
+    return switch (raw.strip().toLowerCase(Locale.ROOT)) {
+      case "remote", "hybrid", "onsite" -> raw.strip().toLowerCase(Locale.ROOT);
+      default -> "";
+    };
+  }
+
+  private static String jobType(String raw) {
+    if (raw == null) return "";
+    String value = raw.strip().toLowerCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+    return switch (value) {
+      case "full_time", "fulltime" -> "full_time";
+      case "part_time", "parttime" -> "part_time";
+      case "internship", "contract", "apprenticeship" -> value;
+      default -> "";
+    };
+  }
+
+  private static List<String> normalizeTypes(List<String> values) {
+    var out = new ArrayList<String>();
+    var seen = new HashSet<String>();
+    for (String value : values) {
+      String type = jobType(value);
+      if (!type.isEmpty() && seen.add(type)) out.add(type);
+    }
+    return out;
+  }
+
+  private static List<String> normalizeModes(List<String> values) {
+    var out = new ArrayList<String>();
+    var seen = new HashSet<String>();
+    for (String value : values) {
+      String workMode = mode(value);
+      if (!workMode.isEmpty() && seen.add(workMode)) out.add(workMode);
+    }
+    return out;
+  }
+
+  private static boolean containsMode(List<String> values, String expected) {
+    return normalizeModes(values).contains(expected);
+  }
+
+  static Integer levelRank(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    String text = ProfileCatalog.norm(raw);
+    if (text.contains("phd")
+        || text.contains("ph.d")
+        || phrase(text, "ph d")
+        || phrase(text, "doctorate")
+        || phrase(text, "doctoral")) return 4;
+    if (text.contains("master")
+        || text.contains("m.tech")
+        || text.contains("mtech")
+        || text.contains("m.sc")
+        || text.contains("msc")
+        || phrase(text, "m sc")
+        || phrase(text, "m tech")
+        || phrase(text, "mba")
+        || phrase(text, "mca")) return 3;
+    if (text.contains("bachelor")
+        || text.contains("b.tech")
+        || text.contains("btech")
+        || text.contains("b.sc")
+        || text.contains("bsc")
+        || text.contains("b.e")
+        || phrase(text, "b e")) return 2;
+    if (text.contains("diploma")) return 1;
+    return null;
+  }
+
+  static Set<String> fieldsOf(String branch) {
+    if (branch == null || branch.isBlank()) return Set.of();
+    String text = ProfileCatalog.norm(branch);
+    var out = new LinkedHashSet<String>();
+    if (phrase(text, "computer science") || phrase(text, "cse") || phrase(text, "cs")) out.add("cs");
+    if (phrase(text, "information technology") || phrase(text, "it")) out.add("it");
+    if (phrase(text, "electronics") || phrase(text, "ece")) out.add("ece");
+    if (phrase(text, "electrical") || phrase(text, "ee")) out.add("ee");
+    if (phrase(text, "mca")) out.add("mca");
+    if (phrase(text, "engineering")) out.add("any engineering");
+    return out;
+  }
+
+  private static boolean engineeringFamily(Set<String> fields) {
+    return fields.contains("cs")
+        || fields.contains("it")
+        || fields.contains("ece")
+        || fields.contains("ee")
+        || fields.contains("mca")
+        || fields.contains("any engineering");
+  }
+
+  private static String canonField(String raw) {
+    String text = ProfileCatalog.norm(raw == null ? "" : raw);
+    if (text.isEmpty()) return "";
+    if (phrase(text, "any degree") || text.equals("any")) return "any degree";
+    if (phrase(text, "any engineering") || text.equals("engineering")) return "any engineering";
+    if (text.equals("cs") || phrase(text, "computer science")) return "cs";
+    if (text.equals("it") || phrase(text, "information technology")) return "it";
+    if (text.equals("ece") || text.equals("electronics")) return "ece";
+    if (text.equals("ee") || text.equals("electrical")) return "ee";
+    if (text.equals("mca")) return "mca";
+    return "";
+  }
+
+  private static boolean phrase(String normalized, String token) {
+    return (" " + normalized + " ").contains(" " + token + " ");
+  }
+
+  private static boolean percentGrade(String grade) {
+    String text = grade.toLowerCase(Locale.ROOT);
+    return text.contains("%") || text.contains("percent");
+  }
+
+  private static Double leadingNumber(String raw) {
+    if (raw == null) return null;
+    String text = raw.strip();
+    int start = 0;
+    while (start < text.length() && !Character.isDigit(text.charAt(start))) start++;
+    if (start >= text.length()) return null;
+    int end = start;
+    boolean dot = false;
+    while (end < text.length()) {
+      char character = text.charAt(end);
+      if (Character.isDigit(character)) end++;
+      else if (character == '.' && !dot) {
+        dot = true;
+        end++;
+      } else break;
+    }
+    try {
+      return Double.valueOf(text.substring(start, end));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  private static boolean sameCompany(String left, String right) {
+    return left.strip().toLowerCase(Locale.ROOT).equals(right.strip().toLowerCase(Locale.ROOT));
+  }
+
+  private static int bandRank(String band) {
+    return switch (band == null ? "" : band) {
+      case "Strong match" -> 0;
+      case "Good match" -> 1;
+      case "Possible match" -> 2;
+      case "Show more" -> 3;
+      default -> 4;
+    };
+  }
+
+  private static int compareTime(Instant left, Instant right) {
+    if (left == null && right == null) return 0;
+    if (left == null) return 1;
+    if (right == null) return -1;
+    return right.compareTo(left);
+  }
+
+  private static List<String> names(List<Hit> hits, int limit) {
+    var out = new ArrayList<String>();
+    for (int i = 0; i < hits.size() && out.size() < limit; i++) out.add(hits.get(i).name);
+    return List.copyOf(out);
+  }
+
+  private static Prerequisite pass(String id, String detail) {
+    return new Prerequisite(id, "pass", detail);
+  }
+
+  private static Prerequisite fail(String id, String detail) {
+    return new Prerequisite(id, "fail", detail);
+  }
+
+  private static Prerequisite na(String id, String detail) {
+    return new Prerequisite(id, "not_applicable", detail);
+  }
+
+  private static Prerequisite unknown(String id, String detail) {
+    return new Prerequisite(id, "unknown", detail);
+  }
+
+  private static List<String> clean(List<String> values) {
+    if (values == null || values.isEmpty()) return List.of();
+    var out = new ArrayList<String>();
+    for (String value : values) if (value != null && !value.isBlank()) out.add(value.strip());
+    return List.copyOf(out);
+  }
+
+  private static List<Integer> cleanInts(List<Integer> values) {
+    if (values == null || values.isEmpty()) return List.of();
+    var out = new ArrayList<Integer>();
+    for (Integer value : values) if (value != null) out.add(value);
+    return List.copyOf(out);
+  }
+
+  private static <T> List<T> cleanUses(List<T> values) {
+    if (values == null || values.isEmpty()) return List.of();
+    var out = new ArrayList<T>();
+    for (T value : values) if (value != null) out.add(value);
+    return List.copyOf(out);
+  }
+
+  private static String blankToNull(String value) {
+    if (value == null || value.isBlank()) return null;
+    return value.strip();
+  }
+
+  private static void collectSkills(JsonNode skills, List<SkillSignal> into) {
+    if (skills == null || !skills.isArray()) return;
+    for (JsonNode skill : skills) {
+      if (skill == null || !skill.isObject()) continue;
+      String name = text(skill, "name");
+      if (!name.isEmpty()) into.add(new SkillSignal(name, bool(skill, "custom")));
+    }
+  }
+
+  private static void collectUses(JsonNode rows, List<SkillUse> into, boolean experience) {
+    if (rows == null || !rows.isArray()) return;
+    for (JsonNode row : rows) {
+      if (row == null || !row.isObject()) continue;
+      LocalDate end = parseDate(text(row, "end"));
+      boolean ongoing = experience && bool(row, "ongoing");
+      JsonNode skills = row.get("skills");
+      if (skills == null || !skills.isArray()) continue;
+      for (JsonNode skill : skills) {
+        if (skill == null || !skill.isObject()) continue;
+        String name = text(skill, "name");
+        if (name.isEmpty()) continue;
+        into.add(new SkillUse(name, bool(skill, "custom"), end, ongoing, end != null || ongoing));
+      }
+    }
+  }
+
+  private static String text(JsonNode node, String field) {
+    if (node == null || !node.isObject()) return "";
+    JsonNode value = node.get(field);
+    if (value == null || !value.isString()) return "";
+    return value.asText().strip();
+  }
+
+  private static boolean bool(JsonNode node, String field) {
+    if (node == null || !node.isObject()) return false;
+    JsonNode value = node.get(field);
+    return value != null && value.isBoolean() && value.asBoolean();
+  }
+
+  private static List<String> strings(JsonNode node) {
+    if (node == null || !node.isArray()) return List.of();
+    var out = new ArrayList<String>();
+    for (JsonNode value : node) if (value != null && value.isString()) out.add(value.asText());
+    return List.copyOf(out);
+  }
+
+  private static LocalDate parseDate(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    try {
+      if (raw.matches("\\d{4}-\\d{2}")) return YearMonth.parse(raw).atDay(1);
+      if (raw.matches("\\d{4}-\\d{2}-\\d{2}")) return LocalDate.parse(raw);
+    } catch (DateTimeParseException e) {
+      return null;
+    }
+    return null;
+  }
+
+  private static Integer yearOf(String raw) {
+    LocalDate date = parseDate(raw);
+    return date == null ? null : date.getYear();
+  }
+
+  private static JsonNode fact(JsonNode details, String field) {
+    if (details == null || !details.isObject()) return null;
+    JsonNode node = details.get(field);
+    if (node == null || !node.isObject()) return null;
+    return node;
+  }
+
+  private static String strFact(JsonNode details, String field) {
+    JsonNode node = fact(details, field);
+    if (node == null) return "";
+    JsonNode value = node.get("value");
+    return value != null && value.isString() ? value.asText() : "";
+  }
+
+  private static String confidence(JsonNode details, String field) {
+    JsonNode node = fact(details, field);
+    if (node == null) return "";
+    JsonNode value = node.get("confidence");
+    return value != null && value.isString() ? value.asText() : "";
+  }
+
+  private static Integer intFact(JsonNode details, String field) {
+    JsonNode node = fact(details, field);
+    if (node == null) return null;
+    JsonNode value = node.get("value");
+    if (value == null || !value.isNumber()) return null;
+    return (int) value.asDouble();
+  }
+
+  private static boolean boolFact(JsonNode details, String field) {
+    JsonNode node = fact(details, field);
+    if (node == null) return false;
+    JsonNode value = node.get("value");
+    return value != null && value.isBoolean() && value.asBoolean();
+  }
+
+  private static List<String> strs(JsonNode details, String field) {
+    JsonNode node = fact(details, field);
+    if (node == null) return List.of();
+    JsonNode value = node.get("value");
+    if (value == null || !value.isArray()) return List.of();
+    var out = new ArrayList<String>();
+    for (JsonNode item : value) if (item != null && item.isString()) out.add(item.asText());
+    return List.copyOf(out);
+  }
+
+  private static List<Integer> batchYears(JsonNode details) {
+    JsonNode node = fact(details, "batch_years");
+    if (node == null) return List.of();
+    JsonNode value = node.get("value");
+    if (value == null || !value.isArray()) return List.of();
+    var out = new ArrayList<Integer>();
+    for (JsonNode item : value) {
+      if (item == null) continue;
+      if (item.isNumber()) out.add((int) item.asDouble());
+      else if (item.isString()) {
+        try {
+          out.add(Integer.valueOf(item.asText().strip()));
+        } catch (NumberFormatException e) {
+          // Ignore a batch token that is not a year.
+        }
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  private record Wanted(String key, String name, boolean required, int weight) {}
+
+  private record Hit(String name, boolean required, int strength) {}
+
+  private record Indexed(Map<String, Integer> strength) {}
+
+  private record Fit(int milli, int gap) {}
+
+  private record SkillPart(int milli, String evidence, List<String> matched, List<String> missing) {}
+
+  private record RolePart(int milli, String evidence, String line) {}
+
+  private record ExpPart(
+      int milli,
+      String evidence,
+      String line,
+      String provenance,
+      YearRange stated,
+      YearRange suggested) {}
+
+  private record LocPart(int milli, String evidence, String line) {}
+}

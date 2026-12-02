@@ -85,7 +85,7 @@ no production rollout or profile/matching completion is claimed.
 | AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
-| AU-10 / MA-* | todo | | | Account deletion and matching remain separate slices. |
+| AU-10 / MA-* | todo | | | Account deletion remains later. MA-1, MA-1b, MA-3 and MA-4 scoring is in the 05a section. MA-2 and MA-5…MA-10 remain later. |
 | DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`; `Profiles`, `Resumes` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; private résumé metadata + upload admission implemented; search/tracker records deferred. |
 | PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
 | PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
@@ -304,3 +304,14 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 |---|---|---|---|---|
 | D-071 | kept | `styles.ts` divider and contained scroll; `render.ts` separator; `panel.ts` drag, arrows, wheel | existing `http.test.ts` separator cases; `live-jobs.spec.ts`; `jobs-fallback.spec.ts` | Phone sheet stays full screen. Standalone detail has no divider. Public preview, sign-in return, Apply, Share, focus, Back/Escape and the saved notice stay. |
 | D-072 | corrected | `--line` `#303035` / `#d4d4d8` on static cards and panels; `--edge` `#8a8a96` / `#6a6a74` on fields, buttons and checks; focus stays `--accent` plus `--accent-glow`; `/check.svg` and `/check-light.svg` | `http.test.ts` tokens, both check assets, and `img-src 'self'` without a data URL; `theme-palette.spec.ts` reads pixels from a checked box in both themes | A blocked image leaves a solid orange square, which the pixel samples reject. |
+
+## 05a — matching score core (2026-12-02)
+
+Scoring only. No route, migration, UI, personal-data write, or production read. Evidence: `docs/reports/05a-matching-core.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| MA-1 | partial | `Matching` weights 50/20/20/10; `ProfileCatalog` aliases | `MatchingTest` band edges, aliases, missing-vs-known, deterministic repeats | Percentage and compact reasons only. Freshness orders inside a band. No on-demand SQL or snapshot. |
+| MA-1b | partial | required weight 3, preferred weight 1; education/batch/CGPA/percent checks behind `educationEligibility` | alias collapse, required-vs-preferred, education unknown-vs-miss | Catalog names, not `jobs.skills` serial IDs. Level and years on a profile skill are ignored. |
+| MA-3 | partial | `Matching.band` | 80/79, 60/59, 40/39, 100, 50, 0 | Strong / Good / Possible / Show more. No match badge in the UI. |
+| MA-4 | partial | `Matching.Reasons` | top matched and missing skills, one experience line, one location line, one role line | Employer years and “Naukri24x7 suggested” title years stay separate. |
