@@ -447,7 +447,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(!panelHost)return;
     let bar=panelHost.querySelector<HTMLElement>(".profile-panel-bar");
     if(!bar){
-      bar=node("div","",{class:"profile-panel-bar"});panelHost.prepend(bar);
+      bar=node("div","",{class:"profile-panel-bar"});panelHost.insertBefore(bar,panelHost.firstChild);
       const back=button("← Back to job",()=>{},"btn tiny");back.setAttribute("data-back-to-job","");back.hidden=true;
       const expand=button("⤢",()=>{},"btn tiny pane-icon");expand.dataset.paneExpand="profile";expand.setAttribute("aria-label","Expand profile");
       const close=button("×",()=>{if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel(true);},"btn tiny pane-icon");
@@ -487,7 +487,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
         more.textContent=open?"Less":"More";
         more.setAttribute("aria-expanded",String(open));
       },"entry-more");
-      more.setAttribute("aria-expanded","false");text.after(more);
+      more.setAttribute("aria-expanded","false");text.parentNode?.insertBefore(more,text.nextSibling);
     }
   }
   function renderSaved():void{if(!root||!savedProfile)return;const p=savedProfile;screen="saved";root.setAttribute("aria-busy","false");root.dataset.mode="saved";root.dataset.view="saved";const name=txt(p.basics?.name)||"Your profile",headline=txt(p.basics?.headline),detail=hasDetail(p);
@@ -522,7 +522,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
         if(count)append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
         for(const item of body.querySelectorAll<HTMLElement>(".entry")){
           const label=item.querySelector(".entry-title")?.textContent||title;
-          item.prepend(profileTile(label,"identity-tile entry-tile"));
+          item.insertBefore(profileTile(label,"identity-tile entry-tile"),item.firstChild);
           addReadMore(item);
         }
         append(section,bar,body);append(saved,section);
@@ -597,7 +597,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     opener=trigger;if(!scrollMarked)panelScroll=window.scrollY;scrollMarked=false;
     panelHost=node("div","",{id:"profile-panel",class:"profile-panel",role:"dialog","aria-modal":"false","aria-label":"Your profile","data-jobs-scroll":String(panelScroll)});
     const body=node("section","",{id:"profile-panel-body",class:"profile-app","aria-busy":"true","data-mode":"saved"});
-    body.innerHTML=viewFrame;append(panelHost,body);workspace.append(panelHost);
+    body.innerHTML=viewFrame;append(panelHost,body);workspace.appendChild(panelHost);
     surface="panel";root=body;savedBody=body;screen="saved";directEdit=false;returnToSaved=false;bindSurface(body);
     syncPanelBar();
     workspace.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:true,history:historyChange}}));
@@ -637,7 +637,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     window.addEventListener("pagehide",()=>{dirty=false;generation++;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;csrf="";catalog={skills:[],roles:[]};catalogReady=false;if(surface==="page"&&root){root.replaceChildren();document.title="naukri24x7";}removeEditorDialog();panelHost?.remove();panelHost=null;savedBody=null;if(surface==="panel")root=null;});
     window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
     window.addEventListener("popstate",()=>{if(surface!=="page"||!root)return;const editing=new URLSearchParams(location.search).get("edit")==="1";if(screen==="editor"&&!editing){if(!allowLeave("Leave this page? Your unsaved profile changes will be lost.")){history.pushState({profile:"edit"},"","/profile?edit=1");return;}dirty=false;clearImport();if(savedProfile)draft=prepare(structuredClone(savedProfile));screen="saved";returnToSaved=false;directEdit=false;renderSaved();}});
-    const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",()=>ended());
+    window.addEventListener("naukri247-signout",ended);
+    const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("naukri247-account"):null;channel?.addEventListener("message",ended);
     const openerLink=document.getElementById("open-profile");
     if(workspace&&openerLink&&openerLink.dataset.profileBound!=="1"){
       openerLink.dataset.profileBound="1";

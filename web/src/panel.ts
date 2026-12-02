@@ -219,6 +219,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       button.setAttribute("aria-pressed", String(resultsHidden));
       button.setAttribute("aria-label", resultsHidden ? "Show results" : "Hide results");
       if (button.matches(".jobs-intro button")) button.hidden = !resultsHidden || !resultsOnly;
+      if (button.closest(".profile-panel")) button.hidden = revealJob;
     });
     syncPager(job);
     syncSplits(job, profile, columns, revealJob, revealProfile);
@@ -806,6 +807,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     document.title = "naukri24x7";
   }
   window.addEventListener("pagehide", scrub);
+  window.addEventListener("naukri247-signout", scrub);
   if (typeof BroadcastChannel !== "undefined" && document.getElementById("header-signout")) {
     var channel = new BroadcastChannel("naukri247-account");
     channel.addEventListener("message", function() { scrub(); location.assign("/signin"); });
@@ -903,7 +905,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     stepJob(event.key === "j" ? "next" : "prev");
   });
   document.addEventListener("keydown", function(event) {
-    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !root.hasAttribute("data-workspace-overlay")) return;
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !root.hasAttribute("data-workspace-overlay") || document.querySelector("dialog[open]")) return;
     var panel = focusedPane === "context" ? contextPane() : detailPane();
     if (!panel) return;
     var items = focusables(panel);
