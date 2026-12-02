@@ -1,0 +1,390 @@
+import { expect, test } from "./ci-test.ts";
+import { isolatedSession } from "./auth-fixture.ts";
+import type { Page, TestInfo } from "@playwright/test";
+
+test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Requires isolated connected API");
+
+const skill = (name: string, group = "languages") => ({ name, custom: false, group, level: "", years: null });
+const PROFILE = {
+  basics: {
+    name: "Layout Example",
+    headline: "Firmware and backend student",
+    city: "Delhi NCR",
+    contactEmail: "layout@example.test",
+    phone: "+91 90000 00000",
+    links: [{ label: "GitHub", url: "https://github.com/layout-example" }, { label: "LeetCode", url: "https://leetcode.com/u/layout-example" }],
+  },
+  summary: "Synthetic profile for the saved view.",
+  education: [{ institute: "Synthetic Institute of Technology", degree: "BTech", branch: "Electronics and Communication", start: "2023-08", end: "2027-06", expectedGraduation: true, grade: "8.7/10", coursework: ["Digital design", "Operating systems"] }],
+  experience: [{ company: "Example Devices", role: "Firmware intern", type: "internship", start: "2026-05", end: "2026-07", location: "Bengaluru", workMode: "hybrid", skills: [skill("Python")], bullets: ["Built a sensor simulator"] }],
+  projects: [{ title: "Sensor Sandbox", oneLiner: "Simulates connected sensors for testing.", role: "Developer", teamSize: 1, start: "2025-01", end: "2025-04", links: [{ label: "Code", url: "https://github.com/layout-example/sandbox" }], skills: [skill("Go")], bullets: ["Designed the device emulator"] }],
+  skills: [skill("Python"), skill("Go"), skill("JavaScript"), skill("PostgreSQL", "databases"), skill("Kubernetes", "cloud_devops")],
+  achievements: [{ title: "Synthetic hackathon winner", issuer: "Example Club", date: "2025-03-01", description: "Created for CI evidence only" }],
+  preferences: { jobTypes: ["internship"], workModes: ["remote", "hybrid"], locations: ["Delhi NCR"], remoteIndia: true },
+};
+
+async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  const panelOpen = await page.locator("#profile-panel").count();
+  if (panelOpen === 0) await page.evaluate(() => scrollTo(0, 0));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const path = info.outputPath(`profile-view-${label}-${info.project.name}.png`);
+  await page.screenshot({ path, fullPage: panelOpen === 0 });
+  await info.attach(label, { path, contentType: "image/png" });
+}
+
+async function answerConfirm(page: Page, action: () => Promise<void>, accept: boolean): Promise<void> {
+  const pending = new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("confirm dialog did not open")), 8000);
+    page.once("dialog", (dialog) => {
+      clearTimeout(timer);
+      const type = dialog.type();
+      void (accept ? dialog.accept() : dialog.dismiss()).then(() => resolve(type), reject);
+    });
+  });
+  pending.catch(() => undefined);
+  await action();
+  expect(await pending).toBe("confirm");
+}
+
+async function theme(page: Page, value: "dark" | "light", ready: () => Promise<void>): Promise<void> {
+  if (await page.locator("html").getAttribute("data-theme") !== value) {
+    await page.getByRole("button", { name: /theme/i }).click();
+    await ready();
+  }
+  await expect(page.locator("html")).toHaveAttribute("data-theme", value);
+}
+
+async function saveProfile(page: Page, profile: object): Promise<void> {
+  const boot = await (await page.request.get("/api/auth/me")).json();
+  expect((await page.request.put("/api/profile", {
+    headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": boot.csrf as string },
+    data: { version: 0, profile },
+  })).status()).toBe(200);
+}
+
+test("saved profile view loads without edit data, then edits with save and cancel", async ({ page, request }, info) => {
+  info.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await isolatedSession(page, request, "view-" + info.project.name);
+  let catalog = 0;
+  let copies = 0;
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path === "/api/profile/catalog") catalog += 1;
+    if (path === "/api/profile/resume" && req.method() === "GET") copies += 1;
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await held;
+    await route.continue();
+  });
+  await page.goto("/profile", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#profile-save-state")).toHaveText("Loading your profile…");
+  await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
+  await shot(page, info, "page-loading-dark");
+  release();
+  await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
+  await expect(page.getByText("Add a headline that describes what you do.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing else is saved yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add the missing sections", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Education", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Nothing here yet.", { exact: true })).toHaveCount(0);
+  await expect(page.locator("#profile-editor").getByText(/employers/i)).toHaveCount(0);
+  const emptyName = await page.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(emptyName).toBeLessThanOrEqual(36);
+  expect(catalog).toBe(0);
+  expect(copies).toBe(0);
+  expect(page.url()).not.toContain("Browse");
+  expect(await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }))).toEqual({ local: [], session: [] });
+  await shot(page, info, "page-empty-dark");
+  await theme(page, "light", async () => { await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible(); });
+  await shot(page, info, "page-empty-light");
+
+  await saveProfile(page, PROFILE);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "https://github.com/layout-example");
+  await expect(page.getByText("Synthetic Institute of Technology", { exact: true })).toBeVisible();
+  await expect(page.getByText("Aug 2023 – Jun 2027 (expected)", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Education", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Some sections are still empty", exact: true })).toBeVisible();
+  await expect(page.getByText("Certifications, Publications, Availability.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Certifications", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Nothing here yet.", { exact: true })).toHaveCount(0);
+  if (info.project.name !== "mobile-360") {
+    const app = (await page.locator("#profile-editor").boundingBox())!;
+    expect(app.width).toBeLessThanOrEqual(940);
+    expect(app.width).toBeGreaterThan(640);
+  }
+  expect(page.url()).not.toContain("Layout");
+  expect(page.url()).not.toContain("layout@example.test");
+  await shot(page, info, "page-populated-light");
+  await theme(page, "dark", async () => { await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible(); });
+  await shot(page, info, "page-populated-dark");
+
+  let editorRelease!: () => void;
+  const editorHeld = new Promise<void>((resolve) => { editorRelease = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile/catalog", async (route) => { await editorHeld; await route.continue(); });
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await expect(page).toHaveURL(/\/profile\?edit=1$/);
+  await expect(page.locator("#profile-save-state")).toHaveText("Loading the editor…");
+  await shot(page, info, "page-editor-loading-dark");
+  editorRelease();
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Layout Example");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(page.getByText("Upload resume", { exact: true })).toBeVisible();
+  await expect(page.locator(".profile-tools")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save profile", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  expect(catalog).toBeGreaterThan(0);
+  await shot(page, info, "page-editing-dark");
+  await theme(page, "light", async () => {
+    await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+    await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+  });
+  await shot(page, info, "page-editing-light");
+
+  await page.getByLabel("Current city", { exact: true }).fill("Discarded city");
+  await answerConfirm(page, () => page.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(page.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Discarded city", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await expect(page.getByLabel("Headline", { exact: true })).toBeVisible();
+  await page.getByLabel("Headline", { exact: true }).fill("Saved from the view");
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(page.getByText("Saved from the view", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Saved from the view", { exact: true })).toBeVisible();
+
+  await page.route((url) => url.pathname === "/api/profile", (route) => route.request().method() === "GET"
+    ? route.fulfill({ status: 503, contentType: "application/json", body: '{"code":"unavailable"}' })
+    : route.continue());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your profile is taking a break", exact: true })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
+  expect(errors).toEqual([]);
+});
+
+test("jobs profile panel keeps the list, edits one section, and restores focus", async ({ page, request, context }, info) => {
+  info.setTimeout(180_000);
+  const session = await isolatedSession(page, request, "panel-" + info.project.name);
+  await saveProfile(page, PROFILE);
+  await page.goto("/jobs?q=paypal");
+  await expect(page.getByText("Browse jobs", { exact: true })).toBeVisible();
+  const cards = await page.locator(".card").count();
+  const profileLink = page.locator("#open-profile");
+  await expect(profileLink).toHaveAttribute("href", "/profile");
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await held;
+    await route.continue();
+  });
+  await profileLink.click();
+  const panel = page.locator("#profile-panel");
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  await expect(panel.locator("#profile-save-state")).toHaveText("Loading your profile…");
+  await expect(panel).toHaveAttribute("aria-label", "Your profile");
+  await expect(panel).toHaveAccessibleName(/^Your profile$/);
+  await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await shot(page, info, "panel-loading-dark");
+  release();
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await expect(panel).toHaveAccessibleName(/^Layout Example$/);
+  const panelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(panelName).toBeLessThanOrEqual(24);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeEnabled();
+  await expect(panel.getByRole("link", { name: "Open full page", exact: true })).toHaveAttribute("href", "/profile");
+  const box = (await panel.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  if (info.project.name === "mobile-360") {
+    expect(box.width).toBeGreaterThanOrEqual(viewport.width - 1);
+    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 1);
+    expect(box.x).toBeLessThanOrEqual(1);
+    expect(box.y).toBeLessThanOrEqual(1);
+  } else {
+    expect(box.width).toBeLessThan(480);
+    expect(box.height).toBeGreaterThanOrEqual(viewport.height - 110);
+    expect(box.x).toBeGreaterThan(700);
+    expect(box.y).toBeGreaterThanOrEqual(90);
+  }
+  await panel.locator("#profile-panel-close").focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("#profile-panel"))).toBe(true);
+  await shot(page, info, "panel-populated-dark");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await theme(page, "light", async () => {
+    await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+    await profileLink.click();
+    await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  });
+  await shot(page, info, "panel-populated-light");
+
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.getByLabel("Full name", { exact: true })).toBeVisible();
+  const nameBox = (await panel.getByLabel("Full name", { exact: true }).boundingBox())!;
+  expect(nameBox.y + nameBox.height).toBeLessThan(viewport.height);
+  await expect(panel.getByText("Upload resume", { exact: true })).toBeHidden();
+  const saveBox = (await panel.getByRole("button", { name: "Save profile", exact: true }).boundingBox())!;
+  const cancelBox = (await panel.getByRole("button", { name: "Cancel", exact: true }).boundingBox())!;
+  expect(saveBox.y).toBeGreaterThan(nameBox.y);
+  expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(viewport.height + 2);
+  expect(cancelBox.y + cancelBox.height).toBeLessThanOrEqual(viewport.height + 2);
+  await expect(panel.locator(".profile-preview")).toBeHidden();
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  await shot(page, info, "panel-editing-light");
+  const kept = panel.getByLabel("Headline", { exact: true });
+  await kept.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await kept.fill("Kept after a dismissed close", { timeout: 15000 });
+  await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 }), false);
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
+  await answerConfirm(page, () => panel.getByRole("link", { name: "Open full page", exact: true }).click({ timeout: 15000 }), false);
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  await panel.getByLabel("Headline", { exact: true }).fill("Saved in the panel");
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(panel.getByText("Saved in the panel", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await expect(panel.getByLabel("Current city", { exact: true })).toBeVisible();
+  const city = panel.getByLabel("Current city", { exact: true });
+  await city.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await city.fill("Panel discard");
+  await answerConfirm(page, () => panel.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
+  await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(profileLink).toBeFocused();
+  if (info.project.name !== "mobile-360") {
+    await page.keyboard.press("Enter");
+    await expect(panel).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(profileLink).toBeFocused();
+  }
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  expect(await page.locator(".card").count()).toBe(cards);
+  await page.evaluate(() => scrollTo(0, 80));
+  const again = await page.evaluate(() => scrollY);
+  await page.evaluate(() => {
+    const link = document.getElementById("open-profile");
+    link?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+  await expect(panel).toHaveCount(1);
+  const restored = await page.evaluate(() => {
+    const saved = document.getElementById("profile-panel")?.dataset.jobsScroll ?? "";
+    scrollTo(0, 0);
+    document.getElementById("profile-panel-close")?.click();
+    return saved + "=" + scrollY;
+  });
+  expect(restored).toBe(again + "=" + again);
+  await expect(panel).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.profileListeners)).toBe("1");
+
+  await profileLink.click();
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/accounts");
+  await expect(other.getByRole("heading", { name: "Account & sessions", exact: true })).toBeVisible();
+  await other.getByRole("button", { name: "Sign out this session", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Sign in to open your profile", exact: true })).toBeVisible();
+  await expect(page.getByText(session.email, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Layout Example", { exact: true })).toHaveCount(0);
+  await other.close();
+});
+
+test("an empty profile is useful in the jobs panel", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  await isolatedSession(page, request, "panel-empty-" + info.project.name);
+  await page.goto("/jobs");
+  await expect(page.locator("#open-profile")).toBeVisible();
+  await page.locator("#open-profile").click();
+  const panel = page.locator("#profile-panel");
+  await expect(panel.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+  await expect(panel.getByText("Add a headline that describes what you do.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Nothing else is saved yet", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Education", exact: true })).toHaveCount(0);
+  await expect(panel.getByText(/employers/i)).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Edit profile", exact: true })).toBeEnabled();
+  const emptyPanelName = await panel.locator(".profile-identity h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(emptyPanelName).toBeLessThanOrEqual(24);
+  await shot(page, info, "panel-empty-dark");
+  await page.keyboard.press("Escape");
+  await theme(page, "light", async () => {
+    await page.locator("#open-profile").click();
+    await expect(panel.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+  });
+  await shot(page, info, "panel-empty-light");
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
+});
+
+test("panel cancel, close and open-full-page wait for a save already in flight", async ({ page, request }, info) => {
+  info.setTimeout(120_000);
+  await isolatedSession(page, request, "panel-save-" + info.project.name);
+  await saveProfile(page, PROFILE);
+  await page.goto("/jobs?q=paypal");
+  await page.locator("#open-profile").click();
+  const panel = page.locator("#profile-panel");
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await expect(panel.getByLabel("Headline", { exact: true })).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await held;
+    await route.continue();
+  });
+  let confirmations = 0;
+  page.on("dialog", async (dialog) => { confirmations += 1; await dialog.dismiss(); });
+  await panel.getByLabel("Headline", { exact: true }).fill("Held save");
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(panel.locator("#profile-message")).toHaveText("Saving…");
+  await panel.getByRole("button", { name: "Cancel", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
+  await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("link", { name: "Open full page", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
+  expect(confirmations).toBe(0);
+  release();
+  await expect(panel.getByText("Held save", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Headline", { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/jobs\?q=paypal/);
+});

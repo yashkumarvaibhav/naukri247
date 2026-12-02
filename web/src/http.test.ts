@@ -975,7 +975,7 @@ test("D-051 display name stays in every page title and header, including unavail
       assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
       const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
       assert.ok(footer.includes('href="/privacy"') && footer.includes(FOOTER_DISCLAIMER), path);
-      assert.equal(html.includes("function profileClient"), path === "/profile", path);
+      assert.equal(html.includes("function profileClient"), path === "/profile" || path === "/jobs" || path === "/jobs/soft-paypal", path);
     }
   }
   assert.ok((await renderFailure().text()).includes(FOOTER_DISCLAIMER));
@@ -1034,4 +1034,28 @@ test("D-072 black and orange tokens, theme-color and favicon", async () => {
   assert.match(lightMark, /stroke="#ffffff"/);
   assert.match(lightMark, /M2 6\.2 4\.6 9 10 3/);
   assert.equal((await get("/check.svg")).headers.get("content-type"), "image/svg+xml; charset=utf-8");
+});
+
+test("profile opens on the saved view and drops every query except edit=1", async () => {
+  const viewResponse = await get("/profile");
+  assert.match(viewResponse.headers.get("cache-control") ?? "", /private, no-store/);
+  const viewHtml = await text(viewResponse);
+  const view = viewHtml.slice(0, viewHtml.indexOf("<script"));
+  assert.match(view, /Your profile/);
+  assert.match(view, /Loading your profile/);
+  assert.equal(view.includes("Build your profile"), false);
+  assert.equal(view.includes("Upload resume"), false);
+  const edit = (await text(await get("/profile?edit=1"))).split("<script")[0]!;
+  assert.match(edit, /Build your profile/);
+  assert.match(edit, /Upload resume/);
+  const leaked = await get("/profile?name=Secret+Person&city=Delhi");
+  assert.equal(leaked.status, 303);
+  assert.equal(leaked.headers.get("location"), "/profile");
+  assert.equal(await leaked.text(), "");
+  const mixed = await get("/profile?edit=1&email=person@example.test");
+  assert.equal(mixed.status, 303);
+  assert.equal(mixed.headers.get("location"), "/profile?edit=1");
+  const jobs = await text(await get("/jobs"));
+  assert.match(jobs, /id="open-profile"/);
+  assert.match(jobs, /href="\/profile"/);
 });

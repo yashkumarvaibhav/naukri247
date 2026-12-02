@@ -168,7 +168,7 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts --output=test-results/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts --output=test-results/production-connected
       - name: Jobs read fails after a valid session, so dev and production show the packaged list with "updated X ago"
         working-directory: web
         env:
@@ -211,6 +211,7 @@ jobs:
             web/test-results/production-connected/**/profile-09-saved-student-*.png
             web/test-results/production-connected/**/profile-15-load-unavailable-*.png
             web/test-results/production-connected/**/profile-16-revoked-scrubbed-*.png
+            web/test-results/production-connected/**/profile-view-*.png
             web/test-results/production-outage/**/account-unavailable-*.png
             web/test-results/production-connected/**/live-*.png
             web/test-results/production-connected/**/shared-*.png

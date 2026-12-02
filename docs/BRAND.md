@@ -67,8 +67,12 @@ are available at `/fonts/licenses.txt`. Google sign-in remains an explicit choic
 - Sticky header 88px (shorter on mobile), translucent with blur, 1px bottom border in `--line`.
 - Generous spacing (sections ~90px vertical padding on desktop); content max width ~1200px.
 - Thin 1px lines instead of heavy shadows; glows use the accent at low alpha.
-- App pages (jobs, profile) use the full app container `min(1680px, 100% − 48px)`. The profile page is a sticky
-  left rail · editor · sticky live preview from 1024 px and stacks with an Edit/Preview toggle below (UX-SPEC §3a).
+- App pages (jobs, profile) use the full app container `min(1680px, 100% − 48px)`. The saved `/profile`
+  view sits in a column about 920 px wide: a compact identity header, populated sections, and on a wide
+  screen a narrative column beside a supporting column (UX-SPEC §3b). Editing keeps the sticky left rail ·
+  editor · sticky live preview from 1024 px and stacks with an Edit/Preview toggle below (UX-SPEC §3a).
+  From Jobs, Profile opens a side panel of the same view (full screen under 720 px) with a smaller identity
+  and the editor fields above a closed resume-and-progress disclosure.
 - Every footer carries the D-060 disclaimer in small muted text under the privacy links.
 
 ## 5. Motion and homepage scrolling

@@ -245,7 +245,7 @@ const PAGE_SCRIPT = `(function(){
 function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
-  const profile = body.includes('id="profile-editor"') ? PROFILE_SCRIPT : "";
+  const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
   const headers = new Headers();
@@ -362,6 +362,11 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (path.length > 1 && path.endsWith("/")) {
     path = path.slice(0, -1);
     return Response.redirect(new URL(path + url.search, url).toString(), 301);
+  }
+  if (path === "/profile" && url.search !== "" && url.search !== "?edit=1") {
+    const edits = url.searchParams.getAll("edit");
+    const location = edits.length === 1 && edits[0] === "1" ? "/profile?edit=1" : "/profile";
+    return new Response(null, { status: 303, headers: { location, "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
   }
   if (path === "/favicon.svg" && request.method === "GET") {
     return new Response(FAVICON_SVG, {
@@ -499,7 +504,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
 
-  if (path === "/profile") return respond(renderProfile(chrome), 200);
+  if (path === "/profile") return respond(renderProfile(chrome, url.search === "?edit=1"), 200);
 
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
   const closed = (live: Live<unknown>): Response | null => {
