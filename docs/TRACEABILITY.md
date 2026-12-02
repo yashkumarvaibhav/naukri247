@@ -360,6 +360,6 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
 | D-077 / 04f | `renderJobPanel` places experience and pay in the 04f detail list | `job-facts.spec.ts` in both themes at 360 and 1280, `panel-interaction.spec.ts` and `profile-view.spec.ts` in the production run |
 | D-080.1 / D-080.5 | The intro leads the results column. The detail and divider are viewport-pinned, with an independent scroller and a padded head border. | `owner-walkthrough.spec.ts` alignment and wheel geometry at 1280, 1440 and 1920, scrolled-head captures in both themes |
 | D-080.2 | `panel.ts` restores results on close or history navigation | `owner-walkthrough.spec.ts` ×, Escape and browser Back after collapse |
-| D-080.3 | Explicit standalone layout is full width with a centred reading column | `owner-walkthrough.spec.ts` actual popup and signed-out preview in both standalone modes |
+| D-080.3 | Explicit standalone layout is full width with a centred reading column | `owner-walkthrough.spec.ts` actual popup in both themes and signed-out standalone preview |
 | D-080.4 | Profile uses the same separator bounds and pointer and keyboard handling. Profile navigation wraps. | `owner-walkthrough.spec.ts` separator assertions and horizontal fit at 360, 1280, 1440 and 1920 |
 | Sign-in gate check | `panel-interaction.spec.ts` waits for the sign-in document request | Exact path and `next` are verified without racing the bootstrap |
