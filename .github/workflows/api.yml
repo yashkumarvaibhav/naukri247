@@ -203,7 +203,9 @@ jobs:
         with:
           name: naukri247-job-facts-${{ github.sha }}
           retention-days: 7
-          path: web/test-results/production-connected/**/facts-*.png
+          path: |
+            web/test-results/production-connected/**/facts-*-mobile-360.png
+            web/test-results/production-connected/**/facts-*-desktop-1280.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()

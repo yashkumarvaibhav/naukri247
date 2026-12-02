@@ -4,7 +4,7 @@ Date: 2026-12-02. Branch `task/03f-job-fact-presentation`, based on audited 02e-
 
 ## Progress
 
-- Audit follow-up from `caaf3c1` covers safe archive projection, legacy 0–1 provenance and stated month formatting. Exact CI receipts for the follow-up are recorded below as the runs finish.
+- Audit follow-up from `caaf3c1` covers safe archive projection, legacy 0–1 provenance and stated month formatting. All three workflows passed on the implementation commit `016a9e7`. The following report commit also narrows the screenshot artifact to the original PNGs and receives its own exact-head runs.
 - Private job detail reads a typed projection of employer experience, India pay, stipend, foreign pay, and title-suggested years.
 - Suggestions stay out of `experience_min` / `experience_max` and out of the hard years filter.
 - Signed-out preview stays title and company. The saved-list fallback does not grow a pay row.
@@ -41,7 +41,7 @@ A pay or stipend number is published only when the column and the matching `deta
 
 `GET /api/jobs/{slug}` adds `experienceMonthsMin`, `experienceMonthsMax`, `payMin`, `payMax`, `payUnit`, `payBasis`, `stipendMin`, `stipendMax`, `stipendUnit`, `foreignPay`, `suggestedMin`, `suggestedMax`, and `suggestedLabel`. The list query does not select those columns. `GET /api/jobs/{slug}/preview` is still `SELECT title, company`. Gateway, session, and `Cache-Control: private, no-store` are unchanged.
 
-The private detail shows employer years as it did ("4–7 years", "7+ years", "Up to 2 years", "Experience not stated", "Experience range unclear"). When only a suggestion exists, the same year wording is followed by the exact text `Naukri24x7 suggested` in a separate element with a left border. Annual pay reads "₹24,00,000–₹36,00,000 a year", with ", CTC" or ", fixed pay" when the archive recorded that basis. A monthly salary column reads "a month" under Pay. Stipend is its own row, "a month". A foreign range is "Stated pay" plus "Not converted to INR". If none of those are supported, the detail says "Pay not stated". Cards still use employer years only, so a suggestion does not look like a stated range in the list.
+The private detail shows employer years as it did ("4–7 years", "7+ years", "Up to 2 years", "Experience not stated", "Experience range unclear"). When only a suggestion exists, the same year wording is followed by the exact text `Naukri24x7 suggested` in a separate element with a left border. Annual pay reads "₹24,00,000–₹36,00,000 a year", with ", CTC" or ", fixed pay" when the archive recorded that basis. A monthly salary column reads "a month" under Pay. Stipend is its own row, "a month". A foreign range is "Stated pay" plus "Not converted to INR". If none of those are supported, the detail says "Pay not stated". Cards still use the stored year bounds.
 
 ## How to run
 
@@ -65,9 +65,25 @@ At 1280 the detail sits beside the list and the resize separator is visible. At 
 
 - 011 is not applied to Azure. Do not install an API jar that selects the new columns until `naukri247 migrate` has applied 011. Until then the detail read fails and the site uses the saved list. This task does not migrate or deploy.
 - Stored rows receive no backfill or recrawl. Real 0–1 year statements in the older archive have the same year bucket as historical guesses. The private detail suppresses that bucket until a new extraction marks it. An existing valid month fact can still be displayed in months. The detail accepts month values from 0 through 720, consistent with the existing 60-year display ceiling.
+- The older archive kept the direction of `N+ months` through the open year bucket. When older extraction stored `minimum` or `up to` as a closed exact-month fact, the detail can only show the archived exact value. New extraction records the open side for those phrases.
 - The crawler already stores a monthly India salary as an annual INR figure (`period = year`). This screen labels that stored unit "a year". It does not multiply again. A row whose salary period is literally `month` is labelled "a month" and is not called a stipend.
 - Suggestions are not on the card. The card still says "Experience not stated" when the employer left years blank, including when the detail shows a suggestion. Hard filters keep that unknown-years behaviour.
 - The full Key facts box, match score, and "from the description" hints for other extracted fields are still not on the page.
 - Screenshot fonts are the CI fallback fonts. Production was not opened. At 1280 the sticky panel shows the new rows; the job-type value can sit on the bottom edge and the panel scrolls for the rest.
 - 04f is on its own worktree. These captures cover the panel layout on 03f. The integrated 04f layout will need its own evidence.
 - Migration numbers 010, 012 and 013 are outside this change. No production queries, deployment or merge were run.
+
+## Audit follow-up CI
+
+- `48b571c2e9502a1a3488d798fa48ea933c2c3046` introduced the archive marker, month bounds and guarded casts. All three workflows passed. [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46885774099) · [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46885774115) · [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46885774003)
+- `3b95fa2e0f31f85b2c0a58f8ee286cc5438bed7e` added the API and Worker changes. Crawler passed. The API Java suite passed all 13 `JobsIntegrationTest` cases, including the malformed archive and provenance fixtures. Dev and production browsers passed before the final Java formatting gate failed. Web caught a browser fixture type inference error. The next push applied the CI-formatted Java source and fixed the fixture tuple typing. [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46886675964) · [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46886675872) · [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46886675778)
+- `016a9e76cfb512d4ceffc30021b6bc83c81437e6` passed crawler vet, linters, race tests, extraction checks and both architecture builds. API passed the migration and isolation checks, authenticated job API tests, dev and production browsers, fallback checks and Java formatting. Web passed unit tests, typecheck, build, Worker output checks and browsers. [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46887124067) · [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46887124183) · [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46887124199)
+- The production Worker artifact contains dark and light captures at 360px and 1280px. In addition to pay and suggestions, `facts-legacy-years-*`, `facts-marked-years-*`, `facts-exact-months-*`, `facts-minimum-months-*`, `facts-maximum-months-*` and `facts-zero-months-*` show the audit cases. [Browser captures for `016a9e7`](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46887124183/artifacts/15607292849)
+
+The current branch tip gets a separate set of CI runs and a screenshot artifact named `naukri247-job-facts-<headSha>`. These are the read-only commands used to verify the runs after each push.
+
+```bash
+gh run list --branch task/03f-job-fact-presentation --commit "$(git rev-parse HEAD)" \
+  --json name,headSha,status,conclusion,databaseId,url
+gh run view RUN_ID --log-failed
+```
