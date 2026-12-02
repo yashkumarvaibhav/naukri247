@@ -132,7 +132,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
       const mine = phase;
       await new Promise<void>((resolve) => queued.push({ path: new URL(route.request().url()).pathname, done: resolve }));
       if (mine !== phase) {
-        try { await route.continue(); } catch { /* the browser aborted this request */ }
+        try { await route.fallback(); } catch { /* the browser aborted this request */ }
         return;
       }
     }
@@ -147,7 +147,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
         return;
       }
     }
-    try { await route.continue(); } catch { /* the browser aborted this request */ }
+    try { await route.fallback(); } catch { /* the browser aborted this request */ }
   });
   const cards = page.locator(".cards > .card");
   const firstTitle = (await cards.nth(0).locator("h2").innerText()).trim();
@@ -187,7 +187,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     if (req.resourceType() === "document" && /\/jobs\/[A-Za-z0-9_-]+/.test(new URL(req.url()).pathname)) documents.push(req.url());
   });
   gate = "fail";
-  await page.goto("/jobs");
+  await page.goto("/jobs", { timeout: 20_000 });
   await page.locator(".cards > .card").first().click();
   await expect(page.getByRole("status").filter({ hasText: "This job didn't load. Try again." })).toBeVisible();
   await expect(page.locator(".cards > .card")).toHaveCount(20);
