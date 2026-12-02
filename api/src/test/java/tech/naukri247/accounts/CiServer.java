@@ -1,6 +1,9 @@
 package tech.naukri247.accounts;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.annotation.*;
 
@@ -24,6 +27,23 @@ public class CiServer {
     @Primary
     java.time.Clock ciClock() {
       return CLOCK;
+    }
+
+    @Bean
+    Filter holdJobsList() {
+      return (request, response, chain) -> {
+        if (request instanceof HttpServletRequest http && "/api/jobs".equals(http.getRequestURI())) {
+          var wait = PROVIDERS.jobsWait.get();
+          if (wait != null) {
+            try {
+              wait.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        }
+        chain.doFilter(request, response);
+      };
     }
 
     @Bean

@@ -102,25 +102,23 @@ test("a quick first read skips the waiting screen and reduced motion keeps a slo
   }
 });
 
-test("a held first Jobs navigation shows the branded wait before the server-rendered list", async ({ page, request }, info) => {
+test("a held API read streams the Jobs mark and then renders the same document", async ({ page, request }, info) => {
   await isolatedSession(page, request, "wait-jobs-" + info.project.name);
-  await freeze(page);
+  const gate = "http://127.0.0.1:8799/hold-jobs";
   for (const theme of ["dark", "light"] as const) {
     await themeCookie(page, theme);
-    await page.goto("/profile");
-    await expect(page.locator("#profile-identity-name")).toHaveText("Browse Fixture");
-    const jobs = await hold(page, "/jobs", (route) => route.request().isNavigationRequest());
+    expect((await request.post(gate + "?hold=1")).ok()).toBe(true);
     try {
-      await page.getByRole("link", { name: "Jobs", exact: true }).click({ noWaitAfter: true });
-      await jobs.arrived;
-      await checkDelay(page, "LOADING JOBS");
-      await page.clock.runFor(900);
+      const initial = await page.goto("/jobs", { waitUntil: "commit" });
+      expect(initial?.status()).toBe(200);
+      await expect(page.locator("[data-initial-jobs]").getByRole("status")).toHaveText("LOADING JOBS");
+      await expect(page.locator(".cards a.card")).toHaveCount(0);
       await capture(page, info, "jobs-" + theme);
-      jobs.release();
+      expect((await request.post(gate)).ok()).toBe(true);
       await expect(page.locator(".cards a.card")).toHaveCount(20);
       await expect(wait(page)).toHaveCount(0);
     } finally {
-      await jobs.stop();
+      await request.post(gate);
     }
   }
 });
