@@ -248,7 +248,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .filters-rail { display: none; }
 .filters-toggle:checked ~ .filters-rail { display: block; }
 .filters-rail .filters { margin: 0; }
-.filters-rail .hint { font-size: 13px; margin-top: 14px; }
+.filters-rail .hint { font-size: 13px; margin: 8px 8px 0; }
 .step, .card, .empty, .detail, .panel, .shared-preview { padding: 18px; }
 .card { color: inherit; text-decoration: none; }
 .cards .card { display: flex; flex-direction: column; height: 100%; }
@@ -605,14 +605,14 @@ html.intro-on { overflow: hidden; }
 .pair-progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(0.08); transform-origin: left; }
 .pair.is-static { height: auto; }
 .pair.is-static .pair-stage { position: relative; top: 0; height: auto; min-height: 0; overflow: visible; padding: 48px 0; }
-.pair.is-static .pair-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 0; }
+.pair.is-static .pair-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-height: 0; }
 .pair.is-static .pair-card,
 .pair.is-static .pair-card:nth-child(2) { position: relative; top: auto; left: auto; width: auto; opacity: 1; transform: none; }
 @media (max-width: 959px) {
   .pair { height: auto; }
   .pair-stage { position: relative; top: 0; height: auto; min-height: 0; overflow: visible; padding: 36px 0; }
   .pair-grid { grid-template-columns: 1fr; }
-  .pair-cards { display: grid; grid-template-columns: 1fr; gap: 16px; min-height: 0; }
+  .pair-cards, .pair.is-static .pair-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-height: 0; }
   .pair-card, .pair-card:nth-child(2) { position: relative; top: auto; left: auto; width: auto; opacity: 1; transform: none; }
   .scene-art { display: none; }
 }
@@ -1018,6 +1018,7 @@ html.intro-on { overflow: hidden; }
 .btn:not(.primary, :disabled):hover, .filters-toggle-label:hover { background-color: var(--surface-2); }
 .peach .btn:not(.primary):hover { background-color: color-mix(in srgb, var(--peach) 88%, var(--peach-text)); }
 a.card:is(:hover, :focus-visible) { border-color: var(--accent); }
+:is(.btn:not(:disabled), a.card):hover:not(:focus-visible) { box-shadow: 0 3px 8px #10101230; }
 a.card[aria-current="page"]:hover { background-color: color-mix(in srgb, var(--surface-2) 92%, var(--control)); }
 a.card:is(:hover, :focus-visible) .chip:not(.type) { border-color: var(--edge); }
 a:not(.btn, .card, .share-row):is(:hover, :focus-visible) { text-decoration: underline; }

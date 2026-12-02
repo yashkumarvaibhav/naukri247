@@ -1,29 +1,11 @@
 import { expect, test } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
+import { PROFILE, saveProfile } from "./profile-fixture.ts";
 import type { Locator, Page, Route, TestInfo } from "@playwright/test";
 
 const ACTION_MS = 15_000;
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1", "Requires isolated connected API");
-
-const skill = (name: string, group = "languages") => ({ name, custom: false, group, level: "", years: null });
-const PROFILE = {
-  basics: {
-    name: "Layout Example",
-    headline: "Firmware and backend student",
-    city: "Delhi NCR",
-    contactEmail: "layout@example.test",
-    phone: "+91 90000 00000",
-    links: [{ label: "GitHub", url: "https://github.com/layout-example" }, { label: "LeetCode", url: "https://leetcode.com/u/layout-example" }],
-  },
-  summary: "Synthetic profile for the saved view.",
-  education: [{ institute: "Synthetic Institute of Technology", degree: "BTech", branch: "Electronics and Communication", start: "2023-08", end: "2027-06", expectedGraduation: true, grade: "8.7/10", coursework: ["Digital design", "Operating systems"] }],
-  experience: [{ company: "Example Devices", role: "Firmware intern", type: "internship", start: "2026-05", end: "2026-07", location: "Bengaluru", workMode: "hybrid", skills: [skill("Python")], bullets: ["Built a sensor simulator"] }],
-  projects: [{ title: "Sensor Sandbox", oneLiner: "Simulates connected sensors for testing.", role: "Developer", teamSize: 1, start: "2025-01", end: "2025-04", links: [{ label: "Code", url: "https://github.com/layout-example/sandbox" }], skills: [skill("Go")], bullets: ["Designed the device emulator"] }],
-  skills: [skill("Python"), skill("Go"), skill("JavaScript"), skill("PostgreSQL", "databases"), skill("Kubernetes", "cloud_devops")],
-  achievements: [{ title: "Synthetic hackathon winner", issuer: "Example Club", date: "2025-03-01", description: "Created for CI evidence only" }],
-  preferences: { jobTypes: ["internship"], workModes: ["remote", "hybrid"], locations: ["Delhi NCR"], remoteIndia: true },
-};
 
 async function expectSavedStacks(scope: Locator, sideBySide: boolean): Promise<void> {
   const main = scope.locator(".profile-saved-section[data-weight=main]").first();
@@ -146,14 +128,6 @@ async function theme(page: Page, value: "dark" | "light", ready: () => Promise<v
     await ready();
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", value);
-}
-
-async function saveProfile(page: Page, profile: object): Promise<void> {
-  const boot = await (await page.request.get("/api/auth/me")).json();
-  expect((await page.request.put("/api/profile", {
-    headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": boot.csrf as string },
-    data: { version: 0, profile },
-  })).status()).toBe(200);
 }
 
 test("saved profile view loads without edit data, then edits with save and cancel", async ({ page, request }, info) => {
