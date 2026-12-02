@@ -192,7 +192,28 @@ cannot read any jobs table or write anything in `jobs`.
 If 009 is missing or the grant is absent, nothing breaks for users: signed-in visitors see the packaged snapshot with
 "updated X ago" (WE-1). Rollback of the API or Worker does not need a database rollback: the view and indexes are
 additive and the previous jar never reads them. `ops/api-role.sql` is the first-release template and still expects
-no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) now expects exactly the 009 grants.
+no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) expects the 009 and 013 grants.
+
+## 4b. Catalog freshness (02d): crawler migration 013 **before** the API that reads it
+
+Migration `013_catalog_status` adds `jobs.crawl_runs.catalog_refreshed_at` and the one-column view
+`jobs.catalog_status` (`refreshed_at` only). It grants `naukri247_api` `SELECT` on that view. The API still
+cannot read `jobs.crawl_runs` or any board, company, or error column. `GET /api/stats` `updatedAt` is that
+timestamp. Older rows stay null; do not backfill them.
+
+1. Apply it the same way as 009: crawler login, `naukri247 migrate`, while no crawl is running.
+2. If the role was missing when 013 ran, as the crawler login run
+   `GRANT SELECT ON jobs.catalog_status TO naukri247_api;`.
+3. Check as the API login: `SELECT refreshed_at FROM jobs.catalog_status;` returns one row (null until a
+   qualifying pass from this writer), and `SELECT catalog_refreshed_at FROM jobs.crawl_runs;` is denied.
+4. Only then install the API jar that selects the view. Until 013 is applied, `/api/stats` fails and the
+   landing page uses its existing fallback (last cached totals, otherwise the dated packaged snapshot).
+   Signed-in job reads do not use this view. Rollback of the API does not require dropping 013.
+
+A qualifying timestamp appears only after a crawl built with this writer finishes an unfiltered catalog pass
+that completely observed at least one board (ok without truncation, or not-modified). The scheduled crawl
+script is unchanged. Runs older than the 14-day `crawl_runs` retention leave the signal unknown until the
+next qualifying pass. There is no production query in this task.
 
 ## 5. Install API, check health, then enable the tunnel
 

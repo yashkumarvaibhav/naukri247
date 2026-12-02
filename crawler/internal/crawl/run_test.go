@@ -31,6 +31,8 @@ type fakeApply struct {
 	effortN   int
 	effortFor time.Duration
 	postings  []store.Posting
+	run       store.RunRecord
+	runs      int
 }
 
 func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string, string, string, string, bool) (int64, int64, error) {
@@ -67,7 +69,13 @@ func (f *fakeApply) NoteBoardEffort(_ context.Context, _ int64, d time.Duration,
 	f.effortN = n
 	return nil
 }
-func (f *fakeApply) SaveRun(context.Context, store.RunRecord) error { return nil }
+func (f *fakeApply) SaveRun(_ context.Context, r store.RunRecord) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.run = r
+	f.runs++
+	return nil
+}
 
 func testClient() *httpclient.Client {
 	return httpclient.New(httpclient.Options{

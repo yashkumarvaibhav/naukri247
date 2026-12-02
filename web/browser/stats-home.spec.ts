@@ -1,7 +1,8 @@
 import { expect, test } from "./ci-test.ts";
 
 // D-069: the landing-page totals come from GET /api/stats (live), never from hand-written numbers.
-// Live mode: the isolated API with the 24 seeded visible jobs (api JobSeed.java). Jobs-down mode: the stats read
+// Live mode: the isolated API with the 24 seeded visible jobs (api JobSeed.java) and no qualifying
+// catalog pass, so the age is unknown rather than the newest job. Jobs-down mode: the stats read
 // fails too, so the page shows the packaged snapshot's numbers, dated. No API at all: the same snapshot numbers.
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1" && process.env.NAUKRI247_JOBS_DOWN !== "1";
 
@@ -12,7 +13,8 @@ test("home totals are live from the API with 'updated X ago', and show no job da
   const stats = page.locator(".stats");
   await expect(stats).toContainText("24 open jobs");
   await expect(stats.locator("div").nth(1)).toContainText(/^\d+ companies$/);
-  await expect(stats.locator("[data-stats-updated]")).toHaveText(/^Updated (?:\d+ (?:minutes?|hours?|days?) ago|just now)$/);
+  await expect(stats.locator("[data-stats-updated]")).toHaveText("Refresh time unknown");
+  await expect(stats).not.toContainText("just now");
   await expect(stats).not.toContainText("snapshot");
   await expect(page.locator("main")).not.toContainText("Sr Software Engineer");
   await expect(page.locator("main")).not.toContainText("PayPal");

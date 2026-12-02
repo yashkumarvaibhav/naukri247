@@ -9,8 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// TestPublishedJobsView proves migration 009: the API login sees only open India /
-// India-remote tech jobs through jobs.published_jobs and cannot read or write anything else.
+// TestPublishedJobsView proves migration 009: the API login sees open India /
+// India-remote tech jobs through jobs.published_jobs and cannot read crawl tables or write the view.
+// Migration 013's catalog_status grant is proved separately.
 func TestPublishedJobsView(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)

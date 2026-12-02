@@ -160,7 +160,13 @@ function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): s
     return `<div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
           <div><strong>${formatCount(companies)}</strong> companies</div>`;
   }
-  const at = stats.stats.updatedAt ?? new Date(stats.fetchedAt).toISOString();
+  const at = stats.stats.updatedAt;
+  if (at === null) {
+    const note = stats.kind === "live" ? "Refresh time unknown" : "Last known numbers, refresh time unknown";
+    return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
+          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
+          <div class="meta" data-stats-updated>${escapeHtml(note)}</div>`;
+  }
   const exact = formatIstDate(at);
   const note = stats.kind === "live" ? `Updated ${escapeHtml(agoLabel(at, now))}` : `Last known numbers, updated ${escapeHtml(agoLabel(at, now))}`;
   return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>

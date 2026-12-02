@@ -113,8 +113,9 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   worldwide, or `location_unknown`; at least one known domain) with id, title, company, domains, locations,
   experience range, `job_type`, `posted_at`, `listed_at = COALESCE(posted_at, first_seen_at)`, apply URL and the
   gzip description (CR-7). Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
-  `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
-  or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
+  `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only. Migration 013 adds `SELECT` on
+  `jobs.catalog_status` and nothing else. No jobs table, sequence, function or write. Applied by the crawler
+  (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
@@ -151,6 +152,16 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   session that is active and complete still gets the signed-in panel. Expired, invalid, locked and onboarding
   sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
   If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.
+- **Catalog freshness (02d).** `updatedAt` on `GET /api/stats` is `jobs.catalog_status.refreshed_at`: the latest
+  `jobs.crawl_runs.catalog_refreshed_at`. The crawl writer sets that column only for an unfiltered catalog pass
+  (no platform, board, or positive limit — the scheduled crawl) that has at least one complete observation:
+  a non-truncated ok board, or a not-modified board. A pass with no new listings qualifies. A pass that also
+  had board failures or truncated boards qualifies only when one observation was complete. Platform-only,
+  per-board, and limit invocations, empty passes, failed-only passes, truncated-only passes, and run errors
+  do not. Rows from before migration 013 stay null and are not backfilled from `finished_at`, `boards_ok`, or
+  job times: those fields do not identify a qualifying pass. Null `updatedAt` is unknown. The landing page says
+  so, and does not substitute the time the page was opened. The signed-in jobs list and its saved-list outage
+  notice are unchanged: that notice is still the packaged snapshot's export time.
 
 ## 4. Crawler (milestone M1)
 

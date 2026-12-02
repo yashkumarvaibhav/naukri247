@@ -210,6 +210,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			New: sum.New, Updated: sum.Updated, Expired: sum.Expired, Bytes: sum.Bytes,
 			DropLocation: sum.DropLocation, DropTech: sum.DropTech, Duration: sum.Duration,
 			Notes: fmt.Sprintf("empty_jd_attachment=%d decisions=%d", sum.EmptyJDAttachment, sum.DecisionRows),
+			CatalogRefresh: CatalogRefresh(opt.Platform, opt.Board, opt.Limit, sum.BoardsOK, sum.BoardsTruncated, sum.BoardsNotModified, ""),
 		})
 	}
 	return sum, nil

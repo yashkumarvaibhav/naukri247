@@ -266,7 +266,7 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 | done (CI) | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` only; no new grants. `updatedAt` = newest `listed_at`. |
+| LJ-7 | done (CI); freshness source replaced by 02d | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` for the counts and `jobs.catalog_status` for `updatedAt`. |
 | LJ-8 | done (CI) | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts`, `render.ts` `homeTotals` | `stats.test.ts` (live, 10-minute cache, cached fallback, snapshot fallback, no API, no job data, no literal counts); `stats-home.spec.ts` (dev + production builds) | Edge cache (Cache API, memory fallback) ~10 min. API down: last cached numbers with their time, else the dated packaged snapshot. Not in the browser allowlist. |
 | WE-1 | partial, unchanged | as LJ-8 | as LJ-8 | Home no longer says "snapshot"; numbers are never hand-written. |
 
@@ -304,3 +304,11 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 |---|---|---|---|---|
 | D-071 | kept | `styles.ts` divider and contained scroll; `render.ts` separator; `panel.ts` drag, arrows, wheel | existing `http.test.ts` separator cases; `live-jobs.spec.ts`; `jobs-fallback.spec.ts` | Phone sheet stays full screen. Standalone detail has no divider. Public preview, sign-in return, Apply, Share, focus, Back/Escape and the saved notice stay. |
 | D-072 | corrected | `--line` `#303035` / `#d4d4d8` on static cards and panels; `--edge` `#8a8a96` / `#6a6a74` on fields, buttons and checks; focus stays `--accent` plus `--accent-glow`; `/check.svg` and `/check-light.svg` | `http.test.ts` tokens, both check assets, and `img-src 'self'` without a data URL; `theme-palette.spec.ts` reads pixels from a checked box in both themes | A blocked image leaves a solid orange square, which the pixel samples reject. |
+
+## 02d — catalog freshness evidence (2026-12-02)
+
+Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| LJ-7 freshness | implemented (CI) | `crawl.CatalogRefresh`, `Store.SaveRun` `catalog_refreshed_at`, migration `013_catalog_status`, `Jobs.stats` | `freshness_test.go`, `catalog_status_test.go`, `JobsIntegrationTest` mixed history and unknown-without-a-pass; `stats.test.ts` does not use the page-open time; `stats-home.spec.ts` live totals with unknown age; existing `jobs-fallback.spec.ts` outage copy | `updatedAt` is the latest explicit qualifying catalog pass. Null is unknown. No backfill. The jobs-list outage notice stays the snapshot export time. |
