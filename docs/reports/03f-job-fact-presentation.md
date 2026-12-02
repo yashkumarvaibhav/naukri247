@@ -9,7 +9,12 @@ Date: 2026-12-02. Branch `task/03f-job-fact-presentation`, based on audited 02e-
 - Signed-out preview stays title and company. The saved-list fallback does not grow a pay row.
 - Migration number 011 is reserved here. 010 is unused (Keka/Zoho).
 - Implementation commit `1241fdb6d66408c5d5a7a3cb8afb42cfb7ee13fa` failed all three workflows: crawler [46806931383](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931383), api [46806931333](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931333), web [46806931297](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806931297). The Java suites passed. The failures were the migration-version lock, a transaction left aborted after the missing `details` column, a rupee sign in a job title, and browser assertions that expected a standalone frame on a normal job URL.
-- Green run IDs and the screenshot artifact are recorded after the fix is pushed.
+- Check fix `fcb52c191e28103fbb98714fc615b634a1284b21`: crawler [46808366042](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46808366042) and web [46808366020](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46808366020) passed. Api [46808366263](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46808366263) passed the browser suite, then failed because google-java-format had not been applied. Those screenshots were reviewed.
+- Code commit `7bb2bc53885fbde213b5bac9e251581b317d8053` is Java whitespace only. Green Actions for that commit:
+  - crawler [46810115289](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810115289)
+  - api [46810115243](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810115243)
+  - web [46810115275](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810115275)
+- Screenshot artifact [naukri247-accounts-browser-7bb2bc53885fbde213b5bac9e251581b317d8053](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810115243/artifacts/15571601227), artifact id 15571601227. The pixels reviewed are from api run 46808366263. `7bb2bc5` does not change the Worker, and that run's browser suite passed again.
 
 ## What changed
 
@@ -39,7 +44,7 @@ No local build or test was run. GitHub Actions on push of this branch:
 - api workflow, including `JobsIntegrationTest` and the connected browser run
 - web workflow (the new browser spec skips there because `NAUKRI247_ACCOUNT_CI` is unset)
 
-Connected screenshots are in the api artifact `naukri247-accounts-browser-<sha>` under `web/test-results/connected/`. Names, each captured at 360px and 1280px:
+Connected screenshots are in [naukri247-accounts-browser-7bb2bc53885fbde213b5bac9e251581b317d8053](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810115243/artifacts/15571601227) under `web/test-results/connected/`. Names, each captured at 360px and 1280px:
 
 - `facts-pay-panel-dark` and `facts-pay-panel-light`, opened from the list
 - `facts-pay-direct-dark` and `facts-pay-direct-light`, a direct `/jobs/{id}` visit
@@ -56,4 +61,5 @@ At 1280 the detail sits beside the list and the resize separator is visible. At 
 - The crawler already stores a monthly India salary as an annual INR figure (`period = year`). This screen labels that stored unit "a year". It does not multiply again. A row whose salary period is literally `month` is labelled "a month" and is not called a stipend.
 - Suggestions are not on the card. The card still says "Experience not stated" when the employer left years blank, including when the detail shows a suggestion. Hard filters keep that unknown-years behaviour.
 - The full Key facts box, match score, and "from the description" hints for other extracted fields are still not on the page.
-- Screenshot fonts are the CI fallback fonts. Production was not opened.
+- Screenshot fonts are the CI fallback fonts. Production was not opened. At 1280 the sticky panel shows the new rows; the job-type value can sit on the bottom edge and the panel scrolls for the rest.
+- This report commit is documentation only. The green run IDs above are for `7bb2bc5`.
