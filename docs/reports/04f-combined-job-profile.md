@@ -12,7 +12,7 @@ Branch `task/04f-combined-job-profile`. 2026-12-02. CI only; nothing built or te
 - [x] Desktop job-then-Profile flow: topmost Escape and focus, job state, in-place theme, save, navigation
 - [x] Resume reading is not described as a save
 - [x] Actions evidence recorded below. `e331839d42e484fa478f84b66c37135716eb7c25` is green on web, crawler and api. Production viewport pngs were inspected from the release-review artifact.
-- [ ] Wide saved profile: narrative and supporting sections are separate stacks that share a top edge. Phone and panel keep document order. The empty card stays full width. Rectangle assertion is in `profile-view.spec.ts`. Actions for this polish are not recorded yet.
+- [x] Wide saved profile stacks share a top edge. Phone and panel keep document order. The empty card stays full width. `c80e9deaa679f2a4800d40a780e62dae03388232` is green on web, crawler and api.
 
 ## What changed
 
@@ -63,6 +63,23 @@ Earlier pushes on this branch did not reach production screenshots. API `4679115
 - `panel-share-dark-desktop-1280.png`: the same menu opens over the detail. Apply remains the compact orange control.
 - `profile-view-job-open-profile-desktop-1280.png`: Profile is the right-hand layer over the jobs list, showing Close, Edit profile, Open full page and "Loading your profile…". The shot is taken while that read is held, so the saved profile and the job title are not in this frame. The same test then checks Escape, focus return, the job id, both scroll positions, in-place theme, the dirty headline, save, and Open full page.
 - `profile-view-panel-editing-light-mobile-360.png`: the phone editor keeps Full name, Headline and Current city on screen, with Save profile and Cancel visible.
+
+### Saved-profile stacks
+
+The stack change is `c80e9deaa679f2a4800d40a780e62dae03388232`. This report records that run. Nothing was merged or deployed.
+
+| Workflow | Run | Result |
+|---|---|---|
+| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46799561557 | success |
+| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46799561377 | success |
+| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46799561362 | success |
+
+Connected browsers passed, so the production step ran and kept the same screenshot names. From `naukri247-release-review-c80e9deaa679f2a4800d40a780e62dae03388232`:
+
+- `profile-view-page-populated-light-desktop-1280.png`: Summary and Skills start on the same top edge. Education, Experience and Projects continue down the left stack. Achievements and Work preferences continue down the right stack. "Some sections are still empty" spans the full width under both.
+- `profile-view-page-populated-light-mobile-360.png`: the same sections stay in one column, narrative first, then Skills, Achievements and Work preferences, then the empty card. The dark captures of the same names are in the artifact.
+
+The rectangle check in `profile-view.spec.ts` passed on both projects in the connected and production suites. The API annotations are the existing Node.js 20 and setup-java v4 notices.
 
 ## Limitations
 
