@@ -80,10 +80,17 @@ profile editor/parser; it must not pretend to have parsed or saved a completed p
    locations, open to relocate, expected salary/stipend.
 5. When complete enough (PR-5) → U-10.
 
-## 3a. Profile page v2 (D-056, D-057, 2026-11-06)
+## 3a. Profile editor (D-056, D-057, 2026-11-06; reached at `/profile?edit=1`)
+
+The address `/profile` is the saved view in §3b. This section is the editor opened by `/profile?edit=1`,
+by onboarding **Build profile**, by account **Edit profile**, and by **Edit profile** on the saved view.
+Saving from the direct editor stays in the editor. Saving from the saved view or the Jobs panel returns
+to the saved view. **Cancel** discards the draft (confirming when it is dirty) and returns to the saved view.
+If Save has already been sent, Cancel leaves that save running (UX-SPEC §3b).
 
 **Layout (like the jobs page).** Full app container width (`min(1680px, 100% − 48px)`), no narrow centred
-column. Title "Build your profile" with the save state on the right. From 1024 px three columns:
+column. Title "Build your profile" with the save state on the right. **Save profile** and **Cancel** sit
+together; the page also keeps **Browse jobs**. From 1024 px three columns:
 - **Left rail (sticky):** completion % with a bar and a 4-item checklist (name/headline/city; education,
   experience or a project; at least 5 skills; work preferences — the same rule as the API's `computed`,
   updated live from the draft), the section nav (with a small count or ✓ per section), and the resume box:
@@ -120,11 +127,12 @@ a bare `github.com/x` becomes `https://github.com/x` on leaving the field; anyth
 link that starts with https://" and blocks saving with "Check your profile links: …". The preview shows
 each label as a link opening in a new tab (`rel="noopener noreferrer"`).
 
-**Loading.** The server sends the page frame (title, rail, nav, preview panel with placeholders and a
+**Loading.** The direct editor sends its frame (title, rail, nav, preview panel with placeholders and a
 small "Loading your profile…" status) so it paints at once. The browser then makes one parallel wave:
 `/api/auth/me`, `/api/profile`, `/api/profile/catalog` (kept in memory for retries) and
-`/api/profile/resume`. If the session is gone the page shows "Sign in to open your profile"; if the API
-can't be reached, "Your profile is taking a break" with Try again.
+`/api/profile/resume`. Opening the editor from the saved view paints "Loading the editor…" immediately
+and fetches the catalog and resume copies only then. If the session is gone the page shows "Sign in to
+open your profile"; if the API can't be reached, "Your profile is taking a break" with Try again.
 
 **Session re-checks.** Window focus / tab visible triggers a **silent** `/api/auth/me` check at most once
 per 60 s, never hiding or re-drawing the page (a click on Upload resume after returning from the file
@@ -135,6 +143,50 @@ with **Check again**; the draft stays visible.
 
 **Copy.** "resume" everywhere users read it (no accents, D-057). No filler lines (e.g. no "Save a little at
 a time…", "No AI is used", "Completion is advisory…", "Personalized matching is coming separately").
+
+## 3b. Saved profile view and Jobs panel (D-075)
+
+**Page.** `/profile` leads with the saved profile, in a column about 920 px wide. The server paints a compact
+identity header ("Profile", "Your profile", "Loading your profile…") and a short skeleton immediately. The
+client then requests only `/api/auth/me` and `/api/profile`. When both succeed it shows the name (or "Your
+profile"), the headline or "Add a headline that describes what you do.", city · email · phone, labelled
+links, a primary **Edit profile** button, "Saved ✓ · Version N" or "Not saved yet", and the completion
+percent. The profile is private, so that hint does not say an employer can see it. Only sections that have
+something saved are drawn. On a wide screen the narrative sections (summary, education, experience,
+projects) are one stack and the supporting ones (skills, achievements, certifications, publications,
+availability, preferences) are another. Those stacks start at the same top edge. Below 860 px, and in the
+Jobs panel, they stay in that document order in one column. The empty-sections card spans the full width
+under both stacks. An account that has only its name and contact email gets one card: "Nothing else is saved
+yet.", the sentence "Edit your profile to add experience, projects, skills and what you're looking for.",
+and **Add the missing sections**. A profile that already has some sections gets one card, "Some sections
+are still empty", naming the empty ones, and **Add the empty sections**. Role ids still read sensibly
+before the catalog has loaded.
+
+**Panel.** On a signed-in Jobs page, **Profile** (`href="/profile"`) opens that same view in a side panel.
+An ordinary click is intercepted; modified clicks and no-JavaScript use the link. The panel has **Close**,
+**Edit profile** (disabled until the saved profile arrives) and **Open full page**. It sits under the
+header and is about 440 px wide; at 720 px and below it fills the screen. The page behind it does not
+scroll while the panel is open. The identity type is smaller than on the page. From the moment it opens, including while
+"Loading your profile…" is showing, the dialog's accessible name is "Your profile"; after the profile
+loads, the name is the person's name. Closing or Escape returns focus to Profile and does not change the
+jobs URL, filters or scroll position. **Cancel** returns focus to the toolbar **Edit profile** button.
+While editing, the panel uses the same editor, one section at a time, and hides the live preview. The
+section list stays one compact row, **Resume and progress** is a closed disclosure (completion and resume
+upload), and the fields start on the first screen. **Save profile** and **Cancel** stay pinned to the
+bottom of the panel. The full-page editor keeps its rail, upload and preview. **Open full page** goes to
+`/profile`, or `/profile?edit=1` while editing.
+
+**Leaving.** Close, Escape, Cancel, Open full page, other links and leaving the editor URL use the existing
+unsaved-changes confirmation. Dismissing it keeps the draft. If a save is already in flight, those actions
+do not ask to discard and do not close or navigate: the draft stays, the status says "Saving…", and the
+action line says "Still saving your profile. It stays here until that finishes." If a resume is still
+being read, the same actions stay put and say "Still reading your resume. It stays here until that
+finishes." They do not say the profile is saving. When the save succeeds,
+the saved view appears. A held profile request shows the loading line at once. A failed load shows "Your
+profile is taking a break" and **Try again**. Sign-out, expiry and an account switch clear the draft,
+copies and catalog from memory; the panel then says "Sign in to open your profile". Nothing personal is
+stored in the URL or in browser storage. Repeating Profile does not add another panel or another set of
+listeners.
 
 ## 4. "Your search" summary (SF-2) — copy
 
@@ -177,14 +229,23 @@ change. It is not on the card and not in the hard years filter. The saved-list f
 title/company preview do not show pay or the suggestion.
 When live jobs can't be read, the saved list keeps its old lede ("Explore the saved jobs. …") under the notice below.
 
-**Signed-in panel (D-052).** Choosing a job keeps the list and opens that job beside it from 960px up, and as a
-full-screen sheet below that. Apply is the first control in the detail; the description stays the same plain text.
-The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live. Share opens over the description so Apply stays on screen. Share offers Copy link, WhatsApp,
-LinkedIn, X, Facebook, Telegram, Email and the device share sheet where the browser supports it. Every shared
-link is the canonical site URL `/jobs/<id>` on the public origin, without filters, the employer apply link or
-account state. A shared link with no session shows title and company only (D-064). Signing in from that link opens this panel for the same job. A supported list context keeps the filters, page and close path. An invalid or overlong context keeps the job and returns the panel to `/jobs`.
+**Signed-in panel (D-052).** Choosing a job keeps the list mounted and opens that job beside it from 960px up, and as a full-screen sheet below that. The detail shows "Loading this job" at once, with a **Close** control and a compact skeleton, including on the phone sheet. The results, filters and selection stay where they are while the detail is read. A newer choice cancels the previous read, and an older reply cannot replace the newer job. If that read fails in an ordinary way, the detail says "This job didn't load. Try again." and Try again repeats it. A closed job says "This job isn't open any more, or the link is out of date." with Back to results and no Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The page does not load a second time for those results. A redirect to sign-in still leaves the page.
 
-**Desktop resize (D-071).** From 960px a visible divider sits between the list and the detail. It is a vertical separator named "Resize job detail". Dragging it left widens the detail and dragging it right narrows the detail. Left and Right arrows do the same while it is focused, and its value follows the detail's width. The detail stays at least 280px and the list keeps the filters and a card. The description scrolls inside the panel at the default width and after a resize, including at the top and bottom of that scroll, without moving the results or the page. Below 960px the detail remains a full-screen sheet with its own scroll and no divider. A job shown without a list has no divider.
+The detail toolbar is four icon controls, each with its own name: Hide results (Show results once the list is collapsed), Share, Open job in new tab, and Back to results. Below 960px Hide results is not shown. The job title is the heading and the company sits under it. Apply is a compact primary button beside that pair from 960px up, and on the next line on a phone. Its name is still "Apply on the company site (opens in a new tab)". The description is the same plain text and scrolls in its own area; the toolbar and heading stay put. Inside the panel, About the job is a 16px heading, and a long title, company or description wraps instead of widening the page.
+
+The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live.
+
+Share opens a small menu anchored to the Share button. The rows are quiet text rows, not outlined buttons, and each one has an icon beside its label. Copy link is first, then Phone share sheet where the browser supports it, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Copy, Email and the device share sheet use utility icons. The five social rows use the Simple Icons glyphs (CC0-1.0, https://github.com/simple-icons/simple-icons), inlined from this origin; those names and logos belong to their owners. The menu stays inside the viewport on a phone. Escape closes the menu and returns to Share. A click outside closes it too. Copy still says "Link copied", or shows the address to copy by hand. Every shared link is the canonical site URL `/jobs/<id>` on the public origin, without filters, `layout`, the employer apply link or account state. A shared link with no session shows title and company only (D-064), and so does Open job in new tab when signed out. Signing in from that link opens this panel for the same job. Signing in from a standalone tab, including after an expired session, returns to `/jobs/<id>?layout=job` and keeps a valid list context. The shared address itself never includes `layout`. A supported list context keeps the filters, page and close path. An invalid or overlong context keeps the job and returns the panel to `/jobs`.
+
+Open job in new tab opens `/jobs/<id>?layout=job` in a new tab. That page is the standalone detail: no results list and no divider. Back to results still uses the list context. The shared URL does not include `layout`.
+
+Hide results, from 960px, collapses the results and filters without removing them. The selected card, the query, the results scroll position and the divider width all remain, and Show results puts them back. If the list was scrolled, Show results, Share and Back to results stay fully visible under the sticky header, and the description still scrolls inside the detail. The control is a button, so Enter and Space operate it, and focus stays on it.
+
+The header theme control changes the theme on the current page immediately. The open job, the scroll position and the address stay. The choice is saved with the existing same-origin theme form, and that save does not wait for an account lookup. Clicks are saved in order, so a slow earlier click cannot overwrite a later one. If the save does not succeed, the page says "This theme couldn't be saved. It will reset when you leave this page." With script off, the form still posts and the next page comes back in the chosen theme.
+
+Filters and paging still load a new document and stay in history. The page shows "Loading jobs" as soon as Show jobs, a filter change, Clear, Previous or Next is used. For a signed-in list, the session check and the list read overlap, and the cards or the saved list are written only after the session and profile checks succeed. A signed-out visit still does not read the private list.
+
+**Desktop resize (D-071).** From 960px a visible divider sits between the list and the detail. It is a vertical separator named "Resize job detail". Dragging it left widens the detail and dragging it right narrows the detail. Left and Right arrows do the same while it is focused, and its value follows the detail's width. The detail stays at least 280px and the list keeps the filters and a card. The description scrolls inside the detail at the default width and after a resize, including at the top and bottom of that scroll, without moving the results or the page. Hide results removes the divider from view and keeps its width for Show results. Below 960px the detail remains a full-screen sheet with its own scroll and no divider. A job shown without a list has no divider. At 959 the sheet has no divider and no Hide results; at 960 both are back.
 
 ## 6. Messages (exact copy; keep the tone)
 
@@ -216,6 +277,12 @@ account state. A shared link with no session shows title and company only (D-064
 | Shared job link, signed out (D-064) | Title and company only, then "Sign in to see the full job and apply" (returns to that job). No description, location, salary or apply link. |
 | Shared job link missing or closed | Title "Job not found" — "This job isn't open any more, or the link is out of date." No job fields. |
 | Shared job link unreadable | Title "Job unavailable right now" — "We can't reach our servers right now. Try again in a moment." No saved job. |
+| Job detail still loading in the panel | "Loading this job" |
+| Job detail failed in the panel | "This job didn't load. Try again." + Try again |
+| Closed job in the panel | "This job isn't open any more, or the link is out of date." No Try again. |
+| Rate limit in the panel | "You're searching very quickly. Please wait a minute, then try again." + Try again |
+| Jobs list navigating | "Loading jobs" |
+| Theme could not be saved | "This theme couldn't be saved. It will reset when you leave this page." |
 | Search rate limit | Title "Too many searches" — "You're searching very quickly. Please wait a minute, then try again." |
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 

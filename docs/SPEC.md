@@ -105,8 +105,7 @@ cannot bypass this authentication gate.
 
 Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
 share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
-beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). The description scrolls inside the panel. Apply is first in the detail. Share uses the canonical origin
-plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still deferred: coverage page, facet counts, large synthetic latency test.
+beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging stay normal document navigations and show "Loading jobs" as soon as they are used. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: coverage page, facet counts, large synthetic latency test.
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
@@ -308,6 +307,18 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   highlight empty sections). The user can always continue manually.
 - **PR-5 Completion:** a profile is "complete enough" with basics, at least one of experience/projects/education,
   ≥5 skills, and work preferences. Then the app builds the default search (SF-2).
+- **PR-6 Saved view (D-075):** `/profile` shows the saved profile in a contained column: a compact identity
+  header, only the sections that have saved content, profile links, one actionable empty treatment, and a
+  labelled **Edit profile** action. The empty-headline hint describes the headline without saying an
+  employer can see the private profile. `/profile?edit=1` opens the existing editor directly (onboarding
+  "Build profile" and account "Edit profile"). Any other `/profile` query is redirected away before the
+  session gate, keeping only a lone `edit=1`. From signed-in Jobs, **Profile** opens the same saved view in
+  a side panel (full screen under 720 px) with Close, Edit and Open full page. The panel names itself while
+  loading. Its editor keeps the fields, Save and Cancel on the first screen; resume and completion stay in
+  a closed disclosure. Cancel, Close and Open full page do not drop a save that has already been sent; they
+  wait and say so. Page and panel share one client. The full-page editor keeps its rail, upload and preview.
+  The saved view renders from the session and profile responses; catalog and resume copies load only when
+  editing. No new API, schema or storage.
 
 ## 7. Search preferences — separate from the profile (milestone M5)
 
