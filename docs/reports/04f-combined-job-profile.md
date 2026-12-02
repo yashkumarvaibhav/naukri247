@@ -11,7 +11,7 @@ Branch `task/04f-combined-job-profile`. 2026-12-02. CI only; nothing built or te
 - [x] Quieter share rows, Copy link first, utility icons, inlined social marks, menu fits a phone
 - [x] Desktop job-then-Profile flow: topmost Escape and focus, job state, in-place theme, save, navigation
 - [x] Resume reading is not described as a save
-- [ ] Actions evidence recorded below after the push. The first API run, `46791154691`, stopped in the connected browsers: the collapsed detail grew with the description, and the saved-profile theme check still expected a reload. The follow-up gives the collapsed detail a fixed height and keeps the editor in place.
+- [ ] Actions evidence recorded below after a green run. `46791154691` (`8e1198d`) stopped in connected browsers. `46793397072` (`c1ffd0e`) stopped there again: the collapse check scrolled the short first card, the phone profile editor called smooth `scrollIntoView`, and the job URL check rejected `?from=`. The next commit opens the long PayPal description, scrolls profile fields inside the panel, and allows that query. Production screenshots still require the connected suite to pass.
 
 ## What changed
 

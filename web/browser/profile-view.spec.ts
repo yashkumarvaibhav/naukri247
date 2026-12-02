@@ -23,6 +23,17 @@ const PROFILE = {
   preferences: { jobTypes: ["internship"], workModes: ["remote", "hybrid"], locations: ["Delhi NCR"], remoteIndia: true },
 };
 
+async function revealInPanel(page: Page, field: string): Promise<void> {
+  await page.locator("#profile-panel").getByLabel(field, { exact: true }).evaluate((el) => {
+    document.documentElement.style.scrollBehavior = "auto";
+    const scroller = el.closest(".profile-app");
+    if (!(scroller instanceof HTMLElement)) return;
+    scroller.style.scrollBehavior = "auto";
+    const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 3);
+  });
+}
+
 async function shot(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const panelOpen = await page.locator("#profile-panel").count();
@@ -257,7 +268,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await expect(page).toHaveURL(/\/jobs\?q=paypal/);
   await shot(page, info, "panel-editing-light");
   const kept = panel.getByLabel("Headline", { exact: true });
-  await kept.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await revealInPanel(page, "Headline");
   await kept.fill("Kept after a dismissed close", { timeout: 15000 });
   await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 }), false);
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
@@ -272,8 +283,8 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
   await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
   await expect(panel.getByLabel("Current city", { exact: true })).toBeVisible();
   const city = panel.getByLabel("Current city", { exact: true });
-  await city.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await city.fill("Panel discard");
+  await revealInPanel(page, "Current city");
+  await city.fill("Panel discard", { timeout: 15000 });
   await answerConfirm(page, () => panel.getByRole("button", { name: "Cancel", exact: true }).click({ timeout: 15000 }), true);
   await expect(panel.getByText("Panel discard", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("Delhi NCR", { exact: false }).first()).toBeVisible();
@@ -448,7 +459,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
     top: (document.querySelector(".job-panel-scroll") as HTMLElement).scrollTop,
   }));
   expect(restored).toEqual(place);
-  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
 
   await profileLink.click();
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
@@ -456,7 +467,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
-  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
   await panel.getByRole("button", { name: "Edit profile", exact: true }).click();
   await panel.getByLabel("Headline", { exact: true }).fill("Combined save");
   await answerConfirm(page, () => page.keyboard.press("Escape"), false);
@@ -467,7 +478,7 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);
   await panel.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(panel.getByText("Combined save", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}(?:\\?|$)`));
   await panel.getByRole("link", { name: "Open full page", exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText("Combined save", { exact: true })).toBeVisible();

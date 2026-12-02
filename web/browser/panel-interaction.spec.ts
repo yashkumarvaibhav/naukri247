@@ -72,7 +72,7 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   }
 
   await page.goto("/jobs");
-  await page.locator(".cards > .card").first().click();
+  await page.locator('.cards > .card[href^="/jobs/9001"]').click();
   await expect(page.locator("#job-panel .company")).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toBeVisible();
   const headingSize = await page.locator("#about-job").evaluate((node) => parseFloat(getComputedStyle(node).fontSize));

@@ -392,7 +392,7 @@ input[type="search"], input[type="text"], input[type="number"] {
   }
   .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .browse,
   .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .job-split { display: none; }
-  .jobs-shell[data-results-collapsed]:not([data-panel-standalone]) > .job-panel {
+  .jobs-shell:has(.job-panel)[data-results-collapsed]:not([data-panel-standalone]) > .job-panel {
     position: fixed; z-index: 4;
     top: calc(var(--site-header, 96px) + 8px);
     left: max(24px, calc((100vw - 1680px) / 2));
@@ -400,6 +400,10 @@ input[type="search"], input[type="text"], input[type="number"] {
     width: auto; max-width: none; min-width: 0; flex: none;
     height: calc(100vh - var(--site-header, 96px) - 24px);
     max-height: calc(100vh - var(--site-header, 96px) - 24px);
+    overflow: hidden;
+  }
+  .jobs-shell:has(.job-panel)[data-results-collapsed]:not([data-panel-standalone]) > .job-panel > .job-panel-scroll {
+    flex: 1 1 0; min-height: 0; overflow: auto;
   }
   .job-panel { position: sticky; top: calc(var(--site-header, 96px) + 8px); max-height: calc(100vh - var(--site-header, 96px) - 24px); overflow: hidden; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
   .jobs-shell[data-panel-standalone] > .job-panel { width: min(760px, 100%); min-width: 0; max-width: none; }
