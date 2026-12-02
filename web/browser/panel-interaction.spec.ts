@@ -34,6 +34,8 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
     expect(title && company && apply).not.toBeNull();
     expect(company!.y).toBeGreaterThan(title!.y);
     expect(apply!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+    const headingSize = await page.locator("#about-job").evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    expect(headingSize).toBeLessThanOrEqual(18);
     await capture(page, info, "panel-phone-dark");
     await page.keyboard.press("Escape");
     const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
@@ -50,6 +52,8 @@ test("desktop results collapse in place and the phone sheet wraps Apply", async 
   await page.locator(".cards > .card").first().click();
   await expect(page.locator("#job-panel .company")).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toBeVisible();
+  const headingSize = await page.locator("#about-job").evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  expect(headingSize).toBeLessThanOrEqual(18);
   const title = await page.locator("#job-panel-title").boundingBox();
   const apply = await page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" }).boundingBox();
   expect(title && apply && apply.x).toBeGreaterThan(title!.x + 24);
@@ -120,7 +124,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     if (req.headers()["x-naukri247-panel"] === "1") failed.push(new URL(req.url()).pathname);
   });
   const queued: Array<{ path: string; done: () => void }> = [];
-  let gate: "hold" | "live" | "fail" | "signin" = "hold";
+  let gate: "hold" | "live" | "fail" | "closed" | "limited" | "signin" = "hold";
   let phase = 0;
   let hits = 0;
   await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
@@ -135,6 +139,14 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
         try { await route.fallback(); } catch { /* the browser aborted this request */ }
         return;
       }
+    }
+    if (gate === "closed") {
+      await route.fulfill({ status: 404, contentType: "text/html", body: "<p>closed</p>" });
+      return;
+    }
+    if (gate === "limited") {
+      await route.fulfill({ status: 429, contentType: "text/html", headers: { "retry-after": "60" }, body: "<p>limited</p>" });
+      return;
     }
     if (gate === "signin") {
       await route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:4173/signin?next=%2Fjobs%2F9001" } });
@@ -198,6 +210,21 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   expect(documents).toEqual([]);
   expect(hits).toBe(2);
 
+  gate = "closed";
+  await page.locator(".cards > .card").nth(1).click();
+  await expect(page.getByRole("status").filter({ hasText: "This job isn't open any more, or the link is out of date." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(page.locator(".cards > .card")).toHaveCount(20);
+  expect(documents).toEqual([]);
+
+  gate = "limited";
+  await page.locator(".cards > .card").first().click();
+  await expect(page.getByRole("status").filter({ hasText: "You're searching very quickly. Please wait a minute, then try again." })).toBeVisible();
+  gate = "live";
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+  expect(documents).toEqual([]);
+
   gate = "signin";
   await page.locator(".cards > .card").nth(2).click();
   await expect(page).toHaveURL(/\/signin\?/);
@@ -227,9 +254,14 @@ test("theme updates before its request returns and the last click is stored", as
   });
   const bodies: string[] = [];
   const gates: Array<() => void> = [];
+  let failSave = false;
   await page.route("**/theme", async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
+      return;
+    }
+    if (failSave) {
+      await route.fulfill({ status: 500, body: "" });
       return;
     }
     bodies.push(route.request().postData() ?? "");
@@ -264,6 +296,13 @@ test("theme updates before its request returns and the last click is stored", as
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page).toHaveURL(new RegExp(place.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"));
   if (place.id !== "") await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", place.id);
+  failSave = true;
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("#theme-status")).toHaveText("This theme couldn't be saved. It will reset when you leave this page.");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#theme-status")).toHaveText("");
   expect(errors).toEqual([]);
 });
 
@@ -323,6 +362,8 @@ test("share stays on the canonical link and a new tab skips the results list", a
   await expect(popup.locator(".cards")).toHaveCount(0);
   await expect(popup.locator(".job-split")).toHaveCount(0);
   await expect(popup).toHaveURL(/\/jobs\/9001\?layout=job/);
+  await popup.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(popup.locator("[data-copy-link]")).toHaveAttribute("data-copy-link", "http://127.0.0.1:4173/jobs/9001");
   await expect(popup.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await popup.close();
 
@@ -331,10 +372,54 @@ test("share stays on the canonical link and a new tab skips the results list", a
   await signedOut.goto("/jobs/9001?layout=job");
   await expect(signedOut.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
   await expect(signedOut.getByText("PayPal")).toBeVisible();
-  await expect(signedOut.getByRole("link", { name: "Sign in to see the full job and apply" })).toHaveAttribute("href", "/signin?next=%2Fjobs%2F9001");
+  await expect(signedOut.getByRole("link", { name: "Sign in to see the full job and apply" })).toHaveAttribute("href", "/signin?next=%2Fjobs%2F9001%3Flayout%3Djob");
   await expect(signedOut.getByText("About the job")).toHaveCount(0);
   await expect(signedOut.locator(".cards")).toHaveCount(0);
   await expect(signedOut.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveCount(0);
   await anon.close();
+  expect(errors).toEqual([]);
+});
+
+test("filters and paging show Loading jobs before the next list arrives", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedIn(page, request, "pending-list-" + info.project.name);
+  await page.goto("/jobs");
+  await expect(page.locator(".cards > .card")).toHaveCount(20);
+  const queued: Array<() => void> = [];
+  let hold = false;
+  await page.route("**/jobs?*", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const listed = requestUrl.searchParams.has("after") || requestUrl.searchParams.get("type") === "internship";
+    if (!hold || route.request().resourceType() !== "document" || !listed) {
+      await route.fallback();
+      return;
+    }
+    await new Promise<void>((resolve) => queued.push(resolve));
+    try { await route.fallback(); } catch { /* the browser moved on */ }
+  });
+  const releaseLatest = async (count: number) => {
+    await expect.poll(() => queued.length).toBe(count);
+    queued[count - 1]!();
+  };
+  hold = true;
+  const paging = page.getByRole("status", { name: "Loading jobs" }).waitFor({ state: "visible", timeout: 8_000 });
+  const next = page.getByRole("link", { name: "Next", exact: true }).click();
+  await paging;
+  await releaseLatest(1);
+  await next;
+  await expect(page).toHaveURL(/after=/);
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.locator(".cards > .card")).toHaveCount(4);
+
+  if (info.project.name === "mobile-360") await page.locator(".filters-toggle-label").click();
+  const filtering = page.getByRole("status", { name: "Loading jobs" }).waitFor({ state: "visible", timeout: 8_000 });
+  const filter = page.getByRole("radio", { name: "Internship", exact: true }).check();
+  await filtering;
+  await releaseLatest(2);
+  await filter;
+  await expect(page).toHaveURL(/type=internship/);
+  expect(page.url()).not.toContain("layout=");
   expect(errors).toEqual([]);
 });

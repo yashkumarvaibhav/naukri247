@@ -93,6 +93,7 @@ function shell(options: {
   const theme = `<form method="post" action="/theme">
         <input type="hidden" name="next" value="${escapeHtml(options.chrome.returnTo)}">
         <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
+        <p id="theme-status" class="theme-status" role="status"></p>
       </form>`;
   const themeColor = options.chrome.theme === "light" ? "#f4f4f5" : "#101012";
   const signInHref = options.signInHref ?? "/signin";

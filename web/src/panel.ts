@@ -259,7 +259,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     markSelected(id);
     panel.focus({ preventScroll: true });
   }
-  function showProblem(href) {
+  function showNotice(href, message, retry) {
     var panel = document.createElement("aside");
     panel.id = "job-panel";
     panel.className = "job-panel";
@@ -281,18 +281,25 @@ export const JOB_PANEL_SCRIPT = `(function(){
     title.className = "job-pending";
     title.id = "job-panel-title";
     title.setAttribute("role", "status");
-    title.textContent = "This job didn't load. Try again.";
-    var retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "btn";
-    retry.setAttribute("data-panel-retry", href);
-    retry.textContent = "Try again";
+    title.textContent = message;
     panel.appendChild(bar);
     panel.appendChild(title);
-    panel.appendChild(retry);
+    var button = null;
+    if (retry) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.setAttribute("data-panel-retry", href);
+      button.textContent = "Try again";
+      panel.appendChild(button);
+    }
     placePanel(panel);
     root.setAttribute("aria-busy", "false");
-    retry.focus();
+    if (button) button.focus();
+    else back.focus();
+  }
+  function showProblem(href) {
+    showNotice(href, "This job didn't load. Try again.", true);
   }
   async function openJob(href, push) {
     if (!/^\\/jobs\\/[A-Za-z0-9_-]{1,64}(?:\\?|$)/.test(href)) return;
@@ -315,7 +322,12 @@ export const JOB_PANEL_SCRIPT = `(function(){
     }
     if (mine !== ticket) return;
     if (response.redirected) { location.assign(response.url); return; }
-    if (!response.ok) { showProblem(href); return; }
+    if (!response.ok) {
+      if (response.status === 404) showNotice(href, "This job isn't open any more, or the link is out of date.", false);
+      else if (response.status === 429) showNotice(href, "You're searching very quickly. Please wait a minute, then try again.", true);
+      else showProblem(href);
+      return;
+    }
     var html;
     try { html = await response.text(); }
     catch (error) {

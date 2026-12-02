@@ -164,6 +164,9 @@ p { margin: 0 0 12px; }
 .wordmark { color: var(--text); text-decoration: none; font-size: 22px; font-weight: 600; letter-spacing: -0.03em; }
 .wordmark span { color: var(--accent); font-weight: 500; font-size: 18px; margin-left: 1px; }
 .nav { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-left: auto; align-items: center; }
+form[action="/theme"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.theme-status { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.theme-status:empty { display: none; }
 .nav a { color: var(--muted); text-decoration: none; }
 .nav a[aria-current="page"] { color: var(--accent); }
 .wrap { padding: 32px 0 64px; }
@@ -338,12 +341,14 @@ input[type="search"], input[type="text"], input[type="number"] {
 .job-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
 .job-heading-copy { flex: 1 1 16rem; min-width: min(100%, 16rem); }
 .job-heading h1 { margin: 0; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
-.job-heading .company { margin: 4px 0 0; color: var(--text); font-weight: 600; font-size: 16px; }
+.job-heading .company { margin: 4px 0 0; color: var(--text); font-weight: 600; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
 .job-heading .btn.primary { flex: 0 0 auto; width: auto; min-height: 36px; margin: 0; padding: 0 14px; white-space: nowrap; }
 .job-heading .apply-missing { flex: 1 1 100%; margin: 0; color: var(--muted); }
 .job-panel-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .job-pending { margin: 8px 0 0; color: var(--muted); }
 .job-panel .detail { display: block; border: 0; background: transparent; padding: 0; }
+.job-panel .detail h2 { font-size: 16px; line-height: 1.35; letter-spacing: -0.02em; margin: 18px 0 8px; }
+.job-panel .detail dd, .job-panel .description { overflow-wrap: anywhere; }
 .share-menu { position: relative; margin: 0; min-width: 0; }
 .share-menu[open] > div {
   position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: auto; width: min(220px, calc(100vw - 24px));

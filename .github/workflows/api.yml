@@ -215,6 +215,7 @@ jobs:
             web/test-results/production-connected/**/live-*.png
             web/test-results/production-connected/**/shared-*.png
             web/test-results/production-connected/**/theme-*.png
+            web/test-results/production-connected/**/panel-*.png
             web/test-results/production-jobs-down/**/theme-*.png
             web/test-results/production-jobs-down/**/fallback-*.png
       - name: Committed Java source matches CI formatting
