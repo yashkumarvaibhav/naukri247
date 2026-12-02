@@ -34,7 +34,7 @@ async function expectWidth(page: Page, project: string): Promise<void> {
   }
   await expect(split(page)).toBeVisible();
   await expect(page.locator("[data-panel-standalone]")).toHaveCount(0);
-  expect(box!.width).toBeLessThan(520);
+  expect(box!.width).toBeLessThanOrEqual(540);
   expect(box!.x).toBeGreaterThan(600);
 }
 

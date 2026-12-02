@@ -330,7 +330,7 @@ test("live job page: escaped text description, job type and the employer link", 
   const titleAt = intern.indexOf('id="job-panel-title"');
   const applyAt = intern.indexOf("Apply on the company site");
   const aboutAt = intern.indexOf("About the job");
-  assert.ok(titleAt > 0 && titleAt < applyAt && applyAt < aboutAt);
+  assert.ok(applyAt > 0 && applyAt < titleAt && titleAt < aboutAt);
   assert.match(intern, /<p class="company">/);
   assert.match(intern, /aria-label="Hide results"/);
   assert.match(intern, /aria-label="Share"/);

@@ -385,7 +385,7 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   const keyedNarrower = await panelBox(page);
-  expect(keyedNarrower.width).toBeLessThan(keyedWider.width - 16);
+  expect(keyedNarrower.width).toBe(Math.max(480, keyedWider.width - 48));
   expect(Math.abs(Number(await split.getAttribute("aria-valuenow")) - Math.round(keyedNarrower.width))).toBeLessThanOrEqual(1);
   await expect(split).toBeFocused();
 
@@ -415,6 +415,7 @@ test("the divider resizes the detail and the description scrolls inside the pane
   expect(fitted.x + fitted.width).toBeLessThanOrEqual(900);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await split.focus();
+  await page.keyboard.press("End");
   const at900 = await panelBox(page);
   await page.keyboard.press("ArrowRight");
   const nudged = await panelBox(page);

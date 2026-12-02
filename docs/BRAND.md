@@ -72,8 +72,8 @@ are available at `/fonts/licenses.txt`. Google sign-in remains an explicit choic
   view sits in a column about 920 px wide: a compact identity header, populated sections, and on a wide
   screen a narrative column beside a supporting column (UX-SPEC §3b). Editing keeps the sticky left rail ·
   editor · sticky live preview from 1024 px and stacks with an Edit/Preview toggle below (UX-SPEC §3a).
-  From Jobs, Profile opens a side panel of the same view (full screen under 720 px) with a smaller identity
-  and the editor fields above a closed resume-and-progress disclosure.
+  From Jobs, Profile uses the context slot in UX-SPEC §5a. The compact identity, details and bio lead into
+  saved sections. Their editing dialogs use the same controls as the full-page editor.
 - Every footer carries the D-060 disclaimer in small muted text under the privacy links.
 
 ## 5. Motion and homepage scrolling

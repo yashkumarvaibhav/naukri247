@@ -256,12 +256,16 @@ pane has an orange header edge.
 
 The header theme control changes the theme on the current page immediately. The open job, the scroll position and the address stay. The choice is saved with the existing same-origin theme form, and that save does not wait for an account lookup. Clicks are saved in order, so a slow earlier click cannot overwrite a later one. If the save does not succeed, the page says "This theme couldn't be saved. It will reset when you leave this page." With script off, the form still posts and the next page comes back in the chosen theme.
 
-Filters and paging still load a new document and stay in history. The page shows "Loading jobs" as soon as Show jobs, a filter change, Clear, Previous or Next is used. For a signed-in list, the session check and the list read overlap, and the cards or the saved list are written only after the session and profile checks succeed. A signed-out visit still does not read the private list.
+For a signed-in list, the session check and the list read overlap. The cards or the saved list are written only after the session and profile checks succeed. A signed-out visit does not read the private list.
 
-**Desktop resize (D-071).** From 960px a visible divider sits between the list and the detail. It is a vertical separator named "Resize job detail". Dragging it left widens the detail and dragging it right narrows the detail. Left and Right arrows do the same while it is focused, and its value follows the detail's width. The detail stays at least 280px and the list keeps the filters and a card. The description scrolls inside the detail at the default width and after a resize, including at the top and bottom of that scroll, without moving the results or the page. Hide results removes the divider from view and keeps its width for Show results. Below 960px the detail remains a full-screen sheet with its own scroll and no divider. A job shown without a list has no divider. At 959 the sheet has no divider and no Hide results; at 960 both are back.
+**Desktop resize (D-071, D-081).** Drag the divider or press its Left and Right keys to adjust a pane.
+Home and End move to the minimum and maximum in the current layout. The list holds at least 320 CSS px,
+the job 480 and the profile 420. The bounds account for the other visible slots. The description has its
+own scroll at every width. A full-screen sheet or a standalone job has no divider.
 
 ## 5a. Panel management model (D-081, 03g)
 
+### Slots (each panel type has exactly one home)
 
 | Slot | Holds | Opened by | Replaced by |
 |---|---|---|---|

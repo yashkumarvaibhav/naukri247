@@ -37,8 +37,8 @@ public class Jobs {
       "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at";
 
   /**
-   * Detail-only projection from migrations 011 and 012. List and preview queries do not select these.
-   * Suggested years are not a hard experience filter.
+   * Detail-only projection from migrations 011 and 012. List and preview queries do not select
+   * these. Suggested years are not a hard experience filter.
    */
   static final String FACT_COLUMNS =
       "pay_min,pay_max,pay_unit,pay_basis,stipend_min,stipend_max,stipend_unit,foreign_pay,suggested_min,suggested_max,suggested_label,"

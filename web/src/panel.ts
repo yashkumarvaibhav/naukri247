@@ -181,7 +181,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       profile.setAttribute("aria-modal", revealProfile && overlay ? "true" : "false");
       profile.toggleAttribute("data-active-pane", focusedPane === "context");
       var back = profile.querySelector("[data-back-to-job]");
-      if (back) back.hidden = !job || columns === 2 || !!expanded;
+      if (back) back.hidden = !job || columns === 2 || !!(columns && expanded);
     }
     root.querySelectorAll("[data-pane-expand]").forEach(function(button) {
       var isExpanded = expanded === button.dataset.paneExpand;
@@ -361,15 +361,15 @@ export const JOB_PANEL_SCRIPT = `(function(){
   }
   function focusCard(id, preventScroll) {
     var card = cardFor(id) || (lastFocus && root.contains(lastFocus) ? lastFocus : null);
-    if (card) {
+    if (card && card.getClientRects().length) {
       restoringFocus = true;
       card.focus({ preventScroll: preventScroll });
       restoringFocus = false;
       return;
     }
-    var title = document.querySelector("main h1.page-title, main p.page-title");
+    var title = root.querySelector(".jobs-intro button[data-results-toggle]:not([hidden]), .jobs-intro .page-title");
     if (!title) return;
-    title.setAttribute("tabindex", "-1");
+    if (!title.matches("button")) title.setAttribute("tabindex", "-1");
     title.focus({ preventScroll: preventScroll });
   }
   function markSelected(id) {
@@ -984,7 +984,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   syncChrome();
   var initial = document.getElementById("job-panel");
   if (initial) {
-    if (narrow.matches) initial.focus({ preventScroll: true });
+    if (narrow.matches && !(contextWanted && focusedPane === "context")) initial.focus({ preventScroll: true });
     warmNeighbours(initial);
     if (loadList) paintOutsideResults(initial, !cardFor(initial.dataset.jobId));
   }

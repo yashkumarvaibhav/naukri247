@@ -84,6 +84,11 @@ func TestPublishedJobFacts(t *testing.T) {
 	insert("both pay", 4, 7, 2400000, 3600000, "INR", "year", 25000, 25000,
 		`{"salary_min":{"value":2400000,"source":"rules","confidence":"high"},"salary_max":{"value":3600000,"source":"rules","confidence":"high"},"stipend_min":{"value":25000,"source":"api","confidence":"high"},"stipend_max":{"value":25000,"source":"api","confidence":"high"},"foreign_pay_range":{"value":"EUR 40000-50000","source":"rules","confidence":"medium"},"suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}`)
 
+	var canReadFacts bool
+	if err := s.pool.QueryRow(ctx, `SELECT has_table_privilege('naukri247_api', 'jobs.published_jobs_facts', 'SELECT')`).Scan(&canReadFacts); err != nil || canReadFacts {
+		t.Fatalf("backing facts view should stay private: access=%t, error=%v", canReadFacts, err)
+	}
+
 	var columns []string
 	rows, err := s.pool.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema='jobs' AND table_name='published_jobs' ORDER BY ordinal_position`)
 	if err != nil {
@@ -103,6 +108,7 @@ func TestPublishedJobFacts(t *testing.T) {
 		"pay_min", "pay_max", "pay_unit", "pay_basis", "stipend_min", "stipend_max", "stipend_unit",
 		"foreign_pay", "suggested_min", "suggested_max", "suggested_label",
 		"employer_numeric_experience", "experience_months_min", "experience_months_max",
+		"published_work_mode", "work_mode_from_description",
 	}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("columns %v", columns)

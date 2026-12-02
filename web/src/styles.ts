@@ -854,6 +854,7 @@ html.intro-on { overflow: hidden; }
 .jobs-intro { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
 .jobs-intro .page-title { font-size:clamp(21px, 2.2vw, 27px); line-height:1.2; margin:0; }
 .jobs-intro .meta { margin:0; }
+.jobs-intro button[hidden] { display:none; }
 .jobs-intro .notice { flex:1 1 100%; margin:0; }
 .browse,.cards { gap:12px; }
 .cards .card { min-width:0; padding:16px; border-radius:14px; overflow-wrap:anywhere; }
@@ -944,7 +945,9 @@ html.intro-on { overflow: hidden; }
 .profile-editor-dialog { color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:16px; width:min(560px,calc(100% - 24px)); max-width:none; max-height:calc(100dvh - 24px); padding:0; overflow:auto; overscroll-behavior:contain; }
 .profile-dialog-bar { display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:10px 14px 0; }
 .profile-editor-dialog::backdrop { background:#1010129c; }
-.profile-editor-dialog > .profile-app { width:auto; margin:0; padding:16px; }
+.profile-editor-dialog[open] { display:flex; flex-direction:column; overflow:hidden; }
+.profile-dialog-bar { flex:none; }
+.profile-editor-dialog > .profile-app { width:auto; margin:0; min-height:0; padding:16px; overflow:auto; overscroll-behavior:contain; }
 .profile-editor-dialog .profile-top .page-title { font-size:24px; }
 .profile-editor-dialog .profile-section { padding:0; border:none; }
 .profile-editor-dialog .profile-sections { overflow:visible; }

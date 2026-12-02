@@ -352,7 +352,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     const kept = panel.getByLabel("Headline", { exact: true });
     await revealInPanel(page, "Headline");
     await kept.fill("Kept after a dismissed close", { timeout: ACTION_MS });
-    await answerConfirm(page, () => panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: ACTION_MS }), false);
+    await answerConfirm(page, () => panel.getByRole("button", { name: "Close editor", exact: true }).click({ timeout: ACTION_MS }), false);
     await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Kept after a dismissed close");
   });
   await test.step("dismiss open full page and save the headline", async () => {
@@ -474,7 +474,7 @@ test("panel cancel, close and open-full-page wait for a save already in flight",
     await expect(panel.locator("#profile-message")).toHaveText("Still saving your profile. It stays here until that finishes.");
     await expect(panel.locator("#profile-save-state")).toHaveText("Saving…");
     await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Held save");
-    await panel.getByRole("button", { name: "Close", exact: true }).click({ timeout: ACTION_MS });
+    await panel.getByRole("button", { name: "Close editor", exact: true }).click({ timeout: ACTION_MS });
     await expect(panel).toBeVisible();
     await finishWithin("Escape", page.keyboard.press("Escape"));
     await expect(panel).toBeVisible();
@@ -559,7 +559,7 @@ test("an open desktop job stays loaded while Profile takes the side slot", async
   await panel.getByLabel("Headline", { exact: true }).fill("Combined save", { timeout: ACTION_MS });
   await answerConfirm(page, () => finishWithin("Escape", page.keyboard.press("Escape")), false);
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
-  await page.getByRole("button", { name: "Dark theme" }).click({ timeout: ACTION_MS });
+  await panel.locator(".profile-editor-dialog").getByRole("button", { name: "Dark theme" }).click({ timeout: ACTION_MS });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(panel.getByLabel("Headline", { exact: true })).toHaveValue("Combined save");
   await expect(page.locator("#job-panel")).toHaveAttribute("data-job-id", jobId!);

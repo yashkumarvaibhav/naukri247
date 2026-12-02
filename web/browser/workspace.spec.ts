@@ -23,6 +23,17 @@ async function openProfile(page: Page): Promise<void> {
   await expect(profile(page).locator("#profile-identity-name")).toHaveText("Browse Fixture");
 }
 
+async function captureTheme(page: Page, theme: "dark" | "light"): Promise<void> {
+  if (await page.locator("html").getAttribute("data-theme") === theme) return;
+  if (page.viewportSize()!.width < 900) {
+    await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, theme);
+    return;
+  }
+  const mode = theme === "light" ? "Light theme" : "Dark theme";
+  await page.getByRole("button", { name: mode, exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+}
+
 async function fit(page: Page, info: TestInfo, label: string): Promise<void> {
   const offenders = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
     "html, body, #content, .jobs-shell, .browse, .results, .filters, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .profile-editor-dialog, .profile-sections",
@@ -85,7 +96,7 @@ test("Profile uses two, one or zero side panels and restores the URL on reload",
     await page.goto("/jobs");
     await openJob(page);
     for (const theme of ["dark", "light"] as const) {
-      await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, theme);
+      await captureTheme(page, theme);
       await fit(page, info, "detail-" + theme);
     }
     await openProfile(page);
@@ -102,7 +113,7 @@ test("Profile uses two, one or zero side panels and restores the URL on reload",
       if (width < 900) expect((await profile(page).boundingBox())!.width).toBe(width);
     }
     for (const theme of ["dark", "light"] as const) {
-      await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, theme);
+      await captureTheme(page, theme);
       await fit(page, info, "context-" + theme);
     }
     await page.reload();
@@ -243,4 +254,29 @@ test("a section editor opens in a dialog and saves through the existing CSRF end
   page.once("dialog", (confirmation) => { void confirmation.accept(); });
   await page.keyboard.press("Escape");
   await expect(profile(page).getByRole("dialog")).toHaveCount(0);
+});
+
+test("long employer and job names wrap while missing facts stay out of the strip", async ({ page }, info) => {
+  const title = "Senior infrastructure, developer tooling and distributed payments platform engineering specialist";
+  const employer = "International Research and Production Systems Engineering Cooperative";
+  await page.route((url) => url.pathname === "/jobs/9010", async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const titleMatch = /id="job-panel-title">([^<]+)</.exec(html)?.[1];
+    const companyMatch = /<p class="company">([^<]+)</.exec(html)?.[1];
+    if (!titleMatch || !companyMatch) { await route.fulfill({ response }); return; }
+    await route.fulfill({ response, body: html.replaceAll(titleMatch, title).replaceAll(companyMatch, employer) });
+  });
+  const widths = info.project.name === "mobile-360" ? [360] : [1280, 1440, 1920];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/jobs/9010");
+    await expect(panel(page).locator("h1")).toHaveText(title);
+    await expect(panel(page).locator(".company")).toHaveText(employer);
+    await expect(panel(page).locator(".job-facts dt").filter({ hasText: /^Pay$/ })).toHaveCount(0);
+    for (const theme of ["dark", "light"] as const) {
+      await captureTheme(page, theme);
+      await fit(page, info, "long-job-" + theme);
+    }
+  }
 });

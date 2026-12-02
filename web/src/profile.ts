@@ -373,6 +373,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     editorDialog.remove();
     editorDialog=null;editorTrigger=null;editorLabel="";sectionOnly=false;
     root=savedBody;
+    panelHost?.querySelector(".profile-panel-bar")?.removeAttribute("aria-hidden");
   }
   async function keepResumeCopy(savedVersion:number):Promise<void>{if(!resumeFile)return;copyVersion=savedVersion;const turn=generation;try{const r=await fetch("/api/profile/resume?saveVersion="+savedVersion,{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:resumeFile});if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(!r.ok){const data=await r.json() as Row;await refreshCopies();render();message(resumeError(data.code,r.status));return;}clearImport();await refreshCopies();if(returnToSaved)showSaved();else render();message("Profile saved and private resume copy kept.");}catch{if(turn===generation){render();message(resumeError("resume_storage_unavailable",503));}}}
 
@@ -518,7 +519,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
         const bar=node("div","",{class:"profile-section-bar"});
         append(bar,node("h2",title),count?node("span",String(count),{class:"meta"}):null);
         const edit=cardEdit("Edit "+title.toLowerCase(),key);append(bar,edit);
-        if(count&&key!=="skills")append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
+        if(count)append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
         for(const item of body.querySelectorAll<HTMLElement>(".entry")){
           const label=item.querySelector(".entry-title")?.textContent||title;
           item.prepend(profileTile(label,"identity-tile entry-tile"));
@@ -557,11 +558,12 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       editorDialog=node("dialog","",{class:"profile-editor-dialog","aria-labelledby":"profile-dialog-title"});
       root=node("section","",{class:"profile-app",id:"profile-dialog-editor"});
       const dialogBar=node("div","",{class:"profile-dialog-bar"});
-      const close=button("×",cancelEdit,"btn tiny pane-icon");close.setAttribute("aria-label","Close");
+      const close=button("×",cancelEdit,"btn tiny pane-icon");close.setAttribute("aria-label","Close editor");
       const theme=document.querySelector<HTMLFormElement>('.header form[action="/theme"]')?.cloneNode(true) as HTMLFormElement|undefined;
       theme?.querySelector("#theme-status")?.remove();
       append(dialogBar,theme??null,close);
       append(editorDialog,dialogBar,root);append(panelHost,editorDialog);
+      panelHost.querySelector(".profile-panel-bar")?.setAttribute("aria-hidden","true");
       editorDialog.addEventListener("cancel",event=>{event.preventDefault();cancelEdit();});
       bindSurface(root);
     }
@@ -572,7 +574,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(surface==="page")history.pushState({profile:"edit"},"","/profile?edit=1");
     const turn=++generation;const ok=await ensureEditorData(turn);if(turn!==generation||!root)return;if(!ok){if(!savedProfile)return;screen="saved";returnToSaved=false;if(surface==="page")history.replaceState(null,"","/profile");removeEditorDialog();renderSaved();const note=node("div","",{id:"profile-editor-error",class:"profile-notice",role:"alert"});append(note,node("p","We couldn't open the editor. Your saved profile is still here."),button("Try again",()=>{void enterEdit(section);},"btn"));const saved=root.querySelector(".profile-saved");if(saved)saved.insertBefore(note,saved.firstChild);return;}
     render();
-    if(add)root.querySelector<HTMLButtonElement>('[data-add-entry="'+section+'"]')?.click();
+    const addEntry=add?root.querySelector<HTMLButtonElement>('[data-add-entry="'+section+'"]'):null;
+    if(addEntry&&!addEntry.disabled)addEntry.click();
     else root.querySelector<HTMLElement>("#section-heading")?.focus();
   }
   function closePanel(historyChange:boolean):void{
