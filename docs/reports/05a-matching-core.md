@@ -107,6 +107,7 @@ Runs on this branch:
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804850331 (`5b2b29ebd75cd907948d90677b9340624c43167d`) compiled the formatter's rewrite, ran the suite, and passed the browser steps. Surefire: `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0` in `MatchingTest` (0.684 s). The job failed afterwards because committed source was not yet formatted.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run before the provenance correction. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809516192 failed test compile: `score(null, …)` matched both the profile overload and a prepared-skill overload. The prepared path is now `scorePrepared`.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809981943 compiled and failed one label: a score of 42 is Possible match, not Show more. The other 19 `MatchingTest` cases passed.
 
 The helper is `readBatchYears`. The four `fitJob` arguments call `build()`.
 

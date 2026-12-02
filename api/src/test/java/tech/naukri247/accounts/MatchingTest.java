@@ -82,7 +82,7 @@ class MatchingTest {
             profile(names("Matchskill", 13), List.of()),
             zeroSearch(),
             zeroJob(names("Matchskill", 13), names("Prefskill", 11)));
-    assertScore(hidden, 42, "Show more", 780, 125, 0, 0);
+    assertScore(hidden, 42, "Possible match", 780, 125, 0, 0);
 
     var none =
         score(Matching.ProfileSignals.empty(), zeroSearch(), zeroJob(List.of("Matchskill0")));
