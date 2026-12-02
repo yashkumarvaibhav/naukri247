@@ -114,10 +114,11 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   experience range, `job_type`, `posted_at`, `listed_at = COALESCE(posted_at, first_seen_at)`, apply URL and the
   gzip description (CR-7). Migration `011_published_job_facts` (010 is reserved for Keka/Zoho) appends a typed
   projection: India pay (`pay_min` / `pay_max`, `pay_unit` `INR/year` or `INR/month`, `pay_basis` `ctc` or `fixed`),
-  stipend (`INR/month`), `foreign_pay`, and `suggested_min` / `suggested_max` / `suggested_label`. A number is
-  present only when the jobs column and `details` provenance agree and the unit is explicit. Suggested years are
-  published only when `experience_min` and `experience_max` are both null, and they are not copied into those
-  columns. The view still does not expose `details`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
+  stipend (`INR/month`), `foreign_pay`, `employer_numeric_experience`, `experience_months_min` /
+  `experience_months_max`, and `suggested_min` / `suggested_max` / `suggested_label`. India pay and stipend
+  require matching jobs columns and archive values with explicit units. Suggested years require null filter-year
+  bounds and no employer numeric experience in the archive. Filter-year bounds are unchanged. The view still
+  does not expose `details`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
   `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
   or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
@@ -130,9 +131,11 @@ plus `/jobs/<id>` only. The signed-out single-job preview is LJ-9 (D-064). Still
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
   The same read adds the 011 projection: `payMin`, `payMax`, `payUnit` (`INR/year` or `INR/month`), `payBasis`
-  (`ctc` or `fixed`), `stipendMin`, `stipendMax`, `stipendUnit` (`INR/month`), `foreignPay`, `suggestedMin`,
-  `suggestedMax`, and `suggestedLabel` (exactly `Naukri24x7 suggested`, and only when both employer year bounds
-  are null). The list does not select these columns. Unknown or hidden ids → 404.
+  (`ctc` or `fixed`), `stipendMin`, `stipendMax`, `stipendUnit` (`INR/month`), `foreignPay`, `experienceMonthsMin`,
+  `experienceMonthsMax`, `suggestedMin`, `suggestedMax`, and `suggestedLabel` (exactly `Naukri24x7 suggested` when
+  shown). The private detail prefers the employer's original month bounds. An unmarked legacy 0–1 year bucket
+  has null year bounds on detail and suppresses suggestions. The list keeps the stored year bounds and does not
+  select the detail projection. Unknown or hidden ids → 404.
 - **LJ-4 Limits.** Gateway key, Origin/CSRF and session rules as RL-3 / AU-; per-user fixed one-minute windows: 60
   list and 120 job-page reads (429 + `Retry-After`); 3 s statement timeout; the existing pool of 4; no query text,
   user or SQL in logs.

@@ -3,7 +3,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
+import { domainList, experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import type { HomeStats } from "./stats.ts";
 import { agoLabel, formatIstDate } from "./time.ts";
@@ -434,9 +434,13 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
   });
 }
 
-/** Employer years, or the calibrated suggestion when the employer stated none. */
+/** Employer experience in the stated unit, or a labelled suggestion. */
 function experienceFact(job: PreviewJob | LiveJob): string {
   const facts = "facts" in job ? job.facts : null;
+  if (facts !== null && (facts.experienceMonthsMin !== null || facts.experienceMonthsMax !== null)) {
+    const label = experienceInterval(facts.experienceMonthsMin, facts.experienceMonthsMax, "month");
+    return `<div><dt>Experience</dt><dd>${escapeHtml(label)}</dd></div>`;
+  }
   if (
     facts !== null
     && facts.suggestedLabel === "Naukri24x7 suggested"

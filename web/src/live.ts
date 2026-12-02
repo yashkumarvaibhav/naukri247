@@ -41,6 +41,10 @@ function year(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 60 ? value : null;
 }
 
+function month(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 720 ? value : null;
+}
+
 const MONEY_LIMIT = 1_000_000_000;
 const FOREIGN_PAY = /^[A-Z]{3} \d{4,12}(?:-\d{4,12})?$/;
 
@@ -57,9 +61,10 @@ function bounds(minRaw: unknown, maxRaw: unknown, read: (value: unknown) => numb
 
 /**
  * Detail-only facts. A number without an explicit unit is dropped. A suggestion is dropped when
- * the employer already stated years, or when the label is not the calibrated text.
+ * the employer already stated experience, or when the label is not the calibrated text.
  */
 export function parseJobFacts(value: Record<string, unknown>, experienceMin: number | null, experienceMax: number | null): JobFacts {
+  const months = bounds(value.experienceMonthsMin, value.experienceMonthsMax, month);
   const pay = bounds(value.payMin, value.payMax, money);
   const payUnit: PayUnit | null = value.payUnit === "INR/year" || value.payUnit === "INR/month" ? value.payUnit : null;
   const payOk = payUnit !== null && (pay.min !== null || pay.max !== null);
@@ -68,8 +73,11 @@ export function parseJobFacts(value: Record<string, unknown>, experienceMin: num
   const stipendOk = value.stipendUnit === "INR/month" && (stipend.min !== null || stipend.max !== null);
   const foreignPay = typeof value.foreignPay === "string" && FOREIGN_PAY.test(value.foreignPay) ? value.foreignPay : null;
   const suggested = bounds(value.suggestedMin, value.suggestedMax, year);
-  const suggestOk = experienceMin === null && experienceMax === null && value.suggestedLabel === "Naukri24x7 suggested" && suggested.min !== null && suggested.max !== null;
+  const suggestOk = experienceMin === null && experienceMax === null && months.min === null && months.max === null
+    && value.suggestedLabel === "Naukri24x7 suggested" && suggested.min !== null && suggested.max !== null;
   return {
+    experienceMonthsMin: months.min,
+    experienceMonthsMax: months.max,
     payMin: payOk ? pay.min : null,
     payMax: payOk ? pay.max : null,
     payUnit: payOk ? payUnit : null,

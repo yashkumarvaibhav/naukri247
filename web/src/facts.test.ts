@@ -75,10 +75,10 @@ test("a title does not become pay, and a suggestion needs the exact label and no
   assert.match(html, /5–7 years/);
   assert.equal(html.includes("Experience not stated"), false);
 
-  const legacy = parseLiveJob({ ...base, title: "Designer", experienceMin: 0, experienceMax: 1, suggestedMin: 5, suggestedMax: 7, suggestedLabel: SUGGESTED_EXPERIENCE_LABEL });
-  assert.equal(legacy?.facts.suggestedLabel, null);
-  assert.match(panel(legacy!), /0–1 years/);
-  assert.equal(panel(legacy!).includes(SUGGESTED_EXPERIENCE_LABEL), false);
+  const stated = parseLiveJob({ ...base, title: "Designer", experienceMin: 0, experienceMax: 1, suggestedMin: 5, suggestedMax: 7, suggestedLabel: SUGGESTED_EXPERIENCE_LABEL });
+  assert.equal(stated?.facts.suggestedLabel, null);
+  assert.match(panel(stated!), /0–1 years/);
+  assert.equal(panel(stated!).includes(SUGGESTED_EXPERIENCE_LABEL), false);
 
   const wrong = parseJobFacts({ suggestedMin: 5, suggestedMax: 7, suggestedLabel: "suggested" }, null, null);
   assert.equal(wrong.suggestedLabel, null);
@@ -114,4 +114,34 @@ test("the signed-out preview and the saved job do not render pay or a suggestion
   assert.match(html, /4–7 years/);
   assert.equal(html.includes("<dt>Pay"), false);
   assert.equal(html.includes(SUGGESTED_EXPERIENCE_LABEL), false);
+});
+
+test("private detail prefers original months and keeps open bounds and explicit zero", () => {
+  const monthCases = [
+    [6, 6, "6 months"],
+    [6, 18, "6–18 months"],
+    [18, null, "18+ months"],
+    [null, 6, "Up to 6 months"],
+    [0, 0, "0 months"],
+    [1, 1, "1 month"],
+  ] as const;
+  for (const [experienceMonthsMin, experienceMonthsMax, label] of monthCases) {
+    const job = parseLiveJob({
+      ...base,
+      experienceMin: 0,
+      experienceMax: 1,
+      experienceMonthsMin,
+      experienceMonthsMax,
+    });
+    assert.equal(experienceLabel(job!), "0–1 years");
+    assert.ok(panel(job!).includes(`<dt>Experience</dt><dd>${label}</dd>`));
+  }
+  const facts = parseJobFacts({
+    experienceMonthsMin: 0,
+    experienceMonthsMax: 0,
+    suggestedMin: 5,
+    suggestedMax: 7,
+    suggestedLabel: SUGGESTED_EXPERIENCE_LABEL,
+  }, null, null);
+  assert.equal(facts.suggestedLabel, null);
 });

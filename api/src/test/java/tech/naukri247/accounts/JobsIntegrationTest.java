@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -222,8 +223,8 @@ class JobsIntegrationTest {
     assertEquals(Set.of("9001"), found("q=paypal&field=software_it"));
     assertEquals(Set.of("9017"), found("q=" + enc("remote go")));
     assertEquals(Set.of("9005"), found("q=" + enc("rtl hyderabad")));
-    assertEquals(Set.of("9002", "9004", "9006", "9013"), found("ymin=8&ymax=12"));
-    assertEquals(Set.of("9002", "9013"), found("ymin=8&ymax=12&unknown=0"));
+    assertEquals(Set.of("9002", "9004", "9006", "9013", "9023"), found("ymin=8&ymax=12"));
+    assertEquals(Set.of("9002", "9013", "9023"), found("ymin=8&ymax=12&unknown=0"));
     assertFalse(found("unknown=0").contains("9004"));
     assertEquals(Set.of(), found("q=" + enc("%")));
     assertEquals(Set.of(), found("q=_"));
@@ -346,6 +347,92 @@ class JobsIntegrationTest {
       for (String leaked :
           List.of("2400000", "naukri24x7", "suggested", "25000", "usd", "ctc", "stipend"))
         assertFalse(body.contains(leaked), id + " " + leaked);
+    }
+  }
+
+  @Test
+  void detailPreservesEmployerExperienceProvenanceAndMonthBounds() throws Exception {
+    var legacy = json("/api/jobs/9009");
+    assertNull(legacy.get("experienceMin"));
+    assertNull(legacy.get("experienceMax"));
+    assertNull(legacy.get("suggestedLabel"));
+    var cards = json("/api/jobs?q=Safe+Co&ymin=0&ymax=1&unknown=0");
+    assertEquals(List.of("9009"), slugs(cards));
+    assertEquals(0, ((Number) jobs(cards).getFirst().get("experienceMin")).intValue());
+    assertEquals(1, ((Number) jobs(cards).getFirst().get("experienceMax")).intValue());
+
+    var marked = json("/api/jobs/9015");
+    assertEquals(0, ((Number) marked.get("experienceMin")).intValue());
+    assertEquals(1, ((Number) marked.get("experienceMax")).intValue());
+    assertNull(marked.get("suggestedLabel"));
+    assertMonthBounds("9021", 0, 0);
+    assertMonthBounds("9022", null, 6);
+    assertMonthBounds("9023", 18, null);
+    assertMonthBounds("9024", 6, 6);
+    assertEquals(Set.of("title", "company"), json("/api/jobs/9024/preview").keySet());
+  }
+
+  void assertMonthBounds(String id, Integer min, Integer max) throws Exception {
+    var detail = json("/api/jobs/" + id);
+    Number actualMin = (Number) detail.get("experienceMonthsMin");
+    Number actualMax = (Number) detail.get("experienceMonthsMax");
+    assertEquals(min, actualMin == null ? null : actualMin.intValue(), id);
+    assertEquals(max, actualMax == null ? null : actualMax.intValue(), id);
+    assertNull(detail.get("suggestedLabel"), id);
+  }
+
+  @Test
+  void malformedArchiveFactsDoNotBreakPrivateDetail() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.insert(
+          c,
+          new HashMap<>(),
+          JobSeed.job(
+              9101,
+              "Archive Fixture Engineer",
+              "Delta Labs",
+              JobSeed.SW,
+              "Pune",
+              "full-time",
+              null,
+              null,
+              "2026-11-06T01:00:00Z",
+              "https://example.com/jobs/archive-fixture",
+              null));
+      try {
+        for (String bad : List.of("\"abc\"", "\"1e9\"", "\"-3\"", "\"\"", "1e99", "-3", "{}", "[]", "null")) {
+          assertMalformedBoundsAbsent(c, bad, "7", 3, 7);
+          assertMalformedBoundsAbsent(c, "3", bad, 3, 7);
+        }
+        assertMalformedBoundsAbsent(c, "\"3\"", "7", 3, 7);
+        assertMalformedBoundsAbsent(c, "7", "3", 7, 3);
+      } finally {
+        try (var s = c.createStatement()) {
+          s.execute("DELETE FROM jobs.jobs WHERE id = 9101");
+        }
+      }
+    }
+  }
+
+  void assertMalformedBoundsAbsent(
+      Connection c, String minValue, String maxValue, int min, int max) throws Exception {
+    String details =
+        """
+        {"suggested_experience":{"min_years":%1$s,"max_years":%2$s,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"},
+         "salary_min":{"value":%1$s,"source":"rules","confidence":"high"},
+         "salary_max":{"value":%2$s,"source":"rules","confidence":"high"},
+         "stipend_min":{"value":%1$s,"source":"api","confidence":"high"},
+         "stipend_max":{"value":%2$s,"source":"api","confidence":"high"}}
+        """
+            .formatted(minValue, maxValue);
+    JobSeed.fact(c, 9101, min, max, "INR", "year", min, max, details);
+    var detail = json("/api/jobs/9101");
+    assertEquals("Archive Fixture Engineer", detail.get("title"));
+    for (String field :
+        List.of(
+            "suggestedMin", "suggestedMax", "suggestedLabel", "payMin", "payMax", "payUnit",
+            "payBasis", "stipendMin", "stipendMax", "stipendUnit")) {
+      assertNull(detail.get(field), field + " for " + minValue + " to " + maxValue);
     }
   }
 

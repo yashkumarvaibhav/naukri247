@@ -41,7 +41,8 @@ public class Jobs {
    * Suggested years are not a hard experience filter.
    */
   static final String FACT_COLUMNS =
-      "pay_min,pay_max,pay_unit,pay_basis,stipend_min,stipend_max,stipend_unit,foreign_pay,suggested_min,suggested_max,suggested_label";
+      "pay_min,pay_max,pay_unit,pay_basis,stipend_min,stipend_max,stipend_unit,foreign_pay,suggested_min,suggested_max,suggested_label,"
+          + "employer_numeric_experience,experience_months_min,experience_months_max";
 
   static final int MONEY_LIMIT = 1_000_000_000;
   static final Pattern FOREIGN_PAY = Pattern.compile("[A-Z]{3} \\d{4,12}(-\\d{4,12})?");
@@ -433,12 +434,33 @@ public class Jobs {
     return value == null || value < 0 || value > 60 ? null : value;
   }
 
+  static Integer month(Integer value) {
+    return value == null || value < 0 || value > 720 ? null : value;
+  }
+
   static Integer money(Integer value) {
     return value == null || value < 0 || value > MONEY_LIMIT ? null : value;
   }
 
-  /** Employer pay and a separate suggestion. Employer years suppress the suggestion. */
+  /** Private detail facts. Employer numbers and ambiguous legacy years suppress the suggestion. */
   static void facts(ResultSet rs, Map<String, Object> out) throws SQLException {
+    Integer monthsMin = month(rs.getObject("experience_months_min", Integer.class));
+    Integer monthsMax = month(rs.getObject("experience_months_max", Integer.class));
+    if (monthsMin != null && monthsMax != null && monthsMin > monthsMax) {
+      monthsMin = null;
+      monthsMax = null;
+    }
+    boolean employerNumber = rs.getBoolean("employer_numeric_experience");
+    Object yearsMin = out.get("experienceMin");
+    Object yearsMax = out.get("experienceMax");
+    boolean stated =
+        employerNumber || yearsMin != null || yearsMax != null || monthsMin != null || monthsMax != null;
+    if (!employerNumber && Integer.valueOf(0).equals(yearsMin) && Integer.valueOf(1).equals(yearsMax)) {
+      out.put("experienceMin", null);
+      out.put("experienceMax", null);
+    }
+    out.put("experienceMonthsMin", monthsMin);
+    out.put("experienceMonthsMax", monthsMax);
     Integer payMin = money(rs.getObject("pay_min", Integer.class));
     Integer payMax = money(rs.getObject("pay_max", Integer.class));
     if (payMin != null && payMax != null && payMin > payMax) {
@@ -471,7 +493,6 @@ public class Jobs {
     Integer suggestedMin = year(rs.getObject("suggested_min", Integer.class));
     Integer suggestedMax = year(rs.getObject("suggested_max", Integer.class));
     String suggestedLabel = rs.getString("suggested_label");
-    boolean stated = out.get("experienceMin") != null || out.get("experienceMax") != null;
     if (stated
         || suggestedMin == null
         || suggestedMax == null

@@ -95,6 +95,24 @@ test("employer pay, stipend, foreign pay and suggested years in both themes", as
     await expect(page.locator(".fact-note")).toHaveText("Naukri24x7 suggested");
     await expectWidth(page, info.project.name);
     await capture(page, info, `facts-suggested-direct-${theme}`);
+
+    for (const [id, label, name] of [
+      ["9009", "Experience not stated", "legacy-years"],
+      ["9015", "0–1 years", "marked-years"],
+      ["9024", "6 months", "exact-months"],
+      ["9023", "18+ months", "minimum-months"],
+      ["9022", "Up to 6 months", "maximum-months"],
+      ["9021", "0 months", "zero-months"],
+    ]) {
+      await page.goto(`/jobs/${id}`);
+      const detail = page.locator(".detail");
+      const experience = detail.locator("dt:text-is('Experience') + dd");
+      await expect(experience).toHaveText(label);
+      await expect(detail).not.toContainText("Naukri24x7 suggested");
+      await expectWidth(page, info.project.name);
+      await experience.scrollIntoViewIfNeeded();
+      await capture(page, info, `facts-${name}-${theme}`);
+    }
   }
 
   await page.goto("/jobs/9015");

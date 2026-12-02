@@ -166,8 +166,10 @@ field chips when the type is stated; nothing when it isn't. The job page adds a 
 unknown) and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
 The company site has the details." when empty. No match %, bands or full Key facts box yet.
-**03f (D-077).** The private detail also shows employer experience with its year unit, supported pay, and a
-suggestion when the employer stated no years. Annual pay is labelled "a year" and, when the archive period is
+**03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
+bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A suggestion requires no employer
+number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
+is labelled "a year" and, when the archive period is
 month, "a month". CTC or fixed pay is named. A stipend is its own row, "a month". A foreign range is shown in
 its own currency with "Not converted to INR" and is not an India salary. Missing pay says "Pay not stated".
 The suggestion's visible text is exactly "Naukri24x7 suggested", with a left border so it is not only a colour

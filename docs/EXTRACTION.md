@@ -129,6 +129,9 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   shift, exp_min/max, education_level, min_cgpa, batch_years, notice_period_max_days, salary (INR), stipend,
   bond_months, fresher_friendly, via_agency, apply_by. Compact copies of the filter ones go in `job_search`.
 - Everything else in one `details JSONB` column: `{field: {value, source, confidence}}`.
+- New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
+  and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
+  The year buckets used for filtering and eligibility stay as before.
 - `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`. It is not copied to `experience_min` / `experience_max`.
 - Expected extra size: ~0.5–1 KB per job — fine for the 32 GB database (RESEARCH §3.1).
 
@@ -137,9 +140,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - **Job card:** match %, title, company, sub-domain tags, city / work mode, experience, INR pay or stipend, "fresher
   friendly", "bond" warning, "closes in N days".
 - **Job page "Key facts" box:** every extracted field that has a value, grouped as above, with "from the description"
-  hints for medium/low confidence. **03f shows a narrower private-detail slice:** employer years, India pay with
+  hints for medium/low confidence. **03f shows a narrower private-detail slice:** employer years or stated months, India pay with
   an explicit `INR/year` or `INR/month` unit (CTC or fixed when recorded), monthly stipend, a foreign range
-  labelled as not converted, and `details.suggested_experience` only when employer years are absent. The visible
+  labelled as not converted, and `details.suggested_experience` when no employer number or ambiguous legacy 0–1
+  year range is present. The visible
   suggestion text is `suggested_experience.label` (`Naukri24x7 suggested`). Pay is not inferred from a title.
 - **Filters (SF-4 additions):** seniority, shift, education level, **batch year** ("I graduate in 2026"), max notice
   period, no bond, internship stipend, benefits (later).

@@ -25,8 +25,10 @@ export interface PreviewJob {
 export type PayUnit = "INR/year" | "INR/month";
 export type PayBasis = "ctc" | "fixed";
 
-/** Typed pay and suggestion from the private job detail. Absent fields stay null. */
+/** Typed experience and pay from the private job detail. Absent fields stay null. */
 export interface JobFacts {
+  experienceMonthsMin: number | null;
+  experienceMonthsMax: number | null;
   payMin: number | null;
   payMax: number | null;
   payUnit: PayUnit | null;

@@ -276,8 +276,8 @@ public final class JobSeed {
               SW,
               "Gurugram",
               "full-time",
-              2,
-              6,
+              i <= 3 ? 2 : i == 6 ? 1 : 0,
+              i == 6 ? null : i <= 3 ? 6 : 1,
               "2026-10-1" + i + "T00:00:00Z",
               "https://example.com/jobs/delta-cloud-" + i,
               null));
@@ -376,11 +376,7 @@ public final class JobSeed {
     applyFacts(c);
   }
 
-  /**
-   * Provenance for 03f. Experience columns stay as seeded. Pay and suggestions are written only
-   * where the details archive agrees; a suggestion on a row that already has years must stay
-   * hidden.
-   */
+  /** 03f pay, suggestions, and numeric experience archives alongside the seeded filter years. */
   static void applyFacts(Connection c) throws SQLException {
     fact(
         c,
@@ -440,6 +436,20 @@ public final class JobSeed {
     fact(c, 9010, 9_990_001, 9_990_002, "", "", null, null, "{}");
     fact(
         c,
+        9009,
+        null,
+        null,
+        "",
+        "",
+        null,
+        null,
+        """
+        {"exp_min":{"value":0,"source":"rules","confidence":"high"},
+         "exp_max":{"value":1,"source":"rules","confidence":"high"},
+         "suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}
+        """);
+    fact(
+        c,
         9015,
         null,
         null,
@@ -447,10 +457,27 @@ public final class JobSeed {
         "",
         25_000,
         25_000,
-        "{\"stipend_min\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
+        "{\"employer_numeric_experience\":true,"
+            + "\"stipend_min\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
             + "\"stipend_max\":{\"value\":25000,\"source\":\"rules\",\"confidence\":\"high\"},"
             + "\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"label\":\"Naukri24x7"
             + " suggested\",\"source\":\"title\",\"confidence\":\"medium\"}}");
+    monthFacts(c, 9021, true, 0, 0);
+    monthFacts(c, 9022, true, null, 6);
+    monthFacts(c, 9023, false, 18, 18); // Older archive included both bounds for 18+ months.
+    monthFacts(c, 9024, true, 6, 6);
+  }
+
+  private static void monthFacts(Connection c, long id, boolean marked, Integer min, Integer max)
+      throws SQLException {
+    String shape = ",\"exp_months_%s\":{\"value\":%s,\"source\":\"rules\",\"confidence\":\"high\"}";
+    String details =
+        "{\"employer_numeric_experience\":"
+            + marked
+            + (min == null ? "" : shape.formatted("min", min))
+            + (max == null ? "" : shape.formatted("max", max))
+            + "}";
+    fact(c, id, null, null, "", "", null, null, details);
   }
 
   static void fact(
