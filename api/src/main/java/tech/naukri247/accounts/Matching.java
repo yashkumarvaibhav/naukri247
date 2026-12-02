@@ -836,8 +836,8 @@ public class Matching {
   }
 
   /**
-   * Calibrated title-cohort years from {@code details.suggested_experience}. {@link #accepted()}
-   * is the 2026-12-02 crawler receipt: label, source, confidence, method, evidence, and band.
+   * Calibrated title-cohort years from {@code details.suggested_experience}. {@link #accepted()} is
+   * the 2026-12-02 crawler receipt: label, source, confidence, method, evidence, and band.
    */
   public record SuggestedExperience(
       int minYears,

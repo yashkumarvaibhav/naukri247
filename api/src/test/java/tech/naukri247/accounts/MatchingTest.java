@@ -423,7 +423,8 @@ class MatchingTest {
     assertEquals("employer", statedScore.experienceProvenance());
     assertFalse(statedScore.reasons().experience().contains("Naukri24x7"));
 
-    var open = matching.score(Matching.ProfileSignals.empty(), query().experience(0, 10).build(), title);
+    var open =
+        matching.score(Matching.ProfileSignals.empty(), query().experience(0, 10).build(), title);
     assertEquals("inferred", open.experienceProvenance());
     assertEquals(625, open.components().role());
     assertTrue(open.reasons().role().contains("Title suggests senior."));
@@ -434,7 +435,10 @@ class MatchingTest {
     assertNull(director.suggestedExperience());
     assertEquals("Experience not stated.", director.reasons().experience());
     assertTrue(director.reasons().role().contains("Title suggests director+."));
-    assertEquals("unknown", check(matching.evaluate(Matching.ProfileSignals.empty(), search, noFact), "experience").outcome());
+    assertEquals(
+        "unknown",
+        check(matching.evaluate(Matching.ProfileSignals.empty(), search, noFact), "experience")
+            .outcome());
   }
 
   @Test
@@ -493,7 +497,12 @@ class MatchingTest {
     assertEquals("employer", included.experienceProvenance());
     assertEquals("Fresher-friendly flag from extraction.", check(included, "experience").detail());
 
-    var intern = job().seniority("intern").seniorityConfidence("high").suggestion(suggestion("senior")).build();
+    var intern =
+        job()
+            .seniority("intern")
+            .seniorityConfidence("high")
+            .suggestion(suggestion("senior"))
+            .build();
     var titled =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
@@ -720,14 +729,15 @@ class MatchingTest {
     var mustHave = query().mustHaveSkills(List.of("js", "javascript")).build();
     var listsIt =
         matching.evaluate(
-            Matching.ProfileSignals.empty(), mustHave, job().skillsRequired(List.of("JavaScript")).build());
+            Matching.ProfileSignals.empty(),
+            mustHave,
+            job().skillsRequired(List.of("JavaScript")).build());
     var listsOther =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
             mustHave,
             job().id(2).skillsPreferred(List.of("Python")).build());
-    var listsNone =
-        matching.evaluate(recent("JavaScript"), mustHave, job().id(3).build());
+    var listsNone = matching.evaluate(recent("JavaScript"), mustHave, job().id(3).build());
     assertEquals("pass", check(listsIt, "must_have").outcome());
     assertTrue(listsIt.passesFilters());
     assertEquals("fail", check(listsOther, "must_have").outcome());
@@ -950,9 +960,23 @@ class MatchingTest {
     assertEquals(9, suggestion("lead/staff").maxYears());
     assertEquals(10, suggestion("principal").minYears());
     assertEquals(14, suggestion("principal").maxYears());
-    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5,\"max_years\":8,\"cohort\":\"senior\",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
-    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
-    assertNull(suggestionJson("{\"suggested_experience\":{\"min_years\":5.5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(
+        suggestionJson(
+            "{\"suggested_experience\":{\"min_years\":5,\"max_years\":8,\"cohort\":\"senior\",\"label\":\"Naukri24x7"
+                + " suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median"
+                + " nearest-rank middle"
+                + " half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(
+        suggestionJson(
+            "{\"suggested_experience\":{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median"
+                + " nearest-rank middle"
+                + " half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
+    assertNull(
+        suggestionJson(
+            "{\"suggested_experience\":{\"min_years\":5.5,\"max_years\":7,\"cohort\":\"senior\",\"label\":\"Naukri24x7"
+                + " suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median"
+                + " nearest-rank middle"
+                + " half\",\"evidence_date\":\"2026-12-02\",\"evidence_employers\":39,\"evidence_posts\":100}}"));
     assertNull(suggestionJson("{}"));
     assertNull(Matching.readSuggestion(null));
 
@@ -976,7 +1000,9 @@ class MatchingTest {
             suggestionDetails("senior"));
     assertTrue(legacy.employerExperience());
     assertNull(legacy.suggestion());
-    assertEquals("employer", matching.score(null, query().experience(0, 2).build(), legacy).experienceProvenance());
+    assertEquals(
+        "employer",
+        matching.score(null, query().experience(0, 2).build(), legacy).experienceProvenance());
 
     var oneSided =
         Matching.JobOpening.fromStored(
@@ -1000,9 +1026,16 @@ class MatchingTest {
     assertNull(oneSided.suggestion());
 
     var zero =
-        job().employerExperience(true).experienceMin(0).experienceMax(0).suggestion(suggestion("senior")).build();
+        job()
+            .employerExperience(true)
+            .experienceMin(0)
+            .experienceMax(0)
+            .suggestion(suggestion("senior"))
+            .build();
     assertNull(matching.score(null, query().experience(0, 1).build(), zero).suggestedExperience());
-    assertEquals("employer", matching.score(null, query().experience(0, 1).build(), zero).experienceProvenance());
+    assertEquals(
+        "employer",
+        matching.score(null, query().experience(0, 1).build(), zero).experienceProvenance());
 
     var onlySuggested =
         Matching.JobOpening.fromStored(
@@ -1037,7 +1070,8 @@ class MatchingTest {
     var java = job().skillsRequired(List.of("Java")).build();
     var go = job().id(2).skillsRequired(List.of("Go")).build();
     var search = query().build();
-    assertEquals(matching.score(person, search, java), matching.scorePrepared(prepared, search, java));
+    assertEquals(
+        matching.score(person, search, java), matching.scorePrepared(prepared, search, java));
     assertEquals(1000, matching.scorePrepared(prepared, search, java).components().skills());
     assertEquals(0, matching.scorePrepared(prepared, search, go).components().skills());
   }
@@ -1245,7 +1279,9 @@ class MatchingTest {
     return suggestionJson(
         "{\"suggested_experience\":{"
             + years
-            + ",\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}}");
+            + ",\"label\":\"Naukri24x7"
+            + " suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median"
+            + " nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}}");
   }
 
   private static Matching.SuggestedExperience suggestionJson(String json) {
@@ -1258,7 +1294,9 @@ class MatchingTest {
         "{\"suggested_experience\":"
             + switch (cohort) {
               case "senior" ->
-                  "{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"evidence_employers\":39,\"evidence_posts\":100,\"label\":\"Naukri24x7 suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}";
+                  "{\"min_years\":5,\"max_years\":7,\"cohort\":\"senior\",\"evidence_employers\":39,\"evidence_posts\":100,\"label\":\"Naukri24x7"
+                      + " suggested\",\"source\":\"title\",\"confidence\":\"medium\",\"method\":\"employer-median"
+                      + " nearest-rank middle half\",\"evidence_date\":\"2026-12-02\"}";
               default -> throw new IllegalArgumentException(cohort);
             }
             + "}");

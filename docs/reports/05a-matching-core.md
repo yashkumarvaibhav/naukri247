@@ -108,6 +108,7 @@ Runs on this branch:
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run before the provenance correction. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809516192 failed test compile: `score(null, …)` matched both the profile overload and a prepared-skill overload. The prepared path is now `scorePrepared`.
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46809981943 compiled and failed one label: a score of 42 is Possible match, not Show more. The other 19 `MatchingTest` cases passed.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46810456778 (`ff6d0c634674c5f22b97a2c55af7c0aef3c298a7`) passed `mvn verify`, including `MatchingTest`. Its final formatting check is the reason the following commit matches google-java-format 1.37.0.
 
 The helper is `readBatchYears`. The four `fitJob` arguments call `build()`.
 
