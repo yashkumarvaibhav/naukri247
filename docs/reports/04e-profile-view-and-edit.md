@@ -2,8 +2,8 @@
 
 ## Progress
 
-2026-12-02: implementation, docs and Actions coverage are on `task/04e-profile-view-and-edit`.
-Production captures are taken by the production Playwright step and still need a visual pass after that run.
+2026-12-02: `0d4e426` passed web, API and crawler CI. Production captures from that commit were
+reviewed. A follow-up keeps the narrow Save label on one line and dims the disabled panel Edit button.
 No local build, test, production access, merge or deployment.
 
 ## Changes
@@ -51,11 +51,35 @@ under `web/test-results/production-connected/` and are copied into `naukri247-re
 
 ## Validation
 
-Local commands were git and file edits only. CI results and the screenshot review go in the next progress note.
+Local commands were git, `gh`, and file edits only. Tests ran in GitHub Actions.
+
+Reviewed capture commit `0d4e4266b23f619f0c0f6553823c45bb0b1568a9`:
+- [web CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46775116914): pass
+- [API CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46775116919): pass (12m7s, including the production browser step)
+- [crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46775116952): pass
+
+`web/browser/profile-view.spec.ts` ran at 360 and 1280 in the connected and production browser steps.
+Existing resume and profile specs still run, pointed at `/profile?edit=1` where they expect the editor.
+Production PNGs are in `naukri247-release-review-0d4e4266b23f619f0c0f6553823c45bb0b1568a9`.
+
+Screenshot review of that set:
+- The saved page leads with the name, an orange **Edit profile**, and separate section cards. The empty
+  account explains what is missing and still lists every section as "Nothing here yet."
+- Loading paints "Your profile" and "Loading your profile…" with skeleton bars before the data arrives.
+  The panel shows the same line, with Edit present and not yet active.
+- The phone panel fills the screen. The desktop panel is a right-hand column under the header and leaves
+  the jobs list in place. Close, Edit profile and Open full page read as the panel controls. Edit is the
+  orange one.
+- Editing keeps one section in view, with Save profile and Cancel together. On a 360px editor, Save profile
+  wrapped inside its button because three actions shared one row. This commit lets that label stay on one
+  line. The section chips scroll sideways; the last chip is clipped until scrolled, which is the existing
+  narrow editor behaviour.
+- A keyboard move inside the open panel drew the orange focus ring on the focused link. No horizontal
+  overflow was reported by the checks (`scrollWidth` stayed within the viewport).
+- The contact line wraps at spaces. Long fixture emails break across lines inside the identity card.
 
 ## Open
 
-- Visual review of the production captures (hierarchy, overflow, spacing, loading, focus) is not done until
-  the Actions artifacts exist.
 - Theme is still a full navigation. Panel captures close, switch theme, and open again. In-place theme
   belongs to the other session.
+- The action-row change in this commit is not in the reviewed PNG set. The rest of the layout is.
