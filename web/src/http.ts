@@ -582,7 +582,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
     if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
-    if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title), 200);
+    if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);
     const listQuery = listQueryFrom(from);
     const open = { panel, selectedId: job.id, documentTitle: title };
     if (listQuery.yearsInvalid || listQuery.orderInvalid) return respond(renderJobs(listQuery, problemView(listQuery), chrome, open), 200);

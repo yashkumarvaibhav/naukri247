@@ -275,8 +275,13 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   expect(documents).toEqual([]);
 
   gate = "signin";
-  await page.locator(".cards > .card").nth(2).click();
-  await expect(page).toHaveURL(/\/signin\?/);
+  await Promise.all([
+    page.waitForRequest((req) => {
+      const url = new URL(req.url());
+      return req.isNavigationRequest() && url.pathname === "/signin" && url.searchParams.get("next") === "/jobs/9001";
+    }),
+    page.locator(".cards > .card").nth(2).click(),
+  ]);
   await expect(page.getByText("SECRET")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

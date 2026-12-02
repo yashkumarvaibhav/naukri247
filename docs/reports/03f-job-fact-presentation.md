@@ -4,6 +4,7 @@ Date: 2026-12-02. Branch `task/03f-job-fact-presentation`, based on audited 02e-
 
 ## Progress
 
+- 03f-c merged live 04f from `8766ec2` as the second parent of `cb77ffd`. The 04f detail and toolbar carry the 03f facts. The D-080 walkthrough fixes and their CI checks are described below.
 - Audit follow-up from `caaf3c1` covers safe archive projection, legacy 0–1 provenance and stated month formatting. All three workflows passed on the implementation commit `016a9e7`. The following report commit also narrows the screenshot artifact to the original PNGs and receives its own exact-head runs.
 - Private job detail reads a typed projection of employer experience, India pay, stipend, foreign pay, and title-suggested years.
 - Suggestions stay out of `experience_min` / `experience_max` and out of the hard years filter.
@@ -87,3 +88,35 @@ gh run list --branch task/03f-job-fact-presentation --commit "$(git rev-parse HE
   --json name,headSha,status,conclusion,databaseId,url
 gh run view RUN_ID --log-failed
 ```
+
+## D-080 owner walkthrough
+
+### 1. Detail top edge
+
+The list heading, introduction and saved notice were above the shared shell, placing both columns below them. They now lead the results column. The job panel lines up with the content's top edge before the list scrolls. The browser checks the shell and panel rectangles and captures `walkthrough-01-aligned`.
+
+### 2. Closing collapsed results
+
+The collapse flag outlived the detail and kept the results hidden. Closing clears the flag, restores the list and returns focus to the initiating card when present. The browser collapses and leaves with the ×, Escape and browser Back, checking the results, URL and focus after each. Captures show both the collapsed and restored views.
+
+### 3. Job in a new tab
+
+`layout=job` shared a narrow, left-aligned fallback frame. The intentional standalone tab now has a full-width surface and a centred reading column. The browser opens the actual popup, measures its width and column centre, and captures both themes. A signed-out request still returns the preview with title and company.
+
+### 4. Profile resizing and horizontal fit
+
+The Profile dialog used a fixed width and the editor used a horizontally scrolling section nav. Profile now uses the job separator's width limits, drag and keyboard handling. Section buttons wrap inside the available width. The browser drags, presses ArrowRight, Home and End, checks the narrow and wide limits, and captures both. It checks page and panel `scrollWidth <= clientWidth` at 360, 1280, 1440 and 1920 across results, open and collapsed jobs, Profile dialog and page in saved and editor modes, and standalone jobs. The mobile collapsed check narrows an already-collapsed desktop view to 360px because the phone sheet has no collapse control.
+
+### 5. Independent list and detail scroll
+
+Sticky positioning constrained the job panel to the bottom of the results container, so it moved up as the footer entered the viewport. The detail and divider now stay pinned to the viewport while the document scrolls. The browser wheels the list to the footer and compares both the panel rectangle and its inner scroll offset. It then wheels the detail and checks that only its inner scroller moves.
+
+### Sticky head edge
+
+The header used to end at the company line. It now ends with padding and a theme border above the clipped scroller. The browser measures that seam and captures the long PayPal job while it is scrolled in both themes.
+
+### Sign-in navigation check
+
+The fixture keeps its session, so the sign-in bootstrap can redirect immediately back to the job. The test registers a waiter for the document navigation to `/signin?next=/jobs/9001` before clicking. The route and bootstrap behavior stay as on 04f.
+
+The connected and production-build browser runs retain all 04f suites and include `job-facts.spec.ts` and `owner-walkthrough.spec.ts`. The fact captures cover 360px and 1280px. The desktop walkthrough runs at 1280px, 1440px and 1920px.

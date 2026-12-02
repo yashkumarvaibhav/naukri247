@@ -67,66 +67,93 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function besideList() {
     return !root.hasAttribute("data-panel-standalone") && !!root.querySelector(":scope > .browse") && !!document.getElementById("job-panel");
   }
-  function clampWidth(px) {
-    var panel = document.getElementById("job-panel");
-    var split = splitEl();
-    if (!panel || !split || narrow.matches) return 0;
-    var maxPanel = Math.max(MIN_PANEL, Math.floor(root.getBoundingClientRect().width - MIN_LIST - SPLIT));
+  function maxPanelWidth() {
+    return Math.max(MIN_PANEL, Math.floor(root.getBoundingClientRect().width - MIN_LIST - SPLIT));
+  }
+  function widthState(split) {
+    if (split.classList.contains("profile-split")) {
+      return { panel: split.parentElement, style: document.documentElement.style, property: "--profile-panel-width" };
+    }
+    return { panel: document.getElementById("job-panel"), style: root.style, property: "--job-panel-width" };
+  }
+  function clampWidth(split, px) {
+    var state = widthState(split);
+    var maxPanel = maxPanelWidth();
     var width = Math.round(Math.min(maxPanel, Math.max(MIN_PANEL, px)));
-    root.style.setProperty("--job-panel-width", width + "px");
-    var actual = Math.round(panel.getBoundingClientRect().width);
+    state.style.setProperty(state.property, width + "px");
     split.setAttribute("aria-valuemin", String(MIN_PANEL));
     split.setAttribute("aria-valuemax", String(maxPanel));
-    split.setAttribute("aria-valuenow", String(actual));
-    return actual;
+    split.setAttribute("aria-valuenow", String(width));
+  }
+  function newSplit(label, id) {
+    var split = document.createElement("div");
+    split.className = "job-split";
+    split.setAttribute("role", "separator");
+    split.setAttribute("aria-orientation", "vertical");
+    split.setAttribute("aria-label", label);
+    split.setAttribute("aria-controls", id);
+    split.tabIndex = 0;
+    return split;
+  }
+  function fitSplit(split) {
+    var state = widthState(split);
+    var saved = parseFloat(state.style.getPropertyValue(state.property));
+    clampWidth(split, isNaN(saved) ? state.panel.getBoundingClientRect().width : saved);
   }
   function syncSplit() {
     var split = splitEl();
     if (!besideList() || narrow.matches) { if (split) split.remove(); return; }
     if (!split) {
-      split = document.createElement("div");
-      split.className = "job-split";
-      split.setAttribute("role", "separator");
-      split.setAttribute("aria-orientation", "vertical");
-      split.setAttribute("aria-label", "Resize job detail");
-      split.tabIndex = 0;
+      split = newSplit("Resize job detail", "job-panel");
       root.insertBefore(split, root.querySelector(":scope > .browse"));
     }
-    var saved = parseFloat(root.style.getPropertyValue("--job-panel-width"));
-    var panel = document.getElementById("job-panel");
-    clampWidth(isNaN(saved) ? panel.getBoundingClientRect().width : saved);
+    fitSplit(split);
+  }
+  function syncProfileSplit() {
+    var profile = document.getElementById("profile-panel");
+    if (!profile) return;
+    var split = profile.querySelector(":scope > .profile-split");
+    if (narrow.matches) { if (split) split.remove(); return; }
+    if (!split) {
+      split = newSplit("Resize profile panel", "profile-panel-body");
+      split.classList.add("profile-split");
+      profile.appendChild(split);
+    }
+    fitSplit(split);
+  }
+  function eventSplit(event) {
+    if (narrow.matches || !event.target || !event.target.closest) return null;
+    return event.target.closest(".job-split");
   }
   var drag = null;
-  root.addEventListener("pointerdown", function(event) {
-    var split = event.target && event.target.closest ? event.target.closest(".job-split") : null;
-    if (!split || !root.contains(split) || event.button !== 0 || narrow.matches) return;
-    var panel = document.getElementById("job-panel");
+  document.addEventListener("pointerdown", function(event) {
+    var split = eventSplit(event);
+    if (!split || event.button !== 0) return;
+    var panel = widthState(split).panel;
     if (!panel) return;
-    drag = { id: event.pointerId, x: event.clientX, width: panel.getBoundingClientRect().width };
+    drag = { id: event.pointerId, x: event.clientX, width: panel.getBoundingClientRect().width, split: split };
     split.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
-  root.addEventListener("pointermove", function(event) {
+  document.addEventListener("pointermove", function(event) {
     if (!drag || event.pointerId !== drag.id) return;
-    clampWidth(drag.width + (drag.x - event.clientX));
+    clampWidth(drag.split, drag.width + (drag.x - event.clientX));
   });
   function endDrag(event) { if (!drag || event.pointerId !== drag.id) return; drag = null; }
-  root.addEventListener("pointerup", endDrag);
-  root.addEventListener("pointercancel", endDrag);
-  root.addEventListener("keydown", function(event) {
-    var split = event.target && event.target.closest ? event.target.closest(".job-split") : null;
-    if (!split || !root.contains(split) || narrow.matches) return;
-    var panel = document.getElementById("job-panel");
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+  document.addEventListener("lostpointercapture", endDrag);
+  document.addEventListener("keydown", function(event) {
+    var split = eventSplit(event);
+    if (!split) return;
+    var panel = widthState(split).panel;
     if (!panel) return;
     var current = panel.getBoundingClientRect().width;
     var step = event.shiftKey ? 80 : 24;
-    if (event.key === "ArrowLeft") { event.preventDefault(); clampWidth(current + step); }
-    else if (event.key === "ArrowRight") { event.preventDefault(); clampWidth(current - step); }
-    else if (event.key === "Home") { event.preventDefault(); clampWidth(MIN_PANEL); }
-    else if (event.key === "End") {
-      event.preventDefault();
-      clampWidth(Math.max(MIN_PANEL, Math.floor(root.getBoundingClientRect().width - MIN_LIST - SPLIT)));
-    }
+    if (event.key === "ArrowLeft") { event.preventDefault(); clampWidth(split, current + step); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); clampWidth(split, current - step); }
+    else if (event.key === "Home") { event.preventDefault(); clampWidth(split, MIN_PANEL); }
+    else if (event.key === "End") { event.preventDefault(); clampWidth(split, maxPanelWidth()); }
   });
   document.addEventListener("wheel", function(event) {
     if (event.ctrlKey) return;
@@ -135,11 +162,13 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (!panel || !node || !node.closest || !panel.contains(node)) return;
     var menu = node.closest(".share-menu[open] div");
     var scroller = panel.querySelector(".job-panel-scroll");
+    if (root.hasAttribute("data-job-page") && !narrow.matches) return;
     var box = menu && menu.scrollHeight > menu.clientHeight + 1 ? menu : (scroller || panel);
     event.preventDefault();
     box.scrollTop += event.deltaY;
   }, { passive: false, capture: true });
-  window.addEventListener("resize", function() { syncSplit(); });
+  window.addEventListener("resize", function() { syncSplit(); syncProfileSplit(); });
+  new MutationObserver(syncProfileSplit).observe(document.body, { childList: true });
   function focusables(panel) {
     return Array.prototype.filter.call(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary"), function(element) {
       if (element.hidden || element.closest("[hidden]") || element.type === "hidden") return false;
@@ -159,14 +188,14 @@ export const JOB_PANEL_SCRIPT = `(function(){
     next.textContent = current.textContent;
     current.replaceWith(next);
   }
-  function focusCard(id) {
+  function focusCard(id, preventScroll) {
     var card = lastFocus && document.contains(lastFocus) ? lastFocus : null;
     if (!card && id) card = document.querySelector('.cards a.card[href^="/jobs/' + id + '"]');
-    if (card) { card.focus(); return; }
+    if (card) { card.focus({ preventScroll: preventScroll }); return; }
     var title = document.querySelector("main h1.page-title, main p.page-title");
     if (!title) return;
     title.setAttribute("tabindex", "-1");
-    title.focus();
+    title.focus({ preventScroll: preventScroll });
   }
   function markSelected(id) {
     document.querySelectorAll(".cards a.card").forEach(function(card) {
@@ -181,19 +210,26 @@ export const JOB_PANEL_SCRIPT = `(function(){
     flight.abort();
     flight = null;
   }
+  function restoreResults() {
+    if (!root.hasAttribute("data-results-collapsed")) return false;
+    root.removeAttribute("data-results-collapsed");
+    window.scrollTo({ left: 0, top: resultsScroll, behavior: "instant" });
+    return true;
+  }
   function closePanel() {
     ticket += 1;
     stopFlight();
     var panel = document.getElementById("job-panel");
     var id = panel ? (panel.getAttribute("data-job-id") || "") : "";
     if (panel) panel.remove();
+    var restored = restoreResults();
     markSelected("");
     listTitle(true);
     document.title = "Browse jobs — naukri24x7";
     root.setAttribute("aria-busy", "false");
     syncReturn();
     syncChrome();
-    if (panel || lastFocus) focusCard(id);
+    if (panel || lastFocus) focusCard(id, restored);
     lastFocus = null;
   }
   function mount(html) {
@@ -374,11 +410,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (toggle && root.contains(toggle)) {
       event.preventDefault();
       if (narrow.matches || root.hasAttribute("data-panel-standalone") || !root.querySelector(":scope > .browse")) return;
-      if (root.hasAttribute("data-results-collapsed")) {
-        root.removeAttribute("data-results-collapsed");
-        void root.offsetWidth;
-        window.scrollTo({ left: 0, top: resultsScroll, behavior: "auto" });
-      } else {
+      if (!restoreResults()) {
         resultsScroll = window.scrollY;
         measureHeader();
         root.setAttribute("data-results-collapsed", "");
@@ -459,9 +491,11 @@ export const JOB_PANEL_SCRIPT = `(function(){
     syncReturn();
     var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathname);
     if (!match) { closePanel(); return; }
+    restoreResults();
     openJob(location.pathname + location.search, false);
   });
-  window.addEventListener("resize", measureHeader);
+  var siteHeader = document.querySelector(".header");
+  if (siteHeader) new ResizeObserver(measureHeader).observe(siteHeader);
   narrow.addEventListener("change", function() {
     syncChrome();
     var panel = document.getElementById("job-panel");

@@ -360,13 +360,15 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
     : "Explore the saved jobs. Personal matching and saved searches are coming later.";
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
-  const main = `${heading}
-    <p class="lede">${lede}</p>
-    ${savedBanner(view.savedAt)}
-    <div class="jobs-shell">
+  const main = `<div class="jobs-shell">
       ${panel}
       ${split}
       <div class="browse" id="job-results">
+        <div class="jobs-intro">
+          ${heading}
+          <p class="lede">${lede}</p>
+          ${savedBanner(view.savedAt)}
+        </div>
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
         <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
         <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
@@ -559,7 +561,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
 }
 
 /** A job the list could not be drawn beside. The panel is still the same detail. */
-export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: string, note = ""): string {
+export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: string, note = "", layout?: "job"): string {
   const notice = note === "" ? "" : `<p class="notice" role="status">${escapeHtml(note)}</p>`;
   return shell({
     title: documentTitle,
@@ -568,7 +570,7 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
     current: "jobs",
     snapshot: null,
     meta: null,
-    main: `${notice}<div class="jobs-shell" data-panel-standalone>${panel}</div>`,
+    main: `${notice}<div class="jobs-shell" data-panel-standalone${layout === "job" ? " data-job-page" : ""}>${panel}</div>`,
   });
 }
 

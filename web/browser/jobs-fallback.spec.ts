@@ -42,7 +42,7 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await page.goto("/jobs?q=paypal");
   await page.getByRole("link", { name: /Sr Software Engineer/ }).click();
   await expect(page).toHaveURL(/\/jobs\/soft-paypal\?from=/);
-  await expect(page.locator("main > .notice")).toHaveText(NOTICE);
+  await expect(page.locator(".jobs-intro > .notice")).toHaveText(NOTICE);
   await expect(page.locator("#job-panel .notice")).toHaveText(NOTICE);
   if (info.project.name === "mobile-360") await expect(page.getByRole("separator", { name: "Resize job detail" })).toHaveCount(0);
   else await expect(page.getByRole("separator", { name: "Resize job detail" })).toBeVisible();
