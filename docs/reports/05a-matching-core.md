@@ -4,7 +4,7 @@
 
 ## Progress / handoff
 
-**Formatting aligned with the run that executed the tests.** `MatchingTest` passed 18/18 inside `mvn verify` on `5b2b29ebd75cd907948d90677b9340624c43167d`. That `accounts` job then failed only the final `git diff --exit-code -- api/src` check. This commit is the formatted source from that run's artifact, plus this note. Local Maven was not run. No production data is read.
+**Ready for audit.** Verified SHA `f26120c68083ce021f9cb15e509875366d147b3d`. API, web, and crawler workflows succeeded for that commit. `MatchingTest` is 18/18. This note only records that run. Local Maven was not run. No production data is read.
 
 The next private on-demand slice calls `Matching.evaluate`. It still has to load openings (columns plus `jobs.details`), apply the same filters in SQL where that is cheaper, and persist a snapshot. This slice does not do that.
 
@@ -96,7 +96,8 @@ Workflow `.github/workflows/api.yml`, job `accounts`, on push. `MatchingTest` ru
 Runs on this branch:
 
 - https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804456833 (`a4499e073f4797d3061a644110eeb4af3d3b8d9c`) failed compile. Inside `JobOpening`, `batchYears()` hid `batchYears(JsonNode)`. Four tests also passed a builder where an opening was required.
-- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804850331 (`5b2b29ebd75cd907948d90677b9340624c43167d`) compiled the formatter's rewrite, ran the suite, and passed the browser steps. Surefire: `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0` in `MatchingTest` (0.684 s). The job failed afterwards because committed source was not yet formatted. The formatted files in the next commit are that artifact.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46804850331 (`5b2b29ebd75cd907948d90677b9340624c43167d`) compiled the formatter's rewrite, ran the suite, and passed the browser steps. Surefire: `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0` in `MatchingTest` (0.684 s). The job failed afterwards because committed source was not yet formatted.
+- https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527223 (`f26120c68083ce021f9cb15e509875366d147b3d`) is the green `api` run on the formatted source. Web https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527198 and crawler https://github.com/yashkumarvaibhav/naukri247/actions/runs/46806527191 also succeeded for that push. Web and crawler are unchanged by this slice.
 
 The helper is `readBatchYears`. The four `fitJob` arguments call `build()`.
 
