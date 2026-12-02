@@ -21,19 +21,19 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Rule-based match for one opening. There is no database read, HTTP route, or stored personal
- * data. {@link #evaluate} is the entry point for a private search: hard filters first, then the
- * score. {@link #score} is only the percentage and can be called after the same filters have
- * already been applied.
+ * Rule-based match for one opening. There is no database read, HTTP route, or stored personal data.
+ * {@link #evaluate} is the entry point for a private search: hard filters first, then the score.
+ * {@link #score} is only the percentage and can be called after the same filters have already been
+ * applied.
  *
- * <p>Weights are skills {@value #SKILLS}, role {@value #ROLE}, experience {@value #EXPERIENCE},
- * and location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. Missing
- * evidence is {@code 500} (half), not zero. A known miss is lower. Freshness is not in the
- * percentage; {@link #compare} orders a band by posted time, then id.
+ * <p>Weights are skills {@value #SKILLS}, role {@value #ROLE}, experience {@value #EXPERIENCE}, and
+ * location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. Missing evidence
+ * is {@code 500} (half), not zero. A known miss is lower. Freshness is not in the percentage;
+ * {@link #compare} orders a band by posted time, then id.
  *
  * <p>Employer years count only when {@code employerExperience} is set. A title suggestion is a
- * separate range, labeled Naukri24x7 suggested, and only when seniority confidence is {@code
- * high}. {@code allowInferredExperience} changes the experience filter, not the percentage.
+ * separate range, labeled Naukri24x7 suggested, and only when seniority confidence is {@code high}.
+ * {@code allowInferredExperience} changes the experience filter, not the percentage.
  */
 @Component
 public class Matching {
@@ -108,16 +108,14 @@ public class Matching {
     var roles = rolePart(query, job);
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
-    var components =
-        new Components(skills.milli, roles.milli, experience.milli, location.milli);
+    var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
     int percentage = percentage(components);
     return new Scored(
         percentage,
         band(percentage),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
-        new Reasons(
-            skills.matched, skills.missing, experience.line, location.line, roles.line),
+        new Reasons(skills.matched, skills.missing, experience.line, location.line, roles.line),
         experience.provenance,
         experience.stated,
         experience.suggested);
@@ -228,7 +226,9 @@ public class Matching {
       return new ProfileSignals(List.of(), List.of(), List.of(), "", "", "", null);
     }
 
-    /** Reads a saved profile document. Search preferences and the experience override are not read. */
+    /**
+     * Reads a saved profile document. Search preferences and the experience override are not read.
+     */
     public static ProfileSignals fromDocument(JsonNode document) {
       if (document == null || !document.isObject()) return empty();
       var skills = new ArrayList<SkillSignal>();
@@ -543,8 +543,8 @@ public class Matching {
 
     /**
      * Columns supply identity, place, employer years, job type, and posted time. Skills, seniority
-     * confidence, education, and batch years come from the extraction {@code details} object.
-     * Years count as employer-stated only when a column or, if both columns are empty, {@code
+     * confidence, education, and batch years come from the extraction {@code details} object. Years
+     * count as employer-stated only when a column or, if both columns are empty, {@code
      * exp_min}/{@code exp_max} has a number. Title text is stored and not parsed.
      */
     public static JobOpening fromStored(
@@ -965,7 +965,8 @@ public class Matching {
   }
 
   private Prerequisite levelCheck(ProfileSignals profile, JobOpening opening) {
-    if (opening.educationLevel().isBlank()) return na("education_level", "Degree level not stated.");
+    if (opening.educationLevel().isBlank())
+      return na("education_level", "Degree level not stated.");
     if (opening.equivalentExperience()) {
       return pass("education_level", "Equivalent experience is accepted.");
     }
@@ -990,13 +991,16 @@ public class Matching {
     if (wanted.contains("any engineering") && engineeringFamily(have)) {
       return pass("education_fields", "Branch meets the stated fields.");
     }
-    for (String field : have) if (wanted.contains(field)) return pass("education_fields", "Branch meets the stated fields.");
+    for (String field : have)
+      if (wanted.contains(field))
+        return pass("education_fields", "Branch meets the stated fields.");
     return fail("education_fields", "Branch is outside the stated fields.");
   }
 
   private Prerequisite batchCheck(ProfileSignals profile, JobOpening opening) {
     if (opening.batchYears().isEmpty()) return na("batch_years", "Batch years not stated.");
-    if (profile.graduationYear() == null) return unknown("batch_years", "Graduation year not stated.");
+    if (profile.graduationYear() == null)
+      return unknown("batch_years", "Graduation year not stated.");
     if (opening.batchYears().contains(profile.graduationYear())) {
       return pass("batch_years", "Graduation year is in the stated batches.");
     }
@@ -1026,19 +1030,23 @@ public class Matching {
   }
 
   private Prerequisite includeCheck(SearchQuery search, JobOpening opening) {
-    if (search.includeCompanies().isEmpty()) return na("company_include", "Company include list is off.");
+    if (search.includeCompanies().isEmpty())
+      return na("company_include", "Company include list is off.");
     if (opening.company().isBlank()) return fail("company_include", "Company not stated.");
     for (String company : search.includeCompanies()) {
-      if (sameCompany(company, opening.company())) return pass("company_include", "Company is included.");
+      if (sameCompany(company, opening.company()))
+        return pass("company_include", "Company is included.");
     }
     return fail("company_include", "Company is not in the include list.");
   }
 
   private Prerequisite excludeCheck(SearchQuery search, JobOpening opening) {
-    if (search.excludeCompanies().isEmpty()) return na("company_exclude", "Company exclude list is off.");
+    if (search.excludeCompanies().isEmpty())
+      return na("company_exclude", "Company exclude list is off.");
     if (opening.company().isBlank()) return unknown("company_exclude", "Company not stated.");
     for (String company : search.excludeCompanies()) {
-      if (sameCompany(company, opening.company())) return fail("company_exclude", "Company is excluded.");
+      if (sameCompany(company, opening.company()))
+        return fail("company_exclude", "Company is excluded.");
     }
     return pass("company_exclude", "Company is not excluded.");
   }
@@ -1133,7 +1141,8 @@ public class Matching {
     } else {
       var matched = new ArrayList<String>();
       var selected = new HashSet<>(wanted);
-      for (String role : got) if (selected.contains(role)) matched.add(roleNames.getOrDefault(role, role));
+      for (String role : got)
+        if (selected.contains(role)) matched.add(roleNames.getOrDefault(role, role));
       overlap = matched.size() * 1000 / got.size();
       evidence = "known";
       if (matched.isEmpty()) base = "No overlap with your roles.";
@@ -1266,7 +1275,9 @@ public class Matching {
       if (key == null) continue;
       Wanted prior = into.get(key);
       if (prior == null) {
-        into.put(key, new Wanted(key, skillName(raw), required, required ? REQUIRED_SKILL : PREFERRED_SKILL));
+        into.put(
+            key,
+            new Wanted(key, skillName(raw), required, required ? REQUIRED_SKILL : PREFERRED_SKILL));
       } else if (required && !prior.required) {
         into.put(key, new Wanted(key, prior.name, true, REQUIRED_SKILL));
       }
@@ -1334,7 +1345,8 @@ public class Matching {
     return overlaps(range.min(), range.max(), search.experienceMin(), search.experienceMax());
   }
 
-  private static boolean overlaps(Integer leftMin, Integer leftMax, Integer rightMin, Integer rightMax) {
+  private static boolean overlaps(
+      Integer leftMin, Integer leftMax, Integer rightMin, Integer rightMax) {
     if (leftMin != null && leftMax != null && leftMin > leftMax) return false;
     if (rightMin != null && rightMax != null && rightMin > rightMax) return false;
     int left = leftMin == null ? Integer.MIN_VALUE : leftMin;
@@ -1415,7 +1427,8 @@ public class Matching {
   }
 
   private static String years(YearRange range) {
-    if (range.min() != null && range.max() != null) return range.min() + "-" + range.max() + " years";
+    if (range.min() != null && range.max() != null)
+      return range.min() + "-" + range.max() + " years";
     if (range.min() != null) return range.min() + "+ years";
     if (range.max() != null) return "up to " + range.max() + " years";
     return "years";
@@ -1461,7 +1474,9 @@ public class Matching {
         String right = ProfileCatalog.norm(location);
         if (right.isEmpty()) continue;
         if (right.equals(left)) return true;
-        if (left.length() >= 3 && right.length() >= 3 && (right.contains(left) || left.contains(right))) {
+        if (left.length() >= 3
+            && right.length() >= 3
+            && (right.contains(left) || left.contains(right))) {
           return true;
         }
       }
@@ -1481,7 +1496,8 @@ public class Matching {
   }
 
   private static String displayCity(List<String> locations) {
-    for (String location : locations) if (location != null && !location.isBlank()) return clip(location);
+    for (String location : locations)
+      if (location != null && !location.isBlank()) return clip(location);
     return "The stated location";
   }
 
@@ -1571,7 +1587,8 @@ public class Matching {
     if (branch == null || branch.isBlank()) return Set.of();
     String text = ProfileCatalog.norm(branch);
     var out = new LinkedHashSet<String>();
-    if (phrase(text, "computer science") || phrase(text, "cse") || phrase(text, "cs")) out.add("cs");
+    if (phrase(text, "computer science") || phrase(text, "cse") || phrase(text, "cs"))
+      out.add("cs");
     if (phrase(text, "information technology") || phrase(text, "it")) out.add("it");
     if (phrase(text, "electronics") || phrase(text, "ece")) out.add("ece");
     if (phrase(text, "electrical") || phrase(text, "ee")) out.add("ee");
@@ -1839,7 +1856,8 @@ public class Matching {
 
   private record Fit(int milli, int gap) {}
 
-  private record SkillPart(int milli, String evidence, List<String> matched, List<String> missing) {}
+  private record SkillPart(
+      int milli, String evidence, List<String> matched, List<String> missing) {}
 
   private record RolePart(int milli, String evidence, String line) {}
 
