@@ -307,7 +307,7 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 
 ## 03e — job panel interaction (2026-12-02)
 
-Branch `task/03e-job-panel-interaction` from `60962d9`. Evidence: `docs/reports/03e-job-panel-interaction.md`. USS 360 tokens are unchanged.
+Branch `task/03e-job-panel-interaction` from `60962d9`. Evidence: `docs/reports/03e-job-panel-interaction.md`. USS 360 tokens are unchanged. Actions on `917b686`: web, api, and crawler passed.
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|

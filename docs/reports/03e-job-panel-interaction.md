@@ -12,7 +12,7 @@ Branch `task/03e-job-panel-interaction` from `60962d9`. 2026-12-02. CI only; not
 - [x] Job selection paints a pending detail, aborts an older read, and retries an ordinary failure in place
 - [x] Session check and signed-in detail read overlap; private and saved text wait for the checks
 - [x] SPEC, UX-SPEC, TRACEABILITY
-- [ ] Actions results recorded below after the push
+- [x] Actions results recorded below after the push
 
 ## What changed
 
@@ -35,7 +35,7 @@ The theme button updates `data-theme` and `theme-color` before the preference re
 | Action | What you see | What is requested |
 |---|---|---|
 | Choose a job | The detail becomes "Loading this job" immediately. The list stays. | One fragment, `x-naukri247-panel: 1`. The session check and the job read overlap. |
-| Choose another job before the first returns | The detail stays pending. The first job cannot appear afterwards. | The first fragment is aborted. |
+| Choose another job before the first returns | On a wide page the detail stays pending and the first job cannot appear afterwards. On a phone the sheet covers the list, so Back or Escape closes it and drops that read; the next card is chosen from the list. | The first fragment is aborted. |
 | Fragment fails | "This job didn't load. Try again." The list stays. | Try again repeats the fragment. No second document load. |
 | Session lost on that read | The page goes to sign-in. | The redirect is followed. No job text is shown. |
 | Hide results | The list and divider collapse. Show results restores the same selection, query, scroll and width. | None. |
@@ -62,7 +62,26 @@ GitHub Actions on this branch runs the web unit tests and browsers, and the API 
 
 ## Actions
 
-Not recorded yet. This section is updated after the branch push.
+Code `917b686`. All three workflows passed. No laptop builds or tests.
+
+| Workflow | Run | What it proved |
+|---|---|---|
+| web | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777331272 | Unit tests and typecheck. Signed-out browsers, including the theme form with script off and the palette reload after `POST /theme` returns 204. |
+| crawler | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777330564 | Crawler checks, unchanged by this task. |
+| api | https://github.com/yashkumarvaibhav/naukri247/actions/runs/46777330380 | Connected and production browsers at 360 and 1280, then the saved-list fallback and the stopped-API checks. |
+
+The API browsers hold the fragment and the theme POST. A delayed fragment paints "Loading this job" with the 20 results still mounted, then the loaded title. On desktop a second click aborts the first fragment, ignores its body, retries a 500 in place, and follows a sign-in redirect. The theme button paints before the held POST returns, and the later click is the one stored after reload. Collapse keeps the card, the URL, the scroll and the divider width. Share stays on `/jobs/<id>`. Open job in new tab is `layout=job` with no results list. A signed-out `layout=job` page is title and company, and sign-in returns to `/jobs/<id>`.
+
+Screenshots from `web/browser/panel-interaction.spec.ts`, saved in artifact `naukri247-accounts-browser-917b6863e16ef067d00d0e77f1f42b52a1c1fb03` under `test-results/connected/` and `test-results/production-connected/`:
+
+- `panel-collapsed-dark-desktop-1280.png`, `panel-collapsed-light-desktop-1280.png`
+- `panel-desktop-dark-desktop-1280.png`, `panel-desktop-light-desktop-1280.png`
+- `panel-phone-dark-mobile-360.png`, `panel-phone-light-mobile-360.png`
+- `panel-pending-desktop-1280.png`, `panel-pending-mobile-360.png`
+- `panel-share-dark-desktop-1280.png`, `panel-share-light-desktop-1280.png`
+- `panel-share-dark-mobile-360.png`, `panel-share-light-mobile-360.png`
+
+The release-review artifact `naukri247-release-review-917b6863e16ef067d00d0e77f1f42b52a1c1fb03` has the production theme, live-job and shared-preview captures for the same run.
 
 ## Open
 
