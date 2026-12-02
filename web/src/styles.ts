@@ -398,6 +398,7 @@ input[type="search"], input[type="text"], input[type="number"] {
     left: max(24px, calc((100vw - 1680px) / 2));
     right: max(24px, calc((100vw - 1680px) / 2));
     width: auto; max-width: none; min-width: 0; flex: none;
+    height: calc(100vh - var(--site-header, 96px) - 24px);
     max-height: calc(100vh - var(--site-header, 96px) - 24px);
   }
   .job-panel { position: sticky; top: calc(var(--site-header, 96px) + 8px); max-height: calc(100vh - var(--site-header, 96px) - 24px); overflow: hidden; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }

@@ -145,9 +145,9 @@ test("saved profile view loads without edit data, then edits with save and cance
   expect(catalog).toBeGreaterThan(0);
   await shot(page, info, "page-editing-dark");
   await theme(page, "light", async () => {
-    await expect(page.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Edit profile", exact: true }).click();
-    await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\?edit=1$/);
+    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Layout Example");
+    await expect(page.getByLabel("Current city", { exact: true })).toBeVisible();
   });
   await shot(page, info, "page-editing-light");
 
@@ -410,10 +410,17 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   });
   expect(place.y).toBeGreaterThan(80);
   const profileLink = page.locator("#open-profile");
+  let releaseProfile!: () => void;
+  const heldProfile = new Promise<void>((resolve) => { releaseProfile = () => resolve(); });
+  await page.route((url) => url.pathname === "/api/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await heldProfile;
+    await route.continue();
+  });
   await profileLink.click();
   const panel = page.locator("#profile-panel");
-  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await expect(panel).toHaveAttribute("aria-label", "Your profile");
   const layer = await page.evaluate(() => {
     const host = document.getElementById("profile-panel")!;
     const box = host.getBoundingClientRect();
@@ -428,6 +435,9 @@ test("an open desktop job stays put when Profile is the top layer", async ({ pag
   expect(layer.inProfile).toBe(true);
   expect(layer.profileZ).toBeGreaterThan(layer.jobZ);
   await shot(page, info, "job-open-profile");
+  releaseProfile();
+  await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(profileLink).toBeFocused();
