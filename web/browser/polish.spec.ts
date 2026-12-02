@@ -9,8 +9,9 @@ const ORIGIN = "http://127.0.0.1:4173";
 
 async function capture(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
+  // Animated home scenes intentionally move cards outside their grid, within the clipped stage.
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
-    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .pair-grid, .pair-cards",
+    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .pair.is-static .pair-grid, .pair.is-static .pair-cards",
   )).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth).map((el) => el.className || el.tagName));
   expect(overflow, label).toEqual([]);
   const path = info.outputPath(`polish-${label}-${page.viewportSize()!.width}.png`);
@@ -110,7 +111,7 @@ test("hover and press leave Jobs geometry in place and respect reduced motion", 
     return { supported: CSS.supports("corner-shape: squircle"), corner: computed.getPropertyValue("corner-shape"), radius: computed.borderRadius };
   });
   expect(style.radius).toBe(style.supported ? "20px" : "14px");
-  if (style.supported) expect(style.corner).toBe("squircle");
+  if (style.supported) expect(["squircle", "superellipse(2)"]).toContain(style.corner);
 
   await page.keyboard.press("Tab");
   await card.focus();

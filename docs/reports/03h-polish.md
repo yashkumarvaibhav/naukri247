@@ -40,6 +40,11 @@ additional captures of the Profile details panel at 1440, and `polish-hover-dark
 spec checks rendered sizing, horizontal fit, one-line Field labels, focus geometry and no-motion mode.
 The API run's Playwright report covers the production suite and the stopped-API and saved-list scenarios.
 
+The first CI pass caught the wordmark briefly holding the old theme colour. It now changes colour
+immediately with the palette. The evidence spec accepts Chromium's computed `superellipse(2)` form of
+`squircle` and checks the document's width without treating the clipped offstage homepage cards as
+visible horizontal overflow.
+
 For the before and after, compare `walkthrough-01-aligned-1440.png` from the base's
 [production walkthrough artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46983359754/artifacts/15662490774)
 to `polish-jobs-panel-dark-1440.png` from the candidate. Both show the same seeded job, theme and viewport.
