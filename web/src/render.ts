@@ -145,7 +145,7 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
   const chips = type + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
-  return `<a class="card" href="${escapeHtml(href)}"${selected ? ' aria-current="page"' : ""}>
+  return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
@@ -341,7 +341,7 @@ export interface OpenJob {
   documentTitle: string;
 }
 
-export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null): string {
+export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null, fragment = false): string {
   const listHref = jobsHref(query, { page: view.page });
   const panel = open?.panel ?? "";
   const cards = view.jobs
@@ -360,10 +360,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
     : "Explore the saved jobs. Personal matching and saved searches are coming later.";
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
-  const main = `<div class="jobs-shell">
-      ${panel}
-      ${split}
-      <div class="browse" id="job-results">
+  const browse = `<div class="browse" id="job-results">
         <div class="jobs-intro">
           ${heading}
           <p class="lede">${lede}</p>
@@ -379,8 +376,9 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
           <div class="cards">${cards}</div>
           ${pager(view)}
         </div>
-      </div>
-    </div>`;
+      </div>`;
+  if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
+  const main = `<div class="jobs-shell">${panel}${split}${browse}</div>`;
   return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 
@@ -537,7 +535,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
       </div>
       <div class="job-heading">
         <div class="job-heading-copy">
-          <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
+          <h1 id="job-panel-title" tabindex="-1">${escapeHtml(job.title)}</h1>
           <p class="company">${escapeHtml(job.company)}</p>
         </div>
         ${applyBlock}

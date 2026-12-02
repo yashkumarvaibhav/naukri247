@@ -175,6 +175,10 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   let phase = 0;
   let hits = 0;
   await page.route(/\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/, async (route) => {
+    if (route.request().headers()["x-naukri247-prefetch"] === "1") {
+      await route.abort();
+      return;
+    }
     if (route.request().headers()["x-naukri247-panel"] !== "1") {
       await route.continue();
       return;
@@ -218,12 +222,19 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await expect(page.getByRole("link", { name: "Close", exact: true })).toBeVisible();
   await expect(page.locator(".job-skeleton i")).toHaveCount(4);
   await expect(cards).toHaveCount(20);
+  await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+  await expect(page.locator("#job-panel-title")).toBeFocused();
+  const pendingHeading = await page.locator("#job-panel-title").boundingBox();
   await capture(page, info, "panel-pending");
   if (info.project.name === "mobile-360") {
     const pending = queued[queued.length - 1];
     expect(pending).toBeTruthy();
     pending!.done();
-    await expect(page.locator("#job-panel-title")).toHaveText(firstTitle, { timeout: 8_000 });
+    await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
+    await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+    const loadedHeading = await page.locator("#job-panel-title").boundingBox();
+    expect(loadedHeading?.x).toBe(pendingHeading?.x);
+    expect(loadedHeading?.y).toBe(pendingHeading?.y);
     await expect(cards).toHaveCount(20);
     expect(errors).toEqual([]);
     return;
@@ -234,6 +245,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
     const latest = queued[queued.length - 1];
     expect(latest).toBeTruthy();
     latest!.done();
+    await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
     await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
     await expect(page.locator("#job-panel-title")).not.toHaveText(firstTitle);
     for (const item of queued) item.done();
@@ -255,6 +267,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await expect(page.locator(".cards > .card")).toHaveCount(20);
   expect(documents).toEqual([]);
   await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
   await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
   expect(documents).toEqual([]);
   expect(hits).toBe(2);
@@ -271,6 +284,7 @@ test("a held detail request paints pending, ignores a stale reply, and retries i
   await expect(page.getByRole("status").filter({ hasText: "You're searching very quickly. Please wait a minute, then try again." })).toBeVisible();
   gate = "live";
   await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
   await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
   expect(documents).toEqual([]);
 
@@ -451,11 +465,13 @@ test("filters and paging show Loading jobs before the next list arrives", async 
   await page.goto("/jobs");
   await expect(page.locator(".cards > .card")).toHaveCount(20);
   const queued: Array<() => void> = [];
+  const documents: string[] = [];
+  page.on("request", (request) => { if (request.resourceType() === "document") documents.push(request.url()); });
   let hold = false;
   await page.route("**/jobs?*", async (route) => {
     const requestUrl = new URL(route.request().url());
     const listed = requestUrl.searchParams.has("after") || requestUrl.searchParams.get("type") === "internship";
-    if (!hold || route.request().resourceType() !== "document" || !listed) {
+    if (!hold || route.request().headers()["x-naukri247-results"] !== "1" || !listed) {
       await route.fallback();
       return;
     }
@@ -482,5 +498,105 @@ test("filters and paging show Loading jobs before the next list arrives", async 
   await releaseLatest(2);
   await expect(page).toHaveURL(/type=internship/);
   expect(page.url()).not.toContain("layout=");
+  expect(documents).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("prefetched neighbours open without a selected-job request and Close replaces history", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
+  await signedIn(page, request, "neighbours-" + info.project.name);
+  await page.goto("/jobs");
+  const cards = page.locator(".cards > .card");
+  const first = new URL((await cards.nth(0).getAttribute("href"))!, page.url()).pathname;
+  const second = new URL((await cards.nth(1).getAttribute("href"))!, page.url()).pathname;
+  const firstTitle = await cards.nth(0).locator("h2").innerText();
+  const secondTitle = await cards.nth(1).locator("h2").innerText();
+  const selectedRequests: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === second) selectedRequests.push(req.url());
+  });
+  const prepared = page.waitForResponse((res) =>
+    new URL(res.url()).pathname === second && res.request().headers()["x-naukri247-prefetch"] === "1",
+  );
+  await cards.nth(0).click();
+  const response = await prepared;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
+  await response.finished();
+  const historyAtFirst = await page.evaluate(() => history.length);
+  const pager = page.getByRole("navigation", { name: "Jobs on this page" });
+  await expect(pager).toContainText("1 of 20");
+  await expect(pager.getByRole("button", { name: "Previous job" })).toBeDisabled();
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, theme);
+    await capture(page, info, "panel-pager-" + theme);
+  }
+  await pager.getByRole("button", { name: "Next job" }).click();
+  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+  await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
+  await expect(cards.nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(pager).toContainText("2 of 20");
+  expect(selectedRequests).toHaveLength(1);
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page.locator("#job-panel-title")).toHaveText(firstTitle);
+  await expect(page).toHaveURL(new RegExp(first + "\\?"));
+  await page.keyboard.press("j");
+  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+  await page.getByRole("link", { name: "Back to results" }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(page.locator("#job-panel")).toHaveCount(0);
+  expect(await page.evaluate(() => history.length)).toBe(historyAtFirst + 1);
+  await cards.nth(0).click();
+  await page.keyboard.press("j");
+  await expect(page.locator("#job-panel-title")).toHaveText(secondTitle);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(page.locator("#job-panel")).toHaveCount(0);
+});
+
+test("a rejected speculative job read pauses further prefetch", async ({ page, request }, info) => {
+  await signedIn(page, request, "prefetch-backoff-" + info.project.name);
+  await page.goto("/jobs");
+  const calls: string[] = [];
+  await page.route(/\/jobs\/[^/?]+\?/, async (route) => {
+    if (route.request().headers()["x-naukri247-prefetch"] !== "1") { await route.fallback(); return; }
+    calls.push(route.request().url());
+    await route.fulfill({ status: 429, headers: { "retry-after": "60" } });
+  });
+  const cards = page.locator(".cards > .card");
+  const denied = page.waitForResponse((res) => res.status() === 429 && res.request().headers()["x-naukri247-prefetch"] === "1");
+  await cards.nth(0).focus();
+  await (await denied).finished();
+  await cards.nth(2).focus();
+  await cards.nth(2).hover();
+  await cards.nth(0).click();
+  await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
+  await expect(page.locator("#job-panel")).toBeVisible();
+  expect(calls).toHaveLength(1);
+});
+
+test("the server-rendered list can filter, page and open a detail with scripts disabled", async ({ browser, page, request }, info) => {
+  await signedIn(page, request, "ssr-" + info.project.name);
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(),
+    javaScriptEnabled: false,
+    viewport: page.viewportSize(),
+    baseURL: "http://127.0.0.1:4173",
+  });
+  try {
+    const plain = await context.newPage();
+    await plain.goto("/jobs");
+    await plain.getByRole("link", { name: "Next", exact: true }).click();
+    await expect(plain).toHaveURL(/page=2/);
+    await expect(plain.locator(".cards > .card")).toHaveCount(4);
+    if (info.project.name === "mobile-360") await plain.locator(".filters-toggle-label").click();
+    await plain.getByRole("radio", { name: "Internship", exact: true }).check();
+    await plain.getByRole("button", { name: "Show jobs" }).click();
+    await expect(plain).toHaveURL(/type=internship/);
+    await expect(plain.locator(".cards > .card")).toHaveCount(2);
+    await plain.locator(".cards > .card").first().click();
+    await expect(plain.locator("#job-panel-title")).toHaveText("Software Engineering Intern");
+  } finally {
+    await context.close();
+  }
 });

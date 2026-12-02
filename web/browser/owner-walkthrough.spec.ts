@@ -34,6 +34,7 @@ function paypalCard(page: Page) {
 async function openLongJob(page: Page): Promise<void> {
   await paypalCard(page).click();
   await expect(page.locator("#job-panel-title")).toHaveText("Sr Software Engineer");
+  await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
 }
 
 async function jobPosition(page: Page) {

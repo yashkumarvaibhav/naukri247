@@ -130,36 +130,6 @@ const PAGE_SCRIPT = `(function(){
   var signout=document.getElementById("header-signout");
   if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
   document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}});});
-  function markJobsPending(){
-    var content=document.getElementById("content");
-    if(!content||!document.querySelector(".jobs-shell")||document.getElementById("jobs-pending"))return;
-    content.setAttribute("aria-busy","true");
-    var note=document.createElement("p");
-    note.id="jobs-pending";
-    note.className="job-pending";
-    note.setAttribute("role","status");
-    note.textContent="Loading jobs";
-    content.insertBefore(note,content.firstChild);
-  }
-  document.addEventListener("submit",function(event){
-    var target=event.target;
-    if(!target||!target.classList||!target.classList.contains("filters"))return;
-    markJobsPending();
-  });
-  document.addEventListener("click",function(event){
-    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-    var node=event.target;
-    if(!node||!node.closest)return;
-    var link=node.closest("a");
-    if(!link)return;
-    if(link.closest(".pager")||link.closest("form.filters"))markJobsPending();
-  });
-  var form=document.querySelector("form.filters");
-  if(form){
-    var timer=0;
-    form.addEventListener("change",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox")form.requestSubmit();});
-    form.addEventListener("input",function(event){var t=event.target;if(!t||t.type==="radio"||t.type==="checkbox"||t.type==="hidden")return;window.clearTimeout(timer);timer=window.setTimeout(function(){form.requestSubmit();},350);});
-  }
   var intro=document.querySelector(".intro");
   var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
   if(intro && !reduce.matches){
@@ -242,12 +212,12 @@ const PAGE_SCRIPT = `(function(){
   });
 })();`;
 
-function htmlResponse(body: string, status: number, cookies: string[] = []): Response {
+function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false): Response {
   const nonce = crypto.randomUUID().replaceAll("-", "");
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
-  const html = body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
   const headers = new Headers();
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("x-content-type-options", "nosniff");
@@ -525,23 +495,27 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
   if (path === "/jobs") {
     const query = jobsQuery ?? parseJobQuery(url);
-    if (query.yearsInvalid || query.orderInvalid) return respond(renderJobs(query, problemView(query), chrome), 200);
+    const fragment = request.headers.get("x-naukri247-results") === "1";
+    const listResponse = (view: ListView) => htmlResponse(renderJobs(query, view, chrome, null, fragment), 200, sessionCookies, fragment);
+    if (query.yearsInvalid || query.orderInvalid) return listResponse(problemView(query));
     const live = listRead ? await listRead : await fetchLiveList(request, env, accountFetch, query);
-    if (live.kind === "ok") return respond(renderJobs(query, liveView(query, live.value), chrome), 200);
+    if (live.kind === "ok") return listResponse(liveView(query, live.value));
     const denied = closed(live);
     if (denied) return denied;
     if (live.kind === "limited") return limited(live.retry);
     if (!loaded.ok) {
       return respond(renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`), 503);
     }
-    return respond(renderJobs(query, savedView(query, loaded.snapshot), chrome), 200);
+    return listResponse(savedView(query, loaded.snapshot));
   }
   const jobMatch = /^\/jobs\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (jobMatch) {
     const id = jobMatch[1] ?? "";
+    const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     if (!chrome.account) {
       const destination = jobSignInReturn(path, url.searchParams.get("from"), url.searchParams.get("layout"));
       const signIn = "/signin?" + new URLSearchParams({ next: destination }).toString();
+      if (panelOnly) return new Response(null, { status: 303, headers: { location: signIn, "cache-control": "private, no-store", vary: "Cookie" } });
       const signUp = "/signup?" + new URLSearchParams({ next: destination }).toString();
       const signInLink = `<a class="btn primary" href="${escapeHtml(signIn)}">Sign in to see the full job and apply</a>`;
       const preview = await fetchSharedPreview(request, env, accountFetch, id);
@@ -560,7 +534,6 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now. Try again in a moment.", signInLink), 503);
     }
     const from = safeListReturn(url.searchParams.get("from"));
-    const panelOnly = request.headers.get("x-naukri247-panel") === "1";
     const live = detailRead ? await detailRead : await fetchLiveJob(request, env, accountFetch, id);
     const denied = closed(live);
     if (denied) return denied;
@@ -581,7 +554,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     }
     const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
-    if (panelOnly) return respond(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200);
+    if (panelOnly) return htmlResponse(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200, sessionCookies, true);
     if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);
     const listQuery = listQueryFrom(from);
     const open = { panel, selectedId: job.id, documentTitle: title };

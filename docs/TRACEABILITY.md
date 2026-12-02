@@ -363,3 +363,10 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
 | D-080.3 | Explicit standalone layout is full width with a centred reading column | `owner-walkthrough.spec.ts` actual popup in both themes and signed-out standalone preview |
 | D-080.4 | Profile uses the same separator bounds and pointer and keyboard handling. Profile navigation wraps. | `owner-walkthrough.spec.ts` separator assertions and horizontal fit at 360, 1280, 1440 and 1920 |
 | Sign-in gate check | `panel-interaction.spec.ts` waits for the sign-in document request | Exact path and `next` are verified without racing the bootstrap |
+
+## 03g — panel feel
+
+- **Behaviour and speed.** `web/src/panel.ts` implements replace-on-close, result-page navigation,
+  private speculative reads, the card-first shell and in-place list updates. `render.ts` and `http.ts`
+  keep server-rendered links and forms. The production `panel-interaction.spec.ts` exercises request
+  counts, pending and loaded heading geometry, browser history, 429, and the no-script list.

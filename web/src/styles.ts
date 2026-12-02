@@ -346,9 +346,21 @@ input[type="search"], input[type="text"], input[type="number"] {
 .job-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: 0 0 0 4px var(--accent-glow); }
 .job-panel { display: flex; flex-direction: column; min-height: 0; }
 .job-panel-head { position: relative; z-index: 3; flex: none; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.job-panel-bar { position: relative; display: flex; align-items: center; gap: 6px; margin: 0 0 12px; }
+.job-panel-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
 .job-panel-bar [data-panel-close] { margin-left: auto; }
 .job-panel-bar .btn.icon, .share-menu summary.btn.icon { width: 36px; min-width: 36px; padding: 0; }
+.job-stepper:not([hidden]) { display: flex; align-items: center; gap: 4px; }
+.job-stepper .btn { min-width: 28px; padding: 0 6px; }
+.job-step-count { padding-inline: 4px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.job-stepper button:disabled { opacity: .45; cursor: default; }
+.job-pending-toggle { height: 36px; }
+[data-job-actions] { width: 78px; }
+.job-apply-placeholder { flex: 0 0 66px; height: 36px; }
+.job-outside p { margin: 0 0 8px; }
+.job-outside .btn { margin-right: 6px; }
+.results[aria-busy="true"] > :not(.jobs-list-status) { display: none; }
+.list-skeleton { display: grid; gap: 10px; margin-top: 12px; }
+.list-skeleton i { height: 82px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .job-panel .btn.icon svg, .share-menu summary svg { width: 18px; height: 18px; display: block; }
 .job-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
 .job-heading-copy { flex: 1 1 16rem; min-width: min(100%, 16rem); }
@@ -425,7 +437,7 @@ input[type="search"], input[type="text"], input[type="number"] {
   .jobs-shell[data-job-page] .job-panel-scroll { overflow: visible; }
 }
 @media (max-width: 959px) {
-  .job-split, button[data-results-toggle] { display: none; }
+  .job-split, button[data-results-toggle], .job-panel-bar .job-pending-toggle { display: none; }
   .job-heading-copy { flex-basis: 100%; }
   .job-panel { position: fixed; inset: 0; z-index: 20; width: auto; min-width: 0; max-width: none; overflow: hidden; padding: 16px 16px 48px; background: var(--bg); touch-action: pan-y; }
   html:has(.job-panel), body:has(.job-panel) { overflow: hidden; }

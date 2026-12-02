@@ -206,7 +206,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expectInternshipList(page);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(internCard).toBeFocused();
-  await page.goForward({ waitUntil: "commit" });
+  await internCard.click();
   await expect(page).toHaveURL(/\/jobs\/9015\?from=/);
   await expect(page.locator("#job-panel")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software Engineering Intern");

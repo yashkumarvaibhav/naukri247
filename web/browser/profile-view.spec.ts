@@ -415,7 +415,8 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await signOut.click({ timeout: ACTION_MS, noWaitAfter: true });
     await signedOut;
     await expect(other.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible({ timeout: ACTION_MS });
-    await expect(panel.getByRole("heading", { name: "Sign in to open your profile", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/signin(?:\?|$)/);
+    await expect(panel).toHaveCount(0);
     await expect(page.getByText(session.email, { exact: true })).toHaveCount(0);
     await expect(page.getByText("Layout Example", { exact: true })).toHaveCount(0);
     await finishWithin("close accounts page", other.close());

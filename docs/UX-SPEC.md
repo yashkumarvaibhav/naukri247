@@ -233,9 +233,24 @@ When live jobs can't be read, the saved list keeps its old lede ("Explore the sa
 
 The detail toolbar is four icon controls, each with its own name: Hide results (Show results once the list is collapsed), Share, Open job in new tab, and Back to results. Below 960px Hide results is not shown. The job title is the heading and the company sits under it. Apply is a compact primary button beside that pair from 960px up, and on the next line on a phone. Its name is still "Apply on the company site (opens in a new tab)". The description is the same plain text and scrolls in its own area; the toolbar and heading stay put. Inside the panel, About the job is a 16px heading, and a long title, company or description wraps instead of widening the page.
 
-The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Back, Forward, Escape, Back to results and a direct link all return to that list. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live.
+The address keeps the list filters in `from`. That return path is the one jobs-list context: valid filters and the page stay, any other parameter is omitted, a repeated parameter is dropped, and any other path becomes `/jobs`. Close and Escape remove the job from the current address with `replaceState` and return to that list. Browser Back and Forward step through job selections and list changes. A job shown without a list navigates to the list instead of leaving an empty page. Escape and Back to results return focus to the opened job. On a phone, opening the sheet focuses it and Tab stays inside until it closes. A saved job keeps the dated "saved list, updated X ago" notice on the detail, including when the list beside it is live.
 
 Share opens a small menu anchored to the Share button. The rows are quiet text rows, not outlined buttons, and each one has an icon beside its label. Copy link is first, then Phone share sheet where the browser supports it, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Copy, Email and the device share sheet use utility icons. The five social rows use the Simple Icons glyphs (CC0-1.0, https://github.com/simple-icons/simple-icons), inlined from this origin; those names and logos belong to their owners. The menu stays inside the viewport on a phone. Escape closes the menu and returns to Share. A click outside closes it too. Copy still says "Link copied", or shows the address to copy by hand. Every shared link is the canonical site URL `/jobs/<id>` on the public origin, without filters, `layout`, the employer apply link or account state. A shared link with no session shows title and company only (D-064), and so does Open job in new tab when signed out. Signing in from that link opens this panel for the same job. Signing in from a standalone tab, including after an expired session, returns to `/jobs/<id>?layout=job` and keeps a valid list context. The shared address itself never includes `layout`. A supported list context keeps the filters, page and close path. An invalid or overlong context keeps the job and returns the panel to `/jobs`.
+
+Top-bar Previous and Next move through the current results page. The position reads **N of M**, and
+**j** and **k** move forward and back while focus is in the detail. The selected card is highlighted and
+brought into view. The job shell immediately uses the selected card's title, company, location and years.
+The description skeleton gives way to the full detail while the heading holds its position. Signed-in
+pages may read two job fragments concurrently in advance, up to eight per rolling minute. Neighbors
+start after the detail mounts, and hover or focus starts after 100 ms. Navigation cancels outstanding
+speculation, except for a read the user just selected. A 429 pauses prefetch for the retry period.
+Completed fragments stay in the current tab's memory for up to a minute. Responses are private and
+sent with `no-store`.
+
+Filters and list paging use the same server-rendered results in place, with a **Loading jobs** skeleton
+and shareable URLs. Without JavaScript, the links and **Show jobs** form still work. If the new list
+doesn't include the open job, its detail offers **Keep open** and **Close job**. Signing out in another
+tab clears the workspace and returns to sign-in.
 
 Open job in new tab opens `/jobs/<id>?layout=job` in a new tab. That page is the standalone detail: no results list and no divider. Back to results still uses the list context. The shared URL does not include `layout`.
 

@@ -7,6 +7,16 @@ export const JOB_PANEL_SCRIPT = `(function(){
   var lastFocus = null;
   var resultsScroll = 0;
   var narrow = window.matchMedia("(max-width: 959px)");
+  var listHref = location.pathname === "/jobs" ? listForLocation() : resultsHref(document.getElementById("job-panel"));
+  var listFlight = null;
+  var filterTimer = 0;
+  var warm = new Map();
+  var warming = new Map();
+  var intents = new Map();
+  var reads = [];
+  var pauseUntil = 0;
+  var stale = false;
+  var restoringFocus = false;
   function syncReturn() {
     var next = location.pathname + location.search;
     if (next.length > 500 || next.indexOf("\\\\") !== -1) return;
@@ -24,6 +34,36 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function resultsHref(panel) {
     var back = panel && panel.querySelector("[data-panel-close]");
     return listPath((back && back.getAttribute("href")) || "/jobs");
+  }
+  function listForLocation() {
+    return location.pathname === "/jobs" ? location.pathname + location.search : listReturn(location.href);
+  }
+  function jobHref(id, list) {
+    return "/jobs/" + id + "?from=" + encodeURIComponent(list);
+  }
+  function cards() { return Array.from(root.querySelectorAll(".cards a.card")); }
+  function cardFor(id) { return cards().find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; }); }
+  function nearby(panel) {
+    var page = cards();
+    var current = panel && cardFor(panel.getAttribute("data-job-id"));
+    var at = page.indexOf(current);
+    return { at: at, count: page.length, prev: at > 0 ? page[at - 1] : null, next: at >= 0 ? page[at + 1] : null };
+  }
+  function syncPager(panel) {
+    if (!panel) return;
+    var bar = panel.querySelector(".job-panel-bar");
+    var pager = bar.querySelector(".job-stepper");
+    if (!pager) {
+      pager = document.createElement("nav");
+      pager.className = "job-stepper";
+      pager.setAttribute("aria-label", "Jobs on this page");
+      pager.innerHTML = '<span class="job-step-count"></span><button type="button" class="btn tiny" aria-label="Previous job" data-job-step="prev">‹</button><button type="button" class="btn tiny" aria-label="Next job" data-job-step="next">›</button>';
+      bar.insertBefore(pager, bar.querySelector(".share-menu, [data-job-actions], [data-panel-close]"));
+    }
+    var around = nearby(panel);
+    pager.hidden = around.at < 0;
+    pager.querySelector(".job-step-count").textContent = (around.at + 1) + " of " + around.count;
+    ["prev", "next"].forEach(function(step) { pager.querySelector('[data-job-step="' + step + '"]').disabled = !around[step]; });
   }
   function measureHeader() {
     var header = document.querySelector(".header");
@@ -50,6 +90,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       }
     }
     if (panel) panel.setAttribute("aria-modal", narrow.matches ? "true" : "false");
+    syncPager(panel);
     document.querySelectorAll("[data-native-share]").forEach(function(button) {
       if (typeof navigator.share === "function") button.hidden = false;
     });
@@ -189,9 +230,13 @@ export const JOB_PANEL_SCRIPT = `(function(){
     current.replaceWith(next);
   }
   function focusCard(id, preventScroll) {
-    var card = lastFocus && document.contains(lastFocus) ? lastFocus : null;
-    if (!card && id) card = document.querySelector('.cards a.card[href^="/jobs/' + id + '"]');
-    if (card) { card.focus({ preventScroll: preventScroll }); return; }
+    var card = cardFor(id) || (lastFocus && root.contains(lastFocus) ? lastFocus : null);
+    if (card) {
+      restoringFocus = true;
+      card.focus({ preventScroll: preventScroll });
+      restoringFocus = false;
+      return;
+    }
     var title = document.querySelector("main h1.page-title, main p.page-title");
     if (!title) return;
     title.setAttribute("tabindex", "-1");
@@ -219,6 +264,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function closePanel() {
     ticket += 1;
     stopFlight();
+    stopWarming();
     var panel = document.getElementById("job-panel");
     var id = panel ? (panel.getAttribute("data-job-id") || "") : "";
     if (panel) panel.remove();
@@ -237,6 +283,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var next = parsed.getElementById("job-panel");
     if (!next) return false;
     var current = document.getElementById("job-panel");
+    var previousFocus = document.activeElement;
+    var focusHeading = !current || current.contains(previousFocus);
     if (current) current.replaceWith(next);
     else root.insertBefore(next, root.firstChild);
     listTitle(false);
@@ -245,8 +293,12 @@ export const JOB_PANEL_SCRIPT = `(function(){
     root.setAttribute("aria-busy", "false");
     syncChrome();
     markSelected(next.getAttribute("data-job-id") || "");
-    next.focus({ preventScroll: true });
+    if (focusHeading) focusTitle(next);
+    warmNeighbours(next);
     return true;
+  }
+  function focusTitle(panel) {
+    (panel.querySelector("h1") || panel).focus({ preventScroll: true });
   }
   function retreat() {
     var panel = document.getElementById("job-panel");
@@ -255,9 +307,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
       location.assign(href);
       return;
     }
-    if (history.state && history.state.jobPanel === true) { history.back(); return; }
     if (!panel) { closePanel(); return; }
-    history.pushState({ jobPanel: false }, "", href);
+    history.replaceState(null, "", listHref);
     closePanel();
   }
   function jobIdFrom(href) {
@@ -291,29 +342,15 @@ export const JOB_PANEL_SCRIPT = `(function(){
     panel.tabIndex = -1;
     var id = jobIdFrom(href);
     if (id) panel.setAttribute("data-job-id", id);
-    var bar = document.createElement("div");
-    bar.className = "job-panel-bar";
-    var back = document.createElement("a");
-    back.className = "btn tiny";
-    back.href = listReturn(href);
-    back.setAttribute("data-panel-close", "");
-    back.textContent = "Close";
-    bar.appendChild(back);
-    var status = document.createElement("p");
-    status.className = "job-pending";
-    status.id = "job-panel-title";
-    status.setAttribute("role", "status");
-    status.textContent = "Loading this job";
-    var skeleton = document.createElement("div");
-    skeleton.className = "job-skeleton";
-    skeleton.setAttribute("aria-hidden", "true");
-    for (var mark = 0; mark < 4; mark += 1) skeleton.appendChild(document.createElement("i"));
-    panel.appendChild(bar);
-    panel.appendChild(status);
-    panel.appendChild(skeleton);
+    panel.innerHTML = '<div class="job-panel-head"><div class="job-panel-bar"><span class="job-pending-toggle btn tiny icon" aria-hidden="true"></span><span data-job-actions aria-hidden="true"></span><a class="btn tiny icon" data-panel-close aria-label="Close">×</a></div><div class="job-heading"><div class="job-heading-copy"><h1 id="job-panel-title" tabindex="-1"></h1><p class="company"></p></div><span class="job-apply-placeholder" aria-hidden="true"></span></div></div><div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>';
+    panel.querySelector("[data-panel-close]").href = listHref;
+    var card = cardFor(id);
+    panel.querySelector("h1").textContent = card ? card.querySelector("h2").textContent : "Job details";
+    panel.querySelector(".company").textContent = card ? card.querySelector(".meta").textContent : "";
+    panel.querySelector("[data-pending-facts]").textContent = card ? card.dataset.location + " · " + card.dataset.years : "";
     placePanel(panel);
     markSelected(id);
-    panel.focus({ preventScroll: true });
+    focusTitle(panel);
   }
   function showNotice(href, message, retry) {
     var panel = document.createElement("aside");
@@ -357,47 +394,277 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function showProblem(href) {
     showNotice(href, "This job didn't load. Try again.", true);
   }
-  async function openJob(href, push) {
-    if (!/^\\/jobs\\/[A-Za-z0-9_-]{1,64}(?:\\?|$)/.test(href)) return;
+  function stopWarming(except) {
+    intents.forEach(function(timer) { clearTimeout(timer); });
+    intents.clear();
+    warming.forEach(function(state, href) {
+      if (href === except) return;
+      state.controller.abort();
+      warming.delete(href);
+    });
+  }
+  function limited(response) {
+    if (response.status !== 429) return;
+    var wait = Number(response.headers.get("retry-after"));
+    pauseUntil = Math.max(pauseUntil, Date.now() + 1000 * (wait > 0 ? wait : 60));
+    stopWarming();
+  }
+  function requestDetail(href, signal, speculative) {
+    var headers = { "x-naukri247-panel": "1", accept: "text/html" };
+    if (speculative) headers["x-naukri247-prefetch"] = "1";
+    return fetch(href, { headers: headers, cache: "no-store", credentials: "same-origin", signal: signal });
+  }
+  function readyDetail(href) {
+    var item = warm.get(href);
+    if (!item) return null;
+    if (item.until > Date.now()) return item.html;
+    warm.delete(href);
+    return null;
+  }
+  function prefetch(card) {
+    if (!card || stale || !root.querySelector(":scope > .browse") || !document.getElementById("header-signout")) return;
+    var href = card.getAttribute("href");
+    var panel = document.getElementById("job-panel");
+    if (panel && panel.getAttribute("data-job-id") === jobIdFrom(href)) return;
+    var now = Date.now();
+    if (now < pauseUntil || listFlight || warming.size >= 2 || warming.has(href) || readyDetail(href)) return;
+    reads = reads.filter(function(time) { return time > now - 60000; });
+    if (reads.length >= 8) return;
+    reads.push(now);
+    var controller = new AbortController();
+    var promise = requestDetail(href, controller.signal, true).then(async function(response) {
+      limited(response);
+      if (response.redirected || !response.ok) return null;
+      var html = await response.text();
+      if (!controller.signal.aborted && !stale) {
+        warm.set(href, { html: html, until: Date.now() + 60000 });
+        if (warm.size > 12) warm.delete(warm.keys().next().value);
+      }
+      return html;
+    }).catch(function() { return null; }).finally(function() {
+      if (warming.get(href)?.controller === controller) warming.delete(href);
+    });
+    warming.set(href, { controller: controller, promise: promise });
+  }
+  function warmNeighbours(panel) {
+    var around = nearby(panel);
+    prefetch(around.prev);
+    prefetch(around.next);
+  }
+  function queueIntent(event) {
+    if (restoringFocus) return;
+    var card = event.target.closest && event.target.closest(".cards a.card");
+    if (!card || !root.contains(card) || card.contains(event.relatedTarget) || intents.has(card)) return;
+    intents.set(card, setTimeout(function() {
+      intents.delete(card);
+      if (root.contains(card)) prefetch(card);
+    }, 100));
+  }
+  function clearIntent(event) {
+    var card = event.target.closest && event.target.closest(".cards a.card");
+    if (!card || card.contains(event.relatedTarget) || card.matches(":hover, :focus-within")) return;
+    clearTimeout(intents.get(card));
+    intents.delete(card);
+  }
+  root.addEventListener("pointerover", queueIntent);
+  root.addEventListener("focusin", queueIntent);
+  root.addEventListener("pointerout", clearIntent);
+  root.addEventListener("focusout", clearIntent);
+  function paintOutsideResults(panel, show) {
+    if (!panel) return;
+    var note = panel.querySelector("[data-outside-results]");
+    if (!show) { if (note) note.remove(); return; }
+    if (note) return;
+    note = document.createElement("div");
+    note.className = "notice job-outside";
+    note.setAttribute("data-outside-results", "");
+    note.innerHTML = '<p role="status">This job is not in these results.</p><button class="btn tiny" type="button" data-keep-job>Keep open</button><a class="btn tiny" data-panel-close>Close job</a>';
+    note.querySelector("a").href = listHref;
+    panel.querySelector(".job-panel-scroll")?.prepend(note);
+  }
+  function syncListContext(panel) {
+    if (!panel) return;
+    panel.querySelectorAll("[data-panel-close]").forEach(function(link) { link.href = listHref; });
+    var standalone = panel.querySelector('a[aria-label="Open job in new tab"]');
+    if (standalone) {
+      var url = new URL(standalone.href);
+      url.searchParams.set("from", listHref);
+      standalone.href = url.href;
+    }
+    markSelected(panel.getAttribute("data-job-id"));
+    syncPager(panel);
+  }
+  async function openJob(href, push, revealCard) {
+    var id = jobIdFrom(href);
+    if (!id || stale) return;
     var mine = ++ticket;
     stopFlight();
-    var controller = new AbortController();
-    flight = controller;
-    if (push) history.pushState({ jobPanel: true }, "", href);
+    var pending = warming.get(href);
+    stopWarming(pending ? href : undefined);
+    if (push && location.pathname !== "/jobs/" + id) history.pushState({ jobPanel: true }, "", jobHref(id, listHref));
     listTitle(false);
     syncReturn();
+    if (revealCard) cardFor(id)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    var cached = readyDetail(href);
+    if (cached && mount(cached)) {
+      syncListContext(document.getElementById("job-panel"));
+      return;
+    }
     showPending(href);
     root.setAttribute("aria-busy", "true");
-    var response;
+    var controller = pending?.controller || new AbortController();
+    // The selected read takes over an already running prefetch.
+    if (pending) warming.delete(href);
+    flight = controller;
     try {
-      response = await fetch(href, { headers: { "x-naukri247-panel": "1", accept: "text/html" }, cache: "no-store", credentials: "same-origin", signal: controller.signal });
-    } catch (error) {
-      if (mine !== ticket || (error && error.name === "AbortError")) return;
-      showProblem(href);
-      return;
-    }
-    if (mine !== ticket) return;
-    if (response.redirected) { location.assign(response.url); return; }
-    if (!response.ok) {
-      if (response.status === 404) showNotice(href, "This job isn't open any more, or the link is out of date.", false);
-      else if (response.status === 429) showNotice(href, "You're searching very quickly. Please wait a minute, then try again.", true);
-      else showProblem(href);
-      return;
-    }
-    var html;
-    try { html = await response.text(); }
-    catch (error) {
+      var html = pending ? await pending.promise : null;
       if (mine !== ticket) return;
-      showProblem(href);
-      return;
+      if (!html) {
+        var response = await requestDetail(href, controller.signal, false);
+        if (mine !== ticket) return;
+        if (response.redirected) { scrub(); location.assign(response.url); return; }
+        limited(response);
+        if (response.status === 404) { showNotice(href, "This job isn't open any more, or the link is out of date.", false); return; }
+        if (response.status === 429) { showNotice(href, "You're searching very quickly. Please wait a minute, then try again.", true); return; }
+        if (!response.ok) { showProblem(href); return; }
+        html = await response.text();
+      }
+      if (mine !== ticket) return;
+      if (!mount(html)) { showProblem(href); return; }
+      var panel = document.getElementById("job-panel");
+      syncListContext(panel);
+      paintOutsideResults(panel, !cardFor(id) && listHref !== listReturn(href));
+    } catch (error) {
+      if (mine === ticket && !controller.signal.aborted) showProblem(href);
+    } finally {
+      if (flight === controller) flight = null;
     }
-    if (mine !== ticket) return;
-    if (!mount(html)) showProblem(href);
+  }
+  function showListPending(browse) {
+    var results = browse.querySelector(".results");
+    results.setAttribute("aria-busy", "true");
+    var pending = results.querySelector(".jobs-list-status");
+    if (!pending) {
+      pending = document.createElement("div");
+      pending.className = "jobs-list-status";
+      results.prepend(pending);
+    }
+    pending.innerHTML = '<p id="jobs-pending" class="job-pending" role="status">Loading jobs</p><div class="list-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>';
+    return pending;
+  }
+  async function updateResults(href, push, fromPager) {
+    var browse = root.querySelector(":scope > .browse");
+    if (!browse || stale) return false;
+    listFlight?.abort();
+    stopWarming();
+    var controller = new AbortController();
+    listFlight = controller;
+    var mobileOpen = browse.querySelector(".filters-toggle").checked;
+    var previousFocus = document.activeElement;
+    var pending = showListPending(browse);
+    try {
+      var response = await fetch(href, { headers: { "x-naukri247-results": "1", accept: "text/html" }, cache: "no-store", credentials: "same-origin", signal: controller.signal });
+      if (controller.signal.aborted) return false;
+      if (response.redirected) { scrub(); location.assign(response.url); return false; }
+      limited(response);
+      if (!response.ok) throw Error(response.status === 429 ? "You’re searching very quickly. Try again in a moment." : "Jobs didn’t refresh. Try again.");
+      var html = await response.text();
+      if (controller.signal.aborted) return false;
+      var next = new DOMParser().parseFromString(html, "text/html").getElementById("job-results");
+      if (!next) throw Error("Jobs didn’t refresh. Try again.");
+      var panel = document.getElementById("job-panel");
+      var ownsFocus = browse.contains(document.activeElement);
+      next.querySelector(".filters-toggle").checked = mobileOpen;
+      browse.replaceWith(next);
+      listHref = href;
+      if (push) {
+        var nextPath = panel ? jobHref(panel.getAttribute("data-job-id"), href) : href;
+        if (location.pathname + location.search !== nextPath) history.pushState(panel ? { jobPanel: true } : null, "", nextPath);
+      }
+      listTitle(!panel);
+      syncReturn();
+      syncListContext(panel);
+      paintOutsideResults(panel, panel && !cardFor(panel.getAttribute("data-job-id")));
+      if (ownsFocus) {
+        var replacement = previousFocus.id ? document.getElementById(previousFocus.id) : null;
+        if (!replacement && previousFocus.matches("form.filters input")) {
+          replacement = Array.from(next.querySelectorAll("form.filters input")).find(function(input) {
+            return input.name === previousFocus.name && input.value === previousFocus.value;
+          });
+        }
+        if (replacement) replacement.focus({ preventScroll: true });
+        else if (fromPager) {
+          var title = next.querySelector(".page-title");
+          title.tabIndex = -1;
+          title.focus({ preventScroll: true });
+        }
+      }
+      if (fromPager) next.scrollIntoView({ block: "start", behavior: "instant" });
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      pending.textContent = "";
+      var note = document.createElement("p");
+      note.setAttribute("role", "status");
+      note.textContent = error.message;
+      pending.appendChild(note);
+      var retry = document.createElement("button");
+      retry.className = "btn tiny";
+      retry.textContent = "Try again";
+      retry.onclick = function() { updateResults(href, push, fromPager); };
+      pending.appendChild(retry);
+      browse.querySelector(".results").removeAttribute("aria-busy");
+      return false;
+    } finally {
+      if (listFlight === controller) listFlight = null;
+    }
+  }
+  function submitFilters(form) {
+    var data = new FormData(form);
+    var query = new URLSearchParams();
+    ["q", "field", "ymin", "ymax", "unknown", "type"].forEach(function(key) {
+      var value = String(data.get(key) || "").trim();
+      if (value && value !== "all" && (key !== "unknown" || value !== "1")) query.set(key, value);
+    });
+    var href = "/jobs" + (query.size ? "?" + query : "");
+    updateResults(href, true, false);
+  }
+  root.addEventListener("submit", function(event) {
+    if (!event.target.matches("form.filters")) return;
+    event.preventDefault();
+    clearTimeout(filterTimer);
+    submitFilters(event.target);
+  });
+  root.addEventListener("change", function(event) {
+    var input = event.target;
+    if (input.form?.matches(".filters") && (input.type === "radio" || input.type === "checkbox")) input.form.requestSubmit();
+  });
+  root.addEventListener("input", function(event) {
+    var input = event.target;
+    if (!input.form?.matches(".filters") || (input.type !== "text" && input.type !== "search")) return;
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(function() { submitFilters(root.querySelector("form.filters")); }, 350);
+  });
+  function scrub() {
+    stale = true;
+    ticket += 1;
+    stopFlight();
+    stopWarming();
+    listFlight?.abort();
+    clearTimeout(filterTimer);
+    warm.clear();
+    root.replaceChildren();
+    document.title = "naukri24x7";
+  }
+  window.addEventListener("pagehide", scrub);
+  if (typeof BroadcastChannel !== "undefined" && document.getElementById("header-signout")) {
+    var channel = new BroadcastChannel("naukri247-account");
+    channel.addEventListener("message", function() { scrub(); location.assign("/signin"); });
   }
   document.addEventListener("click", function(event) {
     var target = event.target && event.target.closest ? event.target : (event.target && event.target.parentElement);
     if (!target || !target.closest) return;
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     var openMenu = document.querySelector(".share-menu[open]");
     if (openMenu && !openMenu.contains(target)) openMenu.open = false;
     var retry = target.closest("[data-panel-retry]");
@@ -447,6 +714,17 @@ export const JOB_PANEL_SCRIPT = `(function(){
       return;
     }
     if (target.closest("[data-panel-close]")) { event.preventDefault(); retreat(); return; }
+    var step = target.closest("[data-job-step]");
+    if (step && root.contains(step)) { stepJob(step.dataset.jobStep); return; }
+    var keep = target.closest("[data-keep-job]");
+    if (keep) { var panel = document.getElementById("job-panel"); paintOutsideResults(panel, false); focusTitle(panel); return; }
+    var listLink = target.closest(".browse a");
+    if (listLink && !listLink.matches(".card") && new URL(listLink.href).pathname === "/jobs") {
+      event.preventDefault();
+      clearTimeout(filterTimer);
+      updateResults(listPath(listLink.href), true, !!listLink.closest(".pager"));
+      return;
+    }
     var card = target.closest("a.card");
     if (!card || !card.closest(".cards")) return;
     var href = card.getAttribute("href") || "";
@@ -454,6 +732,18 @@ export const JOB_PANEL_SCRIPT = `(function(){
     event.preventDefault();
     lastFocus = card;
     openJob(href, true);
+  });
+  function stepJob(direction) {
+    var card = nearby(document.getElementById("job-panel"))[direction];
+    if (card) openJob(card.getAttribute("href"), true, true);
+  }
+  document.addEventListener("keydown", function(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    var target = event.target;
+    if (!target.closest("#job-panel") || target.closest("input, textarea, select, [contenteditable], .share-menu")) return;
+    if (event.key !== "j" && event.key !== "k") return;
+    event.preventDefault();
+    stepJob(event.key === "j" ? "next" : "prev");
   });
   document.addEventListener("keydown", function(event) {
     if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !narrow.matches) return;
@@ -487,12 +777,23 @@ export const JOB_PANEL_SCRIPT = `(function(){
     event.preventDefault();
     retreat();
   });
-  window.addEventListener("popstate", function() {
+  window.addEventListener("popstate", async function() {
+    if (stale) return;
+    clearTimeout(filterTimer);
+    listFlight?.abort();
+    stopWarming();
+    var href = location.pathname + location.search;
+    var nextList = listForLocation();
     syncReturn();
-    var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})$/.exec(location.pathname);
-    if (!match) { closePanel(); return; }
-    restoreResults();
-    openJob(location.pathname + location.search, false);
+    if (location.pathname === "/jobs") closePanel();
+    if (nextList !== listHref) await updateResults(nextList, false, false);
+    else {
+      root.querySelector(".jobs-list-status")?.remove();
+      root.querySelector(".results")?.removeAttribute("aria-busy");
+    }
+    if (href !== location.pathname + location.search || location.pathname === "/jobs") return;
+    var panel = document.getElementById("job-panel");
+    if (!panel || panel.getAttribute("data-job-id") !== jobIdFrom(href)) openJob(href, false);
   });
   var siteHeader = document.querySelector(".header");
   if (siteHeader) new ResizeObserver(measureHeader).observe(siteHeader);
@@ -504,5 +805,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
   syncReturn();
   syncChrome();
   var initial = document.getElementById("job-panel");
-  if (initial && narrow.matches) initial.focus({ preventScroll: true });
+  if (initial) {
+    if (narrow.matches) initial.focus({ preventScroll: true });
+    warmNeighbours(initial);
+  }
 })();`;
