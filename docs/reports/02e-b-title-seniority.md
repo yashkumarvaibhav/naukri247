@@ -6,7 +6,8 @@ Date: 2026-12-02. Branch `task/02e-b-title-seniority`. No recrawl, no production
 
 - Title signals and the separate suggested-year object are in the crawler. Explicit numeric experience, pay, currency, and period stay on their existing fields.
 - Calibration is frozen from `research/job-details/2026-12-02-title-experience` in the orchestration workspace. Senior 5–7, lead/staff 6–9, principal 10–14. Entry, intern, mid, manager, and director+ have no numeric guess.
-- Crawler Actions run the new regressions `TestTitleSeniorityAndSuggestions` and `TestSuggestedYearsStayOutOfExperienceColumns`. The exact run URL is filled after the push.
+- Crawler Actions run the new regressions `TestTitleSeniorityAndSuggestions` and `TestSuggestedYearsStayOutOfExperienceColumns`.
+- First crawler run [46801608268](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46801608268) failed two expectations: "Automation Support Staff" is no longer lead/staff, and "Senior Technical Leader" is lead/staff rather than senior. Those labels now match the title rules. Lead Generation with a stated "3 years" stays a years-only mid label and gets no suggestion.
 
 ## What changed
 
@@ -43,6 +44,7 @@ Manager had 11 leftover titles and director+ was one employer (Citi). Those are 
 - An explicit year range always wins, including when the title disagrees (`Senior` with `0-2 years` stays 0–2 and gets no suggestion). "Up to N years" stays max-only and gets no suggestion.
 - Years-only seniority stays medium confidence and does not create a suggestion. The employer already stated the years.
 - The lead/staff band mixes staff and lead titles. It is wider than a staff-only slice would be, and narrower than the preliminary posting-weighted 6–10 band after employer medians.
+- "Senior Technical Leader" is lead/staff. The technical-leader phrase outranks the word Senior. "Automation Support Staff" is not a staff level. "Lead Generation Specialist" with "3 years of experience" is the ordinary years-only mid label, not a title cohort.
 - Associate engineer is treated as entry and therefore fresher-friendly. Bare "Associate" is not. Manager and director+ outrank Senior and receive no suggested years of their own.
 - Suggestions are not in the published jobs view. Legacy rows that already have a synthetic 0–1 in `experience_min` stay until a later crawl.
 

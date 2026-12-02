@@ -85,7 +85,7 @@ func TestTitleSeniorityAndSuggestions(t *testing.T) {
 		{title: "Senior Engineer", text: "5 years of experience", seniority: "senior", explicit: true, min: 5, max: 5},
 		{title: "Senior Engineer", text: "0-2 years of experience", seniority: "senior", explicit: true, min: 0, max: 2, fresher: true},
 		{title: "Senior Engineer", text: "Up to 3 years of experience.", seniority: "senior", explicit: true, max: 3},
-		{title: "Lead Generation Specialist", text: "3 years of experience", explicit: true, min: 3, max: 3},
+		{title: "Lead Generation Specialist", text: "3 years of experience", seniority: "mid", explicit: true, min: 3, max: 3},
 		{title: "Backend Engineer", text: "8+ years of experience", seniority: "lead/staff", explicit: true, min: 8, open: true},
 		{title: "Junior Engineer", text: "2-4 years of experience", seniority: "entry", explicit: true, min: 2, max: 4, fresher: true},
 	}
