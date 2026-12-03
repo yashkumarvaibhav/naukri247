@@ -198,20 +198,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The defaults are ≤2 parallel requests and
   2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
-  one in-flight slot through response-body close and a gap of at least 1 s between request starts
-  (`WORKDAY_MIN_GAP_MILLIS`, 1000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
+  one in-flight slot through response-body close and a gap of at least 2 s between request starts
+  (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
   Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
   Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
-  On 429 or 503, wait at least the exponential backoff and honour a longer `Retry-After`
-  (seconds or HTTP date), with at most three retries. A `Retry-After` beyond the cap (default 120 s)
-  skips the request. Each family shares the cooldown across tenants for the rest of the wait.
-  A jobs 403 stops the board.
+  A family 429 defers the board at the first response and pauses the family for at least 15 s or a
+  longer `Retry-After` (seconds or HTTP date). Other 429s and all 503s keep exponential backoff
+  with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
+  120 s) skips the request. A jobs 403 stops the board.
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
   no-rules policy for 4xx other than 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
-  otherwise under the working directory. A robots 429 or 503 may retry robots only. An unresolved 429,
-  5xx, timeout or other fetch failure disallows jobs for that origin for the run and supplies no reusable policy.
+  otherwise under the working directory. A robots 429 or 503 may retry robots only. An unresolved fetch
+  failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
+  again for origins that received 429 or were held by a 429 family cooldown.
   A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
   Fetch descriptions only for **new** postings that pass the India filter and are either kept or **ambiguous** by
@@ -297,8 +298,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
   The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Keka and Zoho
-  Recruit each have a sequential queue alongside the other platforms. It rotates the first third of the Workday queue by eight-hour UTC
-  slot. Work unfinished at the deadline is reported as failed and does not advance missing-job counters.
+  Recruit each have a sequential queue alongside the other platforms. The Workday queue rotates by eight-hour
+  UTC slot. After the first pass, boards deferred on 429 are eligible for one late pass within the same
+  deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
+  late recoveries by platform. Unfinished work cannot advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
   `~/Crypto_Paper_2/naukri247/go/` (`source env.sh` sets GOROOT/GOPATH/GOCACHE inside the folder), code copied with

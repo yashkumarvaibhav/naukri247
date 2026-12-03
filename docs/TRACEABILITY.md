@@ -504,3 +504,15 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 | CR-5–CR-9 / CR-16 | `TestIndiaHRBoardsPublishAndKeepJobsOnEmptyOrInvalidPortal` checks full crawls with fixture responses and PostgreSQL. It checks company, city, domain, employer experience, and apply link from `jobs.published_jobs`, and stable sources through repeats and empty or invalid responses. `TestKekaAndZohoBoardsDedupAndExpire` covers cross-source dedup and the existing successful-miss lifecycle. `TestStructuredExperienceWinsOverDescription` checks API precedence and re-extraction from stored facts. |
 | CR-11 | `TestVerifiedKekaAndZohoSeedsMatchCheckpoint` checks the 197 scheduled rows against the 709-row checkpoint, including the 198 eligible rows before domain deduplication. |
 | LJ-7 | The qualifying ratio still uses complete successes and 304s over all scheduled boards. The [activation report](reports/02c-2-keka-zoho-activation.md) records the wider denominator, estimates, and first scheduled-crawl checks. |
+
+## 02f-b — family pacing and late 429 recovery (2026-12-03)
+
+- **CR-2 / CR-13.** All three family gates apply at least 2 s between starts. Family 429s set a
+  minimum 15 s shared cooldown and defer the board to one bounded late pass. The late pass
+  rechecks rate-limited robots origins before requesting jobs. `TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate`
+  and `TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline` cover the HTTP behaviour.
+- **CR-9 / CR-12 / LJ-7.** `TestLate429RetryRechecksRobotsBeforeCrawling`,
+  `TestLate429RetrySkipsWhenRetryAfterExceedsRemainingBudget` and
+  `TestDetail429LateRetryDoesNotDuplicateDiagnosticRows` cover safe recovery, deadline handling
+  and single-count board outcomes. The [02f-b report](reports/02c-2-keka-zoho-activation.md#02f-b--workday-rate-limits)
+  records the workday receipt comparison, timing and capacity estimate.

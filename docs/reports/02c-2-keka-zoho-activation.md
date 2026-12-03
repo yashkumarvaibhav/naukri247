@@ -42,6 +42,8 @@ extraction v3, and the original structured field is available to `reextract`.
 
 ## Pacing and runtime
 
+These were the initial activation settings. The 02f-b section below gives the current settings and projections.
+
 Keka's tenant hosts share one HTTP slot. Zoho's `.com` and `.in` tenants share a different slot.
 Each gate stays held through response-body close and enforces at least 1 s between request starts,
 including robots, redirects and retries. Stricter per-origin robots delays still apply. A robots policy
@@ -128,3 +130,116 @@ gh run list --branch task/02c-2-keka-zoho-activation --event push \
   --commit "$(git log -1 --format=%H -- crawler data)" \
   --json headSha,workflowName,status,conclusion,url
 ```
+
+## 02f-b — Workday rate limits
+
+### Cause and fix
+
+The 2026-12-03 13:30 and 21:30 IST receipts for live SHA `76c57e0` show 47 Workday `robots_429`
+failures each, plus four and three `http_429` failures, in about 23 and 22 minutes. The operator
+also observed HTTP 200 for isolated Adobe and Autodesk robots requests from the same helper and
+user agent at two-second spacing. Five cache files were present. This is consistent with
+request-rate throttling. The vendor's sustained limit is unknown.
+
+The live code already paces robots requests. The robots loader calls the same HTTP client and
+transport as Workday listings and details. Every `*.myworkdayjobs.com` tenant, including wd1,
+wd3, wd5 and wd12, shares one in-process slot and start-to-start limit across clusters. The
+slot stays held through body close. `req.Close` avoids transport retries on stale idle
+connections. With no `Retry-After`, three inline retries slept **1 s, 2 s and 4 s**. A fourth
+429 could still set the family cooldown for 8 s. A robots 429 denied access for that origin
+in memory during the run and wrote no persistent cache entry. A one-second family gap plus
+those short retries sustained too much traffic for the edge observed in the live receipts.
+
+The new floor is **2 s** across all robots, list, detail and redirect hops within each family.
+That halves the Workday start rate to at most 0.5/s while leaving budget for the observed
+request volume. Keka and both Zoho domains use independent 2 s gates. A configured Workday
+value below 2000 ms is clamped to 2000 ms. A family 429 immediately ends the board attempt and
+sets a family-wide cooldown of **at least 15 s**, or the server's longer `Retry-After`.
+The 15 s floor spaces out subsequent tenants when the edge offers no recovery time. Existing
+robots `Crawl-delay`, request timeouts, user agent and direct connections still apply.
+
+The first pass finishes before the late pass starts. A board deferred on 429 gets up to one
+late board attempt inside the existing 4 h 45 min deadline. If the remaining wait exceeds the
+configured cap or deadline, the board keeps its recorded first failure. A 429 on robots still
+blocks jobs immediately and writes no persistent policy. The late pass clears only in-memory
+429-related robots failures, including a hop deferred by a 429 family cooldown. The affected
+origin needs a usable robots response before its jobs can be fetched. The same family gate and
+cooldown apply during the late pass. Each board contributes one final result to freshness and
+failure totals. A deferred detail attempt cannot duplicate JSONL or decision rows on recovery.
+
+### Timing and next run
+
+- **Workday, approximately 51 boards.** The archived 02a receipt has 6,912 attempts across 52
+  Workday hosts, including robots, lists, details and retries. At 2 s per start the equivalent
+  volume is about **3 h 46 min for 51 boards**, or **3 h 50 min for the 52 active Workday seed
+  rows**. This leaves about 55–59 minutes before the deadline at that historical request volume.
+  Slow responses, database work and 429 cooldowns use that margin. A warm run with fewer detail
+  calls may finish much earlier. [Host request receipt](../../data/research/02a/live-host-results.csv)
+- **Keka, 181 boards.** One request per warm board or two per cold board gives about **6 min warm
+  or 12 min cold** of starts. Allow approximately **12–18 min** for a cold pass before extended
+  cooldowns, using the checkpoint durations and the slower gap.
+- **Zoho, 17 verified rows and 16 active boards.** The pacing floor is **about 32 s warm or 1 min cold**
+  for either count. Slow portal responses dominate. Budget roughly **8–10 min** before extended
+  cooldowns based on the recorded 7 min 40 s across 16 boards and 8 min 18 s across all 17 rows.
+
+The three queues run concurrently, so their durations do not add. Workday sets the critical
+path if it approaches the historical request volume. For the first full run, the planning target
+is roughly **90% Workday completion** (46 of 51, or 47 of 52) if the edge sustains 0.5 starts/s
+and depth stays near the archived volume. The historical 02a comparison is 46 complete of 52
+Workday boards, with four robots failures and two partials. The two recent receipts show 50–51
+Workday failures, leaving at most two completions against the 52 active seed rows. Sustained
+production behaviour at the new rate remains unmeasured. [Historical board outcomes](../../data/research/02a/live-board-results.csv)
+
+Use the resulting `--report` JSON to check the exact scheduled count, final completion ratio,
+first-pass deferrals, late recoveries, final failure reasons and wire-level 429 volume.
+`OK` includes truncated observations, so subtract `Truncated` when computing completion.
+
+```bash
+jq '.Platforms.workday | . + {
+  complete: (.OK - .Truncated + .NotModified),
+  complete_pct: (100 * (.OK - .Truncated + .NotModified) / .Scheduled)
+}' "$report"
+jq '[.Failures[]? | select(.Platform == "workday")] |
+  group_by(.Reason) | map({reason: .[0].Reason, count: length})' "$report"
+jq '[.HTTP | to_entries[] | select(.key | endswith(".myworkdayjobs.com")) |
+  (.value.Statuses["429"] // 0)] | add // 0' "$report"
+```
+
+### Workday scale check
+
+Each board first requests 20 unfiltered jobs and the facet metadata. If the response lists a
+recognizable India country or location facet, the connector starts at offset zero again with
+those IDs in `appliedFacets` and paginates the filtered result. If no suitable facet is present,
+it reuses the initial page and scans global pages, applying the India filter locally. A
+100-page default cap limits list depth. One acquisition therefore costs:
+
+- **Robots** of 0 on a usable cached origin or 1 fresh fetch, plus any redirects or retries.
+- **Lists** of 1 unfiltered probe plus up to 100 filtered pages, or up to 100 global pages
+  inclusive of the probe. Pages contain 20 postings. For example, 100 filtered results need
+  about six list calls, while 1,000 global results without a facet need 50 list calls.
+- **Details** of one per new or description-missing India-eligible posting with a kept or
+  ambiguous tech title. The crawler also fetches an existing Workday detail if the list and
+  stored row still lack the employment type. A `--decisions` run can refetch existing details.
+
+At 2 s per request the 4 h 45 min limit offers about 8,550 start slots per run and 25,650 across
+three runs. The 02a mean was **133 attempts per host** (median 61.5, 90th percentile 300, maximum
+1,315). At that mean the theoretical ceiling is **64 one-board companies per run, 192 per day**
+when spread across three equally loaded cohorts. Reserving 20% of the request budget for
+variance, cooldowns and other crawl work gives a planning estimate of **51 per run, 153 per
+day**. Multi-board companies consume each board's budget. Caching and fewer detail requests
+can raise capacity. Companies with large global fallback lists or many changes lower it.
+This estimate uses hypothetical once-daily cohorts. The current scheduler still selects the
+eligible boards on each normal run.
+
+### Verification
+
+The fake Workday edge returns 429 for consecutive starts less than 1.5 s apart across wd1 and
+wd5. The production 2 s gate completes six robots, list and detail requests with zero 429s.
+Other fixtures verify that a family 429 with no header defers immediately, the late pass
+re-fetches rate-limited robots before job requests, deadlines prevent an early retry, and a
+detail 429 does not duplicate diagnostics. Production verification remains with the owner.
+
+GitHub Actions passed on crawler SHA `48faedaa2ea3670247a309fe348c50e063ab720c`.
+The run included vet, staticcheck, gosec, govulncheck, race tests with PostgreSQL, classifier
+and extraction checks, and both Linux architecture builds. Local work was limited to
+editing, Git, source and receipt inspection, formatting and diff checks. [02f-b crawler Actions](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47171704553)
