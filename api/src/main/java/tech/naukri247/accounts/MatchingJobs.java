@@ -1,0 +1,287 @@
+package tech.naukri247.accounts;
+
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.Semaphore;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+
+/** On-demand ranking and private, single-process pagination. */
+@Service
+final class MatchingJobs {
+  static final int CANDIDATE_CAP = 20_000;
+  static final int MAX_SNAPSHOTS = 64;
+  static final int SNAPSHOTS_PER_USER = 4;
+  static final Duration TTL = Duration.ofMinutes(30);
+
+  private final Jobs jobs;
+  private final Profiles profiles;
+  private final ProfileCatalog catalog;
+  private final Matching scorer;
+  private final MatchingJobsRead read;
+  private final Snapshots snapshots = new Snapshots();
+  private final Semaphore active = new Semaphore(2);
+
+  MatchingJobs(
+      Jobs jobs,
+      Profiles profiles,
+      ProfileCatalog catalog,
+      Matching scorer,
+      MatchingJobsRead read) {
+    this.jobs = jobs;
+    this.profiles = profiles;
+    this.catalog = catalog;
+    this.scorer = scorer;
+    this.read = read;
+  }
+
+  Page search(long user, JsonNode filters, String cursor) {
+    jobs.admit("matching:" + user, Jobs.LIST_PER_MINUTE);
+    if (!active.tryAcquire()) throw new ApiError(429, "too_many_searches", 1);
+    try {
+      return searchAdmitted(user, filters, cursor);
+    } finally {
+      active.release();
+    }
+  }
+
+  private Page searchAdmitted(long user, JsonNode filters, String cursor) {
+    Instant now = jobs.a.clock.instant();
+    Position position = cursor == null ? null : position(cursor, user);
+    Snapshot snapshot = position == null ? null : snapshots.get(position.key, now);
+    if (snapshot != null && (snapshot.user != user || position.index >= snapshot.ids.length))
+      throw invalidCursor();
+
+    var profilesFound =
+        jobs.a.db.query(
+            "SELECT version, document::text FROM app.profiles WHERE user_id=?",
+            (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2))),
+            user);
+    Saved saved = profilesFound.isEmpty() ? null : profilesFound.getFirst();
+    if (snapshot != null && (saved == null || saved.version != snapshot.profileVersion))
+      throw new ApiError(409, "matching_profile_changed");
+    if (saved == null) throw new ApiError(409, "matching_profile_required");
+    LocalDate asOf = snapshot == null ? LocalDate.ofInstant(now, ZoneOffset.UTC) : snapshot.asOf;
+    var computed = profiles.computed(saved.doc, asOf);
+    if (!Boolean.TRUE.equals(computed.get("complete")))
+      throw new ApiError(409, "matching_profile_required");
+
+    var inputs =
+        MatchingFilters.parse(
+            filters,
+            saved.doc.path("preferences"),
+            ((Number) computed.get("effectiveYears")).doubleValue(),
+            asOf,
+            catalog);
+    String filterKey =
+        jobs.a.crypto.mac("matching-filters:" + Profiles.JSON.writeValueAsString(inputs));
+    if (snapshot != null && !Crypto.equal(filterKey, snapshot.filterKey))
+      throw new ApiError(409, "matching_filters_changed");
+
+    var query = inputs.search();
+    var person = Matching.ProfileSignals.fromDocument(saved.doc);
+    var prepared = scorer.prepare(person, query.asOf());
+    var where = read.filters(query, person);
+    if (snapshot == null) {
+      jobs.admit("matching-rank:" + user, 8);
+      String key = jobs.a.crypto.token();
+      snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now);
+      Page page = page(snapshot, key, 0, prepared, query, where, false);
+      if (page.next != null) snapshots.put(key, snapshot, now);
+      return page;
+    }
+
+    return page(
+        snapshot,
+        position.key,
+        position.index,
+        prepared,
+        query,
+        where,
+        read.newJobs(where, snapshot.seenThrough));
+  }
+
+  private Snapshot rank(
+      long user,
+      long version,
+      MatchingFilters inputs,
+      String filterKey,
+      Matching.PreparedSkills prepared,
+      MatchingJobsRead.Where where,
+      Instant now) {
+    var query = inputs.search();
+    var ranked = new ArrayList<Ranked>();
+    boolean[] showMore = {false};
+    var batch =
+        read.candidates(
+            where,
+            CANDIDATE_CAP,
+            opening -> {
+              var score = scorer.scorePrepared(prepared, query, opening);
+              if (query.minimumMatchPercent() != null
+                  && score.score() < query.minimumMatchPercent()) return;
+              int band = Matching.bandRank(score.band());
+              if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
+                showMore[0] = true;
+                return;
+              }
+              ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
+            });
+    // SQL already ordered by listing freshness and stable ID. Java's stable sort groups by band.
+    ranked.sort(Comparator.comparingInt(Ranked::band));
+    long[] ids = new long[ranked.size()];
+    byte[] scores = new byte[ranked.size()];
+    for (int i = 0; i < ranked.size(); i++) {
+      ids[i] = ranked.get(i).id;
+      scores[i] = ranked.get(i).score;
+    }
+    return new Snapshot(
+        user,
+        version,
+        filterKey,
+        query.asOf(),
+        batch.seenThrough(),
+        now,
+        ids,
+        scores,
+        batch.narrowed(),
+        showMore[0]);
+  }
+
+  private Page page(
+      Snapshot snapshot,
+      String key,
+      int start,
+      Matching.PreparedSkills prepared,
+      Matching.SearchQuery query,
+      MatchingJobsRead.Where where,
+      boolean newJobs) {
+    var live = read.page(snapshot.ids, start, where);
+    var cards = new ArrayList<Map<String, Object>>();
+    int end = Math.min(Jobs.PAGE, live.size());
+    for (int i = 0; i < end; i++) {
+      var job = live.get(i);
+      int score = snapshot.scores[job.position()];
+      var current = scorer.scorePrepared(prepared, query, job.opening());
+      var card = job.card();
+      card.put("subdomains", job.opening().subdomains());
+      card.put("workMode", job.opening().workMode().isEmpty() ? null : job.opening().workMode());
+      card.put("fresherFriendly", job.fresherFriendly());
+      card.put("pay", job.pay());
+      card.put("stipend", job.stipend());
+      card.put("matchPercent", score);
+      card.put("band", Matching.band(score));
+      // A listing can be edited during paging. Only explain a score supported by its current facts.
+      card.put(
+          "reasons", current.score() == score ? publicReasons(current.reasons(), query) : null);
+      cards.add(card);
+    }
+    String next =
+        live.size() > Jobs.PAGE
+            ? cursor(new Position(key, live.get(end - 1).position() + 1), snapshot.user)
+            : null;
+    return new Page(
+        cards,
+        next,
+        snapshot.ids.length,
+        snapshot.narrowed,
+        snapshot.hasShowMore,
+        newJobs,
+        snapshot.createdAt.toString());
+  }
+
+  private static Matching.Reasons publicReasons(
+      Matching.Reasons reasons, Matching.SearchQuery query) {
+    // Show the employer range and fit without revealing search years derived from the profile.
+    String experience =
+        reasons
+            .experience()
+            .replace("your " + Matching.searchYears(query), "your search")
+            .replaceFirst(", [0-9]+ years? outside your search\\.$", ", outside your search.");
+    String location = reasons.location().replace("; you're open to relocate", "");
+    return new Matching.Reasons(
+        reasons.matchedSkills(), reasons.missingSkills(), experience, location, reasons.role());
+  }
+
+  private String cursor(Position position, long user) {
+    String payload = position.key + "." + position.index;
+    return payload + "." + signature(payload, user);
+  }
+
+  private Position position(String raw, long user) {
+    if (!raw.matches("[A-Za-z0-9_-]{43}\\.[1-9][0-9]{0,4}\\.[A-Za-z0-9_-]{43}"))
+      throw invalidCursor();
+    int dot = raw.lastIndexOf('.');
+    String payload = raw.substring(0, dot);
+    if (!Crypto.equal(signature(payload, user), raw.substring(dot + 1))) throw invalidCursor();
+    int split = payload.indexOf('.');
+    return new Position(
+        payload.substring(0, split), Integer.parseInt(payload.substring(split + 1)));
+  }
+
+  private String signature(String payload, long user) {
+    return jobs.a.crypto.mac("matching-cursor:" + user + ":" + payload);
+  }
+
+  private static ApiError invalidCursor() {
+    return new ApiError(400, "invalid_cursor");
+  }
+
+  record Page(
+      List<Map<String, Object>> jobs,
+      String next,
+      int snapshotCount,
+      boolean narrowed,
+      boolean hasShowMore,
+      boolean newJobsAvailable,
+      String snapshotAt) {}
+
+  private record Saved(long version, JsonNode doc) {}
+
+  private record Ranked(long id, byte score, int band) {}
+
+  private record Position(String key, int index) {}
+
+  record Snapshot(
+      long user,
+      long profileVersion,
+      String filterKey,
+      LocalDate asOf,
+      MatchingJobsRead.Watermark seenThrough,
+      Instant createdAt,
+      long[] ids,
+      byte[] scores,
+      boolean narrowed,
+      boolean hasShowMore) {}
+
+  /**
+   * Private process memory. Payload is at most 64 × 20,000 pairs of one long and one byte. Account,
+   * version, and filter MAC stay internal. No profile documents, cards, or explanations.
+   */
+  static final class Snapshots {
+    private final SequencedMap<String, Snapshot> entries = new LinkedHashMap<>();
+
+    synchronized Snapshot get(String key, Instant now) {
+      discardExpired(now);
+      Snapshot value = entries.get(key);
+      if (value == null) throw new ApiError(410, "matching_snapshot_expired");
+      return value;
+    }
+
+    synchronized void put(String key, Snapshot snapshot, Instant now) {
+      discardExpired(now);
+      var owned =
+          entries.entrySet().stream()
+              .filter(entry -> entry.getValue().user == snapshot.user)
+              .map(Map.Entry::getKey)
+              .toList();
+      if (owned.size() >= SNAPSHOTS_PER_USER) entries.remove(owned.getFirst());
+      if (entries.size() >= MAX_SNAPSHOTS) entries.pollFirstEntry();
+      entries.put(key, snapshot);
+    }
+
+    private void discardExpired(Instant now) {
+      entries.values().removeIf(value -> !now.isBefore(value.createdAt.plus(TTL)));
+    }
+  }
+}

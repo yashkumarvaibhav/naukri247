@@ -12,14 +12,17 @@ BEGIN
     PERFORM * FROM jobs.role_probe;
     RAISE EXCEPTION 'jobs read unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  -- D-068 / crawler migration 009: USAGE on jobs plus SELECT on jobs.published_jobs only.
+  -- D-068 and 05b: USAGE on jobs and SELECT on the two published views.
   PERFORM count(*) FROM jobs.published_jobs;
+  PERFORM count(*) FROM jobs.published_matching_jobs;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
      OR NOT has_table_privilege(current_user, 'jobs.published_jobs', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.published_matching_jobs', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_matching_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='jobs' AND c.relname <> 'published_jobs' AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN

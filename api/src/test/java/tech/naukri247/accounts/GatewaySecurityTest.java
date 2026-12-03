@@ -56,6 +56,7 @@ class GatewaySecurityTest {
           "/api/profile/catalog",
           "/api/account/sessions",
           "/api/jobs",
+          "/api/matching/jobs",
           "/api/jobs/9001",
           "/api/jobs/9001/preview",
           "/api/stats",
@@ -111,6 +112,7 @@ class GatewaySecurityTest {
           "/api/profile/catalog",
           "/api/account/sessions",
           "/api/jobs",
+          "/api/matching/jobs",
           "/api/jobs/9001",
           "/api/jobs/9001/preview",
           "/api/unknown"

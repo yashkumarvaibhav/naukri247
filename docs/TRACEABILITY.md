@@ -87,11 +87,11 @@ no production rollout or profile/matching completion is claimed.
 | AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
-| AU-10 / MA-* | todo | | | Account deletion and matching remain separate slices. |
+| AU-10 | todo | | | Account deletion remains later. See the 05a and 05b sections for matching. |
 | DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`; `Profiles`, `Resumes` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; private résumé metadata + upload admission implemented; search/tracker records deferred. |
 | PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
 | PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
-| PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Advisory 4-check completion implemented. Default-search creation / U-10 / SF-2 and matching explicitly deferred. |
+| PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Four completion checks are advisory for Browse. 05b requires a ready profile for private matching and derives default search filters. U-10 and saved defaults remain later. |
 | U-5a / U-7 / U-9 | done (source/CI) | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor and résumé start/review implemented in 04c. |
 
 
@@ -319,6 +319,31 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 |---|---|---|---|---|
 | D-071 | kept | `styles.ts` divider and contained scroll; `render.ts` separator; `panel.ts` drag, arrows, wheel | existing `http.test.ts` separator cases; `live-jobs.spec.ts`; `jobs-fallback.spec.ts` | Phone sheet stays full screen. Standalone detail has no divider. Public preview, sign-in return, Apply, Share, focus, Back/Escape and the saved notice stay. |
 | D-072 | corrected | `--line` `#303035` / `#d4d4d8` on static cards and panels; `--edge` `#8a8a96` / `#6a6a74` on fields, buttons and checks; focus stays `--accent` plus `--accent-glow`; `/check.svg` and `/check-light.svg` | `http.test.ts` tokens, both check assets, and `img-src 'self'` without a data URL; `theme-palette.spec.ts` reads pixels from a checked box in both themes | A blocked image leaves a solid orange square, which the pixel samples reject. |
+
+## 05a — matching score core (2026-12-02)
+
+Scoring only. No route, migration, UI, personal-data write, or production read. Evidence: `docs/reports/05a-matching-core.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| MA-1 | partial | `Matching` weights 50/20/20/10; employer years suppress `suggested_experience` | `MatchingTest` band edges, validated suggestion receipt, employer 0–1 / one-sided / zero suppression | Percentage and compact reasons only. The estimate is soft and never a hard years filter. No on-demand SQL or snapshot. |
+| MA-1b | partial | required weight 3, preferred weight 1; must-have reads the job’s skill facts; education checks behind `educationEligibility` | alias collapse, two listings on one profile, unknown when the job states no skills | Catalog names, not `jobs.skills` serial IDs. Level and years on a profile skill are ignored. |
+| MA-3 | partial | `Matching.band` | 80/79, 60/59, 40/39 via `percentage`; score fixtures 3, 42, 43, 50, 59, 60, 79, 80, 100 | Strong / Good / Possible / Show more. No match badge in the UI. |
+| MA-4 | partial | `Matching.Reasons`; suggestion label is the crawler string `Naukri24x7 suggested` | employer line versus labelled estimate; title seniority without a year estimate | A stored 0–1 cannot be told from the retired synthetic 0–1. Typed callers supply that provenance. |
+
+## 05b — private on-demand matching API (2026-12-03)
+
+Evidence: `docs/reports/05b-private-matching-api.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| PR-5 / SF-1 / SF-2 | API | `POST /api/matching/jobs`, `Profiles.computed`, `MatchingFilters` | Missing and incomplete profiles, session identity, and hostile request checks | Defaults come from the ready saved profile. Filter edits are request-scoped. Your search UI and persisting defaults remain later. |
+| SF-4 / SF-5 / SF-6, MA-1 / MA-1b / MA-5 | API | 014 typed view, `MatchingJobsRead` SQL followed by `Matching.scorePrepared` | Employer marker and suggestion, missing skills versus alias matches, role, location, work mode, pay, and education fixtures | Employer years and recorded must-have skills gate candidate selection. Suggestions remain soft. Uses extracted fresher-friendly flag. |
+| MA-3 / MA-4 | API | `MatchingJobs` band ordering and compact card reasons | Two profiles rank the same jobs differently, stable freshness and ID ties, minimum match and Show more | The web view and match badge remain later. |
+| MA-6 / MA-7 | API | Account-signed cursor, bounded in-process snapshot, and live lookup by ranked ID | Two-account replay refusal, tampered and expired cursor, changed filters and profile, expired/deleted job, new backdated listing, storage eviction | Twenty cards per page. New jobs are reported without inserting them into an existing snapshot. Infinite scroll and refresh pill remain later. |
+| MA-9 | partial | 20,000 scoring cap plus one SQL lookahead sets `narrowed` | 20,005-row synthetic CI fixture narrows to two with location and posted-within | Free-server latency target and the UI notice remain open. |
+| RL-3 / RL-4 / LJ-2 / LJ-3 / LJ-9 | verified in CI | Shared gateway and private session checks, matching-only SELECT grant | Gateway deny cases, least-privilege grants, and existing private list, detail and anonymous preview tests | Matching reads a separate view. Existing routes use their established projection. |
+| MA-2 / MA-8 / MA-10 | later | | | Database skill dictionary, saved outage copy, embeddings and alerts remain outside 05b. |
 
 ## 03e — job panel interaction (2026-12-02)
 
