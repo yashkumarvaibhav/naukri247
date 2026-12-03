@@ -42,12 +42,12 @@ var (
 	// Flattened ATS descriptions can put a section label between two bullets.
 	expHeading           = regexp.MustCompile(`(?i)\b(?:preferred (?:education and experience|qualifications|skills|requirements|experience)|desired (?:qualifications|skills|characteristics)|nice[- ]to[- ]have|good[- ]to[- ]have|the preferred\s*[-–—]\s*you might also have|(?:required|minimum|basic|mandatory|essential) (?:qualifications|requirements|experience|skills)(?:\s*(?:and|&)\s*(?:experience|skills|qualifications))?|must[- ]have (?:skills|qualifications)|benefits and perks|employee benefits)\b\s*:?`)
 	expAbbreviation      = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
-	expClause            = regexp.MustCompile(`[;•·▪\n]|[.!?]\s+|\s+[*-]\s+`)
+	expClause            = regexp.MustCompile(`[;•·▪\n]|[.!?]\s+|\s+\*\s+`)
 	expBarePreferred     = regexp.MustCompile(`(?i)^(?:preferred|optional|benefits|perks|what we offer)\s*(?::|$)`)
 	expBareRequired      = regexp.MustCompile(`(?i)^(?:qualifications|requirements|responsibilities|your (?:role|responsibilities))\s*(?::|$)`)
 	expStandalone        = regexp.MustCompile(`^\s*(?:\d+[.)]\s*)?[-*–—(:]*\s*$`)
 	titleYears           = regexp.MustCompile(`(?i)\(\s*\d{1,2}[^()]{0,24}\b(?:years?|yrs?)\s*\)`)
-	expDegree            = regexp.MustCompile(`(?i)\b(?:doctorate|ph\.?d\.?|master['’]?s|bachelor['’]?s|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech)\b`)
+	expDegree            = regexp.MustCompile(`(?i)\b(?:doctorate|ph\.?d\.?|master(?:['’]?s| of (?:science|engineering|technology))|bachelor(?:['’]?s| of (?:science|engineering|technology))|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech)\b`)
 	expAlternate         = regexp.MustCompile(`(?i)\bor\b`)
 	expTrailingAlternate = regexp.MustCompile(`(?i)\bor\s*[,./-]*\s*$`)
 	expRequirement       = regexp.MustCompile(`(?i)\b(?:candidate should have|must have|requires?|seeking|minimum(?: of)?|at least|looking for)\b`)
@@ -114,7 +114,7 @@ func ParseExperience(title, text string) Experience {
 	text = optParenthetical.ReplaceAllString(text, " ")
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
 	text = expHeading.ReplaceAllString(text, "\n$0\n")
-	var best experienceChoice
+	var best, degreeRequirement experienceChoice
 	optional, alternative := false, false
 	for _, clause := range expClause.Split(text, -1) {
 		clause = strings.TrimSpace(clause)
@@ -144,29 +144,35 @@ func ParseExperience(title, text string) Experience {
 		// next bullet. The other arm can also be in the same sentence.
 		degreeAlternatives := degrees > 0 && expTrailingAlternate.MatchString(clause) ||
 			degrees > 1 && len(matches) > 1 && expAlternate.MatchString(clause)
-		if degreeAlternatives && len(matches) > 0 {
+		if degreeAlternatives {
 			alternative = true
 			continue
 		}
 		haveRoleYears := false
 		for _, m := range matches {
 			before, after := clause[:m[0]], clause[m[1]:]
-			if alternative && expDegree.MatchString(before) {
-				continue
-			}
 			rank := experienceRank(before, clause[m[0]:m[1]], after, haveRoleYears)
 			if rank == 0 || invalidNumericPrefix(before) {
 				continue
 			}
 			e := numericExperience(clause, m)
-			if e.Known {
-				best.consider(e, rank)
-				haveRoleYears = haveRoleYears || rank >= implicitExperience
+			if !e.Known {
+				continue
 			}
+			if expDegree.MatchString(before) {
+				degreeRequirement.consider(e, rank)
+			} else {
+				best.consider(e, rank)
+			}
+			haveRoleYears = haveRoleYears || rank >= implicitExperience
 		}
 	}
-	if alternative && best.rank < roleExperience {
+	alternative = alternative || degreeRequirement.exp.Conflict
+	switch {
+	case alternative && best.rank < roleExperience:
 		return Experience{Conflict: true}
+	case !alternative && degreeRequirement.rank > 0:
+		best.consider(degreeRequirement.exp, degreeRequirement.rank)
 	}
 	if best.rank > 0 {
 		return best.exp
