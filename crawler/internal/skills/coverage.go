@@ -4,6 +4,8 @@ import "strings"
 
 // Only the extraction dictionary uses these aliases and context rules.
 var extractionAliases = map[string][]string{
+	"AWS RDS":                     {"rds", "amazon rds"},
+	"STA":                         {"static timing analysis"},
 	"JavaScript":                  {"java script"},
 	"TypeScript":                  {"type script"},
 	"Python":                      {"python 3"},
@@ -42,6 +44,32 @@ var coverageVocabulary = []Skill{
 	{Name: "OPC UA", Category: "chips_electronics", Aliases: []string{"opc ua", "opc unified architecture"}},
 	{Name: "Finacle", Category: "software", Aliases: []string{"infosys finacle"}},
 	{Name: "Murex", Category: "software", Aliases: []string{"murex mx.3", "mx.3"}},
+	{Name: "ServiceNow", Category: "software", Aliases: []string{"service now"}},
+	{Name: "ITSM", Category: "software", Aliases: []string{"it service management"}},
+	{Name: "Microsoft Office", Category: "tools", Aliases: []string{"ms office"}},
+	{Name: "Microsoft Windows", Category: "tools", Aliases: []string{"windows os", "windows operating system"}},
+	{Name: "Google Workspace", Category: "tools", Aliases: []string{"g suite", "gsuite"}},
+	{Name: "Google Apps Script", Category: "software", Aliases: []string{"apps script"}},
+	{Name: "VBA", Category: "software", Aliases: []string{"visual basic for applications", "excel vba"}},
+	{Name: "SAP FICO", Category: "software", Aliases: []string{"sap fi/co", "sap finance and controlling"}},
+	{Name: "NuGet", Category: "software", Aliases: []string{"nuget packages"}},
+	{Name: "Robot Framework", Category: "software", Aliases: []string{"robotframework"}},
+	{Name: "Bouncy Castle", Category: "software", Aliases: []string{"bouncycastle"}},
+	{Name: "WebSocket", Category: "software", Aliases: []string{"websockets", "web sockets"}},
+	{Name: "Generative AI", Category: "data", Aliases: []string{"genai", "gen ai"}},
+	{Name: "RAG", Category: "data", Aliases: []string{"retrieval augmented generation"}},
+	{Name: "Claude", Category: "data", Aliases: []string{"anthropic claude"}},
+	{Name: "Amazon Quick Suite", Category: "data", Aliases: []string{"aws quick suite"}},
+	{Name: "GPIO", Category: "chips_electronics", Aliases: []string{"general purpose input output"}},
+	{Name: "NoC", Category: "chips_electronics", Aliases: []string{"network on chip"}},
+	{Name: "SONiC", Category: "cloud", Aliases: []string{"software for open networking in the cloud"}},
+	{Name: "ONIE", Category: "cloud", Aliases: []string{"open network install environment"}},
+	{Name: "BMC", Category: "chips_electronics", Aliases: []string{"baseboard management controller"}},
+	{Name: "IPMI", Category: "chips_electronics", Aliases: []string{"intelligent platform management interface"}},
+	{Name: "Redfish", Category: "chips_electronics", Aliases: []string{"dmtf redfish"}},
+	{Name: "Cadence Virtuoso", Category: "chips_electronics", Aliases: []string{"virtuoso eda"}},
+	{Name: "Cadence Spectre", Category: "chips_electronics", Aliases: []string{"spectre", "spectre circuit simulator"}},
+	{Name: "PrimeSim", Category: "chips_electronics", Aliases: []string{"synopsys primesim"}},
 }
 
 var coverageAmbiguous = map[string]bool{
@@ -53,7 +81,7 @@ var coverageAmbiguous = map[string]bool{
 	"compose": true, "notion": true, "harness": true, "funnel": true, "access": true,
 	"systems": true, "apex": true, "lean": true, "unity": true, "carbon": true,
 	"warp": true, "ice": true, "beam": true, "ant": true, "vale": true, "yup": true,
-	"js": true, "ts": true, "ui": true, "ux": true, "ams": true, "def": true,
+	"js": true, "ts": true, "ui": true, "ux": true, "ams": true, "def": true, "sonic": true, "claude": true, "rag": true,
 }
 
 func (d *Dictionary) splitSlash(toks []string) []string {

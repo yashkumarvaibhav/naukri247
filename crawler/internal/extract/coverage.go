@@ -43,7 +43,7 @@ func ExtractCoverage(title, text, jobType string, batches []int16) Coverage {
 	if !r.Exp.Known && !r.Exp.Conflict && cue == "" && !contradicts && !conflictingTitle(title) {
 		r.Suggested = suggestExperience(r.Seniority, r.SeniorityConfidence, false)
 	}
-	r.Fresher = fresher(title, text, jobType, batches, r)
+	r.Fresher = !contradicts && !r.Exp.Conflict && fresher(title, text, jobType, batches, r)
 	r.required, r.preferred, r.skillYears = skillSplit(secs)
 	return r
 }
@@ -76,10 +76,11 @@ func earlyCareer(text string) (cue string, blocked bool) {
 var coverageSkills = skills.LoadExtraction()
 
 var (
-	skillClauses  = regexp.MustCompile(`[;•\n]|[.!?]\s+`)
-	qualification = regexp.MustCompile(`(?i)\b(?:skills?\s*:|(?:experience|background|familiarity|proficiency|expertise|knowledge|fluency|competency|proficient|experienced|familiar|understanding|comfortable|command|hands-on)\s+(?:of|in|with|using)|(?:must|required)\s+(?:know|have)|(?:is|are) (?:required|mandatory)|\d+\+?\s*(?:years?|yrs?) (?:of|in|with|using))\b`)
-	optionalSkill = regexp.MustCompile(`(?i)\b(?:preferred|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|desirable|a (?:big |strong )?plus|advantageous|optional|desired|advantage\s*[-:])\b`)
-	excludedSkill = regexp.MustCompile(`(?i)\b(?:not (?:needed|required|necessary|expected)|no (?:prior )?(?:[a-z+#.-]+ ){0,5}experience (?:needed|required|necessary)|will (?:teach|train)|training (?:will be |is )?provided)\b`)
+	skillClauses          = regexp.MustCompile(`[;•\n]|[.!?]\s+`)
+	qualification         = regexp.MustCompile(`(?i)\b(?:skills?\s*:|(?:experience|background|familiarity|proficiency|expertise|knowledge|fluency|competency|proficient|experienced|familiar|understanding|comfortable|command|hands-on)\s+(?:of|in|with|using|developing|building|working with)|(?:must|required)\s+(?:know|have)|(?:is|are) (?:required|mandatory)|\d+\+?\s*(?:years?|yrs?) (?:of|in|with|using))\b`)
+	optionalSkill         = regexp.MustCompile(`(?i)\b(?:preferred|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|desirable|a (?:big |strong )?plus|advantageous|optional|desired|advantage\s*[-:])\b`)
+	explicitRequiredSkill = regexp.MustCompile(`(?i)\b(?:must know|must have|(?:is|are) (?:required|mandatory))\b`)
+	excludedSkill         = regexp.MustCompile(`(?i)\b(?:not (?:needed|required|necessary|expected)|no (?:prior )?(?:[a-z+#.-]+ ){0,5}experience (?:needed|required|necessary)|will (?:teach|train)|training (?:will be |is )?provided)\b`)
 )
 
 func skillSplit(secs jd.Sections) (required, preferred []string, years []skillYear) {
@@ -92,7 +93,7 @@ func skillSplit(secs jd.Sections) (required, preferred []string, years []skillYe
 			}
 			target := req
 			switch {
-			case i == 2 || optionalSkill.MatchString(clause):
+			case optionalSkill.MatchString(clause) || i == 2 && !explicitRequiredSkill.MatchString(clause):
 				target = pref
 			case i > 1 && !qualification.MatchString(clause):
 				continue
@@ -101,7 +102,7 @@ func skillSplit(secs jd.Sections) (required, preferred []string, years []skillYe
 			for _, name := range names {
 				target[name] = true
 			}
-			if len(names) > 0 && i != 2 && !optionalSkill.MatchString(clause) {
+			if len(names) > 0 && !optionalSkill.MatchString(clause) && (i != 2 || explicitRequiredSkill.MatchString(clause)) {
 				requiredClauses = append(requiredClauses, clause)
 			}
 		}

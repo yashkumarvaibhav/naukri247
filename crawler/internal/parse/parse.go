@@ -38,6 +38,9 @@ var (
 	skillExpAfter    = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands-on\s+)?(?:experience\s+)?(?:with|using|in)\b`)
 	expOptional      = regexp.MustCompile(`(?i)\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary)|no minimum)\b`)
 	expOther         = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:age|service|history)|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:the )?(?:company|business))\b`)
+	expOverall       = regexp.MustCompile(`(?i)\b(?:overall|relevant|total|professional|industry|work) experience\b`)
+	expActivity      = regexp.MustCompile(`(?i)^\s+(?:developing|building|designing|implementing|working with|working in|leading|managing|programming|coding|testing)\s+\S`)
+	companyTenure    = regexp.MustCompile(`(?i)\b(?:our company|our team has|company has|founded|established|serving customers for|we have (?:over )?)\b`)
 	yearWords        = regexp.MustCompile(`(?i)\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten) (?:years?|months?)\b`)
 	expClause        = regexp.MustCompile(`[;•\n]|[.!?]\s+`)
 	titleYears       = regexp.MustCompile(`(?i)\(\s*\d{1,2}[^()]{0,24}\b(?:years?|yrs?)\s*\)`)
@@ -70,15 +73,13 @@ func ParseExperience(title, text string) Experience {
 			}
 			rank := 2
 			switch {
-			case expBefore.MatchString(before):
-				if !skillExpAfter.MatchString(after) {
-					rank = 2
-				} else {
-					rank = 1
-				}
+			case companyTenure.MatchString(before):
+				continue
+			case expOverall.MatchString(after) && expAfter.MatchString(after):
 			case skillExpAfter.MatchString(after):
 				rank = 1
-			case expAfter.MatchString(after), strings.Trim(before+after, " \t:-–—.()[]") == "":
+			case expBefore.MatchString(before), expAfter.MatchString(after), expActivity.MatchString(after),
+				strings.Trim(before+after, " \t:-–—.()[]") == "":
 			default:
 				continue
 			}

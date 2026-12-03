@@ -49,12 +49,12 @@ func TestReextractPreviewAndResume(t *testing.T) {
 		}
 		return
 	}
-	frozen, before := snapshot()
+	frozen, _ := snapshot()
 	// This setup simulates an older archive with an additive field unknown to this crawler.
 	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET details = details || '{"future_fact":{"value":1}}' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
-	_, before = snapshot()
+	_, before := snapshot()
 
 	preview, err := s.Reextract(ctx, true, 1)
 	if err != nil {

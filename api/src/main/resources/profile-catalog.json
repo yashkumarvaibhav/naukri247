@@ -220,7 +220,7 @@
       "name": "CAD / EDA"
     }
   ],
-  "skillCount": 2013,
+  "skillCount": 2036,
   "skills": [
     {
       "Name": "JavaScript",
@@ -1725,7 +1725,10 @@
     {
       "Name": "AWS RDS",
       "Category": "cloud",
-      "Aliases": null
+      "Aliases": [
+        "rds",
+        "amazon rds"
+      ]
     },
     {
       "Name": "GitBook",
@@ -5877,7 +5880,9 @@
     {
       "Name": "STA",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "static timing analysis"
+      ]
     },
     {
       "Name": "TOGAF",
@@ -7097,7 +7102,9 @@
     {
       "Name": "PrimeSim",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "synopsys primesim"
+      ]
     },
     {
       "Name": "CSQE",
@@ -7537,7 +7544,9 @@
     {
       "Name": "Cadence Virtuoso",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "virtuoso eda"
+      ]
     },
     {
       "Name": "NSE 4",
@@ -7887,7 +7896,10 @@
     {
       "Name": "Cadence Spectre",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "spectre",
+        "spectre circuit simulator"
+      ]
     },
     {
       "Name": "Terraform Associate",
@@ -10738,14 +10750,181 @@
         "murex mx.3",
         "mx.3"
       ]
+    },
+    {
+      "Name": "ServiceNow",
+      "Category": "software",
+      "Aliases": [
+        "service now"
+      ]
+    },
+    {
+      "Name": "ITSM",
+      "Category": "software",
+      "Aliases": [
+        "it service management"
+      ]
+    },
+    {
+      "Name": "Microsoft Office",
+      "Category": "tools",
+      "Aliases": [
+        "ms office"
+      ]
+    },
+    {
+      "Name": "Microsoft Windows",
+      "Category": "tools",
+      "Aliases": [
+        "windows os",
+        "windows operating system"
+      ]
+    },
+    {
+      "Name": "Google Workspace",
+      "Category": "tools",
+      "Aliases": [
+        "g suite",
+        "gsuite"
+      ]
+    },
+    {
+      "Name": "Google Apps Script",
+      "Category": "software",
+      "Aliases": [
+        "apps script"
+      ]
+    },
+    {
+      "Name": "VBA",
+      "Category": "software",
+      "Aliases": [
+        "visual basic for applications",
+        "excel vba"
+      ]
+    },
+    {
+      "Name": "SAP FICO",
+      "Category": "software",
+      "Aliases": [
+        "sap fi/co",
+        "sap finance and controlling"
+      ]
+    },
+    {
+      "Name": "NuGet",
+      "Category": "software",
+      "Aliases": [
+        "nuget packages"
+      ]
+    },
+    {
+      "Name": "Robot Framework",
+      "Category": "software",
+      "Aliases": [
+        "robotframework"
+      ]
+    },
+    {
+      "Name": "Bouncy Castle",
+      "Category": "software",
+      "Aliases": [
+        "bouncycastle"
+      ]
+    },
+    {
+      "Name": "WebSocket",
+      "Category": "software",
+      "Aliases": [
+        "websockets",
+        "web sockets"
+      ]
+    },
+    {
+      "Name": "Generative AI",
+      "Category": "data",
+      "Aliases": [
+        "genai",
+        "gen ai"
+      ]
+    },
+    {
+      "Name": "RAG",
+      "Category": "data",
+      "Aliases": [
+        "retrieval augmented generation"
+      ]
+    },
+    {
+      "Name": "Claude",
+      "Category": "data",
+      "Aliases": [
+        "anthropic claude"
+      ]
+    },
+    {
+      "Name": "Amazon Quick Suite",
+      "Category": "data",
+      "Aliases": [
+        "aws quick suite"
+      ]
+    },
+    {
+      "Name": "GPIO",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "general purpose input output"
+      ]
+    },
+    {
+      "Name": "NoC",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "network on chip"
+      ]
+    },
+    {
+      "Name": "SONiC",
+      "Category": "cloud",
+      "Aliases": [
+        "software for open networking in the cloud"
+      ]
+    },
+    {
+      "Name": "ONIE",
+      "Category": "cloud",
+      "Aliases": [
+        "open network install environment"
+      ]
+    },
+    {
+      "Name": "BMC",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "baseboard management controller"
+      ]
+    },
+    {
+      "Name": "IPMI",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "intelligent platform management interface"
+      ]
+    },
+    {
+      "Name": "Redfish",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "dmtf redfish"
+      ]
     }
   ],
   "source": "crawler/internal/skills.LoadExtraction().Skills()",
   "sources": {
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
-    "crawler/internal/skills/coverage.go": "69c6ab55028f4a2a7634bc2d105f7abe957e79303bcb6485697f50a924ca855a",
+    "crawler/internal/skills/coverage.go": "19a1bfcdb4e9332f824e259e5c68d005011c60127fbf1c3d06030364b40b0ae2",
     "crawler/internal/skills/extraction_catalog.go": "5d01abee0a162a4bf060874894ee55927e90f4d875733ba31a5c51871c8fb6f9",
-    "crawler/internal/skills/skills.go": "bdec44b41ca4daf01177177cb6402679390fd389c523d90372a0c9eded98a599",
+    "crawler/internal/skills/skills.go": "6d3d371c4191299a1eef481263abfbced5478591a1bb804c9d6f2d507ab3792a",
     "crawler/internal/skills/vocab_cloud.go": "1d9e76ddc08e52b706dc1782759e6cc8bd286c7cb006f17b47148f59e3ba75f1",
     "crawler/internal/skills/vocab_rest.go": "636aff54776b73d4f68cf77490b9ada0bf9f72a463a7b826b2b1e264ef93d53e",
     "crawler/internal/skills/vocab_software.go": "244c977186f84f095a9b393b72225f2afb92d17109fba8626b684b8c25a9ed44",

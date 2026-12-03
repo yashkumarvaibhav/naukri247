@@ -64,6 +64,9 @@ func LoadExtraction() *Dictionary {
 			continue
 		}
 		seen[s.Name] = struct{}{}
+		if aliases := extractionAliases[s.Name]; len(aliases) > 0 {
+			s.Aliases = append(append([]string(nil), s.Aliases...), aliases...)
+		}
 		d.list = append(d.list, s)
 		d.cat[s.Name] = s.Category
 		if n := normPhrase(s.Name); len(n) > 1 {

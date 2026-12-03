@@ -165,8 +165,8 @@ No prior Rust experience is required.
 Benefits
 Free GitHub Copilot courses.`
 	got := ExtractCoverage("", text, "", nil)
-	req := skillLabels("C|C++|Go|Java|R|Rust|Spring|Swift")
-	pref := skillLabels("Kubernetes|Microsoft Excel|Python")
+	req := skillLabels("C|C++|Go|Java|Python|R|Rust|Spring|Swift")
+	pref := skillLabels("Kubernetes|Microsoft Excel")
 	if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
 		t.Fatalf("required=%v want %v preferred=%v want %v", got.required, req, got.preferred, pref)
 	}
