@@ -59,8 +59,9 @@ the database stays in East Asia until Q-01's move before broad launch.
   `jobs.published_matching_jobs` views (LJ-1, LJ-7 and §8). Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
-  that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
-  in-app deletion (AU-8/AU-10) ships. State backup retention: Azure automatic restore points for 7 days
+  that nothing is sold or used for ads, and that users can delete their account from Account settings
+  → Delete account (AU-10). Keep `privacy@naukri247.tech` as a fallback for deletion and privacy requests.
+  State backup retention: Azure automatic restore points for 7 days
   and our encrypted nightly account/profile backups in private Cloudflare R2 storage in Asia-Pacific for
   up to about 8 weeks (14 daily + 8 weekly copies), with a bucket rule deleting anything older than
   70 days; removed records may remain until backups age out.
@@ -513,11 +514,14 @@ Sign up and sign in are separate. The account identity remains the normalized **
   state, cookies, URLs or logs. Sign-in accepts email or username. Forgot password uses a fresh email code;
   if TOTP is enabled require its code or a one-time recovery code too (U-6). Reset does not become a hidden
   passwordless-login route; invalidate existing sessions after a successful reset and return to sign-in.
+  In Account settings, prove the current password and complete step-up to change it. A Google-only
+  account can set a local password after step-up. Both actions keep the current session and revoke the others.
 - **AU-3 Username (required):** the **first step of email signup**, with availability/suggestion and the immutable
   warning before credentials are collected. New Google users choose it during restricted onboarding, before
   normal access. 3–30 chars, lowercase letters, digits, `.` `_` `-`, unique, reserved words blocked, can't be
   changed later. Expiring signup reservations cannot hold names indefinitely; final claiming and identity
-  creation must be race-safe. Uses: public profile links/referrals/community without exposing email, and password sign-in.
+  creation must be race-safe. Account deletion frees the username for reuse, with no username tombstone.
+  Uses: public profile links/referrals/community without exposing email, and password sign-in.
 - **AU-4 Optional two-step (TOTP):** offered after signup email verification and before the automatic full sign-in;
   **Skip for now** is a real server-validated choice. RFC 6238, 6 digits, 30 s, ±1 step, secret encrypted at rest;
   generate QR + manual key in-process, confirm with a code, then **10 one-time recovery codes** (hashed), with
@@ -525,15 +529,21 @@ Sign up and sign in are separate. The account identity remains the normalized **
   When enabled, password sign-in requires the TOTP/recovery factor before any full session. Google sign-ins
   rely on Google's own security. First-factor/onboarding tickets are short-lived, purpose-bound and cannot
   access normal account/business routes. Recovery consumption is atomic; TOTP replay and guessing are bounded.
-- **AU-5 Step-up:** changing email, setting/changing the password, turning two-step off and deleting the account need
-  a fresh email code (or a TOTP / recovery code when two-step is on).
+  Account settings also lets an authenticated user enroll. Confirm the authenticator and acknowledge saving the
+  ten recovery codes before enabling it. Turning two-step off and replacing recovery codes require step-up.
+  Replacement invalidates the old set immediately.
+- **AU-5 Step-up:** changing email, setting/changing the password, turning two-step off, replacing recovery codes
+  and deleting an account require a fresh email code, or a TOTP or unused recovery code when two-step is on.
+  Email changes are deferred. The API records a grant tied to the current session and exactly one action,
+  with a lifetime of at most 10 minutes. The delete grant is consumed in the deletion transaction.
+  Proofs and grants stay out of the URL and browser storage.
 - **AU-6 Email codes:** signup verification and recovery/security only, not primary sign-in. 6 digits, valid
   10 minutes, 5 tries, "resend" after 60 s, at most 5 codes per hour per email
   and per IP, stored hashed, one active code per purpose. Mail from `no-reply@naukri247.tech` via **Resend** (free plan
   to start) behind a small interface so the provider can be swapped; SPF, DKIM and DMARC set on the domain. Messages
   never reveal whether an account exists ("If this email can be used, we've sent a code").
 - **AU-7 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry in cookie and database;
-  list and sign out other sessions; CSRF protection on every state-changing request, including signup,
+  list and sign out individual sessions or every other session; CSRF protection on every state-changing request, including signup,
   anonymous login initiation and onboarding. Email verification and optional TOTP completion/skip must precede
   an ordinary signup session; a TOTP-enabled password login has no ordinary session before the second factor.
   The Worker and API share one configured `NAUKRI247_PUBLIC_ORIGIN` (default apex). Served
@@ -545,14 +555,22 @@ Sign up and sign in are separate. The account identity remains the normalized **
   the CSRF-protected server transition. Only successful cancellation clears client state;
   stale/cross-browser IDs cannot cancel a replacement. Durable quotas/attempts and consumed
   proofs are retained, and refreshing ordinary signup/Google onboarding resumes its stage.
-- **AU-8 Abuse limits:** per-IP and per-email limits on code requests, password tries and step-up; growing delays;
-  Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
+- **AU-8 Abuse limits:** per-IP and per-email/account limits on code requests, password tries, step-up and
+  delete confirmation; growing delays. Settings email codes share AU-6's send limits with signup and
+  password recovery. Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
 - **AU-9 Google OAuth details:** authorization-code flow with PKCE and `state`/`nonce`; only accept ID tokens whose
   `email_verified` is true; store Google's stable `sub` id, never Google access tokens. Redirect URI
   `https://naukri247.tech/api/auth/google/callback` (the website forwards `/api/*` to the API).
-- **AU-10 Delete account:** removes the profile, resumes (R2), searches, tracker, sessions and linked sign-in methods
-  within 24 hours. In 05d, the user foreign key cascades deletion of both default and named search rows when
-  the account row is deleted. A future account export includes these rows.
+- **AU-10 Delete account:** after step-up and exact username confirmation, delete the user and their
+  account data in one transaction. This includes the profile, resume metadata, default and named searches,
+  tracker rows when available, sessions, sign-in methods (including Google), security records, two-step and
+  recovery data, and pending codes. A schema test enumerates every foreign key referencing `app.users` and
+  requires a cascade or a tested explicit delete. Clear the browser session and open the deletion confirmation
+  page. The username becomes available again, with no tombstone.
+  Queue resume object keys in the same transaction and delete them from private R2. The retry queue holds
+  object keys and scheduling timestamps only. Retry storage failures, alert when a copy is still queued
+  at 24 hours, and keep retrying until it is gone. Encrypted backup copies age out under RL-5 and BK-2.
+  A future account export includes default and named searches.
 
 ## 10. Tracker (milestone M6)
 
@@ -582,15 +600,18 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 - **SE-1** Users' personal data never goes to Mudit's server; only Azure, Cloudflare (R2/KV) hold it.
 - **SE-2** Secrets only in env files / platform secrets; never in git or logs.
-- **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-8), breach plan, before launch
+- **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-10), breach plan, before launch
   (main duties from 2027-05-13).
-- **SE-4** Logs carry no resume text, passwords, TOTP secrets or tokens.
+- **SE-4** Logs carry no resume text, passwords, email/authenticator/recovery codes, TOTP secrets or tokens.
+  Settings responses are private and uncached. Cleanup alerts contain no object keys or account data.
 
 ## 13a. Backups — nothing gets lost (BK-)
 
 - **BK-1 Azure automatic backups** (already on): daily full + point-in-time restore for 7 days, free up to 32 GB.
 - **BK-2 Users' data (`app` schema) and resumes:** nightly encrypted dump from the API server to Cloudflare R2
-  (keep 14 daily + 8 weekly); resumes already live in R2. **Never** copied to Mudit's server.
+  (keep 14 daily + 8 weekly, up to about 8 weeks, with a 70-day bucket lifecycle rule). Deleted account
+  records can remain in these encrypted dumps until they expire. Optional private resume copies live
+  in their own R2 bucket and are removed under AU-10. **Never** copied to Mudit's server.
 - **BK-3 Job data (`jobs` schema, public):** nightly compressed dump from Mudit's server into
   `~/Crypto_Paper_2/naukri247/backups/` (keep 7) **and** weekly to R2. Job data can also be rebuilt by re-crawling.
 - **BK-4 Restore drill:** monthly, restore the latest dumps into a scratch database and compare row counts; also

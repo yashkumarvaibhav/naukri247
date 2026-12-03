@@ -59,7 +59,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
-| U-16 | Account & security | Email, linked Google, set/change password, username (shown, can't change), two-step, recovery codes, sessions, delete account |
+| U-16 | Account settings | Read-only email and username, linked Google, password, two-step, recovery codes, sessions and account deletion |
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 
 ## 3. Profile flow (PR-1…PR-5)
@@ -390,6 +390,29 @@ The mark appears after 300 ms of pending work. Short requests leave it out. Redu
 the static outline. The fixed layer leaves the page geometry alone and exposes its label through
 `role=status`. List changes and sidebar reads retain the local skeletons in the table above.
 
+## 5b. Account settings (U-16)
+
+The Account menu opens **Account settings** at `/accounts`. Show the verified email with
+“Changing email comes later.”, the immutable username, and whether Google is linked. Keep
+identity, sign-in and security, and signed-in devices in separate cards. Keep Delete account
+in its own outlined card. Use the same app tokens and focus treatment in both themes, with
+stacked cards on narrow screens and no horizontal scrolling from 360 to 1920 CSS px.
+
+- **Password.** Show **Change password** when a local password exists and **Set password** for
+  Google-only accounts. Verify the user before showing the form. Changing asks for the current
+  password. Both flows ask for the new password and its confirmation, with independent Show/Hide
+  controls, and keep the current session.
+- **Two-step verification.** Show its status. Turning it on opens the local QR and manual key
+  followed by the authenticator confirmation and ten recovery codes. Offer **Copy codes** and
+  **Download codes**. Enable **Done** after **I've saved my recovery codes** is checked. Turning
+  two-step off or creating new codes requires fresh proof and an explicit confirmation.
+- **Signed-in devices.** Show the current session and other sessions, with per-session sign-out.
+  **Sign out everywhere else** keeps the current session.
+- **Delete account.** Verify the user, explain what will be removed, and ask them to type their
+  exact username before **Delete account permanently**. On success go to `/account-deleted`
+  with the signed-out header and a homepage link. Verification and failures stay in the
+  settings layout. For temporary service issues, explain how to retry.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |
@@ -409,7 +432,10 @@ the static outline. The fixed layer leaves the page geometry alone and exposes i
 | First-sign-in profile prompt | "Complete your profile for personalized job matching" |
 | Google email not verified | "Your Google account's email isn't verified, so we can't use it. Continue with email instead." |
 | Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
-| Step-up needed | "To change this, enter the code we just emailed you (or your authenticator code if two-step is on)." |
+| Step-up needed | “Verify it's you” with a fresh email code, or “Enter a current authenticator code or one unused recovery code.” when two-step is on. |
+| Step-up expired | “Verify it's you again to continue.” |
+| Delete confirmation mismatch | “Enter your username exactly as shown.” |
+| Account deleted | “Your account was deleted” and “You've been signed out. Thank you for using naukri24x7.” |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
 | No live jobs with the fresher filter | "No fresher-friendly jobs match these filters right now." + Clear fresher filter |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
@@ -432,7 +458,7 @@ the static outline. The fixed layer leaves the page geometry alone and exposes i
 | Tracked job closed | "This job closed on 12 Mar 2027. We'll keep this record until 12 Sep 2027." |
 
 Password inputs (user refinement, 2026-11-04): signin, signup password/confirmation and reset
-new password/confirmation each have a 44px local eye button. Default masked on every load;
+new password/confirmation and every settings password field each have a 44px local eye button. Default masked on every load;
 Show/Hide labels and pressed state are accessible. Each toggles independently, keeps the typed
 value/focus/caret and supports mouse/keyboard without submitting or persisting visibility.
 
