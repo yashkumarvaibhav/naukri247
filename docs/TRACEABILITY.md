@@ -88,10 +88,10 @@ no production rollout or profile/matching completion is claimed.
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
 | AU-10 | partial | V005 user foreign key | `searchPreferencesArePrivateVersionedAndIndependentOfTheProfile` | Search rows cascade on account-row deletion. The account deletion flow remains later. |
-| DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`; `Profiles`, `Resumes` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; private résumé metadata + upload admission implemented; search/tracker records deferred. |
+| DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`, `V005__search_preferences.sql`; `Profiles`, `Resumes`, `SearchPreferences` | profile and search HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | App storage includes the profile, private résumé metadata and saved searches. Tracker remains deferred. |
 | PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
 | PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
-| PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Four completion checks are advisory for Browse. 05b requires a ready profile for private matching and derives default search filters. U-10 and saved defaults remain later. |
+| PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Four completion checks are advisory for Browse. For you requires a ready profile and derives the initial default. See 05d for U-10 and saved defaults. |
 | U-5a / U-7 / U-9 | done (source/CI) | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor and résumé start/review implemented in 04c. |
 
 
@@ -461,7 +461,7 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
 - **PR-5 / SF-1 / SF-2 / MA-6 / U-10.** The profile's saved defaults open the private view in
   `web/src/for-you.ts`. The API remains authoritative for readiness. Private overrides start a fresh
   search and leave the profile version alone. `for-you.spec.ts` covers incomplete and ready profiles,
-  filtering and the profile-save reset. Named or persisted search edits are a later slice.
+  filtering and the profile-save reset. 05d adds named and persisted defaults to this view.
 - **MA-3 / MA-4 / MA-5 / U-11 / U-13.** Ranked cards use the API bands, compact reasons, suggestion
   provenance and the 016 fresher reason. `web/src/panel.ts` uses the same detail, slots and pager.
   `for-you.spec.ts` covers the selected reasons, pager and responsive captures in both themes.

@@ -76,7 +76,7 @@ export const SEARCH_SUMMARY = `
   </section>
   <div class="search-chips" role="group" aria-label="Active search filters" data-search-chips hidden></div>
   <dialog class="search-dialog" aria-labelledby="search-dialog-title">
-    <form autocomplete="off" data-search-dialog-form>
+    <form method="dialog" autocomplete="off" data-search-dialog-form>
       <h2 id="search-dialog-title"></h2>
       <p data-search-dialog-copy></p>
       <label data-search-name-field hidden>Search name <input type="text" name="searchName" maxlength="60"></label>

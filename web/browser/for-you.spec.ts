@@ -87,7 +87,7 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     const intern = cards.filter({ has: page.getByRole("heading", { name: "Software Engineering Intern" }) });
     await expect(intern.locator(".fresher-badge")).toHaveText("Internship");
     await expect(intern.locator(".match-score")).toHaveText(/^\d+% · (?:Strong|Good|Possible) match$/);
-    await expect(cards.getByText(/Naukri24x7 suggested/)).toHaveCount(1);
+    await expect(cards.getByText(/Naukri24x7 suggested 5–7 years/)).toHaveCount(1);
     await layout(page, info, "list", theme);
 
     await intern.click();
@@ -388,6 +388,10 @@ test("keeps errors in the view and resets private state after a profile save and
     expect([401, 403]).toContain(signedOut.status());
     expect(signedOut.headers()["cache-control"]).toBe("private, no-store");
     expect(await signedOut.text()).not.toContain("matchPercent");
+    const savedSearches = await page.request.get("/api/search/preferences");
+    expect(savedSearches.status()).toBe(401);
+    expect(savedSearches.headers()["cache-control"]).toBe("private, no-store");
+    expect(await savedSearches.json()).toEqual({ code: "signed_out" });
     const shared = await page.request.get("/jobs/9015");
     expect(shared.status()).toBe(200);
     const html = await shared.text();

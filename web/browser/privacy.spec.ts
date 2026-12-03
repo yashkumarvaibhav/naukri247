@@ -10,6 +10,7 @@ test("privacy is public during API outages and linked from the footer", async ({
   await expect(page.locator("article")).not.toContainText(/résumé/i);
   await expect(page.locator("article")).toContainText("We read PDF and DOCX resumes in memory on the API server");
   await expect(page.locator("article")).toContainText("Azure Database for PostgreSQL in East Asia (Hong Kong)");
+  await expect(page.locator("article")).toContainText("Unsaved search edits stay in the open For you view.");
   await expect(page.locator("article")).toContainText("If our hosting region changes, we will update this notice first.");
   await expect(page.locator("article")).not.toContainText("India region");
   await expect(page.locator("article")).not.toContainText("Separate R2 backups");
