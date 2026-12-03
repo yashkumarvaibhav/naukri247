@@ -210,7 +210,24 @@ is 216 px wide, with even group padding and shorter Field labels. Filters add **
 Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type badge (accent outline) before the
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** fact when known and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
-The company site has the details." when empty. No match %, bands or full Key facts box yet.
+The company site has the details." when empty. **All jobs** uses the browse list and facts strip.
+
+**For you (05c).** Signed-in Jobs offers **All jobs** and **For you** in the same workspace. An incomplete
+profile gives a short prompt and **Finish profile**. **Your search** starts with the saved profile. **Edit search**
+opens a filter rail with search-only overrides. Results are grouped into **Strong match**, **Good match** and
+**Possible match**. Each card shows its percentage, compact reasons when available, and the fresher badge for a
+supported reason. Title-derived years carry **Naukri24x7 suggested**. **Show more** includes scores below 40%.
+
+Opening a ranked card places **Why this job** above the existing detail, with up to three matched skills,
+two missing skills, and one line each for experience and location. A listing edit can leave an explanation
+unavailable. The panel pager follows the loaded ranked cards, including appended pages.
+
+Scrolling or **Load more jobs** appends results in their current order. **New jobs — refresh** appears when the
+API detects arrivals. **Refresh results** starts again when a cursor expires. A capped search explains that
+it used the newest 20,000 eligible jobs and offers **Narrow search**, with posted-within and location controls.
+Unavailable results and validation errors use quiet in-page messages. A profile save or applying filters
+starts a fresh ranked list. The first branded wait uses the 300 ms delay. The workspace layout and themes
+apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
 
 **03i (D-084).** The **Fresher-friendly** checkbox sits below Keywords and combines with the other filters.
 It uses `fresher=1`, starts at the first results page on change, and works with **Show jobs** when JavaScript

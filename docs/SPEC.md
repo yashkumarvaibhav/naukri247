@@ -55,8 +55,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
-  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs` and `jobs.catalog_status`
-  views (LJ-1 and LJ-7). Role SQL in the repo uses placeholders for passwords.
+  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs`, `jobs.catalog_status`, and
+  `jobs.published_matching_jobs` views (LJ-1, LJ-7 and §8). Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
   that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
@@ -297,8 +297,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **DM-1 Schemas:** `jobs` (owned by login `naukri247_crawler`: companies, boards, jobs, job_sources,
   expired_jobs, crawl_runs, skills dictionary) and `app` (owned by a separate app login, created in a later
-  milestone: everything about users). The crawler login can never read `app`. The API login reads only the view
-  `jobs.published_jobs` (LJ-1).
+  milestone: everything about users). The crawler login can never read `app`. The API login reads the published
+  jobs, matching and catalog views in LJ-1.
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
   (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
@@ -420,11 +420,24 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
   paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
   "New jobs — refresh" pill appears instead of changing the list under the user.
-- **MA-8 Saved copy for outages (WE-1):** each time a user's **default** search is scored, the first ~50 results
+- **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
 - **MA-9 Budget:** a search with ≤20k candidates returns its first page in < 800 ms on the free servers; above that,
   narrow candidates first (posted-within and location filters, newest first) and say so in the UI.
+- **05c browser contract.** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
+  gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.
+  The saved profile must satisfy PR-5. The API uses its typed matching projection (014) and the published
+  fresher reason (016). Ranked pages retain the original band and freshness order. Each append sends the
+  same overrides and the last `next` cursor. Refresh, filter edits and saves start at the first page. A
+  cursor expiry offers refresh. Profile or filter conflicts restart a paged search. Rate limiting respects
+  `Retry-After`. The 20,000-candidate cap offers posted-within and location controls.
+  The ranked view holds its data in the tab while open. Session loss and account changes clear it.
+  Matching responses use `Cache-Control: private, no-store`. Cursors, search overrides, profile data and
+  explanations stay out of URLs, browser storage and shared caches. A job opened from this view uses its
+  ordinary job URL. All jobs remains available during incomplete-profile, empty and unavailable states.
+  The latency target remains to be measured in a release environment.
+  [API contract and web handoff](reports/05b-private-matching-api.md)
 - **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
   only users who opted in, once a day.
 

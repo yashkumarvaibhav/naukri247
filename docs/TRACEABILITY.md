@@ -455,3 +455,21 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
 | LJ-7 / D-086 | implemented | `crawl.Run`, `catalogRefresh`, `Store.SaveRun`, `Store.Housekeep`, migration `013_catalog_status`, `Jobs.stats`, `homeTotals` | `freshness_test.go` (49%, 50%, 100%, all failed, 304, truncation and scope), `catalog_status_test.go` (retention and role isolation), `JobsIntegrationTest` (mixed history and null), `stats.test.ts` and `stats-home.spec.ts` (age omitted when unknown), `jobs-fallback.spec.ts` (dated signed-in saved list) | Only unfiltered passes completing at least half of their scheduled boards advance the age. Housekeeping preserves the last qualifying timestamp. Migration 013 leaves legacy rows null. |
+
+## 05c — For you
+
+- **PR-5 / SF-1 / SF-2 / MA-6 / U-10.** The profile's saved defaults open the private view in
+  `web/src/for-you.ts`. The API remains authoritative for readiness. Private overrides start a fresh
+  search and leave the profile version alone. `for-you.spec.ts` covers incomplete and ready profiles,
+  filtering and the profile-save reset. Named or persisted search edits are a later slice.
+- **MA-3 / MA-4 / MA-5 / U-11 / U-13.** Ranked cards use the API bands, compact reasons, suggestion
+  provenance and the 016 fresher reason. `web/src/panel.ts` uses the same detail, slots and pager.
+  `for-you.spec.ts` covers the selected reasons, pager and responsive captures in both themes.
+- **MA-7 / MA-9.** The browser appends with the same filters and `next`, surfaces arrivals and the
+  candidate cap, and offers refresh when the cursor expires. `for-you.spec.ts` uses the CI API clock
+  for expiry and verifies stable append order. The API integration tests cover the actual candidate cap
+  and arrival detection. Release-environment latency evidence is pending.
+- **MA-8 / WE-1 / SE-1.** `accounts.ts` forwards the same-origin POST without URL parameters or caching.
+  `accounts.test.ts` covers forwarding, origin, method, query and body limits. `for-you.spec.ts` covers
+  account switching, sign-out and the tab-only ranked state. Outages offer an in-page retry and All jobs.
+  [05c report and release order](reports/05c-for-you.md)
