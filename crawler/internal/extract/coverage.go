@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted experience or skill rules change.
-const Version = 1
+const Version = 2
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -30,7 +30,7 @@ type Coverage struct {
 func ExtractCoverage(title, text, jobType string, batches []int16) Coverage {
 	secs := jd.Split(text)
 	eligibility := strings.Join([]string{secs.Requirements, secs.Eligibility, secs.Other, secs.About}, "\n")
-	r := Coverage{Exp: parse.ParseExperience(title, eligibility)}
+	r := Coverage{Exp: parse.ParseExperience(title, text)}
 	r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
 	cue, contradicts := earlyCareer(eligibility)
 	advanced := r.Seniority == "mid" || r.Seniority == "senior" || r.Seniority == "lead/staff" ||

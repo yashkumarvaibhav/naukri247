@@ -31,7 +31,10 @@ func TestAuditHoldoutYears(t *testing.T) {
 			t.Logf("job=%s expected=%v got=%v none_reason=%q", row[0], want, prediction, label[3])
 		}
 	}
-	score.report(t, "audit_years", len(sample), 0)
+	score.report(t, "audit_years", len(sample), .95)
+	if score.correct*100 < 90*(score.correct+score.missed) {
+		t.Errorf("audit years recall below 90%%")
+	}
 }
 
 // TestAuditHoldoutSkills scores canonical name and required/preferred band.
