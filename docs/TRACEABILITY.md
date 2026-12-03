@@ -52,7 +52,7 @@ the code is and which tests prove it. Auditors check it against the code._
 | EX-16 | done | `extract/skills_extra.go` `skillYears` | `extract_test.go` | "N years in/with/using a skill". |
 | EX-17 | done | `extract/extract.go` `skillSplit` | `extract_test.go` | Recognized headings, explicit qualification prose, and inline required or optional cues. A required occurrence takes precedence. |
 | EX-18 | done | `extract/eligibility.go` `batchYears` | `extract_test.go` | 2025/2026 batch and class of 2026. |
-| EX-19 | done | `parse/parse.go` `FresherFriendly`; `extract/extract.go` `fresher` | `parse_test.go`; `extract_test.go` | A minimum stated in months uses that month count. 18 months is not fresher-friendly. |
+| EX-19, MA-5, D-084 | done (crawler/CI) | `extract/fresher.go`, `extract/coverage.go`, `parse/experience.go`, `store/reextract.go` | `TestFresherEligibilityReasons`, `TestAuditFresher`, `TestReextractPreviewAndResume` | Version 3 stores the affirmative reason. Senior titles and stated 2+ year minima veto, including a narrower requirement that was not selected as the overall years range. Dry run counts legacy and revised flags and violations. |
 | EX-21 | done | `extract/eligibility.go` `backlogs` | `extract_test.go` | Only when backlogs are stated. |
 | EX-22 | done | `extract/eligibility.go` `noticeDays` | `extract_test.go` | Immediate joiners are 0 days. |
 | EX-24 | done | `extract/skills_extra.go` `certs`, `spokenLanguages` | `extract_test.go` | Named certificates and spoken languages. |

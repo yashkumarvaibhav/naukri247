@@ -373,8 +373,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Education/batch eligibility (EX-11…EX-14) can be switched on as a hard filter.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
-- **MA-5 Fresher-friendly:** job experience minimum ≤ 1 year, or title/text says intern, graduate, new grad,
-  fresher, entry level, junior, trainee, or "0–1 years".
+- **MA-5 Fresher-friendly (D-084):** require an employer-stated minimum of 0–1 years, affirmative
+  applicant eligibility (including eligible graduation batches), or a title that names an early-career
+  role. An employer minimum of 2+ years, a senior title, or conflicting eligibility prevents the flag.
+  References to mentoring or working with early-career employees supply no eligibility evidence.
+  Record the qualifying reason in `details.fresher_friendly_reason`.
 - **MA-6 Score on demand, only for active users (user's rule, 2026-11-02):** nothing is scored in the background for
   inactive users. When a user opens the job list or changes filters, the API (1) applies the hard filters in SQL
   (indexed), (2) scores the candidates in the API (not in the database — the database is the scarcest resource),

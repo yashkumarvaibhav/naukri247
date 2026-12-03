@@ -6,9 +6,11 @@ Date 2026-12-03. Branch `task/02e-d-experience-skills-coverage`, based on live m
 ## Progress
 
 - The batch command, crawl integration and archived evaluation are on the task branch.
-- The review candidate `13511bb` passed the crawler race tests, migration and batch integration
+- The years review candidate `13511bb` passed the crawler race tests, migration and batch integration
   checks, the archived benchmarks, and both architecture builds. The report commit runs all three
   workflows again. [Review crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47008209695) · [Branch Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage)
+- D-084 adds the fresher-friendly corrections in extraction version 3, with reason provenance
+  and three dry-run counters.
 - Review reserved `015_extraction_version.sql` because the migrator records numeric versions and
   catalogue status and the matching view already use 013 and 014.
 - The orchestrator's 2026-12-03 baseline counted 4,191 published jobs, 1,840 with required skills,
@@ -58,7 +60,10 @@ The first line is `reextract version=… dry_run=true scanned=… eligible=… u
 sum of the numeric and early-career counters. The experience categories also include
 `years_suggested`, `years_none`, `years_legacy_0_1` and `years_unmarked_other`. The
 `years_or_suggestion` and `with_any_skill` counters can be divided by `jobs` for the
-85% and 75% live coverage checks. Each skill qualification band also has its own count.
+85% and 75% live coverage checks. Each skill qualification band also has its own count. Appended counters report
+`fresher_friendly`, `fresher_friendly_min_2plus`, and `fresher_friendly_senior_title`.
+The 2+ diagnostic uses the stored minimum year bucket for comparisons with legacy jobs.
+The senior-title diagnostic uses the same title test as the version-3 veto.
 
 After migration 015 is approved and applied, the same command without `--dry-run` refreshes
 older jobs. Restart the command to resume. Each completed transaction records its version with
@@ -136,8 +141,44 @@ missed to 56 correct, zero extra and zero missed. The original 56-clause skill b
 reproduced its prior score. The 132-row initial skills run measured 95.10% precision and 71.85% recall.
 The deduplicated 128-row score above is the skills holdout result.
 
-The corrected dry run retains the same counter names and semantics. Its live years-or-suggestion
-coverage remains for the orchestrator to measure.
+The dry run retains the previous counter names and semantics. Its refreshed live
+years-or-suggestion coverage remains for the orchestrator to measure.
+
+## Fresher-friendly audit (D-084)
+
+The owner observed 676 flagged jobs out of 4,185 live postings. Of those, 365 had a minimum of
+3+ years and 404 had senior titles. The previous rules accepted mentions of interns, junior staff
+and trainees in general job prose. Version 3 requires an affirmative cue. It vetoes senior titles,
+contradicted eligibility, conflicting experience, and explicit minima of at least 24 months.
+A narrower mandatory skill requirement can veto the flag even when the stated overall minimum
+is lower. A numeric positive uses the original months or years and needs a minimum of at most
+12 months. Titles and explicit eligibility can qualify independently. Mentoring and working-with
+references provide no evidence of applicant eligibility.
+
+The JSON key `details.fresher_friendly_reason` carries `value`, `source` and `confidence`.
+Values include `freshers_can_apply`, `graduate_eligibility`, `entry_level_eligibility`,
+`eligible_batch`, `internship`, `apprenticeship`, `early_career_title`,
+`no_experience_required`, and `low_experience_minimum`. A consumer can render the actual
+bounds alongside `low_experience_minimum`. For example, a 0–2 years statement remains 0–2 years.
+The flag and reason are updated together in the archive, and the flag is copied to `job_search`.
+The presentation task can use this reason when it exposes the badge.
+
+The frozen `heldout-fresher.csv` has 122 archived rows and 30 independently assigned positive
+labels. It includes all 80 audit rows, 16 title-only records from the dated preview snapshot, 21
+public classifier excerpts, and five public job snippets kept with the 01g source notes. The
+preview rows use the archived title without importing legacy numeric guesses. The five 01g
+snippets also appear in existing public regressions. Short excerpts and the enrichment for
+positive cues limit what this benchmark can say about the full live feed.
+
+```text
+before audit_fresher snippets=122 precision=0.7632 recall=0.9667 tp=29 fp=9 fn=1
+after  audit_fresher snippets=122 precision=1.0000 recall=1.0000 tp=30 fp=0 fn=0
+```
+
+The baseline was recorded before the eligibility rules changed. The crawler gates the new flag
+at 95% precision and checks provenance, mentoring negatives, title vetoes, and experience
+vetoes separately. The prior 80-job experience and 329-excerpt fixtures still score 100%
+precision and recall. [Fresher baseline](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47010986186) · [First revised score](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47011763446)
 
 ## CI and rollout
 

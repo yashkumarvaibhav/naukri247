@@ -90,7 +90,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
 | EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
 | EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |
-| EX-19 | `fresher_friendly` | MA-5 using EX-2/EX-10/EX-14 | filter, card |
+| EX-19 | `fresher_friendly`, `details.fresher_friendly_reason` | MA-5 uses affirmative applicant eligibility, an early-career title, or a stated 0–1 year minimum. A senior title or stated 2+ year minimum vetoes the flag. | filter, card |
 | EX-20 | `diversity_hiring` | women-only drive, PwD, returnship, veterans (tags) | filter, job page |
 
 ### Pay and terms
