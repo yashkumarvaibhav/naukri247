@@ -30,7 +30,8 @@ var (
 	expDomain         = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands[- ]on\s+)?(?:experience\s+)?(?:with|using|in|on)\b`)
 	expActivity       = regexp.MustCompile(`(?i)^\s+(?:developing|building|designing|implementing|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)\s+\S`)
 	expSpecialty      = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:with\b|using\b|specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
-	expOverall        = regexp.MustCompile(`(?i)\b(?:overall|total|career span)\b`)
+	expOverallBefore  = regexp.MustCompile(`(?i)\b(?:overall|total|career span)(?:\s+(?:career|span|experience|of|is)){0,4}\s*:?\s*$`)
+	expOverallAfter   = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:overall|total)\b`)
 	expSubordinate    = regexp.MustCompile(`(?i)\b(?:with|including|of which|and|plus|specifically)\s*(?:at least\s+)?$`)
 	expOptional       = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
 	expOptionalBefore = regexp.MustCompile(`(?i)\b(?:preferred|desirable|bonus|optional)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
@@ -209,10 +210,13 @@ func experienceRank(before, duration, after string, haveRoleYears bool) int {
 		!expDomain.MatchString(after) && !(expOfField.MatchString(after) && expRequirement.MatchString(before+duration)) {
 		return 0
 	}
-	if expOverall.MatchString(before) || expOverall.MatchString(after) {
+	if haveRoleYears && expSubordinate.MatchString(before) {
+		return specialtyExperience
+	}
+	if expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after) {
 		return overallExperience
 	}
-	if expSpecialty.MatchString(after) || haveRoleYears && expSubordinate.MatchString(before) {
+	if expSpecialty.MatchString(after) {
 		return specialtyExperience
 	}
 	if statedExperience || plainDuration {

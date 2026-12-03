@@ -19,6 +19,8 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	posted := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	first := sample("1", "https://example.com/jobs/1", "REQ-1")
 	first.PostedAt = &posted
+	// A row refreshed by the original audit binary must still be eligible.
+	first.ExtractionVersion = extract.Version - 1
 	first.Plain = "Technical skills: Proficient in Microsoft Excel and SQL.\nMinimum 2 years of experience.\nNice to have: Python."
 	first.Details = []byte(`{"salary_min":{"value":2000000,"source":"api","confidence":"high"}}`)
 	second := sample("2", "https://example.com/jobs/2", "REQ-2")
