@@ -18,6 +18,8 @@ public class AuthCleanup {
     var db = accounts.db;
     db.update("DELETE FROM app.preauth WHERE expires_at<=?", accounts.now());
     db.update("DELETE FROM app.google_flows WHERE expires_at<=?", accounts.now());
+    db.update("DELETE FROM app.account_step_up WHERE expires_at<=?", accounts.now());
+    db.update("DELETE FROM app.account_totp_setup WHERE expires_at<=?", accounts.now());
     db.update("DELETE FROM app.sessions WHERE expires_at<=?", accounts.now());
     db.update("DELETE FROM app.auth_flows WHERE expires_at<=?", accounts.now());
     db.update(

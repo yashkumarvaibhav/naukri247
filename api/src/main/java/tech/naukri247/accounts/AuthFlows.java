@@ -302,8 +302,7 @@ public class AuthFlows {
               totp.encrypt(secret, "flow:" + flow.get("id")),
               flow.get("id"));
           var body = new LinkedHashMap<>(snapshot(flow));
-          body.put("secret", secret);
-          body.put("qr", totp.qr((String) flow.get("email"), secret));
+          body.putAll(totp.setupView((String) flow.get("email"), secret));
           return body;
         });
   }
@@ -339,17 +338,10 @@ public class AuthFlows {
   }
 
   List<String> recovery(Map<String, Object> flow) {
-    var raw = new ArrayList<String>();
     a.db.update("DELETE FROM app.pending_recovery_codes WHERE flow_id=?", flow.get("id"));
-    for (int i = 0; i < 10; i++) {
-      String value = a.crypto.token().substring(0, 20);
-      raw.add(value);
-      a.db.update(
-          "INSERT INTO app.pending_recovery_codes VALUES (?,?)",
-          flow.get("id"),
-          a.crypto.mac("recovery:" + value));
-    }
-    return raw;
+    return totp.recoveryCodes(
+        a.crypto, hash -> a.db.update("INSERT INTO app.pending_recovery_codes VALUES (?,?)",
+            flow.get("id"), hash));
   }
 
   Accounts.Result confirmSetup(String preauth, String id, String code, String ip) {
@@ -588,29 +580,8 @@ public class AuthFlows {
               var user = resetUser(flow);
               if (user == null)
                 return new Accounts.Result(400, Map.of("code", "invalid_factor"), null);
-              long userId = ((Number) user.get("id")).longValue();
-              boolean valid = false;
-              String encrypted = (String) user.get("totp_secret_enc");
-              if (encrypted != null) {
-                long step =
-                    totp.verify(
-                        totp.decrypt(encrypted, "user:" + userId),
-                        input,
-                        a.clock.instant(),
-                        ((Number) user.get("last_totp_step")).longValue());
-                if (step >= 0) {
-                  a.db.update("UPDATE app.users SET last_totp_step=? WHERE id=?", step, userId);
-                  valid = true;
-                }
-              }
-              if (!valid && input != null && input.length() <= 100)
-                valid =
-                    a.db.update(
-                            "DELETE FROM app.recovery_codes WHERE user_id=? AND code_hash=?",
-                            userId,
-                            a.crypto.mac("recovery:" + input.strip()))
-                        == 1;
-              if (!valid) return new Accounts.Result(400, Map.of("code", "invalid_factor"), null);
+              if (!totp.consumeFactor(a, user, input))
+                return new Accounts.Result(400, Map.of("code", "invalid_factor"), null);
               String next = "login".equals(flow.get("kind")) ? "login_ready" : "reset_password";
               a.db.update("UPDATE app.auth_flows SET stage=? WHERE id=?", next, flow.get("id"));
               flow.put("stage", next);

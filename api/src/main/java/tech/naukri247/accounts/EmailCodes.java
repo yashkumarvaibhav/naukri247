@@ -32,64 +32,75 @@ public class EmailCodes {
               if (!"verify".equals(flow.get("stage"))
                   || !("signup".equals(flow.get("kind")) || "reset".equals(flow.get("kind"))))
                 throw new ApiError(409, "wrong_step");
-              String email = (String) flow.get("email"),
-                  purpose = "signup".equals(flow.get("kind")) ? "signup" : "reset",
-                  ipHash = a.crypto.mac("ip:" + ip);
-              a.lock("email:" + email, "ip:" + ipHash);
-              Timestamp since = Timestamp.from(a.clock.instant().minus(Duration.ofHours(1)));
-              var emailTimes =
-                  a.db.queryForList(
-                      "SELECT requested_at FROM app.code_requests WHERE email=? AND requested_at>?"
-                          + " ORDER BY requested_at",
-                      email,
-                      since);
-              var ipTimes =
-                  a.db.queryForList(
-                      "SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND"
-                          + " requested_at>? ORDER BY requested_at",
-                      ipHash,
-                      since);
-              long retry = 0;
-              if (!emailTimes.isEmpty())
-                retry =
-                    a.secondsUntil(
-                        ((Timestamp) emailTimes.getLast().get("requested_at"))
-                            .toInstant()
-                            .plusSeconds(60));
-              if (emailTimes.size() >= 5)
-                retry =
-                    Math.max(
-                        retry,
-                        a.secondsUntil(
-                            ((Timestamp) emailTimes.getFirst().get("requested_at"))
-                                .toInstant()
-                                .plusSeconds(3600)));
-              if (ipTimes.size() >= 5)
-                retry =
-                    Math.max(
-                        retry,
-                        a.secondsUntil(
-                            ((Timestamp) ipTimes.getFirst().get("requested_at"))
-                                .toInstant()
-                                .plusSeconds(3600)));
-              if (retry > 0) return new Issued(null, email, null, retry);
-              UUID id = UUID.randomUUID();
-              String code = a.crypto.code();
-              a.db.update(
-                  "INSERT INTO app.code_requests VALUES (?,?,?,?)", id, email, ipHash, a.now());
-              a.db.update(
-                  "INSERT INTO"
-                      + " app.email_codes(email,purpose,request_id,code_hash,expires_at,attempts,state,flow_id)"
-                      + " VALUES (?,?,?,?,?,0,'pending',?) ON CONFLICT(email,purpose) DO UPDATE SET"
-                      + " request_id=EXCLUDED.request_id,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,state='pending',flow_id=EXCLUDED.flow_id",
-                  email,
-                  purpose,
-                  id,
-                  a.crypto.mac("code:" + id + ":" + code),
-                  a.after(Duration.ofMinutes(10)),
-                  flowId);
-              return new Issued(id, email, code, 0);
+              return issue((String) flow.get("email"), purpose(flow), flowId, ip);
             });
+    return send(issued);
+  }
+
+  private String purpose(Map<String, Object> flow) {
+    return "signup".equals(flow.get("kind")) ? "signup" : "reset";
+  }
+
+  // Called within the owning session or flow transaction. Every purpose shares these quotas.
+  Issued issue(String email, String purpose, UUID flowId, String ip) {
+    String ipHash = a.crypto.mac("ip:" + ip);
+    a.lock("code-email:" + email, "code-ip:" + ipHash);
+    Timestamp since = Timestamp.from(a.clock.instant().minus(Duration.ofHours(1)));
+    var emailTimes =
+        a.db.queryForList(
+            "SELECT requested_at FROM app.code_requests WHERE email=? AND requested_at>?"
+                + " ORDER BY requested_at",
+            email,
+            since);
+    var ipTimes =
+        a.db.queryForList(
+            "SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND"
+                + " requested_at>? ORDER BY requested_at",
+            ipHash,
+            since);
+    long retry = 0;
+    if (!emailTimes.isEmpty())
+      retry =
+          a.secondsUntil(
+              ((Timestamp) emailTimes.getLast().get("requested_at"))
+                  .toInstant()
+                  .plusSeconds(60));
+    if (emailTimes.size() >= 5)
+      retry =
+          Math.max(
+              retry,
+              a.secondsUntil(
+                  ((Timestamp) emailTimes.getFirst().get("requested_at"))
+                      .toInstant()
+                      .plusSeconds(3600)));
+    if (ipTimes.size() >= 5)
+      retry =
+          Math.max(
+              retry,
+              a.secondsUntil(
+                  ((Timestamp) ipTimes.getFirst().get("requested_at"))
+                      .toInstant()
+                      .plusSeconds(3600)));
+    if (retry > 0) return new Issued(null, email, null, retry);
+    UUID id = UUID.randomUUID();
+    String code = a.crypto.code();
+    a.db.update(
+        "INSERT INTO app.code_requests VALUES (?,?,?,?)", id, email, ipHash, a.now());
+    a.db.update(
+        "INSERT INTO"
+            + " app.email_codes(email,purpose,request_id,code_hash,expires_at,attempts,state,flow_id)"
+            + " VALUES (?,?,?,?,?,0,'pending',?) ON CONFLICT(email,purpose) DO UPDATE SET"
+            + " request_id=EXCLUDED.request_id,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,state='pending',flow_id=EXCLUDED.flow_id",
+        email,
+        purpose,
+        id,
+        a.crypto.mac("code:" + id + ":" + code),
+        a.after(Duration.ofMinutes(10)),
+        flowId);
+    return new Issued(id, email, code, 0);
+  }
+
+  Accounts.Result send(Issued issued) {
     if (issued.retry > 0)
       return new Accounts.Result(
           429, Map.of("code", "rate_limited", "retryAfter", issued.retry), null);
@@ -110,16 +121,17 @@ public class EmailCodes {
   // Caller locks the initiating flow in the SAME committing transaction; failures return, never
   // roll back tries.
   Map<String, Object> consume(Map<String, Object> flow, String code) {
-    String email = (String) flow.get("email"),
-        purpose = "signup".equals(flow.get("kind")) ? "signup" : "reset";
-    a.lock("email:" + email);
+    return consume((String) flow.get("email"), purpose(flow), (UUID) flow.get("id"), code);
+  }
+
+  Map<String, Object> consume(String email, String purpose, UUID flowId, String code) {
     var rows =
         a.db.queryForList(
             "SELECT * FROM app.email_codes WHERE email=? AND purpose=? FOR UPDATE", email, purpose);
     if (rows.isEmpty()) return Map.of("code", "invalid_code", "triesLeft", 0);
     var row = rows.getFirst();
     int attempts = ((Number) row.get("attempts")).intValue();
-    if (!Objects.equals(row.get("flow_id"), flow.get("id"))
+    if (!Objects.equals(row.get("flow_id"), flowId)
         || !"active".equals(row.get("state"))
         || attempts >= 5) return Map.of("code", "invalid_code", "triesLeft", 0);
     if (!((Timestamp) row.get("expires_at")).toInstant().isAfter(a.clock.instant()))

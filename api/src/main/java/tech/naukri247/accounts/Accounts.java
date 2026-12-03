@@ -182,10 +182,11 @@ public class Accounts {
     data.put("sessionId", session.id);
     var extra =
         db.queryForMap(
-            "SELECT full_name,totp_enabled_at,profile_prompt_ack_at FROM app.users WHERE id=?",
+            "SELECT full_name,totp_enabled_at,profile_prompt_ack_at,password_hash IS NOT NULL AS has_password FROM app.users WHERE id=?",
             session.user.id);
     data.put("fullName", extra.get("full_name"));
     data.put("totpEnabled", extra.get("totp_enabled_at") != null);
+    data.put("hasPassword", extra.get("has_password"));
     data.put("profilePrompt", extra.get("profile_prompt_ack_at") == null);
     return data;
   }

@@ -12,12 +12,17 @@ public class AccountController {
   final AuthFlows flows;
   final GoogleLogin google;
   final Settings settings;
+  final AccountSettings securitySettings;
+  final AccountStepUp stepUp;
 
-  AccountController(Accounts accounts, AuthFlows flows, GoogleLogin google, Settings settings) {
+  AccountController(Accounts accounts, AuthFlows flows, GoogleLogin google, Settings settings,
+      AccountSettings securitySettings, AccountStepUp stepUp) {
     this.accounts = accounts;
     this.flows = flows;
     this.google = google;
     this.settings = settings;
+    this.securitySettings = securitySettings;
+    this.stepUp = stepUp;
   }
 
   static String session(HttpServletRequest req) {
@@ -301,6 +306,96 @@ public class AccountController {
       @PathVariable String id, HttpServletRequest req, HttpServletResponse res) {
     if (accounts.revoke(session(req), id)) cookie(res, "__Host-naukri247_session", "", 0);
     else refresh(req, res);
+    return Map.of("ok", true);
+  }
+
+  record StepUpEmail(String purpose) {}
+
+  record StepUpProof(String purpose, String method, String code) {}
+
+  record SettingsPassword(String currentPassword, String password, String confirmation) {}
+
+  record SettingsTotp(String code) {}
+
+  record SaveRecovery(boolean saved) {}
+
+  record DeleteAccount(String username) {}
+
+  @PostMapping("/account/step-up/email")
+  ResponseEntity<?> sendStepUp(@RequestBody StepUpEmail body, HttpServletRequest req,
+      HttpServletResponse res) {
+    var outcome = stepUp.email(session(req), body.purpose, ip(req));
+    refresh(req, res);
+    return result(outcome, res);
+  }
+
+  @PostMapping("/account/step-up/verify")
+  ResponseEntity<?> verifyStepUp(@RequestBody StepUpProof body, HttpServletRequest req,
+      HttpServletResponse res) {
+    var outcome = stepUp.verify(session(req), body.purpose, body.method, body.code, ip(req));
+    refresh(req, res);
+    return result(outcome, res);
+  }
+
+  @PostMapping("/account/password")
+  Map<String, Object> settingsPassword(@RequestBody SettingsPassword body,
+      HttpServletRequest req, HttpServletResponse res) {
+    securitySettings.password(session(req), body.currentPassword, body.password, body.confirmation,
+        ip(req));
+    refresh(req, res);
+    return Map.of("ok", true);
+  }
+
+  @PostMapping("/account/totp/setup")
+  Map<String, Object> settingsTotpSetup(HttpServletRequest req, HttpServletResponse res) {
+    var outcome = securitySettings.beginTotp(session(req));
+    refresh(req, res);
+    return outcome;
+  }
+
+  @PostMapping("/account/totp/confirm")
+  Map<String, Object> settingsTotpConfirm(@RequestBody SettingsTotp body,
+      HttpServletRequest req, HttpServletResponse res) {
+    var outcome = securitySettings.confirmTotp(session(req), body.code, ip(req));
+    refresh(req, res);
+    return outcome;
+  }
+
+  @PostMapping("/account/totp/finish")
+  Map<String, Object> settingsTotpFinish(@RequestBody SaveRecovery body,
+      HttpServletRequest req, HttpServletResponse res) {
+    securitySettings.finishTotp(session(req), body.saved);
+    refresh(req, res);
+    return Map.of("ok", true);
+  }
+
+  @PostMapping("/account/totp/disable")
+  Map<String, Object> settingsTotpDisable(HttpServletRequest req, HttpServletResponse res) {
+    var outcome = securitySettings.recovery(session(req), true);
+    refresh(req, res);
+    return outcome;
+  }
+
+  @PostMapping("/account/totp/recovery")
+  Map<String, Object> settingsTotpRecovery(HttpServletRequest req, HttpServletResponse res) {
+    var outcome = securitySettings.recovery(session(req), false);
+    refresh(req, res);
+    return outcome;
+  }
+
+  @PostMapping("/account/sessions/revoke-others")
+  Map<String, Object> signOutOtherSessions(HttpServletRequest req, HttpServletResponse res) {
+    securitySettings.signOutOthers(session(req));
+    refresh(req, res);
+    return Map.of("ok", true);
+  }
+
+  @DeleteMapping("/account")
+  Map<String, Object> deleteAccount(@RequestBody DeleteAccount body, HttpServletRequest req,
+      HttpServletResponse res) {
+    securitySettings.delete(session(req), body.username, ip(req));
+    cookie(res, "__Host-naukri247_session", "", 0);
+    cookie(res, "__Host-naukri247_preauth", "", 0);
     return Map.of("ok", true);
   }
 

@@ -71,7 +71,7 @@ class Resumes {
   Map<String, Object> keep(String token, long admitted, long version, byte[] bytes, String type) {
     if (!storage.enabled()) throw new ApiError(409, "resume_storage_disabled");
     UUID id = UUID.randomUUID();
-    String key = "resumes/" + admitted + "/" + UUID.randomUUID();
+    String key = "resumes/" + UUID.randomUUID();
     // Record metadata before the external write. Even interrupted/ambiguous writes remain
     // deletable.
     a.transaction(

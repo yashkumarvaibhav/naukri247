@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Consumer;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.springframework.stereotype.Component;
@@ -104,6 +105,36 @@ public class Totp {
     } catch (Exception e) {
       throw new IllegalStateException("TOTP unavailable");
     }
+  }
+
+  List<String> recoveryCodes(Crypto crypto, Consumer<String> saveHash) {
+    var codes = new ArrayList<String>();
+    for (int i = 0; i < 10; i++) {
+      String code = crypto.token().substring(0, 20);
+      saveHash.accept(crypto.mac("recovery:" + code));
+      codes.add(code);
+    }
+    return codes;
+  }
+
+  boolean consumeFactor(Accounts a, Map<String, Object> user, String input) {
+    long id = ((Number) user.get("id")).longValue();
+    String encrypted = (String) user.get("totp_secret_enc");
+    if (encrypted == null) return false;
+    long step = verify(
+        decrypt(encrypted, "user:" + id), input, a.clock.instant(),
+        ((Number) user.get("last_totp_step")).longValue());
+    if (step >= 0) {
+      a.db.update("UPDATE app.users SET last_totp_step=? WHERE id=?", step, id);
+      return true;
+    }
+    return input != null && input.length() <= 100
+        && a.db.update("DELETE FROM app.recovery_codes WHERE user_id=? AND code_hash=?",
+            id, a.crypto.mac("recovery:" + input.strip())) == 1;
+  }
+
+  Map<String, Object> setupView(String email, String secret) {
+    return Map.of("secret", secret, "qr", qr(email, secret));
   }
 
   List<String> qr(String email, String secret) {
