@@ -13,12 +13,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/robots"
 	"golang.org/x/time/rate"
 )
 
@@ -30,6 +28,7 @@ var (
 	ErrRobotsUnavailable = errors.New("robots.txt unavailable")
 	ErrForbidden         = errors.New("http 403")
 	ErrRetriesExhausted  = errors.New("retries exhausted after 429/503")
+	ErrWorkdayCooldown   = errors.New("workday family retry-after cooldown")
 	ErrRetryAfterTooLong = errors.New("retry-after exceeds the wait cap; board skipped")
 )
 
@@ -52,6 +51,8 @@ type Options struct {
 	Timeout           time.Duration
 	MaxRetries        int
 	RetryAfterMax     time.Duration
+	WorkdayGap        time.Duration
+	RobotsCacheDir    string
 	// Sleep replaces time.Sleep in tests. Production leaves it nil.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
@@ -64,6 +65,8 @@ type Finding struct {
 	Error       string
 	CrawlDelay  time.Duration
 	DisallowAll bool
+	CacheHit    bool
+	CacheError  bool
 }
 
 // Response is a completed HTTP call.
@@ -77,6 +80,7 @@ type Response struct {
 // Client fetches URLs politely. One client is one crawl run (robots cached).
 type Client struct {
 	ua            string
+	timeout       time.Duration
 	http          *http.Client
 	global        chan struct{}
 	hostN         int
@@ -84,10 +88,13 @@ type Client struct {
 	maxRetries    int
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
+	workdayGap    time.Duration
+	workday       workdayGate
+	cacheDir      string
 
 	mu             sync.Mutex
 	hosts          map[string]*hostCtl
-	robots         map[string]*robotsCache
+	robots         map[string]*robotsEntry
 	bytes          int64
 	finding        map[string]Finding
 	metrics        map[string]HostMetrics
@@ -137,14 +144,11 @@ func (c *Client) noteResponse(host string, status int) {
 }
 
 type hostCtl struct {
-	lim *rate.Limiter
-	sem chan struct{}
-}
-
-type robotsCache struct {
-	set    *robots.Set
-	status int
-	err    string
+	lim   *rate.Limiter
+	sem   chan struct{}
+	delay time.Duration
+	// Last Workday start is read and written while holding the family slot.
+	lastStart time.Time
 }
 
 // New builds a client. It does not cap the rate; the CLI does (CR-2).
@@ -167,8 +171,10 @@ func New(opt Options) *Client {
 	if opt.RetryAfterMax <= 0 {
 		opt.RetryAfterMax = 120 * time.Second
 	}
+	if opt.WorkdayGap <= 0 {
+		opt.WorkdayGap = time.Second
+	}
 	tr := &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
 		MaxIdleConns:        opt.GlobalConcurrency,
 		MaxIdleConnsPerHost: opt.HostConcurrency,
 		IdleConnTimeout:     30 * time.Second,
@@ -178,9 +184,9 @@ func New(opt Options) *Client {
 		ForceAttemptHTTP2: false,
 		TLSNextProto:      map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
-	return &Client{
+	c := &Client{
 		ua:             opt.UserAgent,
-		http:           &http.Client{Timeout: opt.Timeout, Transport: tr, CheckRedirect: redirectPolicy},
+		timeout:        opt.Timeout,
 		global:         make(chan struct{}, opt.GlobalConcurrency),
 		hostN:          opt.HostConcurrency,
 		hostRPS:        opt.HostRPS,
@@ -188,11 +194,16 @@ func New(opt Options) *Client {
 		retryAfterMax:  opt.RetryAfterMax,
 		sleep:          opt.Sleep,
 		hosts:          map[string]*hostCtl{},
-		robots:         map[string]*robotsCache{},
+		robots:         map[string]*robotsEntry{},
+		workdayGap:     opt.WorkdayGap,
+		workday:        workdayGate{slot: make(chan struct{}, 1)},
+		cacheDir:       opt.RobotsCacheDir,
 		finding:        map[string]Finding{},
 		metrics:        map[string]HostMetrics{},
 		discoveryPages: map[string]int{},
 	}
+	c.http = &http.Client{Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
+	return c
 }
 
 // ReserveDiscoveryPage enforces a shared host budget even when multiple seeded
@@ -214,15 +225,26 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // redirectPolicy follows at most 5 redirects (RFC 9309). Job API calls stay on
 // the original host. A robots.txt fetch may follow a redirect to another host,
 // because that file is allowed to live elsewhere.
-func redirectPolicy(req *http.Request, via []*http.Request) error {
+func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	// len(via) is how many requests have already completed. Rejecting at 6
 	// stops the 6th redirect and allows 5.
 	if len(via) >= 6 {
 		return errors.New("too many redirects")
 	}
-	robotsFetch := via[0].URL.Path == "/robots.txt"
-	if !robotsFetch && req.URL.Host != via[0].URL.Host {
+	robotsFetch, _ := req.Context().Value(robotsRequestKey{}).(bool)
+	if !robotsFetch && robotsOrigin(req.URL) != robotsOrigin(via[0].URL) {
 		return errors.New("refusing redirect to a different host")
+	}
+	if !robotsFetch {
+		// net/http still holds the previous response here. Use the current
+		// origin's checked policy without making a nested robots request.
+		c.mu.Lock()
+		var policy robotsPolicy
+		if entry := c.robots[robotsOrigin(req.URL)]; entry != nil {
+			policy = entry.policy
+		}
+		c.mu.Unlock()
+		return c.checkPath(req.URL, policy)
 	}
 	return nil
 }
@@ -269,11 +291,11 @@ func (c *Client) Sitemaps(rawURL string) []string {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cache := c.robots[u.Host]
-	if cache == nil || cache.set == nil {
+	entry := c.robots[robotsOrigin(u)]
+	if entry == nil || entry.policy.set == nil {
 		return nil
 	}
-	return append([]string(nil), cache.set.Sitemaps...)
+	return append([]string(nil), entry.policy.set.Sitemaps...)
 }
 
 // Get fetches a URL.
@@ -296,246 +318,106 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body []byte, hea
 	if err != nil {
 		return Response{}, err
 	}
-	if err := c.ensureRobots(ctx, u); err != nil {
-		return Response{}, err
+	return c.fetch(ctx, method, u, body, headers, false)
+}
+
+type attemptKey struct{}
+type robotsRequestKey struct{}
+
+// fetch shares the same retry policy between robots.txt and job requests.
+func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string, isRobots bool) (Response, error) {
+	if isRobots {
+		ctx = context.WithValue(ctx, robotsRequestKey{}, true)
 	}
-	if !c.pathAllowed(u) {
-		return Response{}, fmt.Errorf("%w: %s", ErrRobotsDisallowed, u.Host+u.Path)
-	}
-	var last Response
-	for attempt := 0; attempt <= c.maxRetries; attempt++ {
-		res, retry, err := c.once(ctx, method, u, body, headers)
+	for attempt := 0; ; attempt++ {
+		if !isRobots {
+			if err := c.checkRobots(ctx, u); err != nil {
+				return Response{}, err
+			}
+		}
+		res, err := c.once(context.WithValue(ctx, attemptKey{}, attempt), method, u, body, headers)
 		if err != nil {
 			return res, err
 		}
-		last = res
-		if !retry {
+		if !retryable(res.Status) {
+			if !isRobots && res.Status == http.StatusForbidden {
+				return res, ErrForbidden
+			}
 			return res, nil
 		}
+		status := &StatusError{Status: res.Status, Path: u.Path}
 		wait := retryWait(res.Header, attempt)
 		if wait > c.retryAfterMax {
-			return res, ErrRetryAfterTooLong
+			return res, fmt.Errorf("%w: %w", ErrRetryAfterTooLong, status)
 		}
 		if attempt == c.maxRetries {
-			return res, ErrRetriesExhausted
+			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, status)
 		}
 		if err := c.doSleep(ctx, wait); err != nil {
 			return res, err
 		}
 	}
-	return last, ErrRetriesExhausted
 }
 
-func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string) (Response, bool, error) {
-	release, err := c.acquire(ctx, u.Host)
-	if err != nil {
-		return Response{}, false, err
-	}
-	defer release()
-	noteRequest(ctx)
-
+func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string) (Response, error) {
 	var rdr io.Reader
 	if body != nil {
 		rdr = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), rdr) // #nosec G107 -- URL is a seeded board API or its robots.txt; redirects stay on the same host.
 	if err != nil {
-		return Response{}, false, err
+		return Response{}, err
 	}
-	req.Header.Set("User-Agent", c.ua)
 	req.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.1")
 	req.Header.Set("Accept-Encoding", "gzip")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Set("User-Agent", c.ua)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		c.noteResponse(u.Host, 0)
-		return Response{}, false, err
+		return Response{}, err
 	}
-	c.noteResponse(u.Host, resp.StatusCode)
 	defer resp.Body.Close()
-	wire, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err != nil {
-		return Response{}, false, err
+	out := Response{Status: resp.StatusCode, Header: resp.Header.Clone(), ETag: resp.Header.Get("ETag")}
+	if retryable(out.Status) {
+		return out, nil
 	}
-	if len(wire) > maxBody {
-		return Response{}, false, fmt.Errorf("response larger than %d bytes from %s", maxBody, u.Host)
+	limit := maxBody
+	if isRobots, _ := ctx.Value(robotsRequestKey{}).(bool); isRobots {
+		limit = maxRobotsBody
+	}
+	wire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return Response{}, err
+	}
+	if len(wire) > limit {
+		return Response{}, fmt.Errorf("response larger than %d bytes from %s", limit, u.Host)
 	}
 	c.addBytes(int64(len(wire)))
 	payload := wire
 	if resp.Header.Get("Content-Encoding") == "gzip" && len(wire) > 0 {
 		zr, zerr := gzip.NewReader(bytes.NewReader(wire))
 		if zerr != nil {
-			return Response{}, false, zerr
+			return Response{}, zerr
 		}
-		payload, err = io.ReadAll(io.LimitReader(zr, maxBody+1))
+		payload, err = io.ReadAll(io.LimitReader(zr, int64(limit)+1))
 		_ = zr.Close()
 		if err != nil {
-			return Response{}, false, err
+			return Response{}, err
 		}
 	}
-	out := Response{Status: resp.StatusCode, Header: resp.Header.Clone(), Body: payload, ETag: resp.Header.Get("ETag")}
-	switch resp.StatusCode {
-	case http.StatusForbidden:
-		return out, false, ErrForbidden
-	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
-		return out, true, nil
-	default:
-		return out, false, nil
+	if len(payload) > limit {
+		return Response{}, fmt.Errorf("decoded response larger than %d bytes from %s", limit, u.Host)
 	}
-}
-
-func retryWait(h http.Header, attempt int) time.Duration {
-	if v := h.Get("Retry-After"); v != "" {
-		if sec, err := strconv.Atoi(v); err == nil && sec >= 0 {
-			return time.Duration(sec) * time.Second
-		}
-		if when, err := http.ParseTime(v); err == nil {
-			d := time.Until(when)
-			if d < 0 {
-				return 0
-			}
-			return d
-		}
-	}
-	d := time.Second
-	for i := 0; i < attempt; i++ {
-		d *= 2
-	}
-	return d
-}
-
-func (c *Client) acquire(ctx context.Context, host string) (func(), error) {
-	select {
-	case c.global <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	h := c.host(host)
-	select {
-	case h.sem <- struct{}{}:
-	case <-ctx.Done():
-		<-c.global
-		return nil, ctx.Err()
-	}
-	// A limiter with a non-positive rate would wait forever. Cap the wait so one
-	// host cannot stall the whole crawl. Crawl-delay is already capped in tuneDelay.
-	waitCtx, cancel := context.WithTimeout(ctx, c.retryAfterMax)
-	err := h.lim.Wait(waitCtx)
-	cancel()
-	if err != nil {
-		<-h.sem
-		<-c.global
-		return nil, err
-	}
-	return func() {
-		<-h.sem
-		<-c.global
-	}, nil
-}
-
-func (c *Client) host(host string) *hostCtl {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if h, ok := c.hosts[host]; ok {
-		return h
-	}
-	h := &hostCtl{
-		lim: rate.NewLimiter(rate.Limit(c.hostRPS), 1),
-		sem: make(chan struct{}, c.hostN),
-	}
-	c.hosts[host] = h
-	return h
+	out.Body = payload
+	return out, nil
 }
 
 func (c *Client) addBytes(n int64) {
 	c.mu.Lock()
 	c.bytes += n
 	c.mu.Unlock()
-}
-
-func (c *Client) ensureRobots(ctx context.Context, u *url.URL) error {
-	c.mu.Lock()
-	if _, ok := c.robots[u.Host]; ok {
-		c.mu.Unlock()
-		return nil
-	}
-	c.mu.Unlock()
-
-	robotsURL := u.Scheme + "://" + u.Host + "/robots.txt"
-	ru, err := url.Parse(robotsURL)
-	if err != nil {
-		return err
-	}
-	// One robots.txt fetch. Status codes follow RFC 9309 (CR-2):
-	//   2xx            obey the body
-	//   3xx            already followed, up to 5; anything left over skips the host
-	//   4xx except 429 no rules (allow). Ashby's API host answers 401.
-	//   429            back off, then skip the host for this run
-	//   5xx / timeout  skip the host for this run
-	res, _, err := c.once(ctx, http.MethodGet, ru, nil, nil)
-	if err != nil && res.Status == 0 {
-		c.rememberRobots(u.Host, robotsURL, 0, disallowAll(), true, "fetch failed")
-		return nil
-	}
-	status := res.Status
-	switch {
-	case status == http.StatusTooManyRequests:
-		wait := retryWait(res.Header, 0)
-		note := "429"
-		if wait > c.retryAfterMax {
-			note = "429 retry-after too long"
-		} else if serr := c.doSleep(ctx, wait); serr != nil {
-			return serr
-		}
-		c.rememberRobots(u.Host, robotsURL, status, disallowAll(), true, note)
-		return nil
-	case status >= 200 && status < 300:
-		body := ""
-		if status == http.StatusOK {
-			body = string(res.Body)
-		}
-		set := robots.Parse(body)
-		c.rememberRobots(u.Host, robotsURL, status, set, false, "")
-		return nil
-	case status >= 400 && status < 500:
-		// 401, 403, 404 and the other 4xx codes mean there are no rules.
-		c.rememberRobots(u.Host, robotsURL, status, robots.Parse(""), false, "")
-		return nil
-	default:
-		// 3xx that was not followed, and every 5xx.
-		note := fmt.Sprintf("status %d", status)
-		if status >= 500 {
-			note = "5xx"
-		}
-		c.rememberRobots(u.Host, robotsURL, status, disallowAll(), true, note)
-		return nil
-	}
-}
-
-func disallowAll() *robots.Set {
-	return robots.Parse("User-agent: *\nDisallow: /\n")
-}
-
-func (c *Client) rememberRobots(host, robotsURL string, status int, set *robots.Set, disallowAll bool, errText string) {
-	finding := Finding{
-		Host: host, RobotsURL: robotsURL, Status: status,
-		Error: errText, DisallowAll: disallowAll,
-	}
-	if set != nil && errText == "" {
-		finding.CrawlDelay = set.CrawlDelay(c.ua)
-		c.tuneDelay(host, finding.CrawlDelay)
-		finding.DisallowAll = !set.Allowed(c.ua, "/")
-	}
-	c.storeRobots(host, &robotsCache{set: set, status: status, err: errText}, finding)
-}
-
-func (c *Client) storeRobots(host string, cache *robotsCache, f Finding) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.robots[host] = cache
-	c.finding[host] = f
 }
 
 func (c *Client) tuneDelay(host string, d time.Duration) {
@@ -546,21 +428,13 @@ func (c *Client) tuneDelay(host string, d time.Duration) {
 	if d <= interval {
 		return
 	}
-	if d > c.retryAfterMax {
-		d = c.retryAfterMax
-	}
+	h := c.host(host)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	h, ok := c.hosts[host]
-	if !ok {
-		h = &hostCtl{sem: make(chan struct{}, c.hostN)}
-		c.hosts[host] = h
+	if d > h.delay {
+		h.delay = d
+		h.lim.SetLimit(rate.Every(d))
 	}
-	if h.lim != nil && h.lim.Limit() <= rate.Every(d) {
-		return
-	}
-	// Crawl-delay is stricter than our default: one request per delay.
-	h.lim = rate.NewLimiter(rate.Every(d), 1)
 }
 
 // MinimumHostDelay may tighten a vendor's rate below the global host maximum.
@@ -572,31 +446,6 @@ func (c *Client) MinimumHostDelay(raw string, delay time.Duration) {
 	}
 }
 
-func (c *Client) pathAllowed(u *url.URL) bool {
-	c.mu.Lock()
-	cache := c.robots[u.Host]
-	c.mu.Unlock()
-	if cache == nil || cache.set == nil {
-		return false
-	}
-	path := u.Path
-	if path == "" {
-		path = "/"
-	}
-	ok := cache.set.Allowed(c.ua, path)
-	if !ok {
-		c.mu.Lock()
-		f := c.finding[u.Host]
-		f.DisallowAll = f.DisallowAll || path == "/"
-		if f.Error == "" {
-			f.Error = "disallows " + path
-		}
-		c.finding[u.Host] = f
-		c.mu.Unlock()
-	}
-	return ok
-}
-
 func (c *Client) doSleep(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return nil
@@ -604,12 +453,5 @@ func (c *Client) doSleep(ctx context.Context, d time.Duration) error {
 	if c.sleep != nil {
 		return c.sleep(ctx, d)
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
+	return waitContext(ctx, d)
 }

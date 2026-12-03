@@ -177,7 +177,11 @@ func runCrawl(args []string) int {
 		fmt.Fprintln(os.Stderr, "cannot read seed list")
 		return 1
 	}
-	ctx := context.Background()
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// Leave room for the summary, filesystem output and shutdown before cron's 5h limit.
+	ctx, cancel := context.WithTimeout(signalCtx, 4*time.Hour+45*time.Minute)
+	defer cancel()
 	var st *store.Store
 	if *jsonl == "" {
 		if err := cfg.RequireDatabase(); err != nil {
@@ -216,6 +220,9 @@ func runCrawl(args []string) int {
 		return 1
 	}
 	fmt.Println(sum.String())
+	for _, failed := range sum.Failures {
+		fmt.Printf("failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, failed.Board, failed.Company, failed.Reason)
+	}
 	if *report != "" {
 		data, err := json.MarshalIndent(sum, "", "  ")
 		if err != nil {
@@ -230,9 +237,13 @@ func runCrawl(args []string) int {
 		fmt.Printf("truncated %s\n", name)
 	}
 	for _, f := range sum.Robots {
-		fmt.Printf("robots host=%s status=%d disallow_all=%v crawl_delay=%s error=%s\n", f.Host, f.Status, f.DisallowAll, f.CrawlDelay, f.Error)
+		fmt.Printf("robots host=%s status=%d disallow_all=%v crawl_delay=%s cache_hit=%t cache_error=%t error=%s\n", f.Host, f.Status, f.DisallowAll, f.CrawlDelay, f.CacheHit, f.CacheError, f.Error)
 	}
 	fmt.Printf("drop_location=%d drop_tech=%d\n", sum.DropLocation, sum.DropTech)
+	if ctx.Err() != nil {
+		fmt.Fprintln(os.Stderr, "crawl interrupted:", ctx.Err())
+		return 1
+	}
 	ping(cfg.HealthchecksURL)
 	return 0
 }
@@ -339,6 +350,8 @@ func newClient(cfg config.Config) *httpclient.Client {
 		Timeout:           time.Duration(cfg.HTTPTimeoutSec) * time.Second,
 		MaxRetries:        cfg.MaxRetries,
 		RetryAfterMax:     time.Duration(cfg.RetryAfterMaxSec) * time.Second,
+		WorkdayGap:        time.Duration(cfg.WorkdayGapMillis) * time.Millisecond,
+		RobotsCacheDir:    cfg.RobotsCacheDir,
 	})
 }
 

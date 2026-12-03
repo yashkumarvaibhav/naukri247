@@ -120,7 +120,7 @@ func TestBackoffWithoutRetryAfter(t *testing.T) {
 		return nil
 	})
 	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
-	if err != ErrRetriesExhausted {
+	if !errors.Is(err, ErrRetriesExhausted) {
 		t.Fatalf("err %v", err)
 	}
 	if len(waits) != 3 || waits[0] != time.Second || waits[1] != 2*time.Second || waits[2] != 4*time.Second {
@@ -145,7 +145,7 @@ func TestRetryAfterTooLong(t *testing.T) {
 		return nil
 	})
 	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
-	if err != ErrRetryAfterTooLong {
+	if !errors.Is(err, ErrRetryAfterTooLong) {
 		t.Fatalf("err %v", err)
 	}
 	if hits.Load() != 1 {
@@ -180,7 +180,7 @@ func TestRobots4xxMeansNoRules(t *testing.T) {
 	}
 }
 
-func TestRobots429BacksOffAndSkipsHost(t *testing.T) {
+func TestRobots429RetriesThenSkipsHost(t *testing.T) {
 	var api, robotsHits atomic.Int32
 	var slept []time.Duration
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -198,13 +198,13 @@ func TestRobots429BacksOffAndSkipsHost(t *testing.T) {
 		return nil
 	})
 	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
-	if !errors.Is(err, ErrRobotsDisallowed) {
+	if !errors.Is(err, ErrRobotsUnavailable) {
 		t.Fatalf("err %v", err)
 	}
-	if api.Load() != 0 || robotsHits.Load() != 1 {
+	if api.Load() != 0 || robotsHits.Load() != 4 {
 		t.Fatalf("api=%d robots=%d", api.Load(), robotsHits.Load())
 	}
-	if len(slept) != 1 || slept[0] != 2*time.Second {
+	if len(slept) != 3 || slept[0] != 2*time.Second || slept[1] != 2*time.Second || slept[2] != 4*time.Second {
 		t.Fatalf("slept %v", slept)
 	}
 	found := c.Findings()
@@ -228,7 +228,7 @@ func TestRobots5xxAndTimeoutSkipHost(t *testing.T) {
 		return nil
 	})
 	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
-	if !errors.Is(err, ErrRobotsDisallowed) || api.Load() != 0 {
+	if !errors.Is(err, ErrRobotsUnavailable) || api.Load() != 0 {
 		t.Fatalf("err %v api %d", err, api.Load())
 	}
 
@@ -245,7 +245,7 @@ func TestRobots5xxAndTimeoutSkipHost(t *testing.T) {
 		HostRPS: 1000, Timeout: 150 * time.Millisecond, MaxRetries: 3, RetryAfterMax: 30 * time.Second,
 	})
 	_, err = c2.Get(context.Background(), slow.URL+"/jobs", nil)
-	if !errors.Is(err, ErrRobotsDisallowed) || api2.Load() != 0 {
+	if !errors.Is(err, ErrRobotsUnavailable) || api2.Load() != 0 {
 		t.Fatalf("timeout err %v api %d", err, api2.Load())
 	}
 }
@@ -313,7 +313,7 @@ func TestRobotsFollowsFiveRedirects(t *testing.T) {
 	}))
 	defer srv2.Close()
 	c2 := newClient(nil)
-	if _, err := c2.Get(context.Background(), srv2.URL+"/jobs", nil); !errors.Is(err, ErrRobotsDisallowed) || api2.Load() != 0 {
+	if _, err := c2.Get(context.Background(), srv2.URL+"/jobs", nil); !errors.Is(err, ErrRobotsUnavailable) || api2.Load() != 0 {
 		t.Fatalf("err %v api %d hops %d", err, api2.Load(), hops2.Load())
 	}
 }

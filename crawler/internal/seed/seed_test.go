@@ -11,7 +11,7 @@ func TestRoundTrip(t *testing.T) {
 	path := filepath.Join(dir, "boards.csv")
 	in := []Board{{
 		Company: "Razorpay", Domain: "razorpay.com", Platform: "greenhouse",
-		Token: "razorpaysoftwareprivatelimited", IndiaBased: true, HowFound: "verified",
+		Token: "razorpaysoftwareprivatelimited", IndiaBased: true, HowFound: "verified", InactiveReason: "http_404",
 	}}
 	if err := Write(path, in); err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out) != 1 || out[0].Token != in[0].Token || !out[0].IndiaBased {
+	if len(out) != 1 || out[0].Token != in[0].Token || !out[0].IndiaBased || out[0].InactiveReason != in[0].InactiveReason {
 		t.Fatalf("%+v", out)
 	}
 	bad := filepath.Join(dir, "bad.csv")

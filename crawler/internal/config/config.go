@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,8 @@ type Config struct {
 	HostRPS           float64
 	HTTPTimeoutSec    int
 	WorkdayPageCap    int
+	WorkdayGapMillis  int
+	RobotsCacheDir    string
 	SRPageCap         int
 	RetryAfterMaxSec  int
 	MaxRetries        int
@@ -45,6 +48,8 @@ func Load() (Config, error) {
 		HostRPS:           envFloat("HOST_RPS", 2),
 		HTTPTimeoutSec:    envInt("HTTP_TIMEOUT_SECONDS", 60),
 		WorkdayPageCap:    envInt("WORKDAY_PAGE_CAP", 100),
+		WorkdayGapMillis:  envInt("WORKDAY_MIN_GAP_MILLIS", 1000),
+		RobotsCacheDir:    envStr("ROBOTS_CACHE_DIR", filepath.Join(os.Getenv("N247_HOME"), "out", "robots-cache")),
 		SRPageCap:         envInt("SR_PAGE_CAP", 50),
 		RetryAfterMaxSec:  envInt("RETRY_AFTER_MAX_SECONDS", 120),
 		MaxRetries:        3,
@@ -69,6 +74,7 @@ func Load() (Config, error) {
 	if c.HTTPTimeoutSec < 5 {
 		c.HTTPTimeoutSec = 5
 	}
+	c.WorkdayGapMillis = max(1000, min(c.WorkdayGapMillis, 300_000))
 	if c.WorkdayPageCap < 1 {
 		c.WorkdayPageCap = 1
 	}
