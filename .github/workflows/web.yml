@@ -2,24 +2,13 @@ name: web
 
 on:
   push:
+    branches-ignore: ['task/**']
+    tags: ['**']
   pull_request:
+  workflow_call:
 
 jobs:
-  inputs:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/')
-    uses: ./.github/workflows/ci-inputs.yml
-    with:
-      paths: web/ .github/workflows/web.yml
-
   preview:
-    needs: inputs
-    if: |
-      !cancelled() && (needs.inputs.result == 'skipped' ||
-        (needs.inputs.result == 'success' && needs.inputs.outputs.changed == 'true'))
-    concurrency:
-      # Main runs use independent groups so even queued pushes retain exact-SHA CI.
-      group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.run_id) || '' }}
-      cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/task/') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -94,10 +83,7 @@ jobs:
 
   release-gate-probe:
     # Read-only: proves the minimal token the release workflows use can read the collaborators API. No secrets.
-    needs: inputs
-    if: |
-      !cancelled() && github.event_name == 'push' && (needs.inputs.result == 'skipped' ||
-        (needs.inputs.result == 'success' && needs.inputs.outputs.changed == 'true'))
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read

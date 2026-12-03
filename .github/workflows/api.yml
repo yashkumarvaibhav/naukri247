@@ -1,21 +1,13 @@
 name: api
-on: [push, pull_request]
-jobs:
-  inputs:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/')
-    uses: ./.github/workflows/ci-inputs.yml
-    with:
-      paths: api/ web/ crawler/internal/store/migrations/ .github/workflows/api.yml
+on:
+  push:
+    branches-ignore: ['task/**']
+    tags: ['**']
+  pull_request:
+  workflow_call:
 
+jobs:
   accounts:
-    needs: inputs
-    if: |
-      !cancelled() && (needs.inputs.result == 'skipped' ||
-        (needs.inputs.result == 'success' && needs.inputs.outputs.changed == 'true'))
-    concurrency:
-      # Main runs use independent groups so even queued pushes retain exact-SHA CI.
-      group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.run_id) || '' }}
-      cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/task/') }}
     runs-on: ubuntu-latest
     services:
       postgres:

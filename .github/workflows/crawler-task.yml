@@ -1,0 +1,18 @@
+name: crawler (task)
+
+on:
+  push:
+    branches: ['task/**']
+    paths:
+      - 'crawler/**'
+      - 'data/**'
+      - '.github/workflows/crawler.yml'
+      - '.github/workflows/crawler-task.yml'
+
+concurrency:
+  group: crawler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  crawler:
+    uses: ./.github/workflows/crawler.yml
