@@ -249,7 +249,7 @@ class AccountIntegrationTest {
                 "/api/account/step-up/verify",
                 Map.of("purpose", "two_step_off", "method", "factor", "code", original.get(1)))
             .statusCode());
-    clock.advance(Duration.ofSeconds(3));
+    clock.advance(Duration.ofSeconds(5));
     browser.post(
         "/api/account/step-up/verify",
         Map.of("purpose", "two_step_off", "method", "factor", "code", replacement.getFirst()));
@@ -645,7 +645,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        5,
+        6,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));

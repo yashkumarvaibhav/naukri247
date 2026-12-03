@@ -22,9 +22,15 @@ class AccountSettings {
   }
 
   void password(String token, String current, String next, String confirmation, String ip) {
-    var session = authorize(token, "password");
-    passwords.validate(next, confirmation);
-    var admission = stepUp.admit(session, "", ip);
+    var admission =
+        a.transaction(
+            () -> {
+              var s = a.session(token, true);
+              stepUp.require(s, "password");
+              passwords.validate(next, confirmation);
+              return stepUp.admit(s, "", ip);
+            });
+    AccountStepUp.checkAdmission(admission);
     a.transaction(
         () -> {
           var s = a.session(token, true);
@@ -65,14 +71,13 @@ class AccountSettings {
   }
 
   Map<String, Object> confirmTotp(String token, String code, String ip) {
-    var session =
+    long retry =
         a.transaction(
             () -> {
               var s = a.session(token, true);
               setup(s, false);
-              return s;
+              return limits.factor("user:" + s.user().id(), ip);
             });
-    long retry = limits.factor("user:" + session.user().id(), ip);
     if (retry > 0) throw new ApiError(429, "rate_limited", retry);
     return a.transaction(
         () -> {
@@ -199,18 +204,20 @@ class AccountSettings {
         "DELETE FROM app.sessions WHERE user_id=? AND id<>?", s.user().id(), AccountStepUp.id(s));
   }
 
-  private Accounts.Session authorize(String token, String purpose) {
-    return a.transaction(
-        () -> {
-          var s = a.session(token, true);
-          stepUp.require(s, purpose);
-          return s;
-        });
+  private AuthLimits.Admission admitChange(String token, String purpose, String scope, String ip) {
+    var admission =
+        a.transaction(
+            () -> {
+              var s = a.session(token, true);
+              stepUp.require(s, purpose);
+              return stepUp.admit(s, scope, ip);
+            });
+    AccountStepUp.checkAdmission(admission);
+    return admission;
   }
 
   void delete(String token, String username, String ip) {
-    var session = authorize(token, "delete");
-    stepUp.admit(session, "delete:", ip);
+    admitChange(token, "delete", "delete:", ip);
     // Restricted auth flows also lock their rows while validating. A serialization failure
     // rolls back both account removal and grant consumption, so a single retry is safe.
     try {
@@ -232,7 +239,7 @@ class AccountSettings {
           a.db.update(
               """
               INSERT INTO app.resume_delete_queue(object_key,requested_at,next_attempt_at)
-                SELECT object_key,?,CASE WHEN state='pending' THEN ? ELSE ? END
+                SELECT object_key,?,CASE WHEN state='pending' THEN CAST(? AS timestamptz) ELSE CAST(? AS timestamptz) END
                   FROM app.resume_uploads WHERE user_id=?
                 ON CONFLICT (object_key) DO NOTHING
               """,

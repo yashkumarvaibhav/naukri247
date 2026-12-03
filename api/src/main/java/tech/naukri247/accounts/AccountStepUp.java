@@ -36,15 +36,17 @@ class AccountStepUp {
     validate(purpose);
     if (!"email".equals(method) && !"factor".equals(method))
       throw new ApiError(400, "invalid_method");
-    var session = a.transaction(() -> a.session(token, true));
-    var admission = admit(session, "step-up:", ip);
-    if ("factor".equals(method)) {
-      long retry = limits.factor("user:" + session.user().id(), ip);
-      if (retry > 0) {
-        limits.success(admission.id());
-        throw new ApiError(429, "rate_limited", retry);
-      }
-    }
+    var admission =
+        a.transaction(
+            () -> {
+              var s = a.session(token, true);
+              if ("factor".equals(method)) {
+                long retry = limits.factor("user:" + s.user().id(), ip);
+                if (retry > 0) return new AuthLimits.Admission(null, retry);
+              }
+              return admit(s, "step-up:", ip);
+            });
+    checkAdmission(admission);
     var result =
         a.transaction(
             () -> {
@@ -72,10 +74,12 @@ class AccountStepUp {
   }
 
   AuthLimits.Admission admit(Accounts.Session session, String scope, String ip) {
-    // AuthLimits commits the admission before expensive or rejectable work.
-    var admission = limits.password(scope + "user:" + session.user().id(), ip);
+    // This joins the caller's session transaction and commits before password or proof validation.
+    return limits.password(scope + "user:" + session.user().id(), ip);
+  }
+
+  static void checkAdmission(AuthLimits.Admission admission) {
     if (admission.retry() > 0) throw new ApiError(429, "rate_limited", admission.retry());
-    return admission;
   }
 
   Map<String, Object> user(Accounts.Session session) {

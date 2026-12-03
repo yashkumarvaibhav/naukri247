@@ -23,7 +23,12 @@ class ResumeDeletionQueue {
     this.a = a;
     this.storage = storage;
     String publisher = env.getProperty("NAUKRI247_NTFY_URL", "");
-    URI endpoint = publisher.isBlank() ? null : URI.create(publisher);
+    URI endpoint;
+    try {
+      endpoint = publisher.isBlank() ? null : URI.create(publisher);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalStateException("Invalid cleanup alert endpoint");
+    }
     if (endpoint != null
         && (endpoint.getHost() == null
             || endpoint.getUserInfo() != null
