@@ -222,10 +222,10 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		return false, nil
 	}
 	if bytesEqual(sum, ex.Hash) {
-		_, err = tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
+		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
 		return true, err
 	}
-	_, err = tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		UPDATE jobs.job_sources SET
 			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0
 		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)

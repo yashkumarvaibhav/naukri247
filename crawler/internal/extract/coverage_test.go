@@ -1,0 +1,177 @@
+package extract
+
+import (
+	"encoding/csv"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+type extractionScore struct{ correct, extra, missed int }
+
+func (s *extractionScore) compare(want, got []string) {
+	for _, term := range want {
+		if slices.Contains(got, term) {
+			s.correct++
+		} else {
+			s.missed++
+		}
+	}
+	for _, term := range got {
+		if !slices.Contains(want, term) {
+			s.extra++
+		}
+	}
+}
+
+func (s extractionScore) report(t *testing.T, field string, snippets int, floor float64) {
+	t.Helper()
+	precision := float64(s.correct) / float64(max(1, s.correct+s.extra))
+	recall := float64(s.correct) / float64(max(1, s.correct+s.missed))
+	t.Logf("%s snippets=%d precision=%.4f recall=%.4f tp=%d fp=%d fn=%d",
+		field, snippets, precision, recall, s.correct, s.extra, s.missed)
+	if precision < floor {
+		t.Errorf("%s precision %.4f below %.2f", field, precision, floor)
+	}
+}
+
+func coverageRows(t *testing.T, name string) [][]string {
+	t.Helper()
+	file, err := os.Open("testdata/" + name) // #nosec G304 -- fixture filenames are static below.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	rows, err := csv.NewReader(file).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows[1:]
+}
+
+func TestArchivedCoverage(t *testing.T) {
+	years := coverageRows(t, "archived-experience.csv")
+	if len(years) < 200 {
+		t.Fatalf("only %d archived experience snippets", len(years))
+	}
+	var yearScore extractionScore
+	for _, row := range years {
+		got := ExtractCoverage(row[2], row[3], "", nil)
+		var prediction []string
+		if got.Exp.Known && got.EarlyCareerCue == "" {
+			lo, hi := got.YearBounds()
+			prediction = []string{fmt.Sprintf("%s:%s", bound(lo), bound(hi))}
+		}
+		want := []string{row[4] + ":" + row[5]}
+		yearScore.compare(want, prediction)
+		if !slices.Equal(want, prediction) {
+			t.Logf("job=%s %q expected=%v got=%v", row[0], row[3], want, prediction)
+		}
+	}
+	yearScore.report(t, "years", len(years), .90)
+
+	skills := coverageRows(t, "archived-skills.csv")
+	var skillScore extractionScore
+	headings := map[string]string{
+		"required": "Requirements", "preferred": "Preferred qualifications", "responsibilities": "Responsibilities",
+	}
+	for _, row := range skills {
+		got := ExtractCoverage("", headings[row[3]]+"\n"+row[4], "", nil)
+		req, pref := skillLabels(row[5]), skillLabels(row[6])
+		skillScore.compare(req, got.required)
+		skillScore.compare(pref, got.preferred)
+		if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
+			t.Logf("archive=%s.%s %q required=%v/%v preferred=%v/%v",
+				row[0], row[1], row[4], got.required, req, got.preferred, pref)
+		}
+	}
+	skillScore.report(t, "skills", len(skills), .85)
+}
+
+func bound(n *int16) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(int(*n))
+}
+
+func skillLabels(value string) []string {
+	if value == "" {
+		return nil
+	}
+	out := strings.Split(value, "|")
+	slices.Sort(out)
+	return out
+}
+
+func TestCoverageExperienceProvenance(t *testing.T) {
+	for _, tc := range []struct {
+		title, text, cue, years, suggestion string
+	}{
+		{text: "Who can apply: Freshers can apply.", cue: "freshers", years: "0:1"},
+		{text: "This is a new grad role.", cue: "new grad", years: "0:1"},
+		{text: "Entry-level position.", cue: "entry-level", years: "0:1"},
+		{text: "This role is an internship for six months.", cue: "internship", years: "0:1"},
+		{text: "No prior experience is required.", cue: "no prior experience is required", years: "0:1"},
+		{text: "Minimum of three years of software development experience.", years: "3:"},
+		{text: "3+ years of professional experience.\nPreferred: 5 years of Python experience.", years: "3:"},
+		{text: "Requirements: 5+ years of experience. 3 years of experience with Python.", years: "5:"},
+		{text: "Up to 1 year of experience.", years: ":1"},
+		{text: "We celebrated 10 years of service. This is a 2-year contract."},
+		{text: "This role mentors new grads.", title: "Senior Software Engineer"},
+		{text: "Freshers can apply. No freshers are considered."},
+		{text: "Freshers cannot apply."},
+		{text: "Freshers can apply. 2+ years of experience.", years: "2:"},
+		{title: "Senior Software Engineer", text: "Requirements: 2-4 years of experience. 5+ years of relevant experience."},
+		{title: "Senior Software Engineer", text: "Freshers can apply."},
+		{title: "Senior Software Engineer (L4)", suggestion: "senior"},
+		{title: "Technical Lead", suggestion: "lead/staff"},
+		{title: "Senior / Junior Software Engineer"},
+		{title: "SDE II"},
+		{title: "Software Engineer L4"},
+		{title: "Software Engineer Intern"},
+	} {
+		got := ExtractCoverage(tc.title, tc.text, "unknown", nil)
+		facts := got.details()
+		years := ""
+		if got.Exp.Known {
+			lo, hi := got.YearBounds()
+			years = bound(lo) + ":" + bound(hi)
+		}
+		suggestion := ""
+		if got.Suggested != nil {
+			suggestion = got.Suggested.Cohort
+		}
+		if years != tc.years || got.EarlyCareerCue != tc.cue || suggestion != tc.suggestion ||
+			facts.EmployerNumericExperience != (tc.years != "" && tc.cue == "") {
+			t.Errorf("%q %q: years=%q cue=%q suggestion=%q numeric=%v", tc.title, tc.text, years, got.EarlyCareerCue, suggestion, facts.EmployerNumericExperience)
+		}
+	}
+}
+
+func TestCoverageSeparatesSkillEvidence(t *testing.T) {
+	text := `About us
+We use Redis and we go through Python reports.
+Responsibilities
+Operate Jenkins. Mentor interns.
+Technical skills: Proficient in C/C++, R, Go, Swift and Rust.
+Experience with Java and Spring. Excellent ability to excel in a spring release.
+Nice to have: Advanced Excel, Kubernetes and Python.
+Python is required.
+No prior Rust experience is required.
+Benefits
+Free GitHub Copilot courses.`
+	got := ExtractCoverage("", text, "", nil)
+	req := skillLabels("C|C++|Go|Java|R|Rust|Spring|Swift")
+	pref := skillLabels("Kubernetes|Microsoft Excel|Python")
+	if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
+		t.Fatalf("required=%v want %v preferred=%v want %v", got.required, req, got.preferred, pref)
+	}
+	got = ExtractCoverage("", "Hands-on experience with SQL and Java. Java and Docker are preferred.", "", nil)
+	if !slices.Equal(got.required, []string{"Java", "SQL"}) || !slices.Equal(got.preferred, []string{"Docker"}) {
+		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
+	}
+}
