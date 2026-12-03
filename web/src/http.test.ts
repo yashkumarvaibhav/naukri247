@@ -268,6 +268,35 @@ test("a missing snapshot is a calm page, not an empty response", async () => {
   assert.match(await detail.text(), /this job isn&#39;t in the saved list/);
 });
 
+test("fresher filter reaches the API and survives paging, panel returns and saved fallback", async () => {
+  const fresher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname !== "/api/jobs") return apiFetch(input, init);
+    calls.push(url.pathname + url.search);
+    assert.equal(url.searchParams.get("fresher"), "1");
+    const card = {
+      slug: "9015", title: "Software Engineering Intern", company: "Acme", domains: ["software_it"],
+      jobType: "internship", fresherFriendly: true, fresherReason: "internship",
+    };
+    return url.searchParams.get("field") === "hardware_electronics"
+      ? Response.json({ jobs: [], total: 0 })
+      : Response.json({ jobs: [card], total: 23, next: "1730000000000000_9015" });
+  };
+  const body = await text(await get("/jobs?fresher=1&type=internship", "", fresher));
+  assert.match(body, /name="fresher" value="1" checked/);
+  assert.match(body, /class="chip type fresher-badge" title="Fresher-friendly">Internship<\/span>/);
+  assert.match(body, /href="\/jobs\/9015\?from=%2Fjobs%3Ffresher%3D1%26type%3Dinternship"/);
+  assert.match(body, /href="\/jobs\?fresher=1&amp;type=internship&amp;after=1730000000000000_9015&amp;page=2" rel="next"/);
+  const empty = await text(await get("/jobs?fresher=1&field=ece&type=full-time", "", fresher));
+  assert.match(empty, /No fresher-friendly jobs match these filters right now\./);
+  assert.match(empty, /href="\/jobs\?field=hardware_electronics&amp;type=full-time">Clear fresher filter/);
+
+  const saved = await text(await get("/jobs?fresher=1", "", jobsAnswer(503)));
+  assert.match(saved, /The fresher-friendly filter is paused while you&#39;re viewing the saved list/);
+  assert.match(saved, /Showing 1–14 of 14/);
+  assert.doesNotMatch(saved, /class="chip fresher-badge"/);
+});
+
 test("live list: job type filter and badge, API query, cursor pages, no saved-list notice", async () => {
   calls.length = 0;
   const body = await text(await get("/jobs?q=engineer&field=ece&ymin=1&ymax=9&unknown=0&type=internship"));

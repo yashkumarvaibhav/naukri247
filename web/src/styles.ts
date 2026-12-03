@@ -330,6 +330,7 @@ input[type="search"], input[type="text"], input[type="number"] {
   font-size: 12px;
 }
 .chip.type { border-color: var(--accent); color: var(--text); }
+.chip.fresher-badge { border-color: var(--line); background: var(--surface-2); color: var(--text); }
 .notice { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin: 14px 0; color: var(--text); max-width: 72ch; }
 .description { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; max-width: 72ch; }
 .description h2 { font-size: 20px; margin: 0 0 10px; }
@@ -870,6 +871,7 @@ html.intro-on { overflow: hidden; }
 .filters-rail legend { margin-bottom:0; padding-inline:4px; }
 .filters-rail :is(.choices label, .check) { line-height:1.35; }
 .filters-rail .check { margin-top:8px; }
+.filters-rail .fresher-filter { margin-top:0; padding-inline:8px; }
 .filters-rail input[type="search"] { min-width:0; padding-inline:8px; }
 @media (width >= 900px) {
   .filters-rail .choices label { min-height:36px; }

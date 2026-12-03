@@ -245,10 +245,10 @@ class JobsIntegrationTest {
         s.executeUpdate(
             """
             INSERT INTO jobs.jobs (
-              id, company_id, title, domains, country_codes, job_type,
+              id, company_id, title, domains, country_codes, job_type, work_mode,
               first_seen_at, apply_url, description, description_hash, content_hash, fresher_friendly)
             OVERRIDING SYSTEM VALUE
-            SELECT 9100 + n, company_id, 'Cursor fixture ' || n, domains, country_codes, job_type,
+            SELECT 9100 + n, company_id, 'Cursor fixture ' || n, domains, country_codes, job_type, work_mode,
               first_seen_at, apply_url || '/' || n, description, description_hash, content_hash, n <> 12
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
@@ -359,7 +359,9 @@ class JobsIntegrationTest {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt"),
+            "postedAt",
+            "fresherFriendly",
+            "fresherReason"),
         card.keySet());
     var paypal = json("/api/jobs/9001");
     assertEquals(
@@ -555,9 +557,14 @@ class JobsIntegrationTest {
     String sql = Jobs.PREVIEW_SQL.toLowerCase(Locale.ROOT);
     for (String forbidden :
         List.of(
-            "description", "apply", "location", "salary", "domains", "experience", "job_type",
-            "fresher"))
-      assertFalse(sql.contains(forbidden), forbidden);
+            "description",
+            "apply",
+            "location",
+            "salary",
+            "domains",
+            "experience",
+            "job_type",
+            "fresher")) assertFalse(sql.contains(forbidden), forbidden);
     var open = get("/api/jobs/9001/preview", null);
     assertEquals(200, open.statusCode(), open.body());
     assertEquals("private, no-store", open.headers().firstValue("Cache-Control").orElse(""));

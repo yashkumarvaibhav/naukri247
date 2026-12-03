@@ -3,7 +3,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
+import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
@@ -141,10 +141,15 @@ function shell(options: {
 }
 
 function jobCard(job: PreviewJob, href: string, selected = false): string {
-  const type = job.jobType !== undefined && job.jobType !== "not-stated"
-    ? `<span class="chip type">${escapeHtml(jobTypeLabel(job.jobType))}</span>`
+  const type = job.jobType !== undefined && job.jobType !== "not-stated" ? jobTypeLabel(job.jobType) : null;
+  const fresher = fresherLabel(job);
+  const sharedChip = fresher !== null && fresher === type;
+  const typeChip = type !== null && !sharedChip ? `<span class="chip type">${escapeHtml(type)}</span>` : "";
+  const fresherTitle = job.fresherReason === "low_experience_minimum" ? "Minimum experience" : "Fresher-friendly";
+  const fresherChip = fresher !== null
+    ? `<span class="chip fresher-badge${sharedChip ? " type" : ""}" title="${fresherTitle}">${escapeHtml(fresher)}</span>`
     : "";
-  const chips = type + job.domains
+  const chips = typeChip + fresherChip + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
   return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
@@ -254,6 +259,7 @@ function filters(query: JobQuery): string {
       <label for="q">Keywords</label>
       <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, city">
     </div>
+    <label class="check fresher-filter"><input id="fresher" type="checkbox" name="fresher" value="1"${checked(query.fresher)}> Fresher-friendly</label>
     <fieldset>
       <legend>Field</legend>
       <div class="choices">
@@ -302,6 +308,10 @@ function listState(query: JobQuery, view: ListView): string {
     return `<div class="empty"><p>The minimum years is higher than the maximum. Lower the minimum, or clear one of the boxes.</p><div class="actions"><a class="btn" href="${escapeHtml(jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", page: 1, orderInvalid: false }))}">Clear experience</a></div></div>`;
   }
   if (view.total === 0) {
+    if (query.fresher && view.live) {
+      const clearFresher = jobsHref(query, { fresher: false, page: 1 });
+      return `<div class="empty"><p>No fresher-friendly jobs match these filters right now.</p><div class="actions"><a class="btn primary" href="${escapeHtml(clearFresher)}">Clear fresher filter</a></div></div>`;
+    }
     const clearExperience = jobsHref(query, { min: null, max: null, minRaw: "", maxRaw: "", includeUnknown: true, page: 1 });
     return `<div class="empty"><p>${EMPTY_FILTERS_MESSAGE}</p><div class="actions"><a class="btn primary" href="/jobs">Show all jobs</a><a class="btn" href="${escapeHtml(clearExperience)}">Clear experience</a></div></div>`;
   }
@@ -358,8 +368,9 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
     query.unrecognizedField ? "That field isn't in this list. Showing all jobs." : "",
     query.unrecognizedType ? "That job type isn't in this list. Showing all job types." : "",
     view.typePaused ? "The saved list doesn't have job types, so that filter is paused until live jobs are back." : "",
+    query.fresher && !view.live ? "The fresher-friendly filter is paused while you're viewing the saved list." : "",
   ].filter((note) => note !== "").map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("");
-  const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
+  const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.fresher || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
   const lede = view.live ? "" : '<p class="lede">Explore the saved jobs.</p>';
@@ -575,7 +586,10 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   const workFact = work ? `<div><dt>Work mode</dt><dd>${work}${"workModeFromDescription" in job && job.workModeFromDescription ? '<span class="fact-note">From the description</span>' : ""}</dd></div>` : "";
   const date = postedLabel(job.postedAt);
   const posted = date.startsWith("Posted ") && date !== "Posted date not stated" ? `<div><dt>Posted</dt><dd>${escapeHtml(date.slice(7))}</dd></div>` : "";
-  const facts = experienceFact(job) + payFacts(job) + workFact + type + posted;
+  const fresher = fresherLabel(job);
+  const minimumNote = job.fresherReason === "low_experience_minimum" ? '<span class="fact-note">Minimum experience</span>' : "";
+  const fresherFact = fresher === null ? "" : `<div class="fresher-fact"><dt>Fresher-friendly</dt><dd>${escapeHtml(fresher)}${minimumNote}</dd></div>`;
+  const facts = experienceFact(job) + fresherFact + payFacts(job) + workFact + type + posted;
   let about = "";
   if ("description" in job) {
     const body = descriptionHtml(job.description);

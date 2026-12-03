@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, groupInr, moneyInterval, yearInterval } from "./labels.ts";
-import { parseJobFacts, parseLiveCard, parseLiveJob } from "./live.ts";
+import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, yearInterval } from "./labels.ts";
+import { parseJobFacts, parseLiveCard, parseLiveJob, parseSharedPreview } from "./live.ts";
 import { renderJobPanel, renderSharedJob } from "./render.ts";
 import type { LiveJob, PreviewJob } from "./types.ts";
 
@@ -19,6 +19,45 @@ const base = {
   description: "Build tools.",
   descriptionTruncated: false,
 };
+
+test("fresher labels require both the true flag and a recognized reason", () => {
+  const labels = {
+    low_experience_minimum: "0–1 years",
+    internship: "Internship",
+    early_career_title: "Early-career role",
+    entry_level_eligibility: "Freshers can apply",
+    freshers_can_apply: "Freshers can apply",
+    graduate_eligibility: "Early-career role",
+    eligible_batch: "Early-career role",
+    apprenticeship: "Early-career role",
+    no_experience_required: "Freshers can apply",
+  };
+  for (const [fresherReason, label] of Object.entries(labels)) {
+    const job = parseLiveJob({ ...base, fresherFriendly: true, fresherReason });
+    assert.ok(job);
+    assert.equal(fresherLabel(job), label, fresherReason);
+    assert.ok(panel(job).includes(`<dt>Fresher-friendly</dt><dd>${label}`), fresherReason);
+  }
+  for (const override of [
+    { fresherFriendly: false, fresherReason: "internship" },
+    { fresherFriendly: "true", fresherReason: "internship" },
+    { fresherFriendly: true, fresherReason: "constructor" },
+    { fresherFriendly: true, fresherReason: null },
+  ]) {
+    const job = parseLiveJob({ ...base, ...override });
+    assert.ok(job);
+    assert.equal(fresherLabel(job), null);
+    assert.doesNotMatch(panel(job), /class="fresher-fact"/);
+  }
+  const numeric = parseLiveJob({
+    ...base, experienceMin: 0, experienceMax: 2, fresherFriendly: true, fresherReason: "low_experience_minimum",
+  });
+  assert.match(panel(numeric!), /<dt>Experience<\/dt><dd>0–2 years<\/dd>/);
+  assert.match(panel(numeric!), /<dd>0–1 years<span class="fact-note">Minimum experience/);
+  const preview = { title: "Graduate Engineer", company: "Acme" };
+  assert.deepEqual(parseSharedPreview(preview), preview);
+  assert.equal(parseSharedPreview({ ...preview, fresherFriendly: true, fresherReason: "internship" }), null);
+});
 
 function panel(job: LiveJob | PreviewJob): string {
   return renderJobPanel(job, "/jobs", "https://preview.local");

@@ -1,4 +1,4 @@
-import type { Domain, JobType, PreviewJob } from "./types.ts";
+import type { Domain, FresherReason, JobType, PreviewJob } from "./types.ts";
 import { formatIstDate } from "./time.ts";
 
 export function domainLabel(domain: Domain): string {
@@ -32,6 +32,22 @@ export function yearInterval(min: number | null, max: number | null): string {
 
 export function experienceLabel(job: PreviewJob): string {
   return yearInterval(job.experienceMin, job.experienceMax);
+}
+
+const FRESHER_LABELS: Record<FresherReason, string> = {
+  low_experience_minimum: "0–1 years",
+  internship: "Internship",
+  early_career_title: "Early-career role",
+  entry_level_eligibility: "Freshers can apply",
+  freshers_can_apply: "Freshers can apply",
+  graduate_eligibility: "Early-career role",
+  eligible_batch: "Early-career role",
+  apprenticeship: "Early-career role",
+  no_experience_required: "Freshers can apply",
+};
+
+export function fresherLabel(job: PreviewJob): string | null {
+  return job.fresherFriendly && job.fresherReason ? FRESHER_LABELS[job.fresherReason] : null;
 }
 
 /** Indian digit grouping for a rupee amount. 2400000 → 24,00,000. */
