@@ -67,6 +67,11 @@ At `42d6874`, [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/4
 suites and failed the final Java formatting comparison. The next commit uses the line wrap from the CI
 formatted-source artifact and adds migration-upgrade and legacy-cache regression coverage.
 
+At `a35cb22`, [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47034367509) passed.
+The [crawler upgrade test](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47034367394) failed
+because the fixture created the API role after 009 had run. The corrected fixture supplies the existing
+009 schema and view grants before applying 013, matching an installation that already serves job reads.
+
 02d-b is tested on GitHub Actions. Check the latest branch SHA for green `api (task)`, `web (task)`, and
 `crawler (task)` workflows. The API run includes connected and production-build browser checks.
 [Branch runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02d-catalog-freshness)

@@ -620,7 +620,7 @@ class JobsIntegrationTest {
   }
 
   @Test
-  void apiLoginReadsOnlyThePublishedViewAndCannotWrite() {
+  void apiLoginReadsOnlyTheJobsViewsAndCannotWrite() {
     assertEquals("naukri247_api", db.queryForObject("SELECT current_user", String.class));
     assertEquals(24L, db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class));
     for (String sql :

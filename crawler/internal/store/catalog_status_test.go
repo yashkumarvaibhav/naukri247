@@ -21,8 +21,11 @@ func TestCatalogStatusProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate an installation that has main's migrations (including 015) and
-	// stored run summaries before migration 013 arrives.
+	// stored run summaries before migration 013 arrives. Give the test role,
+	// created after testStore migrated, the existing grants from 009.
 	if _, err := s.pool.Exec(ctx, `
+		GRANT USAGE ON SCHEMA jobs TO naukri247_api;
+		GRANT SELECT ON jobs.published_jobs TO naukri247_api;
 		DROP VIEW jobs.catalog_status;
 		ALTER TABLE jobs.crawl_runs DROP COLUMN catalog_refreshed_at;
 		DELETE FROM jobs.schema_migrations WHERE version = '013';

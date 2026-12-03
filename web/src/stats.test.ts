@@ -70,9 +70,10 @@ test("unknown catalog freshness leaves live and cached totals without an age", a
 
 test("the new Worker ignores listing dates from the legacy totals cache", async () => {
   const legacyKey = "https://naukri247.internal/cache/home-stats";
+  const entries = new Map([[legacyKey, Response.json({ stats: BODY, fetchedAt: T0 })]]);
   const cache = {
-    match: async (key: string) => key === legacyKey ? Response.json({ stats: BODY, fetchedAt: T0 }) : undefined,
-    put: async () => {},
+    match: async (key: string) => entries.get(key)?.clone(),
+    put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
   };
   const previous = Object.getOwnPropertyDescriptor(globalThis, "caches");
   Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: cache } });
@@ -88,6 +89,10 @@ test("the new Worker ignores listing dates from the legacy totals cache", async 
   assert.equal(seen.length, 1);
   assert.match(html, /<strong>12,345<\/strong> open jobs/);
   assert.doesNotMatch(html, /data-stats-updated/);
+  assert.equal(entries.size, 2);
+  const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
+  assert.match(cached, /Last known numbers<\/div>/);
+  assert.doesNotMatch(cached, /data-stats-updated/);
 });
 
 test("API down: last cached numbers with their time; never an error or blank", async () => {
