@@ -179,6 +179,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
     searchData(201, "POST", "/saved", owner, "{\"name\":\"Before deletion\",\"filters\":{}}");
     db.update("DELETE FROM app.sessions WHERE user_id=?", owner.id);
+    db.update("DELETE FROM app.security_log WHERE user_id=?", owner.id);
     db.update("DELETE FROM app.users WHERE id=?", owner.id);
     assertEquals(
         0,
