@@ -20,7 +20,7 @@ function select(label: string, name: string, options: [string, string][]): strin
 export function forYouTemplate(filterIcon: string): string {
   return `<template id="for-you-template"><div class="browse matching-browse" id="job-results">
     <div class="jobs-intro">
-      <h1 class="page-title">Browse jobs</h1>
+      <p class="page-title">Browse jobs</p>
       ${jobsViewSwitch(true)}
       <p class="meta" data-match-count></p>
       <button class="btn tiny" type="button" data-results-toggle aria-controls="job-results" hidden>Show results</button>
@@ -447,23 +447,23 @@ function forYouClient(
 
   function applyFilters(form: HTMLFormElement): void {
     const formData = new FormData(form);
-    const updated: Filters = {};
+    const overrides: Filters = {};
     const value = (name: string) => String(formData.get(name) ?? "").trim();
-    if (value("field")) updated.field = value("field");
-    if (value("remoteIndia")) updated.remoteIndia = value("remoteIndia") === "true";
+    if (value("field")) overrides.field = value("field");
+    if (value("remoteIndia")) overrides.remoteIndia = value("remoteIndia") === "true";
     for (const name of ["jobTypes", "workModes"]) {
       const selected = value(name);
-      if (selected) updated[name] = selected === "any" ? [] : [selected];
+      if (selected) overrides[name] = selected === "any" ? [] : [selected];
     }
     for (const name of ["postedWithinDays", "experienceMin", "experienceMax", "minimumMatchPercent"]) {
-      if (value(name)) updated[name] = Number(value(name));
+      if (value(name)) overrides[name] = Number(value(name));
     }
     for (const name of ["fresherFriendly", "hideUnknownExperience", "hideUnknownLocation"]) {
-      if (formData.has(name)) updated[name] = true;
+      if (formData.has(name)) overrides[name] = true;
     }
     const locations = value("locations").split(",").map(city => city.trim()).filter(Boolean);
-    if (locations.length) updated.locations = locations;
-    filters = updated;
+    if (locations.length) overrides.locations = locations;
+    filters = overrides;
     showMore = false;
     resetAndRead();
   }

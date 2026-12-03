@@ -1003,8 +1003,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
     changed: function(settled) {
       var panel = detailPane();
       syncChrome();
+      listTitle(!panel);
       if (panel) {
-        listTitle(false);
         matching?.paintWhy(panel);
         syncListContext(panel);
         if (settled) paintOutsideResults(panel, !cardFor(panel.dataset.jobId));

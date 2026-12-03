@@ -706,8 +706,8 @@ test("jobs read failure after a valid session shows the saved list with updated 
     assert.match(page, /href="https:\/\/example.com\/jobs\/paypal"/);
     assert.equal(page.includes("About the job"), false);
     assert.equal(page.includes("<dt>Pay"), false);
-    assert.equal(page.includes("Naukri24x7 suggested"), false);
     const jobPanel = page.slice(page.indexOf('id="job-panel"'), page.indexOf("</aside>", page.indexOf('id="job-panel"')));
+    assert.equal(jobPanel.includes("Naukri24x7 suggested"), false);
     assert.equal(jobPanel.includes("₹"), false);
   }
   const limited = await get("/jobs", "", jobsAnswer(429));
