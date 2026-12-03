@@ -265,6 +265,11 @@ test("keeps errors in the view and resets private state after a profile save and
     expect([401, 403]).toContain(signedOut.status());
     expect(signedOut.headers()["cache-control"]).toBe("private, no-store");
     expect(await signedOut.text()).not.toContain("matchPercent");
+    const shared = await page.request.get("/jobs/9015");
+    expect(shared.status()).toBe(200);
+    const html = await shared.text();
+    expect(html).toContain("Software Engineering Intern");
+    expect(html).not.toMatch(/Why this job|matchPercent|naukri247-profile|for-you-template/);
   } finally {
     await other.close();
   }
