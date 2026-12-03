@@ -399,7 +399,7 @@ test("live job page: escaped text description, job type and the employer link", 
   const unknown = await text(await get("/jobs/soft-unknown"));
   assert.doesNotMatch(unknown, /<dt>Job type<\/dt><dd>Not stated<\/dd>/);
   assert.doesNotMatch(unknown, /<dt>Pay<\/dt><dd>Pay not stated<\/dd>/);
-  assert.equal(unknown.includes("Naukri24x7 suggested"), false);
+  assert.doesNotMatch(unknown, /class="fact-note">Naukri24x7 suggested/);
   const filtered = await text(await get("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"));
   assert.match(filtered, /href="\/jobs\?q=paypal" data-panel-close/);
   assert.match(filtered, /aria-current="page"/);

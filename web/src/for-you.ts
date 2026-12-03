@@ -90,11 +90,19 @@ interface RankedCard {
   jobType: JobType;
   postedAt: string | null;
   workMode: string | null;
+  pay?: Compensation | null;
+  stipend?: Compensation | null;
   fresherFriendly: boolean;
   fresherReason?: FresherReason;
   matchPercent: number;
   band: Band | "Show more";
   reasons: Reasons | null;
+}
+interface Compensation {
+  min: number | null;
+  max: number | null;
+  unit: "INR/year" | "INR/month";
+  basis?: "ctc" | "fixed" | null;
 }
 interface RankedPage {
   jobs: RankedCard[];
@@ -135,7 +143,7 @@ function forYouClient(
   let flight: AbortController | null = null;
   let retryAt = 0;
   let retryTimer = 0;
-  let checking = false;
+  let checking: AbortController | null = null;
   let stopped = false;
   let showMore = false;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("naukri247-profile");
@@ -158,7 +166,7 @@ function forYouClient(
     if (controls) controls.hidden = false;
   }
   function clear(): void {
-    observer.disconnect();
+    observer?.disconnect();
     next = null;
     jobs.clear();
     mountedBands.clear();
@@ -172,6 +180,8 @@ function forYouClient(
   function cancel(): void {
     flight?.abort();
     flight = null;
+    checking?.abort();
+    checking = null;
     if (browse) control("[data-match-pending]").hidden = true;
     window.clearTimeout(retryTimer);
   }
@@ -207,6 +217,19 @@ function forYouClient(
     chip.dataset.band = String(bands.indexOf(band));
     return chip;
   }
+  function compensation(value: Compensation | null | undefined): string {
+    if (!value || (value.unit !== "INR/year" && value.unit !== "INR/month")) return "";
+    const { min, max } = value;
+    if (!(min === null || Number.isSafeInteger(min) && min > 0) || !(max === null || Number.isSafeInteger(max) && max > 0)) return "";
+    if (min !== null && max !== null && min > max) return "";
+    const rupees = (amount: number) => "₹" + amount.toLocaleString("en-IN");
+    const lower = min === null ? "" : rupees(min);
+    const upper = max === null ? "" : rupees(max);
+    if (!lower && !upper) return "";
+    const range = !lower ? "Up to " + upper : !upper ? "From " + lower : lower === upper ? lower : lower + "–" + upper;
+    const basis = value.basis === "ctc" ? " CTC" : value.basis === "fixed" ? " fixed" : "";
+    return range + (value.unit === "INR/year" ? " a year" : " a month") + basis;
+  }
   function card(job: RankedCard): HTMLAnchorElement {
     const link = element("a", "card");
     // The panel navigator reads the original relative href, including its list return context.
@@ -222,6 +245,10 @@ function forYouClient(
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const metadata = [locations, mode, suggestion ? "" : experience, posted].filter(Boolean).join(" · ");
     link.append(element("p", "meta", job.company), headline, element("p", "meta", metadata));
+    const pay = compensation(job.pay);
+    const stipend = compensation(job.stipend);
+    if (pay) link.append(element("p", "meta", pay));
+    if (stipend) link.append(element("p", "meta", stipend + " stipend"));
     if (suggestion) link.append(element("p", "meta fact-note", suggestion));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
@@ -377,7 +404,7 @@ function forYouClient(
     flight = controller;
     const loadMore = control<HTMLButtonElement>("[data-match-next]");
     loadMore.disabled = true;
-    observer.disconnect();
+    observer?.disconnect();
     message("");
     const pending = control("[data-match-pending]");
     const timer = window.setTimeout(() => { pending.hidden = false; }, waitDelay);
@@ -405,7 +432,7 @@ function forYouClient(
       } else if (response.status === 410 || data.code === "invalid_cursor") {
         next = null;
         loadMore.hidden = true;
-        message("These results are ready for a fresh search.", action("Refresh results", () => { void readPage(false); }));
+        message("Refresh to see current matches.", action("Refresh results", () => { void readPage(false); }));
       } else if (response.status === 400 || response.status === 413) {
         message(data.code === "experience_order" ? "The minimum experience must be at or below the maximum." : "Check your search filters and try again.", action("Edit filters", editFilters));
         editFilters();
@@ -429,7 +456,7 @@ function forYouClient(
         loadMore.hidden = !next;
         if (!jobs.size) message(data.hasShowMore ? "No matches at 40% or above." : "No jobs match these filters right now.");
         workspace.changed(true);
-        if (next) observer.observe(loadMore);
+        if (next) observer?.observe(loadMore);
       }
     } catch {
       if (currentRequest(signal)) message("Matches are taking a break. Try again or browse All jobs.", retry(append));
@@ -474,7 +501,7 @@ function forYouClient(
     workspace.changed(false);
     void readPage(false);
   }
-  const observer = new IntersectionObserver(entries => {
+  const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
     const button = entries[0]?.target as HTMLButtonElement | undefined;
     if (entries[0]?.isIntersecting && button?.isConnected && !button.hidden && !button.disabled) void readPage(true);
   });
@@ -508,13 +535,14 @@ function forYouClient(
 
   async function revalidate(): Promise<void> {
     if (!browse || stopped || !sessionId || flight || checking) return;
-    checking = true;
+    const controller = new AbortController();
+    checking = controller;
     try {
-      await session(new AbortController().signal);
+      await session(controller.signal);
     } catch {
       // Keep the open list during a transient outage. A new page still requires a live session.
     } finally {
-      checking = false;
+      if (checking === controller) checking = null;
     }
   }
   window.addEventListener("focus", () => { void revalidate(); });

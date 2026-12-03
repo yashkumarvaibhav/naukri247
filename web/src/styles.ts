@@ -1032,7 +1032,7 @@ html.intro-on { overflow: hidden; }
   }
   .cards .card { border-radius: 24px; }
   .pair-card { border-radius: 28px; }
-  :is(.account-menu > div, .share-menu[open] > div, .filters-rail fieldset, .job-panel .job-facts,
+  :is(.account-menu > div, .share-menu[open] > div, .filters-rail fieldset, .job-panel .job-facts, .match-why,
     .profile-completion, .profile-resume, .resume-card, .profile-panel .profile-tools) {
     corner-shape: squircle;
     border-radius: 16px;
