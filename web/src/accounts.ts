@@ -1,5 +1,6 @@
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
+  "/api/matching/jobs": ["POST"],
   "/api/profile/resume": ["GET", "POST"],
   "/api/profile": ["GET", "PUT"], "/api/profile/catalog": ["GET"],
   "/api/auth/bootstrap": ["GET"], "/api/auth/me": ["GET"], "/api/auth/username": ["GET"],
@@ -91,6 +92,11 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const callback = url.pathname === "/api/auth/google/callback";
   const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+  if (url.pathname === "/api/matching/jobs") {
+    const headers = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
+    if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers });
+    if (url.search || url.href.endsWith("?")) return Response.json({ code: "invalid_matching_filters" }, { status: 400, headers });
+  }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
   const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token"]);

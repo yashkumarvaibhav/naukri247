@@ -62,3 +62,39 @@ test("direct API forwarding refuses alias mutations and canonicalizes callback b
   assert.equal(callback.status, 308); assert.equal(callback.headers.get("location"), "https://naukri247.tech/api/auth/google/callback?code=fixture&state=fixture");
   assert.equal(callback.headers.has("set-cookie"), false); assert.equal(calls, 0);
 });
+
+test("matching is a private same-origin POST with an unchanged JSON body", async () => {
+  const origin = "https://naukri247.tech";
+  const path = "/api/matching/jobs";
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "fixture" };
+  const body = JSON.stringify({ filters: { locations: ["Pune"] }, cursor: "fixture-cursor" });
+  const headers = { origin, cookie: "__Host-naukri247_session=fixture", "x-csrf-token": "fixture-token", "content-type": "application/json" };
+  let calls = 0;
+  const upstream: typeof fetch = async (url, init) => {
+    calls++;
+    assert.equal(String(url), "https://api.test" + path);
+    assert.equal(init?.method, "POST");
+    const sent = new Headers(init.headers);
+    for (const [key, value] of Object.entries(headers)) assert.equal(sent.get(key), value);
+    assert.equal(sent.get("x-naukri247-gateway"), "fixture");
+    assert.equal(new TextDecoder().decode(init.body), body);
+    return Response.json({ code: "too_many_searches" }, { status: 429, headers: { "retry-after": "4", "cache-control": "public" } });
+  };
+  const refused = [
+    [new Request(origin + path), 404],
+    [new Request(origin + path + "?cursor=fixture", { method: "POST", body, headers }), 400],
+    [new Request(origin + path, { method: "POST", body, headers: { ...headers, origin: "https://other.test" } }), 403],
+    [new Request(origin + path, { method: "POST", body: "x".repeat(8193), headers }), 413],
+  ] as const;
+  for (const [request, status] of refused) {
+    const response = await forwardAccount(request, env, upstream);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal(calls, 0);
+  const response = await forwardAccount(new Request(origin + path, { method: "POST", body, headers }), env, upstream);
+  assert.equal(calls, 1);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "4");
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+});
