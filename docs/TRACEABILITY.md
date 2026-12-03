@@ -87,7 +87,7 @@ no production rollout or profile/matching completion is claimed.
 | AU-9 | done | `GoogleLogin`, expiring one-use state/cookie flow | signature/issuer/audience/expiry/nonce/verified-email/unsigned/replay/PKCE/link rejection, documented issuers, mixed identity race; connected OIDC browser case | Authorization code + PKCE, stable sub only; access tokens discarded. New identities remain restricted until username/name and optional security choice. Real Google rollout unverified. |
 | U-3 / U-3a / U-4 / U-4b / U-5 / U-5a / U-6 | done | Worker account renderer/client, API state machine | connected 360px/1280px ordered signup, back/refresh, TOTP/recovery download, password signin/reset, Google and profile Skip | Each stage is API-enforced. Nudge acknowledgement persists; no profile-builder or matching result is fabricated. |
 | U-16 core | partial | account/session screen | API ownership and browser session/signout checks | Real identity and session information only. Later settings/deletion controls are not exposed as working. |
-| AU-10 | todo | | | Account deletion remains later. See the 05a and 05b sections for matching. |
+| AU-10 | partial | V005 user foreign key | `searchPreferencesArePrivateVersionedAndIndependentOfTheProfile` | Search rows cascade on account-row deletion. The account deletion flow remains later. |
 | DM-2 | partial | `V003__manual_profiles.sql`, `V004__resume_uploads.sql`; `Profiles`, `Resumes` | profile HTTP/Postgres persistence, ownership, invalid-save rollback and concurrent first-save tests | Session-owned ordered manual profile document in `app`; private résumé metadata + upload admission implemented; search/tracker records deferred. |
 | PR-1 | done | `Profiles`, `ProfileController`, `ProfileCatalog`; `web/src/profile.ts`; `docs/PROFILE.md` | API round trips for every section and all roles; shared catalog parity; connected `profile.spec.ts` add/edit/reorder/remove/clear/save/reload at 360px/1280px | Manual editor only, no inert upload controls. 2,005 shared canonical skills, original categories/aliases, explicit custom skills, all 31 stable roles including ECE/both. |
 | PR-2 | done | `Profiles.computed`; experience editor | fixed-clock inclusive union months, ongoing/unknown/internship/override API tests; experienced browser case | Whole calendar months, overlaps counted once per type, unknown periods exposed, override separate; detailed rules in PROFILE.md. |
@@ -473,6 +473,21 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
   `accounts.test.ts` covers forwarding, origin, method, query and body limits. `for-you.spec.ts` covers
   account switching, sign-out and the tab-only ranked state. Outages offer an in-page retry and All jobs.
   [05c report and release order](reports/05c-for-you.md)
+
+## 05d — Search preferences
+
+- **SF-1 / SF-2 / SF-3 / AU-10.** `V005__search_preferences.sql` and `SearchPreferences` store one default
+  and up to five named records per session owner, with unique folded names and optimistic versions.
+  `MatchingJobsIntegrationTest` checks account isolation, concurrent admission, stale writes, profile
+  independence and cascade deletion. `for-you.spec.ts` checks default persistence, reset, create, switch,
+  rename, delete and the limit.
+- **SF-4 / SF-5 / SF-6 / MA-6 / MA-7 / U-10 / U-11.** `search-preferences.ts` shows editable summary lines,
+  a picker and removable chips. It uses the existing matching filter rules. Connected Playwright checks
+  chip removal from the first page, layout, the picker, reset confirmation and both themes at 360 and 1440 CSS px.
+- **MA-4 / U-13 / SE-1.** `Matching` formats equal experience as one value and ranges with an en dash.
+  `for-you.ts` anchors the match pill in the header. API and Worker tests cover CSRF, no-store, request caps,
+  rate limits and the forwarding allowlist. `for-you.spec.ts` checks URL and browser-storage privacy.
+  [05d report and release order](reports/05d-search-preferences.md)
 
 ## 02c-1-lite — Keka and Zoho Recruit preparation (2026-12-01, D-067)
 

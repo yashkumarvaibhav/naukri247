@@ -384,22 +384,35 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 ## 7. Search preferences — separate from the profile (milestone M5)
 
-- **SF-1 Independence:** search preferences are their own records. Editing them **never changes the profile**
-  unless the user ticks "Also update my profile". Example: 2 years of experience in the profile, searching
-  fresher jobs — allowed.
-- **SF-2 Default search:** created from the profile when it is complete (roles, experience, job types, work modes,
-  locations, skills). Shown on the "Your search" summary screen: "We'll show you jobs that …" with an edit control
-  per line. The user can save changes as the default.
-- **SF-3 Saved searches:** up to 5 named searches besides the default.
+- **SF-1 Independence:** V005 stores search preferences as session-owned rows in `app.search_preferences`.
+  Search edits never write to the profile. The profile still supplies matching skills, qualifications and other
+  scoring context. Profile edits are a separate action.
+- **SF-2 Default search:** For you builds the default from the current complete profile until the user selects
+  **Save as my default**. The **Your search** summary says "We'll show you jobs that …" with one editable line per
+  active filter. The stored default keeps explicit filter values, including cleared profile-derived controls.
+  **Reset to my profile** removes the stored default and rebuilds the active search from the current profile.
+  Confirm before discarding unapplied form edits or unsaved filter changes.
+- **SF-3 Saved searches:** up to five named searches besides the default. Users can create, edit, rename,
+  delete and switch searches in For you. Names are trimmed, limited to 60 characters and compared
+  case-insensitively within an account. **Default search** is reserved. The cap is enforced for concurrent writes.
 - **SF-4 Filters** (plus the extraction-based ones in `docs/EXTRACTION.md` §5: seniority, shift, education level,
   batch year, max notice period, no bond, stipend): **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
   (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and a **fresher-friendly** switch; job types
   (full-time, internship, contract, part-time); work mode (remote, hybrid, onsite); locations (multi) plus
   "include remote jobs open to India"; posted within (1/3/7/30 days); minimum salary (with "hide jobs without
   salary"); companies include/exclude; must-have skills; minimum match %.
+  05d exposes the existing matching API controls. Qualification eligibility uses the profile. Standalone seniority,
+  shift, education level, batch year, notice period, no bond and stipend controls are future work.
 - **SF-5 Hard filters:** jobs that fail an active filter are never shown.
 - **SF-6 Unknown location:** jobs without a location are shown by default with a "Location not stated" tag; a
   filter "Hide jobs without a location" removes them.
+- **05d API:** `GET /api/search/preferences` loads the profile-derived filters and saved records for the session.
+  `PUT` and `DELETE /api/search/default` save or reset the default. `POST`, `PUT` and `DELETE /api/search/saved`
+  create, update and remove a named record. Writes require the application origin, session-bound CSRF, and JSON
+  bodies capped at 8 KiB. Updates and deletes require the current version and return `409 search_conflict`
+  when it differs. Reads and writes have separate per-account limits. Responses use `private, no-store`.
+  Names, IDs, versions, filter values and cursors stay out of URLs and browser storage. The ranked session keeps
+  its working copy in memory. Search rows are private app data on the primary database.
 
 ## 8. Matching v1 — rules, no AI (milestone M5)
 
@@ -443,7 +456,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.
   The saved profile must satisfy PR-5. The API uses its typed matching projection (014) and the published
   fresher reason (016). Ranked pages retain the original band and freshness order. Each append sends the
-  same overrides and the last `next` cursor. Refresh, filter edits and saves start at the first page. A
+  same effective filters and the last `next` cursor. Refresh, profile saves, filter apply or chip removal,
+  search switches and resets start at the first page. A
   cursor expiry offers refresh. Profile or filter conflicts restart a paged search. Rate limiting respects
   `Retry-After`. The 20,000-candidate cap offers posted-within and location controls.
   The ranked view holds its data in the tab while open. Session loss and account changes clear it.
@@ -522,7 +536,8 @@ Sign up and sign in are separate. The account identity remains the normalized **
   `email_verified` is true; store Google's stable `sub` id, never Google access tokens. Redirect URI
   `https://naukri247.tech/api/auth/google/callback` (the website forwards `/api/*` to the API).
 - **AU-10 Delete account:** removes the profile, resumes (R2), searches, tracker, sessions and linked sign-in methods
-  within 24 hours.
+  within 24 hours. In 05d, the user foreign key cascades deletion of both default and named search rows when
+  the account row is deleted. A future account export includes these rows.
 
 ## 10. Tracker (milestone M6)
 

@@ -53,9 +53,9 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" (in the profile rail, §3a) |
 | U-8 | Resume parse review | Draft profile with found / empty sections rendered as structured entries (§3a), edit everything, confirm |
 | U-9 | Profile editor | Rail · editor · live preview (§3a); sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker, labelled profile links |
-| U-10 | Your search (summary) | "We'll show you jobs that …" lines with Edit; Save as default; See jobs |
+| U-10 | Your search (summary) | In For you, "We'll show you jobs that …" lines with Edit; Save as my default; Reset to my profile; Saved searches picker |
 | U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
-| U-12 | Filters drawer | **Field** (Software & IT / Electronics (ECE)) then sub-domain chips (multi-select); all other SF-4 filters; "Save as default"; "Also update my profile" (unticked by default) |
+| U-12 | Filters rail | Field, multi-select target roles and the supported SF-4 controls. Apply filters updates the For you results. Profile edits have their own editor. |
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
@@ -229,6 +229,23 @@ Unavailable results and validation errors use quiet in-page messages. A profile 
 starts a fresh ranked list. The first branded wait uses the 300 ms delay. The workspace layout and themes
 apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
 
+**Search preferences (05d).** **Your search** starts with "We'll show you jobs that …" and spells out the
+active filters. Each line has an **Edit** button that opens the rail and focuses that control. Removable
+chips above the ranked cards represent the applied filters, including those built from the profile.
+Removing one clears that filter and starts a fresh first page. The rail shows the current settings and
+**Apply filters** updates the list. Untouched profile skills and qualifications continue to inform matches.
+The match pill sits in the top-right of each ranked card. Employer zero-to-zero years read **0 years**.
+Title suggestions read, for example, **Naukri24x7 suggested 5–7 years**.
+
+The **Saved searches** picker shows **Default search** and up to five named entries. Selecting one starts a
+new list. **Save as a new search**, **Save changes**, **Rename search** and **Delete search** are available in
+the picker. At the limit it says "You have 5 saved searches. Delete one to save another." **Save as my default**
+copies the applied filters into the default. **Reset to my profile** selects the default and returns it to
+the current profile values. When there are unsaved edits, the reset asks for confirmation and focuses **Cancel**
+first. Switching with unsaved edits also asks before discarding them. Stale writes keep the draft visible and
+offer **Reload saved searches**. Search controls use the existing list slot in both themes and stay private to the
+signed-in workspace.
+
 **03i (D-084).** The **Fresher-friendly** checkbox sits below Keywords and combines with the other filters.
 It uses `fresher=1`, starts at the first results page on change, and works with **Show jobs** when JavaScript
 is off. The URL keeps the filter through paging and returns from job detail. For a supported reason, the
@@ -303,9 +320,9 @@ own scroll at every width. A full-screen sheet or a standalone job has no divide
 
 | Slot | Holds | Opened by | Replaced by |
 |---|---|---|---|
-| **L — list** | Filters (collapsible rail) + results list | `/jobs` (always the base) | never; it only collapses |
+| **L — list** | Filters (collapsible rail) + results list; For you adds Your search, Saved searches and filter chips | `/jobs` (always the base) | never; it only collapses |
 | **D — detail** | One job | clicking a card, pager ‹ ›, keyboard j/k, a shared `/jobs/<id>` link | another job (same slot, in place) |
-| **C — context** | Profile (later: Tracker, Saved searches, Account) | header Profile, "Edit profile" links, later Tracker | another context panel (Profile ↔ Tracker swap in place) |
+| **C — context** | Profile (later: Tracker, Account) | header Profile, "Edit profile" links, later Tracker | another context panel (Profile ↔ Tracker swap in place) |
 
 Rules that follow from slots:
 - Job and Profile live in different slots: side by side at ≥1500 px; at 900–1499 px Profile temporarily takes the side
