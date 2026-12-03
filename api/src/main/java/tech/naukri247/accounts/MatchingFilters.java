@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.UnaryOperator;
 import java.util.stream.StreamSupport;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Validates and canonicalizes the private search inputs before SQL or cursor binding. */
 record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
@@ -95,6 +96,14 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
   static void requireFields(JsonNode object, Set<String> allowed) {
     if (object == null || !object.isObject()) throw invalid();
     for (String name : object.propertyNames()) if (!allowed.contains(name)) throw invalid();
+  }
+
+  /** A portable snapshot of the controls, with explicit values for profile-derived defaults. */
+  ObjectNode document() {
+    ObjectNode out = Profiles.JSON.valueToTree(search);
+    out.remove("asOf");
+    if (search.field() == null) out.remove("field");
+    return out.put("showMore", showMore);
   }
 
   private static List<String> preference(

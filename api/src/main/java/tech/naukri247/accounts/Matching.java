@@ -1479,8 +1479,10 @@ public class Matching {
   }
 
   private static String years(YearRange range) {
-    if (range.min() != null && range.max() != null)
-      return range.min() + "-" + range.max() + " years";
+    if (range.min() != null && range.max() != null) {
+      if (range.min().equals(range.max())) return range.min() == 1 ? "1 year" : range.min() + " years";
+      return range.min() + "–" + range.max() + " years";
+    }
     if (range.min() != null) return range.min() + "+ years";
     if (range.max() != null) return "up to " + range.max() + " years";
     return "years";

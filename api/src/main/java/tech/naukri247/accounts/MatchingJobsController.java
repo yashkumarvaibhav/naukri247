@@ -25,7 +25,7 @@ final class MatchingJobsController {
   MatchingJobs.Page search(HttpServletRequest request) {
     long user = jobs.user(AccountController.session(request));
     if (request.getQueryString() != null) throw new ApiError(400, "invalid_matching_filters");
-    JsonNode body = input(request);
+    JsonNode body = input(request, "invalid_matching_filters", "matching_request_too_large");
     MatchingFilters.requireFields(body, Set.of("filters", "cursor"));
     var filters = body.has("filters") ? body.path("filters") : Profiles.JSON.createObjectNode();
     var cursorNode = body.path("cursor");
@@ -38,10 +38,10 @@ final class MatchingJobsController {
     return matching.search(user, filters, cursor);
   }
 
-  private static JsonNode input(HttpServletRequest request) {
+  static JsonNode input(HttpServletRequest request, String invalid, String tooLarge) {
     try {
       byte[] bytes = request.getInputStream().readNBytes(BODY_LIMIT + 1);
-      if (bytes.length > BODY_LIMIT) throw new ApiError(413, "matching_request_too_large");
+      if (bytes.length > BODY_LIMIT) throw new ApiError(413, tooLarge);
       return Profiles.JSON
           .reader()
           .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -50,7 +50,7 @@ final class MatchingJobsController {
     } catch (ApiError e) {
       throw e;
     } catch (Exception e) {
-      throw new ApiError(400, "invalid_matching_filters");
+      throw new ApiError(400, invalid);
     }
   }
 

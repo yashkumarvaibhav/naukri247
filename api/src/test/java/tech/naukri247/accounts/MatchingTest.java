@@ -394,7 +394,7 @@ class MatchingTest {
     assertEquals(Matching.SuggestedExperience.LABEL, scored.suggestedExperience().label());
     assertEquals(200, scored.components().experience());
     assertEquals(
-        "Naukri24x7 suggested 5-7 years, 4 years outside your 0-2 year search.",
+        "Naukri24x7 suggested 5–7 years, 4 years outside your 0-2 year search.",
         scored.reasons().experience());
     assertFalse(scored.reasons().experience().contains("Employer"));
 
@@ -416,7 +416,7 @@ class MatchingTest {
     var stated = matching.evaluate(Matching.ProfileSignals.empty(), search, employer);
     assertEquals("fail", check(stated, "experience").outcome());
     assertNull(stated.score());
-    assertTrue(check(stated, "experience").detail().contains("Employer asks for 5-7 years"));
+    assertTrue(check(stated, "experience").detail().contains("Employer asks for 5–7 years"));
     assertFalse(check(stated, "experience").detail().contains("Naukri24x7"));
     var statedScore = matching.score(Matching.ProfileSignals.empty(), search, employer);
     assertNull(statedScore.suggestedExperience());
@@ -1059,7 +1059,7 @@ class MatchingTest {
     assertEquals(suggestion("senior"), onlySuggested.suggestion());
     var unbound = matching.score(null, query().build(), onlySuggested);
     assertEquals(500, unbound.components().experience());
-    assertTrue(unbound.reasons().experience().startsWith("Naukri24x7 suggested 5-7 years."));
+    assertTrue(unbound.reasons().experience().startsWith("Naukri24x7 suggested 5–7 years."));
   }
 
   @Test
