@@ -166,7 +166,6 @@ final class MatchingJobs {
       var card = job.card();
       card.put("subdomains", job.opening().subdomains());
       card.put("workMode", job.opening().workMode().isEmpty() ? null : job.opening().workMode());
-      card.put("fresherFriendly", job.fresherFriendly());
       card.put("pay", job.pay());
       card.put("stipend", job.stipend());
       card.put("matchPercent", score);

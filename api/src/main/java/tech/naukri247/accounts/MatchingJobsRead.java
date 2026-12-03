@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Only the matching projection is queried. The scorer never receives descriptions or raw facts. */
+/** Reads only the crawler's published views. The scorer receives typed matching facts. */
 @Component
 final class MatchingJobsRead {
   private static final String VIEW = "jobs.published_matching_jobs";
@@ -107,10 +107,11 @@ final class MatchingJobsRead {
     args.add(Jobs.PAGE + 1);
     return read.query(
         "SELECT "
-            + Jobs.COLUMNS
+            + Jobs.CARD_COLUMNS
+            + ",(SELECT fresher_reason FROM jobs.published_jobs WHERE id=p.id) AS fresher_reason"
             + ","
             + SCORER_FACTS
-            + ",fresher_friendly,pay_min,pay_max,pay_unit,pay_basis,"
+            + ",pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
             + " JOIN "
@@ -123,19 +124,13 @@ final class MatchingJobsRead {
                 start + rs.getInt("ord") - 1,
                 Jobs.card(rs),
                 opening(rs),
-                rs.getBoolean("fresher_friendly"),
                 pay(rs, "pay"),
                 pay(rs, "stipend")),
         args.toArray());
   }
 
   record LiveRow(
-      int position,
-      Map<String, Object> card,
-      Matching.JobOpening opening,
-      boolean fresherFriendly,
-      Pay pay,
-      Pay stipend) {}
+      int position, Map<String, Object> card, Matching.JobOpening opening, Pay pay, Pay stipend) {}
 
   record Pay(Integer min, Integer max, String unit, String basis) {}
 

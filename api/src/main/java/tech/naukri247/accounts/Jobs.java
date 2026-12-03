@@ -44,9 +44,9 @@ public class Jobs {
       List.of("full-time", "internship", "contract", "part-time", "apprenticeship");
   static final String NOT_STATED = "not-stated";
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
-  static final String COLUMNS =
-      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,"
-          + "fresher_friendly,fresher_reason";
+  static final String CARD_COLUMNS =
+      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,fresher_friendly";
+  static final String COLUMNS = CARD_COLUMNS + ",fresher_reason";
 
   /**
    * Detail-only projection from migrations 011 and 012. List and preview queries do not select
