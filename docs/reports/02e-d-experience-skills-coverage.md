@@ -35,7 +35,7 @@ Four spelling collisions keep the profile API's already-resolved spelling.
 ## Operator handoff
 
 The default batch size is 100. The operator can run this on the approved runner using its existing
-environment. `--dry-run` is a single read-only snapshot and works before migration 013.
+environment. `--dry-run` is a single read-only snapshot and works before migration 015.
 
 ```bash
 GOMAXPROCS=2 GOMEMLIMIT=1536MiB nice -n 19 ./naukri247 reextract --dry-run --batch-size 100
@@ -49,7 +49,7 @@ sum of the numeric and early-career counters. The experience categories also inc
 `years_or_suggestion` and `with_any_skill` counters can be divided by `jobs` for the
 85% and 75% live coverage checks. Each skill qualification band also has its own count.
 
-After migration 013 is approved and applied, the same command without `--dry-run` refreshes
+After migration 015 is approved and applied, the same command without `--dry-run` refreshes
 older jobs. Restart the command to resume. Each completed transaction records its version with
 the derived fields and skill links. It updates no listing dates, apply links, source metadata,
 or stored descriptions. It retains other archive facts including structured pay and work mode.

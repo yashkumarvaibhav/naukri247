@@ -79,7 +79,7 @@ func (s *Store) Reextract(ctx context.Context, dryRun bool, batchSize int) (Reex
 		return s.previewReextract(ctx, batchSize)
 	}
 	if _, err := s.pool.Exec(ctx, `SELECT extraction_version FROM jobs.jobs LIMIT 0`); err != nil {
-		return ReextractResult{}, fmt.Errorf("check extraction schema (migration 013): %w", err)
+		return ReextractResult{}, fmt.Errorf("check extraction schema (migration 015): %w", err)
 	}
 	if err := s.SyncSkills(ctx); err != nil {
 		return ReextractResult{}, err
