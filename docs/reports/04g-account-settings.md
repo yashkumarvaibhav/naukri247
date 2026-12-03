@@ -4,9 +4,11 @@
 
 ## Progress
 
-- Implemented the API, Flyway V006, settings screens, privacy copy and CI coverage.
-- GitHub Actions verification and production Worker captures are in progress.
-- Implementation and CI only. The live checks below are for the authorized release operator.
+- API and web Actions passed on `308efdb6146d0627d2fb33a8fd338b47a342a6cc`, the latest
+  commit touching the API or web. The follow-up documentation commit records the evidence.
+- Reviewed all 12 production Worker captures. The settings page is covered in both themes and
+  at both requested widths.
+- Release C and its live smoke checks are pending. The branch is ready for the orchestrator's audit.
 
 ## What changed
 
@@ -23,7 +25,7 @@ signup's local QR, manual key and recovery-code generator. Recovery-code replace
 The delete endpoint checks exact username confirmation and consumes the grant in the same transaction
 that deletes the identity and dependent app rows. There is no username tombstone. The transaction
 records private resume object keys for removal, even if R2 is unavailable. Recent abuse counters
-retain only the network hash, attempt time and outcome until the short-lived quota records are purged. The scheduled worker leases
+retain only the network hash, attempt type, time and outcome until the short-lived quota records are purged. The scheduled worker leases
 due keys and retries failures about every five minutes. It emits a generic error and, when configured,
 an ntfy notification for copies still queued after 24 hours. Work continues after the alert.
 The queue stores object keys and scheduling timestamps. The browser clears account cookies and opens
@@ -35,6 +37,11 @@ Run these from an isolated Actions runner, using the GitHub Actions fixtures and
 build configured by [api.yml](../../.github/workflows/api.yml) and [web.yml](../../.github/workflows/web.yml).
 
 ```bash
+# Read-only branch and CI verification
+git diff --check 78e766e..HEAD
+gh run list --branch task/04g-account-settings --commit 308efdb6146d0627d2fb33a8fd338b47a342a6cc
+
+# GitHub Actions
 mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify
 
 cd web
@@ -52,6 +59,25 @@ covered explicit delete. A loopback S3 fixture tests failed object removal, retr
 state, and successful removal. Playwright exercises real settings routes on the built Worker using
 synthetic accounts and loopback providers. Capture filenames start with `account-settings-`. The QR,
 manual key and recovery code values are masked in the published captures.
+
+### Results
+
+- **API** passed 144 Maven tests with zero failures, errors or skips. Connected Playwright passed
+  154 cases against the development Worker and 154 against the production Worker. The selections
+  skipped 18 and 8 conditional cases respectively. The API role-isolation, release jar, saved-list
+  fallback and stopped-API checks passed. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615632)
+- **Web** passed 101 unit tests, type checking, production build, private-output checks, 16 preview
+  browser cases and two production fallback browser cases. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615600)
+- **Captures** include dark and light settings at 360 and 1440 CSS px, plus two-step setup, recovery
+  code acknowledgement, delete confirmation and the signed-out confirmation at both widths. The
+  browser test also checked horizontal fit at 1920 CSS px. [Download 12 production captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615632/artifacts/15782808145)
+- **CI corrections** covered the queue's PostgreSQL timestamp binding, the V006 migration count,
+  the test clock's backoff and clearing of cookies, the settings identity selector and duplicate
+  sign-out navigation. The final run includes the regression that deleting an account preserves
+  its recent IP-only send quota.
+
+The deletion queue was verified against the loopback S3 provider. Live R2 cleanup, the production
+ntfy notification and the throwaway-account smoke remain release checks.
 
 ## Release order
 

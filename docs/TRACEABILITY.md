@@ -561,6 +561,7 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   revocation, enrollment acknowledgement, replay, recovery rotation and disable.
 - **AU-5 / AU-6 / AU-7 / AU-8.** `AccountStepUp`, `EmailCodes`, `AuthLimits` and `Security` enforce
   session and purpose binding, shared send limits, expiry, rate limits, exact Origin and CSRF.
+  The account deletion test also proves recent IP-only quota survives erasure.
 - **AU-10 / RL-5 / SE-3 / SE-4 / BK-2.** The deletion transaction removes account rows, releases the username
   and retains only the object keys and scheduling timestamps needed for R2 retry and alerting. The privacy notice
   explains in-app deletion, the email fallback and the retention of encrypted backups. Release procedure, CI evidence
