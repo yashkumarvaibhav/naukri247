@@ -4,13 +4,13 @@
 
 ## Progress
 
-- V005, the private search endpoints, and the For You controls are implemented. The latest
-  API and web workflows are running on the task branch.
+- V005, the private search endpoints, and the For You controls are implemented. API and web
+  CI passed on `f8e3f5d935f845c8e27c8470feadeb79844ce17c`, the latest commit that touched either gate.
 - The first API attempts exposed fixture assumptions about the Flyway migration count,
   experience copy and account-row deletion. The new cascade test removes the fixture's
   existing session and security-log references before deleting its account row.
-- The initial Worker typecheck required the same DOM node methods as the existing ranked
-  view. The forwarding unit tests passed on that attempt.
+- The initial Worker typecheck exposed a DOM and Worker type declaration conflict. The
+  controls now use the existing ranked view's node methods. The final typecheck passed.
 
 ## What changed
 
@@ -59,7 +59,8 @@ ranked card. A zero-to-zero employer range reads **0 years** and year ranges use
   to 60 characters.
 - Requests use the active session and existing signed-in profile gate. Mutations require
   the application origin, session CSRF token, and an 8 KiB JSON body. The matcher validates
-  filter fields and values. The search routes admit up to 60 reads and 24 writes per account
+  filter fields and values. Saved filters leave room in the matching body for a page cursor.
+  The search routes admit up to 60 reads and 24 writes per account
   per minute. The Worker only forwards the six method/path pairs above. Bodies carry private
   names, IDs, versions and filters. Responses are `private, no-store`.
 - V005 creates `app.search_preferences` on the primary database. Deleting the owner row
@@ -96,6 +97,21 @@ independence. The connected browser suite exercises the actual Worker and API. I
 the search UI, cursor resets, the match pill alignment and no horizontal overflow. The
 production-connected workflow saves the chips, summary, picker, limit and reset
 confirmation in dark and light at 360 and 1440 CSS px. It also checks the layout at 1920 CSS px.
+
+### Final evidence
+
+- **API** — 138 Maven tests passed. The database-role and jar checks passed. The connected
+  dev and production Worker suites each passed 148 browser cases. The saved-list fallback
+  and stopped-API scenarios passed. [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47180503635)
+- **Web** — 101 unit tests, type checking, the Worker build, the browser gates and
+  private-output checks passed. [Web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47180503887)
+- **Captures** — Verified all 20 requested filenames and their 360 × 900 or 1440 × 900
+  PNG dimensions. The screenshots use the production Worker and synthetic CI accounts.
+  [Production screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47180503635/artifacts/15764891762)
+
+The task diff passed `git diff --check`. The added-line scan for private keys, GitHub/OpenAI
+tokens, AWS access keys and credential-bearing URLs found zero matches. The laptop was used
+to edit files, run Git and inspect CI evidence. Only the task branch was pushed.
 
 ## Release order
 
