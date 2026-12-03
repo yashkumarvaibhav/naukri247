@@ -207,8 +207,23 @@ func ParseExperience(title, text string) Experience {
 	if best.rank == 0 {
 		best = titleChoice
 	}
-	best.exp.HasTwoYearMinimum = twoYearMinimum
+	best.exp.HasTwoYearMinimum = twoYearMinimum || titleRequiresTwoYears(title)
 	return best.exp
+}
+
+// Also recognize an explicit requirement in an unparenthesized title.
+// A plain exact tenure without the word experience can be a contract term.
+func titleRequiresTwoYears(title string) bool {
+	for _, m := range experienceNumber.FindAllStringSubmatchIndex(title, -1) {
+		before, after := title[:m[0]], title[m[1]:]
+		e := numericExperience(title, m)
+		if months, stated := e.MinimumMonths(); stated && months >= 24 &&
+			!invalidNumericPrefix(before) && !expOther.MatchString(after) &&
+			(e.MaxNil || expBefore.MatchString(before) || expAfter.MatchString(after)) {
+			return true
+		}
+	}
+	return false
 }
 
 func optionalExperienceHeading(clause string) bool {

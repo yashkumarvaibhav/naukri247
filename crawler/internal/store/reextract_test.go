@@ -30,11 +30,17 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	zero, one := int16(0), int16(1)
 	second.ExpMin, second.ExpMax = &zero, &one
 	second.Fresher = true
+	second.ExtractionVersion = extract.Version - 1
+	second.Details = []byte(`{"fresher_friendly":{"value":true,"source":"rules","confidence":"high"},"fresher_friendly_reason":{"value":"early_career_title","source":"title","confidence":"high"}}`)
 	third := sample("3", "https://example.com/jobs/3", "REQ-3")
 	third.ApplyNorm = third.ApplyURL
 	third.ExtractionVersion = extract.Version + 1
 	third.ExpMin, third.ExpMax = nil, nil
-	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{first, second, third}}
+	fourth := sample("4", "https://example.com/jobs/4", "REQ-4")
+	fourth.ApplyNorm = fourth.ApplyURL
+	fourth.ExpMin, fourth.ExpMax = nil, nil
+	fourth.Plain = "Who can apply: Freshers can apply."
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{first, second, third, fourth}}
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +70,8 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "after jobs=3 years_employer_stated=1 years_employer_numeric=1 years_early_career=0 years_suggested=1 years_none=1 years_legacy_0_1=0 years_unmarked_other=0 years_or_suggestion=2 with_required_skills=1 with_preferred_skills=1 with_any_skill=1 fresher_friendly=0 fresher_friendly_min_2plus=0 fresher_friendly_senior_title=0\n"
-	if preview.Eligible != 2 || preview.Scanned != 3 || preview.Updated != 0 ||
+	want := "after jobs=4 years_employer_stated=2 years_employer_numeric=1 years_early_career=1 years_suggested=1 years_none=1 years_legacy_0_1=0 years_unmarked_other=0 years_or_suggestion=3 with_required_skills=1 with_preferred_skills=1 with_any_skill=1 fresher_friendly=1 fresher_friendly_min_2plus=0 fresher_friendly_senior_title=0\n"
+	if preview.Eligible != 3 || preview.Scanned != 4 || preview.Updated != 0 ||
 		preview.Before.Legacy01 != 1 || preview.Before.UnmarkedYears != 1 || preview.After.Format("after") != want ||
 		preview.Before.Fresher != 2 || preview.Before.FresherWithTwoYearMin != 1 || preview.Before.FresherWithSeniorTitle != 1 {
 		t.Fatalf("preview %+v\n%s", preview, preview.After.Format("after"))
@@ -82,7 +88,7 @@ func TestReextractPreviewAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied, err := s.Reextract(ctx, false, 1)
-	if err != nil || applied.Updated != 1 {
+	if err != nil || applied.Updated != 2 {
 		t.Fatalf("resume %+v err=%v", applied, err)
 	}
 	if again, err := s.jobCTID(ctx, 1); err != nil || again != ctid {
@@ -114,6 +120,22 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	var suggestion string
 	if err := s.pool.QueryRow(ctx, `SELECT suggested_label FROM jobs.published_jobs WHERE id=2`).Scan(&suggestion); err != nil || suggestion != extract.SuggestedExperienceLabel {
 		t.Fatalf("published suggestion %q err=%v", suggestion, err)
+	}
+
+	var fresherReason string
+	var correctlyFlagged bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.details #>> '{fresher_friendly_reason,value}', j.fresher_friendly AND q.fresher_friendly
+		FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id=4
+	`).Scan(&fresherReason, &correctlyFlagged); err != nil || !correctlyFlagged || fresherReason != "freshers_can_apply" {
+		t.Fatalf("written fresher=%t reason=%q err=%v", correctlyFlagged, fresherReason, err)
+	}
+	var staleFresherEvidence bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.fresher_friendly OR q.fresher_friendly OR j.details ? 'fresher_friendly_reason'
+		FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id=2
+	`).Scan(&staleFresherEvidence); err != nil || staleFresherEvidence {
+		t.Fatalf("stale fresher evidence=%t err=%v", staleFresherEvidence, err)
 	}
 
 	if got, err := s.Reextract(ctx, false, 1); err != nil || got.Updated != 0 {
