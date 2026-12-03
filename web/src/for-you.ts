@@ -155,6 +155,9 @@ function forYouClient(
     if (text) node.textContent = text;
     return node;
   }
+  function append(parent: Node, ...children: Node[]): void {
+    for (const child of children) parent.appendChild(child);
+  }
   function control<T extends HTMLElement = HTMLElement>(selector: string): T {
     return browse!.querySelector<T>(selector)!;
   }
@@ -239,39 +242,39 @@ function forYouClient(
     link.dataset.location = locations;
     link.dataset.years = experience;
     const headline = element("div", "match-card-head");
-    headline.append(element("h2", "", job.title), badge(job));
+    append(headline, element("h2", "", job.title), badge(job));
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
     const posted = job.postedAt && Number.isFinite(Date.parse(job.postedAt)) ? "Posted " + dates.format(new Date(job.postedAt)) : "";
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const metadata = [locations, mode, suggestion ? "" : experience, posted].filter(Boolean).join(" · ");
-    link.append(element("p", "meta", job.company), headline, element("p", "meta", metadata));
+    append(link, element("p", "meta", job.company), headline, element("p", "meta", metadata));
     const pay = compensation(job.pay);
     const stipend = compensation(job.stipend);
-    if (pay) link.append(element("p", "meta", pay));
-    if (stipend) link.append(element("p", "meta", stipend + " stipend"));
-    if (suggestion) link.append(element("p", "meta fact-note", suggestion));
+    if (pay) append(link, element("p", "meta", pay));
+    if (stipend) append(link, element("p", "meta", stipend + " stipend"));
+    if (suggestion) append(link, element("p", "meta fact-note", suggestion));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
-    if (matched.length) link.append(element("p", "meta match-skills", "Matches " + matched.join(", ")));
-    if (missing.length) link.append(element("p", "meta", "Also asks for " + missing.join(", ")));
+    if (matched.length) append(link, element("p", "meta match-skills", "Matches " + matched.join(", ")));
+    if (missing.length) append(link, element("p", "meta", "Also asks for " + missing.join(", ")));
     if (!matched.length && !missing.length && !suggestion && job.reasons?.experience) {
-      link.append(element("p", "meta", job.reasons.experience));
+      append(link, element("p", "meta", job.reasons.experience));
     }
     const chips = element("div", "chips");
     const type = job.jobType && job.jobType !== "not-stated" ? typeLabel(job.jobType) : "";
     const fresher = job.fresherFriendly && job.fresherReason && Object.hasOwn(fresherLabels, job.fresherReason)
       ? fresherLabels[job.fresherReason] : "";
-    if (type && type !== fresher) chips.append(element("span", "chip type", type));
+    if (type && type !== fresher) append(chips, element("span", "chip type", type));
     if (fresher) {
       const chip = element("span", "chip fresher-badge" + (type === fresher ? " type" : ""), fresher);
       chip.title = job.fresherReason === "low_experience_minimum" ? "Minimum experience" : "Fresher-friendly";
-      chips.append(chip);
+      append(chips, chip);
     }
     for (const domain of strings(job.domains, 2)) {
       const name = domain === "software_it" ? "Software & IT" : domain === "hardware_electronics" ? "Chips & Electronics" : "";
-      if (name) chips.append(element("span", "chip", name));
+      if (name) append(chips, element("span", "chip", name));
     }
-    link.append(chips);
+    append(link, chips);
     return link;
   }
   function addCard(job: RankedCard): void {
@@ -284,12 +287,12 @@ function forYouClient(
       heading.id = "match-band-" + bands.indexOf(band);
       section.setAttribute("aria-labelledby", heading.id);
       cards = element("div", "cards");
-      section.append(heading, cards);
-      control("[data-match-cards]").append(section);
+      append(section, heading, cards);
+      control("[data-match-cards]").appendChild(section);
       mountedBands.set(band, cards);
     }
     jobs.set(job.slug, job);
-    cards.append(card(job));
+    append(cards, card(job));
   }
   function paintWhy(panel: HTMLElement): void {
     panel.querySelector("[data-why-this-job]")?.remove();
@@ -302,18 +305,18 @@ function forYouClient(
     const heading = element("h2", "", "Why this job");
     heading.id = "why-this-job";
     const top = element("div", "match-card-head");
-    top.append(heading, badge(job));
-    section.append(top);
+    append(top, heading, badge(job));
+    append(section, top);
     const list = element("ul");
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
-    if (matched.length) list.append(element("li", "", "Matched skills · " + matched.join(", ")));
-    if (missing.length) list.append(element("li", "", "Also asks for · " + missing.join(", ")));
-    if (job.reasons?.experience) list.append(element("li", "", job.reasons.experience));
-    if (job.reasons?.location) list.append(element("li", "", job.reasons.location));
-    if (list.childElementCount) section.append(list);
-    else section.append(element("p", "meta", "The explanation is unavailable for this listing."));
-    scroll.prepend(section);
+    if (matched.length) append(list, element("li", "", "Matched skills · " + matched.join(", ")));
+    if (missing.length) append(list, element("li", "", "Also asks for · " + missing.join(", ")));
+    if (job.reasons?.experience) append(list, element("li", "", job.reasons.experience));
+    if (job.reasons?.location) append(list, element("li", "", job.reasons.location));
+    if (list.childElementCount) append(section, list);
+    else append(section, element("p", "meta", "The explanation is unavailable for this listing."));
+    scroll.insertBefore(section, scroll.firstChild);
   }
 
   function message(text: string, action?: HTMLElement): void {
@@ -334,7 +337,7 @@ function forYouClient(
       toggle.checked = true;
       toggle.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    const field = control<HTMLSelectElement>('select[name="postedWithinDays"]');
+    const field = control('select[name="postedWithinDays"]');
     field.focus();
     field.scrollIntoView({ block: "nearest" });
   }
@@ -367,7 +370,9 @@ function forYouClient(
       return null;
     }
     if (!response.ok) throw Error("session unavailable");
-    const me = await response.json();
+    const me = await response.json() as {
+      authenticated?: boolean; onboarding?: boolean; profilePrompt?: boolean; sessionId?: string; csrf?: string;
+    };
     if (!currentRequest(signal)) return null;
     if (sessionId && me.sessionId !== sessionId) {
       workspace.leave("/jobs");
@@ -417,7 +422,7 @@ function forYouClient(
         method: "POST", cache: "no-store", credentials: "same-origin", signal,
         headers: { "content-type": "application/json", "x-csrf-token": csrf }, body,
       });
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json().catch(() => ({})) as RankedPage & { code?: string };
       if (!currentRequest(signal)) return;
       if (response.status === 401 || response.status === 403) {
         workspace.leave("/signin?next=%2Fjobs");
@@ -447,7 +452,7 @@ function forYouClient(
       } else {
         if (!append) clear();
         browse!.removeAttribute("data-profile-needed");
-        for (const job of data.jobs as RankedCard[]) addCard(job);
+        for (const job of data.jobs) addCard(job);
         next = data.next;
         if (data.newJobsAvailable) control(".match-new").hidden = false;
         control(".match-narrowed").hidden = !data.narrowed;
