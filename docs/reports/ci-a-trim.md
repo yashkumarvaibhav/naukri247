@@ -2,5 +2,5 @@
 
 ## Progress
 
-- Workflow changes are on `task/ci-a-trim`. The next push contains this report only and exercises the docs-only case.
-- GitHub Actions is the verification environment. No local builds or tests.
+- Task pushes use native GitHub Actions path filters and call the original suites.
+- This report-only push exercises the docs-only case. Verification runs in GitHub Actions.
