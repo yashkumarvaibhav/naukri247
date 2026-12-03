@@ -36,6 +36,7 @@ import (
 
 // Applier is the jobs schema. A nil applier means JSONL-only, with no database writes.
 type Applier interface {
+	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
@@ -64,6 +65,7 @@ type Options struct {
 	OnVerify func(VerifyLine)
 	decLog   *decisionLog
 	latePass bool
+	ladder   *extract.CompanyLadder
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -137,6 +139,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	started := time.Now()
+	if len(boards) > 0 && opt.Applier != nil {
+		var err error
+		opt.ladder, err = opt.Applier.LoadCompanyLadder(ctx, started)
+		if err != nil {
+			return Summary{}, err
+		}
+	}
 	if opt.Decisions != "" {
 		log, err := newDecisionLog(opt.Decisions)
 		if err != nil {
@@ -597,6 +606,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
+			Ladder: opt.ladder,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))

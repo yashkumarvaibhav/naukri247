@@ -56,7 +56,7 @@ func usage() {
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
   naukri247 reclassify
-  naukri247 reextract [--dry-run] [--batch-size N]
+  naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH]
 
 `, version.Version)
@@ -97,6 +97,7 @@ func runStats() int {
 func runReextract(args []string) int {
 	fs := flag.NewFlagSet("reextract", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "preview coverage without writes, including before migration")
+	calibrationReport := fs.Bool("calibration-report", false, "compare held-out company and global bands (requires --dry-run)")
 	batchSize := fs.Int("batch-size", 100, "jobs per batch (1–500)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -108,6 +109,10 @@ func runReextract(args []string) int {
 		fs.Usage()
 		return 2
 	}
+	if *calibrationReport && !*dryRun {
+		fmt.Fprintln(os.Stderr, "--calibration-report requires --dry-run")
+		return 2
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	_, st, err := openDB()
@@ -116,7 +121,7 @@ func runReextract(args []string) int {
 		return 1
 	}
 	defer st.Close()
-	result, err := st.Reextract(ctx, *dryRun, *batchSize)
+	result, err := st.Reextract(ctx, *dryRun, *calibrationReport, *batchSize)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reextract failed after %d committed jobs: %v\n", result.Updated, err)
 		return 1
@@ -125,6 +130,9 @@ func runReextract(args []string) int {
 		extract.Version, *dryRun, result.Scanned, result.Eligible, result.Updated)
 	if *dryRun {
 		fmt.Print(result.Before.Format("before"), result.After.Format("after"))
+	}
+	if *calibrationReport {
+		fmt.Print(result.FormatCalibration())
 	}
 	return 0
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -36,6 +37,14 @@ type fakeApply struct {
 	postings  []store.Posting
 	run       store.RunRecord
 	runs      int
+	ladder    *extract.CompanyLadder
+	loads     int
+}
+
+func (f *fakeApply) LoadCompanyLadder(_ context.Context, started time.Time) (*extract.CompanyLadder, error) {
+	f.loads++
+	f.ladder = extract.NewCompanyLadder(started)
+	return f.ladder, nil
 }
 
 func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string, string, string, string, bool) (int64, int64, error) {
@@ -55,6 +64,9 @@ func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.Ap
 		return store.ApplyResult{}, f.applyErr
 	}
 	f.applied++
+	if !in.NotModified && in.Ladder != f.ladder {
+		return store.ApplyResult{}, errors.New("missing run company ladder")
+	}
 	f.postings = append(f.postings, in.Postings...)
 	return store.ApplyResult{New: len(in.Postings)}, nil
 }

@@ -15,6 +15,7 @@ import (
 
 type existingSource struct {
 	RowID     int64
+	CompanyID int64
 	SourceID  string
 	JobID     int64
 	Missed    int
@@ -27,6 +28,7 @@ type existingSource struct {
 	Version   int
 	Desc      []byte
 	DescHash  []byte
+	Details   []byte
 	SkillIDs  []int32
 }
 
@@ -110,7 +112,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		seen[p.SourceJobID] = struct{}{}
 		if ex, ok := existing[p.SourceJobID]; ok {
-			changed, err := s.touchSource(ctx, tx, ex, p, cities)
+			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
 			if err != nil {
 				return ApplyResult{}, err
 			}
@@ -134,12 +136,15 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		if ok {
-			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities); err != nil {
+			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
 			}
 			res.Updated++
 			res.Merged++
 			continue
+		}
+		if err := calibratePosting(&p, in.Ladder, in.CompanyID, nil, nil); err != nil {
+			return ApplyResult{}, err
 		}
 		if err := s.insertJob(ctx, tx, in, p, cities); err != nil {
 			return ApplyResult{}, err
@@ -175,9 +180,9 @@ func cleanPosting(p Posting) Posting {
 
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT s.id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
+		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,
-		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash,
+		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -189,8 +194,8 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	out := map[string]existingSource{}
 	for rows.Next() {
 		var ex existingSource
-		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.SkillIDs); err != nil {
+		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -201,7 +206,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
@@ -218,13 +223,19 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 			p.Fresher, p.Seniority, p.Details = facts.Fresher, facts.Seniority, facts.Details
 		}
 	}
+	previous := extract.StoredSuggestion(ex.Details)
+	if err := calibratePosting(&p, ladder, ex.CompanyID, ex.Desc, previous); err != nil {
+		return false, err
+	}
 
 	desc, descHash, skillIDs := s.materialize(p, &ex)
 	sum := hashPosting(p, descHash, skillIDs)
-	if bytesEqual(sum, ex.Hash) && ex.Missed == 0 {
+	unchanged := bytesEqual(sum, ex.Hash) && (ladder == nil || p.ExtractionVersion == 0 ||
+		extract.EqualSuggestions(previous, extract.StoredSuggestion(p.Details)))
+	if unchanged && ex.Missed == 0 {
 		return false, nil
 	}
-	if bytesEqual(sum, ex.Hash) {
+	if unchanged {
 		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
 		return true, err
 	}
@@ -345,7 +356,7 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	return writeSearch(ctx, tx, jobID, p, p.Locations, skillIDs, cities)
 }
 
-func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16) error {
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
@@ -356,9 +367,10 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	var curTitle, curType string
 	var curDetails []byte
 	var curVersion int
+	var companyID int64
 	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, description_hash, title, job_type, details, extraction_version
-		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion); err != nil {
+		SELECT locations, country_codes, description_hash, title, job_type, details, extraction_version, company_id
+		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
 		return err
 	}
 	locs := unionStrings(curLocs, p.Locations)
@@ -386,6 +398,13 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 		facts, err := reextractPosting(curTitle, curType, desc, curDetails)
 		if err != nil {
 			return err
+		}
+		if ladder != nil {
+			facts.Details, _, err = ladder.RefreshSuggestion(companyID, curTitle, curType, facts.Details,
+				facts.Min != nil || facts.Max != nil, extract.StoredSuggestion(curDetails), func() (string, error) { return p.Plain, nil })
+			if err != nil {
+				return err
+			}
 		}
 		if err := s.writeCoverage(ctx, tx, jobID, facts); err != nil {
 			return err

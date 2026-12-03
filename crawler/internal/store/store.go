@@ -152,6 +152,7 @@ type ApplyInput struct {
 	NotModified bool
 	Truncated   bool
 	Postings    []Posting
+	Ladder      *extract.CompanyLadder
 }
 
 // ApplyResult counts writes.
