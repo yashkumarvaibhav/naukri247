@@ -2,6 +2,8 @@ name: web
 
 on:
   push:
+    # Keep this workflow's push runs discoverable by the exact-SHA release gate.
+    # Task branch pushes use web-task.yml.
     branches-ignore: ['task/**']
     tags: ['**']
   pull_request:
