@@ -57,6 +57,7 @@ class AccountSettings {
     return a.transaction(
         () -> {
           var s = a.session(token, true);
+          stepUp.require(s, AccountStepUp.TWO_STEP_ON);
           if (stepUp.user(s).get("totp_secret_enc") != null) throw new ApiError(409, "wrong_step");
           UUID id = AccountStepUp.id(s);
           String secret = totp.secret();
@@ -103,6 +104,7 @@ class AccountSettings {
   }
 
   private Map<String, Object> setup(Accounts.Session s, boolean confirmed) {
+    stepUp.require(s, AccountStepUp.TWO_STEP_ON);
     var rows =
         a.db.queryForList(
             """
@@ -119,11 +121,12 @@ class AccountSettings {
   }
 
   void finishTotp(String token, boolean saved) {
-    if (!saved) throw new ApiError(400, "recovery_not_saved");
     a.transaction(
         () -> {
           var s = a.session(token, true);
           var setup = setup(s, true);
+          if (!saved) throw new ApiError(400, "recovery_not_saved");
+          stepUp.consume(s, AccountStepUp.TWO_STEP_ON);
           UUID id = AccountStepUp.id(s);
           long owner = s.user().id();
           String secret = totp.decrypt((String) setup.get("secret_enc"), "settings:" + id);

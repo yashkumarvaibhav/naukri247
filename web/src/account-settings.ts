@@ -41,6 +41,13 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   if(note)detail.append(el("small",note,{class:"muted"}));
   item.append(el("dt",name),detail);list.append(item);
  }
+ var sessionDate=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric"});
+ var sessionTime=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",hour12:true});
+ function formatLastActive(value){
+  var date=new Date(value.includes("T")?value:value.replace(" ","T")+"Z");
+  if(Number.isNaN(date.valueOf()))return value;
+  return sessionDate.format(date)+", "+sessionTime.format(date).toLowerCase().replace(/\s+/g," ");
+ }
  function account(note){
   settingsFrame("Account settings");
   var live=el("p",note||"",{role:"status",class:"account-message settings-status"});
@@ -60,9 +67,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   if(state.totpEnabled){
    twoStep.append(settingButton("Get new recovery codes",function(){prove("recovery",function(){securityConfirm(false);});}),
     settingButton("Turn off two-step verification",function(){prove("two_step_off",function(){securityConfirm(true);});},"btn danger"));
-  }else twoStep.append(settingButton("Turn on two-step verification",async function(){
-   var r=await api("/api/account/totp/setup",{});if(r.ok)settingsTotp(r.data);else settingsError(r,live);
-  }));
+  }else twoStep.append(settingButton("Turn on two-step verification",verifyTotpEnrollment));
   security.append(password,twoStep);
 
   var devices=settingsSection(grid,"Signed-in devices","settings-wide");
@@ -79,8 +84,8 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
    sessionList.replaceChildren();
    r.data.sessions.forEach(function(session){
     var row=el("div","",{class:"session-row settings-session"});
-    var summary=el("div"),lastSeen=new Date(session.lastSeenAt.replace(" ","T")+"Z");
-    summary.append(el("strong",session.current?"This session":"Other session"),el("p","Last active: "+(Number.isNaN(lastSeen.valueOf())?session.lastSeenAt:lastSeen.toLocaleString()),{class:"muted"}));
+    var summary=el("div");
+    summary.append(el("strong",session.current?"This session":"Other session"),el("p","Last active: "+formatLastActive(session.lastSeenAt),{class:"muted"}));
     row.append(summary,settingButton(session.current?"Sign out this session":"Sign out session",async function(){
      var r=await api("/api/account/sessions/"+session.id,{},"DELETE");
      if(!r.ok){settingsError(r,sessionLive);return;}
@@ -89,7 +94,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
     },"btn tiny"));sessionList.append(row);
    });
   }
-  devices.append(el("p","You can sign out other sessions and keep using this one.",{class:"muted"}),sessionList,signOutOthers,settingButton("Sign out",signout),sessionLive);
+  devices.append(el("p","You can sign out other sessions and keep using this one.",{class:"muted"}),sessionList,signOutOthers,sessionLive);
   loadSessions();
   var remove=settingsSection(grid,"Delete account","settings-wide settings-danger");
   remove.append(el("p","Permanently delete your account, profile, saved searches and any private resume copies."),
@@ -97,39 +102,28 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
  }
  function prove(purpose,continueAction){
   settingsFrame("Verify it's you",true);
-  var explanation=el("p");
+  var email=!state.totpEnabled,method=email?"email":"factor";
+  panel.append(el("p",email?"Send a fresh code to "+state.email+".":"Enter a current authenticator code or one unused recovery code."));
   var form=el("form");
-  var method=state.totpEnabled?"factor":"email";
-  var code=input(form,"Authenticator or recovery code","text","settings-proof","one-time-code");
+  var code=input(form,email?"6-digit email code":"Authenticator or recovery code","text","settings-proof","one-time-code");
   code.setAttribute("data-sensitive","");
-  var submitCode=submit(form,"Verify and continue",async function(){
+  code.maxLength=email?6:100;code.inputMode=email?"numeric":"text";code.pattern=email?"[0-9]{6}":".+";
+  submit(form,"Verify and continue",async function(){
    var r=await api("/api/account/step-up/verify",{purpose:purpose,method:method,code:code.value});
-   code.value="";if(r.ok){continueAction();return;}settingsError(r);code.focus();
+   code.value="";if(r.ok){await continueAction();return;}settingsError(r);code.focus();
   });
-  var send=settingButton("Send email code",async function(){
-   var r=await api("/api/account/step-up/email",{purpose:purpose});
-   if(r.ok){
-    if(method!=="email"||!panel.contains(send))return;
-    send.textContent="Resend email code";
-    status("We sent a 6-digit code to your verified email. It works for 10 minutes.");code.focus();
-   }else settingsError(r);
-  });
-  var alternate=button("Use an email code instead",function(){
-   method=method==="email"?"factor":"email";code.value="";status("");updateMethod();
-   (method==="email"?send:code).focus();
-  },"text-button");
-  function updateMethod(){
-   var email=method==="email";
-   explanation.textContent=email?"Send a fresh code to "+state.email+".":"Enter a current authenticator code or one unused recovery code.";
-   form.querySelector("label").textContent=email?"6-digit email code":"Authenticator or recovery code";
-   code.maxLength=email?6:100;code.inputMode=email?"numeric":"text";code.pattern=email?"[0-9]{6}":".+";
-   send.hidden=!email;
-   alternate.textContent=email?"Use an authenticator or recovery code instead":"Use an email code instead";
-   submitCode.disabled=false;
+  if(email){
+   var send=settingButton("Send email code",async function(){
+    var r=await api("/api/account/step-up/email",{purpose:purpose});
+    if(!panel.contains(send))return;
+    if(r.ok){
+     send.textContent="Resend email code";
+     status("We sent a 6-digit code to your verified email. It works for 10 minutes.");code.focus();
+    }else settingsError(r);
+   });
+   panel.append(send);
   }
-  panel.append(explanation,send,form);
-  if(state.totpEnabled)panel.append(alternate);
-  settingsBack();updateMethod();
+  panel.append(form);settingsBack();
  }
  function passwordSettings(){
   var changing=state.hasPassword,title=changing?"Change password":"Set password";
@@ -150,12 +144,21 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   });
   panel.append(form);settingsBack();
  }
+ function verifyTotpEnrollment(){
+  recoveryCodes=[];
+  prove("two_step_on",async function(){
+   var r=await api("/api/account/totp/setup",{});
+   if(r.ok)settingsTotp(r.data);else settingsError(r);
+  });
+ }
  function settingsTotp(setup){
   settingsFrame("Turn on two-step verification",true);
   panel.append(el("p","Scan the QR code with your authenticator app, then enter the code it shows."));
   authenticatorSetup(setup,async function(code){
    var r=await api("/api/account/totp/confirm",{code:code});
-   if(r.ok)settingsRecovery(r.data.recoveryCodes,true);else settingsError(r);
+   if(r.ok){settingsRecovery(r.data.recoveryCodes,true);return;}
+   if(r.data.code==="step_up_required")verifyTotpEnrollment();
+   settingsError(r);
   });
   settingsBack();
  }
@@ -165,7 +168,10 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   recoveryControls("Done",async function(){
    if(setup){
     var r=await api("/api/account/totp/finish",{saved:true});
-    if(!r.ok){settingsError(r);return;}
+    if(!r.ok){
+     if(r.data.code==="step_up_required")verifyTotpEnrollment();
+     settingsError(r);return;
+    }
    }
    recoveryCodes=[];await reloadSettings(setup?"Two-step verification is on.":"New recovery codes saved.");
   });

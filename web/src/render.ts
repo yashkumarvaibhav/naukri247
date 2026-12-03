@@ -633,6 +633,19 @@ export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotM
   return shell({ title: "Account settings — naukri24x7", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
 }
 
+export function renderAccountDeleted(chrome: Chrome): string {
+  return shell({
+    title: "Your account was deleted — naukri24x7", chrome, intro: false, current: "other",
+    snapshot: null, meta: null,
+    main: `<div class="settings-page"><article class="settings-step">
+      <h1>Your account was deleted</h1>
+      <p>You've been signed out. Thank you for using naukri24x7.</p>
+      <p>Copies in our encrypted backups expire within about 8 weeks.</p>
+      <a class="btn primary" href="/">Go to the homepage</a>
+    </article></div>`,
+  });
+}
+
 export function renderStatus(
   snapshot: PreviewSnapshot | null,
   meta: SnapshotMeta | null,

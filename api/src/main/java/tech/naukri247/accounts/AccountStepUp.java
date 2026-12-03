@@ -7,8 +7,9 @@ import org.springframework.stereotype.Service;
 @Service
 class AccountStepUp {
   static final Duration LIFETIME = Duration.ofMinutes(10);
+  static final String TWO_STEP_ON = "two_step_on";
   private static final Set<String> PURPOSES =
-      Set.of("password", "two_step_off", "recovery", "delete");
+      Set.of("password", TWO_STEP_ON, "two_step_off", "recovery", "delete");
   private final Accounts a;
   private final EmailCodes codes;
   private final Totp totp;
@@ -27,6 +28,7 @@ class AccountStepUp {
         a.transaction(
             () -> {
               var session = a.session(token, true);
+              requireMethod(user(session), purpose, true);
               return codes.issue(session.user().email(), "step_up_" + purpose, id(session), ip);
             });
     return codes.send(issued);
@@ -36,11 +38,13 @@ class AccountStepUp {
     validate(purpose);
     if (!"email".equals(method) && !"factor".equals(method))
       throw new ApiError(400, "invalid_method");
+    boolean email = "email".equals(method);
     var admission =
         a.transaction(
             () -> {
               var s = a.session(token, true);
-              if ("factor".equals(method)) {
+              requireMethod(user(s), purpose, email);
+              if (!email) {
                 long retry = limits.factor("user:" + s.user().id(), ip);
                 if (retry > 0) return new AuthLimits.Admission(null, retry);
               }
@@ -51,11 +55,14 @@ class AccountStepUp {
         a.transaction(
             () -> {
               var current = a.session(token, true);
+              var user = user(current);
+              // Another session can change two-step between admission and proof consumption.
+              requireMethod(user, purpose, email);
               Map<String, Object> failure =
-                  "email".equals(method)
+                  email
                       ? codes.consume(
                           current.user().email(), "step_up_" + purpose, id(current), code)
-                      : totp.consumeFactor(a, user(current), code)
+                      : totp.consumeFactor(a, user, code)
                           ? Map.of()
                           : Map.of("code", "invalid_factor");
               if (!failure.isEmpty()) return new Accounts.Result(400, failure, null);
@@ -71,6 +78,12 @@ class AccountStepUp {
               return new Accounts.Result(200, Map.of("ok", true), null);
             });
     return result;
+  }
+
+  private void requireMethod(Map<String, Object> user, String purpose, boolean email) {
+    if (user.get("totp_secret_enc") == null) return;
+    if (email) throw new ApiError(400, "factor_required");
+    if (TWO_STEP_ON.equals(purpose)) throw new ApiError(409, "wrong_step");
   }
 
   AuthLimits.Admission admit(Accounts.Session session, String scope, String ip) {

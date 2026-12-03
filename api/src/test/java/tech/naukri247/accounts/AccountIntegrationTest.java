@@ -206,10 +206,50 @@ class AccountIntegrationTest {
   }
 
   @Test
+  void settingsEnrollmentRequiresFreshPurposeBoundStepUpThroughFinish() {
+    var owner = new Browser();
+    String email = "enrollment-proof@example.test";
+    owner.signup("enrollment-proof", email);
+    var other = new Browser();
+    other.password(email);
+    assertEquals(403, owner.call("POST", "/api/account/totp/setup", Map.of()).statusCode());
+    assertEquals(
+        403, owner.call("POST", "/api/account/totp/confirm", Map.of("code", "000000")).statusCode());
+    assertEquals(
+        403, owner.call("POST", "/api/account/totp/finish", Map.of("saved", true)).statusCode());
+    emailStepUp(owner, email, "password");
+    assertEquals(403, owner.call("POST", "/api/account/totp/setup", Map.of()).statusCode());
+    emailStepUp(owner, email, "two_step_on");
+    assertEquals(403, other.call("POST", "/api/account/totp/setup", Map.of()).statusCode());
+
+    clock.advance(Duration.ofMinutes(8));
+    var setup = owner.post("/api/account/totp/setup", Map.of());
+    String secret = (String) setup.get("secret");
+    clock.advance(Duration.ofMinutes(2));
+    String otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
+    assertEquals(
+        403, owner.call("POST", "/api/account/totp/confirm", Map.of("code", otp)).statusCode());
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.account_totp_setup", Integer.class));
+
+    emailStepUp(owner, email, "two_step_on");
+    clock.advance(Duration.ofMinutes(8));
+    setup = owner.post("/api/account/totp/setup", Map.of());
+    secret = (String) setup.get("secret");
+    otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
+    owner.post("/api/account/totp/confirm", Map.of("code", otp));
+    clock.advance(Duration.ofMinutes(2));
+    assertEquals(
+        403, owner.call("POST", "/api/account/totp/finish", Map.of("saved", true)).statusCode());
+    assertEquals(false, owner.accept(owner.call("GET", "/api/auth/me", null)).get("totpEnabled"));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+  }
+
+  @Test
   void settingsEnrollmentUsesHashedCodesAndRotationAndDisableRequireFreshFactors() {
     var browser = new Browser();
     String email = "settings-factor@example.test";
     browser.signup("settings-factor", email);
+    emailStepUp(browser, email, "two_step_on");
     var setup = browser.post("/api/account/totp/setup", Map.of());
     String secret = (String) setup.get("secret");
     assertFalse(((List<?>) setup.get("qr")).isEmpty());
@@ -225,6 +265,44 @@ class AccountIntegrationTest {
     assertEquals(
         400, browser.call("POST", "/api/account/totp/finish", Map.of("saved", false)).statusCode());
     browser.post("/api/account/totp/finish", Map.of("saved", true));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.account_step_up", Integer.class));
+    assertEquals(
+        403, browser.call("POST", "/api/account/totp/finish", Map.of("saved", true)).statusCode());
+
+    UUID sessionId =
+        db.queryForObject(
+            "SELECT id FROM app.sessions WHERE token_hash=?", UUID.class, Crypto.hash(browser.session));
+    for (String purpose : List.of("password", "two_step_on", "two_step_off", "recovery", "delete")) {
+      var blockedSend =
+          browser.call("POST", "/api/account/step-up/email", Map.of("purpose", purpose));
+      assertEquals(400, blockedSend.statusCode());
+      assertEquals("factor_required", browser.json(blockedSend).get("code"));
+
+      // Even a matching, unexpired email challenge cannot bypass the enrolled factor.
+      UUID request = UUID.randomUUID();
+      String code = a.crypto.code();
+      db.update(
+          """
+          INSERT INTO app.email_codes(email,purpose,request_id,code_hash,expires_at,attempts,state,flow_id)
+          VALUES (?,?,?,?,?,0,'active',?)
+          """,
+          email,
+          "step_up_" + purpose,
+          request,
+          a.crypto.mac("code:" + request + ":" + code),
+          a.after(Duration.ofMinutes(10)),
+          sessionId);
+      var blockedProof =
+          browser.call("POST", "/api/account/step-up/verify",
+              Map.of("purpose", purpose, "method", "email", "code", code));
+      assertEquals(400, blockedProof.statusCode());
+      assertEquals("factor_required", browser.json(blockedProof).get("code"));
+      assertEquals(
+          "active",
+          db.queryForObject(
+              "SELECT state FROM app.email_codes WHERE request_id=?", String.class, request));
+    }
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.account_step_up", Integer.class));
     assertEquals(403, browser.call("POST", "/api/account/totp/recovery", Map.of()).statusCode());
     assertEquals(
         400,
@@ -315,19 +393,16 @@ class AccountIntegrationTest {
     reset.boot();
     clock.advance(Duration.ofSeconds(61));
     reset.post("/api/auth/reset/start", Map.of("email", email));
+    emailStepUp(owner, email, "two_step_on");
     owner.post("/api/account/totp/setup", Map.of());
     emailStepUp(owner, email, "delete");
     assertEquals(
         400, owner.call("DELETE", "/api/account", Map.of("username", "wrong")).statusCode());
     clock.advance(Duration.ofSeconds(3));
 
-    // Two more sends fill the shared IP's five-per-hour budget.
+    // One more send fills the shared IP's five-per-hour budget.
     db.update(
-        "INSERT INTO app.code_requests VALUES (?,?,?,?),(?,?,?,?)",
-        UUID.randomUUID(),
-        email,
-        a.crypto.mac("ip:127.0.0.1"),
-        a.now(),
+        "INSERT INTO app.code_requests VALUES (?,?,?,?)",
         UUID.randomUUID(),
         email,
         a.crypto.mac("ip:127.0.0.1"),

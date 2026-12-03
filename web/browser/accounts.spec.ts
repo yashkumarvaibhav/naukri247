@@ -7,7 +7,7 @@ const PASSWORD = "River lanterns in November 2026";
 async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
   await expect(page.locator("#account-panel")).toHaveAttribute("aria-busy", "false");
   if (await page.getByRole("heading", { name: "Account settings", exact: true }).isVisible()) {
-    await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out this session", exact: true })).toBeVisible();
   }
   await page.locator("[data-sensitive]").evaluateAll((elements) => {
     for (const element of elements) {
@@ -108,7 +108,7 @@ test("ordered email signup, optional skip, automatic signin and persistent profi
   await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await capture(page, info, "06-profile-nudge");
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible(); await capture(page, info, "07-account-sessions");
-  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await signin(page, username); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await signin(page, username); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 });
 test("real TOTP and recovery setup, factor signin and protected password recovery", async ({ page, request }, info) => {
@@ -123,10 +123,10 @@ test("real TOTP and recovery setup, factor signin and protected password recover
   expect((await downloadEvent).suggestedFilename()).toBe("naukri247-recovery-codes.txt");
   await expect(page.getByRole("button", { name: "Finish signup" })).toBeDisabled(); await capture(page, info, "09-recovery-save");
   await page.getByLabel("I've saved my recovery codes").check(); await page.getByRole("button", { name: "Finish signup" }).click(); await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
-  await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await signin(page, username);
+  await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await signin(page, username);
   await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); expect((await page.request.get("/jobs", { maxRedirects: 0 })).status()).toBe(303); await capture(page, info, "10-signin-factor");
   await page.getByLabel("Authenticator or recovery code").fill(recovery[0]!); await page.getByRole("button", { name: "Verify and continue" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByText("On. Password sign-in needs an authenticator or recovery code.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("link", { name: "Forgot password?" }).click(); await capture(page, info, "11-reset-start");
+  await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("link", { name: "Forgot password?" }).click(); await capture(page, info, "11-reset-start");
   await request.get("http://127.0.0.1:8799/advance?seconds=61"); await page.getByLabel("Email address").fill(email); await page.getByRole("button", { name: "Send recovery code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); await verify(page, request, email); await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible(); await capture(page, info, "12-reset-factor");
   await page.getByLabel("Authenticator or recovery code").fill(recovery[1]!); await page.getByRole("button", { name: "Verify and continue" }).click();
@@ -142,7 +142,7 @@ test("Google verified identity uses username and full name without password or r
   await page.getByLabel("Username", { exact: true }).fill(`google-${info.project.name}`); await page.getByLabel("Full name", { exact: true }).fill("Google Person"); await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await page.goto("/accounts"); await expect(page.getByText("Google linked", { exact: true })).toBeVisible(); await capture(page, info, "15-google-account");
-  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Continue with Google" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Continue with Google" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
 });
 
 for (const pending of ["reset", "factor"] as const) {
@@ -159,7 +159,7 @@ for (const pending of ["reset", "factor"] as const) {
     } else await page.getByRole("button", { name: "Skip for now", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();
     await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
-    await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await page.goto("/accounts"); await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     const destination = "/jobs?q=paypal&field=software_it";
     await page.goto("/signin?next=" + encodeURIComponent(destination));
     if (pending === "reset") {
@@ -226,11 +226,28 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
   await signup(page, email, username);
   await verify(page, request, email);
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+  const sessionList = page.waitForResponse(response => new URL(response.url()).pathname === "/api/account/sessions");
   await page.getByRole("link", { name: "Account settings", exact: true }).last().click();
   await expect(page.getByRole("heading", { name: "Account settings", exact: true })).toBeVisible();
   await expect(page.getByText("Changing email comes later.")).toBeVisible();
   await expect(page.getByText("@" + username, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out everywhere else" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Signed-in devices" }).getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
+  const { sessions } = await (await sessionList).json() as { sessions: { current: boolean; lastSeenAt: string }[] };
+  const instant = sessions.find(session => session.current)!.lastSeenAt;
+  const india = new Date(Date.parse(instant) + 330 * 60_000);
+  const indiaDate = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(india);
+  const hour = india.getUTCHours();
+  const lastActive = `${indiaDate}, ${hour % 12 || 12}:${String(india.getUTCMinutes()).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+  await expect(page.getByText("Last active: " + lastActive, { exact: true })).toBeVisible();
+
+  const { csrf } = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
+  const settingsPost = (path: string, data: object) => page.request.post(path, {
+    data, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": csrf },
+  });
+  const setupWithoutProof = await settingsPost("/api/account/totp/setup", {});
+  expect(setupWithoutProof.status()).toBe(403);
+  expect(await setupWithoutProof.json()).toEqual({ code: "step_up_required" });
   const captureSettings = async (name: string) => {
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -253,6 +270,15 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
     await captureSettings(theme);
   }
   await page.getByRole("button", { name: "Turn on two-step verification" }).click();
+  await expect(page.getByRole("heading", { name: "Verify it's you" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Authenticator QR code" })).toHaveCount(0);
+  await captureSettings("two-step-verify-first");
+  await request.get("http://127.0.0.1:8799/advance?seconds=61");
+  await page.getByRole("button", { name: "Send email code" }).click();
+  await expect(page.getByText("We sent a 6-digit code to your verified email.", { exact: false })).toBeVisible();
+  const mail = await (await request.get("http://127.0.0.1:8799/mail?email=" + encodeURIComponent(email))).json() as { code: string };
+  await page.getByLabel("6-digit email code").fill(mail.code);
+  await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("img", { name: "Authenticator QR code" })).toBeVisible();
   const secret = (await page.locator("#totp-key").textContent())!;
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
@@ -273,7 +299,18 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByText("Two-step verification is on.")).toBeVisible();
 
+  const blocked = await settingsPost("/api/account/step-up/verify", {
+    purpose: "delete", method: "email", code: mail.code,
+  });
+  expect(blocked.status()).toBe(400);
+  expect(await blocked.json()).toEqual({ code: "factor_required" });
+  const blockedSend = await settingsPost("/api/account/step-up/email", { purpose: "delete" });
+  expect(blockedSend.status()).toBe(400);
+  expect(await blockedSend.json()).toEqual({ code: "factor_required" });
+
   await page.getByRole("button", { name: "Delete account", exact: true }).click();
+  await expect(page.getByRole("button", { name: /email.*code/i })).toHaveCount(0);
+  await expect(page.getByLabel("6-digit email code")).toHaveCount(0);
   await page.getByLabel("Authenticator or recovery code").fill(recovery[0]!);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Delete your account", exact: true })).toBeVisible();
@@ -284,6 +321,13 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
   await expect(page).toHaveURL(/\/account-deleted$/);
   await expect(page.getByRole("heading", { name: "Your account was deleted" })).toBeVisible();
   await expect(page.getByText("You've been signed out.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Copies in our encrypted backups expire within about 8 weeks.")).toBeVisible();
+  const dimensions = await page.locator(".settings-step").evaluate(card => ({
+    width: card.getBoundingClientRect().width,
+    headingSize: parseFloat(getComputedStyle(card.querySelector("h1")!).fontSize),
+  }));
+  expect(dimensions.width).toBeLessThanOrEqual(560);
+  expect(dimensions.headingSize).toBeLessThanOrEqual(38);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
   await captureSettings("after-delete");
   await page.goto("/accounts");

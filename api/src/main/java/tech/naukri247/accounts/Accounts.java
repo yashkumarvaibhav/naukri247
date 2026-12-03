@@ -273,7 +273,7 @@ public class Accounts {
                           "createdAt",
                           row.get("created_at").toString(),
                           "lastSeenAt",
-                          row.get("last_seen_at").toString(),
+                          ((Timestamp) row.get("last_seen_at")).toInstant().toString(),
                           "expiresAt",
                           row.get("expires_at").toString()))
               .toList();

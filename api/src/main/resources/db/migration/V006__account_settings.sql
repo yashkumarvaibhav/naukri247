@@ -1,6 +1,6 @@
 CREATE TABLE app.account_step_up (
  session_id uuid NOT NULL REFERENCES app.sessions(id) ON DELETE CASCADE,
- purpose text NOT NULL CHECK (purpose IN ('password','two_step_off','recovery','delete')),
+ purpose text NOT NULL CHECK (purpose IN ('password','two_step_on','two_step_off','recovery','delete')),
  expires_at timestamptz NOT NULL,
  PRIMARY KEY (session_id,purpose)
 );
@@ -20,7 +20,7 @@ CREATE TABLE app.account_totp_recovery (
 
 ALTER TABLE app.email_codes DROP CONSTRAINT email_codes_purpose_check;
 ALTER TABLE app.email_codes ADD CONSTRAINT email_codes_purpose_check CHECK (
- purpose IN ('signup','reset','step_up_password','step_up_two_step_off','step_up_recovery','step_up_delete')
+ purpose IN ('signup','reset','step_up_password','step_up_two_step_on','step_up_two_step_off','step_up_recovery','step_up_delete')
 );
 
 CREATE INDEX account_auth_flow_owner ON app.auth_flows(user_id);
