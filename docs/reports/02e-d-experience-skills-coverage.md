@@ -132,8 +132,8 @@ after  audit_skills snippets=128 precision=0.9432 recall=0.6860 tp=83 fp=5 fn=38
 ```
 
 The 67 audit postings absent from the old years fixture moved from 41 correct, 14 extra and 15
-missed to 56 correct, zero extra and zero missed. Both original skill benchmarks reproduced
-their prior scores. The 132-row initial skills run measured 95.10% precision and 71.85% recall.
+missed to 56 correct, zero extra and zero missed. The original 56-clause skill benchmark
+reproduced its prior score. The 132-row initial skills run measured 95.10% precision and 71.85% recall.
 The deduplicated 128-row score above is the skills holdout result.
 
 The corrected dry run retains the same counter names and semantics. Its live years-or-suggestion
