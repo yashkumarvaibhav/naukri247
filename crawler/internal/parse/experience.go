@@ -21,6 +21,21 @@ type Experience struct {
 	FromTitle bool
 	// Conflicting role-level ranges suppress a title suggestion as well.
 	Conflict bool
+	// HasTwoYearMinimum also covers qualifying durations narrower than
+	// the selected role range. It is a veto for early-career eligibility.
+	HasTwoYearMinimum bool
+}
+
+// MinimumMonths uses the employer's original unit and excludes max-only statements.
+func (e Experience) MinimumMonths() (int, bool) {
+	switch {
+	case !e.Known || e.MaxOnly || e.MonthsMaxOnly:
+		return 0, false
+	case e.MonthsKnown:
+		return e.MonthsMin, true
+	default:
+		return e.Min * 12, true
+	}
 }
 
 var (
@@ -115,7 +130,7 @@ func ParseExperience(title, text string) Experience {
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
 	text = expHeading.ReplaceAllString(text, "\n$0\n")
 	var best, degreeRequirement experienceChoice
-	optional, alternative := false, false
+	optional, alternative, twoYearMinimum := false, false, false
 	for _, clause := range expClause.Split(text, -1) {
 		clause = strings.TrimSpace(clause)
 		switch {
@@ -144,10 +159,7 @@ func ParseExperience(title, text string) Experience {
 		// next bullet. The other arm can also be in the same sentence.
 		degreeAlternatives := degrees > 0 && expTrailingAlternate.MatchString(clause) ||
 			degrees > 1 && len(matches) > 1 && expAlternate.MatchString(clause)
-		if degreeAlternatives {
-			alternative = true
-			continue
-		}
+		alternative = alternative || degreeAlternatives
 		haveRoleYears := false
 		for _, m := range matches {
 			before, after := clause[:m[0]], clause[m[1]:]
@@ -157,6 +169,12 @@ func ParseExperience(title, text string) Experience {
 			}
 			e := numericExperience(clause, m)
 			if !e.Known {
+				continue
+			}
+			if months, stated := e.MinimumMonths(); stated && months >= 24 {
+				twoYearMinimum = true
+			}
+			if degreeAlternatives {
 				continue
 			}
 			if expDegree.MatchString(before) {
@@ -170,21 +188,26 @@ func ParseExperience(title, text string) Experience {
 	alternative = alternative || degreeRequirement.exp.Conflict
 	switch {
 	case alternative && best.rank < roleExperience:
-		return Experience{Conflict: true}
+		return Experience{Conflict: true, HasTwoYearMinimum: twoYearMinimum}
 	case !alternative && degreeRequirement.rank > 0:
 		best.consider(degreeRequirement.exp, degreeRequirement.rank)
 	}
-	if best.rank > 0 {
-		return best.exp
-	}
+	var titleChoice experienceChoice
 	for _, statement := range titleYears.FindAllString(title, -1) {
 		statement = strings.Trim(statement, "()")
 		if m := experienceNumber.FindStringSubmatchIndex(statement); m != nil {
 			if e := numericExperience(statement, m); e.Known {
-				best.consider(e, roleExperience)
+				titleChoice.consider(e, roleExperience)
+				if months, stated := e.MinimumMonths(); stated && months >= 24 {
+					twoYearMinimum = true
+				}
 			}
 		}
 	}
+	if best.rank == 0 {
+		best = titleChoice
+	}
+	best.exp.HasTwoYearMinimum = twoYearMinimum
 	return best.exp
 }
 

@@ -210,7 +210,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 			p.PostedAt = ex.PostedAt
 		}
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
-			facts, err := reextractPosting(p.Title, p.JobType, p.BatchYears, ex.Desc, p.Details)
+			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)
 			if err != nil {
 				return false, err
 			}
@@ -354,12 +354,11 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	var curLocs, curCodes []string
 	var curDescHash []byte
 	var curTitle, curType string
-	var curBatch []int16
 	var curDetails []byte
 	var curVersion int
 	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, description_hash, title, job_type, batch_years, details, extraction_version
-		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curBatch, &curDetails, &curVersion); err != nil {
+		SELECT locations, country_codes, description_hash, title, job_type, details, extraction_version
+		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion); err != nil {
 		return err
 	}
 	locs := unionStrings(curLocs, p.Locations)
@@ -384,7 +383,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 		if curVersion > p.ExtractionVersion {
 			return errors.New("stored extraction version is newer than this crawler")
 		}
-		facts, err := reextractPosting(curTitle, curType, curBatch, desc, curDetails)
+		facts, err := reextractPosting(curTitle, curType, desc, curDetails)
 		if err != nil {
 			return err
 		}

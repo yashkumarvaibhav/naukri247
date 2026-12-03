@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted experience or skill rules change.
-const Version = 2
+const Version = 3
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -22,16 +22,21 @@ type Coverage struct {
 	Seniority           string
 	SeniorityConfidence string
 	Fresher             bool
+	fresherReason       *strFact
 	Suggested           *SuggestedExperience
 	required, preferred []string
 	skillYears          []skillYear
 }
 
-func ExtractCoverage(title, text, jobType string, batches []int16) Coverage {
+func ExtractCoverage(title, text, jobType string) Coverage {
 	secs := jd.Split(text)
 	eligibility := strings.Join([]string{secs.Requirements, secs.Eligibility, secs.Other, secs.About}, "\n")
 	r := Coverage{Exp: parse.ParseExperience(title, text)}
 	r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
+	// Derive eligibility from the employer statement before creating any
+	// qualitative experience bucket. Suggestions never enter this decision.
+	r.fresherReason = fresherEvidence(title, eligibility, r.Exp)
+	r.Fresher = r.fresherReason != nil
 	cue, contradicts := earlyCareer(eligibility)
 	advanced := r.Seniority == "mid" || r.Seniority == "senior" || r.Seniority == "lead/staff" ||
 		r.Seniority == "principal" || r.Seniority == "manager" || r.Seniority == "director+"
@@ -43,7 +48,6 @@ func ExtractCoverage(title, text, jobType string, batches []int16) Coverage {
 	if !r.Exp.Known && !r.Exp.Conflict && cue == "" && !contradicts && !conflictingTitle(title) {
 		r.Suggested = suggestExperience(r.Seniority, r.SeniorityConfidence, false)
 	}
-	r.Fresher = !contradicts && !r.Exp.Conflict && fresher(title, text, jobType, batches, r)
 	r.required, r.preferred, r.skillYears = skillSplit(secs)
 	return r
 }
@@ -179,6 +183,7 @@ func (r Coverage) details() Details {
 	}
 	if r.Fresher {
 		d.FresherFriendly = &boolFact{Value: true, Source: "rules", Confidence: "high"}
+		d.FresherFriendlyReason = r.fresherReason
 	}
 	if r.EarlyCareerCue != "" {
 		d.EmployerEarlyCareerCue = &strFact{Value: r.EarlyCareerCue, Source: "rules", Confidence: "high"}
@@ -213,7 +218,7 @@ func (r Coverage) CoverageDetails(previous []byte) ([]byte, error) {
 
 var coverageKeys = []string{
 	"seniority", "exp_min", "exp_max", "exp_months_min", "exp_months_max",
-	"employer_numeric_experience", "employer_early_career_cue", "suggested_experience", "fresher_friendly",
+	"employer_numeric_experience", "employer_early_career_cue", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
 	"skills_required", "skills_preferred", "skill_years",
 }
 

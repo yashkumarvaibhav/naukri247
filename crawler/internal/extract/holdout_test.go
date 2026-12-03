@@ -24,7 +24,7 @@ func TestAuditHoldoutYears(t *testing.T) {
 		if label[3] == "" {
 			want = []string{label[1] + ":" + label[2]}
 		}
-		got := ExtractCoverage(row[1], strings.ReplaceAll(row[6], " ||| ", "\n"), "", nil)
+		got := ExtractCoverage(row[1], strings.ReplaceAll(row[6], " ||| ", "\n"), "")
 		prediction := numericPrediction(got)
 		score.compare(want, prediction)
 		if !slices.Equal(want, prediction) {
@@ -53,7 +53,7 @@ func TestAuditHoldoutSkills(t *testing.T) {
 		if !ok {
 			t.Fatalf("unknown section %q in %s.%s", row[3], row[0], row[1])
 		}
-		got := ExtractCoverage("", heading+"\n"+row[4], "", nil)
+		got := ExtractCoverage("", heading+"\n"+row[4], "")
 		score.compare(skillLabels(row[5]), got.required)
 		score.compare(skillLabels(row[6]), got.preferred)
 	}
@@ -88,7 +88,7 @@ func TestFullDescriptionExperienceContext(t *testing.T) {
 		{"Candidates need 6–9 years of total experience, including 3+ years in Go.", "6:9"},
 		{"Requirements: 4–6 years of experience. A minimum of 12 years of experience.", ""},
 	} {
-		got := numericPrediction(ExtractCoverage("", tc.text, "", nil))
+		got := numericPrediction(ExtractCoverage("", tc.text, ""))
 		var want []string
 		if tc.want != "" {
 			want = []string{tc.want}
@@ -125,5 +125,5 @@ func TestAuditFresher(t *testing.T) {
 	if len(rows) < 100 || positives < 30 {
 		t.Fatalf("fresher sample has %d rows and %d positives", len(rows), positives)
 	}
-	score.report(t, "audit_fresher", len(rows), 0)
+	score.report(t, "audit_fresher", len(rows), .95)
 }

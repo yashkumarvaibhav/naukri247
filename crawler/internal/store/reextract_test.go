@@ -21,6 +21,7 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	first.PostedAt = &posted
 	// A row refreshed by the original audit binary must still be eligible.
 	first.ExtractionVersion = extract.Version - 1
+	first.Fresher = true
 	first.Plain = "Technical skills: Proficient in Microsoft Excel and SQL.\nMinimum 2 years of experience.\nNice to have: Python."
 	first.Details = []byte(`{"salary_min":{"value":2000000,"source":"api","confidence":"high"}}`)
 	second := sample("2", "https://example.com/jobs/2", "REQ-2")
@@ -28,6 +29,7 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	second.Title, second.Plain = "Senior Software Engineer", "Build services on our team."
 	zero, one := int16(0), int16(1)
 	second.ExpMin, second.ExpMax = &zero, &one
+	second.Fresher = true
 	third := sample("3", "https://example.com/jobs/3", "REQ-3")
 	third.ApplyNorm = third.ApplyURL
 	third.ExtractionVersion = extract.Version + 1
@@ -62,9 +64,10 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "after jobs=3 years_employer_stated=1 years_employer_numeric=1 years_early_career=0 years_suggested=1 years_none=1 years_legacy_0_1=0 years_unmarked_other=0 years_or_suggestion=2 with_required_skills=1 with_preferred_skills=1 with_any_skill=1\n"
+	want := "after jobs=3 years_employer_stated=1 years_employer_numeric=1 years_early_career=0 years_suggested=1 years_none=1 years_legacy_0_1=0 years_unmarked_other=0 years_or_suggestion=2 with_required_skills=1 with_preferred_skills=1 with_any_skill=1 fresher_friendly=0 fresher_friendly_min_2plus=0 fresher_friendly_senior_title=0\n"
 	if preview.Eligible != 2 || preview.Scanned != 3 || preview.Updated != 0 ||
-		preview.Before.Legacy01 != 1 || preview.Before.UnmarkedYears != 1 || preview.After.Format("after") != want {
+		preview.Before.Legacy01 != 1 || preview.Before.UnmarkedYears != 1 || preview.After.Format("after") != want ||
+		preview.Before.Fresher != 2 || preview.Before.FresherWithTwoYearMin != 1 || preview.Before.FresherWithSeniorTitle != 1 {
 		t.Fatalf("preview %+v\n%s", preview, preview.After.Format("after"))
 	}
 	if a, b := snapshot(); a != frozen || b != before {

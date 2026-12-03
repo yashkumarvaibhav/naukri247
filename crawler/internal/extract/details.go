@@ -92,6 +92,7 @@ type Details struct {
 	BondMonths                *intFact       `json:"bond_months,omitempty"`
 	BondAmount                *intFact       `json:"bond_amount,omitempty"`
 	FresherFriendly           *boolFact      `json:"fresher_friendly,omitempty"`
+	FresherFriendlyReason     *strFact       `json:"fresher_friendly_reason,omitempty"`
 	ViaAgency                 *boolFact      `json:"via_agency,omitempty"`
 	ApplyBy                   *strFact       `json:"apply_by,omitempty"`
 	StartDate                 *strFact       `json:"start_date,omitempty"`

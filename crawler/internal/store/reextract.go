@@ -15,14 +15,16 @@ const MaxReextractBatch = 500
 type ReextractCounts struct {
 	Jobs, EmployerYears, NumericYears, EarlyCareer, Suggested, None, Legacy01, UnmarkedYears int
 	RequiredSkill, PreferredSkill, AnySkill, YearsOrSuggestion                               int
+	Fresher, FresherWithTwoYearMin, FresherWithSeniorTitle                                   int
 }
 
 // Format produces one stable line for each side of a dry run.
 func (c ReextractCounts) Format(phase string) string {
 	return fmt.Sprintf(
-		"%s jobs=%d years_employer_stated=%d years_employer_numeric=%d years_early_career=%d years_suggested=%d years_none=%d years_legacy_0_1=%d years_unmarked_other=%d years_or_suggestion=%d with_required_skills=%d with_preferred_skills=%d with_any_skill=%d\n",
+		"%s jobs=%d years_employer_stated=%d years_employer_numeric=%d years_early_career=%d years_suggested=%d years_none=%d years_legacy_0_1=%d years_unmarked_other=%d years_or_suggestion=%d with_required_skills=%d with_preferred_skills=%d with_any_skill=%d fresher_friendly=%d fresher_friendly_min_2plus=%d fresher_friendly_senior_title=%d\n",
 		phase, c.Jobs, c.EmployerYears, c.NumericYears, c.EarlyCareer, c.Suggested, c.None, c.Legacy01,
 		c.UnmarkedYears, c.YearsOrSuggestion, c.RequiredSkill, c.PreferredSkill, c.AnySkill,
+		c.Fresher, c.FresherWithTwoYearMin, c.FresherWithSeniorTitle,
 	)
 }
 
@@ -42,18 +44,17 @@ type reextractRow struct {
 	ID             int64
 	Version        int
 	Title, JobType string
-	Batches        []int16
 	Description    []byte
 	Published      bool
 	reextractFacts
 }
 
-func reextractPosting(title, jobType string, batches []int16, description, details []byte) (reextractFacts, error) {
+func reextractPosting(title, jobType string, description, details []byte) (reextractFacts, error) {
 	text, err := readDescription(description)
 	if err != nil {
 		return reextractFacts{}, err
 	}
-	facts := extract.ExtractCoverage(title, text, jobType, batches)
+	facts := extract.ExtractCoverage(title, text, jobType)
 	details, err = facts.CoverageDetails(details)
 	if err != nil {
 		return reextractFacts{}, err
@@ -114,7 +115,7 @@ func (s *Store) previewReextract(ctx context.Context, batchSize int) (ReextractR
 		// the migration. Only the write path requires the new column.
 		rows, err := tx.Query(ctx, `
 			SELECT j.id, COALESCE((to_jsonb(j)->>'extraction_version')::integer, 0),
-			       j.title, j.job_type, j.batch_years, j.description, j.details,
+			       j.title, j.job_type, j.description, j.details, j.fresher_friendly,
 			       j.experience_min, j.experience_max,
 			       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = j.id)
 			FROM jobs.jobs j WHERE j.id > $1 ORDER BY j.id LIMIT $2`, lastID, batchSize)
@@ -132,18 +133,18 @@ func (s *Store) previewReextract(ctx context.Context, batchSize int) (ReextractR
 			lastID = row.ID
 			result.Scanned++
 			if row.Published {
-				result.Before.count(row.reextractFacts)
+				result.Before.count(row.Title, row.reextractFacts)
 			}
 			after := row.reextractFacts
 			if row.Version < extract.Version {
 				result.Eligible++
-				after, err = reextractPosting(row.Title, row.JobType, row.Batches, row.Description, row.Details)
+				after, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details)
 				if err != nil {
 					return result, fmt.Errorf("re-extract job %d: %w", row.ID, err)
 				}
 			}
 			if row.Published {
-				result.After.count(after)
+				result.After.count(row.Title, after)
 			}
 		}
 	}
@@ -159,7 +160,7 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int)
 		return lastID, 0, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id, extraction_version, title, job_type, batch_years, description, details,
+		SELECT id, extraction_version, title, job_type, description, details, fresher_friendly,
 		       experience_min, experience_max, false
 		FROM jobs.jobs WHERE id > $1 AND extraction_version < $2 ORDER BY id LIMIT $3 FOR UPDATE`,
 		lastID, extract.Version, size)
@@ -171,7 +172,7 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int)
 		return lastID, 0, err
 	}
 	for _, row := range batch {
-		facts, err := reextractPosting(row.Title, row.JobType, row.Batches, row.Description, row.Details)
+		facts, err := reextractPosting(row.Title, row.JobType, row.Description, row.Details)
 		if err != nil {
 			return lastID, 0, fmt.Errorf("re-extract job %d: %w", row.ID, err)
 		}
@@ -191,8 +192,8 @@ func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
 	var batch []reextractRow
 	for rows.Next() {
 		var row reextractRow
-		if err := rows.Scan(&row.ID, &row.Version, &row.Title, &row.JobType, &row.Batches, &row.Description,
-			&row.Details, &row.Min, &row.Max, &row.Published); err != nil {
+		if err := rows.Scan(&row.ID, &row.Version, &row.Title, &row.JobType, &row.Description,
+			&row.Details, &row.Fresher, &row.Min, &row.Max, &row.Published); err != nil {
 			return nil, err
 		}
 		batch = append(batch, row)
@@ -227,7 +228,7 @@ func (s *Store) writeCoverage(ctx context.Context, tx pgx.Tx, id int64, facts re
 	return replaceSkills(ctx, tx, id, ids)
 }
 
-func (c *ReextractCounts) count(facts reextractFacts) {
+func (c *ReextractCounts) count(title string, facts reextractFacts) {
 	var d struct {
 		Numeric     bool                   `json:"employer_numeric_experience"`
 		EarlyCareer struct{ Value string } `json:"employer_early_career_cue"`
@@ -241,6 +242,15 @@ func (c *ReextractCounts) count(facts reextractFacts) {
 	}
 	_ = json.Unmarshal(facts.Details, &d)
 	c.Jobs++
+	if facts.Fresher {
+		c.Fresher++
+		if facts.Min != nil && *facts.Min >= 2 {
+			c.FresherWithTwoYearMin++
+		}
+		if extract.HasSeniorTitle(title) {
+			c.FresherWithSeniorTitle++
+		}
+	}
 	s := d.Suggested
 	hasYears := facts.Min != nil || facts.Max != nil
 	suggested := s.Label == extract.SuggestedExperienceLabel && s.Source == "title" &&

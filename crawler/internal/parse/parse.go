@@ -1,17 +1,10 @@
-// Package parse reads experience, job type, salary and fresher flags from text.
+// Package parse reads experience, job type and salary from text.
 package parse
 
 import (
 	"regexp"
 	"strconv"
 	"strings"
-)
-
-var (
-	fresherRe = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
-	internRe  = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
-	juniorRe  = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
-	traineeRe = regexp.MustCompile(`(?i)\btrainees?\b`)
 )
 
 var (
@@ -34,8 +27,6 @@ func JobType(employment, title, text string) string {
 	}
 	low := strings.ToLower(text)
 	switch {
-	case internRe.MatchString(title):
-		return "internship"
 	case strings.Contains(low, "this is an internship") || strings.Contains(low, "internship role"):
 		return "internship"
 	default:
@@ -64,36 +55,6 @@ func classifyType(s string) string {
 	default:
 		return ""
 	}
-}
-
-// FresherFriendly follows MA-5: minimum ≤ 1 year, or intern/fresher/junior wording, or "0-1 years".
-func FresherFriendly(title, text string, exp Experience) bool {
-	return fresherFriendly(title, text, exp, true)
-}
-
-// FresherFriendlyRole is FresherFriendly for a role whose structured job type
-// is already known. A full-time title that merely contains "Internship" is
-// not a fresher signal.
-func FresherFriendlyRole(title, text string, exp Experience, jobType string) bool {
-	allowIntern := jobType == "" || jobType == "unknown" || jobType == "internship" || jobType == "apprenticeship"
-	return fresherFriendly(title, text, exp, allowIntern)
-}
-
-func fresherFriendly(title, text string, exp Experience, allowIntern bool) bool {
-	if exp.Known && !exp.MaxOnly {
-		if exp.MonthsKnown {
-			if exp.MonthsMin <= 12 {
-				return true
-			}
-		} else if exp.Min <= 1 && (allowIntern || !exp.FromTitle) {
-			return true
-		}
-	}
-	blob := title + "\n" + text
-	if fresherRe.MatchString(blob) || juniorRe.MatchString(blob) || traineeRe.MatchString(blob) || (allowIntern && internRe.MatchString(blob)) {
-		return true
-	}
-	return false
 }
 
 // Salary is a stated India pay range in rupees per year.

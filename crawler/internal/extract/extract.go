@@ -72,7 +72,7 @@ func Run(in Input) Result {
 	r.BondMonths, r.BondAmount = bond(text)
 	r.ViaAgency, r.AgencyConfidence = agency(text)
 	r.ApplyBy, r.StartDate = dates(text)
-	r.Coverage = ExtractCoverage(in.Title, text, r.JobType, r.BatchYears)
+	r.Coverage = ExtractCoverage(in.Title, text, r.JobType)
 	certs := certifications(text)
 	langs := spokenLanguages(text)
 	jdLen := jdLength(text)
@@ -308,23 +308,6 @@ var (
 	dur2 = regexp.MustCompile(`(?i)\b(?:internship|apprenticeship)\s+(?:of\s+|for\s+)?(\d+)\s*-?\s*months?\b`)
 	dur3 = regexp.MustCompile(`(?i)\b(\d+)\s*-?\s*month\s+(?:internship|apprenticeship)\b`)
 )
-
-func fresher(title, text, jobType string, batches []int16, r Coverage) bool {
-	if jobType == "internship" || jobType == "apprenticeship" {
-		return true
-	}
-	structured := jobType == "full-time" || jobType == "contract" || jobType == "part-time"
-	if r.Seniority == "intern" && !structured {
-		return true
-	}
-	if r.Seniority == "entry" && !(r.Exp.MonthsKnown && r.Exp.MonthsMin > 12) {
-		return true
-	}
-	if len(batches) > 0 {
-		return true
-	}
-	return parse.FresherFriendlyRole(title, text, r.Exp, jobType)
-}
 
 func jdLength(text string) int {
 	n := 0

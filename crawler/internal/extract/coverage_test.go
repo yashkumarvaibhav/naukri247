@@ -59,7 +59,7 @@ func TestArchivedCoverage(t *testing.T) {
 	}
 	var yearScore extractionScore
 	for _, row := range years {
-		got := ExtractCoverage(row[2], row[3], "", nil)
+		got := ExtractCoverage(row[2], row[3], "")
 		prediction := numericPrediction(got)
 		want := []string{row[4] + ":" + row[5]}
 		yearScore.compare(want, prediction)
@@ -75,7 +75,7 @@ func TestArchivedCoverage(t *testing.T) {
 		"required": "Requirements", "preferred": "Preferred qualifications", "responsibilities": "Responsibilities",
 	}
 	for _, row := range skills {
-		got := ExtractCoverage("", headings[row[3]]+"\n"+row[4], "", nil)
+		got := ExtractCoverage("", headings[row[3]]+"\n"+row[4], "")
 		req, pref := skillLabels(row[5]), skillLabels(row[6])
 		prediction, wantYears := numericPrediction(got), skillLabels(row[7])
 		mixedYears.compare(wantYears, prediction)
@@ -145,7 +145,7 @@ func TestCoverageExperienceProvenance(t *testing.T) {
 		{title: "Software Engineer L4"},
 		{title: "Software Engineer Intern"},
 	} {
-		got := ExtractCoverage(tc.title, tc.text, "unknown", nil)
+		got := ExtractCoverage(tc.title, tc.text, "unknown")
 		facts := got.details()
 		years := ""
 		if got.Exp.Known {
@@ -175,25 +175,25 @@ Python is required.
 No prior Rust experience is required.
 Benefits
 Free GitHub Copilot courses.`
-	got := ExtractCoverage("", text, "", nil)
+	got := ExtractCoverage("", text, "")
 	req := skillLabels("C|C++|Go|Java|Python|R|Rust|Spring|Swift")
 	pref := skillLabels("Kubernetes|Microsoft Excel")
 	if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
 		t.Fatalf("required=%v want %v preferred=%v want %v", got.required, req, got.preferred, pref)
 	}
-	got = ExtractCoverage("", "Hands-on experience with SQL and Java. Java and Docker are preferred.", "", nil)
+	got = ExtractCoverage("", "Hands-on experience with SQL and Java. Java and Docker are preferred.", "")
 	if !slices.Equal(got.required, []string{"Java", "SQL"}) || !slices.Equal(got.preferred, []string{"Docker"}) {
 		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
 	}
 }
 
 func TestCoverageSkillListsAndProse(t *testing.T) {
-	got := ExtractCoverage("", "Skills: C#/.NET/Angular, Selenium/Robot Framework, Verilog/System Verilog.", "", nil)
+	got := ExtractCoverage("", "Skills: C#/.NET/Angular, Selenium/Robot Framework, Verilog/System Verilog.", "")
 	want := skillLabels(".NET|Angular|C#|Robot Framework|Selenium|SystemVerilog|Verilog")
 	if !slices.Equal(want, got.required) {
 		t.Fatalf("slash-separated skills %v, want %v", got.required, want)
 	}
-	got = ExtractCoverage("", "Requirements: Work with diverse teams and build a solid foundation.\nPreferred: Microsoft Teams.", "", nil)
+	got = ExtractCoverage("", "Requirements: Work with diverse teams and build a solid foundation.\nPreferred: Microsoft Teams.", "")
 	if len(got.required) != 0 || !slices.Equal(got.preferred, []string{"Teams"}) {
 		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
 	}

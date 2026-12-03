@@ -35,9 +35,6 @@ func TestExperience(t *testing.T) {
 	if e.Known || e.FromTitle {
 		t.Fatalf("trainee is not explicit years %+v", e)
 	}
-	if !FresherFriendly("Jr. Engineer", "", Experience{}) || !FresherFriendly("Trainee Engineer", "", Experience{}) {
-		t.Fatal("jr and trainee stay fresher-friendly")
-	}
 	if JobType("", "Trainee Engineer", "") == "internship" {
 		t.Fatal("trainee is not an internship")
 	}
@@ -72,14 +69,12 @@ func TestExperience(t *testing.T) {
 		t.Fatal("api employment wins")
 	}
 	e18 := ParseExperience("", "minimum of 18 months of experience")
-	if !e18.MonthsKnown || e18.MonthsMin != 18 || FresherFriendly("", "minimum of 18 months of experience", e18) {
-		t.Fatalf("18 months %+v fresher", e18)
+	if n, known := e18.MinimumMonths(); !known || n != 18 || e18.HasTwoYearMinimum {
+		t.Fatalf("18-month minimum %+v", e18)
 	}
-	if !FresherFriendly("Junior Engineer", "", Experience{}) {
-		t.Fatal("junior")
-	}
-	if FresherFriendly("Staff Engineer", "10+ years", ParseExperience("", "10+ years")) {
-		t.Fatal("staff should not be fresher")
+	e24 := ParseExperience("", "minimum of 24 months of experience")
+	if n, known := e24.MinimumMonths(); !known || n != 24 || !e24.HasTwoYearMinimum {
+		t.Fatalf("24-month minimum %+v", e24)
 	}
 }
 
