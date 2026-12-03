@@ -219,6 +219,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         searchCall("POST", "/saved", owner, " ".repeat(8193), true),
         413,
         "search_request_too_large");
+    var large = Profiles.JSON.createObjectNode().put("name", "Large search");
+    var filters = large.putObject("filters");
+    var includes = filters.putArray("includeCompanies");
+    var excludes = filters.putArray("excludeCompanies");
+    for (int i = 0; i < 40; i++) includes.add("a".repeat(158) + "%02d".formatted(i));
+    for (int i = 0; i < 9; i++) excludes.add("b".repeat(158) + "%02d".formatted(i));
+    String submitted = Profiles.JSON.writeValueAsString(large);
+    assertTrue(submitted.length() < MatchingJobsController.BODY_LIMIT);
+    error(searchCall("POST", "/saved", owner, submitted, true), 413, "search_request_too_large");
 
     for (int i = 0; i < 4; i++)
       searchData(201, "POST", "/saved", owner, "{\"name\":\"Search " + i + "\",\"filters\":{}}");

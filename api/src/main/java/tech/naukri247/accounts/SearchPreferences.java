@@ -1,5 +1,6 @@
 package tech.naukri247.accounts;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -11,6 +12,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 final class SearchPreferences {
   static final int LIMIT = 5;
+  // Leave space in matching requests for the filters envelope and its continuation cursor.
+  private static final int FILTER_LIMIT = MatchingJobsController.BODY_LIMIT - 192;
   private static final String COLUMNS = "id, name, version, filters::text";
   private static final RowMapper<Saved> RECORD =
       (row, i) ->
@@ -159,7 +162,7 @@ final class SearchPreferences {
         RECORD,
         user,
         name,
-        Profiles.JSON.writeValueAsString(filters));
+        storedFilters(filters));
   }
 
   private Saved update(long user, UUID id, String name, JsonNode filters) {
@@ -169,9 +172,16 @@ final class SearchPreferences {
             + COLUMNS,
         RECORD,
         name,
-        Profiles.JSON.writeValueAsString(filters),
+        storedFilters(filters),
         user,
         id);
+  }
+
+  private static String storedFilters(JsonNode filters) {
+    String json = Profiles.JSON.writeValueAsString(filters);
+    if (json.getBytes(StandardCharsets.UTF_8).length > FILTER_LIMIT)
+      throw new ApiError(413, "search_request_too_large");
+    return json;
   }
 
   private void delete(long user, UUID id) {

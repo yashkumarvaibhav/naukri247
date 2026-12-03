@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping("/api/matching/jobs")
 final class MatchingJobsController {
-  private static final int BODY_LIMIT = 8192;
+  static final int BODY_LIMIT = 8192;
   private final Jobs jobs;
   private final MatchingJobs matching;
 
