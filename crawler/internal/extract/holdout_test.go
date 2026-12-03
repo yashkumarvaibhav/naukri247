@@ -59,3 +59,37 @@ func TestAuditHoldoutSkills(t *testing.T) {
 	}
 	score.report(t, "audit_skills", len(rows), 0)
 }
+
+func TestFullDescriptionExperienceContext(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want string
+	}{
+		{"Responsibilities\nThe position requires 8+ years of relevant experience building APIs.", "8:"},
+		{"The role requires at least 7 yrs of data analytics.", "7:"},
+		{"Experience: 10 Years + relevant experience", "10:"},
+		{"Candidates should have 3–4 years of hands-on expertise in cloud networks.", "3:4"},
+		{"Qualifications: 2+ years' experience in operations.", "2:"},
+		{"Must have five or more years of professional experience working with supply chains.", "5:"},
+		{"What you'll do:\nWrite code. You should bring 2–4 years of relevant experience.", "2:4"},
+		{"Help us scale for years to come. Our company has 25 years of experience in retail.", ""},
+		{"Benefits: 3 years of paid leave. Preferred Qualifications • 5+ years of Python experience.", ""},
+		{"We offer extended parental leave after 2 years of service. We were founded 20 years ago.", ""},
+		{"Preferred Qualifications • 7+ years of software experience. Required Qualifications • 3–5 years of engineering experience.", "3:5"},
+		{"At least 4 years of experience, preferably in financial services.", "4:"},
+		{"Minimum 8 years of experience in software development. Minimum 3 years of experience with Python.", "8:"},
+		{"Bachelor’s degree and 6+ years of experience OR Master’s degree and 4+ years of experience.", ""},
+		{"Master’s degree and 4+ years of experience OR\nBachelor’s degree and 6+ years of experience.", ""},
+		{"Candidates need 6–9 years of total experience, including 3+ years in Go.", "6:9"},
+		{"Requirements: 4–6 years of experience. A minimum of 12 years of experience.", ""},
+	} {
+		got := numericPrediction(ExtractCoverage("", tc.text, "", nil))
+		var want []string
+		if tc.want != "" {
+			want = []string{tc.want}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q got %v want %v", tc.text, got, want)
+		}
+	}
+}

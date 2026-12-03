@@ -29,7 +29,7 @@ var (
 	expAfter          = regexp.MustCompile(`(?i)^\s*(?:['’]\s*)?(?:of\s+)?(?:[\pL\d+#./&-]+\s+){0,12}(?:experience|exp|expertise|proficiency|demonstrated ability)\b`)
 	expDomain         = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands[- ]on\s+)?(?:experience\s+)?(?:with|using|in|on)\b`)
 	expActivity       = regexp.MustCompile(`(?i)^\s+(?:developing|building|designing|implementing|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)\s+\S`)
-	expSpecialty      = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
+	expSpecialty      = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:with\b|using\b|specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
 	expOverall        = regexp.MustCompile(`(?i)\b(?:overall|total|career span)\b`)
 	expSubordinate    = regexp.MustCompile(`(?i)\b(?:with|including|of which|and|plus|specifically)\s*(?:at least\s+)?$`)
 	expOptional       = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
@@ -54,8 +54,9 @@ var (
 
 const (
 	specialtyExperience = 1
-	roleExperience      = 2
-	overallExperience   = 3
+	implicitExperience  = 2
+	roleExperience      = 3
+	overallExperience   = 4
 )
 
 var smallNumbers = map[string]int{
@@ -109,6 +110,7 @@ func ParseExperience(title, text string) Experience {
 		}
 	}, text)
 	text = optParenthetical.ReplaceAllString(text, " ")
+	text = expAbbreviation.ReplaceAllString(text, "$1$2")
 	text = expHeading.ReplaceAllString(text, "\n$0\n")
 	var best experienceChoice
 	optional, alternative := false, false
@@ -120,8 +122,14 @@ func ParseExperience(title, text string) Experience {
 			continue
 		case requiredExperienceHeading(clause):
 			optional = false
-			continue
-		case optional || clause == "":
+			// Flattened headings may leave their first requirement on the same line.
+			if prefix := expBareRequired.FindString(clause); prefix != "" {
+				clause = strings.TrimSpace(clause[len(prefix):])
+			} else {
+				continue
+			}
+		}
+		if optional || clause == "" {
 			continue
 		}
 		clause = spelledDuration.ReplaceAllStringFunc(clause, func(s string) string {
@@ -151,7 +159,7 @@ func ParseExperience(title, text string) Experience {
 			e := numericExperience(clause, m)
 			if e.Known {
 				best.consider(e, rank)
-				haveRoleYears = haveRoleYears || rank >= roleExperience
+				haveRoleYears = haveRoleYears || rank >= implicitExperience
 			}
 		}
 	}
@@ -193,9 +201,10 @@ func experienceRank(before, duration, after string, haveRoleYears bool) int {
 		expOther.MatchString(after) || expOptional.MatchString(after) || expOptionalBefore.MatchString(before) {
 		return 0
 	}
-	explicitLabel := expBefore.MatchString(before)
-	plainDuration := expStandalone.MatchString(before) && strings.Trim(after, " \t:-–—.()[]") == ""
-	if !explicitLabel && !plainDuration && !expAfter.MatchString(after) && !expActivity.MatchString(after) &&
+	statedExperience := expBefore.MatchString(before) || expAfter.MatchString(after)
+	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before)) &&
+		strings.Trim(after, " \t:-–—.()[]") == ""
+	if !statedExperience && !plainDuration && !expActivity.MatchString(after) &&
 		!expDomain.MatchString(after) && !(expOfField.MatchString(after) && expRequirement.MatchString(before+duration)) {
 		return 0
 	}
@@ -205,7 +214,10 @@ func experienceRank(before, duration, after string, haveRoleYears bool) int {
 	if expSpecialty.MatchString(after) || haveRoleYears && expSubordinate.MatchString(before) {
 		return specialtyExperience
 	}
-	return roleExperience
+	if statedExperience || plainDuration {
+		return roleExperience
+	}
+	return implicitExperience
 }
 
 func invalidNumericPrefix(before string) bool {
