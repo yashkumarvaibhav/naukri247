@@ -396,3 +396,6 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
   filter width and label wrapping, keyboard focus, hover and press, and reduced motion.
   Both themes and all four widths are captured by the built Worker. Existing slot, privacy,
   shared-preview, and outage coverage stays in the production runs.
+- **03h review follow-up.** The Profile identity starts with its heading. The production polish and
+  waiting specs cover the saved and loading headers. The polish matrix also measures the INR pay
+  range and its period/basis at two lines across the supported viewport captures.

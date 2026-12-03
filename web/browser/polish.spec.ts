@@ -59,6 +59,11 @@ test("Jobs with a panel, saved Profile and home fit in both themes", async ({ pa
         await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
         if (width >= 1280) await checkFilters(page);
         await expect(page.locator(".job-facts")).toContainText("From the description");
+        const pay = page.locator(".job-facts .fact-pay-range dd");
+        await expect(pay).toHaveText("₹24,00,000–₹36,00,000 a year, CTC");
+        await page.evaluate(() => document.fonts.ready);
+        const lines = await pay.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+        expect(lines, `Pay at ${width}px in ${theme}`).toBeCloseTo(2, 1);
         await expect(page.locator(".cards .card .meta").first()).toHaveCSS("font-family", /^"DM Sans"/);
         await expect(page.locator("[data-native-share] > span")).toHaveCSS("font-family", /^"DM Sans"/);
         await page.mouse.move(0, 0);
@@ -67,6 +72,7 @@ test("Jobs with a panel, saved Profile and home fit in both themes", async ({ pa
         await page.goto("/profile");
         await expect(page.locator("#profile-identity-name")).toHaveText(PROFILE.basics.name);
         await expect(page.locator("#profile-save-state")).toHaveText("Saved ✓");
+        await expect(page.locator(".profile-identity .kicker")).toHaveCount(0);
         await capture(page, info, "profile-" + theme);
 
         if (width === 1440) {

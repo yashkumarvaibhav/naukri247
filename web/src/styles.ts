@@ -791,7 +791,6 @@ html.intro-on { overflow: hidden; }
 .profile-app[data-mode=saved]{width:min(920px,100%);margin-inline:auto}
 .profile-identity{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 20px;margin:0 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow-wrap:break-word}
 .profile-identity-copy{min-width:0;flex:1 1 220px}
-.profile-identity .kicker{margin:0 0 4px}
 .profile-identity h1{margin:0;font-size:clamp(26px,3vw,34px);line-height:1.12;letter-spacing:-.02em}
 .profile-identity .entry-sub,.profile-identity .muted{margin:8px 0 0}
 .profile-identity .entry-meta,.profile-identity .entry-links{margin-top:8px}
@@ -831,7 +830,6 @@ html.intro-on { overflow: hidden; }
 .profile-panel .profile-actions .btn{flex:1 1 auto}
 .profile-panel .profile-identity{padding:12px 14px;margin:0 0 12px;gap:8px 12px}
 .profile-panel .profile-identity h1{font-size:22px;letter-spacing:-.02em}
-.profile-panel .profile-identity .kicker{margin:0 0 2px}
 .profile-panel .profile-saved-section,.profile-panel .profile-empty-card{padding:14px}
 .profile-panel>.profile-app{padding-bottom:0}
 .profile-panel .profile-app[data-mode=saved]{width:auto;margin:0}
@@ -940,10 +938,16 @@ html.intro-on { overflow: hidden; }
   .job-panel .job-facts div:nth-child(n+3) { border-block-start:1px solid var(--line); }
   .job-panel .job-facts div:last-child:nth-child(odd) { grid-column:span 2; }
 }
+/* Give a pay range its natural width while keeping the facts in reading order. */
+.job-panel .job-facts:has(> .fact-pay-range) { display:flex; flex-wrap:wrap; row-gap:4px; }
+.job-panel .job-facts:has(> .fact-pay-range) > div {
+  flex:1 1 97px; border:0; border-inline-start:1px solid var(--line);
+}
+.job-panel .job-facts:has(> .fact-pay-range) > .fact-pay-range { flex:2 1 max-content; }
+.fact-pay-terms { display:block; }
 .jobs-shell .profile-panel>.profile-app { padding:12px 14px 22px; }
 .profile-panel .profile-identity { align-items:center; flex-wrap:nowrap; padding:14px; }
 .profile-panel .profile-identity-copy { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }
-.profile-panel .profile-identity .kicker { display:none; }
 .profile-panel .profile-identity .identity-tile { border-radius:50%; }
 .profile-panel .profile-identity-actions { flex:0 0 auto; align-items:flex-end; gap:5px; width:auto; }
 .profile-panel .profile-identity-actions .btn { min-height:33px; width:auto; }

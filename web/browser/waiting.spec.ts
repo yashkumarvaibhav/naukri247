@@ -59,6 +59,7 @@ test("a slow first Profile read paints the mark at 300 ms with no content moveme
       await profile.arrived;
       const heading = page.locator("#profile-identity-name");
       await expect(heading).toHaveText("Your profile");
+      await expect(page.locator(".profile-identity .kicker")).toHaveCount(0);
       const position = await heading.boundingBox();
       await checkDelay(page, "LOADING PROFILE");
       expect(await heading.boundingBox()).toEqual(position);

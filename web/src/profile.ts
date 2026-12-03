@@ -10,7 +10,7 @@ const PROFILE_FRAME = `<div class="profile-top"><h1 class="page-title">Build you
   + `<div class="profile-viewbar" role="group" aria-label="Profile view"><button type="button" class="btn tiny" aria-pressed="true" disabled>Edit</button><button type="button" class="btn tiny" aria-pressed="false" disabled>Preview</button></div>`
   + `<div class="profile-main"><div class="profile-section profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>`
   + `<aside class="profile-preview" aria-labelledby="profile-preview-heading"><h2 class="kicker" id="profile-preview-heading">Preview</h2><div class="profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></aside></div>`;
-const PROFILE_VIEW_FRAME = `<div class="profile-identity"><div class="profile-identity-copy"><p class="kicker">Profile</p><h1 class="page-title" id="profile-identity-name">Your profile</h1><p id="profile-save-state" role="status">Loading your profile…</p></div></div>`
+const PROFILE_VIEW_FRAME = `<div class="profile-identity"><div class="profile-identity-copy"><h1 class="page-title" id="profile-identity-name">Your profile</h1><p id="profile-save-state" role="status">Loading your profile…</p></div></div>`
   + `<div class="profile-saved" aria-hidden="true"><div class="profile-saved-section profile-skeleton"><i></i><i></i><i></i></div><div class="profile-saved-section profile-skeleton"><i></i><i></i><i></i><i></i></div></div>`;
 export const PROFILE_MAIN = `<section id="profile-editor" class="profile-app" aria-busy="true" data-view="edit" data-mode="editor">${PROFILE_FRAME}</section>`;
 export const PROFILE_VIEW_MAIN = `<section id="profile-editor" class="profile-app" aria-busy="true" data-mode="saved">${PROFILE_VIEW_FRAME}</section>`;
@@ -497,7 +497,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     }
   }
   function renderSaved():void{if(!root||!savedProfile)return;const p=savedProfile;screen="saved";root.setAttribute("aria-busy","false");root.dataset.mode="saved";root.dataset.view="saved";const name=txt(p.basics?.name)||"Your profile",headline=txt(p.basics?.headline),detail=hasDetail(p);
-    dialogName(name);const top=node("div","",{class:"profile-identity"}),copy=node("div","",{class:"profile-identity-copy"});append(copy,node("p","Profile",{class:"kicker"}),node("h1",name,{class:"page-title",id:"profile-identity-name"}));
+    dialogName(name);const top=node("div","",{class:"profile-identity"}),copy=node("div","",{class:"profile-identity-copy"});append(copy,node("h1",name,{class:"page-title",id:"profile-identity-name"}));
     const hint=headline||(surface==="panel"?txt((p.education||[]).at(-1)?.institute):"")||(detail?"":"Add a headline that describes what you do.");
     if(hint)append(copy,node("p",hint,{class:headline?"entry-sub":"muted"}));
     if(surface==="panel"){

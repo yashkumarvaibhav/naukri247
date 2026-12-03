@@ -3,7 +3,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
+import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
@@ -513,10 +513,14 @@ function payFacts(job: PreviewJob | LiveJob): string {
   const facts = job.facts;
   const rows: string[] = [];
   const period = facts.payUnit === "INR/year" ? "a year" : facts.payUnit === "INR/month" ? "a month" : null;
-  const pay = period === null ? null : moneyInterval(facts.payMin, facts.payMax, period);
-  if (pay !== null) {
+  const pay = moneyAmount(facts.payMin, facts.payMax);
+  if (pay !== null && period !== null) {
     const basis = facts.payBasis === "ctc" ? ", CTC" : facts.payBasis === "fixed" ? ", fixed pay" : "";
-    rows.push(`<div><dt>Pay</dt><dd>${escapeHtml(pay + basis)}</dd></div>`);
+    const terms = escapeHtml(period + basis);
+    const range = facts.payMin !== null && facts.payMax !== null && facts.payMin !== facts.payMax;
+    rows.push(range
+      ? `<div class="fact-pay-range"><dt>Pay</dt><dd>${escapeHtml(pay)} <span class="fact-pay-terms">${terms}</span></dd></div>`
+      : `<div><dt>Pay</dt><dd>${escapeHtml(pay)} ${terms}</dd></div>`);
   }
   const stipend = facts.stipendUnit === "INR/month" ? moneyInterval(facts.stipendMin, facts.stipendMax, "a month") : null;
   if (stipend !== null) rows.push(`<div><dt>Stipend</dt><dd>${escapeHtml(stipend)}</dd></div>`);

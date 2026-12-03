@@ -147,7 +147,7 @@ a time…", "No AI is used", "Completion is advisory…", "Personalized matching
 ## 3b. Saved profile view and Jobs panel (D-075)
 
 **Page.** `/profile` leads with the saved profile, in a column about 920 px wide. The server paints a compact
-identity header ("Profile", "Your profile", "Loading your profile…") and a short skeleton immediately. The
+identity header ("Your profile", "Loading your profile…") and a short skeleton immediately. The
 client then requests only `/api/auth/me` and `/api/profile`. When both succeed it shows the name (or "Your
 profile"), the headline or "Add a headline that describes what you do.", city · email · phone, labelled
 links, a primary **Edit profile** button, "Saved ✓" or "Not saved yet", and the completion
@@ -214,7 +214,8 @@ The company site has the details." when empty. No match %, bands or full Key fac
 **03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
 bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A suggestion requires no employer
 number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
-is labelled "a year" and monthly pay is labelled "a month". CTC or fixed pay is named. A stipend is its own row,
+is labelled "a year" and monthly pay is labelled "a month". CTC or fixed pay is named. A stated INR range
+gets room for both amounts on one line, with the period and pay basis on the line below. A stipend is its own row,
 "a month". A foreign range is shown in
 its own currency with "Not converted to INR" and is not an India salary. The facts strip omits missing pay and other missing facts.
 The suggestion's visible text is exactly "Naukri24x7 suggested", in small muted type with a left border. It is not on the card and not in the hard years filter. The saved-list fallback and the signed-out

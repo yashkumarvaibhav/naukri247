@@ -55,3 +55,14 @@ The base capture has an open detail panel, so the filter track is narrower than 
 measurement (~263 px).
 
 [Branch Actions](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F03h-polish)
+
+## Review follow-up
+
+The saved Profile page leads with the name. The loading frame leads with "Your profile". A stated INR
+pay range has a wide cell that keeps the amounts together and places the period and pay basis on the
+line below.
+
+The production `polish.spec.ts` verifies the profile header and measures the pay value at two lines in
+both themes at 360, 1280 and 1440 CSS px (and at 1920 in the existing matrix). The capture files are
+`polish-profile-{theme}-{width}.png` and `polish-jobs-panel-{theme}-{width}.png` in the exact-head API
+artifact listed above. The delayed-profile test also checks the loading frame.

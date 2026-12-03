@@ -53,16 +53,21 @@ export function rupee(value: number): string {
   return `₹${groupInr(value)}`;
 }
 
-/** Closed, open, or single-bound money with an explicit period phrase such as "a year". */
-export function moneyInterval(min: number | null, max: number | null, period: string): string | null {
+/** Closed, open, or single-bound amount in rupees. */
+export function moneyAmount(min: number | null, max: number | null): string | null {
   if (min === null && max === null) return null;
   if (min !== null && max !== null && min > max) return null;
-  const amount = min !== null && max !== null
+  return min !== null && max !== null
     ? (min === max ? rupee(min) : `${rupee(min)}–${rupee(max)}`)
     : min !== null
       ? `From ${rupee(min)}`
       : `Up to ${rupee(max as number)}`;
-  return `${amount} ${period}`;
+}
+
+/** Money with an explicit period phrase such as "a year". */
+export function moneyInterval(min: number | null, max: number | null, period: string): string | null {
+  const amount = moneyAmount(min, max);
+  return amount === null ? null : `${amount} ${period}`;
 }
 
 export function locationLabel(job: PreviewJob): string {
