@@ -40,6 +40,7 @@ var (
 	notExp            = regexp.MustCompile(`(?i)\b(?:bond|service agreement|notice period|cgpa|tenure|vesting|warranty|vacation|sabbatical|paid leave|retirement)\b`)
 	// Flattened ATS descriptions can put a section label between two bullets.
 	expHeading           = regexp.MustCompile(`(?i)\b(?:preferred (?:education and experience|qualifications|skills|requirements|experience)|desired (?:qualifications|skills|characteristics)|nice[- ]to[- ]have|good[- ]to[- ]have|the preferred\s*[-–—]\s*you might also have|(?:required|minimum|basic|mandatory|essential) (?:qualifications|requirements|experience|skills)(?:\s*(?:and|&)\s*(?:experience|skills|qualifications))?|must[- ]have (?:skills|qualifications)|benefits and perks|employee benefits)\b\s*:?`)
+	expAbbreviation      = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
 	expClause            = regexp.MustCompile(`[;•·▪\n]|[.!?]\s+|\s+[*-]\s+`)
 	expBarePreferred     = regexp.MustCompile(`(?i)^(?:preferred|optional|benefits|perks|what we offer)\s*(?::|$)`)
 	expBareRequired      = regexp.MustCompile(`(?i)^(?:qualifications|requirements|responsibilities|your (?:role|responsibilities))\s*(?::|$)`)

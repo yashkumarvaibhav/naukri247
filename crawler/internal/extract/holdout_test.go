@@ -68,6 +68,7 @@ func TestFullDescriptionExperienceContext(t *testing.T) {
 		{"Responsibilities\nThe position requires 8+ years of relevant experience building APIs.", "8:"},
 		{"The role requires at least 7 yrs of data analytics.", "7:"},
 		{"Experience: 10 Years + relevant experience", "10:"},
+		{"Min. 7 yrs of relevant experience.", "7:"},
 		{"Candidates should have 3–4 years of hands-on expertise in cloud networks.", "3:4"},
 		{"Qualifications: 2+ years' experience in operations.", "2:"},
 		{"Must have five or more years of professional experience working with supply chains.", "5:"},
