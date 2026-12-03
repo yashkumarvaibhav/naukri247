@@ -55,7 +55,7 @@ test("a title does not become pay, and a suggestion needs the exact label and no
 
   const annual = parseLiveJob({ ...base, title: "Backend Engineer", payMin: 2400000, payMax: 3600000, payUnit: "INR/year", payBasis: "ctc" });
   assert.equal(annual?.facts.payBasis, "ctc");
-  assert.match(panel(annual!), /₹24,00,000–₹36,00,000 a year, CTC/);
+  assert.match(panel(annual!), /<dt>Pay<\/dt><dd>₹24,00,000–₹36,00,000 <span class="fact-pay-terms">a year, CTC<\/span><\/dd>/);
   assert.equal(panel(annual!).includes(SUGGESTED_EXPERIENCE_LABEL), false);
 
   const monthly = parseLiveJob({ ...base, title: "Support Engineer", payMin: 80000, payMax: 80000, payUnit: "INR/month" });
