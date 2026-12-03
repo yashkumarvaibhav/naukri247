@@ -1,12 +1,7 @@
 -- 013: catalog freshness for the public "updated" time.
--- Versions 010, 011 and 012 are reserved by other branches.
---
 -- The crawl writer sets catalog_refreshed_at only for an unfiltered catalog pass
--- with at least one complete observation (a non-truncated ok board, or
--- not-modified). That includes a pass with no new listings, a not-modified pass,
--- and a pass that also had board failures or truncated boards, as long as one
--- observation was complete. Platform, board and limit invocations, empty passes,
--- failed-only passes, truncated-only passes and run errors leave the column null.
+-- that completed at least half of its scheduled boards. A non-truncated success
+-- or a 304 counts as complete. New listings are not required.
 --
 -- Rows written before this column existed stay null. Do not backfill them from
 -- finished_at, boards_ok, or job activity: those fields do not identify a

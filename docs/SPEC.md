@@ -55,9 +55,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
-  start). It cannot write `jobs`; since D-068 it reads only the crawler's `jobs.published_jobs` view (LJ-1).
-  The crawler role stays as it is. Role SQL lives in the repo with
-  placeholders; passwords never do.
+  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs` and `jobs.catalog_status`
+  views (LJ-1 and LJ-7). Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
   that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
@@ -119,9 +118,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   bounds and no employer numeric experience in the archive. Filter-year bounds are unchanged. The view still
   does not expose `details`. Migration `012_published_work_mode` adds the detail-only work mode when the canonical
   column and archived API/rules value agree at high or medium confidence. The API receives the mode and whether it
-  came from the description. The API login still has SELECT only on `jobs.published_jobs`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
-  `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
-  or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
+  came from the description. Indexes are `(listed_at, id)`, `(job_type, listed_at, id)`, and GIN `domains`.
+  `naukri247_api` has `USAGE` on schema `jobs` and `SELECT` on `jobs.published_jobs` and
+  `jobs.catalog_status` (migration 013). The crawler applies the migrations (`naukri247 migrate`)
+  before the API release (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
@@ -163,16 +163,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   session that is active and complete still gets the signed-in panel. Expired, invalid, locked and onboarding
   sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
   If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.
-- **Catalog freshness (02d).** `updatedAt` on `GET /api/stats` is `jobs.catalog_status.refreshed_at`: the latest
-  `jobs.crawl_runs.catalog_refreshed_at`. The crawl writer sets that column only for an unfiltered catalog pass
-  (no platform, board, or positive limit — the scheduled crawl) that has at least one complete observation:
-  a non-truncated ok board, or a not-modified board. A pass with no new listings qualifies. A pass that also
-  had board failures or truncated boards qualifies only when one observation was complete. Platform-only,
-  per-board, and limit invocations, empty passes, failed-only passes, truncated-only passes, and run errors
-  do not. Rows from before migration 013 stay null and are not backfilled from `finished_at`, `boards_ok`, or
-  job times: those fields do not identify a qualifying pass. Null `updatedAt` is unknown. The landing page says
-  so, and does not substitute the time the page was opened. The signed-in jobs list and its saved-list outage
-  notice are unchanged: that notice is still the packaged snapshot's export time.
+- **LJ-7 Catalog freshness (02d, D-086).** `GET /api/stats` takes `updatedAt` from the one-column
+  `jobs.catalog_status` view. It is the finish time of the latest unfiltered crawl to complete at least half
+  of its scheduled boards. An untruncated success or a 304 completes a board even when there are zero
+  new listings. Failed and truncated boards count toward the scheduled total. A scoped, limited, empty,
+  cancelled or below-threshold pass leaves the last qualifying time in place. Housekeeping keeps the last
+  qualifying row beyond the usual 14-day retention. Rows predating migration 013 stay null.
+  The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
+  aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
 
 ## 4. Crawler (milestone M1)
 

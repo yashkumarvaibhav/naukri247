@@ -323,12 +323,21 @@ func (s *Store) NoteBoardEffort(ctx context.Context, boardID int64, duration tim
 	return err
 }
 
-// Housekeep drops fingerprints older than 90 days and crawl logs older than 14 days.
+// Housekeep drops fingerprints older than 90 days and crawl logs older than 14 days,
+// preserving the last qualifying catalog refresh.
 func (s *Store) Housekeep(ctx context.Context) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.expired_jobs WHERE expired_at < now() - interval '90 days'`); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM jobs.crawl_runs WHERE started_at < now() - interval '14 days'`)
+	_, err := s.pool.Exec(ctx, `
+		DELETE FROM jobs.crawl_runs
+		WHERE started_at < now() - interval '14 days'
+		  AND id IS DISTINCT FROM (
+			SELECT id FROM jobs.crawl_runs
+			WHERE catalog_refreshed_at IS NOT NULL
+			ORDER BY catalog_refreshed_at DESC, id DESC
+			LIMIT 1
+		  )`)
 	return err
 }
 

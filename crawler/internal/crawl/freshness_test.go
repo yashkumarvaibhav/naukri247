@@ -2,9 +2,11 @@ package crawl
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
@@ -12,27 +14,77 @@ import (
 )
 
 func TestCatalogRefreshRules(t *testing.T) {
-	check := func(name, platform, board string, limit, ok, truncated, notModified int, runErr string, want bool) {
-		t.Helper()
-		if got := CatalogRefresh(platform, board, limit, ok, truncated, notModified, runErr); got != want {
-			t.Fatalf("%s: got %v want %v", name, got, want)
-		}
+	tests := []struct {
+		name      string
+		scheduled int
+		sum       Summary
+		want      bool
+	}{
+		{"truncation puts the pass below half", 100, Summary{BoardsOK: 50, BoardsTruncated: 1}, false},
+		{"304 brings the pass to half", 100, Summary{BoardsOK: 50, BoardsTruncated: 1, BoardsNotModified: 1}, true},
+		{"304 alone qualifies", 3, Summary{BoardsNotModified: 3}, true},
+		{"odd total rounds the minimum up", 3, Summary{BoardsOK: 1}, false},
+		{"odd total reaches the minimum", 3, Summary{BoardsOK: 2}, true},
+		{"truncated only", 4, Summary{BoardsOK: 4, BoardsTruncated: 4}, false},
+		{"empty selection", 0, Summary{}, false},
 	}
-	check("full pass, no new listings required", "", "", 0, 3, 0, 0, "", true)
-	check("not-modified only", "", "", 0, 0, 0, 138, "", true)
-	check("not-modified with complete boards", "", "", 0, 10, 0, 20, "", true)
-	check("partial board failures still have a complete observation", "", "", 0, 130, 5, 3, "", true)
-	check("one truncated board does not hide another complete board", "", "", 0, 2, 1, 0, "", true)
-	check("truncated-only is not a complete observation", "", "", 0, 4, 4, 0, "", false)
-	check("no complete observation", "", "", 0, 0, 0, 0, "", false)
-	check("run error", "", "", 0, 10, 0, 0, "timeout", false)
-	check("platform only", "greenhouse", "", 0, 20, 0, 0, "", false)
-	check("one board", "", "acme", 0, 1, 0, 0, "", false)
-	check("limit", "", "", 2, 2, 0, 0, "", false)
-	check("broken truncated count", "", "", 0, 1, 3, 0, "", false)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := catalogRefresh(Options{}, tt.scheduled, tt.sum); got != tt.want {
+				t.Fatalf("got %v want %v", got, tt.want)
+			}
+		})
+	}
 }
 
-func TestWriterRecordsCatalogRefresh(t *testing.T) {
+func TestWriterUsesAllScheduledBoardsForCatalogRefresh(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/boards/failed-") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[]}`))
+	}))
+	defer srv.Close()
+	for _, tt := range []struct {
+		name      string
+		completed int
+		want      bool
+	}{
+		{"49 percent", 49, false},
+		{"50 percent", 50, true},
+		{"100 percent", 100, true},
+		{"all failed", 0, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const scheduled = 100
+			boards := make([]seed.Board, 0, scheduled)
+			for i := range scheduled {
+				prefix := "complete"
+				if i >= tt.completed {
+					prefix = "failed"
+				}
+				token := fmt.Sprintf("%s-%d", prefix, i)
+				boards = append(boards, seed.Board{Company: token, Domain: token + ".test", Platform: "greenhouse", Token: token})
+			}
+			fake := &fakeApply{}
+			sum, err := Run(context.Background(), Options{
+				Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard, Seeds: boards,
+			})
+			if err != nil || fake.runs != 1 || sum.BoardsOK != tt.completed ||
+				sum.BoardsFailed != scheduled-tt.completed || sum.New != 0 || fake.run.CatalogRefresh != tt.want {
+				t.Fatalf("refresh=%v runs=%d sum=%s err=%v", fake.run.CatalogRefresh, fake.runs, sum, err)
+			}
+		})
+	}
+}
+
+func TestWriterSkipsScopedCatalogRefresh(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
 			w.WriteHeader(http.StatusOK)
@@ -44,16 +96,8 @@ func TestWriterRecordsCatalogRefresh(t *testing.T) {
 	defer srv.Close()
 	seedBoard := []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}}
 	known := map[string]store.SourceInfo{"1": {Stored: true, JobType: "full-time"}}
-	full := &fakeApply{known: known}
-	sum, err := Run(context.Background(), Options{Client: testClient(), Applier: full, BaseURL: srv.URL, Out: io.Discard, Seeds: seedBoard})
-	if err != nil || full.runs != 1 || sum.BoardsOK != 1 || sum.BoardsFailed != 0 || sum.BoardsTruncated != 0 {
-		t.Fatalf("sum=%s runs=%d err=%v", sum, full.runs, err)
-	}
-	if !full.run.CatalogRefresh || full.run.CatalogRefresh != CatalogRefresh("", "", 0, sum.BoardsOK, sum.BoardsTruncated, sum.BoardsNotModified, "") {
-		t.Fatalf("full catalog refresh=%v summary=%s", full.run.CatalogRefresh, sum)
-	}
 	scoped := &fakeApply{known: known}
-	sum, err = Run(context.Background(), Options{Client: testClient(), Applier: scoped, BaseURL: srv.URL, Out: io.Discard, Seeds: seedBoard, Platform: "greenhouse"})
+	sum, err := Run(context.Background(), Options{Client: testClient(), Applier: scoped, BaseURL: srv.URL, Out: io.Discard, Seeds: seedBoard, Platform: "greenhouse"})
 	if err != nil || scoped.runs != 1 || sum.BoardsOK != 1 || scoped.run.CatalogRefresh {
 		t.Fatalf("platform run refresh=%v sum=%s err=%v", scoped.run.CatalogRefresh, sum, err)
 	}
@@ -66,19 +110,6 @@ func TestWriterRecordsCatalogRefresh(t *testing.T) {
 	sum, err = Run(context.Background(), Options{Client: testClient(), Applier: limited, BaseURL: srv.URL, Out: io.Discard, Seeds: seedBoard, Limit: 1})
 	if err != nil || limited.runs != 1 || sum.BoardsOK != 1 || limited.run.CatalogRefresh {
 		t.Fatalf("limited run refresh=%v sum=%s err=%v", limited.run.CatalogRefresh, sum, err)
-	}
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/robots.txt" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		w.WriteHeader(http.StatusForbidden)
-	}))
-	defer down.Close()
-	failed := &fakeApply{known: known}
-	sum, err = Run(context.Background(), Options{Client: testClient(), Applier: failed, BaseURL: down.URL, Out: io.Discard, Seeds: seedBoard})
-	if err != nil || failed.runs != 1 || sum.BoardsFailed != 1 || sum.BoardsOK != 0 || failed.run.CatalogRefresh {
-		t.Fatalf("failed run refresh=%v sum=%s err=%v", failed.run.CatalogRefresh, sum, err)
 	}
 	empty := &fakeApply{}
 	sum, err = Run(context.Background(), Options{Client: testClient(), Applier: empty, BaseURL: srv.URL, Out: io.Discard, Seeds: seedBoard, Platform: "lever"})

@@ -141,3 +141,29 @@ func TestCatalogStatusProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHousekeepPreservesLastCatalogRefresh(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	lastRefresh := time.Date(2000, 1, 2, 3, 0, 0, 0, time.UTC)
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at) VALUES
+			($1::timestamptz - interval '1 day', $1::timestamptz - interval '1 day', $1::timestamptz - interval '1 day'),
+			($1, $1, $1),
+			($1::timestamptz + interval '1 day', $1::timestamptz + interval '1 day', NULL),
+			(now(), now(), NULL)`, lastRefresh); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Housekeep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got *time.Time
+	var runs int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT refreshed_at, (SELECT count(*) FROM jobs.crawl_runs) FROM jobs.catalog_status`).Scan(&got, &runs); err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || !got.Equal(lastRefresh) || runs != 2 {
+		t.Fatalf("refresh=%v want %s, runs=%d want 2", got, lastRefresh, runs)
+	}
+}

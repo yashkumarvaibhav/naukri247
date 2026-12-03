@@ -4,44 +4,68 @@ Branch `task/02d-catalog-freshness`. Source contract only. No local build, test,
 
 ## Progress
 
-- Writer decision, migration 013, API read, landing copy, and synthetic fixtures are in this branch.
-- CI receipt: not filled yet (push next).
+- The original catalog timestamp and permission checks passed the 02d audit at `523f4fd`.
+- 02d-b integrates main and applies D-086. The exact-SHA workflow links are under CI verification below.
 
 ## What the stored summary can and cannot say
 
 `crawl.Run` calls `SaveRun` after a pass that selected at least one board. `finished_at` is `now()` for that row even when every board failed. `platform` and `board` are stored as empty strings for every invocation, including `--platform` and `--board`. `boards_ok` counts truncated boards as well as complete ones. `error` is empty on those rows. An empty selection returns before `SaveRun`. `seeds verify` does not write a run. The scheduled crawl (`tools/ops/naukri247-scheduled-crawl.sh` in the orchestration repo) is an unfiltered `crawl` of the seed file: no `--platform`, `--board`, or `--limit`. A not-modified board is a successful observation. A pass can succeed with `jobs_new = 0`.
 
-Those columns cannot identify a qualifying catalog pass. Migration 013 adds nullable `jobs.crawl_runs.catalog_refreshed_at` and does not backfill it. The crawl writer sets it, equal to `finished_at`, only when `CatalogRefresh` is true:
-
-- no platform, board, or positive limit, and no run-level error
-- at least one complete observation: `boards_ok - boards_truncated`, or `boards_not_modified`
-
-A pass with no new listings qualifies. A not-modified pass qualifies. Board failures and truncated boards do not erase a pass that still has a complete observation, and they do not qualify a pass that has none. Platform-only, per-board, limit, empty, failed-only, and truncated-only passes leave the column null. `SaveRun` does not infer the flag from counters.
+Those columns cannot identify a qualifying catalog pass. Migration 013 adds nullable
+`jobs.crawl_runs.catalog_refreshed_at`. Legacy rows stay null. The crawl writer records
+`finished_at` in that column when the pass qualifies under D-086.
 
 ## What the API and landing show
 
-`jobs.catalog_status` is a `security_barrier` view with one column, `refreshed_at` = `max(catalog_refreshed_at)`. `naukri247_api` may `SELECT` that view and `jobs.published_jobs` only. It cannot read `crawl_runs` or any board, company, platform, note, or error column. Versions 010–012 are not used.
+`jobs.catalog_status` is a `security_barrier` view with one column, `refreshed_at` = `max(catalog_refreshed_at)`. `naukri247_api` may `SELECT` that view and `jobs.published_jobs` only. It cannot read `crawl_runs` or any board, company, platform, note, or error column.
 
-`GET /api/stats` keeps the same JSON keys. The counts still come from `jobs.published_jobs`. `updatedAt` is `refreshed_at`, or null when no qualifying pass is stored. It is not `max(listed_at)`. The landing page says "Updated X ago" from that timestamp. A null value is "Refresh time unknown" (or "Last known numbers, refresh time unknown" for a cached copy). The time the page was opened is not used. The signed-in jobs list is unchanged. Its outage notice is still the packaged snapshot's export time: "You're seeing the saved list, updated X ago."
+`GET /api/stats` keeps the same JSON keys, with counts from `jobs.published_jobs` and `updatedAt` from
+`jobs.catalog_status`. The landing page omits the age when `updatedAt` is null. Cached counts with a null age
+say "Last known numbers." The signed-in saved-list outage notice uses the packaged snapshot export time.
 
-Rows written before this writer stay null, so the live site shows unknown until a crawl built from this branch finishes a qualifying pass. `Housekeep` still deletes `crawl_runs` older than 14 days; after that, with no newer qualifying pass, the signal is unknown again.
+## 02d-b — main integration and D-086 (2026-12-03)
+
+Merged `origin/main` at `50715da62fc882e7f15e7cc3a017a0a79b27e6ea` into the audited
+`523f4fdf326503d57ca79dc814f729c613605304` branch. The merge preserves the extraction and
+`reextract` paths, migrations 011, 012 and 015, and the 03g/03h panels and polish. Migration 013
+depends on the original `crawl_runs` table and is independent of migrations 011, 012 and 015.
+Migration 016 was outside the fetched main.
+
+Only an uncancelled, unfiltered pass that completes at least half of its scheduled boards advances the age.
+The denominator is the number of boards selected for that invocation. An untruncated success or a 304 counts
+as complete even if the pass finds zero new jobs. Failed and truncated boards count toward the denominator.
+When the scheduled count is odd, the required completion count rounds up. Scoped and limited runs and empty
+selections cannot advance the age.
+
+Housekeeping preserves one qualifying row beyond the 14-day cleanup window so a stretch of failed passes
+does not erase the age. The Worker uses a new totals cache key because older cache entries could carry a job
+listing date in `updatedAt`. The saved home totals can still show their snapshot export date as a saved-list date.
 
 ## Tests (GitHub Actions only)
 
-- `crawler/internal/crawl/freshness_test.go`: the decision table, and one writer pass each for a full success, `--platform`, `--board`, `--limit`, an all-failed pass, and an empty selection.
-- `crawler/internal/store/catalog_status_test.go`: explicit timestamps survive later non-qualifying rows; the API role reads only `refreshed_at`.
-- `JobsIntegrationTest`: with no qualifying row, `updatedAt` is null while `max(listed_at)` is not. A mixed fixture (older success, partial failure, platform-only, per-board, unsuccessful, empty, success with no new jobs, and a newer not-modified success) returns `2026-11-08T02:30:00Z`. The body has no board, platform, or error text. The API role still cannot read `crawl_runs`.
-- `stats.test.ts`: null `updatedAt` does not become "just now".
-- `stats-home.spec.ts`: the seeded browser database has jobs and no qualifying pass, so the live totals say "Refresh time unknown".
+- `crawler/internal/crawl/freshness_test.go` exercises the writer with 49%, 50%, 100% and all-failed passes, plus scoped and empty selections. The threshold test covers 304, truncation and odd totals.
+- `crawler/internal/store/catalog_status_test.go` checks the timestamp projection, role grants and retention past 14 days.
+- `JobsIntegrationTest` checks null with no qualifying pass and the latest 50% timestamp with newer 49% and all-failed rows. It also checks that crawl details stay private.
+- `stats.test.ts` and `stats-home.spec.ts` check live totals without an age. Unit coverage also checks a cached null timestamp, a known age, and the dated saved-list fallback.
 - Existing `jobs-fallback.spec.ts`: jobs read revoked after a valid session still shows the saved list with "updated X ago".
 
 ## Remaining integration
 
 1. Apply migration 013 as the crawler login (`naukri247 migrate`) before installing an API jar that selects `jobs.catalog_status`. See `docs/RELEASE.md` §4b. If the role was missing when 013 ran: `GRANT SELECT ON jobs.catalog_status TO naukri247_api`.
-2. Ship a crawler built from this writer. The scheduled script does not need a change. The next unfiltered pass that completely observes at least one board sets the timestamp.
-3. Until that pass exists, the landing age is unknown. Do not backfill from `finished_at` or from job times.
-4. No crontab, deploy, or production query in this task.
+2. Ship a crawler built from this writer. The next unfiltered pass that completes at least 50% of scheduled boards sets the timestamp.
+3. Until that pass exists, the landing page omits the age. Legacy run and job timestamps are not backfill sources.
 
-## CI receipt
+## CI verification
 
-Pending the push of this branch.
+The original checkpoint `523f4fd` passed [API and browser](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243507),
+[web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243548), and
+[crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243545).
+
+02d-b is tested on GitHub Actions. Check the latest branch SHA for green `api (task)`, `web (task)`, and
+`crawler (task)` workflows. The API run includes connected and production-build browser checks.
+[Branch runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02d-catalog-freshness)
+
+```sh
+gh run list --branch task/02d-catalog-freshness --commit "$(git rev-parse HEAD)" \
+  --json workflowName,headSha,status,conclusion,url
+```

@@ -210,10 +210,11 @@ timestamp. Older rows stay null; do not backfill them.
    landing page uses its existing fallback (last cached totals, otherwise the dated packaged snapshot).
    Signed-in job reads do not use this view. Rollback of the API does not require dropping 013.
 
-A qualifying timestamp appears only after a crawl built with this writer finishes an unfiltered catalog pass
-that completely observed at least one board (ok without truncation, or not-modified). The scheduled crawl
-script is unchanged. Runs older than the 14-day `crawl_runs` retention leave the signal unknown until the
-next qualifying pass. There is no production query in this task.
+The next uncancelled, unfiltered pass that completes at least 50% of its scheduled boards sets the timestamp.
+A board completes with an untruncated success or a 304. All scheduled boards count toward the total.
+Below-threshold passes leave the previous time in place, and housekeeping preserves the latest qualifying
+row beyond 14 days. The landing page omits the age until it has a qualifying timestamp. The Worker uses a
+new totals cache key so entries written before 013 cannot supply a listing date as crawl freshness.
 
 **011 before an API that reads job facts (03f, D-077).** Migration `011_published_job_facts` replaces
 `jobs.published_jobs` and appends typed pay, stipend, foreign-pay and suggested-year columns. It does not grant

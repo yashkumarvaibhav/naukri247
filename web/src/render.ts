@@ -163,18 +163,16 @@ function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): s
     return `<div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
           <div><strong>${formatCount(companies)}</strong> companies</div>`;
   }
-  const at = stats.stats.updatedAt;
-  if (at === null) {
-    const note = stats.kind === "live" ? "Refresh time unknown" : "Last known numbers, refresh time unknown";
-    return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
-          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
-          <div class="meta" data-stats-updated>${escapeHtml(note)}</div>`;
-  }
-  const exact = formatIstDate(at);
-  const note = stats.kind === "live" ? `Updated ${escapeHtml(agoLabel(at, now))}` : `Last known numbers, updated ${escapeHtml(agoLabel(at, now))}`;
+  const { updatedAt } = stats.stats;
+  const cached = stats.kind === "cached";
+  const exact = updatedAt === null ? "" : formatIstDate(updatedAt);
+  const note = updatedAt === null
+    ? (cached ? "Last known numbers" : "")
+    : `${cached ? "Last known numbers, updated" : "Updated"} ${agoLabel(updatedAt, now)}`;
   return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
-          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
-          <div class="meta" data-stats-updated${exact ? ` title="${escapeHtml(exact)}"` : ""}>${note}</div>`;
+          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>${
+    note ? `\n          <div class="meta"${updatedAt === null ? "" : " data-stats-updated"}${exact ? ` title="${escapeHtml(exact)}"` : ""}>${escapeHtml(note)}</div>` : ""
+  }`;
 }
 
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean, stats: HomeStats = { kind: "snapshot" }, now: number = Date.now()): string {

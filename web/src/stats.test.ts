@@ -57,16 +57,15 @@ test("numbers are cached for ten minutes, then refreshed", async () => {
   assert.equal(seen.length, 2);
 });
 
-test("a missing catalog time stays unknown and is not the moment the page was opened", async () => {
+test("unknown catalog freshness leaves live and cached totals without an age", async () => {
   const html = await home(api([], () => Response.json({ ...BODY, updatedAt: null })), memoryStatsStore(), T0);
   assert.match(html, /<strong>12,345<\/strong> open jobs/);
-  assert.match(html, /Refresh time unknown/);
-  assert.doesNotMatch(html, /just now|Updated /);
+  assert.doesNotMatch(html, /data-stats-updated|just now|Updated /);
   const store = memoryStatsStore();
   await home(api([], () => Response.json({ ...BODY, updatedAt: null })), store, T0);
   const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
-  assert.match(cached, /Last known numbers, refresh time unknown/);
-  assert.doesNotMatch(cached, /just now|Updated /);
+  assert.match(cached, /Last known numbers<\/div>/);
+  assert.doesNotMatch(cached, /data-stats-updated|just now|Updated /);
 });
 
 test("API down: last cached numbers with their time; never an error or blank", async () => {
