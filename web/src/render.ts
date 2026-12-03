@@ -2,6 +2,7 @@ import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
+import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
@@ -383,6 +384,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const browse = `<div class="browse" id="job-results">
         <div class="jobs-intro">
           ${heading}
+          ${jobsViewSwitch()}
           ${showing(view)}
           ${lede}
           ${savedBanner(view.savedAt)}
@@ -399,7 +401,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
         </div>
       </div>`;
   if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
-  const main = `<div class="jobs-shell">${panel}${split}${browse}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
+  const main = `<div class="jobs-shell">${panel}${split}${browse}${forYouTemplate(ICON_FILTER)}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
   return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 

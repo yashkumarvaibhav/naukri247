@@ -34,7 +34,7 @@ export function experienceLabel(job: PreviewJob): string {
   return yearInterval(job.experienceMin, job.experienceMax);
 }
 
-const FRESHER_LABELS: Record<FresherReason, string> = {
+export const FRESHER_LABELS: Record<FresherReason, string> = {
   low_experience_minimum: "0–1 years",
   internship: "Internship",
   early_career_title: "Early-career role",

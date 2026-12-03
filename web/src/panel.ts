@@ -1,3 +1,5 @@
+import { FOR_YOU_CLIENT, FOR_YOU_CONFIG } from "./for-you.ts";
+
 /** Signed-in job panel: history, Escape, focus return, and same-origin panel fetches. */
 export const JOB_PANEL_SCRIPT = `(function(){
   var root = document.querySelector(".jobs-shell");
@@ -424,6 +426,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var focusHeading = select || !current || current.contains(previousFocus);
     if (current) current.replaceWith(next);
     else root.insertBefore(next, root.firstChild);
+    matching?.paintWhy(next);
     listTitle(false);
     var titled = next.getAttribute("data-document-title");
     if (titled) document.title = titled;
@@ -491,6 +494,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     panel.querySelector("[data-job-location]").textContent = card && card.dataset.location !== "Location not stated" ? card.dataset.location : "";
     panel.querySelector("[data-pending-facts]").textContent = card ? card.dataset.years : "";
     placePanel(panel);
+    matching?.paintWhy(panel);
     markSelected(id);
     focusTitle(panel);
   }
@@ -722,6 +726,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       var ownsFocus = browse.contains(document.activeElement);
       next.querySelector(".filters-toggle").checked = mobileOpen;
       browse.replaceWith(next);
+      matching?.enable(next);
       listHref = href;
       if (push) writeWorkspace(true, panel?.dataset.jobId);
       syncChrome();
@@ -775,7 +780,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     updateResults(href, true, false);
   }
   root.addEventListener("submit", function(event) {
-    if (!event.target.matches("form.filters")) return;
+    if (!event.target.matches("form.filters:not(.matching-filters)")) return;
     event.preventDefault();
     clearTimeout(filterTimer);
     submitFilters(event.target);
@@ -786,17 +791,18 @@ export const JOB_PANEL_SCRIPT = `(function(){
       filtersPreference = input.checked ? "expanded" : "collapsed";
       preference("filters", filtersPreference);
     }
-    if (input.form?.matches(".filters") && (input.type === "radio" || input.type === "checkbox")) input.form.requestSubmit();
+    if (input.form?.matches(".filters:not(.matching-filters)") && (input.type === "radio" || input.type === "checkbox")) input.form.requestSubmit();
   });
   root.addEventListener("input", function(event) {
     var input = event.target;
-    if (!input.form?.matches(".filters") || (input.type !== "text" && input.type !== "search")) return;
+    if (!input.form?.matches(".filters:not(.matching-filters)") || (input.type !== "text" && input.type !== "search")) return;
     listFlight?.abort();
     clearTimeout(filterTimer);
     filterTimer = setTimeout(function() { submitFilters(root.querySelector("form.filters")); }, 350);
   });
   function scrub() {
     stale = true;
+    matching?.stop();
     ticket += 1;
     stopFlight();
     stopWarming();
@@ -963,9 +969,12 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var nextList = listForLocation();
     syncReturn();
     if (location.pathname === "/jobs") closePanel();
-    if (nextList !== listHref) await updateResults(nextList, false, false);
+    if (nextList !== listHref) {
+      matching?.showAll();
+      await updateResults(nextList, false, false);
+    }
     else {
-      root.querySelector(".jobs-list-status")?.remove();
+      root.querySelector(".jobs-list-status:not([data-match-pending])")?.remove();
       root.querySelector(".results")?.removeAttribute("aria-busy");
     }
     syncChrome();
@@ -982,6 +991,27 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (profile && !profile.hidden) profile.querySelector("#profile-panel-close")?.focus({ preventScroll: true });
     else if (panel && !panel.hidden && narrow.matches) panel.focus({ preventScroll: true });
   });
+  var matching = ${FOR_YOU_CLIENT}(root, {
+    jobHref: function(id) { return jobHref(id, listHref); },
+    beforeSwitch: function() {
+      listFlight?.abort();
+      clearTimeout(filterTimer);
+      stopWarming();
+      root.querySelector(".jobs-list-status")?.remove();
+      root.querySelector(".results")?.removeAttribute("aria-busy");
+    },
+    changed: function(settled) {
+      var panel = detailPane();
+      syncChrome();
+      if (panel) {
+        listTitle(false);
+        matching?.paintWhy(panel);
+        syncListContext(panel);
+        if (settled) paintOutsideResults(panel, !cardFor(panel.dataset.jobId));
+      }
+    },
+    leave: function(path) { scrub(); location.assign(path); }
+  }, ${FOR_YOU_CONFIG});
   syncReturn();
   syncChrome();
   var initial = document.getElementById("job-panel");

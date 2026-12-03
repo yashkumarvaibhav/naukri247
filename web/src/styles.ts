@@ -866,6 +866,40 @@ html.intro-on { overflow: hidden; }
 .cards .card h2 { line-height:1.2; }
 .cards .card .chips { padding-top:4px; }
 .cards .card[aria-current="page"] { border-color:var(--accent); background:color-mix(in srgb,var(--surface) 92%,var(--control)); }
+.jobs-view-switch { display:flex; flex-wrap:wrap; gap:4px; }
+.jobs-view-switch[hidden], .matching-browse [hidden] { display:none; }
+.jobs-view-switch .btn[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); background:var(--surface-2); }
+.matching-browse .results, .matching-band, .match-why { min-width:0; overflow-wrap:anywhere; }
+.matching-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:12px; }
+.matching-summary p { margin:0; }
+.matching-summary strong { margin-right:5px; }
+.matching-browse .match-message, .matching-browse .match-narrowed { margin:12px 0; }
+.match-narrowed p, .match-message p { margin:0 0 8px; }
+.match-message .actions:empty { display:none; }
+.match-new { position:sticky; top:calc(var(--site-header, 89px) + 8px); z-index:2; margin-bottom:12px; }
+.match-new .btn { background:var(--surface); color:var(--accent); border-color:var(--accent); }
+.matching-band + .matching-band { margin-top:20px; }
+.matching-band-title { font-size:16px; margin:4px 0 8px; }
+.matching-page-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.match-card-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; }
+.match-card-head h2 { min-width:0; flex:1 1 128px; }
+.match-score { font-weight:600; max-width:100%; }
+.match-score[data-band="0"], .match-skills { color:var(--ok); }
+.match-score[data-band="1"] { color:var(--info); }
+.match-why { padding:12px 14px; margin:0 0 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.match-why h2 { font-size:16px; margin:0; }
+.match-why ul { margin:8px 0 0; padding-left:20px; font-size:14px; }
+.match-why li + li { margin-top:3px; }
+.match-why p { margin:8px 0 0; }
+.matching-filters label:not(.check), .matching-more-filters[open] { display:grid; gap:6px; min-width:0; }
+.matching-filters :is(input[type="text"], input[type="number"], select) { width:100%; min-width:0; }
+.matching-filters select { color:var(--text); background:var(--surface); border:1px solid var(--edge); border-radius:8px; font:inherit; padding:8px; }
+.matching-filters .meta { margin:-6px 0 0; }
+.matching-years { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.matching-filter-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.matching-browse[data-profile-needed] :is(.filters-toggle, .filters-toggle-label, .filters-rail, .matching-summary) { display:none; }
+.jobs-shell .matching-browse[data-profile-needed] { grid-template-columns:minmax(0,1fr); }
+.matching-browse[data-profile-needed] .results { grid-column:1; }
 .filters-rail .filters { gap:12px; padding:8px; font-size:14px; }
 .filters-rail fieldset { min-width:0; padding:8px; }
 .filters-rail legend { margin-bottom:0; padding-inline:4px; }
