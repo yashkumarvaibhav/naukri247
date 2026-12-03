@@ -423,7 +423,8 @@ class AccountIntegrationTest {
       assertEquals(
           429,
           retryFromSameIp
-              .call("POST", "/api/auth/reset/start", Map.of("email", "another-settings@example.test"))
+              .call(
+                  "POST", "/api/auth/reset/start", Map.of("email", "another-settings@example.test"))
               .statusCode());
       fake.failDelete = true;
       queue.retry();

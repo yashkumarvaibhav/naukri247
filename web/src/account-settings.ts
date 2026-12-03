@@ -2,6 +2,7 @@
 export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
  function broadcastSignout(){
   if(typeof BroadcastChannel==="undefined")return;
+  if(settingsChannel){settingsChannel.postMessage("signed-out");return;}
   var channel=new BroadcastChannel("naukri247-account");channel.postMessage("signed-out");channel.close();
  }
  function settingsFrame(title,step){
@@ -35,7 +36,8 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   section.setAttribute("aria-labelledby",id);section.append(el("h2",title,{id:id}));grid.append(section);return section;
  }
  function settingsLine(list,name,value,note){
-  var item=el("div"),detail=el("dd",value);
+  var item=el("div"),detail=el("dd");
+  detail.append(el("span",value));
   if(note)detail.append(el("small",note,{class:"muted"}));
   item.append(el("dt",name),detail);list.append(item);
  }
