@@ -6,8 +6,9 @@ Date 2026-12-03. Branch `task/02e-d-experience-skills-coverage`, based on live m
 ## Progress
 
 - The batch command, crawl integration and archived evaluation are on the task branch.
-- The original code commit `7a8a07d4cc551173476195518c94d59614242cec` passed the crawler precision,
-  race-test and architecture gates. The report commit runs crawler, API and web CI again. [Crawler evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47000836505) · [Branch Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage)
+- The review candidate `13511bb` passed the crawler race tests, migration and batch integration
+  checks, the archived benchmarks, and both architecture builds. The report commit runs all three
+  workflows again. [Review crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47008209695) · [Branch Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage)
 - Review reserved `015_extraction_version.sql` because the migrator records numeric versions and
   catalogue status and the matching view already use 013 and 014.
 - The orchestrator's 2026-12-03 baseline counted 4,191 published jobs, 1,840 with required skills,
@@ -24,7 +25,13 @@ filter bucket with an `employer_early_career_cue` containing the matched text. T
 remains reserved for numbers. The current private-detail numeric display still requires the
 literal numeric marker to show a 0–1 range. Conflicting role-level numeric ranges are withheld, as are inferred
 ranges when the text and title disagree. A clear overall experience requirement wins over a
-skill-specific duration. The 02e-b senior, lead/staff and principal bands retain their calibrated
+skill-specific duration. The review upgraded these rules to extraction version 2. Numeric parsing
+reads the whole description in order, including flattened headings and bullets. Recognized forms
+include open minima, spaced ranges, years and yrs, qualifiers after the unit, and contextual
+experience, expertise and demonstrated-ability statements. Preferred and benefits headings set
+aside those sections. Company history and service-duration wording are excluded. Separate
+education-dependent amounts are withheld unless the employer gives an independent role range.
+The 02e-b senior, lead/staff and principal bands retain their calibrated
 provenance and publish with `Naukri24x7 suggested`. The archive has too few comparable examples
 for a separate SDE II cohort and no calibrated L4 cross-employer cohort. A coded title can still
 qualify through a compatible calibrated role-level signal, such as Senior Engineer (L4).
@@ -111,13 +118,26 @@ from the initial 132-row set duplicated or contained text from the old skill fix
 clauses were excluded from the held-out result. Skill rules and the remaining labels stayed
 fixed.
 
-The original extractor's first score was recorded before changing the years rules.
-[Crawler baseline evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47006540343)
+The original extractor's first score was recorded before changing the years rules. The revised
+score is a rerun of the same frozen labels after reviewing the baseline failures. Precision is
+correct predictions divided by all predictions. Recall is correct predictions divided by all
+positive labels. [Baseline run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47006540343) · [Revised run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47008209695)
 
 ```text
-audit_years snippets=80 precision=0.7761 recall=0.7647 tp=52 fp=15 fn=16
-audit_skills snippets=132 precision=0.9510 recall=0.7185 tp=97 fp=5 fn=38
+before audit_years snippets=80 precision=0.7761 recall=0.7647 tp=52 fp=15 fn=16
+after  audit_years snippets=80 precision=1.0000 recall=1.0000 tp=68 fp=0 fn=0
+before years snippets=329 precision=1.0000 recall=0.9970 tp=328 fp=0 fn=1
+after  years snippets=329 precision=1.0000 recall=1.0000 tp=329 fp=0 fn=0
+after  audit_skills snippets=128 precision=0.9432 recall=0.6860 tp=83 fp=5 fn=38
 ```
+
+The 67 audit postings absent from the old years fixture moved from 41 correct, 14 extra and 15
+missed to 56 correct, zero extra and zero missed. Both original skill benchmarks reproduced
+their prior scores. The 132-row initial skills run measured 95.10% precision and 71.85% recall.
+The deduplicated 128-row score above is the skills holdout result.
+
+The corrected dry run retains the same counter names and semantics. Its live years-or-suggestion
+coverage remains for the orchestrator to measure.
 
 ## CI and rollout
 
