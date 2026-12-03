@@ -201,7 +201,9 @@ class JobsIntegrationTest {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt"),
+            "postedAt",
+            "fresherFriendly",
+            "fresherReason"),
         card.keySet());
     assertEquals("internship", card.get("jobType"));
     assertEquals("2026-11-05T06:00:00Z", card.get("postedAt"));
@@ -209,6 +211,65 @@ class JobsIntegrationTest {
     // Data Analyst has no posted date and sorts by when we first saw it (2026-10-20).
     assertEquals("9008", slugs(first).get(10));
     assertEquals(List.of("9012", "9011", "9010", "9009"), slugs(second));
+  }
+
+  @Test
+  void fresherFilterUsesTheFlagAndCombinesWithTheOtherFilters() throws Exception {
+    assertEquals(401, get("/api/jobs?fresher=1", null).statusCode());
+    assertEquals(json("/api/jobs"), json("/api/jobs?fresher=0"));
+    assertEquals(Set.of("9003", "9015", "9016", "9022", "9024"), found("fresher=1"));
+    assertEquals(
+        Set.of("9015"),
+        found("fresher=1&field=software_it&type=internship&q=Bengaluru&ymax=1&unknown=0"));
+    assertEquals(Set.of(), found("fresher=1&field=hardware_electronics&type=full-time"));
+    var invalid = get("/api/jobs?fresher=" + enc("1 OR true"), token);
+    assertEquals(400, invalid.statusCode());
+    assertEquals("invalid_fresher", JSONObjectUtils.parse(invalid.body()).get("code"));
+
+    var intern = jobs(json("/api/jobs?fresher=1&q=Acme")).getFirst();
+    assertEquals(true, intern.get("fresherFriendly"));
+    assertEquals("internship", intern.get("fresherReason"));
+    var detail = json("/api/jobs/9015");
+    assertEquals(true, detail.get("fresherFriendly"));
+    assertEquals("internship", detail.get("fresherReason"));
+    var other = json("/api/jobs/9001");
+    assertEquals(false, other.get("fresherFriendly"));
+    assertNull(other.get("fresherReason"));
+  }
+
+  @Test
+  void fresherCountAndCursorsCoverTheSameFilteredSet() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        s.executeUpdate(
+            """
+            INSERT INTO jobs.jobs (
+              id, company_id, title, domains, country_codes, job_type,
+              first_seen_at, apply_url, description, description_hash, content_hash, fresher_friendly)
+            OVERRIDING SYSTEM VALUE
+            SELECT 9100 + n, company_id, 'Cursor fixture ' || n, domains, country_codes, job_type,
+              first_seen_at, apply_url || '/' || n, description, description_hash, content_hash, n <> 12
+            FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
+            """);
+        String filter = "/api/jobs?fresher=1&type=internship&q=cursor+fixture";
+        var first = json(filter);
+        assertEquals(22, ((Number) first.get("total")).intValue());
+        assertEquals(20, jobs(first).size());
+        assertFalse(slugs(first).contains("9112"));
+        assertNotNull(first.get("next"));
+        assertNull(first.get("prev"));
+
+        var second = json(filter + "&after=" + first.get("next"));
+        assertEquals(22, ((Number) second.get("total")).intValue());
+        assertEquals(List.of("9102", "9101"), slugs(second));
+        assertNull(second.get("next"));
+        assertNotNull(second.get("prev"));
+        assertEquals(slugs(first), slugs(json(filter + "&before=" + second.get("prev"))));
+      } finally {
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 9101 AND 9123");
+      }
+    }
   }
 
   @Test
@@ -493,7 +554,9 @@ class JobsIntegrationTest {
     assertTrue(Jobs.PREVIEW_SQL.contains("jobs.published_jobs"));
     String sql = Jobs.PREVIEW_SQL.toLowerCase(Locale.ROOT);
     for (String forbidden :
-        List.of("description", "apply", "location", "salary", "domains", "experience", "job_type"))
+        List.of(
+            "description", "apply", "location", "salary", "domains", "experience", "job_type",
+            "fresher"))
       assertFalse(sql.contains(forbidden), forbidden);
     var open = get("/api/jobs/9001/preview", null);
     assertEquals(200, open.statusCode(), open.body());
@@ -516,6 +579,11 @@ class JobsIntegrationTest {
           open.body().toLowerCase(Locale.ROOT).contains(leaked.toLowerCase(Locale.ROOT)), leaked);
     var signed = JSONObjectUtils.parse(get("/api/jobs/9001/preview", token).body());
     assertEquals(Set.of("title", "company"), signed.keySet());
+    var fresher = get("/api/jobs/9015/preview?fresher=1", null);
+    assertEquals(200, fresher.statusCode());
+    assertEquals(
+        Map.of("title", "Software Engineering Intern", "company", "Acme Systems"),
+        JSONObjectUtils.parse(fresher.body()));
     assertEquals(401, get("/api/jobs", null).statusCode());
     assertEquals(401, get("/api/jobs/9001", null).statusCode());
     var nested = get("/api/jobs/9001/preview/extra", null);

@@ -109,6 +109,7 @@ func TestPublishedJobFacts(t *testing.T) {
 		"foreign_pay", "suggested_min", "suggested_max", "suggested_label",
 		"employer_numeric_experience", "experience_months_min", "experience_months_max",
 		"published_work_mode", "work_mode_from_description",
+		"fresher_friendly", "fresher_reason",
 	}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("columns %v", columns)
@@ -163,6 +164,15 @@ func TestPublishedJobFacts(t *testing.T) {
 		}
 	}
 
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs
+		SET fresher_friendly = title <> 'foreign',
+		    details = details || jsonb_build_object('fresher_friendly_reason',
+		        jsonb_build_object('value', CASE WHEN title = 'foreign junk' THEN 'private archive text' ELSE 'internship' END))
+		WHERE title IN ('annual', 'foreign', 'foreign junk')
+	`); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +188,27 @@ func TestPublishedJobFacts(t *testing.T) {
 	}
 	if pay == nil || *pay != 2400000 || unit == nil || *unit != "INR/year" {
 		t.Fatalf("api role pay %v %v", pay, unit)
+	}
+	for _, tc := range []struct {
+		title    string
+		eligible bool
+		reason   string
+	}{
+		{"annual", true, "internship"},
+		{"foreign", false, ""},
+		{"foreign junk", true, ""},
+		{"open min", false, ""},
+	} {
+		var eligible bool
+		var reason string
+		if err := tx.QueryRow(ctx, `
+			SELECT fresher_friendly, coalesce(fresher_reason, '')
+			FROM jobs.published_jobs WHERE title = $1`, tc.title).Scan(&eligible, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if eligible != tc.eligible || reason != tc.reason {
+			t.Fatalf("%s: fresher flag %t and reason %q, want %t and %q", tc.title, eligible, reason, tc.eligible, tc.reason)
+		}
 	}
 	if _, err := tx.Exec(ctx, `SELECT details FROM jobs.published_jobs`); err == nil {
 		t.Fatal("details column is visible on the view")
