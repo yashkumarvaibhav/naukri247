@@ -34,7 +34,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
      "a leading MNC", ghost/evergreen postings (only *signals* like age and reposts), visa sponsorship when not
    mentioned, team culture, interview difficulty, company size/funding (comes from company data, EX-36), and text
    inside scanned-image attachments (needs OCR, later). Absent means **"not stated"**, never "no".
-   **D-077 and D-083:** explicit JD eligibility can map to a 0–1 years filter bucket with the original cue
+   **D-077, D-083 and D-084:** explicit JD eligibility can map to a 0–1 years filter bucket with the original cue
    in `details.employer_early_career_cue`. The numeric employer marker is reserved for numeric statements.
    When employer experience is missing and cues agree, a calibrated title cohort may store a band in
    `details.suggested_experience` with the exact label `Naukri24x7 suggested`. The suggested band stays
@@ -133,7 +133,15 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
-- `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`. It is not copied to `experience_min` / `experience_max`.
+- `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`.
+- **Company calibration (D-084).** At the start of each database-backed crawl and re-extraction, the crawler reads
+  canonical open jobs with `employer_numeric_experience: true` and a stored minimum year. It groups them by
+  company ID and unambiguous title cohort. A cohort with five or more posts uses the nearest-rank 25th and 75th
+  percentiles of those minima. This also permits entry, mid and other recognised cohorts with sufficient company
+  evidence. Below five, the 2026-12-02 global receipt applies where one exists.
+- Company receipts use method `company ladder nearest-rank middle half`, one evidence employer, the number of
+  contributing posts and the UTC run date when written. An identical receipt retains its date. Suggestions are
+  separate from employer experience, `experience_min` / `experience_max` and `fresher_friendly`.
 - Expected extra size: ~0.5–1 KB per job — fine for the 32 GB database (RESEARCH §3.1).
 
 ## 5. Where it shows up (UX-SPEC)

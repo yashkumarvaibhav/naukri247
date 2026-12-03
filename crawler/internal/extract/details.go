@@ -40,67 +40,53 @@ type yearsFact struct {
 	Confidence string      `json:"confidence"`
 }
 
-// suggestedFact is title-cohort provenance. It is not employer-stated experience.
-type suggestedFact struct {
-	MinYears          int    `json:"min_years"`
-	MaxYears          int    `json:"max_years"`
-	Cohort            string `json:"cohort"`
-	Label             string `json:"label"`
-	Source            string `json:"source"`
-	Confidence        string `json:"confidence"`
-	Method            string `json:"method"`
-	EvidenceDate      string `json:"evidence_date"`
-	EvidenceEmployers int    `json:"evidence_employers"`
-	EvidencePosts     int    `json:"evidence_posts"`
-}
-
 // Details is every extracted fact that has a value. Filter columns repeat the
 // subset used for search. Empty means the posting did not state it.
 type Details struct {
-	Seniority                 *strFact       `json:"seniority,omitempty"`
-	JobType                   *strFact       `json:"job_type,omitempty"`
-	DurationMonths            *intFact       `json:"duration_months,omitempty"`
-	WorkMode                  *strFact       `json:"work_mode,omitempty"`
-	OfficeDays                *intFact       `json:"office_days,omitempty"`
-	Shift                     *strFact       `json:"shift,omitempty"`
-	ExpMin                    *intFact       `json:"exp_min,omitempty"`
-	ExpMax                    *intFact       `json:"exp_max,omitempty"`
-	EmployerNumericExperience bool           `json:"employer_numeric_experience,omitempty"`
-	EmployerEarlyCareerCue    *strFact       `json:"employer_early_career_cue,omitempty"`
-	ExpMonthsMin              *intFact       `json:"exp_months_min,omitempty"`
-	ExpMonthsMax              *intFact       `json:"exp_months_max,omitempty"`
-	StructuredExperience      *strFact       `json:"structured_experience,omitempty"`
-	SuggestedExperience       *suggestedFact `json:"suggested_experience,omitempty"`
-	EducationLevel            *strFact       `json:"education_level,omitempty"`
-	EquivalentExperience      *boolFact      `json:"equivalent_experience,omitempty"`
-	EducationFields           *strsFact      `json:"education_fields,omitempty"`
-	MinCGPA                   *strFact       `json:"min_cgpa,omitempty"`
-	MinPercent                *strFact       `json:"min_percent,omitempty"`
-	BacklogsAllowed           *boolFact      `json:"backlogs_allowed,omitempty"`
-	BatchYears                *strsFact      `json:"batch_years,omitempty"`
-	SkillsRequired            *strsFact      `json:"skills_required,omitempty"`
-	SkillsPreferred           *strsFact      `json:"skills_preferred,omitempty"`
-	SkillYears                *yearsFact     `json:"skill_years,omitempty"`
-	Certifications            *strsFact      `json:"certifications,omitempty"`
-	Languages                 *strsFact      `json:"languages,omitempty"`
-	NoticePeriodMaxDays       *intFact       `json:"notice_period_max_days,omitempty"`
-	SalaryMin                 *intFact       `json:"salary_min,omitempty"`
-	SalaryMax                 *intFact       `json:"salary_max,omitempty"`
-	PayBasis                  *strFact       `json:"pay_basis,omitempty"`
-	StipendMin                *intFact       `json:"stipend_min,omitempty"`
-	StipendMax                *intFact       `json:"stipend_max,omitempty"`
-	ForeignPayRange           *strFact       `json:"foreign_pay_range,omitempty"`
-	BondMonths                *intFact       `json:"bond_months,omitempty"`
-	BondAmount                *intFact       `json:"bond_amount,omitempty"`
-	FresherFriendly           *boolFact      `json:"fresher_friendly,omitempty"`
-	FresherFriendlyReason     *strFact       `json:"fresher_friendly_reason,omitempty"`
-	ViaAgency                 *boolFact      `json:"via_agency,omitempty"`
-	ApplyBy                   *strFact       `json:"apply_by,omitempty"`
-	StartDate                 *strFact       `json:"start_date,omitempty"`
-	JDLength                  *intFact       `json:"jd_length,omitempty"`
-	JDLanguage                *strFact       `json:"jd_language,omitempty"`
-	HasAttachment             *boolFact      `json:"has_attachment,omitempty"`
-	AttachmentURL             *strFact       `json:"attachment_url,omitempty"`
+	Seniority                 *strFact             `json:"seniority,omitempty"`
+	JobType                   *strFact             `json:"job_type,omitempty"`
+	DurationMonths            *intFact             `json:"duration_months,omitempty"`
+	WorkMode                  *strFact             `json:"work_mode,omitempty"`
+	OfficeDays                *intFact             `json:"office_days,omitempty"`
+	Shift                     *strFact             `json:"shift,omitempty"`
+	ExpMin                    *intFact             `json:"exp_min,omitempty"`
+	ExpMax                    *intFact             `json:"exp_max,omitempty"`
+	EmployerNumericExperience bool                 `json:"employer_numeric_experience,omitempty"`
+	EmployerEarlyCareerCue    *strFact             `json:"employer_early_career_cue,omitempty"`
+	ExpMonthsMin              *intFact             `json:"exp_months_min,omitempty"`
+	ExpMonthsMax              *intFact             `json:"exp_months_max,omitempty"`
+	StructuredExperience      *strFact             `json:"structured_experience,omitempty"`
+	SuggestedExperience       *SuggestedExperience `json:"suggested_experience,omitempty"`
+	EducationLevel            *strFact             `json:"education_level,omitempty"`
+	EquivalentExperience      *boolFact            `json:"equivalent_experience,omitempty"`
+	EducationFields           *strsFact            `json:"education_fields,omitempty"`
+	MinCGPA                   *strFact             `json:"min_cgpa,omitempty"`
+	MinPercent                *strFact             `json:"min_percent,omitempty"`
+	BacklogsAllowed           *boolFact            `json:"backlogs_allowed,omitempty"`
+	BatchYears                *strsFact            `json:"batch_years,omitempty"`
+	SkillsRequired            *strsFact            `json:"skills_required,omitempty"`
+	SkillsPreferred           *strsFact            `json:"skills_preferred,omitempty"`
+	SkillYears                *yearsFact           `json:"skill_years,omitempty"`
+	Certifications            *strsFact            `json:"certifications,omitempty"`
+	Languages                 *strsFact            `json:"languages,omitempty"`
+	NoticePeriodMaxDays       *intFact             `json:"notice_period_max_days,omitempty"`
+	SalaryMin                 *intFact             `json:"salary_min,omitempty"`
+	SalaryMax                 *intFact             `json:"salary_max,omitempty"`
+	PayBasis                  *strFact             `json:"pay_basis,omitempty"`
+	StipendMin                *intFact             `json:"stipend_min,omitempty"`
+	StipendMax                *intFact             `json:"stipend_max,omitempty"`
+	ForeignPayRange           *strFact             `json:"foreign_pay_range,omitempty"`
+	BondMonths                *intFact             `json:"bond_months,omitempty"`
+	BondAmount                *intFact             `json:"bond_amount,omitempty"`
+	FresherFriendly           *boolFact            `json:"fresher_friendly,omitempty"`
+	FresherFriendlyReason     *strFact             `json:"fresher_friendly_reason,omitempty"`
+	ViaAgency                 *boolFact            `json:"via_agency,omitempty"`
+	ApplyBy                   *strFact             `json:"apply_by,omitempty"`
+	StartDate                 *strFact             `json:"start_date,omitempty"`
+	JDLength                  *intFact             `json:"jd_length,omitempty"`
+	JDLanguage                *strFact             `json:"jd_language,omitempty"`
+	HasAttachment             *boolFact            `json:"has_attachment,omitempty"`
+	AttachmentURL             *strFact             `json:"attachment_url,omitempty"`
 }
 
 func (d Details) marshal() []byte {

@@ -244,7 +244,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
   range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction
-  details (D-077). Suggestions stay outside hard experience filters. Salary/stipend when stated, posted date,
+  details (D-077). Each run builds a company ladder from stored numeric employer minima, grouped by canonical
+  company ID and title cohort (D-084). With at least five posts in that cohort, suggestions use the nearest-rank
+  25th–75th percentile band. Otherwise they use the existing global receipt where available. Suggestions stay
+  outside hard experience filters and fresher eligibility. Salary/stipend when stated, posted date,
   first seen, apply URL, plain-text description (HTML →
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
@@ -267,7 +270,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
   and token. Each promoted row records `verified 2026-12-02` in `how_found`.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
-  reextract [--dry-run] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
+  reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
   platform, board identity and reason (such as `robots_429`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
@@ -277,7 +280,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
   independent batches, committing the version with the job, skill links and search fields. It preserves
   listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
-  migration 015 and prints stable before/after counts for the published feed.
+  migration 015 and prints stable before/after counts for the published feed. Company calibration is refreshed
+  in `details.suggested_experience` even on current-version rows. With `--dry-run --calibration-report`, each
+  stored stated minimum is held out before its company's band is computed. The report shows per-cohort coverage,
+  mean band width and prediction counts for company and global bands, plus the number of archive suggestions
+  the re-extraction would change.
 - **CR-15 Model-assisted classification on Mudit's GPU (D-036):** rules decide the clear cases (clear keep / clear
   drop by title or department). **Every posting the rules can't decide clearly** (ambiguous title, JD-stage decisions)
   and every kept posting's sub-domain tagging go to a **free open-source instruct model** (permissive licence,

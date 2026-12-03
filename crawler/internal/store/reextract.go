@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -31,6 +33,31 @@ func (c ReextractCounts) Format(phase string) string {
 type ReextractResult struct {
 	Scanned, Eligible, Updated int
 	Before, After              ReextractCounts
+	Calibration                []extract.CohortCalibration
+	SuggestionsChanged         int
+	LadderDuration             time.Duration
+}
+
+func (r ReextractResult) FormatCalibration() string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "calibration ladder_ms=%.3f suggestions_changed=%d\n",
+		float64(r.LadderDuration)/float64(time.Millisecond), r.SuggestionsChanged)
+	for _, m := range r.Calibration {
+		fmt.Fprintf(&out, "calibration cohort=%s stated=%d%s%s%s\n", m.Cohort, m.Stated,
+			formatPrediction("company", m.Company), formatPrediction("global", m.Global),
+			formatPrediction("global_on_company", m.GlobalOnCompany))
+	}
+	return out.String()
+}
+
+func formatPrediction(label string, m extract.PredictionMetrics) string {
+	coverage, width := "NA", "NA"
+	if m.Predicted > 0 {
+		coverage = fmt.Sprintf("%.1f%%", 100*float64(m.Covered)/float64(m.Predicted))
+		width = fmt.Sprintf("%.2f", float64(m.TotalWidth)/float64(m.Predicted))
+	}
+	return fmt.Sprintf(" %s_predicted=%d %s_covered=%d %s_coverage=%s %s_mean_width=%s",
+		label, m.Predicted, label, m.Covered, label, coverage, label, width)
 }
 
 type reextractFacts struct {
@@ -41,12 +68,30 @@ type reextractFacts struct {
 }
 
 type reextractRow struct {
-	ID             int64
+	ID, CompanyID  int64
 	Version        int
 	Title, JobType string
 	Description    []byte
 	Published      bool
 	reextractFacts
+}
+
+func (row reextractRow) refresh(ladder *extract.CompanyLadder) (facts reextractFacts, changed bool, err error) {
+	facts = row.reextractFacts
+	if row.Version > extract.Version {
+		return facts, false, nil
+	}
+	legacy := row.Version < extract.Version
+	if legacy {
+		facts, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details)
+		if err != nil {
+			return facts, false, err
+		}
+	}
+	facts.Details, changed, err = ladder.RefreshSuggestion(row.CompanyID, row.Title, row.JobType, facts.Details,
+		facts.Min != nil || facts.Max != nil, extract.StoredSuggestion(row.Details),
+		func() (string, error) { return readDescription(row.Description) })
+	return facts, legacy || changed, err
 }
 
 func reextractPosting(title, jobType string, description, details []byte) (reextractFacts, error) {
@@ -73,14 +118,22 @@ func lockJobWrites(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// Reextract previews the published feed from a single snapshot, or updates old
-// archive rows in independent batches. Committed versions are the resume marker.
-func (s *Store) Reextract(ctx context.Context, dryRun bool, batchSize int) (ReextractResult, error) {
+// Reextract previews the feed from a single snapshot, or refreshes the archive
+// in independent batches. Every batch uses the ladder loaded at run start.
+func (s *Store) Reextract(ctx context.Context, dryRun, calibrationReport bool, batchSize int) (ReextractResult, error) {
 	if batchSize < 1 || batchSize > MaxReextractBatch {
 		return ReextractResult{}, fmt.Errorf("batch size must be between 1 and %d", MaxReextractBatch)
 	}
+	if calibrationReport && !dryRun {
+		return ReextractResult{}, errors.New("calibration report requires a dry run")
+	}
+	started := time.Now()
 	if dryRun {
-		return s.previewReextract(ctx, batchSize)
+		return s.previewReextract(ctx, started, batchSize, calibrationReport)
+	}
+	ladder, err := s.LoadCompanyLadder(ctx, started)
+	if err != nil {
+		return ReextractResult{}, err
 	}
 	if _, err := s.pool.Exec(ctx, `SELECT extraction_version FROM jobs.jobs LIMIT 0`); err != nil {
 		return ReextractResult{}, fmt.Errorf("check extraction schema (migration 015): %w", err)
@@ -91,33 +144,42 @@ func (s *Store) Reextract(ctx context.Context, dryRun bool, batchSize int) (Reex
 	var result ReextractResult
 	var lastID int64
 	for {
-		nextID, n, err := s.writeReextractBatch(ctx, lastID, batchSize)
+		nextID, scanned, updated, err := s.writeReextractBatch(ctx, lastID, batchSize, ladder)
 		if err != nil {
 			return result, err
 		}
-		if n == 0 {
+		if scanned == 0 {
 			return result, nil
 		}
 		lastID = nextID
-		result.Scanned += n
-		result.Eligible += n
-		result.Updated += n
+		result.Scanned += scanned
+		result.Eligible += updated
+		result.Updated += updated
 	}
 }
 
-func (s *Store) previewReextract(ctx context.Context, batchSize int) (ReextractResult, error) {
+func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSize int, calibrationReport bool) (ReextractResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ReextractResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var result ReextractResult
+	loading := time.Now()
+	ladder, err := loadCompanyLadder(ctx, tx, started)
+	if err != nil {
+		return result, err
+	}
+	result.LadderDuration = time.Since(loading)
+	if calibrationReport {
+		result.Calibration = ladder.LeaveOneOut()
+	}
 	var lastID int64
 	for {
 		// Missing extraction_version is version zero, so preview works before
 		// the migration. Only the write path requires the new column.
 		rows, err := tx.Query(ctx, `
-			SELECT j.id, COALESCE((to_jsonb(j)->>'extraction_version')::integer, 0),
+			SELECT j.id, j.company_id, COALESCE((to_jsonb(j)->>'extraction_version')::integer, 0),
 			       j.title, j.job_type, j.description, j.details, j.fresher_friendly,
 			       j.experience_min, j.experience_max,
 			       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = j.id)
@@ -138,12 +200,14 @@ func (s *Store) previewReextract(ctx context.Context, batchSize int) (ReextractR
 			if row.Published {
 				result.Before.count(row.Title, row.reextractFacts)
 			}
-			after := row.reextractFacts
-			if row.Version < extract.Version {
+			after, changed, err := row.refresh(ladder)
+			if err != nil {
+				return result, fmt.Errorf("re-extract job %d: %w", row.ID, err)
+			}
+			if changed {
 				result.Eligible++
-				after, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details)
-				if err != nil {
-					return result, fmt.Errorf("re-extract job %d: %w", row.ID, err)
+				if calibrationReport && !extract.EqualSuggestions(extract.StoredSuggestion(row.Details), extract.StoredSuggestion(after.Details)) {
+					result.SuggestionsChanged++
 				}
 			}
 			if row.Published {
@@ -153,41 +217,51 @@ func (s *Store) previewReextract(ctx context.Context, batchSize int) (ReextractR
 	}
 }
 
-func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int) (int64, int, error) {
+func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int, ladder *extract.CompanyLadder) (int64, int, int, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return lastID, 0, err
+		return lastID, 0, 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := lockJobWrites(ctx, tx); err != nil {
-		return lastID, 0, err
+		return lastID, 0, 0, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id, extraction_version, title, job_type, description, details, fresher_friendly,
+		SELECT id, company_id, extraction_version, title, job_type, description, details, fresher_friendly,
 		       experience_min, experience_max, false
-		FROM jobs.jobs WHERE id > $1 AND extraction_version < $2 ORDER BY id LIMIT $3 FOR UPDATE`,
+		FROM jobs.jobs WHERE id > $1 AND extraction_version <= $2 ORDER BY id LIMIT $3 FOR UPDATE`,
 		lastID, extract.Version, size)
 	if err != nil {
-		return lastID, 0, err
+		return lastID, 0, 0, err
 	}
 	batch, err := readReextractBatch(rows)
 	if err != nil {
-		return lastID, 0, err
+		return lastID, 0, 0, err
 	}
+	var updated int
 	for _, row := range batch {
-		facts, err := reextractPosting(row.Title, row.JobType, row.Description, row.Details)
-		if err != nil {
-			return lastID, 0, fmt.Errorf("re-extract job %d: %w", row.ID, err)
-		}
-		if err := s.writeCoverage(ctx, tx, row.ID, facts); err != nil {
-			return lastID, 0, fmt.Errorf("write extraction for job %d: %w", row.ID, err)
-		}
 		lastID = row.ID
+		facts, changed, err := row.refresh(ladder)
+		if err != nil {
+			return lastID, 0, 0, fmt.Errorf("re-extract job %d: %w", row.ID, err)
+		}
+		if !changed {
+			continue
+		}
+		if row.Version < extract.Version {
+			err = s.writeCoverage(ctx, tx, row.ID, facts)
+		} else {
+			_, err = tx.Exec(ctx, `UPDATE jobs.jobs SET details = $2::jsonb WHERE id = $1`, row.ID, string(facts.Details))
+		}
+		if err != nil {
+			return lastID, 0, 0, fmt.Errorf("write extraction for job %d: %w", row.ID, err)
+		}
+		updated++
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return lastID, 0, err
+		return lastID, 0, 0, err
 	}
-	return lastID, len(batch), nil
+	return lastID, len(batch), updated, nil
 }
 
 func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
@@ -195,7 +269,7 @@ func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
 	var batch []reextractRow
 	for rows.Next() {
 		var row reextractRow
-		if err := rows.Scan(&row.ID, &row.Version, &row.Title, &row.JobType, &row.Description,
+		if err := rows.Scan(&row.ID, &row.CompanyID, &row.Version, &row.Title, &row.JobType, &row.Description,
 			&row.Details, &row.Fresher, &row.Min, &row.Max, &row.Published); err != nil {
 			return nil, err
 		}

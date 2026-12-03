@@ -19,16 +19,16 @@ const (
 // It is stored only as details provenance. Callers must not copy it into
 // experience_min, experience_max, or a hard years filter.
 type SuggestedExperience struct {
-	MinYears          int
-	MaxYears          int
-	Cohort            string
-	Label             string
-	Source            string
-	Confidence        string
-	Method            string
-	EvidenceDate      string
-	EvidenceEmployers int
-	EvidencePosts     int
+	MinYears          int    `json:"min_years"`
+	MaxYears          int    `json:"max_years"`
+	Cohort            string `json:"cohort"`
+	Label             string `json:"label"`
+	Source            string `json:"source"`
+	Confidence        string `json:"confidence"`
+	Method            string `json:"method"`
+	EvidenceDate      string `json:"evidence_date"`
+	EvidenceEmployers int    `json:"evidence_employers"`
+	EvidencePosts     int    `json:"evidence_posts"`
 }
 
 // cohortReceipt is the 2026-12-02 review of
@@ -67,18 +67,19 @@ type cohortReceipt struct {
 	medians []int
 }
 
-func suggestExperience(seniority, confidence string, explicitYears bool) *SuggestedExperience {
-	if confidence != "high" || explicitYears {
-		return nil
-	}
-	band, ok := bandFor(seniority)
+func globalSuggestion(cohort string) *SuggestedExperience {
+	band, ok := bandFor(cohort)
 	if !ok {
 		return nil
 	}
+	return newSuggestion(cohort, band, suggestedMethod, suggestedEvidence)
+}
+
+func newSuggestion(cohort string, band yearBand, method, date string) *SuggestedExperience {
 	return &SuggestedExperience{
-		MinYears: band.min, MaxYears: band.max, Cohort: seniority,
+		MinYears: band.min, MaxYears: band.max, Cohort: cohort,
 		Label: SuggestedExperienceLabel, Source: suggestedSource, Confidence: suggestedConfidence,
-		Method: suggestedMethod, EvidenceDate: suggestedEvidence,
+		Method: method, EvidenceDate: date,
 		EvidenceEmployers: band.employers, EvidencePosts: band.posts,
 	}
 }

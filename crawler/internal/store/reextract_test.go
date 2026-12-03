@@ -66,7 +66,7 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	}
 	_, before := snapshot()
 
-	preview, err := s.Reextract(ctx, true, 1)
+	preview, err := s.Reextract(ctx, true, false, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,14 +80,14 @@ func TestReextractPreviewAndResume(t *testing.T) {
 		t.Fatal("dry run changed stored rows")
 	}
 
-	if _, n, err := s.writeReextractBatch(ctx, 0, 1); err != nil || n != 1 {
+	if _, _, n, err := s.writeReextractBatch(ctx, 0, 1, extract.NewCompanyLadder(time.Now())); err != nil || n != 1 {
 		t.Fatalf("first batch count=%d err=%v", n, err)
 	}
 	ctid, err := s.jobCTID(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	applied, err := s.Reextract(ctx, false, 1)
+	applied, err := s.Reextract(ctx, false, false, 1)
 	if err != nil || applied.Updated != 2 {
 		t.Fatalf("resume %+v err=%v", applied, err)
 	}
@@ -138,10 +138,10 @@ func TestReextractPreviewAndResume(t *testing.T) {
 		t.Fatalf("stale fresher evidence=%t err=%v", staleFresherEvidence, err)
 	}
 
-	if got, err := s.Reextract(ctx, false, 1); err != nil || got.Updated != 0 {
+	if got, err := s.Reextract(ctx, false, false, 1); err != nil || got.Updated != 0 {
 		t.Fatalf("repeat %+v err=%v", got, err)
 	}
-	if got, err := s.Reextract(ctx, true, 2); err != nil || got.Eligible != 0 || got.Before != preview.After || got.After != got.Before {
+	if got, err := s.Reextract(ctx, true, false, 2); err != nil || got.Eligible != 0 || got.Before != preview.After || got.After != got.Before {
 		t.Fatalf("post-write preview %+v err=%v", got, err)
 	}
 }

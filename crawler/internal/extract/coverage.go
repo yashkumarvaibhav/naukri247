@@ -53,6 +53,13 @@ func ExtractStoredCoverage(title, text, jobType string, details []byte) (Coverag
 
 func extractCoverage(title, text, jobType, structured string) Coverage {
 	secs := jd.Split(text)
+	r, cohort := extractExperience(title, text, jobType, structured, secs)
+	r.Suggested = globalSuggestion(cohort)
+	r.required, r.preferred, r.skillYears = skillSplit(secs)
+	return r
+}
+
+func extractExperience(title, text, jobType, structured string, secs jd.Sections) (Coverage, string) {
 	eligibility := strings.Join([]string{secs.Requirements, secs.Eligibility, secs.Other, secs.About}, "\n")
 	r := Coverage{ExpSource: "rules"}
 	if e, ok := parse.StructuredExperience(structured); ok {
@@ -82,10 +89,10 @@ func extractCoverage(title, text, jobType, structured string) Coverage {
 		r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
 	}
 	if !r.Exp.Known && !r.Exp.Conflict && cue == "" && !contradicts && !conflictingTitle(title) {
-		r.Suggested = suggestExperience(r.Seniority, r.SeniorityConfidence, false)
+		cohort, _ := titleSeniority(title, jobType)
+		return r, cohort
 	}
-	r.required, r.preferred, r.skillYears = skillSplit(secs)
-	return r
+	return r, ""
 }
 
 var (
@@ -173,7 +180,7 @@ func (r Coverage) YearBounds() (minYears, maxYears *int16) {
 }
 
 func (r Coverage) details() Details {
-	var d Details
+	d := Details{SuggestedExperience: r.Suggested}
 	req, pref, years := r.required, r.preferred, r.skillYears
 	conf := "high"
 	if r.Seniority != "" {
@@ -198,14 +205,6 @@ func (r Coverage) details() Details {
 		}
 		if !r.Exp.MonthsMinOnly {
 			d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: r.ExpSource, Confidence: "high"}
-		}
-	}
-	if r.Suggested != nil {
-		s := r.Suggested
-		d.SuggestedExperience = &suggestedFact{
-			MinYears: s.MinYears, MaxYears: s.MaxYears, Cohort: s.Cohort, Label: s.Label,
-			Source: s.Source, Confidence: s.Confidence, Method: s.Method,
-			EvidenceDate: s.EvidenceDate, EvidenceEmployers: s.EvidenceEmployers, EvidencePosts: s.EvidencePosts,
 		}
 	}
 	if len(req) > 0 {
