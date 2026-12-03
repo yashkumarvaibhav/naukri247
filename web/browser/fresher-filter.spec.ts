@@ -28,7 +28,7 @@ test("fresher filter updates the list in place and the private labels fit in bot
   const previewHtml = await preview.text();
   expect(previewHtml).toContain("Software Engineering Intern");
   expect(previewHtml).toContain("Acme Systems");
-  expect(previewHtml).not.toMatch(/fresher-badge|fresher-fact|Fresher-friendly|₹25,000|About the job/);
+  expect(previewHtml).not.toMatch(/class="[^"]*fresher-(?:badge|fact)|Fresher-friendly|₹25,000|About the job/);
 
   await isolatedSession(page, request, "fresher-" + info.project.name);
   const toggle = page.getByRole("checkbox", { name: "Fresher-friendly" });

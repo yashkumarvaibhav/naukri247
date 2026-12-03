@@ -284,7 +284,7 @@ test("fresher filter reaches the API and survives paging, panel returns and save
   };
   const body = await text(await get("/jobs?fresher=1&type=internship", "", fresher));
   assert.match(body, /name="fresher" value="1" checked/);
-  assert.match(body, /class="chip type fresher-badge" title="Fresher-friendly">Internship<\/span>/);
+  assert.ok(body.includes('class="chip fresher-badge type" title="Fresher-friendly">Internship</span>'));
   assert.match(body, /href="\/jobs\/9015\?from=%2Fjobs%3Ffresher%3D1%26type%3Dinternship"/);
   assert.match(body, /href="\/jobs\?fresher=1&amp;type=internship&amp;after=1730000000000000_9015&amp;page=2" rel="next"/);
   const empty = await text(await get("/jobs?fresher=1&field=ece&type=full-time", "", fresher));
