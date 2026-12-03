@@ -50,7 +50,7 @@ jobs:
       - name: classifier benchmark
         run: go test -count=1 -v -run '^TestLabeledBenchmark$' ./internal/filter
       - name: extraction sample
-        run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
+        run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
       - name: build linux/amd64
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
       - name: build linux/arm64

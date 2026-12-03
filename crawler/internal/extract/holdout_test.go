@@ -33,3 +33,26 @@ func TestAuditHoldoutYears(t *testing.T) {
 	}
 	score.report(t, "audit_years", len(sample), 0)
 }
+
+// TestAuditHoldoutSkills scores canonical name and required/preferred band.
+func TestAuditHoldoutSkills(t *testing.T) {
+	rows := coverageRows(t, "heldout-skills.csv")
+	if len(rows) < 100 {
+		t.Fatalf("only %d held-out skill excerpts", len(rows))
+	}
+	headings := map[string]string{
+		"required": "Requirements", "preferred": "Preferred qualifications",
+		"responsibilities": "Responsibilities", "other": "",
+	}
+	var score extractionScore
+	for _, row := range rows {
+		heading, ok := headings[row[3]]
+		if !ok {
+			t.Fatalf("unknown section %q in %s.%s", row[3], row[0], row[1])
+		}
+		got := ExtractCoverage("", heading+"\n"+row[4], "", nil)
+		score.compare(skillLabels(row[5]), got.required)
+		score.compare(skillLabels(row[6]), got.preferred)
+	}
+	score.report(t, "audit_skills", len(rows), 0)
+}
