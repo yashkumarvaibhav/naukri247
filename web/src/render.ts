@@ -186,7 +186,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
   const main = `<section class="grid-2 home-hero">
       <div>
         <h1>Every tech job in India. <span class="heading-accent">Matched to you.</span></h1>
-        <p class="lede">Sign in to browse jobs collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
+        <p class="lede">Sign in to browse jobs collected from company career sites and see matches for your profile.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
           <a class="btn" href="/signup">Sign up</a>
@@ -202,7 +202,7 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       ["Software & IT", "CSE and IT roles across company career pages.", ["Software & IT"]],
       ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
     ])}
-    ${pairScene("how", "sheets", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
+    ${pairScene("how", "sheets", "Every career page.", "The same job is kept once, with the employer’s apply link.", [
       ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites.", ["Career sites"]],
       ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
     ])}
