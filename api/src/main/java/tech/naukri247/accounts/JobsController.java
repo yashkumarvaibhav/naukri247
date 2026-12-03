@@ -44,11 +44,12 @@ public class JobsController {
       @RequestParam(required = false) String ymin,
       @RequestParam(required = false) String ymax,
       @RequestParam(required = false) String unknown,
+      @RequestParam(required = false) String fresher,
       @RequestParam(name = "type", required = false) List<String> type,
       @RequestParam(required = false) String after,
       @RequestParam(required = false) String before) {
     long user = jobs.user(AccountController.session(req));
-    return jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, type, after, before));
+    return jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
   }
 
   @GetMapping("/{slug}")

@@ -1,0 +1,118 @@
+import type { Page, TestInfo } from "@playwright/test";
+import { isolatedSession } from "./auth-fixture.ts";
+import { expect, onlyLoopback, test } from "./ci-test.ts";
+
+test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Fresher filtering needs the connected API");
+
+const ORIGIN = "http://127.0.0.1:4173";
+const FIT_SURFACES = "html, body, .browse, .results, .filters-rail, .job-panel, .job-panel-scroll, .job-facts";
+
+async function checkLayout(page: Page, info: TestInfo, state: string, theme: string): Promise<void> {
+  const width = page.viewportSize()!.width;
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.locator(FIT_SURFACES).evaluateAll((elements) => elements
+    .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth)
+    .map((el) => el.className || el.tagName));
+  const label = `${state}-${theme}-${width}`;
+  expect(overflow, label).toEqual([]);
+  if (width !== 360 && width !== 1440) return;
+  const path = info.outputPath(`fresher-${label}.png`);
+  await page.screenshot({ path, animations: "disabled" });
+  await info.attach(label, { path, contentType: "image/png" });
+}
+
+test("fresher filter updates the list in place and the private labels fit in both themes", async ({ page, request }, info) => {
+  info.setTimeout(120_000);
+  const preview = await request.get("/jobs/9015?from=%2Fjobs%3Ffresher%3D1");
+  expect(preview.status()).toBe(200);
+  const previewHtml = await preview.text();
+  expect(previewHtml).toContain("Software Engineering Intern");
+  expect(previewHtml).toContain("Acme Systems");
+  expect(previewHtml).not.toMatch(/class="[^"]*fresher-(?:badge|fact)|Fresher-friendly|₹25,000|About the job/);
+
+  await isolatedSession(page, request, "fresher-" + info.project.name);
+  const toggle = page.getByRole("checkbox", { name: "Fresher-friendly" });
+  const filterDisclosure = page.locator(".filters-toggle-label");
+  const cards = page.locator(".cards > .card");
+  const intern = cards.filter({ has: page.getByRole("heading", { name: "Software Engineering Intern" }) });
+  const noMatches = "/jobs?field=hardware_electronics&fresher=1&type=full-time";
+
+  for (const width of info.project.name === "mobile-360" ? [360] : [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ["dark", "light"] as const) {
+      await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+      await page.goto("/jobs");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(cards).toHaveCount(20);
+      if (!(await toggle.isVisible())) await filterDisclosure.click();
+      await expect(toggle).not.toBeChecked();
+      await checkLayout(page, info, "filter-off", theme);
+
+      await page.evaluate(() => { document.documentElement.dataset.fresherTest = "same-document"; });
+      await toggle.check();
+      await expect(page).toHaveURL(/\/jobs\?fresher=1$/);
+      await expect(toggle).toBeChecked();
+      await expect(toggle).toBeFocused();
+      await expect(page.locator("html")).toHaveAttribute("data-fresher-test", "same-document");
+      await expect(page.getByText("Showing 1–5 of 5")).toBeVisible();
+      await expect(cards).toHaveCount(5);
+      await expect(cards.locator(".fresher-badge")).toHaveText([
+        "Internship", "Internship", "Early-career role", "0–1 years", "Freshers can apply",
+      ]);
+      await checkLayout(page, info, "filter-on", theme);
+
+      if (width === 360) {
+        await filterDisclosure.click();
+        await expect(toggle).toBeHidden();
+        await intern.locator(".fresher-badge").scrollIntoViewIfNeeded();
+        await checkLayout(page, info, "badges", theme);
+      }
+      await intern.click();
+      await expect(page).toHaveURL(/\/jobs\/9015\?from=%2Fjobs%3Ffresher%3D1$/);
+      const fact = page.locator("#job-panel .fresher-fact");
+      await expect(fact.locator("dt")).toHaveText("Fresher-friendly");
+      await expect(fact.locator("dd")).toHaveText("Internship");
+      await fact.scrollIntoViewIfNeeded();
+      await checkLayout(page, info, "detail", theme);
+
+      await page.goto(noMatches);
+      if (width === 360 && await toggle.isVisible()) await filterDisclosure.click();
+      const empty = page.locator(".results .empty");
+      await expect(empty).toContainText("No fresher-friendly jobs match these filters right now.");
+      const clear = empty.getByRole("link", { name: "Clear fresher filter" });
+      await expect(clear).toBeVisible();
+      await checkLayout(page, info, "empty", theme);
+      await page.evaluate(() => { document.documentElement.dataset.fresherTest = "same-document"; });
+      await clear.click();
+      await expect(page).toHaveURL(/\/jobs\?field=hardware_electronics&type=full-time$/);
+      await expect(page.locator("html")).toHaveAttribute("data-fresher-test", "same-document");
+      await expect(page.locator("#fresher")).not.toBeChecked();
+      await expect(cards).toHaveCount(3);
+    }
+  }
+});
+
+test("the GET form applies and clears fresher eligibility with JavaScript off", async ({ browser, page, request }, info) => {
+  await isolatedSession(page, request, "fresher-no-js-" + info.project.name);
+  const context = await browser.newContext({
+    baseURL: ORIGIN, viewport: page.viewportSize()!, javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  try {
+    await onlyLoopback(context);
+    const plain = await context.newPage();
+    await plain.goto("/jobs?field=hardware_electronics&type=full-time");
+    const toggle = plain.getByRole("checkbox", { name: "Fresher-friendly" });
+    await toggle.check();
+    await plain.getByRole("button", { name: "Show jobs" }).click();
+    await expect(plain).toHaveURL(/fresher=1/);
+    await expect(toggle).toBeChecked();
+    await expect(plain.locator(".results .empty")).toContainText("No fresher-friendly jobs match");
+    await plain.getByRole("link", { name: "Clear fresher filter" }).click();
+    await expect(plain).toHaveURL(/\/jobs\?field=hardware_electronics&type=full-time$/);
+    await expect(toggle).not.toBeChecked();
+    await expect(plain.locator(".cards .card")).toHaveCount(3);
+  } finally {
+    await context.close();
+  }
+});

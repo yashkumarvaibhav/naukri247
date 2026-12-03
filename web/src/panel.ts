@@ -766,7 +766,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function submitFilters(form) {
     var data = new FormData(form);
     var query = new URLSearchParams();
-    ["q", "field", "ymin", "ymax", "unknown", "type"].forEach(function(key) {
+    ["q", "field", "ymin", "ymax", "unknown", "fresher", "type"].forEach(function(key) {
       var value = String(data.get(key) || "").trim();
       if (!value || ((key === "field" || key === "type") && value === "all") || (key === "unknown" && value === "1")) return;
       query.set(key, value);

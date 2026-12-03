@@ -433,3 +433,17 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
 | CR-7, CR-10, CR-12, CR-16 | implemented | `cmd/naukri247`, `store/reextract.go`, `store/apply.go`, migration 015 | `TestReextractPreviewAndResume`, `TestCrawlRefreshesCoverageFromStoredBody` | Job, skill links and search fields update in one batch transaction. Version zero is the legacy archive default. The dry run can run before migration. |
 | EX-0, EX-2, EX-10, EX-19, EX-F5, D-077 | implemented | `jd/sections.go`, `parse/parse.go`, `extract/coverage.go`, `extract/suggest.go` | `TestCoverageExperienceProvenance`, `TestFullDescriptionExperienceContext`, `TestAuditHoldoutYears`, `TestArchivedCoverage`, `TestTitleSeniorityAndSuggestions`, `TestPublishedJobFacts` | Literal numbers retain the numeric marker. Employer early-career cues have separate provenance. Calibrated title bands remain suggestions. Bare level codes with insufficient comparable experience evidence yield no years. |
 | EX-F3, EX-F6, EX-15, MA-2, MA-1b | implemented | `extract/coverage.go`, `skills/coverage.go`, `profile-catalog.json` | `TestCoverageSeparatesSkillEvidence`, `TestAuditHoldoutSkills`, `TestArchivedCoverage`, `TestClassifierCatalogFrozen`, `ProfileCatalogTest`, API catalog regeneration | Qualified skill names are canonical across jobs and profiles. Ranking weights remain defined by MA-1. |
+
+## 03i — fresher-friendly jobs (D-084)
+
+- **LJ-1 / EX-19 / MA-5.** Migration `016_published_fresher.sql` appends the flag and whitelisted
+  reason to the 012 view. `TestFreshExtractionMigration`, `TestPublishedJobFacts` and
+  `ops/verify-api-role.sql` cover migration order, column order, reason projection and grants.
+- **LJ-2 / LJ-3 / LJ-9.** `Jobs.query` and `Jobs.list` bind the fresher predicate once for the count and
+  cursor queries. The signed-in card mapper includes both fields. `JobsIntegrationTest` covers combined
+  filters, invalid input, paging in both directions, detail, and title/company-only preview of a flagged job.
+- **LJ-10 / U-11 / U-12 / U-13.** `filter.ts`, `live.ts`, `panel.ts`, `labels.ts` and `render.ts`
+  handle the GET toggle, reason labels, and clear action. `facts.test.ts` and `http.test.ts` cover
+  known and unknown reasons, saved fallback and URL propagation. `fresher-filter.spec.ts` runs the
+  connected feature on the built Worker with browser checks in both themes at 360–1920 CSS px.
+  [03i implementation and CI evidence](reports/03i-fresher-filter.md)

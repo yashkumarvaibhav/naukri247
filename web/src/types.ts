@@ -8,6 +8,13 @@ export const JOB_TYPES = ["full-time", "internship", "contract", "part-time", "a
 export type JobType = (typeof JOB_TYPES)[number];
 export type TypeFilter = "all" | JobType;
 
+export const FRESHER_REASONS = [
+  "low_experience_minimum", "internship", "early_career_title", "entry_level_eligibility",
+  "freshers_can_apply", "graduate_eligibility", "eligible_batch", "apprenticeship",
+  "no_experience_required",
+] as const;
+export type FresherReason = (typeof FRESHER_REASONS)[number];
+
 export interface PreviewJob {
   id: string;
   title: string;
@@ -18,8 +25,10 @@ export interface PreviewJob {
   locations: string[];
   experienceMin: number | null;
   experienceMax: number | null;
-  /** Live jobs only; the packaged snapshot has no job type. */
+  /** These fields come from the signed-in live API. */
   jobType?: JobType;
+  fresherFriendly?: boolean;
+  fresherReason?: FresherReason;
 }
 
 export type PayUnit = "INR/year" | "INR/month";
@@ -82,6 +91,7 @@ export interface JobQuery {
   minRaw: string;
   maxRaw: string;
   includeUnknown: boolean;
+  fresher: boolean;
   jobType: TypeFilter;
   unrecognizedType: boolean;
   /** Opaque live-list cursors from the API (newest-first keyset paging). */

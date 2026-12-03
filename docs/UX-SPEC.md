@@ -211,6 +211,21 @@ Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** fact when known and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
 the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
 The company site has the details." when empty. No match %, bands or full Key facts box yet.
+
+**03i (D-084).** The **Fresher-friendly** checkbox sits below Keywords and combines with the other filters.
+It uses `fresher=1`, starts at the first results page on change, and works with **Show jobs** when JavaScript
+is off. The URL keeps the filter through paging and returns from job detail. For a supported reason, the
+signed-in card has a quiet badge and the detail has a **Fresher-friendly** fact. The labels are **0–1 years**
+for a low stated minimum, **Internship** for an internship, **Early-career role** for a title,
+apprenticeship, graduate or batch cue, and **Freshers can apply** for explicit entry-level or
+no-experience eligibility. The numeric detail label adds **Minimum experience** and the **Experience** fact
+keeps the employer's stated range or units. One chip serves both purposes when **Internship** is also the
+job type. A missing or unsupported reason leaves the badge and fact absent.
+
+When a live search with the checkbox on has no matches, show "No fresher-friendly jobs match these filters
+right now." **Clear fresher filter** turns off that checkbox and keeps the other filters. The saved list
+shows a note that fresher filtering is paused. The signed-out preview gives only the job title and company.
+
 **03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
 bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A suggestion requires no employer
 number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
@@ -225,7 +240,7 @@ When live jobs can't be read, the list shows "Explore the saved jobs." alongside
 **Signed-in detail (D-052, D-081).** The toolbar has back, **Jobs / Company**, the current-page pager,
 Share, Open job in new tab, Expand and Close. The identity row has an initials tile, company and location
 with Apply on the right. The title leads into a facts card with thin dividers and the posting in readable
-sections. The facts card includes only available experience, pay or stipend, work mode, job type and posted
+sections. The facts card includes only available experience, fresher eligibility, pay or stipend, work mode, job type and posted
 date. A supported work mode from the posting description uses the same quiet treatment and says "From the description". 360 CSS px wraps
 the toolbar and the facts. The posting scrolls inside its pane. An in-flight read shows "Loading this job"
 and a skeleton. A failed detail offers Try again when appropriate. A closed job explains that the posting
@@ -354,9 +369,11 @@ the static outline. The fixed layer leaves the page geometry alone and exposes i
 | Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
 | Step-up needed | "To change this, enter the code we just emailed you (or your authenticator code if two-step is on)." |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
+| No live jobs with the fresher filter | "No fresher-friendly jobs match these filters right now." + Clear fresher filter |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
 | Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time) |
 | Type filter in the saved list | "The saved list doesn't have job types, so that filter is paused until live jobs are back." |
+| Fresher filter in the saved list | "The fresher-friendly filter is paused while you're viewing the saved list." |
 | Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |
 | Job gone (live) | Title "Job not found" — "This job isn't open any more, or the link is out of date." + Browse jobs |
 | Job not in the saved list while live jobs are unreadable | Title "Job unavailable right now" — "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment." + Browse jobs |

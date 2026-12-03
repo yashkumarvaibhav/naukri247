@@ -1,6 +1,6 @@
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
-import { DOMAIN_IDS, JOB_TYPES } from "./types.ts";
+import { DOMAIN_IDS, FRESHER_REASONS, JOB_TYPES } from "./types.ts";
 import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, PreviewJob } from "./types.ts";
 
 /** One page of the live list (D-068): newest first, 20 per page, opaque keyset cursors. */
@@ -108,6 +108,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     : [];
   const posted = typeof value.postedAt === "string" && value.postedAt.length <= 40 && !Number.isNaN(Date.parse(value.postedAt)) ? value.postedAt : null;
   const jobType: JobType = (JOB_TYPES as readonly unknown[]).includes(value.jobType) ? (value.jobType as JobType) : "not-stated";
+  const fresherFriendly = value.fresherFriendly === true;
+  const fresherReason = fresherFriendly ? FRESHER_REASONS.find((reason) => reason === value.fresherReason) : undefined;
   return {
     id,
     title,
@@ -119,6 +121,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     experienceMin: year(value.experienceMin),
     experienceMax: year(value.experienceMax),
     jobType,
+    fresherFriendly,
+    ...(fresherReason === undefined ? {} : { fresherReason }),
   };
 }
 
@@ -172,6 +176,7 @@ export function apiListPath(query: JobQuery): string {
   if (query.min !== null) params.set("ymin", String(query.min));
   if (query.max !== null) params.set("ymax", String(query.max));
   if (!query.includeUnknown) params.set("unknown", "0");
+  if (query.fresher) params.set("fresher", "1");
   if (query.jobType !== "all") params.set("type", query.jobType);
   if (query.after !== null) params.set("after", query.after);
   else if (query.before !== null) params.set("before", query.before);

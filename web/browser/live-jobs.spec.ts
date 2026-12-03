@@ -143,7 +143,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await page.getByRole("link", { name: /Software Engineering Intern/ }).click();
   await expect(page).toHaveURL(/\/jobs\/9015\?from=%2Fjobs%3Ftype%3Dinternship$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software Engineering Intern");
-  await expect(page.locator(".detail dd").filter({ hasText: /^Internship$/ })).toHaveCount(1);
+  await expect(page.locator(".detail dt:text-is('Job type') + dd")).toHaveText("Internship");
   const about = page.locator(".description");
   await expect(about.getByRole("heading", { name: "About the job" })).toBeVisible();
   await expect(about).toContainText("<script>alert('x')</script> <b>Not bold</b> & more");

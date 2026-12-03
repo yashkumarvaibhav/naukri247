@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs view (crawler migrations 009 and 011); it has no rights on any jobs table.
+ * jobs.published_jobs view; it has no rights on any jobs table.
  */
 @Service
 public class Jobs {
@@ -34,7 +34,8 @@ public class Jobs {
   static final String NOT_STATED = "not-stated";
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String COLUMNS =
-      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at";
+      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,"
+          + "fresher_friendly,fresher_reason";
 
   /**
    * Detail-only projection from migrations 011 and 012. List and preview queries do not select
@@ -190,6 +191,7 @@ public class Jobs {
       Integer min,
       Integer max,
       boolean unknown,
+      boolean fresher,
       List<String> types,
       Cursor after,
       Cursor before) {}
@@ -241,6 +243,7 @@ public class Jobs {
       String ymin,
       String ymax,
       String unknown,
+      String fresher,
       List<String> types,
       String after,
       String before) {
@@ -256,6 +259,8 @@ public class Jobs {
     if (min != null && max != null && min > max) throw new ApiError(400, "experience_order");
     if (unknown != null && !unknown.equals("0") && !unknown.equals("1"))
       throw new ApiError(400, "invalid_unknown");
+    if (fresher != null && !fresher.equals("0") && !fresher.equals("1"))
+      throw new ApiError(400, "invalid_fresher");
     List<String> wanted = types == null ? List.of() : List.copyOf(new LinkedHashSet<>(types));
     if (wanted.size() > 6
         || wanted.stream().anyMatch(t -> !TYPES.contains(t) && !t.equals(NOT_STATED)))
@@ -267,6 +272,7 @@ public class Jobs {
         min,
         max,
         !"0".equals(unknown),
+        "1".equals(fresher),
         wanted,
         Cursor.parse(after),
         Cursor.parse(before));
@@ -301,6 +307,10 @@ public class Jobs {
       args.add(q.max() == null ? 32767 : q.max());
       args.add(q.min() == null ? -32768 : q.min());
     } else if (!q.unknown()) where.append(" AND NOT ").append(unknown);
+    if (q.fresher()) {
+      where.append(" AND fresher_friendly = ?");
+      args.add(true);
+    }
     if (!q.types().isEmpty()) {
       var parts = new ArrayList<String>();
       var known = q.types().stream().filter(TYPES::contains).toList();
@@ -427,6 +437,8 @@ public class Jobs {
     out.put("jobType", TYPES.contains(type) ? type : NOT_STATED);
     var posted = rs.getObject("posted_at", OffsetDateTime.class);
     out.put("postedAt", posted == null ? null : posted.toInstant().toString());
+    out.put("fresherFriendly", rs.getBoolean("fresher_friendly"));
+    out.put("fresherReason", rs.getString("fresher_reason"));
     return out;
   }
 

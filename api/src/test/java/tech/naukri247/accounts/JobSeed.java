@@ -475,6 +475,20 @@ public final class JobSeed {
            WHERE id = 9001
           """);
       statement.executeUpdate("UPDATE jobs.jobs SET work_mode = 'onsite' WHERE id = 9004");
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs AS j
+             SET fresher_friendly = true,
+                 details = details || jsonb_build_object(
+                   'fresher_friendly_reason',
+                   jsonb_build_object('value', f.reason, 'source', f.source, 'confidence', 'high'))
+            FROM (VALUES (9003, 'early_career_title', 'title'),
+                         (9015, 'internship', 'title'),
+                         (9016, 'internship', 'title'),
+                         (9022, 'entry_level_eligibility', 'rules'),
+                         (9024, 'low_experience_minimum', 'rules')) AS f(id, reason, source)
+           WHERE j.id = f.id
+          """);
     }
   }
 
