@@ -20,7 +20,14 @@ func TestCatalogStatusProjection(t *testing.T) {
 		IF to_regrole('naukri247_api') IS NULL THEN CREATE ROLE naukri247_api NOLOGIN; END IF; END $$`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
+	// Simulate an installation that has main's migrations (including 015) and
+	// stored run summaries before migration 013 arrives.
+	if _, err := s.pool.Exec(ctx, `
+		DROP VIEW jobs.catalog_status;
+		ALTER TABLE jobs.crawl_runs DROP COLUMN catalog_refreshed_at;
+		DELETE FROM jobs.schema_migrations WHERE version = '013';
+		INSERT INTO jobs.crawl_runs (started_at, finished_at, boards_ok, jobs_new, error)
+		VALUES (now() + interval '1 day', now() + interval '1 day', 138, 80, 'legacy activity')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Migrate(ctx); err != nil {
@@ -36,11 +43,6 @@ func TestCatalogStatusProjection(t *testing.T) {
 		Started: time.Now().Add(-time.Minute), Platform: "greenhouse", Board: "secret-board",
 		BoardsOK: 9, BoardsFailed: 1, New: 40, Notes: "partial", Err: "",
 	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO jobs.crawl_runs (started_at, finished_at, boards_ok, jobs_new, error)
-		VALUES (now() + interval '1 day', now() + interval '1 day', 138, 80, 'not a qualifying pass')`); err != nil {
 		t.Fatal(err)
 	}
 	latest := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)

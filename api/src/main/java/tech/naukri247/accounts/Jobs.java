@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs and jobs.catalog_status views (crawler migrations 009, 011, 012, and 013).
- * It has no rights on any jobs table.
+ * jobs.published_jobs and jobs.catalog_status views (crawler migrations 009, 011, 012, and 013). It
+ * has no rights on any jobs table.
  */
 @Service
 public class Jobs {

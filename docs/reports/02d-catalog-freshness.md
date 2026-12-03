@@ -44,9 +44,9 @@ listing date in `updatedAt`. The saved home totals can still show their snapshot
 ## Tests (GitHub Actions only)
 
 - `crawler/internal/crawl/freshness_test.go` exercises the writer with 49%, 50%, 100% and all-failed passes, plus scoped and empty selections. The threshold test covers 304, truncation and odd totals.
-- `crawler/internal/store/catalog_status_test.go` checks the timestamp projection, role grants and retention past 14 days.
+- `crawler/internal/store/catalog_status_test.go` checks applying 013 after 015 with legacy run rows, the timestamp projection, role grants and retention past 14 days.
 - `JobsIntegrationTest` checks null with no qualifying pass and the latest 50% timestamp with newer 49% and all-failed rows. It also checks that crawl details stay private.
-- `stats.test.ts` and `stats-home.spec.ts` check live totals without an age. Unit coverage also checks a cached null timestamp, a known age, and the dated saved-list fallback.
+- `stats.test.ts` and `stats-home.spec.ts` check live totals without an age. Unit coverage also checks a cached null timestamp, a known age, the old listing-date cache key, and the dated saved-list fallback.
 - Existing `jobs-fallback.spec.ts`: jobs read revoked after a valid session still shows the saved list with "updated X ago".
 
 ## Remaining integration
@@ -60,6 +60,12 @@ listing date in `updatedAt`. The saved home totals can still show their snapshot
 The original checkpoint `523f4fd` passed [API and browser](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243507),
 [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243548), and
 [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/46813243545).
+
+At `42d6874`, [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47032506557) and
+[crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47032506636) passed. The
+[API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47032506624) passed the tests and browser
+suites and failed the final Java formatting comparison. The next commit uses the line wrap from the CI
+formatted-source artifact and adds migration-upgrade and legacy-cache regression coverage.
 
 02d-b is tested on GitHub Actions. Check the latest branch SHA for green `api (task)`, `web (task)`, and
 `crawler (task)` workflows. The API run includes connected and production-build browser checks.
