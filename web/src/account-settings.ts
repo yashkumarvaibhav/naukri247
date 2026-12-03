@@ -205,6 +205,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
   if(typeof BroadcastChannel!=="undefined"){
    var settingsChannel=new BroadcastChannel("naukri247-account");
+   window.addEventListener("naukri247-signout",function(){settingsChannel.close();},{once:true});
    settingsChannel.addEventListener("message",function(event){
     if(event.data==="signed-out"){recoveryCodes=[];state={};panel.replaceChildren();location.replace("/signin");}
    });

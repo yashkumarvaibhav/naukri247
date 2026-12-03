@@ -321,4 +321,9 @@ test("settings password form uses a fresh email proof and independent password e
   await page.getByRole("button", { name: "Change password", exact: true }).click();
   await expect(page.getByText("Password changed. Your other sessions were signed out.")).toBeVisible();
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+  await page.locator(".account-menu summary").click();
+  const signedOut = page.waitForURL(/\/signin(?:\?|$)/, { waitUntil: "commit" });
+  await page.locator("#header-signout").click();
+  await signedOut;
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
