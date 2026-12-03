@@ -13,11 +13,12 @@ import (
 // list is the vocabulary this dictionary was built from. The classifier
 // dictionary and the extraction dictionary are separate lists.
 type Dictionary struct {
-	alias map[string]string
-	cat   map[string]string
-	amb   map[string]bool
-	maxN  int
-	list  []Skill
+	alias      map[string]string
+	cat        map[string]string
+	amb        map[string]bool
+	maxN       int
+	list       []Skill
+	extraction bool
 }
 
 // Skill is one canonical row plus its aliases.
@@ -37,15 +38,35 @@ func Load() *Dictionary {
 // An alias already owned by the classifier dictionary is not retargeted.
 func LoadExtraction() *Dictionary {
 	d := compile(catalog, true)
+	d.extraction = true
+	for key := range d.alias {
+		if coverageAmbiguous[key] {
+			d.amb[key] = true
+		}
+	}
+	for i, skill := range d.list {
+		if aliases := extractionAliases[skill.Name]; len(aliases) > 0 {
+			d.list[i].Aliases = append(append([]string(nil), skill.Aliases...), aliases...)
+			for _, alias := range aliases {
+				d.add(alias, skill.Name, false)
+			}
+		}
+	}
 	seen := map[string]struct{}{}
 	for _, s := range d.list {
 		seen[s.Name] = struct{}{}
 	}
-	for _, s := range extraSkills() {
+	for _, s := range append(extraSkills(), coverageVocabulary...) {
+		if duplicateCanonical[s.Name] {
+			continue
+		}
 		if _, ok := seen[s.Name]; ok {
 			continue
 		}
 		seen[s.Name] = struct{}{}
+		if aliases := extractionAliases[s.Name]; len(aliases) > 0 {
+			s.Aliases = append(append([]string(nil), s.Aliases...), aliases...)
+		}
 		d.list = append(d.list, s)
 		d.cat[s.Name] = s.Category
 		if n := normPhrase(s.Name); len(n) > 1 {
@@ -87,7 +108,7 @@ func (d *Dictionary) add(alias, name string, overwrite bool) {
 		return
 	}
 	d.alias[key] = name
-	if ambiguousAlias[key] {
+	if ambiguousAlias[key] || d.extraction && coverageAmbiguous[key] {
 		d.amb[key] = true
 	}
 	n := 1 + strings.Count(key, " ")
@@ -137,9 +158,12 @@ type hit struct {
 
 func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 	toks := tokenize(line)
+	if d.extraction {
+		toks = d.splitSlash(toks)
+	}
 	var hits []hit
 	for i := range toks {
-		for n := 1; n <= d.maxN && i+n <= len(toks); n++ {
+		for n := min(d.maxN, len(toks)-i); n >= 1; n-- {
 			phrase := strings.Join(toks[i:i+n], " ")
 			name, ok := d.alias[phrase]
 			if !ok {
@@ -151,7 +175,7 @@ func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 	covered := make([]bool, len(toks))
 	found := map[string]struct{}{}
 	for _, h := range hits {
-		if h.amb {
+		if h.amb || d.extraction && anyCovered(covered[h.i:h.i+h.n]) {
 			continue
 		}
 		found[h.name] = struct{}{}
@@ -163,7 +187,7 @@ func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 		if !h.amb || covered[h.i] {
 			continue
 		}
-		if d.ambiguousOK(toks, hits, h.i) {
+		if (!d.extraction && d.ambiguousOK(toks, hits, h.i)) || (d.extraction && d.contextOK(toks, covered, h.i)) {
 			found[h.name] = struct{}{}
 		}
 	}

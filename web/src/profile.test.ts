@@ -29,7 +29,7 @@ test("privacy is public without snapshot, account calls or individual job data",
 
 test("only the exact resume POST has the 2 MiB budget; neighboring routes retain their caps",async()=>{const env={NAUKRI247_API_ORIGIN:"https://api.test"};let calls=0;const upstream:typeof fetch=async()=>{calls++;return Response.json({});};const req=(path:string,size:number,method="POST")=>new Request("https://naukri247.tech"+path,{method,body:new Uint8Array(size)});assert.equal((await forwardAccount(req("/api/profile/resume",2097152),env,upstream)).status,200);assert.equal((await forwardAccount(req("/api/profile/resume?saveVersion=1",2097153),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/auth/password",8193),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/profile",262145,"PUT"),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/profile/resume/",20000),env,upstream)).status,404);assert.equal(calls,1);});
 
-import { cleanLinks, formatDay, formatPeriod, profileCompletion, PROFILE_MAIN, PROFILE_SCRIPT, resumeReviewSummary, safeHttpUrl, suggestLinkLabel, withDefaultLinks } from "./profile.ts";
+import { cleanLinks, formatDay, formatPeriod, profileCompletion, PROFILE_MAIN, PROFILE_SCRIPT, PROFILE_VIEW_MAIN, resumeReviewSummary, safeHttpUrl, suggestLinkLabel, withDefaultLinks } from "./profile.ts";
 
 test("resume review with no empty sections asks for review without mentioning Empty", () => {
   const sections = {summary:"Found", education:"Check this", experience:"Check this", projects:"Check this", skills:"Found", achievements:"Check this", certifications:"Check this", publications:"Check this"};
@@ -101,4 +101,7 @@ test("profile copy says resume and drops filler; the frame paints before data", 
   assert.ok(!PROFILE_SCRIPT.includes('startsWith("We filled ")'));
   for (const frame of ['class="profile-rail"', 'aria-label="Profile sections"', 'class="profile-main"', 'class="profile-preview"', "Build your profile", "Loading your profile…", "Basics &amp; summary", "Work preferences", "Upload resume"])
     assert.ok(PROFILE_MAIN.includes(frame), frame);
+  assert.ok(PROFILE_VIEW_MAIN.includes("Your profile") && PROFILE_VIEW_MAIN.includes("Loading your profile…"));
+  assert.equal(PROFILE_VIEW_MAIN.includes("Upload resume"), false);
+  assert.equal(PROFILE_VIEW_MAIN.includes("Build your profile"), false);
 });

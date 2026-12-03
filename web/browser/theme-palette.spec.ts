@@ -165,7 +165,10 @@ async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
 
 async function useTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   if (await page.locator("html").getAttribute("data-theme") !== theme) {
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: /theme/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    expect((await stored).status()).toBe(204);
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   await page.reload();
@@ -253,7 +256,7 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     const themeColor = document.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.toLowerCase();
     if (themeColor !== expected.bg) problems.push(`theme-color ${themeColor} not ${expected.bg}`);
     checkText(document.body, 4.5, "body");
-    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .serif, .text-button, .account-panel, .job-panel, .description, footer")) {
+    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .heading-accent, .text-button, .account-panel, .job-panel, .description, footer")) {
       if (element.closest("a, button")) continue;
       checkText(element, 4.5, element.className || element.tagName);
     }
@@ -366,7 +369,8 @@ test("signed-in jobs, panel and profile keep both palettes readable", async ({ p
     await expectPalette(page, `panel ${theme}`);
     await shot(page, info, `theme-panel-${theme}`);
     await page.goto("/profile");
-    await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Browse Fixture", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit profile", exact: true })).toBeVisible();
     await expectPalette(page, `profile ${theme}`);
     await shot(page, info, `theme-profile-${theme}`);
   }

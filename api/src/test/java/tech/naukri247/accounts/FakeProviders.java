@@ -23,6 +23,7 @@ public class FakeProviders implements AutoCloseable {
   final Map<String, String> mail = new ConcurrentHashMap<>();
   final AtomicBoolean failMail = new AtomicBoolean();
   final AtomicInteger exchanges = new AtomicInteger();
+  final AtomicReference<CountDownLatch> jobsWait = new AtomicReference<>();
   volatile java.util.function.BiConsumer<String, String> statusChange = (email, status) -> {};
   volatile Runnable isolate = () -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
@@ -147,6 +148,19 @@ public class FakeProviders implements AutoCloseable {
             isolate.run();
             mail.clear();
             mode = "valid";
+            reply(e, 200, "{}");
+          });
+      server.createContext(
+          "/hold-jobs",
+          e -> {
+            if (!"POST".equals(e.getRequestMethod())) {
+              reply(e, 405, "{}");
+              return;
+            }
+            var params = params(e.getRequestURI().getRawQuery());
+            var previous =
+                jobsWait.getAndSet("1".equals(params.get("hold")) ? new CountDownLatch(1) : null);
+            if (previous != null) previous.countDown();
             reply(e, 200, "{}");
           });
       server.createContext(

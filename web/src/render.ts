@@ -1,10 +1,11 @@
-import { PROFILE_MAIN } from "./profile.ts";
+import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { domainList, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, postedLabel } from "./labels.ts";
+import { experienceInterval, experienceLabel, fieldLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { SITE_CSS } from "./styles.ts";
+import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { agoLabel, formatIstDate } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
@@ -93,6 +94,7 @@ function shell(options: {
   const theme = `<form method="post" action="/theme">
         <input type="hidden" name="next" value="${escapeHtml(options.chrome.returnTo)}">
         <button class="btn tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
+        <p id="theme-status" class="theme-status" role="status"></p>
       </form>`;
   const themeColor = options.chrome.theme === "light" ? "#f4f4f5" : "#101012";
   const signInHref = options.signInHref ?? "/signin";
@@ -118,13 +120,14 @@ function shell(options: {
   <style>${SITE_CSS}</style>
 </head>
 <body>
+  ${WAIT_TEMPLATE}
   <a class="skip" href="#content">Skip to content</a>
   ${intro}
   <header class="header">
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile">Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account &amp; sessions</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -144,7 +147,7 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
   const chips = type + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
-  return `<a class="card" href="${escapeHtml(href)}"${selected ? ' aria-current="page"' : ""}>
+  return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
@@ -175,10 +178,10 @@ function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): s
 }
 
 export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean, stats: HomeStats = { kind: "snapshot" }, now: number = Date.now()): string {
-  const samples = `<article class="card"><p class="kicker">01 / Discover</p><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><p class="kicker">02 / Refine</p><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><p class="kicker">03 / Apply</p><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
-  const main = `<section class="grid-2">
+  const samples = `<article class="card"><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
+  const main = `<section class="grid-2 home-hero">
       <div>
-        <h1>Every tech job in India. <span class="serif">Matched to you.</span></h1>
+        <h1>Every tech job in India. <span class="heading-accent">Matched to you.</span></h1>
         <p class="lede">Sign in to browse jobs collected from company career sites. The same job is kept once, with the employer’s apply link. Personal matching comes later.</p>
         <div class="actions">
           <a class="btn primary" href="/jobs">Browse jobs</a>
@@ -191,15 +194,15 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
       </div>
       <div class="deck">${samples}</div>
     </section>
-    ${pairScene("serve", "rings", "What we serve", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
+    ${pairScene("serve", "rings", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
       ["Software & IT", "CSE and IT roles across company career pages.", ["Software & IT"]],
       ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
     ])}
-    ${pairScene("how", "sheets", "How the list is made", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
+    ${pairScene("how", "sheets", "Every career page.", "The same job is kept once, with the employer’s apply link. Personal matching comes later.", [
       ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites.", ["Career sites"]],
       ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
     ])}
-    ${pairScene("years", "panels", "Experience", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
+    ${pairScene("years", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
       ["A stated range", "Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.", ["4–7 years"]],
       ["Not stated", "Jobs with no stated range stay in the list unless you untick that box.", ["Not stated"]],
     ])}
@@ -214,7 +217,6 @@ export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome
 function pairScene(
   id: string,
   art: "rings" | "sheets" | "panels",
-  kicker: string,
   title: string,
   lede: string,
   cards: readonly (readonly [string, string, readonly string[]])[],
@@ -227,10 +229,9 @@ function pairScene(
     })
     .join("");
   const articles = cards
-    .map(([label, body, chips], index) => {
-      const number = String(index + 1).padStart(2, "0");
+    .map(([label, body, chips]) => {
       const chipHtml = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
-      return `<article class="pair-card"><p class="kicker">${number} / ${String(cards.length).padStart(2, "0")}</p><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
+      return `<article class="pair-card"><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
     })
     .join("");
   return `<section class="pair" id="${id}">
@@ -238,7 +239,6 @@ function pairScene(
         <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
         <div class="pair-grid">
           <div class="pair-copy">
-            <p class="kicker">${escapeHtml(kicker)}</p>
             <h2>${escapeHtml(title)}</h2>
             <p>${escapeHtml(lede)}</p>
             <div class="pair-steps">${steps}</div>
@@ -258,14 +258,14 @@ function filters(query: JobQuery): string {
   return `<form class="filters" method="get" action="/jobs">
     <div>
       <label for="q">Keywords</label>
-      <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, or city">
+      <input id="q" name="q" type="search" maxlength="200" value="${escapeHtml(query.text)}" placeholder="Title, company, city">
     </div>
     <fieldset>
       <legend>Field</legend>
       <div class="choices">
         <label><input type="radio" name="field" value="all"${checked(query.field === "all")}> All jobs</label>
-        <label><input type="radio" name="field" value="software_it"${checked(query.field === "software_it")}> Software &amp; IT (CSE/IT)</label>
-        <label><input type="radio" name="field" value="hardware_electronics"${checked(query.field === "hardware_electronics")}> Chips &amp; Electronics (ECE)</label>
+        <label><input type="radio" name="field" value="software_it"${checked(query.field === "software_it")}> Software &amp; IT</label>
+        <label><input type="radio" name="field" value="hardware_electronics"${checked(query.field === "hardware_electronics")}> Electronics (ECE)</label>
       </div>
     </fieldset>
     <fieldset>
@@ -340,13 +340,21 @@ function savedBanner(savedAt: string | null): string {
   return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
 }
 
+export function renderWaitingFrame(chrome: Chrome, google = false): string {
+  const title = google ? "Signing in — naukri24x7" : "Browse jobs — naukri24x7";
+  const main = google
+    ? '<div data-google-callback><noscript><a class="btn" href="/signin">Return to sign-in</a></noscript></div>'
+    : "";
+  return shell({ title, chrome, intro: false, current: google ? "accounts" : "jobs", snapshot: null, meta: null, main });
+}
+
 export interface OpenJob {
   panel: string;
   selectedId: string;
   documentTitle: string;
 }
 
-export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null): string {
+export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null, fragment = false): string {
   const listHref = jobsHref(query, { page: view.page });
   const panel = open?.panel ?? "";
   const cards = view.jobs
@@ -360,30 +368,29 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
-  const lede = view.live
-    ? "Live jobs from company career sites, newest first. Personal matching and saved searches are coming later."
-    : "Explore the saved jobs. Personal matching and saved searches are coming later.";
+  const lede = view.live ? "" : '<p class="lede">Explore the saved jobs.</p>';
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
-  const main = `${heading}
-    <p class="lede">${lede}</p>
-    ${savedBanner(view.savedAt)}
-    <div class="jobs-shell">
-      ${panel}
-      ${split}
-      <div class="browse">
+  const browse = `<div class="browse" id="job-results">
+        <div class="jobs-intro">
+          ${heading}
+          ${showing(view)}
+          ${lede}
+          ${savedBanner(view.savedAt)}
+          <button class="btn tiny" type="button" data-results-toggle aria-controls="job-results" hidden>Show results</button>
+        </div>
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
-        <label class="filters-toggle-label" for="filters-toggle"><span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
+        <label class="filters-toggle-label" for="filters-toggle">${ICON_FILTER}<span class="when-closed">Filters${filtersMark}</span><span class="when-open">Hide filters</span></label>
         <aside class="filters-rail" aria-label="Filters">${filters(query)}</aside>
         <div class="results">
           ${notes}
-          ${showing(view)}
           ${listState(query, view)}
           <div class="cards">${cards}</div>
           ${pager(view)}
         </div>
-      </div>
-    </div>`;
+      </div>`;
+  if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
+  const main = `<div class="jobs-shell">${panel}${split}${browse}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
   return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 
@@ -394,12 +401,57 @@ export function descriptionHtml(text: string): string {
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph !== "")
     .slice(0, 400)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
+    .map((paragraph) => {
+      if (/^(?:About (?:us|the role|the company)|What you(?: will|'ll) do|Responsibilities|Qualifications|Requirements|Preferred qualifications|Benefits|How to apply):?$/i.test(paragraph)) {
+        return `<h3>${escapeHtml(paragraph.replace(/:$/, ""))}</h3>`;
+      }
+      const lines = paragraph.split("\n");
+      if (lines.length > 1 && lines.every((line) => /^[•*-] +/.test(line))) {
+        return `<ul>${lines.map((line) => `<li>${escapeHtml(line.replace(/^[•*-] +/, ""))}</li>`).join("")}</ul>`;
+      }
+      return `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`;
+    })
     .join("");
 }
 
 export function jobDocumentTitle(job: PreviewJob): string {
   return `${job.title} — ${job.company} — naukri24x7`;
+}
+
+const ICON_RESULTS = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h6v14H4zM13 7h7M13 12h7M13 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_SHARE = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M8 8l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_OPEN = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 5h5v5M19 5l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const ICON_COPY = `<svg class="share-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+const ICON_EMAIL = `<svg class="share-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const ICON_SHEET = `<svg class="share-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3M8 7l4-4 4 4M6 13v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/**
+ * Social destination marks are the Simple Icons glyphs (CC0-1.0,
+ * https://github.com/simple-icons/simple-icons), inlined so the page does not
+ * request another host. WhatsApp, LinkedIn, X, Facebook and Telegram names and
+ * logos belong to their owners. Copy, Email and the device share sheet use
+ * original utility icons, not those marks.
+ */
+function brandMark(path: string, fill: string): string {
+  return `<svg class="share-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="${fill}" d="${path}"/></svg>`;
+}
+
+const SHARE_MARKS: Record<string, string> = {
+  WhatsApp: brandMark("M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.435 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413", "#25D366"),
+  LinkedIn: brandMark("M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z", "#0A66C2"),
+  X: brandMark("M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z", "currentColor"),
+  Facebook: brandMark("M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z", "#1877F2"),
+  Telegram: brandMark("M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z", "#26A5E4"),
+  Email: ICON_EMAIL,
+};
+
+/** Standalone detail. `layout=job` skips the results read. The shared URL stays `/jobs/<id>`. */
+function standaloneJobHref(id: string, back: string): string {
+  const params = new URLSearchParams();
+  params.set("layout", "job");
+  if (back !== "/jobs") params.set("from", back);
+  return `/jobs/${id}?${params.toString()}`;
 }
 
 function shareMenu(job: PreviewJob, origin: string): string {
@@ -408,14 +460,14 @@ function shareMenu(job: PreviewJob, origin: string): string {
   const title = `${job.title} — ${job.company}`;
   const links = shareDestinations(url, title).map((link) => {
     const blank = link.label === "Email" ? "" : ` target="_blank" rel="noopener noreferrer"`;
-    return `<a href="${escapeHtml(link.href)}"${blank}>${link.label}</a>`;
+    return `<a class="share-row" href="${escapeHtml(link.href)}"${blank}>${SHARE_MARKS[link.label] ?? ""}<span>${link.label}</span></a>`;
   }).join("");
-  return `<details class="share-menu"><summary class="btn tiny" role="button">Share</summary><div>
-      <button type="button" class="btn" data-copy-link="${escapeHtml(url)}">Copy link</button>
+  return `<details class="share-menu"><summary class="btn tiny icon" role="button" aria-label="Share">${ICON_SHARE}</summary><!-- Destination marks: Simple Icons CC0-1.0 (https://github.com/simple-icons/simple-icons). Names and logos belong to their owners. Copy, Email and the device share sheet use utility icons. --><div>
+      <button type="button" class="share-row" data-copy-link="${escapeHtml(url)}">${ICON_COPY}<span>Copy link</span></button>
+      <button type="button" class="share-row" hidden data-native-share data-share-url="${escapeHtml(url)}" data-share-title="${escapeHtml(title)}">${ICON_SHEET}<span>Phone share sheet</span></button>
       <p id="share-status" class="meta" role="status"></p>
       <input class="share-url" type="text" readonly hidden spellcheck="false" aria-label="Job link" value="${escapeHtml(url)}">
       ${links}
-      <button type="button" class="btn" hidden data-native-share data-share-url="${escapeHtml(url)}" data-share-title="${escapeHtml(title)}">Phone share sheet</button>
     </div></details>`;
 }
 
@@ -440,13 +492,96 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
   });
 }
 
-/** The signed-in job, with Apply before the plain-text detail. Share uses the canonical site URL. */
+/** Employer experience in the stated unit, or a labelled suggestion. */
+function experienceFact(job: PreviewJob | LiveJob): string {
+  const facts = "facts" in job ? job.facts : null;
+  if (facts !== null && (facts.experienceMonthsMin !== null || facts.experienceMonthsMax !== null)) {
+    const label = experienceInterval(facts.experienceMonthsMin, facts.experienceMonthsMax, "month");
+    return `<div><dt>Experience</dt><dd>${escapeHtml(label)}</dd></div>`;
+  }
+  if (
+    facts !== null
+    && facts.suggestedLabel === "Naukri24x7 suggested"
+    && job.experienceMin === null
+    && job.experienceMax === null
+    && facts.suggestedMin !== null
+    && facts.suggestedMax !== null
+  ) {
+    return `<div><dt>Experience</dt><dd class="suggested-experience"><span class="suggested-years">${escapeHtml(yearInterval(facts.suggestedMin, facts.suggestedMax))}</span><span class="fact-note">${escapeHtml(facts.suggestedLabel)}</span></dd></div>`;
+  }
+  if (job.experienceMin === null && job.experienceMax === null) return "";
+  return `<div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>`;
+}
+
+/** Supported compensation only. The saved snapshot has no facts object, so this row stays off that fallback. */
+function payFacts(job: PreviewJob | LiveJob): string {
+  if (!("facts" in job)) return "";
+  const facts = job.facts;
+  const rows: string[] = [];
+  const period = facts.payUnit === "INR/year" ? "a year" : facts.payUnit === "INR/month" ? "a month" : null;
+  const pay = moneyAmount(facts.payMin, facts.payMax);
+  if (pay !== null && period !== null) {
+    const basis = facts.payBasis === "ctc" ? ", CTC" : facts.payBasis === "fixed" ? ", fixed pay" : "";
+    const terms = escapeHtml(period + basis);
+    const range = facts.payMin !== null && facts.payMax !== null && facts.payMin !== facts.payMax;
+    rows.push(range
+      ? `<div class="fact-pay-range"><dt>Pay</dt><dd>${escapeHtml(pay)} <span class="fact-pay-terms">${terms}</span></dd></div>`
+      : `<div><dt>Pay</dt><dd>${escapeHtml(pay)} ${terms}</dd></div>`);
+  }
+  const stipend = facts.stipendUnit === "INR/month" ? moneyInterval(facts.stipendMin, facts.stipendMax, "a month") : null;
+  if (stipend !== null) rows.push(`<div><dt>Stipend</dt><dd>${escapeHtml(stipend)}</dd></div>`);
+  if (facts.foreignPay !== null) {
+    rows.push(`<div><dt>Stated pay</dt><dd>${escapeHtml(facts.foreignPay)}<span class="fact-note">Not converted to INR</span></dd></div>`);
+  }
+  return rows.join("");
+}
+
+const ICON_FILTER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h18M6 12h12M9 18h6"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m14 5-7 7 7 7"/></svg>';
+const ICON_EXPAND = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>';
+
+function jobPanelHead(job: PreviewJob | null, back: string, origin: string, apply: string): string {
+  const company = job?.company ?? "";
+  const initials = company.trim().split(/\s+/u).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toUpperCase();
+  const pending = job === null;
+  const actions = pending
+    ? '<span data-job-actions aria-hidden="true"></span>'
+    : `${shareMenu(job, origin)}<a class="btn tiny icon" href="${escapeHtml(standaloneJobHref(job.id, back))}" target="_blank" rel="noopener noreferrer" aria-label="Open job in new tab">${ICON_OPEN}</a>`;
+  const backLabel = pending ? "Close" : "Back to results";
+  return `<div class="job-panel-head">
+    <div class="job-panel-bar">
+      <a class="btn tiny icon" href="${escapeHtml(back)}" data-panel-close aria-label="${backLabel}">${ICON_BACK}</a>
+      <button type="button" class="btn tiny icon" data-results-toggle aria-pressed="false" aria-controls="job-results" aria-label="Hide results">${ICON_RESULTS}</button>
+      <span class="job-crumb"><span>Jobs</span><span aria-hidden="true">/</span><strong data-job-crumb>${escapeHtml(company)}</strong></span>
+      ${actions}
+      <button type="button" class="btn tiny icon" data-pane-expand="detail" aria-label="Expand job">${ICON_EXPAND}</button>
+      <button type="button" class="btn tiny icon" data-close-job aria-label="Close job">${ICON_CLOSE}</button>
+      <button type="button" class="btn tiny" data-jobs-profile>Profile</button>
+    </div>
+    <div class="job-heading">
+      <div class="job-company-row">
+        <span class="identity-tile" aria-hidden="true">${escapeHtml(initials)}</span>
+        <div class="job-heading-copy"><p class="company">${escapeHtml(company)}</p><p class="meta" data-job-location>${job && job.locations.length ? escapeHtml(locationLabel(job)) : ""}</p></div>
+        ${pending ? '<span class="job-apply-placeholder" aria-hidden="true"></span>' : apply}
+      </div>
+      <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job?.title ?? "")}</h1>
+    </div>
+  </div>`;
+}
+
+/** The signed-in job. Title and company lead; Apply sits with them. Share uses the canonical site URL. */
 export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
-    ? `<p>This preview doesn't have a verified employer link for this job.</p>`
-    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Apply on the company site (opens in a new tab)</a>`;
-  const type = job.jobType === undefined ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
+    ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
+    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer" aria-label="Apply on the company site (opens in a new tab)">Apply</a>`;
+  const type = job.jobType === undefined || job.jobType === "not-stated" ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
+  const workMode = "workMode" in job ? job.workMode : null;
+  const work = workMode === "remote" ? "Remote" : workMode === "hybrid" ? "Hybrid" : workMode === "onsite" ? "On-site" : "";
+  const workFact = work ? `<div><dt>Work mode</dt><dd>${work}${"workModeFromDescription" in job && job.workModeFromDescription ? '<span class="fact-note">From the description</span>' : ""}</dd></div>` : "";
+  const date = postedLabel(job.postedAt);
+  const posted = date.startsWith("Posted ") && date !== "Posted date not stated" ? `<div><dt>Posted</dt><dd>${escapeHtml(date.slice(7))}</dd></div>` : "";
+  const facts = experienceFact(job) + payFacts(job) + workFact + type + posted;
   let about = "";
   if ("description" in job) {
     const body = descriptionHtml(job.description);
@@ -455,29 +590,19 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
-    ${saved}
-    <div class="job-panel-bar">
-      <a class="btn tiny" href="${escapeHtml(back)}" data-panel-close>Back to results</a>
-      ${shareMenu(job, origin)}
+    ${jobPanelHead(job, back, origin, applyBlock)}
+    <div class="job-panel-scroll">
+      ${saved}
+      <article class="detail">
+        ${facts ? `<dl class="job-facts">${facts}</dl>` : ""}
+        ${about}
+      </article>
     </div>
-    <article class="detail">
-      ${applyBlock}
-      <p class="meta">${escapeHtml(job.company)}</p>
-      <h1 id="job-panel-title">${escapeHtml(job.title)}</h1>
-      <dl>
-        <div><dt>Location</dt><dd>${escapeHtml(locationLabel(job))}</dd></div>
-        <div><dt>Experience</dt><dd>${escapeHtml(experienceLabel(job))}</dd></div>
-        <div><dt>Field</dt><dd>${escapeHtml(domainList(job))}</dd></div>
-        <div><dt>Posted</dt><dd>${escapeHtml(postedLabel(job.postedAt))}</dd></div>
-        ${type}
-      </dl>
-      ${about}
-    </article>
   </aside>`;
 }
 
 /** A job the list could not be drawn beside. The panel is still the same detail. */
-export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: string, note = ""): string {
+export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: string, note = "", layout?: "job"): string {
   const notice = note === "" ? "" : `<p class="notice" role="status">${escapeHtml(note)}</p>`;
   return shell({
     title: documentTitle,
@@ -486,7 +611,7 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
     current: "jobs",
     snapshot: null,
     meta: null,
-    main: `${notice}<div class="jobs-shell" data-panel-standalone>${panel}</div>`,
+    main: `${notice}<div class="jobs-shell" data-panel-standalone${layout === "job" ? " data-job-page" : ""}>${panel}</div>`,
   });
 }
 
@@ -512,7 +637,7 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 export const CHECK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#101012" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const CHECK_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export function renderProfile(chrome: Chrome): string { return shell({ title: "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: PROFILE_MAIN }); }
+export function renderProfile(chrome: Chrome, editing = false): string { return shell({ title: editing ? "Build your profile — naukri24x7" : "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: editing ? PROFILE_MAIN : PROFILE_VIEW_MAIN }); }
 
 export function renderPrivacy(chrome: Chrome): string {
   return shell({title:"Privacy notice — naukri24x7",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">

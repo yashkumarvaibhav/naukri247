@@ -1,0 +1,183 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+)
+
+func TestReextractPreviewAndResume(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "coverage.test", "greenhouse", "coverage", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	first := sample("1", "https://example.com/jobs/1", "REQ-1")
+	first.PostedAt = &posted
+	// A row refreshed by the original audit binary must still be eligible.
+	first.ExtractionVersion = extract.Version - 1
+	first.Fresher = true
+	first.Plain = "Technical skills: Proficient in Microsoft Excel and SQL.\nMinimum 2 years of experience.\nNice to have: Python."
+	first.Details = []byte(`{"salary_min":{"value":2000000,"source":"api","confidence":"high"}}`)
+	second := sample("2", "https://example.com/jobs/2", "REQ-2")
+	second.ApplyNorm = second.ApplyURL
+	second.Title, second.Plain = "Senior Software Engineer", "Build services on our team."
+	zero, one := int16(0), int16(1)
+	second.ExpMin, second.ExpMax = &zero, &one
+	second.Fresher = true
+	second.ExtractionVersion = extract.Version - 1
+	second.Details = []byte(`{"fresher_friendly":{"value":true,"source":"rules","confidence":"high"},"fresher_friendly_reason":{"value":"early_career_title","source":"title","confidence":"high"}}`)
+	third := sample("3", "https://example.com/jobs/3", "REQ-3")
+	third.ApplyNorm = third.ApplyURL
+	third.ExtractionVersion = extract.Version + 1
+	third.ExpMin, third.ExpMax = nil, nil
+	fourth := sample("4", "https://example.com/jobs/4", "REQ-4")
+	fourth.ApplyNorm = fourth.ApplyURL
+	fourth.ExpMin, fourth.ExpMax = nil, nil
+	fourth.Plain = "Who can apply: Freshers can apply."
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{first, second, third, fourth}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot := func() (frozen, jobs string) {
+		t.Helper()
+		if err := s.pool.QueryRow(ctx, `
+			SELECT
+			  (SELECT jsonb_agg(jsonb_build_array(j.id,j.posted_at,j.first_seen_at,j.apply_url,
+			       j.description,j.details->'salary_min',p.listed_at,s.posted_on) ORDER BY j.id)::text
+			   FROM jobs.jobs j JOIN jobs.job_search s ON s.job_id = j.id JOIN jobs.published_jobs p ON p.id = j.id)
+			  || (SELECT jsonb_agg(to_jsonb(src) ORDER BY src.id)::text FROM jobs.job_sources src),
+			  (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id)::text FROM jobs.jobs j)
+		`).Scan(&frozen, &jobs); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	frozen, _ := snapshot()
+	// This setup simulates an older archive with an additive field unknown to this crawler.
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET details = details || '{"future_fact":{"value":1}}' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	_, before := snapshot()
+
+	preview, err := s.Reextract(ctx, true, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "after jobs=4 years_employer_stated=2 years_employer_numeric=1 years_early_career=1 years_suggested=1 years_none=1 years_legacy_0_1=0 years_unmarked_other=0 years_or_suggestion=3 with_required_skills=1 with_preferred_skills=1 with_any_skill=1 fresher_friendly=1 fresher_friendly_min_2plus=0 fresher_friendly_senior_title=0\n"
+	if preview.Eligible != 3 || preview.Scanned != 4 || preview.Updated != 0 ||
+		preview.Before.Legacy01 != 1 || preview.Before.UnmarkedYears != 1 || preview.After.Format("after") != want ||
+		preview.Before.Fresher != 2 || preview.Before.FresherWithTwoYearMin != 1 || preview.Before.FresherWithSeniorTitle != 1 {
+		t.Fatalf("preview %+v\n%s", preview, preview.After.Format("after"))
+	}
+	if a, b := snapshot(); a != frozen || b != before {
+		t.Fatal("dry run changed stored rows")
+	}
+
+	if _, n, err := s.writeReextractBatch(ctx, 0, 1); err != nil || n != 1 {
+		t.Fatalf("first batch count=%d err=%v", n, err)
+	}
+	ctid, err := s.jobCTID(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := s.Reextract(ctx, false, 1)
+	if err != nil || applied.Updated != 2 {
+		t.Fatalf("resume %+v err=%v", applied, err)
+	}
+	if again, err := s.jobCTID(ctx, 1); err != nil || again != ctid {
+		t.Fatalf("resume rewrote completed row %s to %s: %v", ctid, again, err)
+	}
+	if a, _ := snapshot(); a != frozen {
+		t.Fatal("write changed listing dates, links, descriptions, compensation or sources")
+	}
+
+	var minYears *int16
+	var details string
+	var names []string
+	var parity bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.experience_min, j.details::text,
+		       ARRAY(SELECT k.name FROM jobs.job_skills x JOIN jobs.skills k ON k.id=x.skill_id
+		             WHERE x.job_id=j.id ORDER BY k.name),
+		       j.experience_min IS NOT DISTINCT FROM q.experience_min
+		       AND j.experience_max IS NOT DISTINCT FROM q.experience_max
+		       AND q.skill_ids = ARRAY(SELECT x.skill_id FROM jobs.job_skills x WHERE x.job_id=j.id ORDER BY x.skill_id)
+		FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id=1
+	`).Scan(&minYears, &details, &names, &parity); err != nil {
+		t.Fatal(err)
+	}
+	if minYears == nil || *minYears != 2 || !parity || !strings.Contains(details, "future_fact") ||
+		strings.Join(names, ",") != "Microsoft Excel,Python,SQL" {
+		t.Fatalf("stored min=%v details=%s names=%v parity=%v", minYears, details, names, parity)
+	}
+	var suggestion string
+	if err := s.pool.QueryRow(ctx, `SELECT suggested_label FROM jobs.published_jobs WHERE id=2`).Scan(&suggestion); err != nil || suggestion != extract.SuggestedExperienceLabel {
+		t.Fatalf("published suggestion %q err=%v", suggestion, err)
+	}
+
+	var fresherReason string
+	var correctlyFlagged bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.details #>> '{fresher_friendly_reason,value}', j.fresher_friendly AND q.fresher_friendly
+		FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id=4
+	`).Scan(&fresherReason, &correctlyFlagged); err != nil || !correctlyFlagged || fresherReason != "freshers_can_apply" {
+		t.Fatalf("written fresher=%t reason=%q err=%v", correctlyFlagged, fresherReason, err)
+	}
+	var staleFresherEvidence bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.fresher_friendly OR q.fresher_friendly OR j.details ? 'fresher_friendly_reason'
+		FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id=2
+	`).Scan(&staleFresherEvidence); err != nil || staleFresherEvidence {
+		t.Fatalf("stale fresher evidence=%t err=%v", staleFresherEvidence, err)
+	}
+
+	if got, err := s.Reextract(ctx, false, 1); err != nil || got.Updated != 0 {
+		t.Fatalf("repeat %+v err=%v", got, err)
+	}
+	if got, err := s.Reextract(ctx, true, 2); err != nil || got.Eligible != 0 || got.Before != preview.After || got.After != got.Before {
+		t.Fatalf("post-write preview %+v err=%v", got, err)
+	}
+}
+
+func TestCrawlRefreshesCoverageFromStoredBody(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "refresh.test", "greenhouse", "refresh", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	p.Plain = "Requirements: Experience with Go and Python."
+	in := ApplyInput{CompanyID: company, BoardID: board, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	p.HasPlain = false
+	p.Plain = ""
+	p.Title = "Senior Software Engineer"
+	p.ExtractionVersion = extract.Version
+	in.Postings = []Posting{p}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var details string
+	var version int
+	if err := s.pool.QueryRow(ctx, `SELECT extraction_version, details::text FROM jobs.jobs`).Scan(&version, &details); err != nil {
+		t.Fatal(err)
+	}
+	if version != extract.Version || !strings.Contains(details, "skills_required") ||
+		!strings.Contains(details, extract.SuggestedExperienceLabel) {
+		t.Fatalf("version %d, details %s", version, details)
+	}
+	got, err := s.ApplyBoard(ctx, in)
+	if err != nil || got.Unchanged != 1 {
+		t.Fatalf("repeat %+v err=%v", got, err)
+	}
+}

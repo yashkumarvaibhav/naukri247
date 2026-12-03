@@ -1,0 +1,19 @@
+name: api (task)
+
+on:
+  push:
+    branches: ['task/**']
+    paths:
+      - 'api/**'
+      - 'web/**'
+      - 'crawler/internal/store/migrations/**'
+      - '.github/workflows/api.yml'
+      - '.github/workflows/api-task.yml'
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    uses: ./.github/workflows/api.yml

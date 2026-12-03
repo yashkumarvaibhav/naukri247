@@ -215,6 +215,13 @@ that completely observed at least one board (ok without truncation, or not-modif
 script is unchanged. Runs older than the 14-day `crawl_runs` retention leave the signal unknown until the
 next qualifying pass. There is no production query in this task.
 
+**011 before an API that reads job facts (03f, D-077).** Migration `011_published_job_facts` replaces
+`jobs.published_jobs` and appends typed pay, stipend, foreign-pay and suggested-year columns. It does not grant
+anything new and does not read or write production by itself. Apply it with the same crawler `migrate` step as
+009, while no crawl is running, before installing an API jar that selects those columns. Until 011 is applied,
+that jar's job-detail read fails and the site falls back to the saved list; the jobs list and the signed-out
+preview do not select the new columns. 03f does not run this migration on Azure. 010 remains reserved for Keka/Zoho.
+
 ## 5. Install API, check health, then enable the tunnel
 
 Copy artifact files to `/opt/naukri247/releases/$NAUKRI247_RELEASE_SHA/`, check the jar checksum **on the VM**,

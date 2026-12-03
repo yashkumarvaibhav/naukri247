@@ -30,14 +30,15 @@ the code is and which tests prove it. Auditors check it against the code._
 | CR-10 | done | `apply.go` updates only when the stored hash or fields differ; `reuseStoredBody` stops a list-only crawl from looking different; `hashPosting` includes extraction fields and canonical `details` | `store_test.go` `TestDedupAndChurn`, `TestExtractionSearchParityAndNoRewrite`; `run_test.go` `TestStoredLabelsSurviveWithoutDetail` | 2026-11-03 repeat crawl: `updated=0`. An unchanged extracted posting keeps the same `jobs` ctid. |
 | CR-11 | done | `data/seed_boards.csv` | `seed_test.go` `TestRoundTrip` | 111 verified boards with an India or India-remote job. Greenhouse 55, Workday 43, Lever 7, Ashby 6. |
 | CR-12 | done | `crawler/cmd/naukri247/main.go` | crawl and store tests cover the commands those tests drive | `migrate`, `crawl`, `stats`, `seeds verify`. `stats` supplied the size and duplicate figures. |
+| CR-16 | implemented (CI and preview evidence in report) | `extract/coverage.go`, `store/reextract.go`, `store/apply.go`, migration 015 | `TestReextractPreviewAndResume`, `TestCrawlRefreshesCoverageFromStoredBody`, `TestArchivedCoverage`, `ProfileCatalogTest` | Versioned public-job archive refresh with read-only preview. See [02e-d](reports/02e-d-experience-skills-coverage.md). |
 | CR-13 | todo | | | Scheduling is a later task. |
 | CR-14 | done | `scripts/mudit_run.sh`, `docs/reports/01-crawler.md` | GitHub Actions `crawler` workflow | Two timed crawls on Mudit's server. Second crawl: 6,446 open jobs, 1h47m43s, 77s CPU, 92 MB peak RSS, database 41,342,655 bytes, 3,019.5 bytes average job row. |
 | DM-1 | done | `crawler/internal/store/migrations/001_init.sql`, `migrate.go` | `store_test.go` `TestMigrateLivesInJobsSchema` | Migrated on Azure with the crawler login before the first crawl. D-058 later approved 006/007: both applied and confirmed in the 02a read-only snapshot; 4,757 jobs/search rows, zero orphan/missing rows. No app-schema or user-data changes in 02a. |
 | EX-F1 | done | `filter/location.go`; `extract/extract.go` `workMode` | `location_test.go`; `extract_test.go` `TestFieldSnippets`; `extract/public_sample_test.go` | Work mode needs a role-level policy cue. "Hybrid cloud", "remote support", "remote work is not allowed", "no hybrid work", and a company-wide remote-first sentence do not set a workplace. |
 | EX-F2 | done | `parse/parse.go` `ParsePay`; `crawl/convert.go` | `parse_test.go`; `extract/public_sample_test.go` | A bare lakh amount is not salary. "USD 100k–120" is scaled once. A funding amount such as "$200 million" is not a pay range. |
-| EX-F5 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go` | Minimum, at least, ranges, months, N+ years, and fresher. A service agreement is not experience. "Up to N years" does not mark a fresher. |
-| EX-F6 | done | `skills/skills.go` `LoadExtraction`; `skills/extraction_catalog.go`; `skills/vocab_*.go` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. Extraction vocabulary is 2,005. `filter/tech.go` still calls `skills.Load()`. |
-| EX-2 | done | `extract/extract.go` `seniority` | `extract_test.go` | Title beats years. Years-only seniority is confidence medium. |
+| EX-F5 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go`; `extract/seniority_test.go` | Minimum, at least, ranges, months, and N+ years. Bond, notice and internship duration are excluded from numeric experience. See 02e-d for separate early-career eligibility provenance and conflict handling. |
+| EX-F6 | done | `skills/skills.go` `LoadExtraction`; `skills/extraction_catalog.go`; `skills/vocab_*.go` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. The extraction vocabulary includes enterprise applications, developer tools and electronics terms added in 02e-d. `filter/tech.go` still calls `skills.Load()`. |
+| EX-2 | done | `extract/extract.go` `seniority`; `extract/seniority.go` `titleSeniority` | `extract_test.go`; `extract/seniority_test.go` `TestTitleSeniorityAndSuggestions` | Title beats years. Years-only seniority is confidence medium. Role-qualified Senior/Sr/Sr., staff, technical lead, team lead/leader, principal, junior/Jr., trainee, and the listed similar forms. Lead generation and generic support staff are not evidence. |
 | EX-4 | done | `parse/parse.go` `JobType`; `extract/extract.go` `durationMonths` | `parse_test.go`; `extract_test.go` | Structured employment wins over the title. A full-time "Internship Program Manager" stays full-time. |
 | EX-5 | done | `extract/extract.go` `workMode` | `extract_test.go` | API workplace and structured location mode win over text, including negated text. Office days still fill when the API already set the mode. |
 | EX-6 | done | `extract/extract.go` `shiftOf` | `extract_test.go` | Day, night, US shift, UK shift, rotational, flexible. |
@@ -46,11 +47,12 @@ the code is and which tests prove it. Auditors check it against the code._
 | EX-12 | done | `extract/eligibility.go` `educationFields` | `extract_test.go` | CS, IT, ECE, EE, any engineering, MCA, any degree. Bare "IT" is not a field. |
 | EX-13 | done | `extract/eligibility.go` `cgpa` | `extract_test.go` | Only when a CGPA is stated. |
 | EX-14 | done | `extract/eligibility.go` `percent` | `extract_test.go` | Only when a percentage is stated. |
-| EX-15 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go` | Minimum, ranges, months, and exact years. |
+| EX-15 | done | `parse/parse.go` `ParseExperience`; `extract/extract.go` `buildDetails`; `extract/suggest.go` | `parse_test.go`; `extract_test.go`; `extract/seniority_test.go`; `crawl/run_test.go` `TestSuggestedYearsStayOutOfExperienceColumns`, `TestEmployerNumericExperienceArchive` | Numeric extractions add `details.employer_numeric_experience`. The month facts retain the original bounds. `exp_min` / `exp_max` still contain the year buckets, and D-077 suggestions stay in `details.suggested_experience`. |
+| D-077 | done (source/CI; presentation in 03f, not crawled, not on Azure) | `extract/suggest.go`; `extract/seniority.go`; `crawl/convert.go` writes only `Exp.Known`; `011_published_job_facts.sql`; `Jobs.facts`; `render.ts` `experienceFact` | crawler `TestTitleSeniorityAndSuggestions`, `TestSuggestedYearsStayOutOfExperienceColumns`, `TestPublishedJobFacts`; `JobsIntegrationTest`; `facts.test.ts`; `job-facts.spec.ts` | Suggested bands from the 2026-12-02 employer-median middle half: senior 5–7 (39 employers, 100 posts), lead/staff 6–9 (33, 101), principal 10–14 (29, 97). Entry, intern, mid, manager, and director+ have no numeric guess. The exact label `Naukri24x7 suggested` requires the absence of an employer number and ambiguous legacy years. |
 | EX-16 | done | `extract/skills_extra.go` `skillYears` | `extract_test.go` | "N years in/with/using a skill". |
-| EX-17 | done | `extract/extract.go` `skillSplit` | `extract_test.go` | Required and preferred only when those headings exist. |
+| EX-17 | done | `extract/extract.go` `skillSplit` | `extract_test.go` | Recognized headings, explicit qualification prose, and inline required or optional cues. A required occurrence takes precedence. |
 | EX-18 | done | `extract/eligibility.go` `batchYears` | `extract_test.go` | 2025/2026 batch and class of 2026. |
-| EX-19 | done | `parse/parse.go` `FresherFriendly`; `extract/extract.go` `fresher` | `parse_test.go`; `extract_test.go` | A minimum stated in months uses that month count. 18 months is not fresher-friendly. |
+| EX-19, MA-5, D-084 | done (crawler/CI) | `extract/fresher.go`, `extract/coverage.go`, `parse/experience.go`, `store/reextract.go` | `TestFresherEligibilityReasons`, `TestAuditFresher`, `TestReextractPreviewAndResume` | Version 3 stores the affirmative reason. Senior titles and stated 2+ year minima veto, including a narrower requirement that was not selected as the overall years range. Dry run counts legacy and revised flags and violations. |
 | EX-21 | done | `extract/eligibility.go` `backlogs` | `extract_test.go` | Only when backlogs are stated. |
 | EX-22 | done | `extract/eligibility.go` `noticeDays` | `extract_test.go` | Immediate joiners are 0 days. |
 | EX-24 | done | `extract/skills_extra.go` `certs`, `spokenLanguages` | `extract_test.go` | Named certificates and spoken languages. |
@@ -207,6 +209,19 @@ isolation question are explicit in docs/PROFILE.md and the report; CI is not pro
 
 No API, crawler, workflow, release-gate, Worker binding or body-cap change. CI evidence: `docs/reports/04d-b-profile-page.md`.
 
+## 04e saved profile view and Jobs panel (2026-12-02, D-075 / PR-6)
+
+| Requirement | State | Implementation | Evidence / limits |
+|---|---|---|---|
+| D-075 / PR-6 saved view | implemented | `/profile` serves `PROFILE_VIEW_MAIN` (identity header, "Loading your profile…", skeleton) inside a 920 px column. `load()` waits only for `/api/auth/me` and `/api/profile`, then `renderSaved()`. Populated sections only. One empty card: "Nothing else is saved yet" plus **Add the missing sections**, or "Some sections are still empty" naming the gaps. Headline hint: "Add a headline that describes what you do." Wide screens put narrative sections beside supporting ones. **Edit profile** stays the primary action. | `profile.test.ts` view-frame markup; `http.test.ts` view HTML has no editor frame before the script; `profile-view.spec.ts` empty and populated page captures, both themes, 360 and 1280, including the contained width |
+| D-075 direct editor | implemented | `/profile?edit=1` still serves the §3a editor. Onboarding **Build profile** and account **Edit profile** use that URL. Any other `/profile` query 303s before the session gate; a lone extra `edit=1` keeps `/profile?edit=1`. Direct-editor Save stays in the editor. | `http.test.ts` edit HTML and the name/email query redirects; existing `profile.spec.ts` and `resume.spec.ts` now open `?edit=1` |
+| D-075 Jobs panel | implemented | Signed-in Jobs header: `<a href="/profile" id="open-profile">`. Unmodified primary click opens `#profile-panel` (Close, Edit profile, Open full page). `aria-label` is "Your profile" before the profile arrives, then the person's name. Identity type is 22 px. Desktop: under the header, 440 px. ≤720 px: full screen. Body scroll is locked while the panel is open, and the jobs scroll is restored on close. Escape and Close return focus to Profile. Cancel returns focus to `#profile-panel-edit`. One listener set (`dataset.profileListeners`) and one panel. | `profile-view.spec.ts` loading accessible name, populated, empty and editing captures; keyboard Enter opens Edit and reopens the panel; pointer Close and Open full page; URL, card count and scroll held |
+| D-075 shared editor | implemented | Page and panel mount the same `profileClient`. The page keeps the rail, upload and preview. The panel hides the preview, puts fields first, keeps section chips in one row, and parks completion and resume inside a closed **Resume and progress** disclosure. Save and Cancel stick to the bottom of the panel. Save from the view or panel returns to the saved view; Cancel discards (confirm if dirty) unless a save is in flight. | `profile-view.spec.ts` first-screen field and action boxes, hidden upload until the disclosure, page upload still visible; existing resume import, review, copies, validation, conflict and link tests unchanged except the edit URL |
+| D-075 in-flight save | implemented | `saveProfile` sets `busy` and "Saving…" before the PUT. `leaveBlocked` makes Cancel, Close, Escape, Open full page and other plain links keep the draft and say "Still saving your profile. It stays here until that finishes." They do not confirm and do not bump `generation`. A finished save still returns to the saved view. | `profile-view.spec.ts` delayed PUT: keyboard Cancel, pointer Close, Escape and Open full page leave the field in place and raise no confirm; the saved headline appears after the response |
+| D-075 loading split / private data | implemented | Saved view does not request `/api/profile/catalog` or `/api/profile/resume`. Editor entry shows "Loading the editor…" before those return. Responses stay `private, no-store`. Personal state stays in memory; pagehide, BroadcastChannel, 401/403 and a changed session call `ended()`. | `profile-view.spec.ts` catalog/copy counts stay 0 until Edit, held catalog shows the editor loading line, 503 then Try again, sign-out from another tab scrubs the panel; URL and storage assertions |
+
+No API, schema, dependency or storage change. CI evidence: `docs/reports/04e-profile-view-and-edit.md`.
+
 ## 04d-a — resume accuracy (D-056 / D-057)
 
 - PR-1 / PR-3 / U-8: `ResumeExtraction.LinkedPdfText`, DOCX paragraph/hyperlink traversal and table rows;
@@ -245,9 +260,9 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-1 | done (CI; not applied to Azure) | `crawler/internal/store/migrations/009_published_jobs.sql` | `published_jobs_test.go` (rows shown/hidden, API role denied on tables/writes/DDL); `JobsIntegrationTest.apiLoginReadsOnlyThePublishedViewAndCannotWrite`; `ops/verify-api-role.sql` in api CI | Grant skipped with a notice where `naukri247_api` doesn't exist (crawler CI/local). `docs/RELEASE.md` §4a: run 009 before the API release. |
+| LJ-1 | done (CI; 009 and 011 not applied to Azure) | `crawler/internal/store/migrations/009_published_jobs.sql`; `011_published_job_facts.sql` appends typed pay and suggestion columns | `published_jobs_test.go`; `published_job_facts_test.go` `TestPublishedJobFacts` (provenance, column list, API role cannot read `details`); `JobsIntegrationTest.apiLoginReadsOnlyThePublishedViewAndCannotWrite`; `ops/verify-api-role.sql` in api CI | Grant skipped with a notice where `naukri247_api` doesn't exist (crawler CI/local). `docs/RELEASE.md` §4a: run 009, then 011, before an API that selects the new columns. 010 is unused here. |
 | LJ-2 | done (CI) | `api/.../Jobs.java` (`query`, `list`), `JobsController.java` | `JobsIntegrationTest` paging/total/hidden rows, every filter incl. internship + not-stated, bad input 400, signed-out/locked/unanswered/expired | Seed `JobSeed.java` (crawler login) mirrors the web fixture + internships, remote, hidden rows. |
-| LJ-3 | done (CI) | `Jobs.job`, `Jobs.description` | `JobsIntegrationTest.jobPageHasTextDescriptionTypeAndEmployerLink`; `http.test.ts` escaped paragraphs; `live-jobs.spec.ts` (script/b shown as text) | Slug is the numeric job id; id 0 is queried for anything else so a broken read is a 503, not 404. |
+| LJ-3 | done (CI) | `Jobs.job`, `Jobs.facts`, `Jobs.description` | `JobsIntegrationTest.jobPageHasTextDescriptionTypeAndEmployerLink` and `detailProjectsEmployerPayAndKeepsSuggestionsOutOfFilters`; `http.test.ts` escaped paragraphs and saved-list jobs without pay; `live-jobs.spec.ts`; `job-facts.spec.ts` | Slug is the numeric job id; id 0 is queried for anything else so a broken read is a 503, not 404. Fact columns are selected only on the private detail. |
 | LJ-4 | done (CI) | `Jobs.admit`, `read.setQueryTimeout(3)`, `Security.java` unchanged | `searchRateLimitAnswers429WithRetryAfter`; `GatewaySecurityTest` now includes `/api/jobs` and `/api/jobs/9001` | In-memory window (single API process). No logging added. |
 | LJ-5 | done (CI) | `web/src/live.ts`, `accounts.ts` `readApi`, `http.ts` live/saved views | `http.test.ts` live list, API query, cursors, fallback for 503/500/400/offline/garbage, 401/403/409/429; `jobs-fallback.spec.ts` (dev + production, grant revoked in CI); `account-unavailable.spec.ts` (whole API stopped still fails closed) | `/api/jobs` stays off the browser forwarding allowlist (404 through the Worker). |
 | LJ-6 | done (CI) | `render.ts` filters/badge/job page, `filter.ts` `type`/cursors, `labels.ts`, `styles.ts` | `filter.test.ts`, `http.test.ts`, `live-jobs.spec.ts` list → Internship / Full-time → job page → apply link, both themes, 360/1280 | Apprenticeship/contract/part-time reachable by URL only (owner asked for Full-time / Internship). |
@@ -304,6 +319,95 @@ Ancestors: resize `1176c83514ba25b9d09e981d76e33ca1fd0748d8` and theme `8ce1f237
 |---|---|---|---|---|
 | D-071 | kept | `styles.ts` divider and contained scroll; `render.ts` separator; `panel.ts` drag, arrows, wheel | existing `http.test.ts` separator cases; `live-jobs.spec.ts`; `jobs-fallback.spec.ts` | Phone sheet stays full screen. Standalone detail has no divider. Public preview, sign-in return, Apply, Share, focus, Back/Escape and the saved notice stay. |
 | D-072 | corrected | `--line` `#303035` / `#d4d4d8` on static cards and panels; `--edge` `#8a8a96` / `#6a6a74` on fields, buttons and checks; focus stays `--accent` plus `--accent-glow`; `/check.svg` and `/check-light.svg` | `http.test.ts` tokens, both check assets, and `img-src 'self'` without a data URL; `theme-palette.spec.ts` reads pixels from a checked box in both themes | A blocked image leaves a solid orange square, which the pixel samples reject. |
+
+## 03e — job panel interaction (2026-12-02)
+
+Branch `task/03e-job-panel-interaction` from `60962d9`. Evidence: `docs/reports/03e-job-panel-interaction.md`. USS 360 tokens are unchanged. Actions on `8ad8a6b`: web, api, and crawler passed.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| U-13 panel | updated | `render.ts` toolbar, heading and detail scroller; `styles.ts` collapse, anchored share menu, phone wrap, 16px About heading; `panel.ts` pending, abort, in-place retry, closed and rate-limit states, Hide/Show results | `http.test.ts` toolbar order and standalone frame; `live-jobs.spec.ts` detail scroll and share anchor; `panel-interaction.spec.ts` collapse, 959/960, pending, stale reply, retry, 404, 429, both themes | Results stay mounted. Collapse keeps the selection, query, scroll and divider width. An ordinary failure retries in place. A closed job does not offer Try again. Auth loss still goes to sign-in. |
+| U-13 share | updated | `shareMenu` Copy link, then native share, then the six destinations; canonical URL unchanged | `share.test.ts`; `http.test.ts`; `panel-interaction.spec.ts` keyboard, Escape, outside click, canonical link on the standalone tab | Open job in new tab uses `layout=job` and is not the shared URL. Sign-in from that tab keeps `layout=job`. |
+| LJ-3 / LJ-5 / LJ-9 | kept | `http.ts` starts the signed-in detail read and the signed-in list read with the session check and renders only after it; `layout=job` skips the list read; public preview stays title and company; `jobSignInReturn` keeps `layout=job` | `http.test.ts` overlap gates, 401 and profile-prompt bodies, standalone list-read count, signed-out and expired `layout=job` | Saved fallback and employer URL checks are unchanged. A presented session is still validated before private or saved text is written. No session cookie does not start the private list read. Filters and paging show "Loading jobs" and stay document navigations. |
+| Theme | updated | `PAGE_SCRIPT` paints the theme before the preference POST and shows a save failure; `POST /theme` is handled before the account lookup, returns 204 for `x-naukri247-theme: 1`, and still 303 for the form | `http.test.ts` 204 without `/api/auth/me`, 303 and a rejected origin; `preview.spec.ts` script-off form; `panel-interaction.spec.ts` held request, ordered clicks, failed save, reload | The open panel, scroll and URL stay. The last successful click is the stored theme. |
+
+## 04f — Jobs and Profile together (2026-12-02)
+
+Ancestors: Jobs `a5100d09294a5e4cd17a875922f9a42e6efb6970` and Profile `56e0ab99edfd7ca8bc4b85603dd17187eaf3dfff`. Branch `task/04f-combined-job-profile`. Evidence commit `e331839d42e484fa478f84b66c37135716eb7c25`: web run 46796427354, crawler run 46796427339, api run 46796427406, all success. Production pngs are in artifact `naukri247-release-review-e331839d42e484fa478f84b66c37135716eb7c25`. Report: `docs/reports/04f-combined-job-profile.md`. No production merge or deployment.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| Combined heads | integrated | Merge keeps both heads. Production Playwright runs `profile-view.spec.ts` and `panel-interaction.spec.ts` with the existing résumé, theme and privacy suites. Release-review stays on the small png globs, including `profile-view-*.png` and `panel-*.png`. | `.github/workflows/api.yml` | Auth, provenance, saved fallback and public preview are unchanged. |
+| Scrolled collapse | updated | Collapsed desktop detail is fixed just under the measured header, so Show results, Share and Back to results stay visible. The stored list scroll is restored on Show results. The detail body still scrolls inside `.job-panel-scroll`. | `panel-interaction.spec.ts` scrolled collapse | The phone sheet still hides Hide results and traps focus. |
+| Pending sheet | updated | `showPending` paints Close and a four-bar skeleton before the fragment returns, on the phone and on desktop. | `panel-interaction.spec.ts` held detail | Close uses the existing Back path. |
+| Share rows | updated | Quiet rows. Copy link stays first. Utility icons for Copy, Email and the device sheet. Inlined Simple Icons marks for WhatsApp, LinkedIn, X, Facebook and Telegram, with the CC0 source note in the page. No external image request. | `http.test.ts` share block; `panel-interaction.spec.ts` order, fit and keyboard | Canonical links, compact Apply and open-in-new-tab stay. |
+| Job then Profile | updated | Desktop: open a job, then Profile. Escape closes Profile only, returns focus to Profile, and keeps the job, selection and scroll. Theme changes in place, including over a dirty draft. Save returns to the saved view; Open full page goes to `/profile`. | `profile-view.spec.ts` combined flow | The phone job sheet still marks the header inert, so Profile is opened from the list there. Profile remains the higher layer (`z-index` 40). |
+| Resume vs save | updated | A resume read that is still in flight blocks Close, Cancel and navigation with "Still reading your resume…", and does not say the profile is saving. An in-flight save still says "Still saving your profile…". | `resume.spec.ts` held upload; existing delayed-save panel test | |
+| Saved stacks | updated | Wide saved view places narrative and supporting sections in two stacks on the same first row. Phone and the Jobs panel keep that document order in one column. The empty-sections card spans both columns. | `profile-view.spec.ts` bounding boxes of the first main section, first support section and empty card | `c80e9deaa679f2a4800d40a780e62dae03388232`: web 46799561557, crawler 46799561377, api 46799561362, all success. Production `profile-view-page-populated-*.png` shows Summary level with Skills. |
+| Panel sign-out | updated | No screen change. The jobs panel already showed the signed-out copy when the production timeout fired. | `profile-view.spec.ts` holds release in `finally`, `revealInPanel` and `answerConfirm` name a miss within 15s, and the accounts sign-out click waits for the `/signin` commit and the Sign in heading | `46796427406` attempt 2 (mobile) and `46801662435` (desktop) both reached `panel-editing-light`, then sat for 180s on the sign-out click. Fix head `50ede6d1623d7cf9f1c88134e7bd3c9097c35f8a`: web 46806847383, crawler 46806847459, api 46806847368, all success. Connected and production browsers both passed. |
+
+## 03f — employer job facts and suggested experience (2026-12-02, D-077)
+
+Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evidence: `docs/reports/03f-job-fact-presentation.md`. Not applied to Azure and not deployed.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| D-077 | presented (CI) | `011_published_job_facts.sql`; `Jobs.facts`; `live.ts` `parseJobFacts`; `render.ts` `experienceFact` / `payFacts` | `TestPublishedJobFacts`; `JobsIntegrationTest` covers malformed bounds returning 200, legacy and marked 0–1, months, hard filters and preview; `facts.test.ts`; `job-facts.spec.ts` in both themes at 360 and 1280 | The detail displays stated months and suppresses ambiguous legacy 0–1 years and their suggestions. The 009 list fields, hard filters, eligibility and saved fallback retain their behaviour. The signed-out preview returns title and company. |
+
+## 03f-c — live 04f integration and walkthrough (D-080)
+
+| ID | Code | Evidence |
+|---|---|---|
+| D-077 / 04f | `renderJobPanel` places experience and pay in the 04f detail list | `job-facts.spec.ts` in both themes at 360 and 1280, `panel-interaction.spec.ts` and `profile-view.spec.ts` in the production run |
+| D-080.1 / D-080.5 | The intro leads the results column. The detail and divider are viewport-pinned, with an independent scroller and a padded head border. | `owner-walkthrough.spec.ts` alignment and wheel geometry at 1280, 1440 and 1920, scrolled-head captures in both themes |
+| D-080.2 | `panel.ts` restores results on close or history navigation | `owner-walkthrough.spec.ts` ×, Escape and browser Back after collapse |
+| D-080.3 | Explicit standalone layout is full width with a centred reading column | `owner-walkthrough.spec.ts` actual popup in both themes and signed-out standalone preview |
+| D-080.4 | Profile uses the same separator bounds and pointer and keyboard handling. Profile navigation wraps. | `owner-walkthrough.spec.ts` separator assertions and horizontal fit at 360, 1280, 1440 and 1920 |
+| Sign-in gate check | `panel-interaction.spec.ts` waits for the sign-in document request | Exact path and `next` are verified without racing the bootstrap |
+
+## 03g — panel feel
+
+- **Behaviour and speed.** `web/src/panel.ts` implements replace-on-close, result-page navigation,
+  private speculative reads, the card-first shell and in-place list updates. `render.ts` and `http.ts`
+  keep server-rendered links and forms. The production `panel-interaction.spec.ts` exercises request
+  counts, pending and loaded heading geometry, browser history, 429, and the no-script list.
+
+- **D-081 slots and layout.** The Jobs workspace uses a list, detail and context slot at the width
+  thresholds in UX-SPEC §5a, with separate filter and results collapse, pane resizing, URL restoration,
+  keyboard focus, and expandable reading surfaces. `workspace.spec.ts` exercises each action in the model
+  at the production Worker boundary. Existing walkthrough specs still run.
+- **EX-5 / LJ-3.** Migration 012 and the private job detail publish supported work mode with its provenance.
+  `JobsIntegrationTest` and `job-facts.spec.ts` check both present and withheld values.
+- **PR-6 / D-081 profile.** The context pane uses the shared profile forms in dialogs, with saved identity,
+  section controls, versioned saves and the existing CSRF and unsaved-changes checks.
+
+- **D-081 waiting states.** `waiting.ts` and `styles.ts` provide the delayed, nonce-compatible waiting mark
+  and reduced-motion styles. `http.ts` streams slow verified Jobs documents and presents the Google callback
+  screen while preserving the API's cookies and validated destination. `waiting.spec.ts` checks the delay,
+  no-flash path, static outline, geometry, and sign-in, Jobs, Profile and resume states in the production suite.
+
+## 03h — visual polish (D-082)
+
+- **WE-2 / WE-3 / UX-SPEC §5 and §7.** The desktop filter width, shorter Field labels, local
+  typography, squircle enhancement and reduced-motion feedback live in `web/src/styles.ts` and
+  `web/src/render.ts`. The home hero and section headings use the updated BRAND §3 typography.
+- **PR-6 / D-081.** `web/src/profile.ts` keeps the saved status concise and the version in the
+  save protocol. Profile facts use normal-case labels. Job facts retain provenance (D-077).
+- **Production evidence.** `polish.spec.ts` covers horizontal fit, rendered typography,
+  filter width and label wrapping, keyboard focus, hover and press, and reduced motion.
+  Both themes and all four widths are captured by the built Worker. Existing slot, privacy,
+  shared-preview, and outage coverage stays in the production runs.
+- **03h review follow-up.** The Profile identity starts with its heading. The production polish and
+  waiting specs cover the saved and loading headers. The polish matrix also measures the INR pay
+  range and its period/basis at two lines across the supported viewport captures.
+
+## 02e-d experience and skills coverage (D-083)
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| CR-7, CR-10, CR-12, CR-16 | implemented | `cmd/naukri247`, `store/reextract.go`, `store/apply.go`, migration 015 | `TestReextractPreviewAndResume`, `TestCrawlRefreshesCoverageFromStoredBody` | Job, skill links and search fields update in one batch transaction. Version zero is the legacy archive default. The dry run can run before migration. |
+| EX-0, EX-2, EX-10, EX-19, EX-F5, D-077 | implemented | `jd/sections.go`, `parse/parse.go`, `extract/coverage.go`, `extract/suggest.go` | `TestCoverageExperienceProvenance`, `TestFullDescriptionExperienceContext`, `TestAuditHoldoutYears`, `TestArchivedCoverage`, `TestTitleSeniorityAndSuggestions`, `TestPublishedJobFacts` | Literal numbers retain the numeric marker. Employer early-career cues have separate provenance. Calibrated title bands remain suggestions. Bare level codes with insufficient comparable experience evidence yield no years. |
+| EX-F3, EX-F6, EX-15, MA-2, MA-1b | implemented | `extract/coverage.go`, `skills/coverage.go`, `profile-catalog.json` | `TestCoverageSeparatesSkillEvidence`, `TestAuditHoldoutSkills`, `TestArchivedCoverage`, `TestClassifierCatalogFrozen`, `ProfileCatalogTest`, API catalog regeneration | Qualified skill names are canonical across jobs and profiles. Ranking weights remain defined by MA-1. |
 
 ## 02d — catalog freshness evidence (2026-12-02)
 

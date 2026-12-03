@@ -1,0 +1,17 @@
+name: web (task)
+
+on:
+  push:
+    branches: ['task/**']
+    paths:
+      - 'web/**'
+      - '.github/workflows/web.yml'
+      - '.github/workflows/web-task.yml'
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    uses: ./.github/workflows/web.yml

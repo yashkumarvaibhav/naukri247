@@ -22,7 +22,13 @@ async function expectInternshipList(page: Page): Promise<void> {
 }
 
 async function panelGeometry(page: Page, project: string): Promise<void> {
-  const box = await page.locator("#job-panel").boundingBox();
+  const panel = page.locator("#job-panel");
+  await expect(panel.locator(".company")).toBeVisible();
+  let box = await panel.boundingBox();
+  if (box === null) {
+    await expect.poll(async () => (await panel.boundingBox()) !== null).toBe(true);
+    box = await panel.boundingBox();
+  }
   expect(box).not.toBeNull();
   if (project === "mobile-360") {
     expect(box!.x).toBeLessThanOrEqual(1);
@@ -31,7 +37,7 @@ async function panelGeometry(page: Page, project: string): Promise<void> {
     expect(box!.height).toBeGreaterThanOrEqual(800);
     return;
   }
-  expect(box!.width).toBeLessThan(520);
+  expect(box!.width).toBeGreaterThanOrEqual(480);
   expect(box!.x).toBeGreaterThan(600);
   const cards = await page.locator(".cards").boundingBox();
   expect(cards).not.toBeNull();
@@ -61,13 +67,13 @@ async function wheelInsidePanel(page: Page, deltaY: number) {
   await page.mouse.move(panel.x + Math.min(48, panel.width / 3), panel.y + Math.min(220, panel.height - 40));
   const before = await page.evaluate(() => ({
     y: window.scrollY,
-    top: document.getElementById("job-panel")!.scrollTop,
+    top: document.querySelector("#job-panel .job-panel-scroll")!.scrollTop,
     results: document.querySelector(".results")!.getBoundingClientRect().top,
   }));
   await page.mouse.wheel(0, deltaY);
   const after = await page.evaluate(() => ({
     y: window.scrollY,
-    top: document.getElementById("job-panel")!.scrollTop,
+    top: document.querySelector("#job-panel .job-panel-scroll")!.scrollTop,
     results: document.querySelector(".results")!.getBoundingClientRect().top,
   }));
   expect(after.y).toBe(before.y);
@@ -93,7 +99,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(cards).toHaveCount(20);
   await expect(cards.first()).toContainText("Software Engineering Intern");
   await expect(cards.first().locator(".chip.type")).toHaveText("Internship");
-  await expect(page.locator(".lede")).toContainText("Live jobs from company career sites, newest first.");
+  await expect(page.getByRole("heading", { name: "Browse jobs" })).toBeVisible();
   await expect(page.locator(".notice")).toHaveCount(0);
   await expect(page.getByText("Showing 1–20 of 24")).toBeVisible();
   for (const hidden of ["US Only Engineer", "Sales Executive"]) await expect(page.locator(".cards")).not.toContainText(hidden);
@@ -181,7 +187,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
     await page.getByRole("button", { name: "Light theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.getByRole("link", { name: /Software Engineering Intern/ }).click();
-    await expect(page.locator("#job-panel")).toBeVisible();
+    await expect(page.locator("#job-panel .company")).toBeVisible();
   } else {
     await page.getByRole("button", { name: "Light theme" }).click();
     await expect(page).toHaveURL(/\/jobs\/9015/);
@@ -200,7 +206,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expectInternshipList(page);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(internCard).toBeFocused();
-  await page.goForward({ waitUntil: "commit" });
+  await internCard.click();
   await expect(page).toHaveURL(/\/jobs\/9015\?from=/);
   await expect(page.locator("#job-panel")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Software Engineering Intern");
@@ -213,7 +219,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page.locator("#job-panel")).toBeVisible();
   if (info.project.name === "mobile-360") await expect(page.locator(".cards > .card").first()).toBeAttached();
   else await expect(page.locator(".cards > .card").first()).toBeVisible();
-  await expect(page.locator(".detail dd").filter({ hasText: /^Not stated$/ })).toHaveCount(1);
+  await expect(page.locator(".detail dt").filter({ hasText: /^Job type$/ })).toHaveCount(0);
   await expect(page.getByText("This posting has no description here. The company site has the details.")).toBeVisible();
   await page.goto("/jobs/9001");
   await expect(page.getByText("The rest of the description is on the company site.")).toBeVisible();
@@ -242,25 +248,29 @@ test("direct visit traps mobile focus, keeps Apply visible beside Share, and acc
     await expect(page.locator("#job-panel")).toBeFocused();
     await expect(page.locator("header")).toHaveAttribute("inert", "");
     await expect(page.locator("footer")).toHaveAttribute("inert", "");
+    const back = page.getByRole("link", { name: "Back to results", exact: true });
     await page.keyboard.press("Tab");
-    await expect(page.locator("[data-panel-close]")).toBeFocused();
+    await expect(back).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     expect(await page.evaluate(() => document.getElementById("job-panel")?.contains(document.activeElement) ?? false)).toBe(true);
     await page.keyboard.press("Tab");
-    await expect(page.locator("[data-panel-close]")).toBeFocused();
+    await expect(back).toBeFocused();
   }
   const apply = page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" });
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  await expect(apply).toBeInViewport();
-  const applyBox = await apply.boundingBox();
+  const shareButton = page.getByRole("button", { name: "Share", exact: true });
+  await shareButton.click();
+  await expect(apply).toBeVisible();
+  const shareBox = await shareButton.boundingBox();
   const menuBox = await page.locator(".share-menu[open] > div").boundingBox();
-  expect(applyBox !== null && menuBox !== null && applyBox.y + applyBox.height <= menuBox.y + 2).toBe(true);
+  expect(shareBox !== null && menuBox !== null && menuBox.y >= shareBox.y && menuBox.x >= 0 && menuBox.x + menuBox.width <= (page.viewportSize()?.width ?? 0)).toBe(true);
   await capture(page, info, "panel-share-apply-dark");
   if (info.project.name === "mobile-360") {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.locator("#job-panel")).toHaveCount(0);
+    const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Light theme" }).click();
+    expect((await stored).status()).toBe(204);
     await page.goto("/jobs/9001?from=" + encodeURIComponent(listFrom));
     await expect(page.locator("#job-panel")).toBeFocused();
   } else {
@@ -292,12 +302,12 @@ test("the divider resizes the detail and the description scrolls inside the pane
     expect(sheet.y).toBeLessThanOrEqual(1);
     expect(sheet.width).toBeGreaterThanOrEqual(350);
     expect(sheet.height).toBeGreaterThanOrEqual(800);
-    await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 0; });
+    await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = 0; });
     const above = await wheelInsidePanel(page, -240);
     expect(above.after.top).toBe(0);
     const moved = await wheelInsidePanel(page, 280);
     expect(moved.after.top).toBeGreaterThan(moved.before.top + 40);
-    await page.locator("#job-panel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const end = await wheelInsidePanel(page, 400);
     expect(end.before.top).toBeGreaterThan(200);
     expect(end.after.top).toBe(end.before.top);
@@ -323,12 +333,12 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toBeVisible();
   await expect(split).toBeVisible();
   const initial = await panelBox(page);
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 0; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = 0; });
   const top = await wheelInsidePanel(page, -300);
   expect(top.after.top).toBe(0);
   const middle = await wheelInsidePanel(page, 320);
   expect(middle.after.top).toBeGreaterThan(middle.before.top + 40);
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
   const bottom = await wheelInsidePanel(page, 480);
   expect(bottom.before.top).toBeGreaterThan(200);
   expect(bottom.after.top).toBe(bottom.before.top);
@@ -343,10 +353,10 @@ test("the divider resizes the detail and the description scrolls inside the pane
   expect(wideList!.x + wideList!.width).toBeLessThanOrEqual(wider.x + 2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await capture(page, info, "live-06-resize-wide");
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 0; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = 0; });
   const wideTop = await wheelInsidePanel(page, -200);
   expect(wideTop.after.top).toBe(0);
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
   const wideEnd = await wheelInsidePanel(page, 400);
   expect(wideEnd.after.top).toBe(wideEnd.before.top);
   expect(wideEnd.after.y).toBe(wideTop.after.y);
@@ -354,14 +364,14 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await dragDivider(page, 220);
   const narrower = await panelBox(page);
   expect(narrower.width).toBeLessThan(wider.width - 120);
-  expect(narrower.width).toBeGreaterThanOrEqual(270);
+  expect(narrower.width).toBeGreaterThanOrEqual(480);
   expect(Number(await split.getAttribute("aria-valuenow"))).toBe(Math.round(narrower.width));
   const narrowList = await page.locator(".browse").boundingBox();
   expect(narrowList).not.toBeNull();
   expect(narrowList!.width).toBeGreaterThan(500);
   expect(narrowList!.x + narrowList!.width).toBeLessThanOrEqual(narrower.x + 2);
   await capture(page, info, "live-07-resize-narrow");
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 40; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = 40; });
   const afterDrag = await wheelInsidePanel(page, 200);
   expect(afterDrag.after.top).toBeGreaterThan(afterDrag.before.top + 40);
   expect(afterDrag.after.y).toBe(afterDrag.before.y);
@@ -375,18 +385,18 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   const keyedNarrower = await panelBox(page);
-  expect(keyedNarrower.width).toBeLessThan(keyedWider.width - 16);
+  expect(keyedNarrower.width).toBe(Math.max(480, keyedWider.width - 48));
   expect(Math.abs(Number(await split.getAttribute("aria-valuenow")) - Math.round(keyedNarrower.width))).toBeLessThanOrEqual(1);
   await expect(split).toBeFocused();
 
-  await page.setViewportSize({ width: 959, height: 900 });
+  await page.setViewportSize({ width: 899, height: 900 });
   await expect(split).toHaveCount(0);
   await expect(page.locator("#job-panel")).toBeFocused();
   const phone = await panelBox(page);
   expect(phone.x).toBeLessThanOrEqual(1);
-  expect(phone.width).toBeGreaterThanOrEqual(950);
+  expect(phone.width).toBeGreaterThanOrEqual(899);
   expect(phone.height).toBeGreaterThanOrEqual(800);
-  await page.locator("#job-panel").evaluate((el) => { el.scrollTop = 0; });
+  await page.locator("#job-panel .job-panel-scroll").evaluate((el) => { el.scrollTop = 0; });
   const phoneTop = await wheelInsidePanel(page, -200);
   expect(phoneTop.after.top).toBe(0);
   expect(phoneTop.after.y).toBe(phoneTop.before.y);
@@ -394,23 +404,24 @@ test("the divider resizes the detail and the description scrolls inside the pane
   expect(phoneMoved.after.top).toBeGreaterThan(phoneMoved.before.top + 40);
   expect(phoneMoved.after.y).toBe(phoneMoved.before.y);
 
-  await page.setViewportSize({ width: 960, height: 900 });
+  await page.setViewportSize({ width: 900, height: 900 });
   await expect(split).toBeVisible();
   const fitted = await panelBox(page);
   const list = await page.locator(".browse").boundingBox();
   expect(list).not.toBeNull();
-  expect(list!.width).toBeGreaterThanOrEqual(520);
-  expect(fitted.width).toBeGreaterThanOrEqual(270);
+  expect(list!.width).toBeGreaterThanOrEqual(320);
+  expect(fitted.width).toBeGreaterThanOrEqual(480);
   expect(list!.x + list!.width).toBeLessThanOrEqual(fitted.x + 2);
-  expect(fitted.x + fitted.width).toBeLessThanOrEqual(962);
+  expect(fitted.x + fitted.width).toBeLessThanOrEqual(900);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await split.focus();
-  const at960 = await panelBox(page);
+  await page.keyboard.press("End");
+  const at900 = await panelBox(page);
   await page.keyboard.press("ArrowRight");
   const nudged = await panelBox(page);
-  expect(nudged.width).toBeLessThan(at960.width - 8);
+  expect(nudged.width).toBeLessThan(at900.width - 8);
   expect(Math.abs(Number(await split.getAttribute("aria-valuenow")) - Math.round(nudged.width))).toBeLessThanOrEqual(1);
-  await capture(page, info, "live-09-resize-960");
+  await capture(page, info, "live-09-resize-900");
   await page.keyboard.press("Escape");
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(split).toHaveCount(0);

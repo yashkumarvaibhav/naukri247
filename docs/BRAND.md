@@ -2,14 +2,13 @@
 
 _Written 2026-11-02 from the user's own site **yashkumarvaibhav.me** (the user's chosen inspiration for colours,
 fonts, homepage scroll behaviour and the overall brand). Values below were read from that site's CSS/JS on
-2026-11-02. Use this for every website task. Don't copy the site's content or code; reuse the design language. Mockups: `docs/design/screens.html`. The homepage-only motion rule in §5 is **agreed** (user, 2026-11-02)._
+2026-11-02. Use this for every website task. Don't copy the site's content or code; reuse the design language. Mockups: `docs/design/screens.html`. See §5 for the current motion rules._
 
 ## 1. Feel
 
 Dark, calm and neutral. Near-black background, off-white text, one orange accent, large tight headlines,
-small monospaced labels, and a few rich "scroll scenes" on the homepage. It should feel crafted and personal,
-not like a generic job board. D-072 replaces the earlier warm-brown colours; the type, shape and motion below
-stay as they were.
+restrained secondary text, and a few rich "scroll scenes" on the homepage. It should feel crafted and personal,
+not like a generic job board. D-072 defines the neutral palettes. D-082 defines the polish to type, shape and feedback below.
 
 ## 2. Colours (design tokens)
 
@@ -44,31 +43,38 @@ surfaces. `#ff7438` is too light for small text on those surfaces, so light text
 
 Focus is a 2px `--accent` outline with a 3px offset (2px on the job panel and the resize divider) and the `--accent-glow` halo.
 A checked box keeps the orange fill and paints a geometric check from `/check.svg` (dark ink `#101012`) or `/check-light.svg` (white ink). Those are same-origin images, so the existing `img-src 'self'` policy can show them.
+Share rows stay in this palette. Copy, Email and the device share sheet use original utility icons in `currentColor`. WhatsApp, LinkedIn, X, Facebook and Telegram use the Simple Icons glyphs (CC0-1.0, https://github.com/simple-icons/simple-icons), inlined in the page. Those names and logos belong to their owners. The page does not request an external image for them.
 The intro screen stays on the dark tokens even when the page theme is light: `#101012`, `#f4f4f5`, `#ff7438`.
 The authenticator QR stays black on white so it can be scanned. CI checks rendered text at 4.5:1 and
 control boundaries and focus at 3:1.
 
-## 3. Fonts (Google Fonts, `display=swap`)
+## 3. Typography
 
 | Role | Font | Notes |
 |---|---|---|
-| Headings, wordmark | **Bricolage Grotesque** (opsz 12–96, weights 400–800) | Big and tight: h1 `clamp(62px, 6.15vw, 97px)`, weight 500, line-height 0.99, letter-spacing −0.045em; h2 ~52px |
-| Body, UI | **DM Sans** (400–700) | Body ~15–16px; descriptions ~15px in `--muted` |
-| Labels, metadata, numbers | **DM Mono** (400–500) | Small uppercase labels ("PROJECT 01 OF 05"), job IDs, dates, salary figures, counters |
-| Emphasis | **Instrument Serif** italic (400) | One or two words inside a heading, often in `--accent` (e.g. "jobs that *fit you*") |
+| Headings and wordmark | **Bricolage Grotesque** | Homepage hero at 44–72 px, weight 500, tracking −0.04em. Orange emphasis uses the same face. |
+| Body and UI | **DM Sans** | App body 16 px. Homepage prose 18 px. Companies, card metadata and provenance use this face. |
+| Counters and loader | **DM Mono** | Small numbers and the branded waiting label. |
 
-Load only the weights used. Self-host or preconnect for speed. For the open pilot (RL-5), serve the same
-fonts through the Worker from pinned Fontsource packages; no visitor requests go to Google Fonts. Licenses
-are available at `/fonts/licenses.txt`. Google sign-in remains an explicit choice.
+Serve fonts through the Worker from pinned Fontsource packages. Licenses are available at
+`/fonts/licenses.txt`. The homepage sections lead with their headings.
 
 ## 4. Shapes and layout
 
-- Radii: 8px (inputs, small cards), 12–16px (cards, panels), 30px (pill buttons, chips), 50% (avatars, dots).
+- Cards, panels, dialogs, chips and buttons use `corner-shape: squircle` where supported, with slightly
+  larger radii to soften the corners. The fallback is a rounded border. Full-screen sheets sit flush
+  with the viewport. Avatars and dots remain circular.
+- The open Jobs filter column is 216 px at ≥1280 CSS px. Use 8 px inner padding and 12 px between groups.
+  The filter toggle and the folded rail follow the slot model in UX-SPEC §5a.
 - Sticky header 88px (shorter on mobile), translucent with blur, 1px bottom border in `--line`.
 - Generous spacing (sections ~90px vertical padding on desktop); content max width ~1200px.
 - Thin 1px lines instead of heavy shadows; glows use the accent at low alpha.
-- App pages (jobs, profile) use the full app container `min(1680px, 100% − 48px)`. The profile page is a sticky
-  left rail · editor · sticky live preview from 1024 px and stacks with an Edit/Preview toggle below (UX-SPEC §3a).
+- App pages (jobs, profile) use the full app container `min(1680px, 100% − 48px)`. The saved `/profile`
+  view sits in a column about 920 px wide: a compact identity header, populated sections, and on a wide
+  screen a narrative column beside a supporting column (UX-SPEC §3b). Editing keeps the sticky left rail ·
+  editor · sticky live preview from 1024 px and stacks with an Edit/Preview toggle below (UX-SPEC §3a).
+  From Jobs, Profile uses the context slot in UX-SPEC §5a. The compact identity, details and bio lead into
+  saved sections. Their editing dialogs use the same controls as the full-page editor.
 - Every footer carries the D-060 disclaimer in small muted text under the privacy links.
 
 ## 5. Motion and homepage scrolling
@@ -88,8 +94,9 @@ The source site's homepage uses:
   match to you" with progress-driven cards, and a stacked deck of sample matched jobs.
 - Intro screen: **first visit only, ≤ 1.2s, skippable, never blocks content**; skip it entirely for returning users.
 - 3D/canvas: optional, lazy-loaded after the page is usable, paused off-screen; a CSS gradient fallback.
-- **App pages (job list, job page, tracker, settings) stay calm and fast:** no scroll hijacking, only small fades and
-  hover states.
+- App buttons, cards, chips and links use brief feedback at 170 ms. Feedback uses colour, border,
+  shadow and a one-pixel lift or press where appropriate. Keyboard focus keeps the accent outline.
+  Reduced-motion mode disables transitions and lift/press movement.
 - Keep the source site's rules: `requestAnimationFrame` with passive scroll listeners, static fallback on small
   screens and honour `prefers-reduced-motion`. The user removed the visible pause-motion toggle from this preview.
 - Keep desktop job cards, a collapsible mobile filter bar and orange form controls. The detailed export/crawl/hash
@@ -101,8 +108,8 @@ The source site's homepage uses:
 ## 6. Display name and wordmark (D-051, agreed 2026-11-05)
 
 The user-facing name is **naukri24x7** (lowercase ASCII `x`). The header uses `naukri` in
-Bricolage Grotesque 600 and the theme's text colour, followed by `24x7` in DM Mono and
-`--accent` orange. Keep it readable and within the header at 360px in both themes.
+Bricolage Grotesque 600 and the theme's text colour, followed by `24x7` in Bricolage Grotesque 500
+and `--accent` orange. Keep it readable and within the header at 360px in both themes.
 The favicon is `#ff7438` text reading `24x7` on `#101012`, drawn as our own SVG, sized for 16–32px tabs.
 
 Use naukri24x7 in page titles, visible copy, privacy copy, email subject/body and TOTP

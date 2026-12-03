@@ -10,6 +10,7 @@ import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,8 +18,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs view (migration 009) and jobs.catalog_status (migration 013). It has no
- * rights on any jobs table.
+ * jobs.published_jobs and jobs.catalog_status views (crawler migrations 009, 011, 012, and 013).
+ * It has no rights on any jobs table.
  */
 @Service
 public class Jobs {
@@ -45,6 +46,17 @@ public class Jobs {
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String COLUMNS =
       "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at";
+
+  /**
+   * Detail-only projection from migrations 011 and 012. List and preview queries do not select
+   * these. Suggested years are not a hard experience filter.
+   */
+  static final String FACT_COLUMNS =
+      "pay_min,pay_max,pay_unit,pay_basis,stipend_min,stipend_max,stipend_unit,foreign_pay,suggested_min,suggested_max,suggested_label,"
+          + "employer_numeric_experience,experience_months_min,experience_months_max,published_work_mode,work_mode_from_description";
+
+  static final int MONEY_LIMIT = 1_000_000_000;
+  static final Pattern FOREIGN_PAY = Pattern.compile("[A-Z]{3} \\d{4,12}(-\\d{4,12})?");
 
   final Accounts a;
   final JdbcTemplate read;
@@ -397,7 +409,11 @@ public class Jobs {
     long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
     var rows =
         read.query(
-            "SELECT " + COLUMNS + ",apply_url,description FROM jobs.published_jobs WHERE id=?",
+            "SELECT "
+                + COLUMNS
+                + ",apply_url,description,"
+                + FACT_COLUMNS
+                + " FROM jobs.published_jobs WHERE id=?",
             (rs, i) -> {
               var out = card(rs);
               String apply = rs.getString("apply_url");
@@ -405,6 +421,7 @@ public class Jobs {
               Text text = description(rs.getBytes("description"));
               out.put("description", text.value());
               out.put("descriptionTruncated", text.truncated());
+              facts(rs, out);
               return out;
             },
             id);
@@ -435,6 +452,97 @@ public class Jobs {
 
   static Integer year(Integer value) {
     return value == null || value < 0 || value > 60 ? null : value;
+  }
+
+  static Integer month(Integer value) {
+    return value == null || value < 0 || value > 720 ? null : value;
+  }
+
+  static Integer money(Integer value) {
+    return value == null || value < 0 || value > MONEY_LIMIT ? null : value;
+  }
+
+  /** Private detail facts. Employer numbers and ambiguous legacy years suppress the suggestion. */
+  static void facts(ResultSet rs, Map<String, Object> out) throws SQLException {
+    String workMode = rs.getString("published_work_mode");
+    out.put("workMode", workMode);
+    out.put(
+        "workModeFromDescription", workMode != null && rs.getBoolean("work_mode_from_description"));
+    Integer monthsMin = month(rs.getObject("experience_months_min", Integer.class));
+    Integer monthsMax = month(rs.getObject("experience_months_max", Integer.class));
+    if (monthsMin != null && monthsMax != null && monthsMin > monthsMax) {
+      monthsMin = null;
+      monthsMax = null;
+    }
+    boolean employerNumber = rs.getBoolean("employer_numeric_experience");
+    Object yearsMin = out.get("experienceMin");
+    Object yearsMax = out.get("experienceMax");
+    boolean stated =
+        employerNumber
+            || yearsMin != null
+            || yearsMax != null
+            || monthsMin != null
+            || monthsMax != null;
+    if (!employerNumber
+        && Integer.valueOf(0).equals(yearsMin)
+        && Integer.valueOf(1).equals(yearsMax)) {
+      out.put("experienceMin", null);
+      out.put("experienceMax", null);
+    }
+    out.put("experienceMonthsMin", monthsMin);
+    out.put("experienceMonthsMax", monthsMax);
+    Integer payMin = money(rs.getObject("pay_min", Integer.class));
+    Integer payMax = money(rs.getObject("pay_max", Integer.class));
+    if (payMin != null && payMax != null && payMin > payMax) {
+      payMin = null;
+      payMax = null;
+    }
+    String unit = rs.getString("pay_unit");
+    if ((!"INR/year".equals(unit) && !"INR/month".equals(unit))
+        || (payMin == null && payMax == null)) {
+      unit = null;
+      payMin = null;
+      payMax = null;
+    }
+    String basis = rs.getString("pay_basis");
+    if (unit == null || (!"ctc".equals(basis) && !"fixed".equals(basis))) basis = null;
+    Integer stipendMin = money(rs.getObject("stipend_min", Integer.class));
+    Integer stipendMax = money(rs.getObject("stipend_max", Integer.class));
+    if (stipendMin != null && stipendMax != null && stipendMin > stipendMax) {
+      stipendMin = null;
+      stipendMax = null;
+    }
+    String stipendUnit = rs.getString("stipend_unit");
+    if (!"INR/month".equals(stipendUnit) || (stipendMin == null && stipendMax == null)) {
+      stipendUnit = null;
+      stipendMin = null;
+      stipendMax = null;
+    }
+    String foreign = rs.getString("foreign_pay");
+    if (foreign == null || !FOREIGN_PAY.matcher(foreign).matches()) foreign = null;
+    Integer suggestedMin = year(rs.getObject("suggested_min", Integer.class));
+    Integer suggestedMax = year(rs.getObject("suggested_max", Integer.class));
+    String suggestedLabel = rs.getString("suggested_label");
+    if (stated
+        || suggestedMin == null
+        || suggestedMax == null
+        || suggestedMin > suggestedMax
+        || !"Naukri24x7 suggested".equals(suggestedLabel)) {
+      suggestedMin = null;
+      suggestedMax = null;
+      suggestedLabel = null;
+    }
+    out.put("payMin", payMin);
+    out.put("payMax", payMax);
+    out.put("payUnit", unit);
+    out.put("payBasis", basis);
+    out.put("stipendMin", stipendMin);
+    out.put("stipendMax", stipendMax);
+    out.put("stipendUnit", stipendUnit);
+    out.put("foreignPay", foreign);
+    out.put("suggestedMin", suggestedMin);
+    out.put("suggestedMax", suggestedMax);
+    out.put("suggestedLabel", suggestedLabel);
   }
 
   static String clip(String raw, int limit, String fallback) {

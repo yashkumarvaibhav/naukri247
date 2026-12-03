@@ -5,7 +5,6 @@ package extract
 
 import (
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
 // Input is one posting. LocationMode is the mode the location filter already
@@ -30,29 +28,26 @@ type Input struct {
 
 // Result is the facts worth storing. DetailsJSON is canonical.
 type Result struct {
-	WorkMode            string
-	WorkSource          string
-	OfficeDays          *int16
-	JobType             string
-	DurationMonths      *int16
-	Exp                 parse.Experience
-	Seniority           string
-	SeniorityConfidence string
-	Shift               string
-	EducationLevel      string
-	MinCGPA             *float64
-	BatchYears          []int16
-	NoticeDays          *int16
-	Fresher             bool
-	Pay                 parse.Pay
-	BondMonths          *int16
-	BondAmount          *int32
-	ViaAgency           bool
-	AgencyConfidence    string
-	ApplyBy             *time.Time
-	StartDate           *time.Time
-	InternalOnly        bool
-	DetailsJSON         []byte
+	WorkMode       string
+	WorkSource     string
+	OfficeDays     *int16
+	JobType        string
+	DurationMonths *int16
+	Coverage
+	Shift            string
+	EducationLevel   string
+	MinCGPA          *float64
+	BatchYears       []int16
+	NoticeDays       *int16
+	Pay              parse.Pay
+	BondMonths       *int16
+	BondAmount       *int32
+	ViaAgency        bool
+	AgencyConfidence string
+	ApplyBy          *time.Time
+	StartDate        *time.Time
+	InternalOnly     bool
+	DetailsJSON      []byte
 }
 
 // Run extracts part-1 fields. API workplace, employment, and compensation
@@ -66,9 +61,7 @@ func Run(in Input) Result {
 		v := int16(d) // #nosec G115 -- durationMonths only returns 1..36.
 		r.DurationMonths = &v
 	}
-	r.Exp = parse.ParseExperience(in.Title, text)
 	r.WorkMode, r.OfficeDays, r.WorkSource = workMode(in)
-	r.Seniority, r.SeniorityConfidence = seniority(in.Title, r.JobType, r.Exp)
 	r.Shift = shiftOf(in.Title + "\n" + text)
 	edu, fields, batches := eligibility(text)
 	r.EducationLevel = edu.Level
@@ -79,15 +72,13 @@ func Run(in Input) Result {
 	r.BondMonths, r.BondAmount = bond(text)
 	r.ViaAgency, r.AgencyConfidence = agency(text)
 	r.ApplyBy, r.StartDate = dates(text)
-	r.Fresher = fresher(in.Title, text, r)
-	secs := jd.Split(text)
-	reqSkills, prefSkills, years := skillSplit(in.Title, secs)
+	r.Coverage = ExtractCoverage(in.Title, text, r.JobType)
 	certs := certifications(text)
 	langs := spokenLanguages(text)
 	jdLen := jdLength(text)
 	jdLang := jdLanguage(text)
 	hasFile, fileURL := jd.EmptyWithAttachment(text, in.HTML)
-	r.DetailsJSON = buildDetails(r, edu, fields, reqSkills, prefSkills, years, certs, langs, jdLen, jdLang, hasFile, fileURL).marshal()
+	r.DetailsJSON = buildDetails(r, edu, fields, certs, langs, jdLen, jdLang, hasFile, fileURL).marshal()
 	return r
 }
 
@@ -254,7 +245,7 @@ func officeDays(text string) (int, bool) {
 }
 
 func seniority(title, jobType string, exp parse.Experience) (string, string) {
-	if s, ok := seniorityTitle(title, jobType); ok {
+	if s, ok := titleSeniority(title, jobType); ok {
 		return s, "high"
 	}
 	if !exp.Known || exp.MaxOnly {
@@ -271,42 +262,6 @@ func seniority(title, jobType string, exp parse.Experience) (string, string) {
 		return "entry", "medium"
 	}
 }
-
-func seniorityTitle(title, jobType string) (string, bool) {
-	t := strings.ToLower(title)
-	skipIntern := jobType == "full-time" || jobType == "contract" || jobType == "part-time"
-	switch {
-	case !skipIntern && internRe.MatchString(t):
-		return "intern", true
-	case directorRe.MatchString(t):
-		return "director+", true
-	case principalRe.MatchString(t):
-		return "principal", true
-	case managerRe.MatchString(t):
-		return "manager", true
-	case leadRe.MatchString(t):
-		return "lead/staff", true
-	case seniorRe.MatchString(t):
-		return "senior", true
-	case entryRe.MatchString(t):
-		return "entry", true
-	case midRe.MatchString(t):
-		return "mid", true
-	default:
-		return "", false
-	}
-}
-
-var (
-	internRe    = regexp.MustCompile(`(?i)\b(intern(?:ship)?s?|trainee)\b`)
-	directorRe  = regexp.MustCompile(`(?i)\b(director|vice president|\bvp\b|head of|chief)\b`)
-	principalRe = regexp.MustCompile(`(?i)\bprincipal\b`)
-	managerRe   = regexp.MustCompile(`(?i)\bmanager\b`)
-	leadRe      = regexp.MustCompile(`(?i)\b(staff|tech lead|\blead\b)\b`)
-	seniorRe    = regexp.MustCompile(`(?i)\b(senior|\bsr\.?\b)\b`)
-	entryRe     = regexp.MustCompile(`(?i)\b(junior|fresher|new grad|entry[- ]level)\b`)
-	midRe       = regexp.MustCompile(`(?i)\bmid[- ]level\b`)
-)
 
 func shiftOf(blob string) string {
 	switch {
@@ -354,23 +309,6 @@ var (
 	dur3 = regexp.MustCompile(`(?i)\b(\d+)\s*-?\s*month\s+(?:internship|apprenticeship)\b`)
 )
 
-func fresher(title, text string, r Result) bool {
-	if r.JobType == "internship" || r.JobType == "apprenticeship" {
-		return true
-	}
-	structured := r.JobType == "full-time" || r.JobType == "contract" || r.JobType == "part-time"
-	if r.Seniority == "intern" && !structured {
-		return true
-	}
-	if r.Seniority == "entry" && !(r.Exp.MonthsKnown && r.Exp.MonthsMin > 12) {
-		return true
-	}
-	if len(r.BatchYears) > 0 {
-		return true
-	}
-	return parse.FresherFriendlyRole(title, text, r.Exp, r.JobType)
-}
-
 func jdLength(text string) int {
 	n := 0
 	for _, r := range text {
@@ -407,16 +345,8 @@ func jdLanguage(text string) string {
 	return ""
 }
 
-func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []skillYear, certs, langs []string, jdLen int, jdLang string, hasFile bool, fileURL string) Details {
-	var d Details
-	conf := "high"
-	if r.Seniority != "" {
-		c := r.SeniorityConfidence
-		if c == "" {
-			c = conf
-		}
-		d.Seniority = &strFact{Value: r.Seniority, Source: "rules", Confidence: c}
-	}
+func buildDetails(r Result, edu eduFacts, fields, certs, langs []string, jdLen int, jdLang string, hasFile bool, fileURL string) Details {
+	var d = r.Coverage.details()
 	if r.JobType != "" && r.JobType != "unknown" {
 		d.JobType = &strFact{Value: r.JobType, Source: "rules", Confidence: "high"}
 	}
@@ -435,18 +365,6 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 	}
 	if r.Shift != "" {
 		d.Shift = &strFact{Value: r.Shift, Source: "rules", Confidence: "high"}
-	}
-	if r.Exp.Known {
-		if !r.Exp.MaxOnly {
-			d.ExpMin = &intFact{Value: r.Exp.Min, Source: "rules", Confidence: "high"}
-		}
-		if !r.Exp.MaxNil {
-			d.ExpMax = &intFact{Value: r.Exp.Max, Source: "rules", Confidence: "high"}
-		}
-	}
-	if r.Exp.MonthsKnown {
-		d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
-		d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
 	}
 	if edu.Level != "" {
 		d.EducationLevel = &strFact{Value: edu.Level, Source: "rules", Confidence: "high"}
@@ -469,15 +387,6 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 	}
 	if len(r.BatchYears) > 0 {
 		d.BatchYears = &strsFact{Value: yearsAsStrings(r.BatchYears), Source: "rules", Confidence: "high"}
-	}
-	if len(req) > 0 {
-		d.SkillsRequired = &strsFact{Value: req, Source: "rules", Confidence: "high"}
-	}
-	if len(pref) > 0 {
-		d.SkillsPreferred = &strsFact{Value: pref, Source: "rules", Confidence: "high"}
-	}
-	if len(years) > 0 {
-		d.SkillYears = &yearsFact{Value: years, Source: "rules", Confidence: "high"}
 	}
 	if len(certs) > 0 {
 		d.Certifications = &strsFact{Value: certs, Source: "rules", Confidence: "high"}
@@ -515,9 +424,6 @@ func buildDetails(r Result, edu eduFacts, fields, req, pref []string, years []sk
 	}
 	if r.BondAmount != nil {
 		d.BondAmount = &intFact{Value: int(*r.BondAmount), Source: "rules", Confidence: "high"}
-	}
-	if r.Fresher {
-		d.FresherFriendly = &boolFact{Value: true, Source: "rules", Confidence: "high"}
 	}
 	if r.ViaAgency {
 		c := r.AgencyConfidence
@@ -558,18 +464,4 @@ func yearsAsStrings(v []int16) []string {
 		out[i] = strconv.Itoa(int(n))
 	}
 	return out
-}
-
-func skillSplit(title string, secs jd.Sections) (req, pref []string, years []skillYear) {
-	dict := skills.LoadExtraction()
-	if strings.TrimSpace(secs.Requirements) != "" {
-		req = dict.Extract(secs.Requirements)
-	}
-	if strings.TrimSpace(secs.Preferred) != "" {
-		pref = dict.Extract(secs.Preferred)
-	}
-	years = skillYears(dict, secs.Requirements+"\n"+title)
-	sort.Strings(req)
-	sort.Strings(pref)
-	return req, pref, years
 }
