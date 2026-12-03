@@ -100,12 +100,16 @@ The original 80-job audit sample is copied verbatim to
 abstentions. They leave the maximum empty for an open minimum. The scoring matches both bounds
 per job. Wrong bounds count as both an extra and a miss. The 80 jobs were selected for legacy
 experience values and the observations are clipped excerpts, so this evaluation does not
-estimate live prevalence.
+estimate live prevalence. The older 329-snippet fixture shares 13 posting IDs with this sample.
+The audit windows carry additional context and all 80 rows remain in the requested score.
 
-The skills holdout uses 132 previously unscored clauses from the orchestration archive
+The skills holdout uses 128 independently labelled clauses from the orchestration archive
 `audits/data/hidden-fresh-01e.csv`. Source row and clause indexes identify the excerpts. Labels
 cover requirements, duties and preferred evidence. Named qualification terms absent from
-the dictionary count as misses. The labels and text were committed before scoring.
+the dictionary count as misses. The labels and text were committed before scoring. Four clauses
+from the initial 132-row set duplicated or contained text from the old skill fixture. Those
+clauses were excluded from the held-out result. Skill rules and the remaining labels stayed
+fixed.
 
 The original extractor's first score was recorded before changing the years rules.
 [Crawler baseline evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47006540343)

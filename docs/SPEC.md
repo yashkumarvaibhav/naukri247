@@ -201,7 +201,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
-  months) with `details.employer_numeric_experience` and original month bounds where applicable. Explicit
+  months) with `details.employer_numeric_experience` and original month bounds where applicable. Numeric
+  evidence can occur throughout the description. Role-wide experience takes precedence over narrower
+  skill durations. Preferred-only amounts, company history, benefits and incompatible education-dependent
+  ranges do not supply a role-wide requirement. Explicit
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
   range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction
@@ -231,7 +234,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
   independent batches, committing the version with the job, skill links and search fields. It preserves
   listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
-  the version migration and prints stable before/after counts for the published feed.
+  migration 015 and prints stable before/after counts for the published feed.
 - **CR-15 Model-assisted classification on Mudit's GPU (D-036):** rules decide the clear cases (clear keep / clear
   drop by title or department). **Every posting the rules can't decide clearly** (ambiguous title, JD-stage decisions)
   and every kept posting's sub-domain tagging go to a **free open-source instruct model** (permissive licence,
