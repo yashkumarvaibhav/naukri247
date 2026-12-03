@@ -64,6 +64,7 @@ type Options struct {
 	OnVerify func(VerifyLine)
 	decLog   *decisionLog
 	attach   *atomic.Int64
+	latePass bool
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -72,6 +73,8 @@ type Summary struct {
 	BoardsNotModified int
 	BoardsFailed      int
 	Failures          []BoardFailure
+	Deferred429       []BoardFailure
+	Platforms         map[string]PlatformSummary
 	Seen              int
 	Kept              int
 	New               int
@@ -88,6 +91,11 @@ type Summary struct {
 	Truncated         []string
 	Robots            []httpclient.Finding
 	HTTP              map[string]httpclient.HostMetrics
+}
+
+type PlatformSummary struct {
+	Scheduled, OK, NotModified, Failed, Truncated int
+	Deferred429, LateRetried, LateRecovered       int
 }
 
 func (s Summary) String() string {
@@ -111,6 +119,15 @@ type boardResult struct {
 	seen, kept, dropLoc, dropTech int
 	new, updated, expired, merged int
 	line                          string
+	retryAt                       time.Time
+	failedBoardID                 int64
+	failureStatus, failureMessage string
+}
+
+type boardOutcome struct {
+	board seed.Board
+	boardResult
+	lateAttempted bool
 }
 
 // Run fetches every selected board, keeps India tech jobs, and stores them.
@@ -149,44 +166,31 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if n == 0 {
 		return Summary{Duration: time.Since(started)}, nil
 	}
-	regular, workdayBoards, kekaBoards, zohoBoards := splitBoards(boards, started)
-	results := make(chan boardResult, n)
-	var wg sync.WaitGroup
-	startWorkers := func(queue []seed.Board, limit int) {
-		jobs := make(chan seed.Board, len(queue))
-		for _, b := range queue {
-			jobs <- b
-		}
-		close(jobs)
-		for range min(len(queue), limit) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for b := range jobs {
-					results <- crawlOne(ctx, opt, b, enc)
-				}
-			}()
-		}
-	}
-	startWorkers(regular, 32)
-	startWorkers(workdayBoards, 1)
-	startWorkers(kekaBoards, 1)
-	startWorkers(zohoBoards, 1)
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-	var sum Summary
-	for r := range results {
+	sum := Summary{Platforms: make(map[string]PlatformSummary)}
+	count := func(r boardOutcome, late bool) {
 		fmt.Fprintln(opt.Out, r.line)
+		platform := sum.Platforms[r.board.Platform]
+		platform.Scheduled++
+		if late {
+			platform.Deferred429++
+		}
+		if r.lateAttempted {
+			platform.LateRetried++
+			if (r.ok && !r.truncated) || r.notModified {
+				platform.LateRecovered++
+			}
+		}
 		if r.ok {
 			sum.BoardsOK++
+			platform.OK++
 		}
 		if r.notModified {
 			sum.BoardsNotModified++
+			platform.NotModified++
 		}
 		if r.failure.Reason != "" {
 			sum.Failures = append(sum.Failures, r.failure)
+			platform.Failed++
 		}
 		sum.Seen += r.seen
 		sum.Kept += r.kept
@@ -198,12 +202,46 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.DropTech += r.dropTech
 		if r.truncated {
 			sum.BoardsTruncated++
+			platform.Truncated++
 			sum.Truncated = append(sum.Truncated, r.name)
+		}
+		sum.Platforms[r.board.Platform] = platform
+	}
+	var lateBoards []seed.Board
+	deferred := make(map[seed.Board]boardResult)
+	for r := range runBoardPass(boards, started, func(b seed.Board) boardOutcome {
+		return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc)}
+	}) {
+		if !r.retryAt.IsZero() {
+			fmt.Fprintf(opt.Out, "%s status=deferred_429 reason=%s\n", boardLabel(r.board), r.failure.Reason)
+			sum.Deferred429 = append(sum.Deferred429, r.failure)
+			deferred[r.board] = r.boardResult
+			lateBoards = append(lateBoards, r.board)
+			continue
+		}
+		count(r, false)
+	}
+	if len(lateBoards) > 0 {
+		opt.latePass = true
+		opt.Client.RecheckRateLimitedRobots()
+		for r := range runBoardPass(lateBoards, time.Time{}, func(b seed.Board) boardOutcome {
+			first := deferred[b]
+			if !opt.Client.WaitForLateRetry(ctx, first.retryAt) {
+				recordFailure(ctx, opt, first.failedBoardID, first.failureStatus, first.failureMessage)
+				return boardOutcome{board: b, boardResult: first}
+			}
+			return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc), lateAttempted: true}
+		}) {
+			count(r, true)
 		}
 	}
 	sum.BoardsFailed = len(sum.Failures)
 	sort.Slice(sum.Failures, func(i, j int) bool {
 		a, b := sum.Failures[i], sum.Failures[j]
+		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
+	})
+	sort.Slice(sum.Deferred429, func(i, j int) bool {
+		a, b := sum.Deferred429[i], sum.Deferred429[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
 	sort.Strings(sum.Truncated)
@@ -233,6 +271,37 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		})
 	}
 	return sum, nil
+}
+
+func runBoardPass(boards []seed.Board, started time.Time, run func(seed.Board) boardOutcome) <-chan boardOutcome {
+	regular, workday, keka, zoho := splitBoards(boards, started)
+	results := make(chan boardOutcome, len(boards))
+	var wg sync.WaitGroup
+	start := func(queue []seed.Board, workers int) {
+		jobs := make(chan seed.Board, len(queue))
+		for _, board := range queue {
+			jobs <- board
+		}
+		close(jobs)
+		for range min(len(queue), workers) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for board := range jobs {
+					results <- run(board)
+				}
+			}()
+		}
+	}
+	start(regular, 32)
+	start(workday, 1)
+	start(keka, 1)
+	start(zoho, 1)
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+	return results
 }
 
 // Scheduled crawls start eight hours apart. Rotate which third of the Workday
@@ -565,14 +634,24 @@ func failedResult(b seed.Board, status, reason string) boardResult {
 
 func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
 	status, msg := classify(err)
-	if opt.Applier != nil && boardID != 0 && ctx.Err() == nil {
-		_ = opt.Applier.MarkBoardFailure(ctx, boardID, status, msg)
-	}
 	reason := status
 	if status == "forbidden" {
 		reason = "http_403"
 	}
-	return failedResult(b, status, reason)
+	result := failedResult(b, status, reason)
+	if until, limited := httpclient.RateLimitUntil(err); limited && !opt.latePass {
+		result.retryAt, result.failedBoardID = until, boardID
+		result.failureStatus, result.failureMessage = status, msg
+	} else {
+		recordFailure(ctx, opt, boardID, status, msg)
+	}
+	return result
+}
+
+func recordFailure(ctx context.Context, opt Options, boardID int64, status, msg string) {
+	if opt.Applier != nil && boardID != 0 && ctx.Err() == nil {
+		_ = opt.Applier.MarkBoardFailure(ctx, boardID, status, msg)
+	}
 }
 
 func classify(err error) (string, string) {

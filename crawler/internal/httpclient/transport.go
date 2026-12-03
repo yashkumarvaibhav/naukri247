@@ -19,6 +19,8 @@ type politeTransport struct {
 	next   http.RoundTripper
 }
 
+const family429Cooldown = 15 * time.Second
+
 // Gate every HTTP hop, including redirects, until its response body is closed.
 func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	c := t.client
@@ -70,19 +72,28 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	c.noteResponse(host, res.StatusCode)
+	var rateLimitedUntil time.Time
 	if family != nil && retryable(res.StatusCode) {
 		attempt, _ := ctx.Value(attemptKey{}).(int)
-		family.retryAt = time.Now().Add(retryWait(res.Header, attempt))
+		wait := retryWait(res.Header, attempt)
+		if res.StatusCode == http.StatusTooManyRequests {
+			wait = max(wait, family429Cooldown)
+		}
+		family.retryAt = time.Now().Add(wait)
 		family.retryStatus = res.StatusCode
+		if res.StatusCode == http.StatusTooManyRequests {
+			rateLimitedUntil = family.retryAt
+		}
 	}
-	res.Body = &limitedBody{ReadCloser: res.Body, release: done}
+	res.Body = &limitedBody{ReadCloser: res.Body, release: done, rateLimitedUntil: rateLimitedUntil}
 	return res, nil
 }
 
 type limitedBody struct {
 	io.ReadCloser
-	release func()
-	once    sync.Once
+	release          func()
+	once             sync.Once
+	rateLimitedUntil time.Time
 }
 
 func (b *limitedBody) Close() error {
@@ -131,7 +142,7 @@ func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl) erro
 	}
 	if time.Until(g.retryAt) > c.retryAfterMax {
 		<-g.slot
-		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus}
+		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus, until: g.retryAt}
 	}
 	c.mu.Lock()
 	delay := h.delay

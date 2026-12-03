@@ -36,12 +36,83 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 func TestIndiaHRFamiliesPaceEveryHopThroughBodyClose(t *testing.T) {
 	t.Run("keka", func(t *testing.T) {
 		t.Parallel()
-		checkFamilyPacing(t, "keka", "https://alpha.keka.com", "https://beta.keka.com", time.Second)
+		checkFamilyPacing(t, "keka", "https://alpha.keka.com", "https://beta.keka.com", FamilyMinGap)
 	})
 	t.Run("zoho", func(t *testing.T) {
 		t.Parallel()
-		checkFamilyPacing(t, "zohorecruit", "https://alpha.zohorecruit.com", "https://beta.zohorecruit.in", time.Second)
+		checkFamilyPacing(t, "zohorecruit", "https://alpha.zohorecruit.com", "https://beta.zohorecruit.in", FamilyMinGap)
 	})
+}
+
+func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
+	c := New(Options{UserAgent: version.UserAgent})
+	// A shared edge requires >1.5 s between starts across both clusters. This
+	// accepts the production 2 s gate and rejects the previous 1 s gate.
+	const edgeGap = 1500 * time.Millisecond
+	var mu sync.Mutex
+	var last time.Time
+	var robotsHits, listHits, detailHits, limited int
+	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		now := time.Now()
+		status := http.StatusOK
+		if now.Sub(last) < edgeGap {
+			status = http.StatusTooManyRequests
+			limited++
+		}
+		last = now
+		if req.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("unexpected user agent %q", req.Header.Get("User-Agent"))
+		}
+		switch {
+		case req.URL.Path == "/robots.txt":
+			robotsHits++
+		case req.Method == http.MethodPost:
+			listHits++
+		default:
+			detailHits++
+		}
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: http.NoBody}, nil
+	})}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, origin := range []string{"https://alpha.wd1.myworkdayjobs.com", "https://beta.wd5.myworkdayjobs.com"} {
+		wg.Go(func() {
+			if _, err := c.PostJSON(ctx, origin+"/jobs", []byte(`{}`), nil); err != nil {
+				t.Errorf("list %s: %v", origin, err)
+				return
+			}
+			if _, err := c.Get(ctx, origin+"/job/engineer", nil); err != nil {
+				t.Errorf("detail %s: %v", origin, err)
+			}
+		})
+	}
+	wg.Wait()
+	if limited != 0 || robotsHits != 2 || listHits != 2 || detailHits != 2 {
+		t.Fatalf("429=%d robots=%d list=%d details=%d", limited, robotsHits, listHits, detailHits)
+	}
+}
+
+func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
+	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent})
+	var robotsHits int
+	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		robotsHits++
+		if req.URL.Path != "/robots.txt" {
+			t.Errorf("jobs requested during robots failure: %s", req.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: http.NoBody}, nil
+	})}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, err := c.Get(ctx, "https://alpha.wd1.myworkdayjobs.com/jobs", nil)
+	until, limited := RateLimitUntil(err)
+	if !limited || !errors.Is(err, ErrRobotsUnavailable) || until.Sub(start) < 15*time.Second || robotsHits != 1 {
+		t.Fatalf("requests=%d rateLimited=%v delay=%s err=%v", robotsHits, limited, until.Sub(start), err)
+	}
 }
 
 func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Duration) {

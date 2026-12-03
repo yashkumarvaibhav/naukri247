@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 )
 
 // Config is the process configuration. Secrets stay in EnvFile / the environment.
@@ -48,7 +50,7 @@ func Load() (Config, error) {
 		HostRPS:           envFloat("HOST_RPS", 2),
 		HTTPTimeoutSec:    envInt("HTTP_TIMEOUT_SECONDS", 60),
 		WorkdayPageCap:    envInt("WORKDAY_PAGE_CAP", 100),
-		WorkdayGapMillis:  envInt("WORKDAY_MIN_GAP_MILLIS", 1000),
+		WorkdayGapMillis:  envInt("WORKDAY_MIN_GAP_MILLIS", int(httpclient.FamilyMinGap/time.Millisecond)),
 		RobotsCacheDir:    envStr("ROBOTS_CACHE_DIR", filepath.Join(os.Getenv("N247_HOME"), "out", "robots-cache")),
 		SRPageCap:         envInt("SR_PAGE_CAP", 50),
 		RetryAfterMaxSec:  envInt("RETRY_AFTER_MAX_SECONDS", 120),
@@ -74,7 +76,7 @@ func Load() (Config, error) {
 	if c.HTTPTimeoutSec < 5 {
 		c.HTTPTimeoutSec = 5
 	}
-	c.WorkdayGapMillis = max(1000, min(c.WorkdayGapMillis, 300_000))
+	c.WorkdayGapMillis = max(int(httpclient.FamilyMinGap/time.Millisecond), min(c.WorkdayGapMillis, 300_000))
 	if c.WorkdayPageCap < 1 {
 		c.WorkdayPageCap = 1
 	}

@@ -22,6 +22,9 @@ import (
 
 const maxBody = 32 << 20
 
+// FamilyMinGap is the production start-to-start floor for the shared ATS edges.
+const FamilyMinGap = 2 * time.Second
+
 // Errors returned to callers. Boards stop on ErrForbidden and ErrRobotsDisallowed.
 var (
 	ErrRobotsDisallowed  = errors.New("robots.txt disallows this path")
@@ -41,6 +44,42 @@ type StatusError struct {
 type FamilyCooldownError struct {
 	Family string
 	Status int
+	until  time.Time
+}
+
+type rateLimitError struct {
+	status *StatusError
+	until  time.Time
+}
+
+func (e *rateLimitError) Error() string { return e.status.Error() }
+func (e *rateLimitError) Unwrap() error { return e.status }
+
+// RateLimitUntil identifies a 429 or a skipped hop during a 429 family
+// cooldown, and returns the earliest time a late retry may start.
+func RateLimitUntil(err error) (time.Time, bool) {
+	var limit *rateLimitError
+	var cooldown *FamilyCooldownError
+	switch {
+	case errors.As(err, &limit):
+		return limit.until, true
+	case errors.As(err, &cooldown) && cooldown.Status == http.StatusTooManyRequests:
+		return cooldown.until, true
+	default:
+		return time.Time{}, false
+	}
+}
+
+// WaitForLateRetry keeps the original Retry-After, the configured wait cap,
+// and the remaining crawl budget in force for a deferred board.
+func (c *Client) WaitForLateRetry(ctx context.Context, until time.Time) bool {
+	if time.Until(until) > c.retryAfterMax {
+		return false
+	}
+	if deadline, ok := ctx.Deadline(); ok && !until.Before(deadline) {
+		return false
+	}
+	return waitContext(ctx, time.Until(until)) == nil
 }
 
 func (e *FamilyCooldownError) Error() string {
@@ -80,10 +119,11 @@ type Finding struct {
 
 // Response is a completed HTTP call.
 type Response struct {
-	Status int
-	Header http.Header
-	Body   []byte
-	ETag   string
+	Status        int
+	Header        http.Header
+	Body          []byte
+	ETag          string
+	familyRetryAt time.Time
 }
 
 // Client fetches URLs politely. One client is one crawl run (robots cached).
@@ -182,7 +222,7 @@ func New(opt Options) *Client {
 		opt.RetryAfterMax = 120 * time.Second
 	}
 	if opt.WorkdayGap <= 0 {
-		opt.WorkdayGap = time.Second
+		opt.WorkdayGap = FamilyMinGap
 	}
 	tr := &http.Transport{
 		MaxIdleConns:        opt.GlobalConcurrency,
@@ -206,8 +246,8 @@ func New(opt Options) *Client {
 		hosts:          map[string]*hostCtl{},
 		robots:         map[string]*robotsEntry{},
 		workday:        newFamilyGate("workday", opt.WorkdayGap),
-		keka:           newFamilyGate("keka", time.Second),
-		zoho:           newFamilyGate("zohorecruit", time.Second),
+		keka:           newFamilyGate("keka", FamilyMinGap),
+		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
 		cacheDir:       opt.RobotsCacheDir,
 		finding:        map[string]Finding{},
 		metrics:        map[string]HostMetrics{},
@@ -357,12 +397,22 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 			return res, nil
 		}
 		status := &StatusError{Status: res.Status, Path: u.Path}
+		var failure error = status
 		wait := retryWait(res.Header, attempt)
-		if wait > c.retryAfterMax {
-			return res, fmt.Errorf("%w: %w", ErrRetryAfterTooLong, status)
+		familyLimited := !res.familyRetryAt.IsZero()
+		if res.Status == http.StatusTooManyRequests {
+			until := time.Now().Add(wait)
+			if familyLimited {
+				until = res.familyRetryAt
+				wait = time.Until(until)
+			}
+			failure = &rateLimitError{status: status, until: until}
 		}
-		if attempt == c.maxRetries {
-			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, status)
+		if wait > c.retryAfterMax {
+			return res, fmt.Errorf("%w: %w", ErrRetryAfterTooLong, failure)
+		}
+		if familyLimited || attempt == c.maxRetries {
+			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, failure)
 		}
 		if err := c.doSleep(ctx, wait); err != nil {
 			return res, err
@@ -392,6 +442,9 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 	defer resp.Body.Close()
 	out := Response{Status: resp.StatusCode, Header: resp.Header.Clone(), ETag: resp.Header.Get("ETag")}
 	if retryable(out.Status) {
+		if body, ok := resp.Body.(*limitedBody); ok {
+			out.familyRetryAt = body.rateLimitedUntil
+		}
 		return out, nil
 	}
 	limit := maxBody

@@ -682,7 +682,7 @@ func TestFailureSummaryAndInactiveSeeds(t *testing.T) {
 		{200, 401, 1, "http_401"},
 		{200, 404, 1, "http_404"},
 		{200, 410, 1, "http_410"},
-		{200, 429, 2, "http_429"},
+		{200, 429, 4, "http_429"},
 		{200, 503, 2, "http_503"},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
@@ -711,6 +711,74 @@ func TestFailureSummaryAndInactiveSeeds(t *testing.T) {
 				t.Fatalf("summary=%+v jobs=%d applied=%d err=%v", sum, jobs.Load(), fake.applied, err)
 			}
 		})
+	}
+}
+
+func TestLate429RetryRechecksRobotsBeforeCrawling(t *testing.T) {
+	var robotsHits, jobHits atomic.Int32
+	var firstRobotAt atomic.Pointer[time.Time]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			if robotsHits.Add(1) == 1 {
+				now := time.Now()
+				firstRobotAt.Store(&now)
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			if time.Since(*firstRobotAt.Load()) < time.Second {
+				t.Error("retried robots before Retry-After")
+			}
+			return
+		}
+		if robotsHits.Load() != 2 {
+			t.Error("jobs requested before a usable robots policy")
+		}
+		jobHits.Add(1)
+		_, _ = io.WriteString(w, `{"total":0,"jobPostings":[]}`)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	fake := &fakeApply{}
+	sum, err := Run(ctx, Options{
+		Client:  httpclient.New(httpclient.Options{HostRPS: 1000, MaxRetries: 0, RobotsCacheDir: t.TempDir()}),
+		Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{
+			{Platform: "workday", Company: "First", Tenant: "first", WD: "wd1", Site: "Careers"},
+			{Platform: "workday", Company: "Second", Tenant: "second", WD: "wd5", Site: "Careers"},
+		},
+	})
+	want := PlatformSummary{Scheduled: 2, OK: 2, Deferred429: 2, LateRetried: 2, LateRecovered: 2}
+	if err != nil || sum.BoardsOK != 2 || len(sum.Deferred429) != 2 || sum.BoardsFailed != 0 ||
+		sum.Platforms["workday"] != want || robotsHits.Load() != 2 || jobHits.Load() != 2 ||
+		fake.applied != 2 || len(fake.failed) != 0 || !fake.run.CatalogRefresh {
+		t.Fatalf("summary=%+v robots=%d jobs=%d applied=%d failed=%v err=%v",
+			sum, robotsHits.Load(), jobHits.Load(), fake.applied, fake.failed, err)
+	}
+}
+
+func TestLate429RetrySkipsWhenRetryAfterExceedsRemainingBudget(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "20")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	fake := &fakeApply{}
+	sum, err := Run(ctx, Options{
+		Client:  httpclient.New(httpclient.Options{MaxRetries: 0}),
+		Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Platform: "workday", Company: "First", Tenant: "first", WD: "wd1", Site: "Careers"}},
+	})
+	want := PlatformSummary{Scheduled: 1, Failed: 1, Deferred429: 1}
+	if err != nil || sum.BoardsFailed != 1 || sum.Failures[0].Reason != "robots_429" ||
+		sum.Platforms["workday"] != want || hits.Load() != 1 || fake.applied != 0 ||
+		!reflect.DeepEqual(fake.failed, []string{"robots_429"}) || fake.run.CatalogRefresh {
+		t.Fatalf("summary=%+v requests=%d applied=%d failed=%v err=%v", sum, hits.Load(), fake.applied, fake.failed, err)
 	}
 }
 
