@@ -129,10 +129,11 @@ func TestWorkdayRetryAfterBlocksOtherTenantAndLeavesOtherHostsRunning(t *testing
 		return res, nil
 	})}
 	ctx := context.Background()
-	for _, tenant := range []string{"a", "b"} {
-		if _, err := c.Get(ctx, "https://"+tenant+".wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
-			t.Fatalf("tenant %s: %v", tenant, err)
-		}
+	if _, err := c.Get(ctx, "https://a.wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
+		t.Fatalf("first tenant: %v", err)
+	}
+	if _, err := c.Get(ctx, "https://b.wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrWorkdayCooldown) {
+		t.Fatalf("second tenant: %v", err)
 	}
 	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil || calls.Load() != 1 {
 		t.Fatalf("other host error=%v Workday calls=%d", err, calls.Load())

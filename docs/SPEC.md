@@ -171,14 +171,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   sites' own JSON APIs. Never LinkedIn, Indeed or Naukri pages.
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
-- **CR-2 Politeness (hard rule):** user agent `naukri247-bot/<version> (+https://naukri247.tech/bot)`; obey
-  `robots.txt` for every host (cached per run); ≤2 parallel requests and ~2 requests/second per host; global
-  concurrency limit (default 16); timeouts; on 429/503 obey `Retry-After` and retry at most 3 times with back-off;
-  on 403 stop that board for the run. If a platform's robots.txt disallows its job API, skip it and report it.
-  No workarounds of any kind. **robots.txt status codes follow RFC 9309:** 2xx → obey the rules; 3xx → follow up to 5
-  redirects; 4xx other than 429 → no rules (e.g. Ashby's API host answers 401); 429 → back off and treat the host as
-  disallowed for this run; 5xx / timeout / unreachable → treat as fully disallowed for this run. Honour `Crawl-delay`
-  (Lever asks for 1 s).
+- **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
+  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The defaults are ≤2 parallel requests and
+  2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
+  one in-flight slot through response-body close and a gap of at least 1 s between request starts
+  (`WORKDAY_MIN_GAP_MILLIS`, 1000 or higher). The family gate includes robots, list and detail requests,
+  redirects and retries. Each network hop has a timeout.
+  On 429 or 503, wait at least the exponential backoff and honour a longer `Retry-After`
+  (seconds or HTTP date), with at most three retries. A `Retry-After` beyond the cap (default 120 s)
+  skips the request. Workday shares the cooldown across tenants for the rest of the wait. A jobs 403 stops the board.
+  **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
+  no-rules policy for 4xx other than 429 are cached across invocations for up to 24 h, shortened by
+  `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
+  otherwise under the working directory. A robots 429 or 503 may retry robots only. An unresolved 429,
+  5xx, timeout or other fetch failure disallows jobs for that origin for the run and supplies no reusable policy.
+  A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
   Fetch descriptions only for **new** postings that pass the India filter and are either kept or **ambiguous** by
   title (CR-6 stage 2) — Greenhouse list without content, Workday detail calls; Lever and Ashby lists include them.
@@ -225,10 +232,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
   boards verified to return 200 and at least one India/India-remote job, across the allowed platforms. Source it
   **India-first**: Indian product companies, unicorns and funded startups, and the big global capability centres
-  (GCCs) — not US new-grad lists.
+  (GCCs) — not US new-grad lists. An optional `inactive_reason` keeps the historical row and excludes it from
+  crawl and seed verification. Inactive seeds do not generate missing-job observations.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
-  expired, bytes downloaded, duration. Optional `HEALTHCHECKS_PING_URL`.
+  expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
+  platform, board identity and reason (such as `robots_429`, `robots` for a policy denial, `http_401`, `http_404`, `http_410` or `timeout`). A Workday failure includes its site.
+  Optional `HEALTHCHECKS_PING_URL`.
 - **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
   experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
@@ -253,8 +263,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     public job data only.
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
-- **CR-13 Schedule (later milestone):** API crawls at 06:00, 13:00, 19:00 IST; browser pages and full Workday
-  sweeps at 02:00 IST; company discovery weekly.
+- **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
+  The crawler CLI gives the run 4 h 45 min before cancellation and summary output. It runs sequential Workday
+  boards alongside the other platforms and rotates the first third of the Workday queue by eight-hour UTC
+  slot. Work unfinished at the deadline is reported as failed and does not advance missing-job counters.
+  Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
   `~/Crypto_Paper_2/naukri247/go/` (`source env.sh` sets GOROOT/GOPATH/GOCACHE inside the folder), code copied with
   rsync, run with `nice -n 19`, under ~1 GB RAM, secrets from `config/crawler.env`.

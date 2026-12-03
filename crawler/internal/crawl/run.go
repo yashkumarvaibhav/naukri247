@@ -240,7 +240,7 @@ func splitBoards(boards []seed.Board, started time.Time) (regular, workday []see
 			regular = append(regular, b)
 		}
 	}
-	slot := int((started.UTC().Hour() / 8) % 3)
+	slot := started.UTC().Hour() / 8
 	pivot := len(workday) * slot / 3
 	return regular, append(workday[pivot:], workday[:pivot]...)
 }
@@ -524,13 +524,13 @@ func boardKey(b seed.Board) string {
 }
 
 func boardLabel(b seed.Board) string {
-	return b.Platform + "/" + boardKey(b)
+	return b.Platform + "/" + b.Key()
 }
 
 func failedResult(b seed.Board, status, reason string) boardResult {
 	return boardResult{
 		failure: BoardFailure{Company: b.Company, Platform: b.Platform, Board: boardKey(b), Reason: reason},
-		line:    fmt.Sprintf("%s status=%s reason=%s", boardLabel(b), status, reason),
+		line:    fmt.Sprintf("%s status=%s reason=%s", b.Platform+"/"+boardKey(b), status, reason),
 	}
 }
 

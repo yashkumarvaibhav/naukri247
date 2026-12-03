@@ -1,139 +1,140 @@
-company,domain,platform,token,tenant,site,wd,india_based,how_found
-AiPrise,aiprise.com,ashby,aiprise,,,,false,verified
-Atlan,atlan.com,ashby,atlan,,,,true,verified
-Avoca,avoca.ai,ashby,avoca,,,,false,verified
-Better,better.com,ashby,better-mortgage,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://better.com/about-us/careers -> observed ATS link https://jobs.ashbyhq.com/better-mortgage
-kAIgentic,kaigentic.com,ashby,kaigentic,,,,true,verified
-Meraki Labs,meraki-labs.com,ashby,Meraki-Labs,,,,true,verified
-Sarvam AI,sarvam.com,ashby,sarvam,,,,true,verified
-Airbnb,airbnb.com,greenhouse,airbnb,,,,false,verified
-AlphaSense India,alphasense.com,greenhouse,alphasenseindia,,,,false,verified
-Anthropic,anthropic.com,greenhouse,anthropic,,,,false,verified
-AQR India,aqr.com,greenhouse,india,,,,false,verified
-Azurity India,azurity.com,greenhouse,azuritypharmaceuticalsindia,,,,false,verified
-Blenheim Chalcot India,blenheimchalcot.com,greenhouse,blenheimchalcotindia,,,,false,verified
-Bluevine India,bluevine.com,greenhouse,bluevineindia,,,,false,verified
-bswift India,bswift.com,greenhouse,bswiftindia,,,,false,verified
-Canonical,canonical.com,greenhouse,canonical,,,,false,verified
-Celigo,celigo.com,greenhouse,celigo,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.celigo.com/company/careers/ -> observed ATS link https://job-boards.greenhouse.io/celigo/jobs/8053829
-Cleo India,web.meetcleo.com,greenhouse,cleoindia,,,,false,verified
-CloudSEK,cloudsek.com,greenhouse,cloudsek,,,,true,verified
-Cockroach Labs,cockroachlabs.com,greenhouse,cockroachlabs,,,,false,verified
-Coinbase,coinbase.com,greenhouse,coinbase,,,,false,verified
-Databricks,databricks.com,greenhouse,databricks,,,,false,verified
-Datadog,datadoghq.com,greenhouse,datadog,,,,false,verified
-DoorDash India,doordash.com,greenhouse,doordashindia,,,,false,verified
-Druva,druva.com,greenhouse,druva,,,,true,verified
-Elastic,elastic.co,greenhouse,elastic,,,,false,verified
-Fastly,fastly.com,greenhouse,fastly,,,,false,verified
-Figma,figma.com,greenhouse,figma,,,,false,verified
-Fivetran,fivetran.com,greenhouse,fivetran,,,,false,verified
-Forma.ai India,forma.ai,greenhouse,formaaiinc3,,,,false,verified
-GitLab,gitlab.com,greenhouse,gitlab,,,,false,verified
-Glance,glance.com,greenhouse,glance,,,,true,verified
-Grafana Labs,grafana.com,greenhouse,grafanalabs,,,,false,verified
-Groww,groww.in,greenhouse,groww,,,,true,verified
-HackerRank,hackerrank.com,greenhouse,hackerrank,,,,true,verified
-Hudl India,hudl.com,greenhouse,hudlindia,,,,false,verified
-InMobi,inmobi.com,greenhouse,inmobi,,,,true,verified
-JFrog,jfrog.com,greenhouse,jfrog,,,,false,verified
-Klaviyo,klaviyo.com,greenhouse,klaviyo,,,,false,verified
-LaunchDarkly,launchdarkly.com,greenhouse,launchdarkly,,,,false,verified
-Lyft,lyft.com,greenhouse,lyft,,,,false,verified
-Mixpanel,mixpanel.com,greenhouse,mixpanel,,,,false,verified
-MongoDB,mongodb.com,greenhouse,mongodb,,,,false,verified
-New Relic,newrelic.com,greenhouse,newrelic,,,,false,verified
-Observe.AI,observe.ai,greenhouse,observeai,,,,true,verified
-Okta,okta.com,greenhouse,okta,,,,false,verified
-PayPay India,paypay.ne.jp,greenhouse,pay2dc,,,,false,verified
-Pinterest,pinterest.com,greenhouse,pinterest,,,,false,verified
-Pippin Title India,pippintitle.com,greenhouse,pippintitleindia,,,,false,verified
-PlanetScale,planetscale.com,greenhouse,planetscale,,,,false,verified
-PubMatic,pubmatic.com,greenhouse,pubmatic,,,,false,verified
-Pure Storage,purestorage.com,greenhouse,purestorage,,,,false,verified
-Razorpay,razorpay.com,greenhouse,razorpaysoftwareprivatelimited,,,,true,verified
-Rubrik,rubrik.com,greenhouse,rubrik,,,,false,verified
-Sigmoid,sigmoid.com,greenhouse,sigmoid,,,,true,verified
-slice,sliceit.com,greenhouse,slice,,,,true,verified
-SoFi,sofi.com,greenhouse,sofi,,,,false,verified
-Stripe,stripe.com,greenhouse,stripe,,,,false,verified
-Thoughtworks,thoughtworks.com,greenhouse,thoughtworks,,,,false,verified
-Twilio,twilio.com,greenhouse,twilio,,,,false,verified
-Vercel,vercel.com,greenhouse,vercel,,,,false,verified
-yugabyte,yugabyte.com,greenhouse,yugabyte,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.yugabyte.com/careers/ -> observed ATS link https://boards.greenhouse.io/yugabyte
-Zenoti,zenoti.com,greenhouse,zenoti,,,,true,verified
-Zscaler,zscaler.com,greenhouse,zscaler,,,,false,verified
-Adobe,adobe.com,jsonld,https://careers.adobe.com/us/en,,,,false,https://github.com/abhishek-ssingh/List-of-companies -> https://careers.adobe.com/us/en
-Capital One,capitalone.com,jsonld,https://www.capitalonecareers.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.capitalonecareers.com/
-OpenText,opentext.com,jsonld,https://careers.opentext.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.opentext.com/
-Teradata,teradata.com,jsonld,https://careers.teradata.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.teradata.com/
-CRED,cred.com,lever,cred,,,,true,verified
-Meesho,meesho.io,lever,meesho,,,,true,verified
-Mindtickle,mindtickle.com,lever,mindtickle,,,,true,verified
-Netomi,netomi.com,lever,netomi,,,,false,verified
-Pocket FM,pocketfm.com,lever,pocketfm,,,,true,verified
-Sprinto,sprinto.com,lever,Sprinto,,,,true,verified
-Zeta,zeta.tech,lever,zeta,,,,true,verified
-Checkmate,itsacheckmate.com,workable,itsacheckmate-dot-com,,,,false,public search -> https://apply.workable.com/itsacheckmate-dot-com/
-Igloo,iglooinsure.com,workable,iglooinsure,,,,false,public search -> https://apply.workable.com/iglooinsure/
-JoVE,jove.com,workable,jove,,,,false,public search -> https://apply.workable.com/jove/
-Leucine,leucine.ai,workable,leucine,,,,false,public search -> https://apply.workable.com/leucine/
-Lokal,getlokalapp.com,workable,lokal-app,,,,true,public search -> https://apply.workable.com/lokal-app/
-Maxwell Energy,maxwellenergy.co,workable,maxwellenergy,,,,false,public search -> https://apply.workable.com/maxwellenergy/
-Mercari India,mercari.com,workable,mercari-india,,,,false,public search -> https://apply.workable.com/mercari-india/
-Mindera,mindera.com,workable,minderacraft,,,,false,public search -> https://apply.workable.com/minderacraft/
-Navarino,navarino.co.uk,workable,navarino,,,,false,public search -> https://apply.workable.com/navarino/
-Tecsys,tecsys.com,workable,tecsys,,,,false,public search -> https://apply.workable.com/tecsys/
-Trackier,trackier.com,workable,cloudstuff,,,,false,public search -> https://apply.workable.com/cloudstuff/
-Adobe,adobe.com,workday,,adobe,external_experienced,wd5,false,verified
-Airbus,airbus.com,workday,,ag,Airbus,wd3,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.airbus.com/careers.html -> observed ATS link https://ag.wd3.myworkdayjobs.com/Airbus
-Amgen,amgen.com,workday,,amgen,Careers,wd1,false,verified
-Analog Devices,analog.com,workday,,analogdevices,External,wd1,false,verified
-Applied Materials,appliedmaterials.com,workday,,amat,External,wd1,false,verified
-ASML,asml.com,workday,,asml,asmlext1,wd3,false,verified
-AstraZeneca,astrazeneca.com,workday,,astrazeneca,Careers,wd3,false,verified
-Autodesk,autodesk.com,workday,,autodesk,Ext,wd1,false,verified
-BlackRock,blackrock.com,workday,,blackrock,BlackRock_Professional,wd1,false,verified
-Boeing,boeing.com,workday,,boeing,EXTERNAL_CAREERS,wd1,false,verified
-Broadcom,broadcom.com,workday,,broadcom,External_Career,wd1,false,verified
-BrowserStack,browserstack.com,workday,,browserstack,External,wd3,true,verified
-Capital One,capitalone.com,workday,,capitalone,Capital_One,wd12,false,verified
-Cisco,cisco.com,workday,,cisco,Cisco_Careers,wd5,false,verified
-Citi,citi.com,workday,,citi,2,wd5,false,verified
-Cloudera,cloudera.com,workday,,cloudera,External_Career,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.cloudera.com/careers.html -> observed ATS link https://cloudera.wd5.myworkdayjobs.com/External_Career
-CVS Health,cvshealth.com,workday,,cvshealth,CVS_Health_Careers,wd1,false,verified
-F5,f5.com,workday,,ffive,f5jobs,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.f5.com/company/careers/ -> observed ATS link https://ffive.wd5.myworkdayjobs.com/f5jobs
-FLSmidth,flsmidth.com,workday,,flsmidth,FLS_Global,wd3,false,verified
-Gartner,gartner.com,workday,,gartner,EXT,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.gartner.com/ -> observed ATS link https://gartner.wd5.myworkdayjobs.com/EXT/job/Mumbai/Coordinator--PSS_114468-1/apply
-GE HealthCare,gehealthcare.com,workday,,gehc,GEHC_ExternalSite,wd5,false,verified
-GE Vernova,gevernova.com,workday,,gevernova,vernova_externalsite,wd5,false,verified
-Genpact,genpact.com,workday,,genpact,External_Careers,wd108,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.genpact.com/careers -> observed ATS link https://genpact.wd108.myworkdayjobs.com/External_Careers
-GlobalFoundries,gf.com,workday,,globalfoundries,External,wd1,false,verified
-Hitachi,hitachi.com,workday,,hitachi,Hitachi,wd1,false,verified
-HP,hp.com,workday,,hp,EXTEU-AC-CareerSite,wd5,false,verified
-HPE,hpe.com,workday,,hpe,Jobsathpe,wd5,false,verified
-Intel,intel.com,workday,,intel,External,wd1,false,verified
-IQVIA,iqvia.com,workday,,iqvia,IQVIA,wd1,false,verified
-KLA,kla.com,workday,,kla,Search,wd1,false,verified
-Marsh McLennan,marsh.com,workday,,mmc,MMC,wd1,false,verified
-Mastercard,mastercard.com,workday,,mastercard,CorporateCareers,wd1,false,verified
-Medtronic,medtronic.com,workday,,medtronic,MedtronicCareers,wd1,false,verified
-Micron,micron.com,workday,,micron,External,wd1,false,verified
-Motorola Solutions,motorolasolutions.com,workday,,motorolasolutions,Careers,wd5,false,verified
-Novartis,novartis.com,workday,,novartis,Novartis_Careers,wd3,false,verified
-NVIDIA,nvidia.com,workday,,nvidia,NVIDIAExternalCareerSite,wd5,false,verified
-Palo Alto Networks,paloaltonetworks.com,workday,,paloaltonetworks,panwexternalcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.paloaltonetworks.com/en/ -> observed ATS link https://paloaltonetworks.wd5.myworkdayjobs.com/en-US/panwexternalcareers/introduceYourself?clientRequestID=06f06ca6dae2441d99391ed600fc2265
-PayPal,paypal.com,workday,,paypal,jobs,wd1,false,verified
-Pfizer,pfizer.com,workday,,pfizer,PfizerCareers,wd1,false,verified
-Quantiphi,quantiphi.com,workday,,quantiphi,Careers_at_Quantiphi,wd1,true,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://quantiphi.com/careers/ -> observed ATS link https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi
-Rockwell Automation,rockwellautomation.com,workday,,rockwellautomation,External_Rockwell_Automation,wd1,false,verified
-Salesforce,salesforce.com,workday,,salesforce,External_Career_Site,wd12,false,verified
-Shell,shell.com,workday,,shell,ShellCareers,wd3,false,verified
-Sprinklr,sprinklr.com,workday,,sprinklr,careers,wd1,true,https://github.com/abhishek-ssingh/List-of-companies -> https://sprinklr.wd1.myworkdayjobs.com/careers
-Stryker,stryker.com,workday,,stryker,StrykerCareers,wd1,false,verified
-Target,target.com,workday,,target,targetcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://corporate.target.com/careers -> observed ATS link https://target.wd5.myworkdayjobs.com/targetcareers/login?redirect=%2Ftargetcareers%2FuserHome
-Thermo Fisher,thermofisher.com,workday,,thermofisher,ThermoFisherCareers,wd5,false,verified
-Trimble,trimble.com,workday,,trimble,TrimbleCareers,wd1,false,verified
-Unisys,unisys.com,workday,,unisys,External,wd5,false,verified
-Varian,varian.com,workday,,onehealthineers,SHSJB,wd3,false,verified
-Workday,workday.com,workday,,workday,Workday,wd5,false,verified
+company,domain,platform,token,tenant,site,wd,india_based,how_found,inactive_reason
+AiPrise,aiprise.com,ashby,aiprise,,,,false,verified,
+Atlan,atlan.com,ashby,atlan,,,,true,verified,
+Avoca,avoca.ai,ashby,avoca,,,,false,verified,
+Better,better.com,ashby,better-mortgage,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://better.com/about-us/careers -> observed ATS link https://jobs.ashbyhq.com/better-mortgage,
+kAIgentic,kaigentic.com,ashby,kaigentic,,,,true,verified,
+Meraki Labs,meraki-labs.com,ashby,Meraki-Labs,,,,true,verified,
+Sarvam AI,sarvam.com,ashby,sarvam,,,,true,verified,
+Thoughtworks,thoughtworks.com,ashby,thoughtworks,,,,false,https://www.thoughtworks.com/en-in/careers/jobs/62de561f-b140-49df-97ff-33c488077598 -> https://jobs.ashbyhq.com/thoughtworks/embed; public posting API verified 2026-12-03,
+Airbnb,airbnb.com,greenhouse,airbnb,,,,false,verified,
+AlphaSense India,alphasense.com,greenhouse,alphasenseindia,,,,false,verified,
+Anthropic,anthropic.com,greenhouse,anthropic,,,,false,verified,
+AQR India,aqr.com,greenhouse,india,,,,false,verified,
+Azurity India,azurity.com,greenhouse,azuritypharmaceuticalsindia,,,,false,verified,
+Blenheim Chalcot India,blenheimchalcot.com,greenhouse,blenheimchalcotindia,,,,false,verified,
+Bluevine India,bluevine.com,greenhouse,bluevineindia,,,,false,verified,
+bswift India,bswift.com,greenhouse,bswiftindia,,,,false,verified,
+Canonical,canonical.com,greenhouse,canonical,,,,false,verified,
+Celigo,celigo.com,greenhouse,celigo,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.celigo.com/company/careers/ -> observed ATS link https://job-boards.greenhouse.io/celigo/jobs/8053829,
+Cleo India,web.meetcleo.com,greenhouse,cleoindia,,,,false,verified,
+CloudSEK,cloudsek.com,greenhouse,cloudsek,,,,true,verified,
+Cockroach Labs,cockroachlabs.com,greenhouse,cockroachlabs,,,,false,verified,
+Coinbase,coinbase.com,greenhouse,coinbase,,,,false,verified,
+Databricks,databricks.com,greenhouse,databricks,,,,false,verified,
+Datadog,datadoghq.com,greenhouse,datadog,,,,false,verified,
+DoorDash India,doordash.com,greenhouse,doordashindia,,,,false,verified,
+Druva,druva.com,greenhouse,druva,,,,true,verified,
+Elastic,elastic.co,greenhouse,elastic,,,,false,verified,
+Fastly,fastly.com,greenhouse,fastly,,,,false,verified,
+Figma,figma.com,greenhouse,figma,,,,false,verified,
+Fivetran,fivetran.com,greenhouse,fivetran,,,,false,verified,
+Forma.ai India,forma.ai,greenhouse,formaaiinc3,,,,false,verified,
+GitLab,gitlab.com,greenhouse,gitlab,,,,false,verified,
+Glance,glance.com,greenhouse,glance,,,,true,verified,
+Grafana Labs,grafana.com,greenhouse,grafanalabs,,,,false,verified,
+Groww,groww.in,greenhouse,groww,,,,true,verified,
+HackerRank,hackerrank.com,greenhouse,hackerrank,,,,true,verified,
+Hudl India,hudl.com,greenhouse,hudlindia,,,,false,verified,
+InMobi,inmobi.com,greenhouse,inmobi,,,,true,verified,
+JFrog,jfrog.com,greenhouse,jfrog,,,,false,verified,
+Klaviyo,klaviyo.com,greenhouse,klaviyo,,,,false,verified,
+LaunchDarkly,launchdarkly.com,greenhouse,launchdarkly,,,,false,verified,
+Lyft,lyft.com,greenhouse,lyft,,,,false,verified,
+Mixpanel,mixpanel.com,greenhouse,mixpanel,,,,false,verified,
+MongoDB,mongodb.com,greenhouse,mongodb,,,,false,verified,
+New Relic,newrelic.com,greenhouse,newrelic,,,,false,verified,
+Observe.AI,observe.ai,greenhouse,observeai,,,,true,verified,
+Okta,okta.com,greenhouse,okta,,,,false,verified,
+PayPay India,paypay.ne.jp,greenhouse,pay2dc,,,,false,verified,
+Pinterest,pinterest.com,greenhouse,pinterest,,,,false,verified,
+Pippin Title India,pippintitle.com,greenhouse,pippintitleindia,,,,false,verified,
+PlanetScale,planetscale.com,greenhouse,planetscale,,,,false,verified,
+PubMatic,pubmatic.com,greenhouse,pubmatic,,,,false,verified,
+Pure Storage,purestorage.com,greenhouse,purestorage,,,,false,verified,
+Razorpay,razorpay.com,greenhouse,razorpaysoftwareprivatelimited,,,,true,verified,
+Rubrik,rubrik.com,greenhouse,rubrik,,,,false,verified,
+Sigmoid,sigmoid.com,greenhouse,sigmoid,,,,true,verified,
+slice,sliceit.com,greenhouse,slice,,,,true,verified,
+SoFi,sofi.com,greenhouse,sofi,,,,false,verified,
+Stripe,stripe.com,greenhouse,stripe,,,,false,verified,
+Thoughtworks,thoughtworks.com,greenhouse,thoughtworks,,,,false,verified,http_404 confirmed on public Greenhouse board; replaced by employer-linked Ashby board
+Twilio,twilio.com,greenhouse,twilio,,,,false,verified,
+Vercel,vercel.com,greenhouse,vercel,,,,false,verified,
+yugabyte,yugabyte.com,greenhouse,yugabyte,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.yugabyte.com/careers/ -> observed ATS link https://boards.greenhouse.io/yugabyte,
+Zenoti,zenoti.com,greenhouse,zenoti,,,,true,verified,
+Zscaler,zscaler.com,greenhouse,zscaler,,,,false,verified,
+Adobe,adobe.com,jsonld,https://careers.adobe.com/us/en,,,,false,https://github.com/abhishek-ssingh/List-of-companies -> https://careers.adobe.com/us/en,http_410 on legacy JSON-LD source; official listings link to existing adobe/external_experienced Workday seed
+Capital One,capitalone.com,jsonld,https://www.capitalonecareers.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.capitalonecareers.com/,
+OpenText,opentext.com,jsonld,https://careers.opentext.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.opentext.com/,
+Teradata,teradata.com,jsonld,https://careers.teradata.com/,,,,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://careers.teradata.com/,http_404 in scheduled crawl; current public careers portal uses GR8 People with no supported connector
+CRED,cred.com,lever,cred,,,,true,verified,
+Meesho,meesho.io,lever,meesho,,,,true,verified,
+Mindtickle,mindtickle.com,lever,mindtickle,,,,true,verified,
+Netomi,netomi.com,lever,netomi,,,,false,verified,
+Pocket FM,pocketfm.com,lever,pocketfm,,,,true,verified,
+Sprinto,sprinto.com,lever,Sprinto,,,,true,verified,
+Zeta,zeta.tech,lever,zeta,,,,true,verified,
+Checkmate,itsacheckmate.com,workable,itsacheckmate-dot-com,,,,false,public search -> https://apply.workable.com/itsacheckmate-dot-com/,
+Igloo,iglooinsure.com,workable,iglooinsure,,,,false,public search -> https://apply.workable.com/iglooinsure/,
+JoVE,jove.com,workable,jove,,,,false,public search -> https://apply.workable.com/jove/,
+Leucine,leucine.ai,workable,leucine,,,,false,public search -> https://apply.workable.com/leucine/,
+Lokal,getlokalapp.com,workable,lokal-app,,,,true,public search -> https://apply.workable.com/lokal-app/,
+Maxwell Energy,maxwellenergy.co,workable,maxwellenergy,,,,false,public search -> https://apply.workable.com/maxwellenergy/,
+Mercari India,mercari.com,workable,mercari-india,,,,false,public search -> https://apply.workable.com/mercari-india/,
+Mindera,mindera.com,workable,minderacraft,,,,false,public search -> https://apply.workable.com/minderacraft/,
+Navarino,navarino.co.uk,workable,navarino,,,,false,public search -> https://apply.workable.com/navarino/,
+Tecsys,tecsys.com,workable,tecsys,,,,false,public search -> https://apply.workable.com/tecsys/,
+Trackier,trackier.com,workable,cloudstuff,,,,false,public search -> https://apply.workable.com/cloudstuff/,
+Adobe,adobe.com,workday,,adobe,external_experienced,wd5,false,verified,
+Airbus,airbus.com,workday,,ag,Airbus,wd3,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.airbus.com/careers.html -> observed ATS link https://ag.wd3.myworkdayjobs.com/Airbus,
+Amgen,amgen.com,workday,,amgen,Careers,wd1,false,verified,
+Analog Devices,analog.com,workday,,analogdevices,External,wd1,false,verified,
+Applied Materials,appliedmaterials.com,workday,,amat,External,wd1,false,verified,
+ASML,asml.com,workday,,asml,asmlext1,wd3,false,verified,
+AstraZeneca,astrazeneca.com,workday,,astrazeneca,Careers,wd3,false,verified,
+Autodesk,autodesk.com,workday,,autodesk,Ext,wd1,false,verified,
+BlackRock,blackrock.com,workday,,blackrock,BlackRock_Professional,wd1,false,verified,
+Boeing,boeing.com,workday,,boeing,EXTERNAL_CAREERS,wd1,false,verified,
+Broadcom,broadcom.com,workday,,broadcom,External_Career,wd1,false,verified,
+BrowserStack,browserstack.com,workday,,browserstack,External,wd3,true,verified,
+Capital One,capitalone.com,workday,,capitalone,Capital_One,wd12,false,verified,
+Cisco,cisco.com,workday,,cisco,Cisco_Careers,wd5,false,verified,
+Citi,citi.com,workday,,citi,2,wd5,false,verified,
+Cloudera,cloudera.com,workday,,cloudera,External_Career,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.cloudera.com/careers.html -> observed ATS link https://cloudera.wd5.myworkdayjobs.com/External_Career,
+CVS Health,cvshealth.com,workday,,cvshealth,CVS_Health_Careers,wd1,false,verified,
+F5,f5.com,workday,,ffive,f5jobs,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.f5.com/company/careers/ -> observed ATS link https://ffive.wd5.myworkdayjobs.com/f5jobs,
+FLSmidth,flsmidth.com,workday,,flsmidth,FLS_Global,wd3,false,verified,
+Gartner,gartner.com,workday,,gartner,EXT,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.gartner.com/ -> observed ATS link https://gartner.wd5.myworkdayjobs.com/EXT/job/Mumbai/Coordinator--PSS_114468-1/apply,
+GE HealthCare,gehealthcare.com,workday,,gehc,GEHC_ExternalSite,wd5,false,verified,
+GE Vernova,gevernova.com,workday,,gevernova,vernova_externalsite,wd5,false,verified,
+Genpact,genpact.com,workday,,genpact,External_Careers,wd108,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://www.genpact.com/careers -> observed ATS link https://genpact.wd108.myworkdayjobs.com/External_Careers,
+GlobalFoundries,gf.com,workday,,globalfoundries,External,wd1,false,verified,
+Hitachi,hitachi.com,workday,,hitachi,Hitachi,wd1,false,verified,
+HP,hp.com,workday,,hp,EXTEU-AC-CareerSite,wd5,false,verified,
+HPE,hpe.com,workday,,hpe,Jobsathpe,wd5,false,verified,
+Intel,intel.com,workday,,intel,External,wd1,false,verified,
+IQVIA,iqvia.com,workday,,iqvia,IQVIA,wd1,false,verified,
+KLA,kla.com,workday,,kla,Search,wd1,false,verified,
+Marsh McLennan,marsh.com,workday,,mmc,MMC,wd1,false,verified,
+Mastercard,mastercard.com,workday,,mastercard,CorporateCareers,wd1,false,verified,
+Medtronic,medtronic.com,workday,,medtronic,MedtronicCareers,wd1,false,verified,
+Micron,micron.com,workday,,micron,External,wd1,false,verified,
+Motorola Solutions,motorolasolutions.com,workday,,motorolasolutions,Careers,wd5,false,verified,
+Novartis,novartis.com,workday,,novartis,Novartis_Careers,wd3,false,verified,
+NVIDIA,nvidia.com,workday,,nvidia,NVIDIAExternalCareerSite,wd5,false,verified,
+Palo Alto Networks,paloaltonetworks.com,workday,,paloaltonetworks,panwexternalcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://jobs.paloaltonetworks.com/en/ -> observed ATS link https://paloaltonetworks.wd5.myworkdayjobs.com/en-US/panwexternalcareers/introduceYourself?clientRequestID=06f06ca6dae2441d99391ed600fc2265,
+PayPal,paypal.com,workday,,paypal,jobs,wd1,false,verified,
+Pfizer,pfizer.com,workday,,pfizer,PfizerCareers,wd1,false,verified,
+Quantiphi,quantiphi.com,workday,,quantiphi,Careers_at_Quantiphi,wd1,true,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://quantiphi.com/careers/ -> observed ATS link https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi,
+Rockwell Automation,rockwellautomation.com,workday,,rockwellautomation,External_Rockwell_Automation,wd1,false,verified,
+Salesforce,salesforce.com,workday,,salesforce,External_Career_Site,wd12,false,verified,
+Shell,shell.com,workday,,shell,ShellCareers,wd3,false,verified,
+Sprinklr,sprinklr.com,workday,,sprinklr,careers,wd1,true,https://github.com/abhishek-ssingh/List-of-companies -> https://sprinklr.wd1.myworkdayjobs.com/careers,
+Stryker,stryker.com,workday,,stryker,StrykerCareers,wd1,false,verified,
+Target,target.com,workday,,target,targetcareers,wd5,false,https://github.com/Kaustubh-Natuskar/moreThanFAANGM -> https://corporate.target.com/careers -> observed ATS link https://target.wd5.myworkdayjobs.com/targetcareers/login?redirect=%2Ftargetcareers%2FuserHome,
+Thermo Fisher,thermofisher.com,workday,,thermofisher,ThermoFisherCareers,wd5,false,verified,
+Trimble,trimble.com,workday,,trimble,TrimbleCareers,wd1,false,verified,
+Unisys,unisys.com,workday,,unisys,External,wd5,false,verified,
+Varian,varian.com,workday,,onehealthineers,SHSJB,wd3,false,verified,
+Workday,workday.com,workday,,workday,Workday,wd5,false,verified,
