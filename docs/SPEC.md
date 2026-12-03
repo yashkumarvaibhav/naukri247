@@ -110,7 +110,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
   worldwide, or `location_unknown`; at least one known domain) with id, title, company, domains, locations,
   experience range, `job_type`, `posted_at`, `listed_at = COALESCE(posted_at, first_seen_at)`, apply URL and the
-  gzip description (CR-7). Migration `011_published_job_facts` (010 is reserved for Keka/Zoho) appends a typed
+  gzip description (CR-7). Migration `011_published_job_facts` appends a typed
   projection: India pay (`pay_min` / `pay_max`, `pay_unit` `INR/year` or `INR/month`, `pay_basis` `ctc` or `fixed`),
   stipend (`INR/month`), `foreign_pay`, `employer_numeric_experience`, `experience_months_min` /
   `experience_months_max`, and `suggested_min` / `suggested_max` / `suggested_label`. India pay and stipend
@@ -187,24 +187,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 ## 4. Crawler (milestone M1)
 
-- **CR-1 Sources (v0):** public job APIs of Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in
-  `AGENTS.md`). Later: Workable, Keka, Darwinbox, Zoho Recruit, schema.org `JobPosting` JSON-LD, sitemaps, custom
-  sites' own JSON APIs. Never LinkedIn, Indeed or Naukri pages.
-  **02c-1-lite (prepared, not verified live):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
+- **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
+  Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+  **02c-2 (D-082):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
   and Zoho Recruit `GET https://{account}.zohorecruit.{com|in}/jobs/{portal}` (portal defaults to `Careers`).
-  Migration `010` widens the platform check after `009` and does not change `jobs.published_jobs`. Darwinbox and
-  Freshteam stay paused. No seed promotion in this pass (`docs/reports/02c-1-lite-connector-prep.md`).
+  Migration `010` widens the platform check and leaves `jobs.published_jobs` intact. The migrator also applies
+  010 when 011–016 are already recorded. Darwinbox and Freshteam stay paused.
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The defaults are ≤2 parallel requests and
   2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 1 s between request starts
-  (`WORKDAY_MIN_GAP_MILLIS`, 1000 or higher). The family gate includes robots, list and detail requests,
+  (`WORKDAY_MIN_GAP_MILLIS`, 1000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
+  Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
+  Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
   On 429 or 503, wait at least the exponential backoff and honour a longer `Retry-After`
   (seconds or HTTP date), with at most three retries. A `Retry-After` beyond the cap (default 120 s)
-  skips the request. Workday shares the cooldown across tenants for the rest of the wait. A jobs 403 stops the board.
+  skips the request. Each family shares the cooldown across tenants for the rest of the wait.
+  A jobs 403 stops the board.
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
   no-rules policy for 4xx other than 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
@@ -236,7 +238,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   months) with `details.employer_numeric_experience` and original month bounds where applicable. Numeric
   evidence can occur throughout the description. Role-wide experience takes precedence over narrower
   skill durations. Preferred-only amounts, company history, benefits and incompatible education-dependent
-  ranges do not supply a role-wide requirement. Explicit
+  ranges do not supply a role-wide requirement. A parseable Keka or Zoho structured experience field takes
+  precedence over description text and is retained for re-extraction. Explicit
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
   range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction
@@ -252,17 +255,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
   no sources left is **deleted right away** after calling the pre-delete hook (the tracker snapshots jobs users
   applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
-  count as missing. A board failing 3 runs in a row is marked failing and reported.
+  count as missing. An empty or invalid Keka or Zoho portal is a board failure and contributes no misses.
+  A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
   boards verified to return 200 and at least one India/India-remote job, across the allowed platforms. Source it
   **India-first**: Indian product companies, unicorns and funded startups, and the big global capability centres
   (GCCs) — not US new-grad lists. An optional `inactive_reason` keeps the historical row and excludes it from
-  crawl and seed verification. Inactive seeds do not generate missing-job observations.
+  crawl and seed verification. Inactive seeds do not generate missing-job observations. 02c-2 adds 197 active
+  boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
+  and token. Each promoted row records `verified 2026-12-02` in `how_found`.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
-  platform, board identity and reason (such as `robots_429`, `robots` for a policy denial, `http_401`, `http_404`, `http_410` or `timeout`). A Workday failure includes its site.
+  platform, board identity and reason (such as `robots_429`, `http_403`, `http_404`, `timeout`,
+  `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
   Optional `HEALTHCHECKS_PING_URL`.
 - **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
   experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
@@ -289,8 +296,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
-  The crawler CLI gives the run 4 h 45 min before cancellation and summary output. It runs sequential Workday
-  boards alongside the other platforms and rotates the first third of the Workday queue by eight-hour UTC
+  The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Keka and Zoho
+  Recruit each have a sequential queue alongside the other platforms. It rotates the first third of the Workday queue by eight-hour UTC
   slot. Work unfinished at the deadline is reported as failed and does not advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in

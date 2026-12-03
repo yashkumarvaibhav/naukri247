@@ -493,4 +493,14 @@ Source preparation only. Carried forward from paused `6e7db8a` onto `7ae00af`. N
 
 ## 02c-1-lite coverage dispatch (2026-12-02, D-067)
 
-The frozen 709-row file was recounted offline and matches the audited inventory. No board was requested, `data/seed_boards.csv` is unchanged, and the live feed baseline is still the 2026-11-06 scheduled-crawl row in the orchestration coverage log (136 companies, 138 boards, 4,584 open jobs). That baseline was not re-read from Azure.
+The frozen 709-row file was recounted offline and matches the audited inventory. No board was requested, `data/seed_boards.csv` is unchanged at this dispatch checkpoint, and the live feed baseline is still the 2026-11-06 scheduled-crawl row in the orchestration coverage log (136 companies, 138 boards, 4,584 open jobs). That baseline was not re-read from Azure.
+
+## 02c-2 — Keka and Zoho Recruit activation (2026-12-03, D-082)
+
+| ID | Code and evidence |
+|---|---|
+| CR-1 / DM-1 / LJ-1 | Migration `010_platforms_keka_zoho.sql` admits Keka and Zoho alongside the existing platforms. `TestFreshExtractionMigration`, `TestUpgradeFrom003PreservesRows` and `TestMigrationFillsPlatformGapAfter016` cover versions 009–016, including late application of 010 and the existing publication view. |
+| CR-2 / CR-12 / CR-13 | `httpclient/transport.go` and `robots_cache.go` give each family one in-flight request, a 1 s minimum start gap, origin-specific persistent robots policies and shared Retry-After. `TestIndiaHRFamiliesPaceEveryHopThroughBodyClose`, `TestIndiaHRRetryAfterIsSharedOnlyWithinFamily`, `TestRobotsCacheReuseAndExpiry` and `TestWorkdayRotation` cover those paths and queues. The 4 h 45 min deadline continues to report unfinished boards. |
+| CR-5–CR-9 / CR-16 | `TestIndiaHRBoardsPublishAndKeepJobsOnEmptyOrInvalidPortal` checks full crawls with fixture responses and PostgreSQL. It checks company, city, domain, employer experience, and apply link from `jobs.published_jobs`, and stable sources through repeats and empty or invalid responses. `TestKekaAndZohoBoardsDedupAndExpire` covers cross-source dedup and the existing successful-miss lifecycle. `TestStructuredExperienceWinsOverDescription` checks API precedence and re-extraction from stored facts. |
+| CR-11 | `TestVerifiedKekaAndZohoSeedsMatchCheckpoint` checks the 197 scheduled rows against the 709-row checkpoint, including the 198 eligible rows before domain deduplication. |
+| LJ-7 | The qualifying ratio still uses complete successes and 304s over all scheduled boards. The [activation report](reports/02c-2-keka-zoho-activation.md) records the wider denominator, estimates, and first scheduled-crawl checks. |
