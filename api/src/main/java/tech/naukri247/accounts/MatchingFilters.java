@@ -8,7 +8,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Validates and canonicalizes the private search inputs before SQL or cursor binding. */
-record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
+record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sort) {
+  static final String BEST_MATCH = "best_match";
+  private static final String NEWEST = "newest";
   private static final Set<String> FIELDS =
       Set.of(
           "field",
@@ -31,7 +33,8 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
           "postedWithinDays",
           "minimumSalaryInr",
           "hideUnstatedSalary",
-          "showMore");
+          "showMore",
+          "sort");
 
   static MatchingFilters parse(
       JsonNode filters,
@@ -40,6 +43,8 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
       LocalDate asOf,
       ProfileCatalog catalog) {
     requireFields(filters, FIELDS);
+    String sort = filters.has("sort") ? filters.path("sort").asText() : BEST_MATCH;
+    if (!BEST_MATCH.equals(sort) && !NEWEST.equals(sort)) throw invalid();
     var field = filters.path("field");
     String domain = field.isMissingNode() ? "all" : string(field, 32).toLowerCase(Locale.ROOT);
     if (!Jobs.DOMAINS.contains(domain) && !Set.of("", "all", "both").contains(domain))
@@ -90,7 +95,7 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
             .hideUnstatedSalary(flag(filters, "hideUnstatedSalary", false))
             .asOf(asOf)
             .build();
-    return new MatchingFilters(search, flag(filters, "showMore", false));
+    return new MatchingFilters(search, flag(filters, "showMore", false), sort);
   }
 
   static void requireFields(JsonNode object, Set<String> allowed) {
@@ -103,7 +108,7 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore) {
     ObjectNode out = Profiles.JSON.valueToTree(search);
     out.remove("asOf");
     if (search.field() == null) out.remove("field");
-    return out.put("showMore", showMore);
+    return out.put("showMore", showMore).put("sort", sort);
   }
 
   private static List<String> preference(

@@ -78,6 +78,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "{\"filters\":{\"roles\":[\"not-a-role\"]}}",
             "{\"filters\":{\"locations\":\"Pune\"}}",
             "{\"filters\":{\"postedWithinDays\":11}}",
+            "{\"filters\":{\"sort\":\"oldest\"}}",
+            "{\"filters\":{\"sort\":null}}",
+            "{\"filters\":{\"sort\":1}}",
             "{\"filters\":{},\"filters\":{}}",
             "{} {}")) {
       error(post(person, input), 400, "invalid_matching_filters");
@@ -118,13 +121,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(initial.path("defaultSearch").isNull());
     assertEquals("pune", initial.path("profileFilters").path("locations").get(0).asText());
     assertEquals(2, initial.path("profileFilters").path("experienceMax").asInt());
+    assertEquals("best_match", initial.path("profileFilters").path("sort").asText());
 
     String defaultBody =
-        "{\"version\":0,\"filters\":{\"roles\":[],\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false}}";
+        "{\"version\":0,\"filters\":{\"roles\":[],\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false,\"sort\":\"newest\"}}";
     var defaults = searchData(200, "PUT", "/default", owner, defaultBody);
     assertTrue(defaults.path("filters").path("locations").isEmpty());
     assertTrue(defaults.path("filters").path("experienceMax").isNull());
     assertFalse(defaults.path("filters").path("remoteIndia").asBoolean());
+    assertEquals("newest", defaults.path("filters").path("sort").asText());
     assertEquals(
         defaults, searchData(200, "GET", "/preferences", owner, null).path("defaultSearch"));
     assertTrue(searchData(200, "GET", "/preferences", other, null).path("defaultSearch").isNull());
@@ -136,9 +141,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "POST",
             "/saved",
             owner,
-            "{\"name\":\"  Product work  \",\"filters\":{\"mustHaveSkills\":[\"Go\",\"golang\"]}}");
+            "{\"name\":\"  Product work  \",\"filters\":{\"mustHaveSkills\":[\"Go\",\"golang\"],\"sort\":\"newest\"}}");
     assertEquals("Product work", saved.path("name").asText());
     assertEquals(1, saved.path("filters").path("mustHaveSkills").size());
+    assertEquals("newest", saved.path("filters").path("sort").asText());
     error(
         searchCall("POST", "/saved", owner, "{\"name\":\"PRODUCT WORK\",\"filters\":{}}", true),
         409,
@@ -213,6 +219,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     error(
         searchCall(
             "POST", "/saved", owner, "{\"name\":\"Example\",\"filters\":{\"bogus\":true}}", true),
+        400,
+        "invalid_matching_filters");
+    error(
+        searchCall("PUT", "/default", owner, "{\"version\":0,\"filters\":{\"sort\":false}}", true),
         400,
         "invalid_matching_filters");
     error(
@@ -421,6 +431,48 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     error(post(alice, search(filters, next)), 409, "matching_profile_changed");
     clock.advance(Duration.ofMinutes(30));
     error(post(bob, search(filters, (String) other.get("next"))), 410, "matching_snapshot_expired");
+  }
+
+  @Test
+  void ordersWithinBandsAndBindsEachCursorToItsSort() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      for (long id = 100001; id <= 100023; id++) job(c, id, "Pune", 1, 2, GO);
+      job(c, 100024, "Pune", 1, 2, PYTHON);
+      s.executeUpdate("UPDATE jobs.jobs SET posted_at='2026-11-05' WHERE id=100001");
+      s.executeUpdate(
+          "UPDATE jobs.jobs SET posted_at='2026-11-06', locations='{}' WHERE id=100023");
+      s.executeUpdate("UPDATE jobs.jobs SET posted_at='2026-11-07' WHERE id=100024");
+    }
+    String filters = "\"experienceMin\":0,\"experienceMax\":2";
+    String bestMatch = filters + ",\"sort\":\"best_match\"";
+    String newest = filters + ",\"sort\":\"newest\"";
+
+    var best = page(person, search(filters, null));
+    assertEquals(List.of("100001", "100022", "100021"), slugs(best).subList(0, 3));
+    String bestCursor = (String) best.get("next");
+    assertNotNull(bestCursor);
+    error(post(person, search(newest, bestCursor)), 409, "matching_filters_changed");
+    var bestTail = page(person, search(bestMatch, bestCursor));
+    assertEquals(List.of("100003", "100002", "100023", "100024"), slugs(bestTail));
+
+    var recent = page(person, search(newest, null));
+    assertEquals(List.of("100023", "100001", "100022"), slugs(recent).subList(0, 3));
+    var lower = card(recent, "100023");
+    var higher = card(recent, "100001");
+    assertEquals("Strong match", lower.get("band"));
+    assertEquals(lower.get("band"), higher.get("band"));
+    assertTrue(
+        ((Number) lower.get("matchPercent")).intValue()
+            < ((Number) higher.get("matchPercent")).intValue());
+    String newestCursor = (String) recent.get("next");
+    assertNotNull(newestCursor);
+    assertNotEquals(bestCursor, newestCursor);
+    assertEquals(
+        List.of("100004", "100003", "100002", "100024"),
+        slugs(page(person, search(newest, newestCursor))));
   }
 
   @Test

@@ -127,8 +127,11 @@ final class MatchingJobs {
               }
               ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
             });
-    // SQL already ordered by listing freshness and stable ID. Java's stable sort groups by band.
-    ranked.sort(Comparator.comparingInt(Ranked::band));
+    // The stable sort retains SQL's listed_at DESC, id DESC order for ties.
+    Comparator<Ranked> order = Comparator.comparingInt(Ranked::band);
+    if (MatchingFilters.BEST_MATCH.equals(inputs.sort()))
+      order = order.thenComparing(Comparator.comparingInt(Ranked::score).reversed());
+    ranked.sort(order);
     long[] ids = new long[ranked.size()];
     byte[] scores = new byte[ranked.size()];
     for (int i = 0; i < ranked.size(); i++) {
