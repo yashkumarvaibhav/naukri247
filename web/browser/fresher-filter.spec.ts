@@ -86,7 +86,7 @@ test("fresher filter updates the list in place and the private labels fit in bot
       await clear.click();
       await expect(page).toHaveURL(/\/jobs\?field=hardware_electronics&type=full-time$/);
       await expect(page.locator("html")).toHaveAttribute("data-fresher-test", "same-document");
-      await expect(toggle).not.toBeChecked();
+      await expect(page.locator("#fresher")).not.toBeChecked();
       await expect(cards).toHaveCount(3);
     }
   }

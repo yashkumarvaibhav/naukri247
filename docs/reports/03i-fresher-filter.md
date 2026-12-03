@@ -48,8 +48,10 @@ empty results. They use the CI job fixture.
 
 The list and detail integration tests and API role verification passed on `bc6cee4`. The web and
 crawler workflows also passed on that commit. Earlier feedback found an incomplete synthetic paging row,
-an older card response assertion, and a badge markup assertion. The test fixtures and assertions were
-corrected before the documentation commit.
+an older card response assertion, and a badge markup assertion. The first browser pass also caught
+selectors that treated inline CSS as content, could not find the checkbox when the mobile rail was
+closed, or matched both the job type and fresher facts. The tests now check rendered badge markup,
+the checkbox state after clearing, and the named Job type fact.
 [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47021688077) ·
 [Web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47021688115) ·
 [Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47021688153)
