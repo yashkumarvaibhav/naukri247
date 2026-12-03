@@ -1,6 +1,6 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
 import { isolatedSession } from "./auth-fixture.ts";
-import { expect, test } from "./ci-test.ts";
+import { expect, onlyLoopback, test } from "./ci-test.ts";
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Matching needs the connected API");
 const ORIGIN = "http://127.0.0.1:4173";
@@ -8,7 +8,7 @@ const MATCH = "/api/matching/jobs";
 const MATCH_ROUTE = "**/api/matching/jobs";
 const skills = (names: string[]) => names.map(name => ({ name }));
 const CLIENT_PROFILE = {
-  basics: { name: "Matching Fixture", city: "Bengaluru" },
+  basics: { name: "Matching Fixture", headline: "Backend engineer", city: "Bengaluru" },
   experienceOverride: 15,
   projects: [{ title: "Synthetic portfolio project", oneLiner: "A small API", skills: skills(["Go", "PostgreSQL", "Docker"]) }],
   skills: skills(["Go", "PostgreSQL", "Docker", "Java", "Python"]),
@@ -31,7 +31,8 @@ async function saveProfile(page: Page, version = 0): Promise<void> {
     data: { version, profile: CLIENT_PROFILE },
   });
   expect(save.status(), await save.text()).toBe(200);
-  expect((await save.json()).computed.complete).toBe(true);
+  const { computed } = await save.json();
+  expect(computed.complete, JSON.stringify(computed.completion)).toBe(true);
 }
 
 async function layout(page: Page, info: TestInfo, state: string, theme: string, capture = true): Promise<void> {
@@ -96,6 +97,13 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     await expect(page.getByRole("heading", { name: "About the job" })).toBeAttached();
     await expect(page.getByRole("navigation", { name: "Jobs on this page" })).toContainText("of 20");
     await layout(page, info, "why-this-job", theme);
+    if (width === 1440) {
+      for (const extraWidth of [1280, 1920]) {
+        await page.setViewportSize({ width: extraWidth, height: 900 });
+        await layout(page, info, "why-this-job", theme, false);
+      }
+      await page.setViewportSize({ width, height: 900 });
+    }
     await page.getByRole("button", { name: "Next job" }).click();
     await expect(page.locator("#job-panel-title")).not.toHaveText("Software Engineering Intern");
     await expect(reasons).toBeVisible();
@@ -116,13 +124,6 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     await expect(refresh).toBeHidden();
     await expect(cards.first()).toBeVisible();
 
-    if (width === 1440) {
-      for (const extraWidth of [1280, 1920]) {
-        await page.setViewportSize({ width: extraWidth, height: 900 });
-        await layout(page, info, "list", theme, false);
-      }
-      await page.setViewportSize({ width, height: 900 });
-    }
     const url = new URL(page.url());
     expect(url.search).toBe("");
     const storage = await page.evaluate(() => [...Object.entries(localStorage), ...Object.entries(sessionStorage)]);
@@ -132,7 +133,9 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
 });
 
 test("appends the same search, refreshes arrivals, and edits private filters", async ({ page, request }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile-360" ? 360 : 1440, height: 900 });
   await isolatedSession(page, request, "match-paging-" + info.project.name);
+  await page.context().addCookies([{ name: "naukri247_theme", value: "dark", url: ORIGIN }]);
   await saveProfile(page);
   await page.route(MATCH_ROUTE, async route => {
     const input = route.request().postDataJSON();
@@ -160,6 +163,11 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   expect((await cards.evaluateAll(items => items.map(card => card.getAttribute("href")))).slice(0, 20)).toEqual(original);
   await expect(page.getByRole("button", { name: "New jobs — refresh" })).toBeVisible();
   await expect(page.getByText(/ranked the newest 20,000 eligible jobs/)).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await layout(page, info, "new-jobs", "dark");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await layout(page, info, "new-jobs", "light");
   await page.getByRole("button", { name: "Narrow search" }).click();
   await expect(page.getByLabel("Posted within")).toBeFocused();
   await page.getByLabel("Locations", { exact: true }).fill("Bengaluru");
@@ -178,4 +186,86 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await more.click();
   expect((await shown).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"], showMore: true } });
   await expect(page.getByRole("heading", { name: "Other matches", exact: true })).toBeVisible();
+});
+
+test("keeps errors in the view and resets private state after a profile save and account switch", async ({ page, request, browser }, info) => {
+  info.setTimeout(75_000);
+  await isolatedSession(page, request, "match-errors-" + info.project.name);
+  await saveProfile(page);
+  const errors = [
+    { status: 503, code: "matching_unavailable" },
+    { status: 429, code: "too_many_searches" },
+    { status: 400, code: "experience_order" },
+    { status: 409, code: "matching_filters_changed" },
+  ];
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(MATCH_ROUTE, async route => {
+    const error = errors.shift();
+    if (!error) return route.continue();
+    if (error.status === 503) await held;
+    await route.fulfill({ status: error.status, json: { code: error.code }, headers: { "retry-after": "2" } });
+  });
+
+  await page.goto("/jobs");
+  try {
+    await page.getByRole("button", { name: "For you", exact: true }).click();
+    await expect(page.getByText("FINDING MATCHES", { exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  const notice = page.locator("[data-match-message]");
+  await expect(notice).toContainText("Matches are taking a break.");
+  await expect(page.getByRole("button", { name: "All jobs", exact: true })).toBeVisible();
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await retry.click();
+  await expect(notice).toContainText("Too many searches at once.");
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect(notice).toContainText("The minimum experience must be at or below the maximum.");
+  await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await expect(notice).toContainText("Your search changed.");
+  await page.getByRole("button", { name: "Refresh results", exact: true }).click();
+  await expect(page.locator("[data-match-cards] .card").first()).toBeVisible();
+
+  await page.locator("#open-profile").click();
+  const profile = page.locator("#profile-panel");
+  await profile.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await profile.getByLabel("Headline", { exact: true }).fill("Fresh profile version");
+  const rerank = page.waitForResponse(response => matching(response.request()));
+  await profile.getByRole("button", { name: "Save profile", exact: true }).click();
+  const refreshed = await rerank;
+  expect(refreshed.status()).toBe(200);
+  expect(refreshed.request().postDataJSON()).toEqual({ filters: {} });
+  await expect(profile.getByText("Saved ✓", { exact: true })).toBeVisible();
+  await profile.locator("#profile-panel-close").click();
+
+  const other = await browser.newContext({ baseURL: ORIGIN });
+  try {
+    await onlyLoopback(other);
+    const otherPage = await other.newPage();
+    await isolatedSession(otherPage, request, "match-new-user-" + info.project.name);
+    const session = (await other.cookies()).find(cookie => cookie.name === "__Host-naukri247_session");
+    expect(session).toBeTruthy();
+    await page.context().addCookies([session!]);
+    const navigated = page.waitForEvent("framenavigated", { predicate: frame => frame === page.mainFrame() && frame.url() === ORIGIN + "/jobs" });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await navigated;
+    await expect(page.getByRole("button", { name: "All jobs", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-match-cards]")).toHaveCount(0);
+    await page.getByRole("button", { name: "For you", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Finish profile" })).toBeVisible();
+
+    await page.getByText("Account", { exact: true }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL("/signin");
+    await expect(page.getByRole("button", { name: "For you", exact: true })).toHaveCount(0);
+    const signedOut = await page.request.post(MATCH, { headers: { origin: ORIGIN }, data: {} });
+    expect([401, 403]).toContain(signedOut.status());
+    expect(signedOut.headers()["cache-control"]).toBe("private, no-store");
+    expect(await signedOut.text()).not.toContain("matchPercent");
+  } finally {
+    await other.close();
+  }
 });
