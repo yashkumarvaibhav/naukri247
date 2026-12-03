@@ -59,7 +59,7 @@ manual key and recovery code values are masked in the published captures.
    bucket's lifecycle rule and the existing 7-day Azure restore points. Record the current Worker
    version and jar for rollback.
 2. **API jar and Flyway.** Use the checksum-verified jar from the audited release SHA, following
-   [RELEASE.md §5](../RELEASE.md#5-build--install-the-api). Start it with the existing private R2
+   [RELEASE.md §5](../RELEASE.md#5-install-api-check-health-then-enable-the-tunnel). Start it with the existing private R2
    configuration. Set `NAUKRI247_NTFY_URL` in the protected API environment to the approved HTTPS
    ntfy publish URL for off-host alerts. Verify V006 success and the health response's audited SHA
    and database reachability before switching the Worker.

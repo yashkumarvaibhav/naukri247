@@ -495,7 +495,7 @@ class AccountIntegrationTest {
         var r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
         for (String cookie : r.headers().allValues("set-cookie")) {
           String[] pair = cookie.split(";", 2)[0].split("=", 2);
-          if (pair[0].endsWith("_preauth")) preauth = pair[1];
+          if (pair[0].endsWith("_preauth")) preauth = pair[1].isEmpty() ? null : pair[1];
           if (pair[0].endsWith("_session")) session = pair[1].isEmpty() ? null : pair[1];
         }
         return r;
