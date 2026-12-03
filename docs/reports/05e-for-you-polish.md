@@ -5,10 +5,12 @@
 
 ## Progress
 
-- The API sort, saved sort, compact chips and on-demand editor are implemented.
+- API and web passed on `42520d2907b5b7056d4017ff5bcc22d7e5691abe`, the latest commit
+  touching either workflow's code or tests. Later commits record the documentation and evidence.
 - The first web run on `db0c46e` found a type error in the editor toggle. Commit `42520d2`
-  corrected the toggle and formatted the Java test fixture.
-- API and web verification and the capture review are in progress.
+  corrected the toggle and formatted the Java test fixture. The two earlier API runs were
+  superseded by newer pushes.
+- All 12 requested screenshot states were verified from the production-connected artifact.
 
 ## What changed
 
@@ -42,6 +44,9 @@ gh run list --branch task/05e-for-you-polish --event push \
 # API workflow
 mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify
 
+# Connected development Worker, from web/
+npm run test:browser -- --output=test-results/connected
+
 # Web workflow, from web/
 npm test
 npm run typecheck
@@ -54,6 +59,25 @@ The API integration test uses same-band jobs with different scores and dates, ti
 newer job in a lower band. It verifies both page orders and sort-bound cursors. Connected Playwright
 checks that the default and a named search restore different sorts, that sort changes start at page
 one and that continuations reuse the sort. It exercises the inline editor and checks for horizontal overflow.
+
+### Final evidence
+
+- **API** passed 139 Maven tests and 150 browser cases each against the development Worker and
+  production Worker. The connected selections skipped 18 and 8 cases respectively. The production
+  step runs `npx playwright test` with the spec list in `.github/workflows/api.yml`, including
+  `browser/for-you.spec.ts`, and `NAUKRI247_WORKER_BUILD=production`. Role isolation, the jar checks,
+  saved-list fallback, and stopped-API cases also passed. [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47191513217)
+- **Web** passed 101 unit tests, type checking, the Worker build, 16 preview browser cases, two
+  production fallback browser cases, and the private-output checks. [Web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47191513426)
+- **Captures** use the production Worker and synthetic CI accounts. The 12 requested PNGs are
+  `for-you-best-match-chips-*`, `for-you-newest-chips-*` and `for-you-editor-open-*`, each in
+  dark and light at 360 × 900 and 1440 × 900. The same Strong match jobs appear 88% first
+  with Best match and 80% first with Newest. The browser also checked horizontal fit at 1920 CSS px.
+  [Production For you captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47191513217/artifacts/15769800920)
+
+The task diff passed Git whitespace validation. The added-line scan for private keys, GitHub and
+OpenAI tokens, AWS access keys and credential-bearing URLs found zero matches. The worktree was used
+for editing, Git and CI evidence inspection. Only the task branch was pushed.
 
 ## Joint release order
 
