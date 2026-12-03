@@ -129,6 +129,8 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     const storage = await page.evaluate(() => [...Object.entries(localStorage), ...Object.entries(sessionStorage)]);
     expect(storage.every(([key]) => /^naukri247-(results|filters)$/.test(key))).toBe(true);
     expect(JSON.stringify(storage)).not.toContain(snapshot.next);
+    await page.goto("about:blank");
+    await page.context().clearCookies({ name: "__Host-naukri247_session" });
   }
 });
 
