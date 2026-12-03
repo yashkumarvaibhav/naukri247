@@ -1,5 +1,5 @@
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
-import { SEARCH_FILTERS, SEARCH_PREFERENCES_CONFIG, SEARCH_SUMMARY, type SearchPreferencesClient } from "./search-preferences.ts";
+import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
 import { WAIT_DELAY_MS } from "./waiting.ts";
 import type { FresherReason, JobType } from "./types.ts";
 
@@ -14,7 +14,7 @@ export function jobsViewSwitch(forYou = false): string {
   </div>`;
 }
 
-export function forYouTemplate(filterIcon: string): string {
+export function forYouTemplate(): string {
   return `<template id="for-you-template"><div class="browse matching-browse" id="job-results">
     <div class="jobs-intro">
       <p class="page-title">Browse jobs</p>
@@ -22,13 +22,8 @@ export function forYouTemplate(filterIcon: string): string {
       <p class="meta" data-match-count></p>
       <button class="btn tiny" type="button" data-results-toggle aria-controls="job-results" hidden>Show results</button>
     </div>
-    <input class="filters-toggle" id="filters-toggle" type="checkbox">
-    <label class="filters-toggle-label" for="filters-toggle">${filterIcon}<span class="when-closed">Filters</span><span class="when-open">Hide filters</span></label>
-    <aside class="filters-rail" aria-label="Your search filters">
-      ${SEARCH_FILTERS}
-    </aside>
     <div class="results">
-      ${SEARCH_SUMMARY}
+      ${SEARCH_CONTROLS}
       <div class="match-new" hidden><button type="button" class="btn tiny" data-match-refresh>New jobs — refresh</button></div>
       <div class="notice match-narrowed" hidden><p>We ranked the newest 20,000 eligible jobs. Narrow the search by posted date or location to see more relevant matches.</p>
         <button type="button" class="btn tiny" data-match-edit>Narrow search</button></div>
@@ -180,11 +175,9 @@ function forYouClient(
     if (!allJobs) return;
     workspace.beforeSwitch();
     browse = template!.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    control<HTMLInputElement>(".filters-toggle").checked = allJobs.querySelector<HTMLInputElement>(".filters-toggle")!.checked;
     enable(browse);
     preferences = searchClient(browse, {
       changed: () => resetAndRead(),
-      edit: editFilters,
       years,
       fail: sessionFailure,
       async request(route, method, signal, body) {
@@ -322,18 +315,6 @@ function forYouClient(
     button.addEventListener("click", click);
     return button;
   }
-  function editFilters(key = "postedWithinDays"): void {
-    const toggle = control<HTMLInputElement>(".filters-toggle");
-    if (!toggle.checked) {
-      toggle.checked = true;
-      toggle.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    const field = control(`[data-filter="${key}"]`);
-    const details = field.closest("details");
-    if (details) details.open = true;
-    field.focus();
-    field.scrollIntoView({ block: "nearest" });
-  }
   function needsProfile(): void {
     clear();
     browse!.setAttribute("data-profile-needed", "");
@@ -445,8 +426,9 @@ function forYouClient(
         loadMore.hidden = true;
         message("Refresh to see current matches.", action("Refresh results", () => { void readPage(false); }));
       } else if (response.status === 400 || response.status === 413) {
-        message(data.code === "experience_order" ? "The minimum experience must be at or below the maximum." : "Check your search filters and try again.", action("Edit filters", () => editFilters()));
-        editFilters();
+        const edit = () => preferences?.editFilters(data.code === "experience_order" ? "experience" : undefined);
+        message(data.code === "experience_order" ? "The minimum experience must be at or below the maximum." : "Check your search filters and try again.", action("Edit filters", edit));
+        edit();
       } else if (response.status === 409) {
         message("Your search changed. Refresh to see a new list.", action("Refresh results", () => { void readPage(false); }));
       } else if (response.status === 429) {
@@ -501,7 +483,7 @@ function forYouClient(
     if (view?.dataset.jobsView === "ranked") showRanked();
     if (view?.dataset.jobsView === "all") showAll(true);
     if (!browse?.contains(event.target)) return;
-    if (event.target.closest("[data-match-edit]")) editFilters();
+    if (event.target.closest("[data-match-edit]")) preferences?.editFilters();
     if (event.target.closest("[data-match-refresh]")) void readPage(false);
     if (event.target.closest("[data-match-next]")) void readPage(true);
     if (event.target.closest("[data-match-more]")) preferences?.showMore();

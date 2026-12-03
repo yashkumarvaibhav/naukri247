@@ -14,8 +14,8 @@ function lines(label: string, name: string): string {
   return `<label>${label}<textarea name="${name}" data-filter="${name}" rows="2" maxlength="6440" aria-describedby="match-lines-hint"></textarea></label>`;
 }
 
-export const SEARCH_FILTERS = `
-  <form class="filters matching-filters" method="post" action="/api/matching/jobs" autocomplete="off">
+const SEARCH_FILTERS = `
+  <form class="filters matching-filters" method="post" action="/api/matching/jobs" autocomplete="off" hidden>
     ${select("Posted within", "postedWithinDays", [["", "Any time"], ["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"]])}
     ${lines("Locations", "locations")}
     <p class="meta" id="match-lines-hint">Enter one item per line.</p>
@@ -43,38 +43,51 @@ export const SEARCH_FILTERS = `
       <label>Minimum match (%)<input type="number" name="minimumMatchPercent" data-filter="minimumMatchPercent" min="0" max="100"></label>
       ${check("Show matches below 40%", "showMore")}
     </details>
-    <div class="matching-filter-actions"><button type="submit" class="btn primary tiny">Apply filters</button></div>
+    <div class="matching-filter-actions">
+      <button type="submit" class="btn primary tiny">Apply filters</button>
+      <button type="button" class="btn tiny" data-search-back>Back to your search</button>
+    </div>
   </form>`;
 
-export const SEARCH_SUMMARY = `
-  <section class="matching-summary" aria-labelledby="matching-summary-title" hidden>
-    <div class="search-summary-head">
-      <h2 id="matching-summary-title">Your search</h2>
-      <button type="button" class="btn tiny" data-match-edit>Edit search</button>
-    </div>
-    <details class="search-picker" data-search-picker>
-      <summary><span>Saved searches</span><strong data-search-active>Default search</strong></summary>
-      <div class="search-picker-content">
-        <ul class="search-picker-list" data-search-options></ul>
-        <div class="search-actions">
-          <button type="button" class="btn tiny" data-search-command="new">Save as a new search</button>
-          <button type="button" class="btn tiny" data-search-command="save" hidden>Save changes</button>
-          <button type="button" class="btn tiny" data-search-command="rename" hidden>Rename search</button>
-          <button type="button" class="btn tiny" data-search-command="delete" hidden>Delete search</button>
-        </div>
-        <p class="meta" data-search-limit hidden>You have 5 saved searches. Delete one to save another.</p>
+export const SEARCH_CONTROLS = `
+  <div class="search-controls" hidden>
+    <div class="search-toolbar">
+      <div class="search-sort" role="group" aria-label="Sort matches">
+        <button type="button" class="btn tiny" data-match-sort="best_match" aria-pressed="true">Best match</button>
+        <button type="button" class="btn tiny" data-match-sort="newest" aria-pressed="false">Newest</button>
       </div>
-    </details>
-    <p>We'll show you jobs that …</p>
-    <ul class="search-lines" data-search-lines></ul>
-    <div class="search-actions">
-      <button type="button" class="btn tiny" data-search-command="default">Save as my default</button>
-      <button type="button" class="btn tiny" data-search-command="reset">Reset to my profile</button>
+      <button type="button" class="btn tiny" data-search-toggle aria-expanded="false" aria-controls="matching-editor">Edit search</button>
     </div>
-    <p class="meta search-status" data-search-status role="status"></p>
-    <button type="button" class="btn tiny" data-search-command="reload" hidden>Reload saved searches</button>
-  </section>
-  <div class="search-chips" role="group" aria-label="Active search filters" data-search-chips hidden></div>
+    <div class="search-chips" role="group" aria-label="Active search filters" data-search-chips hidden></div>
+    <section class="matching-summary" id="matching-editor" aria-labelledby="matching-summary-title" hidden>
+      <h2 id="matching-summary-title">Your search</h2>
+      <div class="search-overview">
+        <details class="search-picker" data-search-picker>
+          <summary><span>Saved searches</span><strong data-search-active>Default search</strong></summary>
+          <div class="search-picker-content">
+            <ul class="search-picker-list" data-search-options></ul>
+            <div class="search-actions">
+              <button type="button" class="btn tiny" data-search-command="new">Save as a new search</button>
+              <button type="button" class="btn tiny" data-search-command="save" hidden>Save changes</button>
+              <button type="button" class="btn tiny" data-search-command="rename" hidden>Rename search</button>
+              <button type="button" class="btn tiny" data-search-command="delete" hidden>Delete search</button>
+            </div>
+            <p class="meta" data-search-limit hidden>You have 5 saved searches. Delete one to save another.</p>
+          </div>
+        </details>
+        <p>We'll show you jobs that …</p>
+        <ul class="search-lines" data-search-lines></ul>
+        <div class="search-actions">
+          <button type="button" class="btn tiny" data-search-edit-filters>Edit filters</button>
+          <button type="button" class="btn tiny" data-search-command="default">Save as my default</button>
+          <button type="button" class="btn tiny" data-search-command="reset">Reset to my profile</button>
+        </div>
+      </div>
+      ${SEARCH_FILTERS}
+      <p class="meta search-status" data-search-status role="status"></p>
+      <button type="button" class="btn tiny" data-search-command="reload" hidden>Reload saved searches</button>
+    </section>
+  </div>
   <dialog class="search-dialog" aria-labelledby="search-dialog-title">
     <form method="dialog" autocomplete="off" data-search-dialog-form>
       <h2 id="search-dialog-title"></h2>
@@ -99,7 +112,6 @@ interface Library {
 interface SearchWorkspace {
   request: (route: string, method: string, signal: AbortSignal, body?: object) => Promise<Response | null>;
   changed: () => void;
-  edit: (key: string) => void;
   years: (min: number | null, max: number | null, unit: "year") => string;
   fail: (response: Response, code: string) => boolean;
 }
@@ -108,6 +120,11 @@ interface SearchWorkspace {
 function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace, prefix: string, limit: number) {
   const get = <T extends HTMLElement = HTMLElement>(selector: string) => browse.querySelector<T>(selector)!;
   const form = get<HTMLFormElement>(".matching-filters");
+  const editor = get("#matching-editor");
+  const overview = get(".search-overview");
+  const toggle = get<HTMLButtonElement>("[data-search-toggle]");
+  const editAll = get<HTMLButtonElement>("[data-search-edit-filters]");
+  const sortButtons = browse.querySelectorAll<HTMLButtonElement>("[data-match-sort]");
   const picker = get<HTMLDetailsElement>("[data-search-picker]");
   const dialog = get<HTMLDialogElement>(".search-dialog");
   const nameInput = get<HTMLInputElement>('[name="searchName"]');
@@ -121,6 +138,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   const number = ["experienceMin", "experienceMax", "postedWithinDays", "minimumSalaryInr", "minimumMatchPercent"];
   const flags = ["remoteIndia", "fresherFriendly", "hideUnknownExperience", "relocate", "hideUnknownLocation", "educationEligibility", "hideUnstatedSalary", "showMore"];
   const keys = ["field", ...choices, ...lines, ...number, ...flags];
+  const locationAcronyms = new Set(["apac", "asean", "emea", "eu", "latam", "mena", "mmr", "ncr", "nct", "uae", "uk", "us", "usa"]);
   let library: Library | null = null;
   let activeId = "";
   let filters: Filters = {};
@@ -182,8 +200,12 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   function formDirty(): boolean {
     return different(readForm(), filters);
   }
+  function sortOf(values: Filters): string {
+    return values.sort === "newest" ? "newest" : "best_match";
+  }
   function unsaved(): boolean {
-    return formDirty() || different(filters, selected()?.filters ?? library!.profileFilters);
+    const applied = selected()?.filters ?? library!.profileFilters;
+    return formDirty() || different(filters, applied) || sortOf(filters) !== sortOf(applied);
   }
   function requestFilters(): Filters {
     if (activeId || library?.defaultSearch) return filters;
@@ -192,7 +214,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       .map(key => [key, filters[key] ?? null]));
   }
   function rankFilters(): Filters {
-    const values = { ...requestFilters() };
+    const values: Filters = { ...requestFilters(), sort: sortOf(filters) };
     // Matching expects an omitted field for "All fields"; changing either year replaces the pair.
     if (values.field === null) values.field = "";
     if ("experienceMin" in values || "experienceMax" in values) {
@@ -227,7 +249,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     const option = (key: string, value: string) => form.querySelector<HTMLInputElement>(`[name="${key}"][value="${value}"]`)?.parentElement?.textContent?.trim() ?? value;
     array("jobTypes", labels => "offer these job types · " + labels, value => option("jobTypes", value));
     array("workModes", labels => "offer these work modes · " + labels, value => option("workModes", value));
-    array("locations", labels => "are in these locations · " + labels, value => value.replace(/\b\p{L}/gu, letter => letter.toUpperCase()));
+    array("locations", labels => "are in these locations · " + labels, value => value.replace(/\p{L}+/gu, word =>
+      locationAcronyms.has(word.toLowerCase()) ? word.toUpperCase() : word[0]!.toUpperCase() + word.slice(1)));
     flag("remoteIndia", "include remote openings available from India", "Remote in India");
     flag("relocate", "take relocation into account when scored", "Open to relocation");
     flag("hideUnknownLocation", "state a location", "Stated location");
@@ -264,11 +287,35 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       control.disabled = command === "reload" ? busy : !editable || (command === "new" && atLimit) || (command === "save" && !unsaved());
     }
     for (const control of browse.querySelectorAll<HTMLButtonElement>("[data-search-options] button, [data-search-chips] button")) control.disabled = busy;
+    for (const control of sortButtons) control.disabled = busy;
     for (const control of form.querySelectorAll<HTMLInputElement>("input, select, textarea, button")) control.disabled = busy;
     get("[data-search-limit]").hidden = !atLimit;
     cancel.disabled = busy;
     submit.disabled = busy || Date.now() < retryAt;
     nameInput.readOnly = busy;
+  }
+  function setEditor(open: boolean): void {
+    editor.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "Close editor" : "Edit search";
+  }
+  function editFilters(key = "postedWithinDays"): void {
+    setEditor(true);
+    overview.hidden = true;
+    form.hidden = false;
+    const field = form.querySelector<HTMLElement>(`[data-filter="${key}"]`)!;
+    const details = field.closest("details");
+    if (details) details.open = true;
+    field.focus();
+    field.scrollIntoView({ block: "nearest" });
+  }
+  function showOverview(): void {
+    form.hidden = true;
+    overview.hidden = false;
+    editAll.focus({ preventScroll: true });
+  }
+  function paintSort(): void {
+    for (const button of sortButtons) button.setAttribute("aria-pressed", String(button.dataset.matchSort === sortOf(filters)));
   }
   function paintFilters(): void {
     const descriptions = get("[data-search-lines]");
@@ -277,7 +324,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     chipBar.replaceChildren();
     for (const row of activeRows()) {
       const description = node("li");
-      const edit = button("Edit", () => workspace.edit(row.key));
+      const edit = button("Edit", () => editFilters(row.key));
       edit.setAttribute("aria-label", "Edit " + row.chip);
       description.appendChild(node("span", row.sentence));
       description.appendChild(edit);
@@ -295,7 +342,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
         paintFilters();
         setBusy();
         get("[data-search-chips]").querySelector("button")?.focus({ preventScroll: true });
-        if (!chipBar.childElementCount) get("[data-match-edit]").focus({ preventScroll: true });
+        if (!chipBar.childElementCount) toggle.focus({ preventScroll: true });
         workspace.changed();
       });
       chip.className = "btn search-chip";
@@ -338,6 +385,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     for (const key of keys) writeField(key);
     status.textContent = "";
     paintPicker();
+    paintSort();
     paintFilters();
     setBusy();
   }
@@ -371,8 +419,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       if (!preserve) conflicted = false;
       selectSearch(activeId && selected() ? activeId : "");
     }
-    browse.setAttribute("data-search-ready", "");
-    get(".matching-summary").hidden = false;
+    get(".search-controls").hidden = false;
   }
 
   function prompt(title: string, copy: string, label: string, run: () => void, name?: string): void {
@@ -413,7 +460,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       error("Apply your filter edits before saving.");
       return null;
     }
-    const body = { ...filters };
+    const body: Filters = { ...filters, sort: sortOf(filters) };
     if (body.field === null) delete body.field;
     return body;
   }
@@ -477,13 +524,28 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       status.textContent = "Use up to 40 entries per list and 160 characters per entry.";
       return;
     }
-    filters = draft;
+    filters = { ...filters, ...draft };
     status.textContent = "";
     paintFilters();
     setBusy();
+    showOverview();
     workspace.changed();
   });
   form.addEventListener("input", () => { if (library) setBusy(); });
+  toggle.addEventListener("click", () => setEditor(editor.hidden));
+  editAll.addEventListener("click", () => editFilters());
+  get("[data-search-back]").addEventListener("click", showOverview);
+  for (const button of sortButtons) {
+    button.addEventListener("click", () => {
+      const sort = button.dataset.matchSort!;
+      if (!library || writing || sort === sortOf(filters)) return;
+      filters = { ...filters, sort };
+      status.textContent = "";
+      paintSort();
+      setBusy();
+      workspace.changed();
+    });
+  }
   get("[data-search-dialog-form]").addEventListener("submit", event => {
     event.preventDefault();
     if (!writing) dialogAction?.();
@@ -566,7 +628,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   });
 
   return {
-    load, rankFilters,
+    load, rankFilters, editFilters,
     refreshProfile() { staleProfile = true; },
     showMore() {
       filters = { ...filters, showMore: true };

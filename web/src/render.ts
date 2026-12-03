@@ -401,7 +401,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
         </div>
       </div>`;
   if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
-  const main = `<div class="jobs-shell">${panel}${split}${browse}${forYouTemplate(ICON_FILTER)}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
+  const main = `<div class="jobs-shell">${panel}${split}${browse}${forYouTemplate()}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
   return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
 }
 

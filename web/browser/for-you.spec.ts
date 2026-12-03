@@ -38,7 +38,7 @@ async function saveProfile(page: Page, version = 0): Promise<void> {
 async function layout(page: Page, info: TestInfo, state: string, theme: string, capture = true, prefix = "for-you"): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()!.width;
-  const overflow = await page.locator("html,body,.browse,.results,.filters-rail,.matching-band,.card,.job-panel,.job-panel-scroll,.match-why,.matching-summary,.search-picker,.search-chips,.search-dialog")
+  const overflow = await page.locator("html,body,.browse,.results,.filters-rail,.matching-band,.card,.job-panel,.job-panel-scroll,.match-why,.search-toolbar,.matching-summary,.matching-filters,.search-picker,.search-chips,.search-dialog")
     .evaluateAll(elements => elements.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map(el => el.className || el.tagName));
   expect(overflow, `${state} in ${theme} at ${width}px`).toEqual([]);
@@ -77,7 +77,7 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     const first = await ranked;
     expect(first.status(), await first.text()).toBe(200);
     expect(first.headers()["cache-control"]).toBe("private, no-store");
-    expect(first.request().postDataJSON()).toEqual({ filters: {} });
+    expect(first.request().postDataJSON()).toEqual({ filters: { sort: "best_match" } });
     expect((await first.request().allHeaders())["x-csrf-token"]).toBeTruthy();
     const snapshot = await first.json();
     expect(snapshot.next).toBeTruthy();
@@ -113,14 +113,14 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     expect((await request.get("http://127.0.0.1:8799/advance?seconds=1861")).status()).toBe(200);
     const expired = page.waitForResponse(response => matching(response.request()) && response.status() === 410);
     await page.getByRole("button", { name: "Load more jobs" }).scrollIntoViewIfNeeded();
-    expect((await expired).request().postDataJSON()).toEqual({ filters: {}, cursor: snapshot.next });
+    expect((await expired).request().postDataJSON()).toEqual({ filters: { sort: "best_match" }, cursor: snapshot.next });
     await expect(cards).toHaveCount(20);
     const refresh = page.getByRole("button", { name: "Refresh results" });
     await refresh.scrollIntoViewIfNeeded();
     await layout(page, info, "refresh-results", theme);
     const renewed = page.waitForResponse(response => matching(response.request()));
     await refresh.click();
-    expect((await renewed).request().postDataJSON()).toEqual({ filters: {} });
+    expect((await renewed).request().postDataJSON()).toEqual({ filters: { sort: "best_match" } });
     await expect(refresh).toBeHidden();
     await expect(cards.first()).toBeVisible();
 
@@ -134,10 +134,116 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
   }
 });
 
+test("switches sort snapshots, restores each saved sort, and opens the editor on demand", async ({ page, request }, info) => {
+  info.setTimeout(100_000);
+  const width = info.project.name === "mobile-360" ? 360 : 1440;
+  const ranked = page.getByRole("button", { name: "For you", exact: true });
+  const sorts = page.getByRole("group", { name: "Sort matches" });
+  const best = sorts.getByRole("button", { name: "Best match", exact: true });
+  const newest = sorts.getByRole("button", { name: "Newest", exact: true });
+  const edit = page.getByRole("button", { name: "Edit search", exact: true });
+  const editor = page.getByRole("region", { name: "Your search" });
+  const picker = editor.locator("[data-search-picker]");
+  const pickerToggle = picker.locator("summary");
+  const chips = page.getByRole("group", { name: "Active search filters" });
+  const cards = page.locator("[data-match-cards] .card");
+  const dialog = page.locator(".search-dialog");
+  await page.setViewportSize({ width, height: 900 });
+
+  for (const theme of ["dark", "light"]) {
+    await isolatedSession(page, request, `sort-${width}-${theme}`);
+    await saveProfile(page);
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+    await page.goto("/jobs");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator(".browse .filters-rail")).toHaveCount(1);
+    await ranked.click();
+    await expect(cards).toHaveCount(20);
+    await expect(best).toHaveAttribute("aria-pressed", "true");
+    await expect(editor).toBeHidden();
+    await expect(edit).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".browse .filters-rail")).toHaveCount(0);
+    await expect(chips).toContainText("Delhi NCR");
+    expect(await chips.locator("button").first().evaluate(el => getComputedStyle(el).fontSize)).toBe("13px");
+    const bestPills = await cards.locator(".match-score").allTextContents();
+    await layout(page, info, "best-match-chips", theme);
+
+    const switched = page.waitForResponse(response => matching(response.request()));
+    await newest.click();
+    const first = await switched;
+    expect(first.status(), await first.text()).toBe(200);
+    expect(first.headers()["cache-control"]).toBe("private, no-store");
+    expect(first.request().postDataJSON()).toEqual({ filters: { sort: "newest" } });
+    const snapshot = await first.json();
+    await expect(cards).toHaveCount(20);
+    await expect(newest).toHaveAttribute("aria-pressed", "true");
+    expect(await cards.locator(".match-score").allTextContents()).not.toEqual(bestPills);
+    await layout(page, info, "newest-chips", theme);
+
+    const appended = page.waitForResponse(response => matching(response.request()) && !!response.request().postDataJSON().cursor);
+    await page.getByRole("button", { name: "Load more jobs" }).scrollIntoViewIfNeeded();
+    const next = await appended;
+    expect(next.status(), await next.text()).toBe(200);
+    expect(next.request().postDataJSON()).toEqual({ filters: { sort: "newest" }, cursor: snapshot.next });
+    await expect(cards).not.toHaveCount(20);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    await edit.click();
+    await expect(editor.getByRole("heading", { name: "Your search" })).toBeVisible();
+    const editLocation = editor.getByRole("button", { name: /Edit .*Delhi NCR/ });
+    await expect(editLocation).toBeVisible();
+    await expect(editor.locator("form")).toBeHidden();
+    await layout(page, info, "editor-open", theme);
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await layout(page, info, "editor-open", theme, false);
+      await page.setViewportSize({ width, height: 900 });
+    }
+    await editLocation.click();
+    await expect(editor.getByLabel("Locations", { exact: true })).toBeFocused();
+    await editor.getByRole("button", { name: "Back to your search" }).click();
+    await page.getByRole("button", { name: "Close editor" }).click();
+    await expect(editor).toBeHidden();
+    await edit.click();
+
+    await editor.getByRole("button", { name: "Save as my default", exact: true }).click();
+    await expect(editor.locator("[data-search-status]")).toHaveText("Default search saved.");
+    await pickerToggle.click();
+    await picker.getByRole("button", { name: "Save as a new search" }).click();
+    await dialog.getByRole("textbox", { name: "Search name" }).fill("Sort fixture");
+    await dialog.getByRole("button", { name: "Save search", exact: true }).click();
+    await expect(pickerToggle).toContainText("Sort fixture");
+    await best.click();
+    await expect(cards).toHaveCount(20);
+    await pickerToggle.click();
+    await picker.getByRole("button", { name: "Save changes" }).click();
+    await expect(editor.locator("[data-search-status]")).toHaveText("Search saved.");
+    const { defaultSearch, saved } = await (await page.request.get("/api/search/preferences")).json();
+    expect(defaultSearch.filters.sort).toBe("newest");
+    expect(saved[0].filters.sort).toBe("best_match");
+
+    await page.reload();
+    await ranked.click();
+    await expect(newest).toHaveAttribute("aria-pressed", "true");
+    await expect(cards).toHaveCount(20);
+    await edit.click();
+    await pickerToggle.click();
+    await picker.getByRole("button", { name: "Sort fixture", exact: true }).click();
+    await expect(best).toHaveAttribute("aria-pressed", "true");
+    await expect(cards).toHaveCount(20);
+    await expect(page).toHaveURL("/jobs");
+    const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+    expect(storage).not.toMatch(/best_match|newest|Sort fixture/);
+    await page.goto("about:blank");
+    await page.context().clearCookies({ name: "__Host-naukri247_session" });
+  }
+});
+
 test("saves, resets and switches private searches with responsive controls", async ({ page, request }, info) => {
   info.setTimeout(100_000);
   const width = info.project.name === "mobile-360" ? 360 : 1440;
   const ranked = page.getByRole("button", { name: "For you", exact: true });
+  const edit = page.getByRole("button", { name: "Edit search", exact: true });
   const summary = page.getByRole("region", { name: "Your search" });
   const picker = page.locator("[data-search-picker]");
   const current = picker.locator("summary");
@@ -159,6 +265,7 @@ test("saves, resets and switches private searches with responsive controls", asy
     await page.goto("/jobs");
     await ranked.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await edit.click();
     await expect(summary.getByText("We'll show you jobs that …")).toBeVisible();
     await expect(summary.getByRole("button", { name: "Edit 0–15 years", exact: true })).toBeVisible();
     await expect(cards.first()).toBeVisible();
@@ -174,7 +281,7 @@ test("saves, resets and switches private searches with responsive controls", asy
 
     const fresh = page.waitForResponse(response => matching(response.request()) && !response.request().postDataJSON().cursor);
     await experience.click();
-    expect((await fresh).request().postDataJSON()).toEqual({ filters: { experienceMin: null, experienceMax: null } });
+    expect((await fresh).request().postDataJSON()).toEqual({ filters: { experienceMin: null, experienceMax: null, sort: "best_match" } });
     await expect(experience).toHaveCount(0);
     await expect(cards.first()).toBeVisible();
     await reset.click();
@@ -188,6 +295,7 @@ test("saves, resets and switches private searches with responsive controls", asy
     await expect(status).toHaveText("Default search saved.");
     await page.reload();
     await ranked.click();
+    await edit.click();
     await expect(summary).toBeVisible();
     await expect(experience).toHaveCount(0);
     await expect(cards.first()).toBeVisible();
@@ -279,7 +387,7 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await page.getByRole("button", { name: "Load more jobs" }).scrollIntoViewIfNeeded();
   const second = await appended;
   expect(second.status()).toBe(200);
-  expect(second.request().postDataJSON()).toEqual({ filters: {}, cursor: first.next });
+  expect(second.request().postDataJSON()).toEqual({ filters: { sort: "best_match" }, cursor: first.next });
   const next = await second.json();
   await expect(cards).toHaveCount(first.jobs.length + next.jobs.length);
   expect((await cards.evaluateAll(items => items.map(card => card.getAttribute("href")))).slice(0, 20)).toEqual(original);
@@ -295,7 +403,7 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await page.getByLabel("Locations", { exact: true }).fill("Bengaluru");
   const filtered = page.waitForResponse(response => matching(response.request()));
   await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-  expect((await filtered).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"] } });
+  expect((await filtered).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"], sort: "best_match" } });
   await expect(page.getByRole("button", { name: "New jobs — refresh" })).toBeHidden();
   await expect(page).toHaveURL("/jobs");
   const saved = await (await page.request.get("/api/profile")).json();
@@ -306,7 +414,7 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await expect(more).toBeVisible();
   const shown = page.waitForResponse(response => matching(response.request()));
   await more.click();
-  expect((await shown).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"], showMore: true } });
+  expect((await shown).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"], showMore: true, sort: "best_match" } });
   await expect(page.getByRole("heading", { name: "Other matches", exact: true })).toBeVisible();
 });
 
@@ -359,7 +467,7 @@ test("keeps errors in the view and resets private state after a profile save and
   await profile.getByRole("button", { name: "Save profile", exact: true }).click();
   const refreshed = await rerank;
   expect(refreshed.status()).toBe(200);
-  expect(refreshed.request().postDataJSON()).toEqual({ filters: {} });
+  expect(refreshed.request().postDataJSON()).toEqual({ filters: { sort: "best_match" } });
   await expect(profile.getByText("Saved ✓", { exact: true })).toBeVisible();
   await profile.locator("#profile-panel-close").click();
 

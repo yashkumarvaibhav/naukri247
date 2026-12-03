@@ -211,12 +211,12 @@ export const JOB_PANEL_SCRIPT = `(function(){
       if (typeof navigator.share === "function") button.hidden = false;
     });
     var folded = columns > 0 && revealJob && revealProfile && !expanded;
-    if (browse) {
-      var filters = browse.querySelector(".filters-toggle");
+    var filters = browse?.querySelector(".filters-toggle");
+    if (filters) {
       if (columns) filters.checked = filtersPreference === "expanded" || !filtersPreference && !folded;
       else if (filtersPreference) filters.checked = filtersPreference === "expanded";
-      root.toggleAttribute("data-folded-filters", folded);
     }
+    root.toggleAttribute("data-folded-filters", !!filters && folded);
     root.querySelectorAll("[data-results-toggle]").forEach(function(button) {
       button.setAttribute("aria-pressed", String(resultsHidden));
       button.setAttribute("aria-label", resultsHidden ? "Show results" : "Hide results");
@@ -709,7 +709,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     stopWarming();
     var controller = new AbortController();
     listFlight = controller;
-    var mobileOpen = browse.querySelector(".filters-toggle").checked;
+    var mobileOpen = browse.querySelector(".filters-toggle")?.checked ?? false;
     var previousFocus = document.activeElement;
     var pending = showListPending(browse);
     try {
