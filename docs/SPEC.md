@@ -105,7 +105,7 @@ cannot bypass this authentication gate.
 
 Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
 share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
-beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging stay normal document navigations and show "Loading jobs" as soon as they are used. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: coverage page, facet counts, large synthetic latency test.
+beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging update the results in place and show "Loading jobs" while the read is pending. Without JavaScript they use the GET form and page links. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: coverage page, facet counts, large synthetic latency test.
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
@@ -119,15 +119,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   bounds and no employer numeric experience in the archive. Filter-year bounds are unchanged. The view still
   does not expose `details`. Migration `012_published_work_mode` adds the detail-only work mode when the canonical
   column and archived API/rules value agree at high or medium confidence. The API receives the mode and whether it
-  came from the description. The API login still has SELECT only on `jobs.published_jobs`. Indexes: `(listed_at, id)`, `(job_type, listed_at, id)`, GIN `domains`. Grants:
+  came from the description. Migration `016_published_fresher` appends `fresher_friendly` and `fresher_reason`
+  to the same view. The flag comes from jobs extraction v3 (D-084), and the reason comes from
+  `details.fresher_friendly_reason.value` when the flag is true and the value is `low_experience_minimum`,
+  `internship`, `early_career_title`, `entry_level_eligibility`, `freshers_can_apply`,
+  `graduate_eligibility`, `eligible_batch`, `apprenticeship` or `no_experience_required`. Otherwise
+  the reason is null. 016 keeps the 012 eligibility rule and view grants and has
+  no dependency on 013 (catalog status) or 014 (matching). The API login on this branch has SELECT only
+  on `jobs.published_jobs`. Indexes are `(listed_at, id)`, `(job_type, listed_at, id)` and GIN `domains`. Grants:
   `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
-  or write. Applied by the crawler (`naukri247 migrate`) before the API release (`docs/RELEASE.md` §4a).
+  or write. Apply 016 with the crawler (`naukri247 migrate`) before installing the API jar
+  ([release handoff](reports/03i-fresher-filter.md)).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
   `type` (repeatable: `full-time`, `internship`, `contract`, `part-time`, `apprenticeship`, `not-stated` = anything
-  else). Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
+  else). `fresher=1` keeps jobs with the crawler's fresher flag, including internships and other qualifying
+  roles. Omission or `fresher=0` leaves that filter off. The flag predicate combines with the other filters
+  and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
   (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
+  Each signed-in card includes boolean `fresherFriendly` and nullable `fresherReason`.
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
@@ -163,6 +174,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   session that is active and complete still gets the signed-in panel. Expired, invalid, locked and onboarding
   sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
   If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.
+- **LJ-10 Fresher eligibility in the UI (03i, D-084).** The **Fresher-friendly** toggle uses `fresher=1`
+  and the signed-in list's GET form and in-place navigation. The card badge and job fact use the validated
+  reason when available. The saved list pauses this filter with a note. See UX-SPEC §5 for labels and empty state.
 
 ## 4. Crawler (milestone M1)
 
