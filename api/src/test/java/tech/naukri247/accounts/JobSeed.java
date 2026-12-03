@@ -489,6 +489,30 @@ public final class JobSeed {
                          (9024, 'low_experience_minimum', 'rules')) AS f(id, reason, source)
            WHERE j.id = f.id
           """);
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET subdomains = '{backend}',
+                 details = details || '{"skills_required":{"value":["Go","PostgreSQL","Docker"]},
+                   "skills_preferred":{"value":["Kafka","gRPC"]}}'::jsonb
+           WHERE id = 9015
+          """);
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET subdomains = '{backend}',
+                 details = jsonb_set(details, '{suggested_experience}',
+                   details->'suggested_experience' || '{"method":"employer-median nearest-rank middle half",
+                   "evidence_date":"2026-12-02","evidence_employers":39,"evidence_posts":100}')
+                 || '{"skills_required":{"value":["Go"]}}'::jsonb
+           WHERE id = 9004
+          """);
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET details = details || '{"skills_required":{"value":["Kotlin","Kafka"]}}'::jsonb
+           WHERE id IN (9002, 9024)
+          """);
     }
   }
 
