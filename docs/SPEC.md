@@ -388,13 +388,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Search edits never write to the profile. The profile still supplies matching skills, qualifications and other
   scoring context. Profile edits are a separate action.
 - **SF-2 Default search:** For you builds the default from the current complete profile until the user selects
-  **Save as my default**. The **Your search** summary says "We'll show you jobs that …" with one editable line per
-  active filter. The stored default keeps explicit filter values, including cleared profile-derived controls.
-  **Reset to my profile** removes the stored default and rebuilds the active search from the current profile.
-  Confirm before discarding unapplied form edits or unsaved filter changes.
+  **Save as my default**. Removable chips summarise the active filters. **Edit search** opens **Your search**,
+  with one editable line per active filter. The stored default keeps the selected sort and explicit filter
+  values, including cleared profile-derived controls. **Reset to my profile** removes the stored default
+  and rebuilds the active search from the current profile with **Best match**.
+  Confirm before discarding unapplied form edits or unsaved search changes.
 - **SF-3 Saved searches:** up to five named searches besides the default. Users can create, edit, rename,
   delete and switch searches in For you. Names are trimmed, limited to 60 characters and compared
   case-insensitively within an account. **Default search** is reserved. The cap is enforced for concurrent writes.
+  Each saved search stores its sort in the same JSON document as its filters. Older documents without a sort
+  use **Best match**.
 - **SF-4 Filters** (plus the extraction-based ones in `docs/EXTRACTION.md` §5: seniority, shift, education level,
   batch year, max notice period, no bond, stipend): **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
   (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and a **fresher-friendly** switch; job types
@@ -411,7 +414,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   create, update and remove a named record. Writes require the application origin, session-bound CSRF, and JSON
   bodies capped at 8 KiB. Updates and deletes require the current version and return `409 search_conflict`
   when it differs. Reads and writes have separate per-account limits. Responses use `private, no-store`.
-  Names, IDs, versions, filter values and cursors stay out of URLs and browser storage. The ranked session keeps
+  Names, IDs, versions, filter values, sort and cursors stay out of URLs and browser storage. The ranked session keeps
   its working copy in memory. Search rows are private app data on the primary database.
 
 ## 8. Matching v1 — rules, no AI (milestone M5)
@@ -420,8 +423,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   skills 50% (weighted overlap of job skills with profile skills; skills used in projects/experience count more,
   recent use counts more) · role fit 20% (overlap of the job's sub-domains with the search's chosen sub-domains, plus
   title seniority) · experience fit 20% (inside the search's range = full, falling off
-  outside) · location/work-mode fit 10% (unknown location = half). Freshness is not part of the %, it orders jobs
-  inside a band.
+  outside) · location/work-mode fit 10% (unknown location = half). Freshness is used for ordering inside
+  a band and has no weight in the score.
 - **MA-2 Skill dictionary:** a curated list of ~2–3k tech skills with aliases (JS→JavaScript, k8s→Kubernetes,
   Postgres→PostgreSQL, …), shared by job skill extraction and résumé parsing. CI regenerates
   `profile-catalog.json` from the crawler dictionary and checks that each crawler canonical name resolves
@@ -442,8 +445,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **MA-6 Score on demand, only for active users (user's rule, 2026-11-02):** nothing is scored in the background for
   inactive users. When a user opens the job list or changes filters, the API (1) applies the hard filters in SQL
   (indexed), (2) scores the candidates in the API (not in the database — the database is the scarcest resource),
-  (3) sorts by band, then freshness, and (4) keeps the ranked list of job IDs as a **snapshot** for ~30 minutes
-  (keyed by user + filter hash) so scrolling never reshuffles.
+  (3) sorts by band and the selected order, and (4) keeps the ranked list of job IDs as a **snapshot** for
+  ~30 minutes, bound to the user and the hash of the effective search inputs, including sort.
+  **Best match** orders each band by descending percentage, then newest listing time, then descending job ID.
+  **Newest** orders each band by newest listing time, then descending job ID. Listing time uses the posted date
+  when available and the first-seen date otherwise.
 - **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
   paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
   "New jobs — refresh" pill appears instead of changing the list under the user.
@@ -452,16 +458,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   down.
 - **MA-9 Budget:** a search with ≤20k candidates returns its first page in < 800 ms on the free servers; above that,
   narrow candidates first (posted-within and location filters, newest first) and say so in the UI.
-- **05c browser contract.** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
+- **For you browser contract (05c–05e).** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
   gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.
   The saved profile must satisfy PR-5. The API uses its typed matching projection (014) and the published
-  fresher reason (016). Ranked pages retain the original band and freshness order. Each append sends the
-  same effective filters and the last `next` cursor. Refresh, profile saves, filter apply or chip removal,
-  search switches and resets start at the first page. A
+  fresher reason (016). The matching body and saved-search filter documents accept `filters.sort` of
+  `best_match` or `newest`. Omitting it selects `best_match`. A supplied invalid value returns
+  `400 invalid_matching_filters`. Each append sends the same filters and sort with the last `next` cursor.
+  A cursor with a different sort returns `409 matching_filters_changed`. Refresh, profile saves, filter apply,
+  chip removal, sort changes, search switches and resets start at the first page. A
   cursor expiry offers refresh. Profile or filter conflicts restart a paged search. Rate limiting respects
   `Retry-After`. The 20,000-candidate cap offers posted-within and location controls.
   The ranked view holds its data in the tab while open. Session loss and account changes clear it.
-  Matching responses use `Cache-Control: private, no-store`. Cursors, search overrides, profile data and
+  Matching responses use `Cache-Control: private, no-store`. Cursors, search overrides, sort, profile data and
   explanations stay out of URLs, browser storage and shared caches. A job opened from this view uses its
   ordinary job URL. All jobs remains available during incomplete-profile, empty and unavailable states.
   The latency target remains to be measured in a release environment.

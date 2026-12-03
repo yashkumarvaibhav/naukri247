@@ -489,6 +489,20 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
   rate limits and the forwarding allowlist. `for-you.spec.ts` checks URL and browser-storage privacy.
   [05d report and release order](reports/05d-search-preferences.md)
 
+## 05e — For you polish
+
+- **MA-3 / MA-6 / MA-7.** `MatchingFilters` validates the sort and includes it in the search digest.
+  `MatchingJobs` sorts within bands by percentage for Best match and retains listing recency and job ID
+  for ties. Newest keeps the previous within-band order. `MatchingJobsIntegrationTest` covers both
+  orders, same-band score differences, stable ties, pagination and a cursor submitted with the wrong sort.
+- **SF-2 / SF-3 / SE-1.** V005 search documents store the order for the default and named searches.
+  The browser sends the sort in the private matching body on every page. API and connected
+  `for-you.spec.ts` checks cover invalid values, saved sort, switching and the browser privacy boundary.
+- **U-10 / U-11 / U-13.** `search-preferences.ts` renders one compact filter-chip summary and the
+  on-demand editor. `panel.ts` preserves the detail pager and the All jobs rail. Connected Playwright
+  captures Best match, Newest and the editor in both themes at 360 and 1440 CSS px and checks the
+  layout at 1920 CSS px. [05e report and joint release order](reports/05e-for-you-polish.md)
+
 ## 02c-1-lite — Keka and Zoho Recruit preparation (2026-12-01, D-067)
 
 Source preparation only. Carried forward from paused `6e7db8a` onto `7ae00af`. No live board requests, no database writes, no seed promotion, no Darwinbox or Freshteam connector. A green crawler run does not increase coverage.

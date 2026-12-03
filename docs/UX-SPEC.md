@@ -53,8 +53,8 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-7 | Build profile — start | "Upload resume" or "Start from scratch" (in the profile rail, §3a) |
 | U-8 | Resume parse review | Draft profile with found / empty sections rendered as structured entries (§3a), edit everything, confirm |
 | U-9 | Profile editor | Rail · editor · live preview (§3a); sections from SPEC PR-1, add/edit/reorder items, exhaustive skills picker, labelled profile links |
-| U-10 | Your search (summary) | In For you, "We'll show you jobs that …" lines with Edit; Save as my default; Reset to my profile; Saved searches picker |
-| U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), cards with match %, filter bar; infinite scroll in pages of ~20, band headers appear while scrolling, "New jobs — refresh" pill instead of reshuffling (SPEC MA-6/MA-7) |
+| U-10 | Your search | **Edit search** opens a collapsed-by-default editor with per-line Edit, Save as my default, Reset to my profile and Saved searches |
+| U-11 | Job list | Bands (Strong 80%+ / Good 60–79% / Possible 40–59% / Show more), match % cards, filter chips and Best match / Newest switch in For you, infinite scroll in pages of ~20, and "New jobs — refresh" when new jobs arrive (SPEC MA-6/MA-7) |
 | U-12 | Filters rail | Field, multi-select target roles and the supported SF-4 controls. Apply filters updates the For you results. Profile edits have their own editor. |
 | U-13 | Job page | Details, match %, Why this job, Apply (external), Save / Hide / Not interested / Applied |
 | U-14 | Tracker | Applications by status (list on phone, board on desktop); closed-job notes |
@@ -182,7 +182,7 @@ copies and catalog from memory; the panel then says "Sign in to open your profil
 stored in the URL or in browser storage. Repeating Profile does not add another panel or another set of
 listeners.
 
-## 4. "Your search" summary (SF-2) — copy
+## 4. "Your search" editor (SF-2)
 
 > **We'll show you jobs that:**
 > · are **Backend / Full-stack** roles — Edit
@@ -192,7 +192,7 @@ listeners.
 > · use skills like **Python, Go, PostgreSQL, React** — Edit
 > · were posted in the **last 7 days** — Edit
 >
-> [See matching jobs]   [Save as my default search]
+> [Edit filters]   [Save as my default]   [Reset to my profile]
 >
 > _Changing these doesn't change your profile._
 
@@ -213,8 +213,8 @@ the description is on the company site." when cut at 20,000 characters, or "This
 The company site has the details." when empty. **All jobs** uses the browse list and facts strip.
 
 **For you (05c).** Signed-in Jobs offers **All jobs** and **For you** in the same workspace. An incomplete
-profile gives a short prompt and **Finish profile**. **Your search** starts with the saved profile. **Edit search**
-opens a filter rail with search-only overrides. Results are grouped into **Strong match**, **Good match** and
+profile gives a short prompt and **Finish profile**. The first search starts with the saved profile unless the
+user has a saved default. Results are grouped into **Strong match**, **Good match** and
 **Possible match**. Each card shows its percentage, compact reasons when available, and the fresher badge for a
 supported reason. Title-derived years carry **Naukri24x7 suggested**. **Show more** includes scores below 40%.
 
@@ -229,19 +229,26 @@ Unavailable results and validation errors use quiet in-page messages. A profile 
 starts a fresh ranked list. The first branded wait uses the 300 ms delay. The workspace layout and themes
 apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
 
-**Search preferences (05d).** **Your search** starts with "We'll show you jobs that …" and spells out the
-active filters. Each line has an **Edit** button that opens the rail and focuses that control. Removable
-chips above the ranked cards represent the applied filters, including those built from the profile.
-Removing one clears that filter and starts a fresh first page. The rail shows the current settings and
-**Apply filters** updates the list. Untouched profile skills and qualifications continue to inform matches.
+**Sort and search preferences (05d–05e).** **Best match** is selected for a profile-derived search. Within each
+band it orders by match percentage, then listing recency and job ID. **Newest** orders within each band by
+listing recency and job ID. Changing sort starts a fresh ranked list and the detail pager follows that list.
+
+Compact, removable chips above the ranked cards are the always-visible summary of applied filters, including
+filters built from the profile. Removing a chip clears its filter and starts a fresh first page. Location
+labels retain acronyms such as **Delhi NCR**. **Edit search** opens **Your search** in the list column with
+"We'll show you jobs that …" and a line for each active filter. Each **Edit** button opens the form and focuses
+that control. **Edit filters** gives access to the full form. **Apply filters** updates the list and returns
+to the editor overview. **Close editor** collapses the editor. All jobs keeps its collapsible filter rail.
+Untouched profile skills and qualifications continue to inform matches.
 The match pill sits in the top-right of each ranked card. Employer zero-to-zero years read **0 years**.
 Title suggestions read, for example, **Naukri24x7 suggested 5–7 years**.
 
 The **Saved searches** picker shows **Default search** and up to five named entries. Selecting one starts a
 new list. **Save as a new search**, **Save changes**, **Rename search** and **Delete search** are available in
 the picker. At the limit it says "You have 5 saved searches. Delete one to save another." **Save as my default**
-copies the applied filters into the default. **Reset to my profile** selects the default and returns it to
-the current profile values. When there are unsaved edits, the reset asks for confirmation and focuses **Cancel**
+copies the applied filters and sort into the default. Named searches also remember their sort.
+**Reset to my profile** selects the default and returns it to the current profile values and **Best match**.
+When there are unsaved edits, the reset asks for confirmation and focuses **Cancel**
 first. Switching with unsaved edits also asks before discarding them. Stale writes keep the draft visible and
 offer **Reload saved searches**. Search controls use the existing list slot in both themes and stay private to the
 signed-in workspace.
@@ -320,7 +327,7 @@ own scroll at every width. A full-screen sheet or a standalone job has no divide
 
 | Slot | Holds | Opened by | Replaced by |
 |---|---|---|---|
-| **L — list** | Filters (collapsible rail) + results list; For you adds Your search, Saved searches and filter chips | `/jobs` (always the base) | never; it only collapses |
+| **L — list** | All jobs has a collapsible filter rail. For you has sort controls, filter chips and the on-demand Your search editor with Saved searches. Both show a results list. | `/jobs` (always the base) | never; it only collapses |
 | **D — detail** | One job | clicking a card, pager ‹ ›, keyboard j/k, a shared `/jobs/<id>` link | another job (same slot, in place) |
 | **C — context** | Profile (later: Tracker, Account) | header Profile, "Edit profile" links, later Tracker | another context panel (Profile ↔ Tracker swap in place) |
 
@@ -355,7 +362,7 @@ Rules that follow from slots:
 | × on C, or Esc while C is focused | C closes; layout returns to what it was before C opened (at 900–1499 px the job comes back). |
 | Expand (⤢) on D or C | That panel takes the full content width; others fold away; ⤢ again restores the previous layout exactly. Not shown on phones (already full-screen). |
 | Open in new tab (↗) | Standalone full-width job page (`?layout=job`). |
-| Filters/paging change | L updates in place; D stays open if its job is still in the new results, otherwise D shows "not in these results" with keep-open/close. |
+| Filters, paging or For you sort changes | L updates in place; D stays open if its job is still in the new results, otherwise D shows "not in these results" with keep-open/close. |
 | Sign-out (any tab) | All panes scrub private data; land on sign-in. |
 
 - **Esc** closes only the focused/top-most panel, one at a time. Focus never jumps to a hidden pane.
@@ -363,8 +370,9 @@ Rules that follow from slots:
 
 ### URL and history
 
-- URL reflects layout so reload and share restore it: `/jobs/<id>` (D) and `?pane=profile` (C); list filters stay in the
-  query. Opening panels pushes history; × and Esc use replaceState (close is not "back").
+- URL reflects layout so reload and share restore it with `/jobs/<id>` (D) and `?pane=profile` (C).
+  All jobs filters stay in the query. For you search state stays private to the view and saved account records.
+  Opening panels pushes history; × and Esc use replaceState (close is not "back").
 - Browser Back steps through what the user opened (job B → job A → list), as browsers do; it never reopens a closed pane
   unless the user goes Back to it.
 
