@@ -94,8 +94,8 @@ title provenance, contradictions, ambiguous aliases and mixed qualification clas
 
 ## Review audit samples
 
-The original 80-job audit sample is copied verbatim to
-`crawler/internal/extract/testdata/old-years-sample.csv`. Separate hand labels in
+All 80 audit records are copied to
+`crawler/internal/extract/testdata/old-years-sample.csv` with LF line endings. Separate hand labels in
 `old-years-labels.csv` use the archived employer text and record a reason for each of the 12
 abstentions. They leave the maximum empty for an open minimum. The scoring matches both bounds
 per job. Wrong bounds count as both an extra and a miss. The 80 jobs were selected for legacy
