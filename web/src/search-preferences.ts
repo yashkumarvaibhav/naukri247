@@ -532,7 +532,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     workspace.changed();
   });
   form.addEventListener("input", () => { if (library) setBusy(); });
-  toggle.addEventListener("click", () => setEditor(editor.hidden));
+  toggle.addEventListener("click", () => setEditor(editor.hasAttribute("hidden")));
   editAll.addEventListener("click", () => editFilters());
   get("[data-search-back]").addEventListener("click", showOverview);
   for (const button of sortButtons) {

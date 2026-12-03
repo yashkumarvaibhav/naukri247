@@ -141,7 +141,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "POST",
             "/saved",
             owner,
-            "{\"name\":\"  Product work  \",\"filters\":{\"mustHaveSkills\":[\"Go\",\"golang\"],\"sort\":\"newest\"}}");
+            """
+            {"name":"  Product work  ","filters":{"mustHaveSkills":["Go","golang"],"sort":"newest"}}
+            """);
     assertEquals("Product work", saved.path("name").asText());
     assertEquals(1, saved.path("filters").path("mustHaveSkills").size());
     assertEquals("newest", saved.path("filters").path("sort").asText());
