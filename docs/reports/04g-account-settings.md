@@ -4,8 +4,11 @@
 
 ## Progress
 
-- The audit of `36fb752` requested two step-up fixes and three UI changes. The audit changes are
-  implemented on this branch and are in CI verification.
+- The audit of `36fb752` requested two step-up fixes and three UI changes. The fixes are complete
+  and verified on this branch.
+- API Actions passed on `c180150134b96ac9f83c6a4ed4898003f07892dc`. Web Actions passed on
+  `8cd6ae12a22032ef3c7b490288b579e1664989df`. These are the latest commits touching their
+  respective paths. The final documentation commit records the evidence.
 - Release C and its live smoke checks are pending.
 
 ## What changed
@@ -42,7 +45,8 @@ build configured by [api.yml](../../.github/workflows/api.yml) and [web.yml](../
 ```bash
 # Read-only branch and CI verification
 git diff --check 78e766e..HEAD
-gh run list --branch task/04g-account-settings --commit 308efdb6146d0627d2fb33a8fd338b47a342a6cc
+gh run list --branch task/04g-account-settings --commit c180150134b96ac9f83c6a4ed4898003f07892dc
+gh run list --branch task/04g-account-settings --commit 8cd6ae12a22032ef3c7b490288b579e1664989df
 
 # GitHub Actions
 mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify
@@ -65,19 +69,21 @@ manual key and recovery code values are masked in the published captures.
 
 ### Results
 
-- **API** passed 144 Maven tests with zero failures, errors or skips. Connected Playwright passed
+- **API** passed 145 Maven tests with zero failures, errors or skips. Connected Playwright passed
   154 cases against the development Worker and 154 against the production Worker. The selections
   skipped 18 and 8 conditional cases respectively. The API role-isolation, release jar, saved-list
-  fallback and stopped-API checks passed. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615632)
+  fallback and stopped-API checks passed. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47226578174)
 - **Web** passed 101 unit tests, type checking, production build, private-output checks, 16 preview
-  browser cases and two production fallback browser cases. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615600)
-- **Captures** include dark and light settings at 360 and 1440 CSS px, plus two-step setup, recovery
-  code acknowledgement, delete confirmation and the signed-out confirmation at both widths. The
-  browser test also checked horizontal fit at 1920 CSS px. [Download 12 production captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47222615632/artifacts/15782808145)
-- **CI corrections** covered the queue's PostgreSQL timestamp binding, the V006 migration count,
-  the test clock's backoff and clearing of cookies, the settings identity selector and duplicate
-  sign-out navigation. The final run includes the regression that deleting an account preserves
-  its recent IP-only send quota.
+  browser cases and two production fallback browser cases. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47226268104)
+- **Captures** include the new email proof screen before the authenticator QR, the QR setup and
+  recovery code acknowledgement, delete confirmation and the resized signed-out confirmation with
+  the encrypted-backup note. Each was captured at 360 and 1440 CSS px. The bundle also has both
+  settings themes at both widths. The browser test checked horizontal fit at 1920 CSS px. [Download 14 production captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47226578174/artifacts/15784134890)
+- **Audit regressions** cover an active matching email code rejected with `factor_required` while
+  two-step is on, successful TOTP and recovery proofs, a grant for a different purpose or session
+  rejected at enrollment, grant expiry before confirm and finish, and consumption at successful
+  finish. Browser checks cover the same route boundaries, IST formatting and the single
+  current-session sign-out action.
 
 The deletion queue was verified against the loopback S3 provider. Live R2 cleanup, the production
 ntfy notification and the throwaway-account smoke remain release checks.
@@ -90,7 +96,7 @@ ntfy notification and the throwaway-account smoke remain release checks.
    version and jar for rollback.
 2. **API jar and Flyway.** Use the checksum-verified jar from the audited release SHA, following
    [RELEASE.md §5](../RELEASE.md#5-install-api-check-health-then-enable-the-tunnel). Start it with the existing private R2
-   configuration. Set `NAUKRI247_NTFY_URL` in the protected API environment to the approved HTTPS
+   configuration. The unreleased V006 was amended for the enrollment grant. Set `NAUKRI247_NTFY_URL` in the protected API environment to the approved HTTPS
    ntfy publish URL for off-host alerts. Verify V006 success and the health response's audited SHA
    and database reachability before switching the Worker.
 3. **Worker.** Use the prebuilt Worker artifact for the same audited SHA and the existing manual
