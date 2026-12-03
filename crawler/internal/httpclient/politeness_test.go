@@ -1,0 +1,245 @@
+package httpclient
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type heldBody struct {
+	io.Reader
+	release func()
+}
+
+func (b *heldBody) Close() error { b.release(); return nil }
+
+func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
+	const gap = 25 * time.Millisecond
+	const originA = "https://alpha.wd1.myworkdayjobs.com"
+	const originB = "https://beta.wd5.myworkdayjobs.com"
+	c := New(Options{UserAgent: version.UserAgent, WorkdayGap: gap, GlobalConcurrency: 2, HostRPS: 1000})
+	var starts []time.Time
+	var active atomic.Int32
+	var mu sync.Mutex
+	opened, unblock := make(chan struct{}), make(chan struct{})
+	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		family := isWorkday(req.URL.Hostname())
+		res := &http.Response{StatusCode: 200, Header: make(http.Header)}
+		if family {
+			if active.Add(1) != 1 {
+				t.Error("overlapping Workday requests")
+			}
+			mu.Lock()
+			starts = append(starts, time.Now())
+			mu.Unlock()
+		}
+		res.Body = &heldBody{Reader: strings.NewReader(""), release: func() {
+			if family {
+				active.Add(-1)
+			}
+		}}
+		switch req.URL.String() {
+		case originA + "/robots.txt":
+			res.StatusCode = http.StatusFound
+			res.Header.Set("Location", originB+"/rules.txt")
+		case originA + "/jobs":
+			close(opened)
+			res.Body = &heldBody{Reader: strings.NewReader(""), release: func() {
+				<-unblock
+				active.Add(-1)
+			}}
+		}
+		return res, nil
+	})}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	first := make(chan error, 1)
+	go func() { _, err := c.Get(ctx, originA+"/jobs", nil); first <- err }()
+	select {
+	case <-opened:
+	case <-ctx.Done():
+		close(unblock)
+		t.Fatalf("never reached Workday job request: %v", <-first)
+	}
+	second := make(chan error, 1)
+	go func() { _, err := c.Get(ctx, originB+"/jobs", nil); second <- err }()
+	// A pending Workday request must not take a global slot. Use a second
+	// slot while the first request still holds its response body open.
+	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
+		close(unblock)
+		t.Fatalf("unrelated host stalled: %v", err)
+	}
+	select {
+	case err := <-second:
+		close(unblock)
+		t.Fatalf("second Workday request completed with a response in flight: %v", err)
+	case <-time.After(2 * gap):
+	}
+	close(unblock)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(starts) != 5 {
+		t.Fatalf("starts=%d, want 5 (including redirected robots)", len(starts))
+	}
+	for i := 1; i < len(starts); i++ {
+		if delta := starts[i].Sub(starts[i-1]); delta < gap-time.Millisecond {
+			t.Fatalf("Workday requests %d and %d were %s apart", i-1, i, delta)
+		}
+	}
+	if isWorkday("myworkdayjobs.com.example.org") || isWorkday("notmyworkdayjobs.com") {
+		t.Fatal("suffix lookalike matched the Workday family")
+	}
+}
+
+func TestWorkdayRetryAfterBlocksOtherTenantAndLeavesOtherHostsRunning(t *testing.T) {
+	c := New(Options{WorkdayGap: time.Millisecond, RetryAfterMax: time.Second, GlobalConcurrency: 1})
+	var calls atomic.Int32
+	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
+		if isWorkday(req.URL.Hostname()) {
+			calls.Add(1)
+			res.StatusCode = http.StatusTooManyRequests
+			res.Header.Set("Retry-After", "7200")
+		}
+		return res, nil
+	})}
+	ctx := context.Background()
+	for _, tenant := range []string{"a", "b"} {
+		if _, err := c.Get(ctx, "https://"+tenant+".wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
+			t.Fatalf("tenant %s: %v", tenant, err)
+		}
+	}
+	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil || calls.Load() != 1 {
+		t.Fatalf("other host error=%v Workday calls=%d", err, calls.Load())
+	}
+}
+
+func TestRobotsCacheReuseAndExpiry(t *testing.T) {
+	dir := t.TempDir()
+	var robotHits, jobHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			if robotHits.Add(1) == 1 {
+				_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs\nSitemap: https://example.org/sitemap.xml\n")
+			}
+			return
+		}
+		jobHits.Add(1)
+	}))
+	defer srv.Close()
+	options := Options{UserAgent: version.UserAgent, HostRPS: 1000, RobotsCacheDir: dir}
+	cached := New(options)
+	for _, c := range []*Client{New(options), cached} {
+		if _, err := c.Get(context.Background(), srv.URL+"/jobs", nil); !errors.Is(err, ErrRobotsDisallowed) {
+			t.Fatalf("disallow: %v", err)
+		}
+	}
+	if !cached.Findings()[0].CacheHit || len(cached.Sitemaps(srv.URL)) != 1 || robotHits.Load() != 1 || jobHits.Load() != 0 {
+		t.Fatalf("robots=%d jobs=%d findings=%+v", robotHits.Load(), jobHits.Load(), cached.Findings())
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("cache files=%v err=%v", files, err)
+	}
+	expired := robotsRecord{Fetched: time.Now().Add(-25 * time.Hour), Expires: time.Now().Add(-time.Hour), Status: 200, Body: "User-agent: *\nDisallow: /"}
+	if err := saveRobotsRecord(filepath.Join(dir, files[0].Name()), expired); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(options).Get(context.Background(), srv.URL+"/jobs", nil); err != nil || robotHits.Load() != 2 || jobHits.Load() != 1 {
+		t.Fatalf("expired cache: robots=%d jobs=%d err=%v", robotHits.Load(), jobHits.Load(), err)
+	}
+}
+
+func TestRobots503RetryCoalescesConcurrentChecks(t *testing.T) {
+	var robotsHits, jobs atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			if robotsHits.Add(1) == 1 {
+				w.WriteHeader(503)
+				return
+			}
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /private\n")
+			return
+		}
+		jobs.Add(1)
+	}))
+	defer srv.Close()
+	retrying, resume := make(chan struct{}), make(chan struct{})
+	c := newClient(func(_ context.Context, delay time.Duration) error {
+		if delay != time.Second {
+			t.Errorf("robots retry wait %s", delay)
+		}
+		close(retrying)
+		<-resume
+		return nil
+	})
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := c.Get(context.Background(), srv.URL+"/private", nil); !errors.Is(err, ErrRobotsDisallowed) {
+				t.Errorf("err=%v", err)
+			}
+		}()
+	}
+	<-retrying
+	close(resume)
+	wg.Wait()
+	if robotsHits.Load() != 2 || jobs.Load() != 0 {
+		t.Fatalf("robots=%d jobs=%d", robotsHits.Load(), jobs.Load())
+	}
+}
+
+func TestRetryAfterDateAndOverflow(t *testing.T) {
+	h := make(http.Header)
+	h.Set("Retry-After", time.Now().Add(15*time.Second).UTC().Format(http.TimeFormat))
+	if wait := retryWait(h, 1); wait < 13*time.Second || wait > 15*time.Second {
+		t.Fatalf("date wait %v", wait)
+	}
+	h.Set("Retry-After", "99999999999999999999999999999")
+	if wait := retryWait(h, 0); wait < 120*time.Second {
+		t.Fatalf("overflowing wait %v", wait)
+	}
+}
+
+func TestJobRedirectChecksRobotsPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /private\n")
+		case "/jobs":
+			http.Redirect(w, r, "/private", http.StatusFound)
+		default:
+			t.Error("followed a disallowed job redirect")
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	c := newClient(nil)
+	if _, err := c.Get(context.Background(), u.String()+"/jobs", nil); !errors.Is(err, ErrRobotsDisallowed) {
+		t.Fatalf("redirect err=%v", err)
+	}
+}

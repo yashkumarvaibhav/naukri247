@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"sort"
 	"strings"
@@ -68,6 +69,7 @@ type Summary struct {
 	BoardsOK          int
 	BoardsNotModified int
 	BoardsFailed      int
+	Failures          []BoardFailure
 	Seen              int
 	Kept              int
 	New               int
@@ -91,8 +93,17 @@ func (s Summary) String() string {
 		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
 }
 
+// BoardFailure identifies a failed seed and its machine-readable reason.
+type BoardFailure struct {
+	Company  string
+	Platform string
+	Board    string
+	Reason   string
+}
+
 type boardResult struct {
-	ok, notModified, failed       bool
+	ok, notModified               bool
+	failure                       BoardFailure
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
@@ -136,31 +147,28 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if n == 0 {
 		return Summary{Duration: time.Since(started)}, nil
 	}
-	workers := 4
-	if opt.Client != nil {
-		// The HTTP client already limits global and per-host concurrency.
-		workers = n
-		if workers > 32 {
-			workers = 32
-		}
-	}
-	jobs := make(chan seed.Board)
+	regular, workdayBoards := splitBoards(boards, started)
 	results := make(chan boardResult, n)
 	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for b := range jobs {
-				results <- crawlOne(ctx, opt, b, enc)
-			}
-		}()
-	}
-	go func() {
-		for _, b := range boards {
+	startWorkers := func(queue []seed.Board, limit int) {
+		jobs := make(chan seed.Board, len(queue))
+		for _, b := range queue {
 			jobs <- b
 		}
 		close(jobs)
+		for range min(len(queue), limit) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for b := range jobs {
+					results <- crawlOne(ctx, opt, b, enc)
+				}
+			}()
+		}
+	}
+	startWorkers(regular, 32)
+	startWorkers(workdayBoards, 1)
+	go func() {
 		wg.Wait()
 		close(results)
 	}()
@@ -173,8 +181,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		if r.notModified {
 			sum.BoardsNotModified++
 		}
-		if r.failed {
-			sum.BoardsFailed++
+		if r.failure.Reason != "" {
+			sum.Failures = append(sum.Failures, r.failure)
 		}
 		sum.Seen += r.seen
 		sum.Kept += r.kept
@@ -189,6 +197,11 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			sum.Truncated = append(sum.Truncated, r.name)
 		}
 	}
+	sum.BoardsFailed = len(sum.Failures)
+	sort.Slice(sum.Failures, func(i, j int) bool {
+		a, b := sum.Failures[i], sum.Failures[j]
+		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
+	})
 	sort.Strings(sum.Truncated)
 	sum.Duration = time.Since(started)
 	if opt.attach != nil {
@@ -204,7 +217,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
 	if opt.Applier != nil {
-		_ = opt.Applier.SaveRun(ctx, store.RunRecord{
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = opt.Applier.SaveRun(saveCtx, store.RunRecord{
 			Started: started, Seen: sum.Seen, Kept: sum.Kept,
 			BoardsOK: sum.BoardsOK, BoardsNotModified: sum.BoardsNotModified, BoardsFailed: sum.BoardsFailed,
 			New: sum.New, Updated: sum.Updated, Expired: sum.Expired, Bytes: sum.Bytes,
@@ -215,9 +230,27 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	return sum, nil
 }
 
+// Scheduled crawls start eight hours apart. Rotate which third of the Workday
+// queue goes first, so a deadline doesn't repeatedly defer the same tenants.
+func splitBoards(boards []seed.Board, started time.Time) (regular, workday []seed.Board) {
+	for _, b := range boards {
+		if b.Platform == platform.Workday {
+			workday = append(workday, b)
+		} else {
+			regular = append(regular, b)
+		}
+	}
+	slot := int((started.UTC().Hour() / 8) % 3)
+	pivot := len(workday) * slot / 3
+	return regular, append(workday[pivot:], workday[:pivot]...)
+}
+
 func selectBoards(all []seed.Board, platformName, board string, limit int) []seed.Board {
 	var out []seed.Board
 	for _, b := range all {
+		if b.InactiveReason != "" {
+			continue
+		}
 		if platformName != "" && b.Platform != platformName {
 			continue
 		}
@@ -265,19 +298,21 @@ func (e *lockedJSON) write(v any) {
 }
 
 func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) boardResult {
+	if err := ctx.Err(); err != nil {
+		return failBoard(ctx, opt, 0, b, err)
+	}
 	started := time.Now()
 	var reqs atomic.Int64
 	ctx = httpclient.WithRequestCount(ctx, &reqs)
 	var boardID int64
 	defer func() {
 		if opt.Applier != nil && boardID != 0 {
-			_ = opt.Applier.NoteBoardEffort(context.WithoutCancel(ctx), boardID, time.Since(started), int(reqs.Load()))
+			_ = opt.Applier.NoteBoardEffort(ctx, boardID, time.Since(started), int(reqs.Load()))
 		}
 	}()
 	src, ok := connector(b.Platform)
-	label := b.Platform + "/" + b.Key()
 	if !ok {
-		return boardResult{failed: true, line: label + " status=error invalid platform"}
+		return failedResult(b, "invalid_platform", "invalid_platform")
 	}
 	var companyID int64
 	var known map[string]store.SourceInfo
@@ -285,15 +320,15 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 		var err error
 		companyID, boardID, err = opt.Applier.EnsureBoard(ctx, b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, b.IndiaBased)
 		if err != nil {
-			return boardResult{failed: true, line: label + " status=error ensure board"}
+			return failBoard(ctx, opt, 0, b, fmt.Errorf("ensure board: %w", err))
 		}
 		etag, err := opt.Applier.BoardETag(ctx, boardID)
 		if err != nil {
-			return failBoard(ctx, opt, boardID, label, fmt.Errorf("read etag: %w", err))
+			return failBoard(ctx, opt, boardID, b, fmt.Errorf("read etag: %w", err))
 		}
 		known, err = opt.Applier.KnownSources(ctx, boardID)
 		if err != nil {
-			return failBoard(ctx, opt, boardID, label, fmt.Errorf("known sources: %w", err))
+			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
 		pb := boardOf(b, opt)
 		// A decisions file has to see every current posting, so this run does not
@@ -320,10 +355,10 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 }
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) boardResult {
-	label := b.Platform + "/" + b.Key()
+	label := boardLabel(b)
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
-		return failBoard(ctx, opt, boardID, label, err)
+		return failBoard(ctx, opt, boardID, b, err)
 	}
 	if res.NotModified {
 		applied := store.ApplyResult{}
@@ -334,7 +369,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				ETag: res.ETag, NotModified: true,
 			})
 			if aerr != nil {
-				return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))
+				return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))
 			}
 		}
 		return boardResult{notModified: true, expired: applied.Expired, line: fmt.Sprintf("%s status=304 expired=%d", label, applied.Expired)}
@@ -378,8 +413,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
-				if errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) {
-					return failBoard(ctx, opt, boardID, label, err)
+				if ctx.Err() != nil || errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) || errors.Is(err, httpclient.ErrWorkdayCooldown) {
+					return failBoard(ctx, opt, boardID, b, err)
 				}
 				res.Truncated = true
 				if !seen {
@@ -456,7 +491,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
 		})
 		if aerr != nil {
-			return failBoard(ctx, opt, boardID, label, fmt.Errorf("apply: %w", aerr))
+			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))
 		}
 	}
 	trunc := ""
@@ -481,34 +516,64 @@ func noteAttachment(opt Options, plain, html string) {
 	}
 }
 
-func failBoard(ctx context.Context, opt Options, boardID int64, label string, err error) boardResult {
+func boardKey(b seed.Board) string {
+	if b.Platform == platform.Workday {
+		return b.Tenant + "/" + b.Site
+	}
+	return b.Key()
+}
+
+func boardLabel(b seed.Board) string {
+	return b.Platform + "/" + boardKey(b)
+}
+
+func failedResult(b seed.Board, status, reason string) boardResult {
+	return boardResult{
+		failure: BoardFailure{Company: b.Company, Platform: b.Platform, Board: boardKey(b), Reason: reason},
+		line:    fmt.Sprintf("%s status=%s reason=%s", boardLabel(b), status, reason),
+	}
+}
+
+func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
 	status, msg := classify(err)
-	if opt.Applier != nil && boardID != 0 {
+	if opt.Applier != nil && boardID != 0 && ctx.Err() == nil {
 		_ = opt.Applier.MarkBoardFailure(ctx, boardID, status, msg)
 	}
-	return boardResult{failed: true, line: fmt.Sprintf("%s status=%s", label, status)}
+	reason := status
+	if status == "forbidden" {
+		reason = "http_403"
+	}
+	return failedResult(b, status, reason)
 }
 
 func classify(err error) (string, string) {
+	var status *httpclient.StatusError
+	var timeout net.Error
 	switch {
 	case errors.Is(err, httpclient.ErrForbidden):
 		return "forbidden", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsDisallowed):
 		return "robots", err.Error()
+	case errors.Is(err, httpclient.ErrWorkdayCooldown):
+		return "workday_cooldown", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsUnavailable):
-		return "robots_unavailable", err.Error()
-	case errors.Is(err, httpclient.ErrRetryAfterTooLong):
-		return "retry_after", err.Error()
-	case errors.Is(err, httpclient.ErrRetriesExhausted):
-		return "retry_exhausted", err.Error()
-	default:
-		var se *httpclient.StatusError
-		if errors.As(err, &se) {
-			if se.Status == 403 {
-				return "forbidden", se.Error()
-			}
-			return fmt.Sprintf("http_%d", se.Status), se.Error()
+		if errors.As(err, &status) {
+			return fmt.Sprintf("robots_%d", status.Status), err.Error()
 		}
+		if errors.As(err, &timeout) && timeout.Timeout() {
+			return "robots_timeout", err.Error()
+		}
+		return "robots_unavailable", err.Error()
+	case errors.As(err, &status):
+		if status.Status == 403 {
+			return "forbidden", err.Error()
+		}
+		return fmt.Sprintf("http_%d", status.Status), err.Error()
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()):
+		return "timeout", err.Error()
+	case errors.Is(err, context.Canceled):
+		return "cancelled", err.Error()
+	default:
 		msg := err.Error()
 		if len(msg) > 300 {
 			msg = msg[:300]
@@ -603,7 +668,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	if err != nil {
 		status, msg := classify(err)
 		line.Status = status
-		if status != "robots" && status != "robots_unavailable" && status != "forbidden" {
+		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "workday_cooldown" {
 			line.Status = "dead"
 		}
 		line.Detail = status + ": " + msg

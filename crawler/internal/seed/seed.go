@@ -13,15 +13,16 @@ import (
 
 // Board is one row of the seed list.
 type Board struct {
-	Company    string
-	Domain     string
-	Platform   string
-	Token      string
-	Tenant     string
-	Site       string
-	WD         string
-	IndiaBased bool
-	HowFound   string
+	Company        string
+	Domain         string
+	Platform       string
+	Token          string
+	Tenant         string
+	Site           string
+	WD             string
+	IndiaBased     bool
+	HowFound       string
+	InactiveReason string `json:",omitempty"`
 }
 
 // Load reads a seed CSV. The header is required.
@@ -58,15 +59,16 @@ func Load(path string) ([]Board, error) {
 		}
 		line++
 		b := Board{
-			Company:    field(rec, col, "company"),
-			Domain:     field(rec, col, "domain"),
-			Platform:   strings.ToLower(field(rec, col, "platform")),
-			Token:      field(rec, col, "token"),
-			Tenant:     field(rec, col, "tenant"),
-			Site:       field(rec, col, "site"),
-			WD:         field(rec, col, "wd"),
-			IndiaBased: truth(field(rec, col, "india_based")),
-			HowFound:   field(rec, col, "how_found"),
+			Company:        field(rec, col, "company"),
+			Domain:         field(rec, col, "domain"),
+			Platform:       strings.ToLower(field(rec, col, "platform")),
+			Token:          field(rec, col, "token"),
+			Tenant:         field(rec, col, "tenant"),
+			Site:           field(rec, col, "site"),
+			WD:             field(rec, col, "wd"),
+			IndiaBased:     truth(field(rec, col, "india_based")),
+			HowFound:       field(rec, col, "how_found"),
+			InactiveReason: field(rec, col, "inactive_reason"),
 		}
 		if b.Company == "" && b.Platform == "" {
 			continue
@@ -87,7 +89,7 @@ func Write(path string, boards []Board) error {
 	}
 	defer f.Close()
 	w := csv.NewWriter(f)
-	if err := w.Write([]string{"company", "domain", "platform", "token", "tenant", "site", "wd", "india_based", "how_found"}); err != nil {
+	if err := w.Write([]string{"company", "domain", "platform", "token", "tenant", "site", "wd", "india_based", "how_found", "inactive_reason"}); err != nil {
 		return err
 	}
 	for _, b := range boards {
@@ -95,7 +97,7 @@ func Write(path string, boards []Board) error {
 		if b.IndiaBased {
 			india = "true"
 		}
-		if err := w.Write([]string{b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, india, b.HowFound}); err != nil {
+		if err := w.Write([]string{b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, india, b.HowFound, b.InactiveReason}); err != nil {
 			return err
 		}
 	}

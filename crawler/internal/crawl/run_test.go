@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -660,5 +661,80 @@ func TestWorkableForeignFirstCityDoesNotHideIndiaOrOtherCities(t *testing.T) {
 	lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL, Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workable", Token: "acme"}}})
 	if err != nil || len(lines) != 1 || lines[0].Status != "ok" {
 		t.Fatalf("verify=%+v err=%v", lines, err)
+	}
+}
+
+func TestFailureSummaryAndInactiveSeeds(t *testing.T) {
+	for _, tc := range []struct {
+		robotsStatus, jobsStatus, wantJobs int
+		reason                             string
+	}{
+		{429, 200, 0, "robots_429"},
+		{503, 200, 0, "robots_503"},
+		{200, 401, 1, "http_401"},
+		{200, 404, 1, "http_404"},
+		{200, 410, 1, "http_410"},
+		{200, 429, 2, "http_429"},
+		{200, 503, 2, "http_503"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			var jobs atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					w.WriteHeader(tc.robotsStatus)
+					return
+				}
+				jobs.Add(1)
+				w.WriteHeader(tc.jobsStatus)
+			}))
+			defer srv.Close()
+			client := httpclient.New(httpclient.Options{
+				HostRPS: 1000, MaxRetries: 1,
+				Sleep: func(context.Context, time.Duration) error { return nil },
+			})
+			fake := &fakeApply{}
+			sum, err := Run(context.Background(), Options{Client: client, Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+				Seeds: []seed.Board{
+					{Platform: "ashby", Token: "acme", Company: "Acme"},
+					{Platform: "ashby", Token: "other", InactiveReason: "http_401"},
+				}})
+			want := []BoardFailure{{Company: "Acme", Platform: "ashby", Board: "acme", Reason: tc.reason}}
+			if err != nil || sum.BoardsFailed != 1 || !reflect.DeepEqual(sum.Failures, want) || int(jobs.Load()) != tc.wantJobs || fake.applied != 0 {
+				t.Fatalf("summary=%+v jobs=%d applied=%d err=%v", sum, jobs.Load(), fake.applied, err)
+			}
+		})
+	}
+}
+
+func TestDeadlineReportsEveryUnstartedBoard(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	fake := &fakeApply{}
+	sum, err := Run(ctx, Options{Applier: fake, Out: io.Discard, Seeds: []seed.Board{
+		{Platform: "workday", Tenant: "a", Site: "Careers"},
+		{Platform: "workday", Tenant: "a", Site: "University"},
+		{Platform: "ashby", Token: "test"},
+	}})
+	if err != nil || sum.BoardsFailed != 3 || fake.applied != 0 || len(fake.failed) != 0 {
+		t.Fatalf("summary=%+v err=%v", sum, err)
+	}
+	if sum.Failures[1].Board != "a/Careers" || sum.Failures[2].Board != "a/University" {
+		t.Fatalf("tenant sites not distinguished: %+v", sum.Failures)
+	}
+	for _, failure := range sum.Failures {
+		if failure.Reason != "timeout" {
+			t.Fatalf("reason=%+v", failure)
+		}
+	}
+}
+
+func TestWorkdayRotation(t *testing.T) {
+	seeds := []seed.Board{{Platform: "workday", Tenant: "a"}, {Platform: "greenhouse", Token: "regular"},
+		{Platform: "workday", Tenant: "b"}, {Platform: "workday", Tenant: "c"}}
+	for i, want := range []string{"a", "b", "c"} {
+		regular, workday := splitBoards(seeds, time.Date(2026, 12, 3, 8*i, 0, 0, 0, time.UTC))
+		if len(regular) != 1 || len(workday) != 3 || workday[0].Tenant != want {
+			t.Fatalf("slot %d regular=%v workday=%v", i, regular, workday)
+		}
 	}
 }
