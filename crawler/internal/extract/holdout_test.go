@@ -98,3 +98,32 @@ func TestFullDescriptionExperienceContext(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditFresher(t *testing.T) {
+	rows := coverageRows(t, "heldout-fresher.csv")
+	var score extractionScore
+	positives := 0
+	for _, row := range rows {
+		if (row[5] != "1" && row[5] != "0") || row[6] == "" {
+			t.Fatalf("invalid fresher label for %s/%s", row[0], row[1])
+		}
+		var want, prediction []string
+		if row[5] == "1" {
+			want = []string{"fresher"}
+			positives++
+		}
+		got := Run(Input{Title: row[3], Text: row[4]})
+		if got.Fresher {
+			prediction = []string{"fresher"}
+		}
+		score.compare(want, prediction)
+		if got.Fresher != (row[5] == "1") {
+			t.Logf("fresher source=%s id=%s title=%q want=%s got=%t reason=%s",
+				row[0], row[1], row[3], row[5], got.Fresher, row[6])
+		}
+	}
+	if len(rows) < 100 || positives < 30 {
+		t.Fatalf("fresher sample has %d rows and %d positives", len(rows), positives)
+	}
+	score.report(t, "audit_fresher", len(rows), 0)
+}
