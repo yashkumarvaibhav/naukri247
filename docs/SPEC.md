@@ -200,10 +200,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
-  **experience range** in years when the employer states a number ("2-4 years", "0-1 yrs", "3+ years",
-  months). Qualitative fresher, new-grad, intern, junior, and trainee wording is not that range. A supported
-  title cohort may add a separate suggested range, labelled `Naukri24x7 suggested`, only in extraction details
-  (D-077); it is not a hard experience filter. Salary/stipend when stated, posted date, first seen, apply URL, plain-text description (HTML →
+  **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
+  months) with `details.employer_numeric_experience` and original month bounds where applicable. Explicit
+  JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
+  bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
+  range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction
+  details (D-077). Suggestions stay outside hard experience filters. Salary/stipend when stated, posted date,
+  first seen, apply URL, plain-text description (HTML →
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
   `tech_category`).
@@ -221,8 +224,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **India-first**: Indian product companies, unicorns and funded startups, and the big global capability centres
   (GCCs) — not US new-grad lists.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
-  seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
+  reextract [--dry-run] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Optional `HEALTHCHECKS_PING_URL`.
+- **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
+  experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
+  increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
+  independent batches, committing the version with the job, skill links and search fields. It preserves
+  listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
+  the version migration and prints stable before/after counts for the published feed.
 - **CR-15 Model-assisted classification on Mudit's GPU (D-036):** rules decide the clear cases (clear keep / clear
   drop by title or department). **Every posting the rules can't decide clearly** (ambiguous title, JD-stage decisions)
   and every kept posting's sub-domain tagging go to a **free open-source instruct model** (permissive licence,
@@ -350,11 +359,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   outside) · location/work-mode fit 10% (unknown location = half). Freshness is not part of the %, it orders jobs
   inside a band.
 - **MA-2 Skill dictionary:** a curated list of ~2–3k tech skills with aliases (JS→JavaScript, k8s→Kubernetes,
-  Postgres→PostgreSQL, …), shared by job skill extraction and resume parsing; stored in `jobs` schema, editable.
+  Postgres→PostgreSQL, …), shared by job skill extraction and résumé parsing. CI regenerates
+  `profile-catalog.json` from the crawler dictionary and checks that each crawler canonical name resolves
+  to the same name in the profile API. The `jobs` schema stores canonical names and aliases.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". The % is shown on every job card.
-- **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred; education/batch eligibility
-  (EX-11…EX-14) can be switched on as a hard filter.
+- **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred. Qualifications can be
+  stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
+  required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
+  Education/batch eligibility (EX-11…EX-14) can be switched on as a hard filter.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
 - **MA-5 Fresher-friendly:** job experience minimum ≤ 1 year, or title/text says intern, graduate, new grad,

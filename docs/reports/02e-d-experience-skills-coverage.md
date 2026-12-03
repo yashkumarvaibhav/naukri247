@@ -1,0 +1,81 @@
+# 02e-d experience and skills coverage
+
+Date 2026-12-03. Branch `task/02e-d-experience-skills-coverage`, based on live main
+`0c0445487d625f462b9b5ebb7f8f34f81ca5737f`.
+
+## Progress
+
+- The schema, batch command, crawl integration and archived benchmark are on the task branch.
+- GitHub Actions is the build and test environment. See the branch's [Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage).
+- The live sample remains for the orchestrator to measure after review.
+
+## Experience and skill evidence
+
+Explicit numeric statements retain their original years or months and set
+`employer_numeric_experience`. Explicit early-career eligibility in the JD can yield the 0–1
+filter bucket with an `employer_early_career_cue` containing the matched text. The numeric marker
+remains reserved for numbers. Conflicting role-level numeric ranges are withheld, as are inferred
+ranges when the text and title disagree. A clear overall experience requirement wins over a
+skill-specific duration. The 02e-b senior, lead/staff and principal bands retain their calibrated
+provenance and publish with `Naukri24x7 suggested`. The archive has too few comparable examples
+for a separate SDE II cohort and no calibrated L4 cross-employer cohort. A coded title can still
+qualify through a compatible calibrated role-level signal, such as Senior Engineer (L4).
+
+Requirements and eligibility sections, qualified prose, preferred sections and inline qualifiers
+drive the skill bands. Required mentions win over duplicates in preferred. Context rules
+distinguish Go, R, C, Swift, Rust, Spring and Excel from ordinary prose. The classifier catalog
+retains its 161 entries and the larger extraction catalog shares its canonical names with the
+profile and résumé path. The API workflow regenerates the JSON and tests the actual resolver.
+Four spelling collisions keep the profile API's already-resolved spelling.
+
+## Operator handoff
+
+The default batch size is 100. The operator can run this on the approved runner using its existing
+environment. `--dry-run` is a single read-only snapshot and works before migration 013.
+
+```bash
+GOMAXPROCS=2 GOMEMLIMIT=1536MiB nice -n 19 ./naukri247 reextract --dry-run --batch-size 100
+```
+
+The first line is `reextract version=… dry_run=true scanned=… eligible=… updated=0`.
+`scanned` and `eligible` cover the whole open archive. The `before` and `after` lines use
+`jobs.published_jobs` for the displayed feed's denominator. `years_employer_stated` is the
+sum of the numeric and early-career counters. The experience categories also include
+`years_suggested`, `years_none`, `years_legacy_0_1` and `years_unmarked_other`. The
+`years_or_suggestion` and `with_any_skill` counters can be divided by `jobs` for the
+85% and 75% live coverage checks. Each skill qualification band also has its own count.
+
+After migration 013 is approved and applied, the same command without `--dry-run` refreshes
+older jobs. Restart the command to resume. Each completed transaction records its version with
+the derived fields and skill links. It updates no listing dates, apply links, source metadata,
+or stored descriptions. It retains other archive facts including structured pay and work mode.
+The live caller can repeat the read-only command after a write to confirm the before and after
+counts agree. The next crawl observation may refresh an old source-content fingerprint.
+
+Normal crawls use the same experience and skill rules for new and changed content they observe.
+List-only observations can reuse the stored description without an extra ATS request. HTTP 304
+responses and description edits that an ATS list does not expose remain subject to existing
+detail-fetch policy. Archived jobs are eligible for the batch refresh independent of this policy.
+
+## Archived evaluation
+
+`crawler/internal/extract/testdata/archived-experience.csv` uses 329 snippets from
+`research/job-details/2026-12-02-title-experience/comparable-postings.csv` in the orchestration
+workspace. Bounds are labelled from literal expressions in the excerpts, with open maxima
+retained. That source was originally selected for comparable experience evidence and is enriched
+for numeric positives. `archived-skills.csv` has 56 separate archived clauses from
+`research/benchmarks/01f-quality-dev.csv`. Clause labels identify required, preferred or
+responsibility context, including snippets with no skill qualification. This is a development
+evaluation on saved excerpts. Full live descriptions and employer prevalence can differ.
+
+The years metric matches the full pair of bounds and numeric provenance per snippet. Skills are
+micro-scored by the pair of canonical name and required/preferred band. The CI minimum precision
+is 90% for years and 85% for skills. Separate tests cover qualitative evidence, title provenance,
+contradictions, ambiguous aliases and mixed qualification classes.
+
+## CI and rollout
+
+Crawler Actions runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`,
+`go test -race ./...`, the classifier benchmark, both archived extraction benchmarks, and
+Linux amd64 and arm64 builds. The API and web workflows run their existing suites for the same SHA.
+No local builds, tests, SSH, databases, merge or deploy were used. The orchestrator owns the live dry run.

@@ -34,10 +34,11 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
      "a leading MNC", ghost/evergreen postings (only *signals* like age and reposts), visa sponsorship when not
    mentioned, team culture, interview difficulty, company size/funding (comes from company data, EX-36), and text
    inside scanned-image attachments (needs OCR, later). Absent means **"not stated"**, never "no".
-   **D-077 exception:** when no numeric experience is stated, a supported title cohort with enough distinct
-   employers may store a suggested year band in `details.suggested_experience`. The label is exactly
-   `Naukri24x7 suggested`. It is not `exp_min` / `exp_max` and it is not a hard years filter. Cohorts without
-   that evidence store no number. Compensation is never inferred from a title.
+   **D-077 and D-083:** explicit JD eligibility can map to a 0–1 years filter bucket with the original cue
+   in `details.employer_early_career_cue`. The numeric employer marker is reserved for numeric statements.
+   When employer experience is missing and cues agree, a calibrated title cohort may store a band in
+   `details.suggested_experience` with the exact label `Naukri24x7 suggested`. The suggested band stays
+   outside the experience filter columns. Titles supply no compensation values.
 7. **Users can report wrong details** ("Report incorrect info" on the job page) — reports feed the benchmark and fixes.
 
 ## 2. Fixes to current extraction (from the 2026-11-03 review)
@@ -80,12 +81,12 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 ### Requirements / eligibility
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
-| EX-10 | `exp_min`, `exp_max` (years) | EX-F5. Numeric employer statements only. A title cohort with enough distinct-employer evidence can add `details.suggested_experience` (D-077), labelled `Naukri24x7 suggested`, and that object is not these columns | filter, matching, fresher flag |
+| EX-10 | `exp_min`, `exp_max` (years) | EX-F5. Numeric employer statements and the separately marked 0–1 bucket for explicit early-career eligibility. A calibrated title cohort may instead add `details.suggested_experience` (D-077) | filter, matching, fresher flag |
 | EX-11 | `education_level` | diploma · bachelor's · master's · PhD; "or equivalent experience" flag | filter, matching |
 | EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
 | EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
 | EX-14 | `batch_years[]` | "2025/2026 graduates", "class of 2026" | **eligibility filter for students** |
-| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements vs preferred sections (dictionary); per-skill years when stated | **matching (required weigh more)**, classification |
+| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated | **matching (required weigh more)**, classification |
 | EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
 | EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
 | EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |
