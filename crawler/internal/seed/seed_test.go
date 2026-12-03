@@ -1,10 +1,77 @@
 package seed
 
 import (
+	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
+	checkpoint, err := os.Open("../../data/02c-1-lite/2026-12-02-verified.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer checkpoint.Close()
+	type receipt struct {
+		Platform, Token, Domain, Site, Status string
+		FinishedAt                            string `json:"finished_at"`
+		India, Tech                           int
+		Truncated                             bool
+	}
+	scanner := bufio.NewScanner(checkpoint)
+	expected := map[string]receipt{}
+	count, okRows := 0, 0
+	for scanner.Scan() {
+		var r receipt
+		if err := json.Unmarshal(scanner.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		count++
+		if r.Status != "ok" {
+			continue
+		}
+		okRows++
+		if r.India == 0 || r.Tech != 1 || r.Truncated || !strings.HasPrefix(r.FinishedAt, "2026-12-02T") {
+			t.Fatalf("invalid verification receipt for %s", r.Domain)
+		}
+		// Intelehealth was verified at both case spellings on one host.
+		if _, found := expected[r.Domain]; !found || r.Site == "Careers" {
+			expected[r.Domain] = r
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if count != 709 || okRows != 198 || len(expected) != 197 {
+		t.Fatalf("checkpoint rows=%d ok=%d unique=%d", count, okRows, len(expected))
+	}
+	boards, err := Load("../../../data/seed_boards.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	tokens := map[string]bool{}
+	for _, b := range boards {
+		if b.Platform != "keka" && b.Platform != "zohorecruit" {
+			continue
+		}
+		r, found := expected[b.Domain]
+		token := b.Platform + "/" + b.Token
+		if tokens[token] || !found || b.Platform != r.Platform || b.Token != r.Token || b.Site != r.Site ||
+			b.InactiveReason != "" || b.IndiaBased || b.HowFound != "verified 2026-12-02" {
+			t.Fatalf("unverified, duplicate or inconsistent seed %+v", b)
+		}
+		delete(expected, b.Domain)
+		tokens[token] = true
+		got[b.Platform]++
+	}
+	if len(expected) != 0 || got["keka"] != 181 || got["zohorecruit"] != 16 {
+		t.Fatalf("seed counts=%v missing=%d", got, len(expected))
+	}
+}
 
 func TestRoundTrip(t *testing.T) {
 	dir := t.TempDir()
