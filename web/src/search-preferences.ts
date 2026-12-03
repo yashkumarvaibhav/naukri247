@@ -279,8 +279,9 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       const description = node("li");
       const edit = button("Edit", () => workspace.edit(row.key));
       edit.setAttribute("aria-label", "Edit " + row.chip);
-      description.append(node("span", row.sentence), edit);
-      descriptions.append(description);
+      description.appendChild(node("span", row.sentence));
+      description.appendChild(edit);
+      descriptions.appendChild(description);
       const chip = button(row.chip, () => {
         if (row.key === "experience") {
           filters = { ...filters, experienceMin: null, experienceMax: null };
@@ -300,11 +301,11 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       chip.className = "btn search-chip";
       const remove = node("span", "×");
       remove.setAttribute("aria-hidden", "true");
-      chip.append(remove);
+      chip.appendChild(remove);
       chip.setAttribute("aria-label", "Remove " + row.chip);
-      chipBar.append(chip);
+      chipBar.appendChild(chip);
     }
-    if (!descriptions.childElementCount) descriptions.append(node("li", "No search filters are active."));
+    if (!descriptions.childElementCount) descriptions.appendChild(node("li", "No search filters are active."));
     chipBar.hidden = !chipBar.childElementCount;
   }
   function paintPicker(): void {
@@ -327,8 +328,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
         else switchTo();
       });
       pick.setAttribute("aria-pressed", String(active));
-      item.append(pick);
-      items.append(item);
+      item.appendChild(pick);
+      items.appendChild(item);
     }
   }
   function selectSearch(id: string): void {
@@ -354,8 +355,9 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
         input.name = "roles";
         input.value = role.id;
         input.dataset.filter = "roles";
-        label.append(input, document.createTextNode(role.name));
-        roles.append(label);
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(role.name));
+        roles.appendChild(label);
       }
     }
     if (hadDraft) {
@@ -424,8 +426,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     try {
       const response = await workspace.request(prefix + route, method, controller.signal, body);
       if (!response || controller.signal.aborted) return;
-      const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
-      if (controller.signal.aborted || workspace.fail(response, data.code)) return;
+      const data = (response.status === 204 ? {} : await response.json().catch(() => ({}))) as { code?: string };
+      if (controller.signal.aborted || workspace.fail(response, data.code ?? "")) return;
       if (response.ok) {
         const wasOpen = dialog.open;
         dialog.close();
@@ -451,7 +453,9 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
         retryAt = Date.now() + (Number(response.headers.get("retry-after")) || 60) * 1000;
         error("Too many changes at once. Try again in a moment.");
         retryTimer = window.setTimeout(setBusy, Math.max(0, retryAt - Date.now()));
-      } else if (response.status === 400 || response.status === 413) {
+      } else if (response.status === 413) {
+        error("This search is too large. Shorten your filter lists and try again.");
+      } else if (response.status === 400) {
         error("Check your search filters and try again.");
       } else error("Search preferences are temporarily unavailable. Try again.");
     } catch {

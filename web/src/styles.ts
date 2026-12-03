@@ -917,7 +917,7 @@ html.intro-on { overflow: hidden; }
 .matching-filters .meta { margin:-6px 0 0; }
 .matching-years { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .matching-filter-actions { display:flex; flex-wrap:wrap; gap:6px; }
-.matching-browse[data-profile-needed] :is(.filters-toggle, .filters-toggle-label, .filters-rail, .matching-summary) { display:none; }
+.matching-browse[data-profile-needed] :is(.filters-toggle, .filters-toggle-label, .filters-rail, .matching-summary, .search-chips) { display:none; }
 .jobs-shell .matching-browse[data-profile-needed] { grid-template-columns:minmax(0,1fr); }
 .matching-browse[data-profile-needed] .results { grid-column:1; }
 .matching-browse:not([data-search-ready]) :is(.filters-toggle-label, .filters-rail) { visibility:hidden; }
