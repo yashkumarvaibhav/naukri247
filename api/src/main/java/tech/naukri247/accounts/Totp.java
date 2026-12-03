@@ -121,16 +121,23 @@ public class Totp {
     long id = ((Number) user.get("id")).longValue();
     String encrypted = (String) user.get("totp_secret_enc");
     if (encrypted == null) return false;
-    long step = verify(
-        decrypt(encrypted, "user:" + id), input, a.clock.instant(),
-        ((Number) user.get("last_totp_step")).longValue());
+    long step =
+        verify(
+            decrypt(encrypted, "user:" + id),
+            input,
+            a.clock.instant(),
+            ((Number) user.get("last_totp_step")).longValue());
     if (step >= 0) {
       a.db.update("UPDATE app.users SET last_totp_step=? WHERE id=?", step, id);
       return true;
     }
-    return input != null && input.length() <= 100
-        && a.db.update("DELETE FROM app.recovery_codes WHERE user_id=? AND code_hash=?",
-            id, a.crypto.mac("recovery:" + input.strip())) == 1;
+    return input != null
+        && input.length() <= 100
+        && a.db.update(
+                "DELETE FROM app.recovery_codes WHERE user_id=? AND code_hash=?",
+                id,
+                a.crypto.mac("recovery:" + input.strip()))
+            == 1;
   }
 
   Map<String, Object> setupView(String email, String secret) {

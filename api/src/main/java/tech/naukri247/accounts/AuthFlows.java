@@ -340,8 +340,10 @@ public class AuthFlows {
   List<String> recovery(Map<String, Object> flow) {
     a.db.update("DELETE FROM app.pending_recovery_codes WHERE flow_id=?", flow.get("id"));
     return totp.recoveryCodes(
-        a.crypto, hash -> a.db.update("INSERT INTO app.pending_recovery_codes VALUES (?,?)",
-            flow.get("id"), hash));
+        a.crypto,
+        hash ->
+            a.db.update(
+                "INSERT INTO app.pending_recovery_codes VALUES (?,?)", flow.get("id"), hash));
   }
 
   Accounts.Result confirmSetup(String preauth, String id, String code, String ip) {

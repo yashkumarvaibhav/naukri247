@@ -98,7 +98,8 @@ class AccountIntegrationTest {
   private void emailStepUp(Browser browser, String email, String purpose) {
     clock.advance(Duration.ofSeconds(61));
     browser.post("/api/account/step-up/email", Map.of("purpose", purpose));
-    browser.post("/api/account/step-up/verify",
+    browser.post(
+        "/api/account/step-up/verify",
         Map.of("purpose", purpose, "method", "email", "code", provider.mail.get(email)));
   }
 
@@ -109,22 +110,64 @@ class AccountIntegrationTest {
     owner.signup("settings-password", email);
     var other = new Browser();
     other.password(email);
-    var body = Map.of("currentPassword", PASSWORD, "password", PASSWORD + " new",
-        "confirmation", PASSWORD + " new");
+    Map<String, Object> body =
+        Map.of(
+            "currentPassword",
+            PASSWORD,
+            "password",
+            PASSWORD + " new",
+            "confirmation",
+            PASSWORD + " new");
     assertEquals(403, owner.call("POST", "/api/account/password", body).statusCode());
     emailStepUp(owner, email, "password");
     assertEquals(403, other.call("POST", "/api/account/password", body).statusCode());
-    assertEquals(403, owner.call("DELETE", "/api/account",
-        Map.of("username", "settings-password")).statusCode());
-    assertEquals(403, owner.call("POST", "/api/account/password", body,
-        "https://other.example.test", owner.csrf, Map.of()).statusCode());
-    assertEquals(403, owner.call("POST", "/api/account/password", body,
-        "https://naukri247.test", "invalid", Map.of()).statusCode());
-    assertEquals(400, owner.call("POST", "/api/account/password",
-        Map.of("password", "password123", "confirmation", "password123")).statusCode());
-    assertEquals(400, owner.call("POST", "/api/account/password",
-        Map.of("currentPassword", "incorrect", "password", PASSWORD + " new",
-            "confirmation", PASSWORD + " new")).statusCode());
+    assertEquals(
+        403,
+        owner.call("DELETE", "/api/account", Map.of("username", "settings-password")).statusCode());
+    assertEquals(
+        403,
+        owner
+            .call(
+                "POST",
+                "/api/account/password",
+                body,
+                "https://other.example.test",
+                owner.csrf,
+                Map.of())
+            .statusCode());
+    assertEquals(
+        403,
+        owner
+            .call(
+                "POST",
+                "/api/account/password",
+                body,
+                "https://naukri247.test",
+                "invalid",
+                Map.of())
+            .statusCode());
+    assertEquals(
+        400,
+        owner
+            .call(
+                "POST",
+                "/api/account/password",
+                Map.of("password", "password123", "confirmation", "password123"))
+            .statusCode());
+    assertEquals(
+        400,
+        owner
+            .call(
+                "POST",
+                "/api/account/password",
+                Map.of(
+                    "currentPassword",
+                    "incorrect",
+                    "password",
+                    PASSWORD + " new",
+                    "confirmation",
+                    PASSWORD + " new"))
+            .statusCode());
     assertEquals(429, owner.call("POST", "/api/account/password", body).statusCode());
     clock.advance(Duration.ofSeconds(10));
     String session = owner.session;
@@ -133,8 +176,9 @@ class AccountIntegrationTest {
     assertEquals(200, owner.call("GET", "/api/auth/me", null).statusCode());
     assertEquals(401, other.call("GET", "/api/auth/me", null).statusCode());
     assertEquals(403, owner.call("POST", "/api/account/password", body).statusCode());
-    assertTrue(db.queryForObject("SELECT password_hash FROM app.users WHERE email=?", String.class,
-        email).startsWith("$argon2id$"));
+    assertTrue(
+        db.queryForObject("SELECT password_hash FROM app.users WHERE email=?", String.class, email)
+            .startsWith("$argon2id$"));
     var fresh = new Browser();
     fresh.boot();
     fresh.post("/api/auth/password", Map.of("identifier", email, "password", PASSWORD + " new"));
@@ -147,10 +191,11 @@ class AccountIntegrationTest {
   void googleOnlyAccountCanSetPasswordAndExpiredProofCannotBeUsed() {
     var owner = new Browser();
     owner.signup("google-settings", "google-settings@example.test");
-    db.update("UPDATE app.users SET password_hash=NULL,google_sub='settings-fixture' WHERE username=?",
+    db.update(
+        "UPDATE app.users SET password_hash=NULL,google_sub='settings-fixture' WHERE username=?",
         "google-settings");
     assertEquals(false, owner.accept(owner.call("GET", "/api/auth/me", null)).get("hasPassword"));
-    var body = Map.of("password", PASSWORD, "confirmation", PASSWORD);
+    Map<String, Object> body = Map.of("password", PASSWORD, "confirmation", PASSWORD);
     emailStepUp(owner, "google-settings@example.test", "password");
     clock.advance(Duration.ofMinutes(10));
     assertEquals(403, owner.call("POST", "/api/account/password", body).statusCode());
@@ -168,34 +213,49 @@ class AccountIntegrationTest {
     var setup = browser.post("/api/account/totp/setup", Map.of());
     String secret = (String) setup.get("secret");
     assertFalse(((List<?>) setup.get("qr")).isEmpty());
-    assertNotEquals(secret, db.queryForObject("SELECT secret_enc FROM app.account_totp_setup",
-        String.class));
+    assertNotEquals(
+        secret, db.queryForObject("SELECT secret_enc FROM app.account_totp_setup", String.class));
     String otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
     var confirmation = browser.post("/api/account/totp/confirm", Map.of("code", otp));
     var original = (List<?>) confirmation.get("recoveryCodes");
     assertEquals(10, new HashSet<>(original).size());
-    assertFalse(db.queryForList("SELECT code_hash FROM app.account_totp_recovery", String.class)
-        .contains(original.getFirst()));
-    assertEquals(400, browser.call("POST", "/api/account/totp/finish", Map.of("saved", false))
-        .statusCode());
+    assertFalse(
+        db.queryForList("SELECT code_hash FROM app.account_totp_recovery", String.class)
+            .contains(original.getFirst()));
+    assertEquals(
+        400, browser.call("POST", "/api/account/totp/finish", Map.of("saved", false)).statusCode());
     browser.post("/api/account/totp/finish", Map.of("saved", true));
     assertEquals(403, browser.call("POST", "/api/account/totp/recovery", Map.of()).statusCode());
-    assertEquals(400, browser.call("POST", "/api/account/step-up/verify",
-        Map.of("purpose", "recovery", "method", "factor", "code", otp)).statusCode());
+    assertEquals(
+        400,
+        browser
+            .call(
+                "POST",
+                "/api/account/step-up/verify",
+                Map.of("purpose", "recovery", "method", "factor", "code", otp))
+            .statusCode());
     clock.advance(Duration.ofSeconds(3));
-    browser.post("/api/account/step-up/verify",
+    browser.post(
+        "/api/account/step-up/verify",
         Map.of("purpose", "recovery", "method", "factor", "code", original.getFirst()));
-    var replacement = (List<?>) browser.post("/api/account/totp/recovery", Map.of())
-        .get("recoveryCodes");
+    var replacement =
+        (List<?>) browser.post("/api/account/totp/recovery", Map.of()).get("recoveryCodes");
     assertEquals(10, new HashSet<>(replacement).size());
-    assertEquals(400, browser.call("POST", "/api/account/step-up/verify",
-        Map.of("purpose", "two_step_off", "method", "factor", "code", original.get(1)))
-        .statusCode());
+    assertEquals(
+        400,
+        browser
+            .call(
+                "POST",
+                "/api/account/step-up/verify",
+                Map.of("purpose", "two_step_off", "method", "factor", "code", original.get(1)))
+            .statusCode());
     clock.advance(Duration.ofSeconds(3));
-    browser.post("/api/account/step-up/verify",
+    browser.post(
+        "/api/account/step-up/verify",
         Map.of("purpose", "two_step_off", "method", "factor", "code", replacement.getFirst()));
     browser.post("/api/account/totp/disable", Map.of());
-    assertEquals(false, browser.accept(browser.call("GET", "/api/auth/me", null)).get("totpEnabled"));
+    assertEquals(
+        false, browser.accept(browser.call("GET", "/api/auth/me", null)).get("totpEnabled"));
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.account_step_up", Integer.class));
   }
@@ -207,18 +267,26 @@ class AccountIntegrationTest {
     browser.signup("settings-code", email);
     var second = new Browser();
     second.password(email);
-    var purpose = Map.of("purpose", "delete");
+    Map<String, Object> purpose = Map.of("purpose", "delete");
     assertEquals(429, browser.call("POST", "/api/account/step-up/email", purpose).statusCode());
     clock.advance(Duration.ofSeconds(61));
     browser.post("/api/account/step-up/email", purpose);
-    assertEquals(429, browser.call("POST", "/api/account/step-up/email",
-        Map.of("purpose", "password")).statusCode());
+    assertEquals(
+        429,
+        browser
+            .call("POST", "/api/account/step-up/email", Map.of("purpose", "password"))
+            .statusCode());
     var proof = Map.of("purpose", "delete", "method", "email", "code", provider.mail.get(email));
     assertEquals(400, second.call("POST", "/api/account/step-up/verify", proof).statusCode());
     clock.advance(Duration.ofSeconds(3));
-    assertEquals(400, browser.call("POST", "/api/account/step-up/verify",
-        Map.of("purpose", "password", "method", "email", "code", provider.mail.get(email)))
-        .statusCode());
+    assertEquals(
+        400,
+        browser
+            .call(
+                "POST",
+                "/api/account/step-up/verify",
+                Map.of("purpose", "password", "method", "email", "code", provider.mail.get(email)))
+            .statusCode());
     clock.advance(Duration.ofMinutes(10));
     var expired = browser.call("POST", "/api/account/step-up/verify", proof);
     assertEquals(400, expired.statusCode());
@@ -234,8 +302,11 @@ class AccountIntegrationTest {
     long id = db.queryForObject("SELECT id FROM app.users WHERE email=?", Long.class, email);
     db.update("UPDATE app.users SET google_sub='erase-fixture' WHERE id=?", id);
     db.update("INSERT INTO app.profiles VALUES (?,1,'{}',?)", id, a.now());
-    db.update("INSERT INTO app.search_preferences(user_id,name,filters) VALUES (?,NULL,'{}'),(?,'Saved','{}')",
-        id, id);
+    db.update(
+        "INSERT INTO app.search_preferences(user_id,name,filters) VALUES"
+            + " (?,NULL,'{}'),(?,'Saved','{}')",
+        id,
+        id);
     db.update("INSERT INTO app.resume_limits VALUES (?,?,1)", id, a.now());
     db.update("INSERT INTO app.recovery_codes VALUES (?,?)", id, "synthetic-hash");
     var other = new Browser();
@@ -246,25 +317,33 @@ class AccountIntegrationTest {
     reset.post("/api/auth/reset/start", Map.of("email", email));
     owner.post("/api/account/totp/setup", Map.of());
     emailStepUp(owner, email, "delete");
-    assertEquals(400, owner.call("DELETE", "/api/account", Map.of("username", "wrong")).statusCode());
+    assertEquals(
+        400, owner.call("DELETE", "/api/account", Map.of("username", "wrong")).statusCode());
     clock.advance(Duration.ofSeconds(3));
 
-    var explicit = Set.of("app.auth_flows.user_id", "app.recovery_codes.user_id",
-        "app.security_log.user_id", "app.sessions.user_id");
-    var foreignKeys = db.queryForList("""
-        SELECT k.table_schema, k.table_name, k.column_name, fk.delete_rule
-        FROM information_schema.referential_constraints fk
-        JOIN information_schema.key_column_usage k
-          ON (k.constraint_catalog,k.constraint_schema,k.constraint_name) =
-             (fk.constraint_catalog,fk.constraint_schema,fk.constraint_name)
-        JOIN information_schema.table_constraints parent
-          ON (parent.constraint_catalog,parent.constraint_schema,parent.constraint_name) =
-             (fk.unique_constraint_catalog,fk.unique_constraint_schema,fk.unique_constraint_name)
-        WHERE parent.table_schema='app' AND parent.table_name='users'
-        """);
+    var explicit =
+        Set.of(
+            "app.auth_flows.user_id",
+            "app.recovery_codes.user_id",
+            "app.security_log.user_id",
+            "app.sessions.user_id");
+    var foreignKeys =
+        db.queryForList(
+            """
+            SELECT k.table_schema, k.table_name, k.column_name, fk.delete_rule
+            FROM information_schema.referential_constraints fk
+            JOIN information_schema.key_column_usage k
+              ON (k.constraint_catalog,k.constraint_schema,k.constraint_name) =
+                 (fk.constraint_catalog,fk.constraint_schema,fk.constraint_name)
+            JOIN information_schema.table_constraints parent
+              ON (parent.constraint_catalog,parent.constraint_schema,parent.constraint_name) =
+                 (fk.unique_constraint_catalog,fk.unique_constraint_schema,fk.unique_constraint_name)
+            WHERE parent.table_schema='app' AND parent.table_name='users'
+            """);
     var covered = new HashSet<String>();
     for (var fk : foreignKeys) {
-      String column = fk.get("table_schema") + "." + fk.get("table_name") + "." + fk.get("column_name");
+      String column =
+          fk.get("table_schema") + "." + fk.get("table_name") + "." + fk.get("column_name");
       if (!"CASCADE".equals(fk.get("delete_rule"))) {
         assertTrue(explicit.contains(column), "Account deletion must cover " + column);
         covered.add(column);
@@ -274,42 +353,71 @@ class AccountIntegrationTest {
 
     try (var fake = new FakeResumeS3()) {
       var storage = fake.storage();
-      var queue = new ResumeDeletionQueue(a, storage, new org.springframework.mock.env.MockEnvironment());
+      var queue =
+          new ResumeDeletionQueue(a, storage, new org.springframework.mock.env.MockEnvironment());
       String object = "resumes/" + UUID.randomUUID();
-      db.update("""
+      db.update(
+          """
           INSERT INTO app.resume_uploads VALUES
             (?,?,?,'application/pdf',3,1,?,'stored')
-          """, UUID.randomUUID(), id, object, a.now());
+          """,
+          UUID.randomUUID(),
+          id,
+          object,
+          a.now());
       storage.put(object, new byte[] {1, 2, 3}, "application/pdf");
       assertFalse(fake.objects.isEmpty());
       String staleSession = owner.session, staleCsrf = owner.csrf;
       var deleted = owner.call("DELETE", "/api/account", Map.of("username", username));
       assertEquals(200, deleted.statusCode());
-      assertEquals("private, no-store", deleted.headers().firstValue("cache-control").orElseThrow());
+      assertEquals(
+          "private, no-store", deleted.headers().firstValue("cache-control").orElseThrow());
       assertNull(owner.session);
       assertNull(owner.preauth);
       assertEquals(401, other.call("GET", "/api/auth/me", null).statusCode());
       owner.session = staleSession;
       owner.csrf = staleCsrf;
-      assertEquals(401, owner.call("DELETE", "/api/account", Map.of("username", username)).statusCode());
-      for (String table : List.of("users", "profiles", "resume_uploads", "resume_limits",
-          "search_preferences", "sessions", "auth_flows", "account_step_up", "account_totp_setup",
-          "account_totp_recovery", "recovery_codes", "security_log", "email_codes", "code_requests")) {
-        assertEquals(0, db.queryForObject("SELECT count(*) FROM app." + table, Integer.class), table);
+      assertEquals(
+          401, owner.call("DELETE", "/api/account", Map.of("username", username)).statusCode());
+      for (String table :
+          List.of(
+              "users",
+              "profiles",
+              "resume_uploads",
+              "resume_limits",
+              "search_preferences",
+              "sessions",
+              "auth_flows",
+              "account_step_up",
+              "account_totp_setup",
+              "account_totp_recovery",
+              "recovery_codes",
+              "security_log",
+              "email_codes",
+              "code_requests")) {
+        assertEquals(
+            0, db.queryForObject("SELECT count(*) FROM app." + table, Integer.class), table);
       }
-      assertEquals(object, db.queryForObject("SELECT object_key FROM app.resume_delete_queue", String.class));
+      assertEquals(
+          object,
+          db.queryForObject("SELECT object_key FROM app.resume_delete_queue", String.class));
       fake.failDelete = true;
       queue.retry();
-      assertEquals(1, db.queryForObject("SELECT count(*) FROM app.resume_delete_queue", Integer.class));
+      assertEquals(
+          1, db.queryForObject("SELECT count(*) FROM app.resume_delete_queue", Integer.class));
       assertFalse(fake.objects.isEmpty());
       clock.advance(Duration.ofHours(24));
       queue.alert();
-      assertEquals(1, db.queryForObject(
-          "SELECT count(*) FROM app.resume_delete_queue WHERE alerted_at IS NOT NULL", Integer.class));
+      assertEquals(
+          1,
+          db.queryForObject(
+              "SELECT count(*) FROM app.resume_delete_queue WHERE alerted_at IS NOT NULL",
+              Integer.class));
       fake.failDelete = false;
       queue.retry();
       assertTrue(fake.objects.isEmpty());
-      assertEquals(0, db.queryForObject("SELECT count(*) FROM app.resume_delete_queue", Integer.class));
+      assertEquals(
+          0, db.queryForObject("SELECT count(*) FROM app.resume_delete_queue", Integer.class));
     }
     new Browser().signup(username, email);
   }

@@ -15,8 +15,13 @@ public class AccountController {
   final AccountSettings securitySettings;
   final AccountStepUp stepUp;
 
-  AccountController(Accounts accounts, AuthFlows flows, GoogleLogin google, Settings settings,
-      AccountSettings securitySettings, AccountStepUp stepUp) {
+  AccountController(
+      Accounts accounts,
+      AuthFlows flows,
+      GoogleLogin google,
+      Settings settings,
+      AccountSettings securitySettings,
+      AccountStepUp stepUp) {
     this.accounts = accounts;
     this.flows = flows;
     this.google = google;
@@ -322,26 +327,26 @@ public class AccountController {
   record DeleteAccount(String username) {}
 
   @PostMapping("/account/step-up/email")
-  ResponseEntity<?> sendStepUp(@RequestBody StepUpEmail body, HttpServletRequest req,
-      HttpServletResponse res) {
+  ResponseEntity<?> sendStepUp(
+      @RequestBody StepUpEmail body, HttpServletRequest req, HttpServletResponse res) {
     var outcome = stepUp.email(session(req), body.purpose, ip(req));
     refresh(req, res);
     return result(outcome, res);
   }
 
   @PostMapping("/account/step-up/verify")
-  ResponseEntity<?> verifyStepUp(@RequestBody StepUpProof body, HttpServletRequest req,
-      HttpServletResponse res) {
+  ResponseEntity<?> verifyStepUp(
+      @RequestBody StepUpProof body, HttpServletRequest req, HttpServletResponse res) {
     var outcome = stepUp.verify(session(req), body.purpose, body.method, body.code, ip(req));
     refresh(req, res);
     return result(outcome, res);
   }
 
   @PostMapping("/account/password")
-  Map<String, Object> settingsPassword(@RequestBody SettingsPassword body,
-      HttpServletRequest req, HttpServletResponse res) {
-    securitySettings.password(session(req), body.currentPassword, body.password, body.confirmation,
-        ip(req));
+  Map<String, Object> settingsPassword(
+      @RequestBody SettingsPassword body, HttpServletRequest req, HttpServletResponse res) {
+    securitySettings.password(
+        session(req), body.currentPassword, body.password, body.confirmation, ip(req));
     refresh(req, res);
     return Map.of("ok", true);
   }
@@ -354,16 +359,16 @@ public class AccountController {
   }
 
   @PostMapping("/account/totp/confirm")
-  Map<String, Object> settingsTotpConfirm(@RequestBody SettingsTotp body,
-      HttpServletRequest req, HttpServletResponse res) {
+  Map<String, Object> settingsTotpConfirm(
+      @RequestBody SettingsTotp body, HttpServletRequest req, HttpServletResponse res) {
     var outcome = securitySettings.confirmTotp(session(req), body.code, ip(req));
     refresh(req, res);
     return outcome;
   }
 
   @PostMapping("/account/totp/finish")
-  Map<String, Object> settingsTotpFinish(@RequestBody SaveRecovery body,
-      HttpServletRequest req, HttpServletResponse res) {
+  Map<String, Object> settingsTotpFinish(
+      @RequestBody SaveRecovery body, HttpServletRequest req, HttpServletResponse res) {
     securitySettings.finishTotp(session(req), body.saved);
     refresh(req, res);
     return Map.of("ok", true);
@@ -391,8 +396,8 @@ public class AccountController {
   }
 
   @DeleteMapping("/account")
-  Map<String, Object> deleteAccount(@RequestBody DeleteAccount body, HttpServletRequest req,
-      HttpServletResponse res) {
+  Map<String, Object> deleteAccount(
+      @RequestBody DeleteAccount body, HttpServletRequest req, HttpServletResponse res) {
     securitySettings.delete(session(req), body.username, ip(req));
     cookie(res, "__Host-naukri247_session", "", 0);
     cookie(res, "__Host-naukri247_preauth", "", 0);

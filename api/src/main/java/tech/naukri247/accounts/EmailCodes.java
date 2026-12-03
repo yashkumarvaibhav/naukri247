@@ -62,9 +62,7 @@ public class EmailCodes {
     if (!emailTimes.isEmpty())
       retry =
           a.secondsUntil(
-              ((Timestamp) emailTimes.getLast().get("requested_at"))
-                  .toInstant()
-                  .plusSeconds(60));
+              ((Timestamp) emailTimes.getLast().get("requested_at")).toInstant().plusSeconds(60));
     if (emailTimes.size() >= 5)
       retry =
           Math.max(
@@ -84,8 +82,7 @@ public class EmailCodes {
     if (retry > 0) return new Issued(null, email, null, retry);
     UUID id = UUID.randomUUID();
     String code = a.crypto.code();
-    a.db.update(
-        "INSERT INTO app.code_requests VALUES (?,?,?,?)", id, email, ipHash, a.now());
+    a.db.update("INSERT INTO app.code_requests VALUES (?,?,?,?)", id, email, ipHash, a.now());
     a.db.update(
         "INSERT INTO"
             + " app.email_codes(email,purpose,request_id,code_hash,expires_at,attempts,state,flow_id)"

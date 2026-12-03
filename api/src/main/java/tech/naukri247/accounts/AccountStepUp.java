@@ -7,7 +7,8 @@ import org.springframework.stereotype.Service;
 @Service
 class AccountStepUp {
   static final Duration LIFETIME = Duration.ofMinutes(10);
-  private static final Set<String> PURPOSES = Set.of("password", "two_step_off", "recovery", "delete");
+  private static final Set<String> PURPOSES =
+      Set.of("password", "two_step_off", "recovery", "delete");
   private final Accounts a;
   private final EmailCodes codes;
   private final Totp totp;
@@ -22,10 +23,12 @@ class AccountStepUp {
 
   Accounts.Result email(String token, String purpose, String ip) {
     validate(purpose);
-    var issued = a.transaction(() -> {
-      var session = a.session(token, true);
-      return codes.issue(session.user().email(), "step_up_" + purpose, id(session), ip);
-    });
+    var issued =
+        a.transaction(
+            () -> {
+              var session = a.session(token, true);
+              return codes.issue(session.user().email(), "step_up_" + purpose, id(session), ip);
+            });
     return codes.send(issued);
   }
 
@@ -42,19 +45,29 @@ class AccountStepUp {
         throw new ApiError(429, "rate_limited", retry);
       }
     }
-    var result = a.transaction(() -> {
-      var current = a.session(token, true);
-      Map<String, Object> failure = "email".equals(method)
-          ? codes.consume(current.user().email(), "step_up_" + purpose, id(current), code)
-          : totp.consumeFactor(a, user(current), code) ? Map.of() : Map.of("code", "invalid_factor");
-      if (!failure.isEmpty()) return new Accounts.Result(400, failure, null);
-      a.db.update("""
-          INSERT INTO app.account_step_up VALUES (?,?,?)
-          ON CONFLICT (session_id,purpose) DO UPDATE SET expires_at=EXCLUDED.expires_at
-          """, id(current), purpose, a.after(LIFETIME));
-      limits.success(admission.id());
-      return new Accounts.Result(200, Map.of("ok", true), null);
-    });
+    var result =
+        a.transaction(
+            () -> {
+              var current = a.session(token, true);
+              Map<String, Object> failure =
+                  "email".equals(method)
+                      ? codes.consume(
+                          current.user().email(), "step_up_" + purpose, id(current), code)
+                      : totp.consumeFactor(a, user(current), code)
+                          ? Map.of()
+                          : Map.of("code", "invalid_factor");
+              if (!failure.isEmpty()) return new Accounts.Result(400, failure, null);
+              a.db.update(
+                  """
+                  INSERT INTO app.account_step_up VALUES (?,?,?)
+                  ON CONFLICT (session_id,purpose) DO UPDATE SET expires_at=EXCLUDED.expires_at
+                  """,
+                  id(current),
+                  purpose,
+                  a.after(LIFETIME));
+              limits.success(admission.id());
+              return new Accounts.Result(200, Map.of("ok", true), null);
+            });
     return result;
   }
 
@@ -70,25 +83,38 @@ class AccountStepUp {
   }
 
   void require(Accounts.Session session, String purpose) {
-    boolean granted = Boolean.TRUE.equals(a.db.queryForObject("""
-        SELECT EXISTS(SELECT 1 FROM app.account_step_up
-          WHERE session_id=? AND purpose=? AND expires_at>?)
-        """, Boolean.class, id(session), purpose, a.now()));
+    boolean granted =
+        Boolean.TRUE.equals(
+            a.db.queryForObject(
+                """
+                SELECT EXISTS(SELECT 1 FROM app.account_step_up
+                  WHERE session_id=? AND purpose=? AND expires_at>?)
+                """,
+                Boolean.class,
+                id(session),
+                purpose,
+                a.now()));
     if (!granted) throw new ApiError(403, "step_up_required");
   }
 
   void consume(Accounts.Session session, String purpose) {
-    if (a.db.update("DELETE FROM app.account_step_up WHERE session_id=? AND purpose=? AND expires_at>?",
-        id(session), purpose, a.now()) != 1)
-      throw new ApiError(403, "step_up_required");
+    if (a.db.update(
+            "DELETE FROM app.account_step_up WHERE session_id=? AND purpose=? AND expires_at>?",
+            id(session),
+            purpose,
+            a.now())
+        != 1) throw new ApiError(403, "step_up_required");
   }
 
   void invalidate(Accounts.Session session) {
-    a.db.update("""
+    a.db.update(
+        """
         DELETE FROM app.account_step_up WHERE session_id IN
           (SELECT id FROM app.sessions WHERE user_id=?)
-        """, session.user().id());
-    a.db.update("DELETE FROM app.email_codes WHERE email=? AND purpose LIKE 'step_up_%'",
+        """,
+        session.user().id());
+    a.db.update(
+        "DELETE FROM app.email_codes WHERE email=? AND purpose LIKE 'step_up_%'",
         session.user().email());
   }
 
