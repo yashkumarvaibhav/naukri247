@@ -106,7 +106,7 @@ func TestFixedSample(t *testing.T) {
 		t.Fatalf("details avg %d", avg)
 	}
 	// The legacy counter still treats the words fresher and intern as experience.
-	// Those two sample rows are no longer explicit years (D-077).
+	// A qualitative range requires an explicit cue in the description (D-083).
 	if afterExp+2 < beforeExp {
 		t.Fatalf("experience fill regressed %d -> %d", beforeExp, afterExp)
 	}

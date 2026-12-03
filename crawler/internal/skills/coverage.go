@@ -4,6 +4,9 @@ import "strings"
 
 // Only the extraction dictionary uses these aliases and context rules.
 var extractionAliases = map[string][]string{
+	"PrimeSim":                    {"synopsys primesim"},
+	"Cadence Spectre":             {"spectre", "spectre circuit simulator"},
+	"Cadence Virtuoso":            {"virtuoso eda"},
 	"AWS RDS":                     {"rds", "amazon rds"},
 	"STA":                         {"static timing analysis"},
 	"JavaScript":                  {"java script"},
@@ -67,9 +70,6 @@ var coverageVocabulary = []Skill{
 	{Name: "BMC", Category: "chips_electronics", Aliases: []string{"baseboard management controller"}},
 	{Name: "IPMI", Category: "chips_electronics", Aliases: []string{"intelligent platform management interface"}},
 	{Name: "Redfish", Category: "chips_electronics", Aliases: []string{"dmtf redfish"}},
-	{Name: "Cadence Virtuoso", Category: "chips_electronics", Aliases: []string{"virtuoso eda"}},
-	{Name: "Cadence Spectre", Category: "chips_electronics", Aliases: []string{"spectre", "spectre circuit simulator"}},
-	{Name: "PrimeSim", Category: "chips_electronics", Aliases: []string{"synopsys primesim"}},
 }
 
 var coverageAmbiguous = map[string]bool{

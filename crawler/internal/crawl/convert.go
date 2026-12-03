@@ -157,6 +157,7 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.ViaAgency = info.ViaAgency
 	row.ApplyBy = info.ApplyBy
 	row.Details = append([]byte(nil), info.Details...)
+	row.StoredExtractionVersion = info.ExtractionVersion
 	return row
 }
 

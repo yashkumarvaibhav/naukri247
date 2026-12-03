@@ -526,7 +526,7 @@ func TestEmployerNumericExperienceArchive(t *testing.T) {
 		monthMin, monthMax *int
 		stated             bool
 	}{
-		{text: "Freshers welcome."},
+		{text: "Freshers welcome.", yearMin: new(int16(0)), yearMax: new(int16(1))},
 		{text: "0-1 years of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), stated: true},
 		{text: "6 months of experience.", yearMin: new(int16(0)), yearMax: new(int16(1)), monthMin: new(6), monthMax: new(6), stated: true},
 		{text: "18+ months of experience.", yearMin: new(int16(1)), monthMin: new(18), stated: true},

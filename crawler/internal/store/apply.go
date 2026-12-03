@@ -209,11 +209,14 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		if p.PostedAt == nil {
 			p.PostedAt = ex.PostedAt
 		}
-		facts, err := reextractPosting(p.Title, p.JobType, p.BatchYears, ex.Desc, p.Details)
-		if err != nil {
-			return false, err
+		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
+			facts, err := reextractPosting(p.Title, p.JobType, p.BatchYears, ex.Desc, p.Details)
+			if err != nil {
+				return false, err
+			}
+			p.ExpMin, p.ExpMax = facts.Min, facts.Max
+			p.Fresher, p.Seniority, p.Details = facts.Fresher, facts.Seniority, facts.Details
 		}
-		p.ExpMin, p.ExpMax, p.Fresher, p.Seniority, p.Details = facts.Min, facts.Max, facts.Fresher, facts.Seniority, facts.Details
 	}
 
 	desc, descHash, skillIDs := s.materialize(p, &ex)

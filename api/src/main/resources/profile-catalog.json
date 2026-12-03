@@ -10922,7 +10922,7 @@
   "source": "crawler/internal/skills.LoadExtraction().Skills()",
   "sources": {
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
-    "crawler/internal/skills/coverage.go": "19a1bfcdb4e9332f824e259e5c68d005011c60127fbf1c3d06030364b40b0ae2",
+    "crawler/internal/skills/coverage.go": "20e0220757633956a35e75224732123c5866cbc55c8c026ff06792c3116797a0",
     "crawler/internal/skills/extraction_catalog.go": "5d01abee0a162a4bf060874894ee55927e90f4d875733ba31a5c51871c8fb6f9",
     "crawler/internal/skills/skills.go": "6d3d371c4191299a1eef481263abfbced5478591a1bb804c9d6f2d507ab3792a",
     "crawler/internal/skills/vocab_cloud.go": "1d9e76ddc08e52b706dc1782759e6cc8bd286c7cb006f17b47148f59e3ba75f1",
