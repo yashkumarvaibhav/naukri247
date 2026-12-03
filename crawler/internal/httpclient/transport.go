@@ -41,7 +41,11 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		releaseFamily()
 		return nil, err
 	}
+	// Wire time and queue time have separate budgets. Retry-After can exceed
+	// the wire timeout while remaining inside the operator's wait cap.
+	wireCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	done := func() {
+		cancel()
 		release()
 		releaseFamily()
 	}
@@ -49,13 +53,13 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		done()
 		return nil, err
 	}
+	req = req.Clone(wireCtx)
 	if family {
 		now := time.Now()
 		c.workday.lastStart = now
 		h.lastStart = now
 		// Fresh HTTP/1.1 connections keep transport-level automatic retries
 		// on stale idle connections from bypassing the family scheduler.
-		req = req.Clone(ctx)
 		req.Close = true
 	}
 	noteRequest(ctx)

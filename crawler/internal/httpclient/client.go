@@ -28,7 +28,7 @@ var (
 	ErrRobotsUnavailable = errors.New("robots.txt unavailable")
 	ErrForbidden         = errors.New("http 403")
 	ErrRetriesExhausted  = errors.New("retries exhausted after 429/503")
-	ErrWorkdayCooldown   = errors.New("Workday family Retry-After cooldown")
+	ErrWorkdayCooldown   = errors.New("workday family retry-after cooldown")
 	ErrRetryAfterTooLong = errors.New("retry-after exceeds the wait cap; board skipped")
 )
 
@@ -80,6 +80,7 @@ type Response struct {
 // Client fetches URLs politely. One client is one crawl run (robots cached).
 type Client struct {
 	ua            string
+	timeout       time.Duration
 	http          *http.Client
 	global        chan struct{}
 	hostN         int
@@ -174,7 +175,6 @@ func New(opt Options) *Client {
 		opt.WorkdayGap = time.Second
 	}
 	tr := &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
 		MaxIdleConns:        opt.GlobalConcurrency,
 		MaxIdleConnsPerHost: opt.HostConcurrency,
 		IdleConnTimeout:     30 * time.Second,
@@ -186,6 +186,7 @@ func New(opt Options) *Client {
 	}
 	c := &Client{
 		ua:             opt.UserAgent,
+		timeout:        opt.Timeout,
 		global:         make(chan struct{}, opt.GlobalConcurrency),
 		hostN:          opt.HostConcurrency,
 		hostRPS:        opt.HostRPS,
@@ -201,7 +202,7 @@ func New(opt Options) *Client {
 		metrics:        map[string]HostMetrics{},
 		discoveryPages: map[string]int{},
 	}
-	c.http = &http.Client{Timeout: opt.Timeout, Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
+	c.http = &http.Client{Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
 	return c
 }
 
@@ -367,12 +368,12 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 	if err != nil {
 		return Response{}, err
 	}
-	req.Header.Set("User-Agent", c.ua)
 	req.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.1")
 	req.Header.Set("Accept-Encoding", "gzip")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Set("User-Agent", c.ua)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return Response{}, err
