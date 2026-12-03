@@ -6,11 +6,15 @@ Date 2026-12-03. Branch `task/02e-d-experience-skills-coverage`, based on live m
 ## Progress
 
 - The batch command, crawl integration and archived evaluation are on the task branch.
-- The final code commit `7a8a07d4cc551173476195518c94d59614242cec` passed the crawler precision,
+- The original code commit `7a8a07d4cc551173476195518c94d59614242cec` passed the crawler precision,
   race-test and architecture gates. The report commit runs crawler, API and web CI again. [Crawler evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47000836505) · [Branch Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage)
+- Review reserved `015_extraction_version.sql` because the migrator records numeric versions and
+  catalogue status and the matching view already use 013 and 014.
 - The orchestrator's 2026-12-03 baseline counted 4,191 published jobs, 1,840 with required skills,
   917 with preferred skills, 33 legacy 0–1 ranges and 878 with neither years nor suggestions.
-  The orchestrator will measure live coverage with the dry run after review.
+  The review's separate live dry run used 4,185 jobs. Any-skill coverage rose from 51% to 77.5%,
+  while years or suggestions fell from 79.2% to 63.9%. The orchestrator will rerun the live preview
+  against the corrected parser.
 
 ## Experience and skill evidence
 
@@ -74,7 +78,7 @@ evaluation on saved excerpts. Full live descriptions and employer prevalence can
 
 The years metric matches both bounds and numeric provenance per snippet. Skills are micro-scored
 for each canonical name and required/preferred band. The CI precision minimum is 90% for years
-and 85% for skills. The exact results from the final code commit were as follows.
+and 85% for skills. The exact results from the original code commit were as follows.
 [Crawler benchmark log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47000836505)
 
 ```text
@@ -87,6 +91,29 @@ The years miss was a posting with different numeric bounds in the title and desc
 skill errors involved the disambiguation of RAG and the unqualified name Spectre. The mixed-years
 slice is small and includes only three positive cases. Separate tests cover qualitative evidence,
 title provenance, contradictions, ambiguous aliases and mixed qualification classes.
+
+## Review audit samples
+
+The original 80-job audit sample is copied verbatim to
+`crawler/internal/extract/testdata/old-years-sample.csv`. Separate hand labels in
+`old-years-labels.csv` use the archived employer text and record a reason for each of the 12
+abstentions. They leave the maximum empty for an open minimum. The scoring matches both bounds
+per job. Wrong bounds count as both an extra and a miss. The 80 jobs were selected for legacy
+experience values and the observations are clipped excerpts, so this evaluation does not
+estimate live prevalence.
+
+The skills holdout uses 132 previously unscored clauses from the orchestration archive
+`audits/data/hidden-fresh-01e.csv`. Source row and clause indexes identify the excerpts. Labels
+cover requirements, duties and preferred evidence. Named qualification terms absent from
+the dictionary count as misses. The labels and text were committed before scoring.
+
+The original extractor's first score was recorded before changing the years rules.
+[Crawler baseline evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47006540343)
+
+```text
+audit_years snippets=80 precision=0.7761 recall=0.7647 tp=52 fp=15 fn=16
+audit_skills snippets=132 precision=0.9510 recall=0.7185 tp=97 fp=5 fn=38
+```
 
 ## CI and rollout
 
