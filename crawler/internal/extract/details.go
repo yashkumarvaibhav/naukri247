@@ -69,6 +69,7 @@ type Details struct {
 	EmployerEarlyCareerCue    *strFact       `json:"employer_early_career_cue,omitempty"`
 	ExpMonthsMin              *intFact       `json:"exp_months_min,omitempty"`
 	ExpMonthsMax              *intFact       `json:"exp_months_max,omitempty"`
+	StructuredExperience      *strFact       `json:"structured_experience,omitempty"`
 	SuggestedExperience       *suggestedFact `json:"suggested_experience,omitempty"`
 	EducationLevel            *strFact       `json:"education_level,omitempty"`
 	EquivalentExperience      *boolFact      `json:"equivalent_experience,omitempty"`

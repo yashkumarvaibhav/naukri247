@@ -1,0 +1,133 @@
+[
+ {
+  "id": 101,
+  "title": "Senior Software Engineer",
+  "description": "<h3>Role</h3><p>Build Go services and REST APIs on AWS.</p><ul><li>Design microservices</li></ul>",
+  "departmentIdentifier": "00000000-0000-0000-0000-000000000001",
+  "departmentName": "Engineering",
+  "excerpt": "Build Go services",
+  "jobLocations": [
+   {
+    "id": 1,
+    "name": "Pune HQ",
+    "city": "Pune",
+    "state": "MH",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 2,
+  "experience": "5 - 7 Years",
+  "jobNumber": "ACME-12",
+  "salaryRange": {
+   "minimum": 0.0,
+   "maximum": 0.0,
+   "currency": "INR",
+   "salaryPeriod": 0,
+   "cultureInfo": "en-IN"
+  },
+  "salaryRangeFormat": "",
+  "publishedOn": "2026-11-04T10:28:36.353Z",
+  "publishedSinceDays": 1,
+  "skillNames": [
+   "Go",
+   "AWS"
+  ]
+ },
+ {
+  "id": 102,
+  "title": "Software Engineering Intern",
+  "description": "<p>Six month internship working on Python and SQL data pipelines.</p>",
+  "departmentName": "Engineering",
+  "jobLocations": [
+   {
+    "id": 2,
+    "name": "Bengaluru Office",
+    "city": "Bengaluru",
+    "state": "KA",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 2,
+  "experience": "0-1 years",
+  "publishedOn": "2026-11-03T04:50:29.15Z"
+ },
+ {
+  "id": 103,
+  "title": "Backend Developer",
+  "description": "<p>Java, Spring Boot and PostgreSQL backend development.</p>",
+  "departmentName": "Engineering",
+  "jobLocations": [
+   {
+    "id": 3,
+    "name": "Remote",
+    "city": "Surat",
+    "state": "GJ",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 1,
+  "experience": "3+",
+  "jobNumber": "ACME-14",
+  "publishedOn": "2026-11-02T08:00:00Z"
+ },
+ {
+  "id": 104,
+  "title": "Software Engineer",
+  "description": "<p>Build Go APIs.</p>",
+  "departmentName": "Engineering",
+  "jobLocations": [
+   {
+    "id": 4,
+    "name": "Virginia",
+    "city": "Reston",
+    "state": "VA",
+    "countryCode": "US",
+    "countryName": "United States"
+   }
+  ],
+  "jobType": 2,
+  "experience": "3- 5 yrs",
+  "publishedOn": "2026-11-01T08:00:00Z"
+ },
+ {
+  "id": 105,
+  "title": "Account Executive",
+  "description": "<p>Own sales quotas and client relationships.</p>",
+  "departmentName": "Sales",
+  "jobLocations": [
+   {
+    "id": 5,
+    "name": "Mumbai",
+    "city": "Mumbai",
+    "state": "MH",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 2,
+  "experience": "2+ years",
+  "publishedOn": "2026-11-01T08:00:00Z"
+ },
+ {
+  "id": 106,
+  "title": "Data Engineer",
+  "description": "<p>Spark, Airflow and SQL pipelines.</p>",
+  "departmentName": "Data",
+  "jobLocations": [
+   {
+    "id": 6,
+    "name": ".",
+    "city": ".",
+    "state": "",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 2,
+  "experience": "1.5+ years",
+  "publishedOn": "2026-10-30T08:00:00Z"
+ }
+]

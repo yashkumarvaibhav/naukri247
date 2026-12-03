@@ -24,10 +24,12 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/zohorecruit"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -282,6 +284,10 @@ func connector(name string) (platform.Source, bool) {
 		return workable.Source{}, true
 	case platform.JSONLD:
 		return jsonld.Source{}, true
+	case platform.Keka:
+		return keka.Source{}, true
+	case platform.ZohoRecruit:
+		return zohorecruit.Source{}, true
 	default:
 		return nil, false
 	}
@@ -593,6 +599,7 @@ type VerifyLine struct {
 	Tech           int // confirmed witness count (at most one), not the board's tech-job total
 	Truncated      bool
 	DiscoveryLinks []string
+	BoardName      string // the board's own public title, for seed curation
 }
 
 // Verify requires an India tech witness using the crawl's unchanged filters.
@@ -677,6 +684,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	}
 	line.Total = len(res.Postings)
 	line.DiscoveryLinks = res.DiscoveryLinks
+	line.BoardName = res.BoardName
 	line.Truncated = res.Truncated
 	for _, p := range res.Postings {
 		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {

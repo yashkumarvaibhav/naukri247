@@ -31,7 +31,7 @@ func ValidCareerURL(raw string) bool {
 	return true
 }
 
-// Names of the five sources in this milestone.
+// Names of the supported sources.
 const (
 	Greenhouse      = "greenhouse"
 	Lever           = "lever"
@@ -40,12 +40,34 @@ const (
 	Workday         = "workday"
 	Workable        = "workable"
 	JSONLD          = "jsonld"
+	Keka            = "keka"
+	ZohoRecruit     = "zohorecruit"
 )
 
 var (
 	safeToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 	safeWD    = regexp.MustCompile(`^wd[0-9]{1,3}$`)
+	// Keka boards are the company's subdomain of keka.com. The label is
+	// lower-case so the URL host cannot change by case.
+	kekaTenant = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	// Zoho Recruit boards are the company's full careers host. This lite pass
+	// reads only the .com and .in data centres named in D-067.
+	zohoHost   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zohorecruit\.(?:com|in)$`)
+	zohoPortal = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 )
+
+// kekaReserved labels are Keka's own sites, not a customer careers tenant.
+// www is the marketing site. api, app, developers and help are the product,
+// the OAuth docs and the help centre. careers.keka.com disallows its root,
+// cdn.keka.com is the script host, and keka.keka.com answers "Invalid Tenant".
+func kekaReserved(label string) bool {
+	switch label {
+	case "www", "cdn", "careers", "keka", "api", "app", "developers", "help":
+		return true
+	default:
+		return false
+	}
+}
 
 // Board is one company's board on one platform.
 type Board struct {
@@ -81,6 +103,10 @@ func (b Board) Valid(platform string) bool {
 		return ValidCareerURL(b.Token)
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
+	case Keka:
+		return kekaTenant.MatchString(b.Token) && !kekaReserved(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
+	case ZohoRecruit:
+		return zohoHost.MatchString(b.Token) && b.Tenant == "" && b.WD == "" && (b.Site == "" || zohoPortal.MatchString(b.Site))
 	default:
 		return safeToken.MatchString(b.Token)
 	}
@@ -110,7 +136,9 @@ type Posting struct {
 	Employment       string
 	Workplace        string
 	Compensation     string
-	NeedsDetail      bool
+	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
+	Experience  string
+	NeedsDetail bool
 }
 
 // Result is one board fetch.
@@ -120,6 +148,7 @@ type Result struct {
 	NotModified    bool
 	Truncated      bool
 	DiscoveryLinks []string // public links observed on career pages; never fetched implicitly
+	BoardName      string   // the board's own public title, when it states one (seed curation only)
 }
 
 // Source fetches a board and, when needed, one posting's description.

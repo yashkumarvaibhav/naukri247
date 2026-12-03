@@ -18,6 +18,8 @@ const Version = 3
 // API-only facts such as compensation and workplace are outside this set.
 type Coverage struct {
 	Exp                 parse.Experience
+	ExpSource           string
+	structuredExp       string
 	EarlyCareerCue      string
 	Seniority           string
 	SeniorityConfidence string
@@ -29,13 +31,47 @@ type Coverage struct {
 }
 
 func ExtractCoverage(title, text, jobType string) Coverage {
+	return extractCoverage(title, text, jobType, "")
+}
+
+// ExtractStoredCoverage refreshes JD-derived facts with the same employer
+// experience field that the connector saw on the original crawl.
+func ExtractStoredCoverage(title, text, jobType string, details []byte) (Coverage, error) {
+	var previous struct {
+		Structured *strFact `json:"structured_experience"`
+	}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &previous); err != nil {
+			return Coverage{}, err
+		}
+	}
+	if previous.Structured != nil && previous.Structured.Source == "api" {
+		return extractCoverage(title, text, jobType, previous.Structured.Value), nil
+	}
+	return ExtractCoverage(title, text, jobType), nil
+}
+
+func extractCoverage(title, text, jobType, structured string) Coverage {
 	secs := jd.Split(text)
 	eligibility := strings.Join([]string{secs.Requirements, secs.Eligibility, secs.Other, secs.About}, "\n")
-	r := Coverage{Exp: parse.ParseExperience(title, text)}
+	r := Coverage{ExpSource: "rules"}
+	if e, ok := parse.StructuredExperience(structured); ok {
+		r.Exp, r.ExpSource, r.structuredExp = e, "api", strings.TrimSpace(structured)
+		if months, known := e.MinimumMonths(); known {
+			r.Exp.HasTwoYearMinimum = months >= 24
+		}
+		// A qualitative API field uses the same bucket as an explicit JD cue.
+		r.EarlyCareerCue = parse.StructuredExperienceCue(r.structuredExp)
+	} else {
+		r.Exp = parse.ParseExperience(title, text)
+	}
 	r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
 	// Derive eligibility from the employer statement before creating any
 	// qualitative experience bucket. Suggestions never enter this decision.
 	r.fresherReason = fresherEvidence(title, eligibility, r.Exp)
+	if r.ExpSource == "api" && r.fresherReason != nil && r.fresherReason.Value == "low_experience_minimum" {
+		r.fresherReason.Source = "api"
+	}
 	r.Fresher = r.fresherReason != nil
 	cue, contradicts := earlyCareer(eligibility)
 	advanced := r.Seniority == "mid" || r.Seniority == "senior" || r.Seniority == "lead/staff" ||
@@ -150,18 +186,18 @@ func (r Coverage) details() Details {
 	if r.Exp.Known {
 		d.EmployerNumericExperience = r.EarlyCareerCue == ""
 		if !r.Exp.MaxOnly {
-			d.ExpMin = &intFact{Value: r.Exp.Min, Source: "rules", Confidence: "high"}
+			d.ExpMin = &intFact{Value: r.Exp.Min, Source: r.ExpSource, Confidence: "high"}
 		}
 		if !r.Exp.MaxNil {
-			d.ExpMax = &intFact{Value: r.Exp.Max, Source: "rules", Confidence: "high"}
+			d.ExpMax = &intFact{Value: r.Exp.Max, Source: r.ExpSource, Confidence: "high"}
 		}
 	}
 	if r.Exp.MonthsKnown {
 		if !r.Exp.MonthsMaxOnly {
-			d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: "rules", Confidence: "high"}
+			d.ExpMonthsMin = &intFact{Value: r.Exp.MonthsMin, Source: r.ExpSource, Confidence: "high"}
 		}
 		if !r.Exp.MonthsMinOnly {
-			d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: "rules", Confidence: "high"}
+			d.ExpMonthsMax = &intFact{Value: r.Exp.MonthsMax, Source: r.ExpSource, Confidence: "high"}
 		}
 	}
 	if r.Suggested != nil {
@@ -186,7 +222,10 @@ func (r Coverage) details() Details {
 		d.FresherFriendlyReason = r.fresherReason
 	}
 	if r.EarlyCareerCue != "" {
-		d.EmployerEarlyCareerCue = &strFact{Value: r.EarlyCareerCue, Source: "rules", Confidence: "high"}
+		d.EmployerEarlyCareerCue = &strFact{Value: r.EarlyCareerCue, Source: r.ExpSource, Confidence: "high"}
+	}
+	if r.structuredExp != "" {
+		d.StructuredExperience = &strFact{Value: r.structuredExp, Source: "api", Confidence: "high"}
 	}
 	return d
 }

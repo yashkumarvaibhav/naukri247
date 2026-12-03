@@ -190,6 +190,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-1 Sources (v0):** public job APIs of Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in
   `AGENTS.md`). Later: Workable, Keka, Darwinbox, Zoho Recruit, schema.org `JobPosting` JSON-LD, sitemaps, custom
   sites' own JSON APIs. Never LinkedIn, Indeed or Naukri pages.
+  **02c-1-lite (prepared, not verified live):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
+  and Zoho Recruit `GET https://{account}.zohorecruit.{com|in}/jobs/{portal}` (portal defaults to `Careers`).
+  Migration `010` widens the platform check after `009` and does not change `jobs.published_jobs`. Darwinbox and
+  Freshteam stay paused. No seed promotion in this pass (`docs/reports/02c-1-lite-connector-prep.md`).
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey

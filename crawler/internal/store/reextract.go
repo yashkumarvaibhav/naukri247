@@ -54,7 +54,10 @@ func reextractPosting(title, jobType string, description, details []byte) (reext
 	if err != nil {
 		return reextractFacts{}, err
 	}
-	facts := extract.ExtractCoverage(title, text, jobType)
+	facts, err := extract.ExtractStoredCoverage(title, text, jobType, details)
+	if err != nil {
+		return reextractFacts{}, err
+	}
 	details, err = facts.CoverageDetails(details)
 	if err != nil {
 		return reextractFacts{}, err

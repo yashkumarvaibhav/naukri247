@@ -473,3 +473,24 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
   `accounts.test.ts` covers forwarding, origin, method, query and body limits. `for-you.spec.ts` covers
   account switching, sign-out and the tab-only ranked state. Outages offer an in-page retry and All jobs.
   [05c report and release order](reports/05c-for-you.md)
+
+## 02c-1-lite — Keka and Zoho Recruit preparation (2026-12-01, D-067)
+
+Source preparation only. Carried forward from paused `6e7db8a` onto `7ae00af`. No live board requests, no database writes, no seed promotion, no Darwinbox or Freshteam connector. A green crawler run does not increase coverage.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| CR-1 | prepared; not live-verified | `platform/keka`, `platform/zohorecruit`, `010_platforms_keka_zoho.sql` | `keka_test.go`, `zohorecruit_test.go`, `crawl/india_hr_test.go`, `platform/inventory_test.go` | Public careers routes only. Keka list is one JSON array. Zoho list is the jobs hidden input on `/jobs/{portal}`. An empty list needs a jobs-section marker; a title is optional. Malformed portal JSON or an unrecognized Publish value fails the board. `/recruit/v2` is not called. |
+| CR-2 | prepared; shared client | connectors call `MinimumHostDelay` of 1s; honest UA; robots before the list | connector robots, 403 and 429 tests; existing `httpclient` RFC 9309 tests | 429/503 stay failures (`ErrRetriesExhausted`), never an empty board. Reserved Keka product hosts are rejected before a request. |
+| CR-3 | prepared | `If-None-Match` on the single list response | `TestFetchUsesPublicListAnd304`, `TestFetchPortalPathAnd304` | No paging. A list over 5,000 jobs is `Truncated`. |
+| CR-5 / CR-6 | unchanged filters | both connectors enter `crawl.finish` | `TestIndiaHRConnectorsPipeline` | Fixture witness only. Not a coverage count. |
+| CR-7 | prepared | `parse.StructuredExperience`; source field wins over the description | `structured_test.go`, `structured_exp_test.go` | "1 year 6 months" and "1 year and 6 months" are 18 months. A mixed-unit range or "or" falls back to the description. Unstructured text such as "Experienced" still uses the description rules. |
+| CR-8 / CR-9 | prepared; store behaviour unchanged | `010` admits the two platforms; `apply.go` still skips misses when truncated or failed | `india_hr_store_test.go`; `TestFreshExtractionMigration` keeps `009` then `010` and `security_barrier` | 009's view, indexes and grant are not rewritten. |
+| CR-11 | not promoted | `data/02c-1-lite/candidates.csv` (299 Keka + 410 Zoho rows) | `TestPreparedCandidateInventory` | Offline dedupe of the saved Common Crawl files. Portal names are whole decoded path segments. `seed_boards.csv` is unchanged. |
+| CR-12 | names accepted by `crawl --platform` | `cmd/naukri247` | connector wiring in `crawl/run.go` | `seeds verify` was not run. The 2026-12-02 dispatch stopped before any live request: Mudit was unreachable. Resume from `docs/reports/02c-1-lite-coverage-dispatch.md`. |
+| CR-13 / CR-14 | out of scope | — | — | No schedule, no Mudit access, no crawl. |
+| DM-1 | `010` ordered after `009` | `migrations/009_published_jobs.sql`, `010_platforms_keka_zoho.sql`, `migrate.go` filename sort | fresh and upgrade migration tests | Versions `001,002,003,006,007,009,010`. Paused platforms stay out of the check. |
+
+## 02c-1-lite coverage dispatch (2026-12-02, D-067)
+
+The frozen 709-row file was recounted offline and matches the audited inventory. No board was requested, `data/seed_boards.csv` is unchanged, and the live feed baseline is still the 2026-11-06 scheduled-crawl row in the orchestration coverage log (136 companies, 138 boards, 4,584 open jobs). That baseline was not re-read from Azure.
