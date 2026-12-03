@@ -4,6 +4,8 @@ import "strings"
 
 // Only the extraction dictionary uses these aliases and context rules.
 var extractionAliases = map[string][]string{
+	"Teams":                       {"microsoft teams", "ms teams"},
+	"Foundation":                  {"foundation css", "zurb foundation"},
 	"PrimeSim":                    {"synopsys primesim"},
 	"Cadence Spectre":             {"spectre", "spectre circuit simulator"},
 	"Cadence Virtuoso":            {"virtuoso eda"},
@@ -70,6 +72,7 @@ var coverageVocabulary = []Skill{
 	{Name: "BMC", Category: "chips_electronics", Aliases: []string{"baseboard management controller"}},
 	{Name: "IPMI", Category: "chips_electronics", Aliases: []string{"intelligent platform management interface"}},
 	{Name: "Redfish", Category: "chips_electronics", Aliases: []string{"dmtf redfish"}},
+	{Name: "SharePoint", Category: "tools", Aliases: []string{"microsoft sharepoint"}},
 }
 
 var coverageAmbiguous = map[string]bool{
@@ -81,7 +84,7 @@ var coverageAmbiguous = map[string]bool{
 	"compose": true, "notion": true, "harness": true, "funnel": true, "access": true,
 	"systems": true, "apex": true, "lean": true, "unity": true, "carbon": true,
 	"warp": true, "ice": true, "beam": true, "ant": true, "vale": true, "yup": true,
-	"js": true, "ts": true, "ui": true, "ux": true, "ams": true, "def": true, "sonic": true, "claude": true, "rag": true,
+	"js": true, "ts": true, "ui": true, "ux": true, "ams": true, "def": true, "sonic": true, "claude": true, "rag": true, "teams": true, "foundation": true,
 }
 
 func (d *Dictionary) splitSlash(toks []string) []string {
@@ -92,14 +95,18 @@ func (d *Dictionary) splitSlash(toks []string) []string {
 			continue
 		}
 		parts := strings.Split(tok, "/")
-		allSkills := true
-		for _, part := range parts {
-			if _, ok := d.alias[part]; !ok {
-				allSkills = false
+		hasSkill := false
+		valid := true
+		for i, part := range parts {
+			part = strings.Trim(part, ".")
+			if part == "" {
+				valid = false // URL syntax and paths are not skill lists.
 				break
 			}
+			parts[i] = part
+			hasSkill = hasSkill || d.alias[part] != ""
 		}
-		if allSkills {
+		if valid && hasSkill {
 			out = append(out, parts...)
 		} else {
 			out = append(out, tok)
@@ -128,7 +135,10 @@ func (d *Dictionary) contextOK(toks []string, covered []bool, i int) bool {
 	switch after {
 	case "language", "programming", "developer", "framework":
 		return true
-	case "in", "to", "through", "beyond", "across", "with", "from":
+	case "in", "with":
+		// "Strong Go in production" names a language; "go in" in ordinary prose does not.
+		return toks[i] == "go" && before == "strong"
+	case "to", "through", "beyond", "across", "from":
 		// Ordinary verbs ("excel in", "react to", "go with") and prose.
 		return false
 	}

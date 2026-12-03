@@ -60,11 +60,7 @@ func TestArchivedCoverage(t *testing.T) {
 	var yearScore extractionScore
 	for _, row := range years {
 		got := ExtractCoverage(row[2], row[3], "", nil)
-		var prediction []string
-		if got.Exp.Known && got.EarlyCareerCue == "" {
-			lo, hi := got.YearBounds()
-			prediction = []string{fmt.Sprintf("%s:%s", bound(lo), bound(hi))}
-		}
+		prediction := numericPrediction(got)
 		want := []string{row[4] + ":" + row[5]}
 		yearScore.compare(want, prediction)
 		if !slices.Equal(want, prediction) {
@@ -74,13 +70,18 @@ func TestArchivedCoverage(t *testing.T) {
 	yearScore.report(t, "years", len(years), .90)
 
 	skills := coverageRows(t, "archived-skills.csv")
-	var skillScore extractionScore
+	var skillScore, mixedYears extractionScore
 	headings := map[string]string{
 		"required": "Requirements", "preferred": "Preferred qualifications", "responsibilities": "Responsibilities",
 	}
 	for _, row := range skills {
 		got := ExtractCoverage("", headings[row[3]]+"\n"+row[4], "", nil)
 		req, pref := skillLabels(row[5]), skillLabels(row[6])
+		prediction, wantYears := numericPrediction(got), skillLabels(row[7])
+		mixedYears.compare(wantYears, prediction)
+		if !slices.Equal(wantYears, prediction) {
+			t.Logf("archive=%s.%s %q years=%v/%v", row[0], row[1], row[4], prediction, wantYears)
+		}
 		skillScore.compare(req, got.required)
 		skillScore.compare(pref, got.preferred)
 		if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
@@ -89,6 +90,15 @@ func TestArchivedCoverage(t *testing.T) {
 		}
 	}
 	skillScore.report(t, "skills", len(skills), .85)
+	mixedYears.report(t, "mixed_years", len(skills), .90)
+}
+
+func numericPrediction(got Coverage) []string {
+	if !got.Exp.Known || got.EarlyCareerCue != "" {
+		return nil
+	}
+	lo, hi := got.YearBounds()
+	return []string{fmt.Sprintf("%s:%s", bound(lo), bound(hi))}
 }
 
 func bound(n *int16) string {
@@ -130,6 +140,7 @@ func TestCoverageExperienceProvenance(t *testing.T) {
 		{title: "Senior Software Engineer (L4)", suggestion: "senior"},
 		{title: "Technical Lead", suggestion: "lead/staff"},
 		{title: "Senior / Junior Software Engineer"},
+		{title: "Senior/Staff/Principal Engineer"},
 		{title: "SDE II"},
 		{title: "Software Engineer L4"},
 		{title: "Software Engineer Intern"},
@@ -172,6 +183,18 @@ Free GitHub Copilot courses.`
 	}
 	got = ExtractCoverage("", "Hands-on experience with SQL and Java. Java and Docker are preferred.", "", nil)
 	if !slices.Equal(got.required, []string{"Java", "SQL"}) || !slices.Equal(got.preferred, []string{"Docker"}) {
+		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
+	}
+}
+
+func TestCoverageSkillListsAndProse(t *testing.T) {
+	got := ExtractCoverage("", "Skills: C#/.NET/Angular, Selenium/Robot Framework, Verilog/System Verilog.", "", nil)
+	want := skillLabels(".NET|Angular|C#|Robot Framework|Selenium|SystemVerilog|Verilog")
+	if !slices.Equal(want, got.required) {
+		t.Fatalf("slash-separated skills %v, want %v", got.required, want)
+	}
+	got = ExtractCoverage("", "Requirements: Work with diverse teams and build a solid foundation.\nPreferred: Microsoft Teams.", "", nil)
+	if len(got.required) != 0 || !slices.Equal(got.preferred, []string{"Teams"}) {
 		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
 	}
 }
