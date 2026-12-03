@@ -1,0 +1,49 @@
+name: CI input detection
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: Space-separated repository paths used by the caller
+        required: true
+        type: string
+    outputs:
+      changed:
+        value: ${{ jobs.diff.outputs.changed }}
+
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        name: Check workflow inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+          INPUT_PATHS: ${{ inputs.paths }}
+        run: |
+          # Match GitHub's two-endpoint push comparison on an existing branch.
+          # A new branch has no previous tip. Compare it to its fork point.
+          base="$BEFORE"
+          if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+            base="$(git merge-base HEAD origin/main)"
+          elif ! git cat-file -e "$base^{commit}"; then
+            git fetch --no-tags origin "$base"
+          fi
+
+          read -r -a paths <<< "$INPUT_PATHS"
+          status=0
+          git diff --quiet --no-renames "$base" HEAD -- "${paths[@]}" || status=$?
+          case "$status" in
+            0) changed=false ;;
+            1) changed=true ;;
+            *) exit "$status" ;;
+          esac
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
