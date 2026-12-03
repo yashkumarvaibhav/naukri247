@@ -1,7 +1,6 @@
 package extract
 
 import (
-	"strconv"
 	"testing"
 	"time"
 )
@@ -62,7 +61,7 @@ func TestCompanyLadderNearestRank(t *testing.T) {
 	for _, tc := range []struct{ n, low, high int }{{5, 1, 3}, {6, 1, 4}, {7, 1, 5}, {8, 1, 5}} {
 		got := ladder.suggestion(int64(tc.n), "principal")
 		if got == nil || got.MinYears != tc.low || got.MaxYears != tc.high {
-			t.Errorf("n=%s: got %+v, want %d–%d", strconv.Itoa(tc.n), got, tc.low, tc.high)
+			t.Errorf("n=%d: got %+v, want %d–%d", tc.n, got, tc.low, tc.high)
 		}
 	}
 }

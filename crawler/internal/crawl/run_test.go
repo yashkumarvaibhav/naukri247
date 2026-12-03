@@ -764,9 +764,9 @@ func TestLate429RetryRechecksRobotsBeforeCrawling(t *testing.T) {
 	want := PlatformSummary{Scheduled: 2, OK: 2, Deferred429: 2, LateRetried: 2, LateRecovered: 2}
 	if err != nil || sum.BoardsOK != 2 || len(sum.Deferred429) != 2 || sum.BoardsFailed != 0 ||
 		sum.Platforms["workday"] != want || robotsHits.Load() != 2 || jobHits.Load() != 2 ||
-		fake.applied != 2 || len(fake.failed) != 0 || !fake.run.CatalogRefresh {
-		t.Fatalf("summary=%+v robots=%d jobs=%d applied=%d failed=%v err=%v",
-			sum, robotsHits.Load(), jobHits.Load(), fake.applied, fake.failed, err)
+		fake.applied != 2 || fake.loads != 1 || len(fake.failed) != 0 || !fake.run.CatalogRefresh {
+		t.Fatalf("summary=%+v robots=%d jobs=%d applied=%d loads=%d failed=%v err=%v",
+			sum, robotsHits.Load(), jobHits.Load(), fake.applied, fake.loads, fake.failed, err)
 	}
 }
 
