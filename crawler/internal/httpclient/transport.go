@@ -25,15 +25,15 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	host := req.URL.Host
 	h := c.host(host)
-	family := isWorkday(req.URL.Hostname())
-	if family {
-		if err := c.waitWorkday(ctx, h); err != nil {
+	family := c.familyFor(req.URL.Hostname())
+	if family != nil {
+		if err := c.waitFamily(ctx, family, h); err != nil {
 			return nil, err
 		}
 	}
 	releaseFamily := func() {
-		if family {
-			<-c.workday.slot
+		if family != nil {
+			<-family.slot
 		}
 	}
 	release, err := c.acquire(ctx, h)
@@ -54,9 +54,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	req = req.Clone(wireCtx)
-	if family {
+	if family != nil {
 		now := time.Now()
-		c.workday.lastStart = now
+		family.lastStart = now
 		h.lastStart = now
 		// Fresh HTTP/1.1 connections keep transport-level automatic retries
 		// on stale idle connections from bypassing the family scheduler.
@@ -70,10 +70,10 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	c.noteResponse(host, res.StatusCode)
-	if family && retryable(res.StatusCode) {
+	if family != nil && retryable(res.StatusCode) {
 		attempt, _ := ctx.Value(attemptKey{}).(int)
-		c.workday.retryAt = time.Now().Add(retryWait(res.Header, attempt))
-		c.workday.retryStatus = res.StatusCode
+		family.retryAt = time.Now().Add(retryWait(res.Header, attempt))
+		family.retryStatus = res.StatusCode
 	}
 	res.Body = &limitedBody{ReadCloser: res.Body, release: done}
 	return res, nil
@@ -91,21 +91,39 @@ func (b *limitedBody) Close() error {
 	return err
 }
 
-type workdayGate struct {
+type familyGate struct {
+	name        string
+	gap         time.Duration
 	slot        chan struct{}
 	lastStart   time.Time
 	retryAt     time.Time
 	retryStatus int
 }
 
-func isWorkday(hostname string) bool {
-	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
-	return host == "myworkdayjobs.com" || strings.HasSuffix(host, ".myworkdayjobs.com")
+func newFamilyGate(name string, gap time.Duration) familyGate {
+	return familyGate{name: name, gap: gap, slot: make(chan struct{}, 1)}
 }
 
-// waitWorkday holds the family slot as it waits, without taking a global slot.
-func (c *Client) waitWorkday(ctx context.Context, h *hostCtl) error {
-	g := &c.workday
+func (c *Client) familyFor(hostname string) *familyGate {
+	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
+	switch {
+	case inHostFamily(host, "myworkdayjobs.com"):
+		return &c.workday
+	case inHostFamily(host, "keka.com"):
+		return &c.keka
+	case inHostFamily(host, "zohorecruit.com"), inHostFamily(host, "zohorecruit.in"):
+		return &c.zoho
+	default:
+		return nil
+	}
+}
+
+func inHostFamily(host, base string) bool {
+	return host == base || strings.HasSuffix(host, "."+base)
+}
+
+// waitFamily holds the family slot as it waits, without taking a global slot.
+func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl) error {
 	select {
 	case g.slot <- struct{}{}:
 	case <-ctx.Done():
@@ -113,12 +131,12 @@ func (c *Client) waitWorkday(ctx context.Context, h *hostCtl) error {
 	}
 	if time.Until(g.retryAt) > c.retryAfterMax {
 		<-g.slot
-		return fmt.Errorf("%w: %w", ErrWorkdayCooldown, &StatusError{Status: g.retryStatus, Path: "Workday family cooldown"})
+		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus}
 	}
 	c.mu.Lock()
 	delay := h.delay
 	c.mu.Unlock()
-	next := g.lastStart.Add(c.workdayGap)
+	next := g.lastStart.Add(g.gap)
 	for _, at := range []time.Time{h.lastStart.Add(delay), g.retryAt} {
 		if at.After(next) {
 			next = at

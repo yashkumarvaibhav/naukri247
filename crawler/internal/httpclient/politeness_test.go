@@ -30,20 +30,34 @@ type heldBody struct {
 func (b *heldBody) Close() error { b.release(); return nil }
 
 func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
-	const gap = 25 * time.Millisecond
-	const originA = "https://alpha.wd1.myworkdayjobs.com"
-	const originB = "https://beta.wd5.myworkdayjobs.com"
-	c := New(Options{UserAgent: version.UserAgent, WorkdayGap: gap, GlobalConcurrency: 2, HostRPS: 1000})
+	checkFamilyPacing(t, "workday", "https://alpha.wd1.myworkdayjobs.com", "https://beta.wd5.myworkdayjobs.com", 25*time.Millisecond)
+}
+
+func TestIndiaHRFamiliesPaceEveryHopThroughBodyClose(t *testing.T) {
+	t.Run("keka", func(t *testing.T) {
+		t.Parallel()
+		checkFamilyPacing(t, "keka", "https://alpha.keka.com", "https://beta.keka.com", time.Second)
+	})
+	t.Run("zoho", func(t *testing.T) {
+		t.Parallel()
+		checkFamilyPacing(t, "zohorecruit", "https://alpha.zohorecruit.com", "https://beta.zohorecruit.in", time.Second)
+	})
+}
+
+func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Duration) {
+	t.Helper()
+	c := New(Options{UserAgent: version.UserAgent, WorkdayGap: 25 * time.Millisecond, GlobalConcurrency: 2, HostRPS: 1000})
 	var starts []time.Time
 	var active atomic.Int32
 	var mu sync.Mutex
 	opened, unblock := make(chan struct{}), make(chan struct{})
 	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		family := isWorkday(req.URL.Hostname())
+		gate := c.familyFor(req.URL.Hostname())
+		family := gate != nil && gate.name == name
 		res := &http.Response{StatusCode: 200, Header: make(http.Header)}
 		if family {
 			if active.Add(1) != 1 {
-				t.Error("overlapping Workday requests")
+				t.Errorf("overlapping %s requests", name)
 			}
 			mu.Lock()
 			starts = append(starts, time.Now())
@@ -67,7 +81,7 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 		}
 		return res, nil
 	})}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	first := make(chan error, 1)
 	go func() { _, err := c.Get(ctx, originA+"/jobs", nil); first <- err }()
@@ -75,11 +89,11 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 	case <-opened:
 	case <-ctx.Done():
 		close(unblock)
-		t.Fatalf("never reached Workday job request: %v", <-first)
+		t.Fatalf("never reached %s job request: %v", name, <-first)
 	}
 	second := make(chan error, 1)
 	go func() { _, err := c.Get(ctx, originB+"/jobs", nil); second <- err }()
-	// An unrelated host can use the spare slot while the Workday body is open.
+	// An unrelated host can use the spare global slot while the body is open.
 	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
 		close(unblock)
 		t.Fatal(err)
@@ -91,8 +105,8 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 	select {
 	case err := <-second:
 		close(unblock)
-		t.Fatalf("second Workday request completed with a response in flight: %v", err)
-	case <-time.After(2 * gap):
+		t.Fatalf("second %s request completed with a response in flight: %v", name, err)
+	case <-time.After(gap + 20*time.Millisecond):
 	}
 	close(unblock)
 	if err := <-first; err != nil {
@@ -108,35 +122,50 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 	}
 	for i := 1; i < len(starts); i++ {
 		if delta := starts[i].Sub(starts[i-1]); delta < gap-time.Millisecond {
-			t.Fatalf("Workday requests %d and %d were %s apart", i-1, i, delta)
+			t.Fatalf("%s requests %d and %d were %s apart", name, i-1, i, delta)
 		}
 	}
-	if isWorkday("myworkdayjobs.com.example.org") || isWorkday("notmyworkdayjobs.com") {
-		t.Fatal("suffix lookalike matched the Workday family")
+	for _, host := range []string{"myworkdayjobs.com.example.org", "notmyworkdayjobs.com", "fakekeka.com", "keka.com.example.org", "zohorecruit.in.example.org", "fakezohorecruit.com"} {
+		if c.familyFor(host) != nil {
+			t.Fatalf("suffix lookalike %s matched a family", host)
+		}
 	}
 }
 
 func TestWorkdayRetryAfterBlocksOtherTenantAndLeavesOtherHostsRunning(t *testing.T) {
+	checkFamilyCooldown(t, "workday", "a.wd1.myworkdayjobs.com", "b.wd1.myworkdayjobs.com", "other.example")
+}
+
+func TestIndiaHRRetryAfterIsSharedOnlyWithinFamily(t *testing.T) {
+	checkFamilyCooldown(t, "keka", "a.keka.com", "b.keka.com", "other.zohorecruit.in")
+	checkFamilyCooldown(t, "zohorecruit", "a.zohorecruit.com", "b.zohorecruit.in", "other.keka.com")
+}
+
+func checkFamilyCooldown(t *testing.T, name, first, second, other string) {
+	t.Helper()
 	c := New(Options{WorkdayGap: time.Millisecond, RetryAfterMax: time.Second, GlobalConcurrency: 1})
 	var calls atomic.Int32
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
-		if isWorkday(req.URL.Hostname()) {
+		if req.URL.Hostname() == first || req.URL.Hostname() == second {
 			calls.Add(1)
 			res.StatusCode = http.StatusTooManyRequests
 			res.Header.Set("Retry-After", "7200")
 		}
 		return res, nil
 	})}
-	ctx := context.Background()
-	if _, err := c.Get(ctx, "https://a.wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
+	if _, err := c.Get(ctx, "https://"+first+"/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
 		t.Fatalf("first tenant: %v", err)
 	}
-	if _, err := c.Get(ctx, "https://b.wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrWorkdayCooldown) {
+	var cooldown *FamilyCooldownError
+	if _, err := c.Get(ctx, "https://"+second+"/jobs", nil); !errors.As(err, &cooldown) ||
+		cooldown.Family != name || cooldown.Status != http.StatusTooManyRequests {
 		t.Fatalf("second tenant: %v", err)
 	}
-	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil || calls.Load() != 1 {
-		t.Fatalf("other host error=%v Workday calls=%d", err, calls.Load())
+	if _, err := c.Get(ctx, "https://"+other+"/jobs", nil); err != nil || calls.Load() != 1 {
+		t.Fatalf("other host error=%v %s calls=%d", err, name, calls.Load())
 	}
 }
 

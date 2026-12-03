@@ -28,7 +28,6 @@ var (
 	ErrRobotsUnavailable = errors.New("robots.txt unavailable")
 	ErrForbidden         = errors.New("http 403")
 	ErrRetriesExhausted  = errors.New("retries exhausted after 429/503")
-	ErrWorkdayCooldown   = errors.New("workday family retry-after cooldown")
 	ErrRetryAfterTooLong = errors.New("retry-after exceeds the wait cap; board skipped")
 )
 
@@ -36,6 +35,16 @@ var (
 type StatusError struct {
 	Status int
 	Path   string
+}
+
+// FamilyCooldownError reports a hop skipped during another tenant's Retry-After.
+type FamilyCooldownError struct {
+	Family string
+	Status int
+}
+
+func (e *FamilyCooldownError) Error() string {
+	return fmt.Sprintf("%s family retry-after cooldown (http %d)", e.Family, e.Status)
 }
 
 func (e *StatusError) Error() string {
@@ -88,8 +97,9 @@ type Client struct {
 	maxRetries    int
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
-	workdayGap    time.Duration
-	workday       workdayGate
+	workday       familyGate
+	keka          familyGate
+	zoho          familyGate
 	cacheDir      string
 
 	mu             sync.Mutex
@@ -147,7 +157,7 @@ type hostCtl struct {
 	lim   *rate.Limiter
 	sem   chan struct{}
 	delay time.Duration
-	// Last Workday start is read and written while holding the family slot.
+	// Read and written while holding the corresponding family slot.
 	lastStart time.Time
 }
 
@@ -195,8 +205,9 @@ func New(opt Options) *Client {
 		sleep:          opt.Sleep,
 		hosts:          map[string]*hostCtl{},
 		robots:         map[string]*robotsEntry{},
-		workdayGap:     opt.WorkdayGap,
-		workday:        workdayGate{slot: make(chan struct{}, 1)},
+		workday:        newFamilyGate("workday", opt.WorkdayGap),
+		keka:           newFamilyGate("keka", time.Second),
+		zoho:           newFamilyGate("zohorecruit", time.Second),
 		cacheDir:       opt.RobotsCacheDir,
 		finding:        map[string]Finding{},
 		metrics:        map[string]HostMetrics{},

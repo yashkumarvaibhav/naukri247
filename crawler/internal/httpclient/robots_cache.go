@@ -122,22 +122,23 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		f.DisallowAll = true
 		f.Error = "fetch failed"
 		var status *StatusError
+		var cooldown *FamilyCooldownError
 		var network net.Error
 		switch {
 		case res.Status != 0:
 			f.Error = fmt.Sprintf("status %d", res.Status)
 		case errors.As(err, &network) && network.Timeout():
 			f.Error = "timeout"
-		case errors.As(err, &status):
-			// The family rejected the request during another tenant's cooldown.
-			f.Error = "Workday family cooldown"
+		case errors.As(err, &cooldown):
+			f.Status = cooldown.Status
+			f.Error = cooldown.Error()
 		}
 		if errors.Is(err, ErrRetryAfterTooLong) {
 			f.Error += "; retry-after exceeds cap"
 		}
 		var failure error = ErrRobotsUnavailable
 		switch {
-		case errors.As(err, &status):
+		case errors.As(err, &status), cooldown != nil:
 			failure = fmt.Errorf("%w: %w", failure, err)
 		case res.Status != 0:
 			failure = fmt.Errorf("%w: %w", failure, &StatusError{Status: res.Status, Path: "/robots.txt"})

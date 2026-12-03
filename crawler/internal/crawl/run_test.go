@@ -738,11 +738,15 @@ func TestDeadlineReportsEveryUnstartedBoard(t *testing.T) {
 
 func TestWorkdayRotation(t *testing.T) {
 	seeds := []seed.Board{{Platform: "workday", Tenant: "a"}, {Platform: "greenhouse", Token: "regular"},
-		{Platform: "workday", Tenant: "b"}, {Platform: "workday", Tenant: "c"}}
+		{Platform: "workday", Tenant: "b"}, {Platform: "workday", Tenant: "c"},
+		{Platform: "keka", Token: "keka"}, {Platform: "zohorecruit", Token: "zoho.zohorecruit.in"}}
 	for i, want := range []string{"a", "b", "c"} {
-		regular, workday := splitBoards(seeds, time.Date(2026, 12, 3, 8*i, 0, 0, 0, time.UTC))
+		regular, workday, keka, zoho := splitBoards(seeds, time.Date(2026, 12, 3, 8*i, 0, 0, 0, time.UTC))
 		if len(regular) != 1 || len(workday) != 3 || workday[0].Tenant != want {
 			t.Fatalf("slot %d regular=%v workday=%v", i, regular, workday)
+		}
+		if len(keka) != 1 || keka[0].Token != "keka" || len(zoho) != 1 || zoho[0].Token != "zoho.zohorecruit.in" {
+			t.Fatalf("slot %d keka=%v zoho=%v", i, keka, zoho)
 		}
 	}
 }

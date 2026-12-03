@@ -108,7 +108,7 @@ func TestFetchUsesPublicListAnd304(t *testing.T) {
 	if err != nil || len(res.Postings) != 6 || res.ETag != `W/"v1"` {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	if !strings.HasPrefix(res.Postings[0].ApplyURL, srv.URL+"/careers/jobdetails/") {
+	if res.Postings[0].ApplyURL != "https://acme.keka.com/careers/jobdetails/101" {
 		t.Fatalf("apply %s", res.Postings[0].ApplyURL)
 	}
 	res, err = Source{}.Fetch(ctx, c, platform.Board{Token: "acme", ETag: `W/"v1"`})

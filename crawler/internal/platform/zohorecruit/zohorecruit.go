@@ -40,9 +40,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if portal == "" {
 		portal = DefaultPortal
 	}
-	base := platform.BaseURL(ctx, "https://"+b.Token)
+	base := "https://" + b.Token
 	path := "/jobs/" + url.PathEscape(portal)
-	u := base + path
+	u := platform.BaseURL(ctx, base) + path
 	// One request per second per account host, or a stricter robots delay.
 	c.MinimumHostDelay(u, time.Second)
 	headers := map[string]string{"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"}
@@ -61,7 +61,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	}
 	out, err := Parse(res.Body, base, portal)
 	if err != nil {
-		return platform.Result{}, err
+		return platform.Result{}, fmt.Errorf("%w: %v", platform.ErrInvalidPortal, err)
 	}
 	out.ETag = res.ETag
 	return out, nil

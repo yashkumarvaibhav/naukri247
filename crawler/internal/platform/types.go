@@ -3,6 +3,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/url"
 	"regexp"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 )
+
+// ErrInvalidPortal marks a careers response that cannot be trusted for expiry.
+var ErrInvalidPortal = errors.New("invalid careers portal")
 
 // ValidCareerURL restricts seeded career pages to public HTTPS company hosts.
 // Discovered URLs are additionally confined to this exact origin by the connector.

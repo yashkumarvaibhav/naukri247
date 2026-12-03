@@ -34,8 +34,8 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if !b.Valid(platform.Keka) {
 		return platform.Result{}, fmt.Errorf("invalid keka board")
 	}
-	base := platform.BaseURL(ctx, "https://"+b.Token+".keka.com")
-	u := base + listPath
+	base := "https://" + b.Token + ".keka.com"
+	u := platform.BaseURL(ctx, base) + listPath
 	// One request per second per tenant host, or a stricter robots delay.
 	c.MinimumHostDelay(u, time.Second)
 	headers := map[string]string{"Accept": "application/json"}
@@ -54,7 +54,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	}
 	out, err := Parse(res.Body, base)
 	if err != nil {
-		return platform.Result{}, err
+		return platform.Result{}, fmt.Errorf("%w: %v", platform.ErrInvalidPortal, err)
 	}
 	out.ETag = res.ETag
 	return out, nil

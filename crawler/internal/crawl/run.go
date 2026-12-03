@@ -149,7 +149,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if n == 0 {
 		return Summary{Duration: time.Since(started)}, nil
 	}
-	regular, workdayBoards := splitBoards(boards, started)
+	regular, workdayBoards, kekaBoards, zohoBoards := splitBoards(boards, started)
 	results := make(chan boardResult, n)
 	var wg sync.WaitGroup
 	startWorkers := func(queue []seed.Board, limit int) {
@@ -170,6 +170,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	startWorkers(regular, 32)
 	startWorkers(workdayBoards, 1)
+	startWorkers(kekaBoards, 1)
+	startWorkers(zohoBoards, 1)
 	go func() {
 		wg.Wait()
 		close(results)
@@ -235,17 +237,22 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 
 // Scheduled crawls start eight hours apart. Rotate which third of the Workday
 // queue goes first, so a deadline doesn't repeatedly defer the same tenants.
-func splitBoards(boards []seed.Board, started time.Time) (regular, workday []seed.Board) {
+func splitBoards(boards []seed.Board, started time.Time) (regular, workday, keka, zoho []seed.Board) {
 	for _, b := range boards {
-		if b.Platform == platform.Workday {
+		switch b.Platform {
+		case platform.Workday:
 			workday = append(workday, b)
-		} else {
+		case platform.Keka:
+			keka = append(keka, b)
+		case platform.ZohoRecruit:
+			zoho = append(zoho, b)
+		default:
 			regular = append(regular, b)
 		}
 	}
 	slot := started.UTC().Hour() / 8
 	pivot := len(workday) * slot / 3
-	return regular, append(workday[pivot:], workday[:pivot]...)
+	return regular, append(workday[pivot:], workday[:pivot]...), keka, zoho
 }
 
 func selectBoards(all []seed.Board, platformName, board string, limit int) []seed.Board {
@@ -361,6 +368,8 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 	return pb
 }
 
+var errEmptyPortal = errors.New("empty careers portal")
+
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) boardResult {
 	label := boardLabel(b)
 	res, err := src.Fetch(ctx, opt.Client, pb)
@@ -380,6 +389,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 		}
 		return boardResult{notModified: true, expired: applied.Expired, line: fmt.Sprintf("%s status=304 expired=%d", label, applied.Expired)}
+	}
+	// An empty Keka or Zoho list is insufficient evidence to withdraw a
+	// board's current listings, even when the portal structure is valid.
+	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit) {
+		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting
 	var dropLoc, dropTech int
@@ -420,7 +434,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
-				if ctx.Err() != nil || errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) || errors.Is(err, httpclient.ErrWorkdayCooldown) {
+				var cooldown *httpclient.FamilyCooldownError
+				if ctx.Err() != nil || errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown) {
 					return failBoard(ctx, opt, boardID, b, err)
 				}
 				res.Truncated = true
@@ -524,8 +539,15 @@ func noteAttachment(opt Options, plain, html string) {
 }
 
 func boardKey(b seed.Board) string {
-	if b.Platform == platform.Workday {
+	switch b.Platform {
+	case platform.Workday:
 		return b.Tenant + "/" + b.Site
+	case platform.ZohoRecruit:
+		portal := b.Site
+		if portal == "" {
+			portal = zohorecruit.DefaultPortal
+		}
+		return b.Token + "/" + portal
 	}
 	return b.Key()
 }
@@ -555,14 +577,19 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 
 func classify(err error) (string, string) {
 	var status *httpclient.StatusError
+	var cooldown *httpclient.FamilyCooldownError
 	var timeout net.Error
 	switch {
 	case errors.Is(err, httpclient.ErrForbidden):
 		return "forbidden", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsDisallowed):
 		return "robots", err.Error()
-	case errors.Is(err, httpclient.ErrWorkdayCooldown):
-		return "workday_cooldown", err.Error()
+	case errors.As(err, &cooldown):
+		return cooldown.Family + "_cooldown", cooldown.Error()
+	case errors.Is(err, errEmptyPortal):
+		return "empty_portal", err.Error()
+	case errors.Is(err, platform.ErrInvalidPortal):
+		return "invalid_portal", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsUnavailable):
 		if errors.As(err, &status) {
 			return fmt.Sprintf("robots_%d", status.Status), err.Error()
@@ -676,7 +703,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	if err != nil {
 		status, msg := classify(err)
 		line.Status = status
-		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "workday_cooldown" {
+		if !strings.HasPrefix(status, "robots") && status != "forbidden" && !strings.HasSuffix(status, "_cooldown") {
 			line.Status = "dead"
 		}
 		line.Detail = status + ": " + msg
