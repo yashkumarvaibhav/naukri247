@@ -35,15 +35,15 @@ async function saveProfile(page: Page, version = 0): Promise<void> {
   expect(computed.complete, JSON.stringify(computed.completion)).toBe(true);
 }
 
-async function layout(page: Page, info: TestInfo, state: string, theme: string, capture = true): Promise<void> {
+async function layout(page: Page, info: TestInfo, state: string, theme: string, capture = true, prefix = "for-you"): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()!.width;
-  const overflow = await page.locator("html,body,.browse,.results,.filters-rail,.matching-band,.card,.job-panel,.job-panel-scroll,.match-why")
+  const overflow = await page.locator("html,body,.browse,.results,.filters-rail,.matching-band,.card,.job-panel,.job-panel-scroll,.match-why,.matching-summary,.search-picker,.search-chips,.search-dialog")
     .evaluateAll(elements => elements.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map(el => el.className || el.tagName));
   expect(overflow, `${state} in ${theme} at ${width}px`).toEqual([]);
   if (capture) {
-    const name = `for-you-${state}-${theme}-${width}`;
+    const name = `${prefix}-${state}-${theme}-${width}`;
     const path = info.outputPath(name + ".png");
     await page.screenshot({ path, animations: "disabled" });
     await info.attach(name, { path, contentType: "image/png" });
@@ -131,6 +131,126 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     expect(JSON.stringify(storage)).not.toContain(snapshot.next);
     await page.goto("about:blank");
     await page.context().clearCookies({ name: "__Host-naukri247_session" });
+  }
+});
+
+test("saves, resets and switches private searches with responsive controls", async ({ page, request }, info) => {
+  info.setTimeout(100_000);
+  const width = info.project.name === "mobile-360" ? 360 : 1440;
+  const ranked = page.getByRole("button", { name: "For you", exact: true });
+  const summary = page.getByRole("region", { name: "Your search" });
+  const picker = page.locator("[data-search-picker]");
+  const current = picker.locator("summary");
+  const dialog = page.locator(".search-dialog");
+  const status = summary.locator("[data-search-status]");
+  const chips = page.getByRole("group", { name: "Active search filters" });
+  const cards = page.locator("[data-match-cards] .card");
+  const reset = summary.getByRole("button", { name: "Reset to my profile", exact: true });
+  const saveDefault = summary.getByRole("button", { name: "Save as my default", exact: true });
+  const experience = chips.getByRole("button", { name: "Remove 0–15 years", exact: true });
+  const newSearch = picker.getByRole("button", { name: "Save as a new search", exact: true });
+  await page.setViewportSize({ width, height: 900 });
+
+  for (const theme of ["dark", "light"]) {
+    const capture = async (state: string) => layout(page, info, state, theme, true, "search-preferences");
+    await isolatedSession(page, request, `search-prefs-${width}-${theme}-v1`);
+    await saveProfile(page);
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+    await page.goto("/jobs");
+    await ranked.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(summary.getByText("We'll show you jobs that …")).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Edit 0–15 years", exact: true })).toBeVisible();
+    await expect(cards.first()).toBeVisible();
+    const placement = await cards.evaluateAll(items => items.map(card => {
+      const badge = card.querySelector(".match-score")!.getBoundingClientRect();
+      const outer = card.getBoundingClientRect();
+      return [Math.round(outer.right - badge.right), Math.round(badge.top - outer.top)].join(":");
+    }));
+    expect(new Set(placement).size).toBe(1);
+    await capture("summary");
+    await chips.scrollIntoViewIfNeeded();
+    await capture("chips");
+
+    const fresh = page.waitForResponse(response => matching(response.request()) && !response.request().postDataJSON().cursor);
+    await experience.click();
+    expect((await fresh).request().postDataJSON()).toEqual({ filters: { experienceMin: null, experienceMax: null } });
+    await expect(experience).toHaveCount(0);
+    await expect(cards.first()).toBeVisible();
+    await reset.click();
+    await expect(dialog).toHaveAccessibleName("Reset to my profile?");
+    await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await capture("reset-confirm");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(experience).toHaveCount(0);
+    await saveDefault.click();
+    await expect(status).toHaveText("Default search saved.");
+    await page.reload();
+    await ranked.click();
+    await expect(summary).toBeVisible();
+    await expect(experience).toHaveCount(0);
+    await expect(cards.first()).toBeVisible();
+
+    for (const name of ["Backend roles", "Remote roles", "Product roles", "Internships", "New listings"]) {
+      await current.click();
+      await newSearch.click();
+      const input = dialog.getByRole("textbox", { name: "Search name" });
+      const save = dialog.getByRole("button", { name: "Save search", exact: true });
+      if (name === "Remote roles") {
+        await input.fill("backend roles");
+        await save.click();
+        await expect(dialog.getByRole("status")).toHaveText("That name is already in use. Try a different name.");
+      }
+      await input.fill(name);
+      await save.click();
+      await expect(dialog).toBeHidden();
+      await expect(current).toContainText(name);
+    }
+    await current.click();
+    await expect(picker.getByRole("button", { name: "New listings", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await capture("saved-picker");
+    await expect(newSearch).toBeDisabled();
+    const limit = picker.getByText("You have 5 saved searches. Delete one to save another.");
+    await expect(limit).toBeVisible();
+    await limit.scrollIntoViewIfNeeded();
+    await capture("saved-limit");
+
+    await picker.getByRole("button", { name: "Rename search", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Search name" }).fill("Recent listings");
+    await dialog.getByRole("button", { name: "Save name", exact: true }).click();
+    await expect(current).toContainText("Recent listings");
+    await chips.getByRole("button", { name: "Remove Remote in India", exact: true }).click();
+    await reset.click();
+    await expect(dialog).toHaveAccessibleName("Reset to my profile?");
+    await dialog.getByRole("button", { name: "Reset search", exact: true }).click();
+    await expect(experience).toBeVisible();
+    await expect(cards.first()).toBeVisible();
+    if (await picker.getAttribute("open") === null) await current.click();
+    await picker.getByRole("button", { name: "Recent listings", exact: true }).click();
+    await expect(experience).toHaveCount(0);
+    await expect(cards.first()).toBeVisible();
+    await current.click();
+    await picker.getByRole("button", { name: "Delete search", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete search", exact: true }).click();
+    await expect(current).toContainText("Default search");
+    await expect(experience).toBeVisible();
+    await expect(limit).toBeHidden();
+    await expect(page).toHaveURL("/jobs");
+
+    const onDisk = await (await page.request.get("/api/search/preferences")).json();
+    expect(onDisk.defaultSearch).toBeNull();
+    expect(onDisk.saved.map((item: { name: string }) => item.name)).toEqual(["Backend roles", "Internships", "Product roles", "Remote roles"]);
+    const profile = await (await page.request.get("/api/profile")).json();
+    expect(profile.version).toBe(1);
+    expect(profile.profile.preferences.locations).toEqual(CLIENT_PROFILE.preferences.locations);
+    const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+    expect(stored).not.toMatch(/Backend roles|Recent listings|experienceMin|locations/);
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await layout(page, info, "wide", theme, false);
+      await page.setViewportSize({ width, height: 900 });
+    }
   }
 });
 

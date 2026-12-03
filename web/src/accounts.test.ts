@@ -98,3 +98,37 @@ test("matching is a private same-origin POST with an unchanged JSON body", async
   assert.equal(response.headers.get("retry-after"), "4");
   assert.equal(response.headers.get("cache-control"), "private, no-store");
 });
+
+test("the search Worker forwards only fixed routes and keeps search bodies private", async () => {
+  const origin = "https://naukri247.tech";
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test" };
+  const headers = { origin, cookie: "__Host-naukri247_session=fixture", "x-csrf-token": "fixture-token", "content-type": "application/json" };
+  const body = '{"name":"Synthetic search","filters":{"locations":["Pune"]}}';
+  let calls = 0;
+  const upstream: typeof fetch = async (url, init) => {
+    calls++;
+    assert.equal(new URL(String(url)).search, "");
+    assert.equal(new Headers(init?.headers).get("cookie"), headers.cookie);
+    assert.equal(new Headers(init?.headers).get("x-csrf-token"), headers["x-csrf-token"]);
+    if (init?.body) assert.equal(new TextDecoder().decode(init.body), body);
+    return Response.json({}, { headers: { "cache-control": "public" } });
+  };
+  for (const [method, path, status, data, host] of [
+    ["POST", "preferences", 404, body, origin], ["GET", "default", 404, undefined, origin],
+    ["PATCH", "saved", 404, body, origin], ["GET", "saved/fixture", 404, undefined, origin],
+    ["GET", "preferences?name=fixture", 400, undefined, "https://www.naukri247.tech"],
+    ["POST", "saved", 413, "x".repeat(8193), origin],
+  ] as const) {
+    const response = await forwardAccount(new Request(host + "/api/search/" + path, { method, headers, body: data }), env, upstream);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.has("location"), false);
+  }
+  assert.equal(calls, 0);
+  for (const [method, path] of [["GET", "preferences"], ["PUT", "default"], ["DELETE", "default"], ["POST", "saved"], ["PUT", "saved"], ["DELETE", "saved"]]) {
+    const response = await forwardAccount(new Request(origin + "/api/search/" + path, { method, headers, body: method === "GET" ? undefined : body }), env, upstream);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal(calls, 6);
+});

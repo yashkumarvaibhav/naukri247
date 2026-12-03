@@ -1,4 +1,5 @@
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
+import { SEARCH_FILTERS, SEARCH_PREFERENCES_CONFIG, SEARCH_SUMMARY, type SearchPreferencesClient } from "./search-preferences.ts";
 import { WAIT_DELAY_MS } from "./waiting.ts";
 import type { FresherReason, JobType } from "./types.ts";
 
@@ -13,10 +14,6 @@ export function jobsViewSwitch(forYou = false): string {
   </div>`;
 }
 
-function select(label: string, name: string, options: [string, string][]): string {
-  return `<label>${label}<select name="${name}">${options.map(([value, text]) => `<option value="${value}">${text}</option>`).join("")}</select></label>`;
-}
-
 export function forYouTemplate(filterIcon: string): string {
   return `<template id="for-you-template"><div class="browse matching-browse" id="job-results">
     <div class="jobs-intro">
@@ -28,34 +25,10 @@ export function forYouTemplate(filterIcon: string): string {
     <input class="filters-toggle" id="filters-toggle" type="checkbox">
     <label class="filters-toggle-label" for="filters-toggle">${filterIcon}<span class="when-closed">Filters</span><span class="when-open">Hide filters</span></label>
     <aside class="filters-rail" aria-label="Your search filters">
-      <form class="filters matching-filters" method="post" action="${PATH}" autocomplete="off">
-        ${select("Field", "field", [["", "All fields"], ["software_it", "Software &amp; IT"], ["hardware_electronics", "Electronics (ECE)"]])}
-        ${select("Posted within", "postedWithinDays", [["", "Any time"], ["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"]])}
-        <label>Locations <input type="text" name="locations" placeholder="Use profile locations" maxlength="600" aria-describedby="match-locations-hint"></label>
-        <p class="meta" id="match-locations-hint">Separate cities with commas.</p>
-        ${select("Remote in India", "remoteIndia", [["", "Use profile"], ["true", "Include"], ["false", "Exclude"],])}
-        <details class="matching-more-filters">
-          <summary>More filters</summary>
-          ${select("Job type", "jobTypes", [["", "Use profile"], ["any", "Any type"], ["full-time", "Full-time"], ["internship", "Internship"], ["contract", "Contract"], ["part-time", "Part-time"], ["apprenticeship", "Apprenticeship"]])}
-          ${select("Work mode", "workModes", [["", "Use profile"], ["any", "Any mode"], ["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"]])}
-          <fieldset><legend>Experience in years</legend>
-            <div class="matching-years"><label>Min<input name="experienceMin" type="number" min="0" max="60" placeholder="Profile"></label>
-            <label>Max<input name="experienceMax" type="number" min="0" max="60" placeholder="Profile"></label></div>
-          </fieldset>
-          <label class="check"><input name="fresherFriendly" type="checkbox">Include fresher-friendly jobs</label>
-          <label class="check"><input name="hideUnknownExperience" type="checkbox">Hide jobs without stated years</label>
-          <label class="check"><input name="hideUnknownLocation" type="checkbox">Hide jobs without a location</label>
-          ${select("Minimum match", "minimumMatchPercent", [["", "Any match"], ["40", "40%"], ["60", "60%"], ["80", "80%"]])}
-        </details>
-        <div class="matching-filter-actions"><button type="submit" class="btn primary tiny">Apply filters</button>
-          <button type="reset" class="btn tiny">Reset</button></div>
-      </form>
+      ${SEARCH_FILTERS}
     </aside>
     <div class="results">
-      <section class="matching-summary" aria-label="Your search">
-        <p><strong>Your search</strong> <span class="meta">Starts with the roles, experience and work preferences in your profile.</span></p>
-        <button type="button" class="btn tiny" data-match-edit>Edit search</button>
-      </section>
+      ${SEARCH_SUMMARY}
       <div class="match-new" hidden><button type="button" class="btn tiny" data-match-refresh>New jobs — refresh</button></div>
       <div class="notice match-narrowed" hidden><p>We ranked the newest 20,000 eligible jobs. Narrow the search by posted date or location to see more relevant matches.</p>
         <button type="button" class="btn tiny" data-match-edit>Narrow search</button></div>
@@ -112,7 +85,6 @@ interface RankedPage {
   hasShowMore: boolean;
   newJobsAvailable: boolean;
 }
-type Filters = Record<string, string | number | boolean | string[]>;
 interface Workspace {
   jobHref: (id: string) => string;
   beforeSwitch: () => void;
@@ -130,6 +102,9 @@ function forYouClient(
   years: typeof experienceInterval,
   typeLabel: typeof jobTypeLabel,
   waitDelay: number,
+  searchClient: SearchPreferencesClient,
+  searchPrefix: string,
+  searchLimit: number,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -139,13 +114,12 @@ function forYouClient(
   let allJobs: HTMLElement | null = null;
   let sessionId = "";
   let next: string | null = null;
-  let filters: Filters = {};
+  let preferences: ReturnType<SearchPreferencesClient> | null = null;
   let flight: AbortController | null = null;
   let retryAt = 0;
   let retryTimer = 0;
   let checking: AbortController | null = null;
   let stopped = false;
-  let showMore = false;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("naukri247-profile");
   const dates = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", dateStyle: "short" });
 
@@ -191,13 +165,13 @@ function forYouClient(
   function showAll(focus = false): void {
     if (!browse || !allJobs) return;
     cancel();
+    preferences?.stop();
     clear();
     browse.replaceWith(allJobs);
     if (focus) allJobs.querySelector<HTMLButtonElement>('[data-jobs-view="all"]')?.focus();
     browse = null;
     allJobs = null;
-    filters = {};
-    showMore = false;
+    preferences = null;
     workspace.changed(true);
   }
   function showRanked(): void {
@@ -208,6 +182,21 @@ function forYouClient(
     browse = template!.content.firstElementChild!.cloneNode(true) as HTMLElement;
     control<HTMLInputElement>(".filters-toggle").checked = allJobs.querySelector<HTMLInputElement>(".filters-toggle")!.checked;
     enable(browse);
+    preferences = searchClient(browse, {
+      changed: () => resetAndRead(),
+      edit: editFilters,
+      years,
+      fail: sessionFailure,
+      async request(route, method, signal, body) {
+        const csrf = await session(signal);
+        if (!csrf || !currentRequest(signal)) return null;
+        return fetch(route, {
+          method, signal, cache: "no-store", credentials: "same-origin",
+          headers: { "content-type": "application/json", "x-csrf-token": csrf },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      },
+    }, searchPrefix, searchLimit);
     allJobs.replaceWith(browse);
     control('[data-jobs-view="ranked"]').focus();
     workspace.changed(false);
@@ -242,12 +231,14 @@ function forYouClient(
     link.dataset.location = locations;
     link.dataset.years = experience;
     const headline = element("div", "match-card-head");
-    append(headline, element("h2", "", job.title), badge(job));
+    const title = element("div", "match-card-title");
+    append(title, element("p", "meta", job.company), element("h2", "", job.title));
+    append(headline, title, badge(job));
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
     const posted = job.postedAt && Number.isFinite(Date.parse(job.postedAt)) ? "Posted " + dates.format(new Date(job.postedAt)) : "";
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const metadata = [locations, mode, suggestion ? "" : experience, posted].filter(Boolean).join(" · ");
-    append(link, element("p", "meta", job.company), headline, element("p", "meta", metadata));
+    append(link, headline, element("p", "meta", metadata));
     const pay = compensation(job.pay);
     const stipend = compensation(job.stipend);
     if (pay) append(link, element("p", "meta", pay));
@@ -331,13 +322,15 @@ function forYouClient(
     button.addEventListener("click", click);
     return button;
   }
-  function editFilters(): void {
+  function editFilters(key = "postedWithinDays"): void {
     const toggle = control<HTMLInputElement>(".filters-toggle");
     if (!toggle.checked) {
       toggle.checked = true;
       toggle.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    const field = control('select[name="postedWithinDays"]');
+    const field = control(`[data-filter="${key}"]`);
+    const details = field.closest("details");
+    if (details) details.open = true;
     field.focus();
     field.scrollIntoView({ block: "nearest" });
   }
@@ -386,6 +379,16 @@ function forYouClient(
     sessionId = me.sessionId;
     return me.csrf;
   }
+  function sessionFailure(response: Response, code: string): boolean {
+    if (response.status === 401 || response.status === 403) {
+      workspace.leave("/signin?next=%2Fjobs");
+    } else if (response.status === 409 && (code === "profile_prompt" || code === "username_required")) {
+      workspace.leave("/accounts/welcome?next=%2Fjobs");
+    } else if (response.status === 409 && code === "matching_profile_required") {
+      needsProfile();
+    } else return false;
+    return true;
+  }
   function validPage(value: RankedPage): boolean {
     return Array.isArray(value.jobs) && value.jobs.length <= 20
       && (value.next === null || typeof value.next === "string" && value.next.length <= 100)
@@ -403,7 +406,6 @@ function forYouClient(
       return;
     }
     const snapshotCursor = append ? next : null;
-    const body = JSON.stringify({ filters: { ...filters, ...(showMore ? { showMore: true } : {}) }, ...(snapshotCursor ? { cursor: snapshotCursor } : {}) });
     const controller = new AbortController();
     const signal = controller.signal;
     flight = controller;
@@ -416,21 +418,25 @@ function forYouClient(
     const stopWaiting = first ? window.naukri247Wait?.("FINDING MATCHES") : undefined;
     let restart = false;
     try {
+      const loaded = await preferences!.load(signal);
+      if (!currentRequest(signal) || loaded === "handled") return;
+      if (loaded !== "ready") {
+        message("Search preferences are temporarily unavailable. Try again or browse All jobs.", retry(append));
+        return;
+      }
       const csrf = await session(signal);
       if (!csrf || !currentRequest(signal)) return;
+      const filters = preferences!.rankFilters();
+      const body = JSON.stringify({ filters, ...(snapshotCursor ? { cursor: snapshotCursor } : {}) });
       const response = await fetch(path, {
         method: "POST", cache: "no-store", credentials: "same-origin", signal,
         headers: { "content-type": "application/json", "x-csrf-token": csrf }, body,
       });
       const data = await response.json().catch(() => ({})) as RankedPage & { code?: string };
       if (!currentRequest(signal)) return;
-      if (response.status === 401 || response.status === 403) {
-        workspace.leave("/signin?next=%2Fjobs");
-      } else if (response.status === 409 && (data.code === "profile_prompt" || data.code === "username_required")) {
-        workspace.leave("/accounts/welcome?next=%2Fjobs");
-      } else if (response.status === 409 && data.code === "matching_profile_required") {
-        needsProfile();
-      } else if (response.status === 409 && snapshotCursor) {
+      if (sessionFailure(response, data.code ?? "")) return;
+      if (response.status === 409 && snapshotCursor) {
+        if (data.code === "matching_profile_changed") preferences!.refreshProfile();
         clear();
         workspace.changed(false);
         restart = true;
@@ -439,7 +445,7 @@ function forYouClient(
         loadMore.hidden = true;
         message("Refresh to see current matches.", action("Refresh results", () => { void readPage(false); }));
       } else if (response.status === 400 || response.status === 413) {
-        message(data.code === "experience_order" ? "The minimum experience must be at or below the maximum." : "Check your search filters and try again.", action("Edit filters", editFilters));
+        message(data.code === "experience_order" ? "The minimum experience must be at or below the maximum." : "Check your search filters and try again.", action("Edit filters", () => editFilters()));
         editFilters();
       } else if (response.status === 409) {
         message("Your search changed. Refresh to see a new list.", action("Refresh results", () => { void readPage(false); }));
@@ -456,7 +462,7 @@ function forYouClient(
         next = data.next;
         if (data.newJobsAvailable) control(".match-new").hidden = false;
         control(".match-narrowed").hidden = !data.narrowed;
-        control("[data-match-more]").hidden = showMore || !data.hasShowMore;
+        control("[data-match-more]").hidden = filters.showMore === true || !data.hasShowMore;
         control("[data-match-count]").textContent = data.snapshotCount.toLocaleString("en-IN") + (data.snapshotCount === 1 ? " match" : " matches");
         loadMore.hidden = !next;
         if (!jobs.size) message(data.hasShowMore ? "No matches at 40% or above." : "No jobs match these filters right now.");
@@ -477,28 +483,6 @@ function forYouClient(
     }
   }
 
-  function applyFilters(form: HTMLFormElement): void {
-    const formData = new FormData(form);
-    const overrides: Filters = {};
-    const value = (name: string) => String(formData.get(name) ?? "").trim();
-    if (value("field")) overrides.field = value("field");
-    if (value("remoteIndia")) overrides.remoteIndia = value("remoteIndia") === "true";
-    for (const name of ["jobTypes", "workModes"]) {
-      const selected = value(name);
-      if (selected) overrides[name] = selected === "any" ? [] : [selected];
-    }
-    for (const name of ["postedWithinDays", "experienceMin", "experienceMax", "minimumMatchPercent"]) {
-      if (value(name)) overrides[name] = Number(value(name));
-    }
-    for (const name of ["fresherFriendly", "hideUnknownExperience", "hideUnknownLocation"]) {
-      if (formData.has(name)) overrides[name] = true;
-    }
-    const locations = value("locations").split(",").map(city => city.trim()).filter(Boolean);
-    if (locations.length) overrides.locations = locations;
-    filters = overrides;
-    showMore = false;
-    resetAndRead();
-  }
   function resetAndRead(): void {
     if (!browse) return;
     cancel();
@@ -520,23 +504,14 @@ function forYouClient(
     if (event.target.closest("[data-match-edit]")) editFilters();
     if (event.target.closest("[data-match-refresh]")) void readPage(false);
     if (event.target.closest("[data-match-next]")) void readPage(true);
-    if (event.target.closest("[data-match-more]")) {
-      showMore = true;
-      resetAndRead();
-    }
+    if (event.target.closest("[data-match-more]")) preferences?.showMore();
   });
-  root.addEventListener("submit", event => {
-    if (!(event.target instanceof HTMLFormElement) || !event.target.matches(".matching-filters")) return;
-    event.preventDefault();
-    applyFilters(event.target);
-  });
-  root.addEventListener("reset", event => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement) || !form.matches(".matching-filters")) return;
-    queueMicrotask(() => { if (browse?.contains(form)) applyFilters(form); });
-  });
-  window.addEventListener("naukri247:profile-saved", resetAndRead);
-  channel?.addEventListener("message", event => { if (event.data === "saved") resetAndRead(); });
+  function profileChanged(): void {
+    preferences?.refreshProfile();
+    resetAndRead();
+  }
+  window.addEventListener("naukri247:profile-saved", profileChanged);
+  channel?.addEventListener("message", event => { if (event.data === "saved") profileChanged(); });
 
   async function revalidate(): Promise<void> {
     if (!browse || stopped || !sessionId || flight || checking) return;
@@ -559,10 +534,11 @@ function forYouClient(
       stopped = true;
       channel?.close();
       cancel();
+      preferences?.stop();
+      preferences = null;
       if (browse) clear();
       browse = null;
       allJobs = null;
-      filters = {};
       sessionId = "";
     },
   };
@@ -571,5 +547,5 @@ function forYouClient(
 export const FOR_YOU_CLIENT = `(${forYouClient.toString()})`;
 export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
-  experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS),
+  experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
 ].join(",");

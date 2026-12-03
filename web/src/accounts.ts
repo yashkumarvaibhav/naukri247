@@ -1,6 +1,8 @@
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
   "/api/matching/jobs": ["POST"],
+  "/api/search/preferences": ["GET"], "/api/search/default": ["PUT", "DELETE"],
+  "/api/search/saved": ["POST", "PUT", "DELETE"],
   "/api/profile/resume": ["GET", "POST"],
   "/api/profile": ["GET", "PUT"], "/api/profile/catalog": ["GET"],
   "/api/auth/bootstrap": ["GET"], "/api/auth/me": ["GET"], "/api/auth/username": ["GET"],
@@ -22,6 +24,13 @@ function unavailable(callback = false): Response {
 // The public origin is shared with API Origin/Google callback configuration. Never infer it
 // from Host/forwarded headers: every served Worker alias must converge before cookies/state.
 export function canonicalOriginResponse(request: Request, env: AccountEnv): Response | null {
+  const url = new URL(request.url);
+  if ((url.pathname.startsWith("/api/search/") || url.pathname === "/api/matching/jobs") &&
+      (url.search || url.href.endsWith("?"))) {
+    return Response.json({ code: url.pathname === "/api/matching/jobs" ? "invalid_matching_filters" : "invalid_search" }, {
+      status: 400, headers: { "cache-control": "private, no-store", "referrer-policy": "no-referrer" },
+    });
+  }
   let canonical: URL;
   try {
     const configured = env.NAUKRI247_PUBLIC_ORIGIN ?? "https://naukri247.tech";
@@ -29,7 +38,6 @@ export function canonicalOriginResponse(request: Request, env: AccountEnv): Resp
     if (configured !== canonical.origin || canonical.username || canonical.password ||
       !(canonical.protocol === "https:" || (canonical.protocol === "http:" && canonical.hostname === "127.0.0.1"))) return unavailable();
   } catch { return unavailable(); }
-  const url = new URL(request.url);
   if (url.origin === canonical.origin) return null;
   const headers = new Headers({ "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -92,10 +100,9 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const callback = url.pathname === "/api/auth/google/callback";
   const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
-  if (url.pathname === "/api/matching/jobs") {
+  if (url.pathname === "/api/matching/jobs" || (url.pathname.startsWith("/api/search/") && request.method !== "GET")) {
     const headers = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers });
-    if (url.search || url.href.endsWith("?")) return Response.json({ code: "invalid_matching_filters" }, { status: 400, headers });
   }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
