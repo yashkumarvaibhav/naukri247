@@ -1,4 +1,4 @@
-// Package parse reads experience, job type, salary and fresher flags from text.
+// Package parse reads experience, job type and salary from text.
 package parse
 
 import (
@@ -6,171 +6,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-// Experience is a years range. MaxNil means "N+".
-// MonthsMin and MonthsMax are set when the posting stated months.
-type Experience struct {
-	Min         int
-	Max         int
-	MaxNil      bool
-	Known       bool
-	MonthsMin   int
-	MonthsMax   int
-	MonthsKnown bool
-	// One-sided month statements retain their bounds for display. The year
-	// bucket above keeps its existing filter and eligibility semantics.
-	MonthsMinOnly bool
-	MonthsMaxOnly bool
-	MaxOnly       bool
-	// FromTitle recorded the old synthetic 0–1 year guess for an intern,
-	// junior, or trainee title. ParseExperience no longer sets it. Explicit
-	// employer years stay in Min/Max/Known. Title suggestions live outside
-	// this struct.
-	FromTitle bool
-}
-
-var (
-	rangeYears     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*(?:\+\s*)?(?:years|yrs|yr)\b`)
-	plusYears      = regexp.MustCompile(`(?i)\b(\d+)\s*\+\s*(?:years|yrs|yr)\b`)
-	atLeast        = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+(\d+)\s*\+?\s*(?:years|yrs|yr)\b`)
-	upToYears      = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+(\d+)\s*(?:years|yrs|yr)\b`)
-	monthRange     = regexp.MustCompile(`(?i)\b(\d+)\s*[-–—to]{1,3}\s*(\d+)\s*months?\b`)
-	monthOne       = regexp.MustCompile(`(?i)\b(\d+)\s*\+?\s*months?\s+of\s+experience\b`)
-	monthMinPrefix = regexp.MustCompile(`(?i)\b(?:at least|minimum(?: of)?|min\.?)\s+$`)
-	monthMaxPrefix = regexp.MustCompile(`(?i)\b(?:up to|maximum(?: of)?|max\.?)\s+$`)
-	exactYears     = regexp.MustCompile(`(?i)\b(\d+)\s*(?:years|yrs|yr)\b`)
-	fresherRe      = regexp.MustCompile(`(?i)\b(freshers?|new grads?|new graduates?|entry[\s-]?level)\b`)
-	internRe       = regexp.MustCompile(`(?i)\bintern(?:ship)?s?\b`)
-	juniorRe       = regexp.MustCompile(`(?i)(?:\bjunior\b|\bgraduate engineers?\b|\brecent graduates?\b|(?:^|[^0-9A-Za-z])jr\.?(?:[^0-9A-Za-z]|$))`)
-	traineeRe      = regexp.MustCompile(`(?i)\btrainees?\b`)
-	notExp         = regexp.MustCompile(`(?i)\b(bond|service agreement|notice period|cgpa)\b`)
-)
-
-// ParseExperience reads a range from title and description.
-func ParseExperience(title, text string) Experience {
-	blob := title + "\n" + text
-	if e, ok := yearsFrom(blob, rangeYears, true); ok {
-		return e
-	}
-	if e, ok := yearsFrom(blob, plusYears, false); ok {
-		e.MaxNil = true
-		return e
-	}
-	if e, ok := yearsFrom(blob, atLeast, false); ok {
-		e.MaxNil = true
-		return e
-	}
-	if loc := upToYears.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
-		m := upToYears.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			n, _ := strconv.Atoi(m[1])
-			return Experience{Min: 0, Max: n, Known: true, MaxOnly: true}
-		}
-	}
-	if e, ok := monthsExperience(blob); ok {
-		return e
-	}
-	if e, ok := yearsFrom(blob, exactYears, false); ok {
-		e.Max = e.Min
-		return e
-	}
-	return Experience{}
-}
-
-func yearsFrom(blob string, re *regexp.Regexp, isRange bool) (Experience, bool) {
-	loc := re.FindStringIndex(blob)
-	if loc == nil || skippedWindow(blob, loc) {
-		return Experience{}, false
-	}
-	m := re.FindStringSubmatch(blob[loc[0]:loc[1]])
-	if m == nil {
-		return Experience{}, false
-	}
-	a, _ := strconv.Atoi(m[1])
-	if !isRange {
-		return Experience{Min: a, Known: true}, true
-	}
-	b, _ := strconv.Atoi(m[2])
-	if a > b {
-		a, b = b, a
-	}
-	return Experience{Min: a, Max: b, Known: true}, true
-}
-
-func monthsExperience(blob string) (Experience, bool) {
-	if loc := monthRange.FindStringIndex(blob); loc != nil && experienceNear(blob, loc) && !skippedWindow(blob, loc) {
-		m := monthRange.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			a, _ := strconv.Atoi(m[1])
-			b, _ := strconv.Atoi(m[2])
-			if a > b {
-				a, b = b, a
-			}
-			return monthsToYears(a, b, false), true
-		}
-	}
-	if loc := monthOne.FindStringIndex(blob); loc != nil && !skippedWindow(blob, loc) {
-		m := monthOne.FindStringSubmatch(blob[loc[0]:loc[1]])
-		if m != nil {
-			n, _ := strconv.Atoi(m[1])
-			plus := strings.Contains(m[0], "+")
-			e := monthsToYears(n, n, plus)
-			prefix := blob[:loc[0]]
-			e.MonthsMinOnly = plus || monthMinPrefix.MatchString(prefix)
-			e.MonthsMaxOnly = !e.MonthsMinOnly && monthMaxPrefix.MatchString(prefix)
-			return e, true
-		}
-	}
-	return Experience{}, false
-}
-
-func monthsToYears(minM, maxM int, plus bool) Experience {
-	e := Experience{MonthsMin: minM, MonthsMax: maxM, MonthsKnown: true, Known: true}
-	if plus {
-		e.Min = minM / 12
-		e.MaxNil = true
-		return e
-	}
-	if maxM <= 12 {
-		e.Min = 0
-		e.Max = 1
-		return e
-	}
-	e.Min = minM / 12
-	e.Max = maxM / 12
-	if maxM%12 != 0 {
-		e.Max++
-	}
-	if e.Max < e.Min {
-		e.Max = e.Min
-	}
-	return e
-}
-
-func skippedWindow(blob string, loc []int) bool {
-	start := loc[0] - 40
-	if start < 0 {
-		start = 0
-	}
-	end := loc[1] + 40
-	if end > len(blob) {
-		end = len(blob)
-	}
-	return notExp.MatchString(blob[start:end])
-}
-
-func experienceNear(blob string, loc []int) bool {
-	start := loc[0] - 50
-	if start < 0 {
-		start = 0
-	}
-	end := loc[1] + 50
-	if end > len(blob) {
-		end = len(blob)
-	}
-	w := strings.ToLower(blob[start:end])
-	return strings.Contains(w, "experience") || strings.Contains(w, "exp.")
-}
 
 var (
 	internWord  = regexp.MustCompile(`(?i)\bintern(?:ship|s)?\b`)
@@ -192,8 +27,6 @@ func JobType(employment, title, text string) string {
 	}
 	low := strings.ToLower(text)
 	switch {
-	case internRe.MatchString(title):
-		return "internship"
 	case strings.Contains(low, "this is an internship") || strings.Contains(low, "internship role"):
 		return "internship"
 	default:
@@ -222,45 +55,6 @@ func classifyType(s string) string {
 	default:
 		return ""
 	}
-}
-
-// FresherFriendly follows MA-5: minimum ≤ 1 year, or intern/fresher/junior wording, or "0-1 years".
-func FresherFriendly(title, text string, exp Experience) bool {
-	return fresherFriendly(title, text, exp, true)
-}
-
-// FresherFriendlyRole is FresherFriendly for a role whose structured job type
-// is already known. A full-time title that merely contains "Internship" is
-// not a fresher signal.
-func FresherFriendlyRole(title, text string, exp Experience, jobType string) bool {
-	allowIntern := jobType == "" || jobType == "unknown" || jobType == "internship" || jobType == "apprenticeship"
-	return fresherFriendly(title, text, exp, allowIntern)
-}
-
-func fresherFriendly(title, text string, exp Experience, allowIntern bool) bool {
-	if exp.Known && !exp.MaxOnly {
-		if exp.MonthsKnown {
-			if exp.MonthsMin <= 12 {
-				return true
-			}
-		} else if exp.Min <= 1 && (allowIntern || !exp.FromTitle) {
-			return true
-		}
-	}
-	blob := title + "\n" + text
-	if fresherRe.MatchString(blob) || juniorRe.MatchString(blob) || traineeRe.MatchString(blob) || (allowIntern && internRe.MatchString(blob)) {
-		return true
-	}
-	if rangeYears.MatchString(blob) {
-		m := rangeYears.FindStringSubmatch(blob)
-		if m != nil {
-			a, _ := strconv.Atoi(m[1])
-			if a <= 1 {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // Salary is a stated India pay range in rupees per year.

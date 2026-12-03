@@ -220,7 +220,7 @@
       "name": "CAD / EDA"
     }
   ],
-  "skillCount": 2005,
+  "skillCount": 2037,
   "skills": [
     {
       "Name": "JavaScript",
@@ -228,7 +228,8 @@
       "Aliases": [
         "js",
         "javascript",
-        "ecmascript"
+        "ecmascript",
+        "java script"
       ]
     },
     {
@@ -236,7 +237,8 @@
       "Category": "language",
       "Aliases": [
         "ts",
-        "typescript"
+        "typescript",
+        "type script"
       ]
     },
     {
@@ -244,7 +246,8 @@
       "Category": "language",
       "Aliases": [
         "python",
-        "python3"
+        "python3",
+        "python 3"
       ]
     },
     {
@@ -253,7 +256,8 @@
       "Aliases": [
         "go",
         "golang",
-        "go language"
+        "go language",
+        "go programming"
       ]
     },
     {
@@ -462,7 +466,8 @@
       "Aliases": [
         "react",
         "react.js",
-        "reactjs"
+        "reactjs",
+        "react js"
       ]
     },
     {
@@ -477,7 +482,8 @@
       "Category": "framework",
       "Aliases": [
         "next.js",
-        "nextjs"
+        "nextjs",
+        "next js"
       ]
     },
     {
@@ -486,7 +492,8 @@
       "Aliases": [
         "vue",
         "vue.js",
-        "vuejs"
+        "vuejs",
+        "vue js"
       ]
     },
     {
@@ -509,7 +516,8 @@
       "Category": "framework",
       "Aliases": [
         "node.js",
-        "nodejs"
+        "nodejs",
+        "node js"
       ]
     },
     {
@@ -554,7 +562,8 @@
       "Name": "Spring",
       "Category": "framework",
       "Aliases": [
-        "spring framework"
+        "spring framework",
+        "spring"
       ]
     },
     {
@@ -644,7 +653,10 @@
       "Aliases": [
         "rest api",
         "restful",
-        "rest apis"
+        "rest apis",
+        "restful api",
+        "restful apis",
+        "rest web services"
       ]
     },
     {
@@ -652,7 +664,8 @@
       "Category": "database",
       "Aliases": [
         "postgresql",
-        "postgres"
+        "postgres",
+        "postgre sql"
       ]
     },
     {
@@ -852,7 +865,8 @@
       "Category": "cloud",
       "Aliases": [
         "google cloud",
-        "gcp"
+        "gcp",
+        "google cloud platform"
       ]
     },
     {
@@ -868,7 +882,8 @@
       "Category": "cloud",
       "Aliases": [
         "kubernetes",
-        "k8s"
+        "k8s",
+        "k8"
       ]
     },
     {
@@ -911,7 +926,10 @@
       "Category": "cloud",
       "Aliases": [
         "ci/cd",
-        "cicd"
+        "cicd",
+        "ci cd",
+        "continuous integration and continuous delivery",
+        "continuous integration and deployment"
       ]
     },
     {
@@ -1054,7 +1072,10 @@
       "Name": "LLM",
       "Category": "ml",
       "Aliases": [
-        "large language model"
+        "large language model",
+        "llm",
+        "llms",
+        "large language models"
       ]
     },
     {
@@ -1383,7 +1404,8 @@
       "Category": "concept",
       "Aliases": [
         "sre",
-        "site reliability"
+        "site reliability",
+        "site reliability engineering"
       ]
     },
     {
@@ -1391,7 +1413,10 @@
       "Category": "concept",
       "Aliases": [
         "object oriented",
-        "oop"
+        "oop",
+        "object oriented programming",
+        "object oriented design",
+        "ood"
       ]
     },
     {
@@ -1593,11 +1618,6 @@
       "Aliases": null
     },
     {
-      "Name": "e language",
-      "Category": "chips_electronics",
-      "Aliases": null
-    },
-    {
       "Name": "AWS Certified Security Specialty",
       "Category": "certification",
       "Aliases": null
@@ -1705,7 +1725,10 @@
     {
       "Name": "AWS RDS",
       "Category": "cloud",
-      "Aliases": null
+      "Aliases": [
+        "rds",
+        "amazon rds"
+      ]
     },
     {
       "Name": "GitBook",
@@ -3628,11 +3651,6 @@
       "Aliases": null
     },
     {
-      "Name": "EditorConfig",
-      "Category": "tools",
-      "Aliases": null
-    },
-    {
       "Name": "ARM Ethos",
       "Category": "chips_electronics",
       "Aliases": null
@@ -3837,11 +3855,6 @@
     {
       "Name": "AWS IoT Core",
       "Category": "cloud",
-      "Aliases": null
-    },
-    {
-      "Name": "ruff",
-      "Category": "tools",
       "Aliases": null
     },
     {
@@ -5867,7 +5880,9 @@
     {
       "Name": "STA",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "static timing analysis"
+      ]
     },
     {
       "Name": "TOGAF",
@@ -7087,7 +7102,9 @@
     {
       "Name": "PrimeSim",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "synopsys primesim"
+      ]
     },
     {
       "Name": "CSQE",
@@ -7260,11 +7277,6 @@
       "Aliases": null
     },
     {
-      "Name": "lakeFS",
-      "Category": "tools",
-      "Aliases": null
-    },
-    {
       "Name": "FastSPICE",
       "Category": "chips_electronics",
       "Aliases": null
@@ -7362,7 +7374,10 @@
     {
       "Name": "Foundation",
       "Category": "software",
-      "Aliases": null
+      "Aliases": [
+        "foundation css",
+        "zurb foundation"
+      ]
     },
     {
       "Name": "Acceldata",
@@ -7532,7 +7547,9 @@
     {
       "Name": "Cadence Virtuoso",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "virtuoso eda"
+      ]
     },
     {
       "Name": "NSE 4",
@@ -7882,7 +7899,10 @@
     {
       "Name": "Cadence Spectre",
       "Category": "chips_electronics",
-      "Aliases": null
+      "Aliases": [
+        "spectre",
+        "spectre circuit simulator"
+      ]
     },
     {
       "Name": "Terraform Associate",
@@ -9552,7 +9572,10 @@
     {
       "Name": "Teams",
       "Category": "cloud",
-      "Aliases": null
+      "Aliases": [
+        "microsoft teams",
+        "ms teams"
+      ]
     },
     {
       "Name": "Ceph",
@@ -10638,13 +10661,283 @@
       "Name": "Google Workflows",
       "Category": "cloud",
       "Aliases": null
+    },
+    {
+      "Name": "Microsoft Excel",
+      "Category": "tools",
+      "Aliases": [
+        "excel",
+        "ms excel",
+        "advanced excel"
+      ]
+    },
+    {
+      "Name": "Google Sheets",
+      "Category": "tools",
+      "Aliases": [
+        "google sheets"
+      ]
+    },
+    {
+      "Name": "SAP S/4HANA",
+      "Category": "software",
+      "Aliases": [
+        "sap s/4hana",
+        "s/4hana",
+        "sap s4 hana"
+      ]
+    },
+    {
+      "Name": "Workday HCM",
+      "Category": "software",
+      "Aliases": [
+        "workday hcm",
+        "workday human capital management"
+      ]
+    },
+    {
+      "Name": "OpenShift",
+      "Category": "cloud",
+      "Aliases": [
+        "red hat openshift",
+        "openshift container platform"
+      ]
+    },
+    {
+      "Name": "OpenTelemetry",
+      "Category": "cloud",
+      "Aliases": [
+        "opentelemetry",
+        "otel"
+      ]
+    },
+    {
+      "Name": "eBPF",
+      "Category": "cloud",
+      "Aliases": [
+        "ebpf",
+        "extended berkeley packet filter"
+      ]
+    },
+    {
+      "Name": "GitOps",
+      "Category": "cloud",
+      "Aliases": [
+        "gitops"
+      ]
+    },
+    {
+      "Name": "OpenTofu",
+      "Category": "cloud",
+      "Aliases": [
+        "opentofu",
+        "open tofu"
+      ]
+    },
+    {
+      "Name": "OPC UA",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "opc ua",
+        "opc unified architecture"
+      ]
+    },
+    {
+      "Name": "Finacle",
+      "Category": "software",
+      "Aliases": [
+        "infosys finacle"
+      ]
+    },
+    {
+      "Name": "Murex",
+      "Category": "software",
+      "Aliases": [
+        "murex mx.3",
+        "mx.3"
+      ]
+    },
+    {
+      "Name": "ServiceNow",
+      "Category": "software",
+      "Aliases": [
+        "service now"
+      ]
+    },
+    {
+      "Name": "ITSM",
+      "Category": "software",
+      "Aliases": [
+        "it service management"
+      ]
+    },
+    {
+      "Name": "Microsoft Office",
+      "Category": "tools",
+      "Aliases": [
+        "ms office"
+      ]
+    },
+    {
+      "Name": "Microsoft Windows",
+      "Category": "tools",
+      "Aliases": [
+        "windows os",
+        "windows operating system"
+      ]
+    },
+    {
+      "Name": "Google Workspace",
+      "Category": "tools",
+      "Aliases": [
+        "g suite",
+        "gsuite"
+      ]
+    },
+    {
+      "Name": "Google Apps Script",
+      "Category": "software",
+      "Aliases": [
+        "apps script"
+      ]
+    },
+    {
+      "Name": "VBA",
+      "Category": "software",
+      "Aliases": [
+        "visual basic for applications",
+        "excel vba"
+      ]
+    },
+    {
+      "Name": "SAP FICO",
+      "Category": "software",
+      "Aliases": [
+        "sap fi/co",
+        "sap finance and controlling"
+      ]
+    },
+    {
+      "Name": "NuGet",
+      "Category": "software",
+      "Aliases": [
+        "nuget packages"
+      ]
+    },
+    {
+      "Name": "Robot Framework",
+      "Category": "software",
+      "Aliases": [
+        "robotframework"
+      ]
+    },
+    {
+      "Name": "Bouncy Castle",
+      "Category": "software",
+      "Aliases": [
+        "bouncycastle"
+      ]
+    },
+    {
+      "Name": "WebSocket",
+      "Category": "software",
+      "Aliases": [
+        "websockets",
+        "web sockets"
+      ]
+    },
+    {
+      "Name": "Generative AI",
+      "Category": "data",
+      "Aliases": [
+        "genai",
+        "gen ai"
+      ]
+    },
+    {
+      "Name": "RAG",
+      "Category": "data",
+      "Aliases": [
+        "retrieval augmented generation"
+      ]
+    },
+    {
+      "Name": "Claude",
+      "Category": "data",
+      "Aliases": [
+        "anthropic claude"
+      ]
+    },
+    {
+      "Name": "Amazon Quick Suite",
+      "Category": "data",
+      "Aliases": [
+        "aws quick suite"
+      ]
+    },
+    {
+      "Name": "GPIO",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "general purpose input output"
+      ]
+    },
+    {
+      "Name": "NoC",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "network on chip"
+      ]
+    },
+    {
+      "Name": "SONiC",
+      "Category": "cloud",
+      "Aliases": [
+        "software for open networking in the cloud"
+      ]
+    },
+    {
+      "Name": "ONIE",
+      "Category": "cloud",
+      "Aliases": [
+        "open network install environment"
+      ]
+    },
+    {
+      "Name": "BMC",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "baseboard management controller"
+      ]
+    },
+    {
+      "Name": "IPMI",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "intelligent platform management interface"
+      ]
+    },
+    {
+      "Name": "Redfish",
+      "Category": "chips_electronics",
+      "Aliases": [
+        "dmtf redfish"
+      ]
+    },
+    {
+      "Name": "SharePoint",
+      "Category": "tools",
+      "Aliases": [
+        "microsoft sharepoint"
+      ]
     }
   ],
   "source": "crawler/internal/skills.LoadExtraction().Skills()",
   "sources": {
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
+    "crawler/internal/skills/coverage.go": "4f037a56d20cb0dff63fe09f9aa1a99233c8c087eef07ad8b3609dc7be48c418",
     "crawler/internal/skills/extraction_catalog.go": "5d01abee0a162a4bf060874894ee55927e90f4d875733ba31a5c51871c8fb6f9",
-    "crawler/internal/skills/skills.go": "b36e7fe902b682cc32b5a9cf3559ad424b17ed10ea6ac28ad1ccfabf9f2b4812",
+    "crawler/internal/skills/skills.go": "6d3d371c4191299a1eef481263abfbced5478591a1bb804c9d6f2d507ab3792a",
     "crawler/internal/skills/vocab_cloud.go": "1d9e76ddc08e52b706dc1782759e6cc8bd286c7cb006f17b47148f59e3ba75f1",
     "crawler/internal/skills/vocab_rest.go": "636aff54776b73d4f68cf77490b9ada0bf9f72a463a7b826b2b1e264ef93d53e",
     "crawler/internal/skills/vocab_software.go": "244c977186f84f095a9b393b72225f2afb92d17109fba8626b684b8c25a9ed44",

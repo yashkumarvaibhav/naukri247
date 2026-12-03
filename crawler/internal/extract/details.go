@@ -66,6 +66,7 @@ type Details struct {
 	ExpMin                    *intFact       `json:"exp_min,omitempty"`
 	ExpMax                    *intFact       `json:"exp_max,omitempty"`
 	EmployerNumericExperience bool           `json:"employer_numeric_experience,omitempty"`
+	EmployerEarlyCareerCue    *strFact       `json:"employer_early_career_cue,omitempty"`
 	ExpMonthsMin              *intFact       `json:"exp_months_min,omitempty"`
 	ExpMonthsMax              *intFact       `json:"exp_months_max,omitempty"`
 	SuggestedExperience       *suggestedFact `json:"suggested_experience,omitempty"`
@@ -91,6 +92,7 @@ type Details struct {
 	BondMonths                *intFact       `json:"bond_months,omitempty"`
 	BondAmount                *intFact       `json:"bond_amount,omitempty"`
 	FresherFriendly           *boolFact      `json:"fresher_friendly,omitempty"`
+	FresherFriendlyReason     *strFact       `json:"fresher_friendly_reason,omitempty"`
 	ViaAgency                 *boolFact      `json:"via_agency,omitempty"`
 	ApplyBy                   *strFact       `json:"apply_by,omitempty"`
 	StartDate                 *strFact       `json:"start_date,omitempty"`

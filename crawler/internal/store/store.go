@@ -98,46 +98,48 @@ func (s *Store) callHook(ctx context.Context, snaps []Snapshot) error {
 
 // Posting is a filtered job ready to store.
 type Posting struct {
-	SourceJobID     string
-	RequisitionID   string
-	Title           string
-	Locations       []string
-	CountryCodes    []string
-	WorkMode        string
-	RemoteScope     string
-	LocationUnknown bool
-	JobType         string
-	ExpMin          *int16
-	ExpMax          *int16
-	SalaryMin       *int32
-	SalaryMax       *int32
-	SalaryCurrency  string
-	SalaryPeriod    string
-	PostedAt        *time.Time
-	ApplyURL        string
-	ApplyNorm       string
-	Plain           string
-	HasPlain        bool
-	Department      string
-	Team            string
-	Domains         []string
-	Subdomains      []string
-	TechUnsure      bool
-	Fresher         bool
-	Seniority       string
-	OfficeDays      *int16
-	Shift           string
-	EducationLevel  string
-	MinCGPA         *float64
-	BatchYears      []int16
-	NoticeDays      *int16
-	StipendMin      *int32
-	StipendMax      *int32
-	BondMonths      *int16
-	ViaAgency       bool
-	ApplyBy         *time.Time
-	Details         []byte
-	InternalOnly    bool
+	SourceJobID             string
+	RequisitionID           string
+	Title                   string
+	Locations               []string
+	CountryCodes            []string
+	WorkMode                string
+	RemoteScope             string
+	LocationUnknown         bool
+	JobType                 string
+	ExpMin                  *int16
+	ExpMax                  *int16
+	SalaryMin               *int32
+	SalaryMax               *int32
+	SalaryCurrency          string
+	SalaryPeriod            string
+	PostedAt                *time.Time
+	ApplyURL                string
+	ApplyNorm               string
+	Plain                   string
+	HasPlain                bool
+	Department              string
+	Team                    string
+	Domains                 []string
+	Subdomains              []string
+	TechUnsure              bool
+	Fresher                 bool
+	Seniority               string
+	OfficeDays              *int16
+	Shift                   string
+	EducationLevel          string
+	MinCGPA                 *float64
+	BatchYears              []int16
+	NoticeDays              *int16
+	StipendMin              *int32
+	StipendMax              *int32
+	BondMonths              *int16
+	ViaAgency               bool
+	ApplyBy                 *time.Time
+	Details                 []byte
+	ExtractionVersion       int
+	StoredExtractionVersion int // Version of the fields read by KnownSources.
+	InternalOnly            bool
 }
 
 // ApplyInput is one successful board observation.
@@ -167,42 +169,43 @@ type ApplyResult struct {
 // A later crawl that does not refetch the description must keep them: classifying
 // the title alone would wipe labels that came from the JD and rewrite the row.
 type SourceInfo struct {
-	DescriptionEmpty bool
-	JobType          string
-	Stored           bool
-	Domains          []string
-	Subdomains       []string
-	Unsure           bool
-	Fresher          bool
-	ExpMin           *int16
-	ExpMax           *int16
-	SalaryMin        *int32
-	SalaryMax        *int32
-	SalaryCurrency   string
-	SalaryPeriod     string
-	Department       string
-	Team             string
-	Locations        []string
-	CountryCodes     []string
-	WorkMode         string
-	RemoteScope      string
-	LocationUnknown  bool
-	RequisitionID    string
-	ApplyURL         string
-	ApplyNorm        string
-	Seniority        string
-	OfficeDays       *int16
-	Shift            string
-	EducationLevel   string
-	MinCGPA          *float64
-	BatchYears       []int16
-	NoticeDays       *int16
-	StipendMin       *int32
-	StipendMax       *int32
-	BondMonths       *int16
-	ViaAgency        bool
-	ApplyBy          *time.Time
-	Details          []byte
+	ExtractionVersion int
+	DescriptionEmpty  bool
+	JobType           string
+	Stored            bool
+	Domains           []string
+	Subdomains        []string
+	Unsure            bool
+	Fresher           bool
+	ExpMin            *int16
+	ExpMax            *int16
+	SalaryMin         *int32
+	SalaryMax         *int32
+	SalaryCurrency    string
+	SalaryPeriod      string
+	Department        string
+	Team              string
+	Locations         []string
+	CountryCodes      []string
+	WorkMode          string
+	RemoteScope       string
+	LocationUnknown   bool
+	RequisitionID     string
+	ApplyURL          string
+	ApplyNorm         string
+	Seniority         string
+	OfficeDays        *int16
+	Shift             string
+	EducationLevel    string
+	MinCGPA           *float64
+	BatchYears        []int16
+	NoticeDays        *int16
+	StipendMin        *int32
+	StipendMax        *int32
+	BondMonths        *int16
+	ViaAgency         bool
+	ApplyBy           *time.Time
+	Details           []byte
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -219,7 +222,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       s.requisition_id, s.apply_url, s.apply_url_norm,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
-		       j.bond_months, j.via_agency, j.apply_by, j.details
+		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -241,7 +244,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.RequisitionID, &info.ApplyURL, &info.ApplyNorm,
 			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
 			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
-			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details,
+			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details, &info.ExtractionVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -371,19 +374,27 @@ func gzipText(s string) ([]byte, []byte) {
 }
 
 func gunzipText(b []byte) string {
+	text, _ := readDescription(b)
+	return text
+}
+
+func readDescription(b []byte) (string, error) {
 	if len(b) == 0 {
-		return ""
+		return "", nil
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer zr.Close()
-	out, err := io.ReadAll(io.LimitReader(zr, 200000))
+	out, err := io.ReadAll(io.LimitReader(zr, 200001))
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(out)
+	if len(out) > 200000 {
+		return "", errors.New("stored description exceeds the decompression limit")
+	}
+	return string(out), nil
 }
 
 func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
@@ -435,6 +446,9 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 	write(i16(p.BondMonths))
 	write(boolStr(p.ViaAgency))
 	write(day(p.ApplyBy))
+	if p.ExtractionVersion > 0 {
+		write(strconv.Itoa(p.ExtractionVersion))
+	}
 	_, _ = h.Write(extract.CanonicalDetails(p.Details))
 	_, _ = h.Write(descHash)
 	for _, id := range ids {

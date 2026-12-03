@@ -28,7 +28,7 @@ func titleSeniority(title, jobType string) (string, bool) {
 		return "senior", true
 	case entryTitle(title):
 		return "entry", true
-	case midTitle.MatchString(title):
+	case midTitle.MatchString(title) || secondLevel.MatchString(title):
 		return "mid", true
 	default:
 		return "", false
@@ -36,19 +36,21 @@ func titleSeniority(title, jobType string) (string, bool) {
 }
 
 var (
-	internTitle    = regexp.MustCompile(`\bintern(?:ship)?s?\b`)
-	directorTitle  = regexp.MustCompile(`\b(?:director|vice[\s-]+president|vp|head of|chief|avp)\b`)
-	principalTitle = regexp.MustCompile(`\bprincipal\b`)
-	managerTitle   = regexp.MustCompile(`\bmanagers?\b`)
-	seniorTitle    = regexp.MustCompile(`(?:^|[^a-z0-9])(?:senior|sr\.?)(?:[^a-z0-9]|$)`)
-	juniorTitle    = regexp.MustCompile(`(?:^|[^a-z0-9])(?:junior|jr\.?)(?:[^a-z0-9]|$)`)
-	entryWords     = regexp.MustCompile(`\b(?:freshers?|trainees?|new\s+grads?|new\s+graduates?|entry[\s-]?level)\b`)
-	associateRole  = regexp.MustCompile(`\bassociate\s+(?:[a-z0-9]+\s+){0,3}(?:engineers?|developers?|designers?|scientists?|programmers?)\b`)
-	midTitle       = regexp.MustCompile(`\bmid[\s-]+level\b`)
-	titleWord      = regexp.MustCompile(`[a-z0-9]+`)
-	leadNoise      = regexp.MustCompile(`\blead[\s-]+gen(?:eration)?\b|\b(?:growth|sales|marketing|business)\s+leads?\b`)
-	techLeadPhrase = regexp.MustCompile(`\b(?:tech\.?|technical)(?:[\s-]+[a-z0-9]+){0,2}[\s-]+lead(?:ers?|s)?\b|\bteam[\s-]+lead(?:ers?|s)?\b`)
-	mtsPhrase      = regexp.MustCompile(`\bmember of technical staff\b|\bmts\b`)
+	titleAlternatives = regexp.MustCompile(`(?i)\s*(?:/|\||\bor\b)\s*`)
+	internTitle       = regexp.MustCompile(`\bintern(?:ship)?s?\b`)
+	directorTitle     = regexp.MustCompile(`\b(?:director|vice[\s-]+president|vp|head of|chief|avp)\b`)
+	principalTitle    = regexp.MustCompile(`\bprincipal\b`)
+	managerTitle      = regexp.MustCompile(`\bmanagers?\b`)
+	seniorTitle       = regexp.MustCompile(`(?:^|[^a-z0-9])(?:senior|sr\.?)(?:[^a-z0-9]|$)`)
+	juniorTitle       = regexp.MustCompile(`(?:^|[^a-z0-9])(?:junior|jr\.?)(?:[^a-z0-9]|$)`)
+	entryWords        = regexp.MustCompile(`\b(?:freshers?|trainees?|new\s+grads?|new\s+graduates?|entry[\s-]?level)\b`)
+	associateRole     = regexp.MustCompile(`\bassociate\s+(?:[a-z0-9]+\s+){0,3}(?:engineers?|developers?|designers?|scientists?|programmers?)\b`)
+	secondLevel       = regexp.MustCompile(`\b(?:sde|software (?:development )?engineer|software developer)[ -]+(?:ii|2)\b`)
+	midTitle          = regexp.MustCompile(`\bmid[\s-]+level\b`)
+	titleWord         = regexp.MustCompile(`[a-z0-9]+`)
+	leadNoise         = regexp.MustCompile(`\blead[\s-]+gen(?:eration)?\b|\b(?:growth|sales|marketing|business)\s+leads?\b`)
+	techLeadPhrase    = regexp.MustCompile(`\b(?:tech\.?|technical)(?:[\s-]+[a-z0-9]+){0,2}[\s-]+lead(?:ers?|s)?\b|\bteam[\s-]+lead(?:ers?|s)?\b`)
+	mtsPhrase         = regexp.MustCompile(`\bmember of technical staff\b|\bmts\b`)
 )
 
 // roleNoun is a neighbouring word that makes "staff" or "lead" a level.
@@ -149,6 +151,33 @@ func near(toks []string, i, dist int, set map[string]bool) bool {
 		if set[toks[j]] {
 			return true
 		}
+	}
+	return false
+}
+
+// A role-qualified second level and an explicitly junior or senior title
+// can describe different jobs in a combined advertisement. Bare L-codes
+// are employer-specific and never identify a cohort by themselves.
+func conflictingTitle(title string) bool {
+	title = strings.ToLower(title)
+	rank, _ := titleSeniority(title, "unknown")
+	advanced := rank == "senior" || rank == "lead/staff" || rank == "principal"
+	if advanced && (entryTitle(title) || secondLevel.MatchString(title)) {
+		return true
+	}
+	alternativeRank := ""
+	for _, part := range titleAlternatives.Split(title, -1) {
+		rank, ok := titleSeniority(part, "unknown")
+		if part == "staff" || part == "lead" {
+			rank, ok = "lead/staff", true
+		}
+		if !ok {
+			continue
+		}
+		if alternativeRank != "" && rank != alternativeRank {
+			return true
+		}
+		alternativeRank = rank
 	}
 	return false
 }

@@ -30,7 +30,7 @@ func TestFixedSample(t *testing.T) {
 		{"Data Scientist", "18 months of experience with Python.", true, "onsite", "unknown", true, false},
 		{"Software Engineer", "At least 2 years of experience in Go.", true, "onsite", "unknown", true, false},
 		{"Fresher Software Engineer", "2025/2026 graduates. B.Tech in Computer Science.", true, "onsite", "unknown", false, false},
-		{"Backend Intern", "6 month internship. Stipend of ₹25,000 per month.", true, "onsite", "unknown", false, false},
+		{"Backend Intern", "6 month internship. Stipend of ₹25,000 per month.", true, "onsite", "unknown", true, false},
 		{"Software Engineer", "India pay is 18-24 LPA CTC. USD $120,000 - $150,000.", true, "onsite", "unknown", false, true},
 		{"Software Engineer", "USD $140,000 - $180,000 per year for US locations.", true, "onsite", "unknown", false, false},
 		{"QA Engineer", "Salary of ₹80,000 per month.", true, "onsite", "unknown", false, true},
@@ -106,7 +106,7 @@ func TestFixedSample(t *testing.T) {
 		t.Fatalf("details avg %d", avg)
 	}
 	// The legacy counter still treats the words fresher and intern as experience.
-	// Those two sample rows are no longer explicit years (D-077).
+	// A qualitative range requires an explicit cue in the description (D-083).
 	if afterExp+2 < beforeExp {
 		t.Fatalf("experience fill regressed %d -> %d", beforeExp, afterExp)
 	}

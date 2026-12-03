@@ -62,7 +62,7 @@ func TestTitleSeniorityAndSuggestions(t *testing.T) {
 		{title: "Trainee Software Engineer", seniority: "entry", fresher: true},
 		{title: "Graduate Engineer Trainee", seniority: "entry", fresher: true},
 		{title: "Fresher Software Engineer", seniority: "entry", fresher: true},
-		{title: "Associate Software Engineer", seniority: "entry", fresher: true},
+		{title: "Associate Software Engineer", seniority: "entry"},
 		{title: "Engineering Manager", seniority: "manager"},
 		{title: "Senior Engineering Manager", seniority: "manager"},
 		{title: "Director of Engineering", seniority: "director+"},
@@ -83,11 +83,11 @@ func TestTitleSeniorityAndSuggestions(t *testing.T) {
 		{title: "Lead Generation Team Lead", seniority: "lead/staff", suggest: "lead/staff"},
 		{title: "Staff Engineer, Customer Support", seniority: "lead/staff", suggest: "lead/staff"},
 		{title: "Senior Engineer", text: "5 years of experience", seniority: "senior", explicit: true, min: 5, max: 5},
-		{title: "Senior Engineer", text: "0-2 years of experience", seniority: "senior", explicit: true, min: 0, max: 2, fresher: true},
+		{title: "Senior Engineer", text: "0-2 years of experience", seniority: "senior", explicit: true, min: 0, max: 2},
 		{title: "Senior Engineer", text: "Up to 3 years of experience.", seniority: "senior", explicit: true, max: 3},
 		{title: "Lead Generation Specialist", text: "3 years of experience", seniority: "mid", explicit: true, min: 3, max: 3},
 		{title: "Backend Engineer", text: "8+ years of experience", seniority: "lead/staff", explicit: true, min: 8, open: true},
-		{title: "Junior Engineer", text: "2-4 years of experience", seniority: "entry", explicit: true, min: 2, max: 4, fresher: true},
+		{title: "Junior Engineer", text: "2-4 years of experience", seniority: "entry", explicit: true, min: 2, max: 4},
 	}
 	for _, tc := range cases {
 		got := Run(Input{Title: tc.title, Text: tc.text, Employment: tc.employment})

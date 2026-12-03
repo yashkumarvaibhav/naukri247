@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -33,6 +36,8 @@ func main() {
 		os.Exit(runCrawl(os.Args[2:]))
 	case "stats":
 		os.Exit(runStats())
+	case "reextract":
+		os.Exit(runReextract(os.Args[2:]))
 	case "reclassify":
 		os.Exit(runReclassify())
 	case "seeds":
@@ -51,6 +56,7 @@ func usage() {
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
   naukri247 reclassify
+  naukri247 reextract [--dry-run] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH]
 
 `, version.Version)
@@ -85,6 +91,41 @@ func runStats() int {
 		return 1
 	}
 	fmt.Print(stats.Format())
+	return 0
+}
+
+func runReextract(args []string) int {
+	fs := flag.NewFlagSet("reextract", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "preview coverage without writes, including before migration")
+	batchSize := fs.Int("batch-size", 100, "jobs per batch (1–500)")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 || *batchSize < 1 || *batchSize > store.MaxReextractBatch {
+		fs.Usage()
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	result, err := st.Reextract(ctx, *dryRun, *batchSize)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reextract failed after %d committed jobs: %v\n", result.Updated, err)
+		return 1
+	}
+	fmt.Printf("reextract version=%d dry_run=%t scanned=%d eligible=%d updated=%d\n",
+		extract.Version, *dryRun, result.Scanned, result.Eligible, result.Updated)
+	if *dryRun {
+		fmt.Print(result.Before.Format("before"), result.After.Format("after"))
+	}
 	return 0
 }
 
