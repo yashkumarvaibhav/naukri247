@@ -63,7 +63,6 @@ type Options struct {
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	decLog   *decisionLog
-	attach   *atomic.Int64
 	latePass bool
 }
 
@@ -122,6 +121,7 @@ type boardResult struct {
 	retryAt                       time.Time
 	failedBoardID                 int64
 	failureStatus, failureMessage string
+	emptyJDAttachment             int
 }
 
 type boardOutcome struct {
@@ -137,7 +137,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	started := time.Now()
-	opt.attach = &atomic.Int64{}
 	if opt.Decisions != "" {
 		log, err := newDecisionLog(opt.Decisions)
 		if err != nil {
@@ -198,6 +197,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Updated += r.updated
 		sum.Merged += r.merged
 		sum.Expired += r.expired
+		sum.EmptyJDAttachment += r.emptyJDAttachment
 		sum.DropLocation += r.dropLoc
 		sum.DropTech += r.dropTech
 		if r.truncated {
@@ -246,9 +246,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	})
 	sort.Strings(sum.Truncated)
 	sum.Duration = time.Since(started)
-	if opt.attach != nil {
-		sum.EmptyJDAttachment = int(opt.attach.Load())
-	}
 	if opt.decLog != nil {
 		sum.DecisionRows = opt.decLog.N()
 	}
@@ -439,7 +436,7 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 
 var errEmptyPortal = errors.New("empty careers portal")
 
-func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) boardResult {
+func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
@@ -465,6 +462,32 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting
+	var decisionRows [][]string
+	attachments := 0
+	noteAttachment := func(plain, html string) {
+		if ok, _ := jd.EmptyWithAttachment(plain, html); ok {
+			attachments++
+		}
+	}
+	writeDecision := func(p platform.Posting, d filter.Decision, plain string) {
+		if opt.decLog != nil {
+			decisionRows = append(decisionRows, decisionRow(b.Company, b.Platform, p, d, plain))
+		}
+	}
+	defer func() {
+		// A retry starts the board from its first page. Keep diagnostics from
+		// the final attempt so an interrupted detail loop cannot duplicate rows.
+		if !result.retryAt.IsZero() {
+			return
+		}
+		result.emptyJDAttachment = attachments
+		opt.decLog.Write(decisionRows)
+		if enc != nil {
+			for _, row := range kept {
+				enc.write(row)
+			}
+		}
+	}()
 	var dropLoc, dropTech int
 	seenSrc := map[string]struct{}{}
 	for i := range res.Postings {
@@ -484,8 +507,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		d := filter.Classify(p.Title, dept, "")
 		if !d.Keep && !d.NeedsJD {
 			dropTech++
-			noteAttachment(opt, plainOf(p), p.DescriptionHTML)
-			opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
+			noteAttachment(plainOf(p), p.DescriptionHTML)
+			writeDecision(p, d, plainOf(p))
 			continue
 		}
 		info, seen := known[p.SourceJobID]
@@ -513,8 +536,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 						dropTech++
 					}
-					noteAttachment(opt, plainOf(p), p.DescriptionHTML)
-					opt.decLog.Write(b.Company, b.Platform, p, d, plainOf(p))
+					noteAttachment(plainOf(p), p.DescriptionHTML)
+					writeDecision(p, d, plainOf(p))
 					continue
 				}
 			} else if wantText || needType {
@@ -542,37 +565,31 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				d.NeedsJD = false
 				d.Stage = filter.StageJD
 				d.DropReason = "internal_only"
-				opt.decLog.Write(b.Company, b.Platform, p, d, "")
+				writeDecision(p, d, "")
 				dropTech++
 				continue
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
 			kept = append(kept, row)
-			if enc != nil {
-				enc.write(row)
-			}
 			continue
 		}
 		if d.NeedsJD {
 			d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 		}
-		noteAttachment(opt, plain, p.DescriptionHTML)
+		noteAttachment(plain, p.DescriptionHTML)
 		if extract.ExplicitInternalOnly(p.Title, plain) {
 			d.Keep = false
 			d.NeedsJD = false
 			d.Stage = filter.StageJD
 			d.DropReason = "internal_only"
 		}
-		opt.decLog.Write(b.Company, b.Platform, p, d, plain)
+		writeDecision(p, d, plain)
 		if !d.Keep {
 			dropTech++
 			continue
 		}
 		row := toStore(p, place, d, hasPlain)
 		kept = append(kept, row)
-		if enc != nil {
-			enc.write(row)
-		}
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
@@ -595,15 +612,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
 			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
-	}
-}
-
-func noteAttachment(opt Options, plain, html string) {
-	if opt.attach == nil {
-		return
-	}
-	if ok, _ := jd.EmptyWithAttachment(plain, html); ok {
-		opt.attach.Add(1)
 	}
 }
 

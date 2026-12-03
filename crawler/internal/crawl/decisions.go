@@ -36,10 +36,7 @@ func newDecisionLog(path string) (*decisionLog, error) {
 	return &decisionLog{f: f, w: w}, nil
 }
 
-func (d *decisionLog) Write(company, platformName string, p platform.Posting, dec filter.Decision, plain string) {
-	if d == nil {
-		return
-	}
+func decisionRow(company, platformName string, p platform.Posting, dec filter.Decision, plain string) []string {
 	if dec.NeedsJD {
 		dec.Stage = filter.StageJD
 		dec.DropReason = "no_description"
@@ -49,7 +46,7 @@ func (d *decisionLog) Write(company, platformName string, p platform.Posting, de
 	if dec.Keep {
 		keep = "true"
 	}
-	row := []string{
+	return []string{
 		company,
 		platformName,
 		oneLine(p.Title),
@@ -62,12 +59,20 @@ func (d *decisionLog) Write(company, platformName string, p platform.Posting, de
 		p.ApplyURL,
 		requirementsClip(plain),
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if err := d.w.Write(row); err != nil {
+}
+
+func (d *decisionLog) Write(rows [][]string) {
+	if len(rows) == 0 {
 		return
 	}
-	d.n++
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, row := range rows {
+		if err := d.w.Write(row); err != nil {
+			return
+		}
+		d.n++
+	}
 }
 
 func (d *decisionLog) N() int {

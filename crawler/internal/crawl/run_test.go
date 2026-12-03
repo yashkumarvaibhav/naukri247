@@ -782,6 +782,44 @@ func TestLate429RetrySkipsWhenRetryAfterExceedsRemainingBudget(t *testing.T) {
 	}
 }
 
+func TestDetail429LateRetryDoesNotDuplicateDiagnosticRows(t *testing.T) {
+	var secondDetail, listHits, robotsHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/robots.txt":
+			robotsHits.Add(1)
+		case strings.HasSuffix(r.URL.Path, "/jobs"):
+			listHits.Add(1)
+			_, _ = io.WriteString(w, `{"total":2,"jobPostings":[
+				{"title":"Software Engineer","externalPath":"/job/Bengaluru/one","locationsText":"Bengaluru"},
+				{"title":"Backend Engineer","externalPath":"/job/Bengaluru/two","locationsText":"Bengaluru"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/two") && secondDetail.Add(1) == 1:
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			_, _ = io.WriteString(w, `{"jobPostingInfo":{"jobDescription":"<p>Build Go APIs.</p>","location":"Bengaluru","country":{"descriptor":"India"}}}`)
+		}
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	opt := Options{
+		Client:  httpclient.New(httpclient.Options{HostRPS: 1000, MaxRetries: 0}),
+		BaseURL: srv.URL, Out: io.Discard, JSONL: dir + "/jobs.jsonl", Decisions: dir + "/decisions.csv",
+		Seeds: []seed.Board{{Platform: "workday", Company: "Acme", Tenant: "acme", WD: "wd1", Site: "Careers"}},
+	}
+	sum, err := Run(ctx, opt)
+	if err != nil || sum.BoardsOK != 1 || sum.DecisionRows != 2 ||
+		sum.Platforms["workday"].LateRecovered != 1 || listHits.Load() != 2 ||
+		secondDetail.Load() != 2 || robotsHits.Load() != 1 {
+		t.Fatalf("summary=%+v lists=%d second details=%d robots=%d err=%v", sum, listHits.Load(), secondDetail.Load(), robotsHits.Load(), err)
+	}
+	jobs, err := os.ReadFile(opt.JSONL)
+	if err != nil || strings.Count(string(jobs), "\n") != 2 {
+		t.Fatalf("JSONL %s err=%v", jobs, err)
+	}
+}
+
 func TestDeadlineReportsEveryUnstartedBoard(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
