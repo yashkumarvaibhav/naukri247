@@ -386,7 +386,7 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 	if isRobots, _ := ctx.Value(robotsRequestKey{}).(bool); isRobots {
 		limit = maxRobotsBody
 	}
-	wire, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	wire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return Response{}, err
 	}
@@ -400,7 +400,7 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 		if zerr != nil {
 			return Response{}, zerr
 		}
-		payload, err = io.ReadAll(io.LimitReader(zr, limit+1))
+		payload, err = io.ReadAll(io.LimitReader(zr, int64(limit)+1))
 		_ = zr.Close()
 		if err != nil {
 			return Response{}, err

@@ -79,8 +79,11 @@ func TestWorkdayFamilyPacesEveryHopThroughBodyClose(t *testing.T) {
 	}
 	second := make(chan error, 1)
 	go func() { _, err := c.Get(ctx, originB+"/jobs", nil); second <- err }()
-	// A pending Workday request must not take a global slot. Use a second
-	// slot while the first request still holds its response body open.
+	// An unrelated host can use the spare slot while the Workday body is open.
+	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
+		close(unblock)
+		t.Fatal(err)
+	}
 	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
 		close(unblock)
 		t.Fatalf("unrelated host stalled: %v", err)
