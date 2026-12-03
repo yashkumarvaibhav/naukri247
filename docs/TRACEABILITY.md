@@ -80,7 +80,7 @@ no production rollout or profile/matching completion is claimed.
 | AU-2 | done | `Passwords`, password/reset handlers, V002 | weak/mismatch rejection, aliases/throttling, protected reset, reset/version races, session invalidation | Argon2id 19 MiB/t2/p1; common-password hashes and common suffix variants; confirmation checked server-side. Reset returns to signin, never creates a session. |
 | AU-3 | done | `AuthFlows.reserve/claim/availability`, `username_claims`, immutable DB trigger | reserved words, scoped/expired claims, collision and final immutability tests; username-first browser screen | 3–30 lowercase allowed chars, live suggestions exclude active claims. Pending claim max 30 minutes, unique final user. Public profile URLs remain future. |
 | AU-4 | done | `Totp`, signup/factor state machine, recovery tables | RFC vector/window/AES context tests, encrypted setup, restricted ticket, replay/cross-user/expiry, concurrent recovery, guessing and rollback tests; TOTP browser flow | Real local QR/manual key, ten hashed recovery codes, explicit save confirmation. No full password-login session before the factor. Google relies on Google's security. |
-| AU-5 | implemented | `AccountStepUp`, V006, settings screens | Cross-session and cross-purpose rejection, expiry, wrong proof and reuse tests | Password, two-step off, recovery rotation and deletion use a session-bound grant. Email change remains deferred. |
+| AU-5 | implemented | `AccountStepUp`, V006, settings screens | Cross-session and cross-purpose rejection, expiry, wrong proof and reuse tests | Password, two-step on/off, recovery rotation and deletion use a session-bound grant. With two-step on, the API requires an authenticator or unused recovery code. Email change remains deferred. |
 | AU-6 | done | `EmailCodes`, `EmailSender`, `ResendEmailSender` | exact cooldown/hour boundary, attempts, expiry/one-use, send failure, resends/verification races, SQL-failure durability | Signup, reset and settings step-up share send quotas. CSPRNG/HMAC codes, purpose/flow binding, five attempts, ten minutes, 60 seconds and rolling five/hour/email/IP; failed sends consume quota and cannot verify. |
 | AU-7 | done | `Accounts`, `Security`, controller, fixed Worker proxy | Origin/CSRF mutation matrix, arbitrary cookie, sliding expiry/status/ownership/revoke/signout tests; connected browser session checks | Hashed opaque 256-bit sessions; sliding secure cookie + DB; server validation and revocation. Restricted flows are not sessions. |
 | AU-8 | partial | `AuthLimits`, durable request/attempt/claim records | password aliases/IP caps/concurrency/growing delays, factor limits across tickets, forwarded-IP rejection | Settings step-up, password and delete admission use persistent per-account/IP limits and growing delays. Turnstile remains conditional on observed abuse. |
@@ -558,10 +558,14 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 
 - **AU-2 / AU-4.** `AccountSettings` uses `Passwords` and the signup TOTP QR, factor consumption and recovery hashing
   routines. Integration tests cover Google-only password setup, current-password verification, staleness, session
-  revocation, enrollment acknowledgement, replay, recovery rotation and disable.
+  revocation, enrollment acknowledgement, replay, recovery rotation and disable. Enrollment needs a fresh
+  `two_step_on` email grant at setup, confirmation and finish. Finish consumes it atomically.
 - **AU-5 / AU-6 / AU-7 / AU-8.** `AccountStepUp`, `EmailCodes`, `AuthLimits` and `Security` enforce
   session and purpose binding, shared send limits, expiry, rate limits, exact Origin and CSRF.
-  The account deletion test also proves recent IP-only quota survives erasure.
+  The API rejects email proof and send requests with `factor_required` while two-step is on. Integration tests
+  cover matching email codes, session and purpose binding for enrollment, grant expiry at confirm/finish, and
+  successful factor proof. Connected browser tests cover step-up before QR display, authenticator-only step-up
+  after enrollment, and the signed-out confirmation. The deletion test also proves recent IP-only quota survives erasure.
 - **AU-10 / RL-5 / SE-3 / SE-4 / BK-2.** The deletion transaction removes account rows, releases the username
   and retains only the object keys and scheduling timestamps needed for R2 retry and alerting. The privacy notice
   explains in-app deletion, the email fallback and the retention of encrypted backups. Release procedure, CI evidence

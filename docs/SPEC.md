@@ -529,11 +529,14 @@ Sign up and sign in are separate. The account identity remains the normalized **
   When enabled, password sign-in requires the TOTP/recovery factor before any full session. Google sign-ins
   rely on Google's own security. First-factor/onboarding tickets are short-lived, purpose-bound and cannot
   access normal account/business routes. Recovery consumption is atomic; TOTP replay and guessing are bounded.
-  Account settings also lets an authenticated user enroll. Confirm the authenticator and acknowledge saving the
-  ten recovery codes before enabling it. Turning two-step off and replacing recovery codes require step-up.
-  Replacement invalidates the old set immediately.
-- **AU-5 Step-up:** changing email, setting/changing the password, turning two-step off, replacing recovery codes
-  and deleting an account require a fresh email code, or a TOTP or unused recovery code when two-step is on.
+  In Account settings, a fresh email step-up for `two_step_on` is required to start and continue enrollment.
+  Confirm the authenticator and acknowledge saving the ten recovery codes. The API consumes the grant in the same
+  transaction that enables two-step. Turning two-step off and replacing recovery codes require authenticator or
+  recovery-code step-up. Replacement invalidates the old set immediately.
+- **AU-5 Step-up:** changing email, setting/changing the password, turning two-step on or off,
+  replacing recovery codes and deleting an account require fresh proof. With two-step off, use a fresh email code.
+  With two-step on, use a current authenticator code or an unused recovery code. Email requests and submissions
+  in that state return `400 factor_required`.
   Email changes are deferred. The API records a grant tied to the current session and exactly one action,
   with a lifetime of at most 10 minutes. The delete grant is consumed in the deletion transaction.
   Proofs and grants stay out of the URL and browser storage.

@@ -214,7 +214,8 @@ class AccountIntegrationTest {
     other.password(email);
     assertEquals(403, owner.call("POST", "/api/account/totp/setup", Map.of()).statusCode());
     assertEquals(
-        403, owner.call("POST", "/api/account/totp/confirm", Map.of("code", "000000")).statusCode());
+        403,
+        owner.call("POST", "/api/account/totp/confirm", Map.of("code", "000000")).statusCode());
     assertEquals(
         403, owner.call("POST", "/api/account/totp/finish", Map.of("saved", true)).statusCode());
     emailStepUp(owner, email, "password");
@@ -229,7 +230,8 @@ class AccountIntegrationTest {
     String otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
     assertEquals(
         403, owner.call("POST", "/api/account/totp/confirm", Map.of("code", otp)).statusCode());
-    assertEquals(1, db.queryForObject("SELECT count(*) FROM app.account_totp_setup", Integer.class));
+    assertEquals(
+        1, db.queryForObject("SELECT count(*) FROM app.account_totp_setup", Integer.class));
 
     emailStepUp(owner, email, "two_step_on");
     clock.advance(Duration.ofMinutes(8));
@@ -242,6 +244,20 @@ class AccountIntegrationTest {
         403, owner.call("POST", "/api/account/totp/finish", Map.of("saved", true)).statusCode());
     assertEquals(false, owner.accept(owner.call("GET", "/api/auth/me", null)).get("totpEnabled"));
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.recovery_codes", Integer.class));
+
+    emailStepUp(owner, email, "two_step_on");
+    setup = owner.post("/api/account/totp/setup", Map.of());
+    secret = (String) setup.get("secret");
+    otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
+    owner.post("/api/account/totp/confirm", Map.of("code", otp));
+    owner.post("/api/account/totp/finish", Map.of("saved", true));
+    clock.advance(Duration.ofSeconds(31));
+    otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
+    owner.post(
+        "/api/account/step-up/verify",
+        Map.of("purpose", "password", "method", "factor", "code", otp));
+    assertEquals(
+        "password", db.queryForObject("SELECT purpose FROM app.account_step_up", String.class));
   }
 
   @Test
@@ -271,8 +287,11 @@ class AccountIntegrationTest {
 
     UUID sessionId =
         db.queryForObject(
-            "SELECT id FROM app.sessions WHERE token_hash=?", UUID.class, Crypto.hash(browser.session));
-    for (String purpose : List.of("password", "two_step_on", "two_step_off", "recovery", "delete")) {
+            "SELECT id FROM app.sessions WHERE token_hash=?",
+            UUID.class,
+            Crypto.hash(browser.session));
+    for (String purpose :
+        List.of("password", "two_step_on", "two_step_off", "recovery", "delete")) {
       var blockedSend =
           browser.call("POST", "/api/account/step-up/email", Map.of("purpose", purpose));
       assertEquals(400, blockedSend.statusCode());
@@ -293,7 +312,9 @@ class AccountIntegrationTest {
           a.after(Duration.ofMinutes(10)),
           sessionId);
       var blockedProof =
-          browser.call("POST", "/api/account/step-up/verify",
+          browser.call(
+              "POST",
+              "/api/account/step-up/verify",
               Map.of("purpose", purpose, "method", "email", "code", code));
       assertEquals(400, blockedProof.statusCode());
       assertEquals("factor_required", browser.json(blockedProof).get("code"));

@@ -402,16 +402,18 @@ stacked cards on narrow screens and no horizontal scrolling from 360 to 1920 CSS
   Google-only accounts. Verify the user before showing the form. Changing asks for the current
   password. Both flows ask for the new password and its confirmation, with independent Show/Hide
   controls, and keep the current session.
-- **Two-step verification.** Show its status. Turning it on opens the local QR and manual key
-  followed by the authenticator confirmation and ten recovery codes. Offer **Copy codes** and
-  **Download codes**. Enable **Done** after **I've saved my recovery codes** is checked. Turning
-  two-step off or creating new codes requires fresh proof and an explicit confirmation.
-- **Signed-in devices.** Show the current session and other sessions, with per-session sign-out.
+- **Two-step verification.** Show its status. Turning it on starts with a fresh email code, followed by the
+  local QR and manual key, authenticator confirmation and ten recovery codes. Offer **Copy codes** and
+  **Download codes**. Enable **Done** after **I've saved my recovery codes** is checked. Once two-step
+  is on, step-up asks for an authenticator or unused recovery code. Turning two-step off or creating
+  new codes also asks for explicit confirmation.
+- **Signed-in devices.** Show the current session and other sessions, with one sign-out action per session.
+  Show last activity in IST with an India date and time, for example “3 Dec 2026, 11:02 pm”.
   **Sign out everywhere else** keeps the current session.
 - **Delete account.** Verify the user, explain what will be removed, and ask them to type their
   exact username before **Delete account permanently**. On success go to `/account-deleted`
-  with the signed-out header and a homepage link. Verification and failures stay in the
-  settings layout. For temporary service issues, explain how to retry.
+  with the signed-out header, a note about encrypted backup retention, and a homepage link.
+  Verification and failures stay in the settings layout. For temporary service issues, explain how to retry.
 
 ## 6. Messages (exact copy; keep the tone)
 
@@ -432,10 +434,10 @@ stacked cards on narrow screens and no horizontal scrolling from 360 to 1920 CSS
 | First-sign-in profile prompt | "Complete your profile for personalized job matching" |
 | Google email not verified | "Your Google account's email isn't verified, so we can't use it. Continue with email instead." |
 | Too many tries | "Too many tries. Please wait 2 minutes before trying again." |
-| Step-up needed | “Verify it's you” with a fresh email code, or “Enter a current authenticator code or one unused recovery code.” when two-step is on. |
+| Step-up needed | “Verify it's you” with a fresh email code when two-step is off. With two-step on, “Enter a current authenticator code or one unused recovery code.” |
 | Step-up expired | “Verify it's you again to continue.” |
 | Delete confirmation mismatch | “Enter your username exactly as shown.” |
-| Account deleted | “Your account was deleted” and “You've been signed out. Thank you for using naukri24x7.” |
+| Account deleted | “Your account was deleted”, “You've been signed out. Thank you for using naukri24x7.” and “Copies in our encrypted backups expire within about 8 weeks.” |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
 | No live jobs with the fresher filter | "No fresher-friendly jobs match these filters right now." + Clear fresher filter |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |

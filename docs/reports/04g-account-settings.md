@@ -4,11 +4,9 @@
 
 ## Progress
 
-- API and web Actions passed on `308efdb6146d0627d2fb33a8fd338b47a342a6cc`, the latest
-  commit touching the API or web. The follow-up documentation commit records the evidence.
-- Reviewed all 12 production Worker captures. The settings page is covered in both themes and
-  at both requested widths.
-- Release C and its live smoke checks are pending. The branch is ready for the orchestrator's audit.
+- The audit of `36fb752` requested two step-up fixes and three UI changes. The audit changes are
+  implemented on this branch and are in CI verification.
+- Release C and its live smoke checks are pending.
 
 ## What changed
 
@@ -17,10 +15,15 @@ Google link status, password, two-step verification, recovery codes and signed-i
 The Delete account section is visually separate. Each password input uses its own Show/Hide control.
 
 Sensitive changes use a 10-minute server-side grant bound to a session and one purpose. Email proofs
-share signup/reset send quotas. When two-step is enabled, the user may prove the action with an
-authenticator code or an unused recovery code. Password change also checks the current password.
-Setting and changing a password keep the current session and revoke other sessions. Enrollment shares
+share signup/reset send quotas. With two-step on, the API accepts only an authenticator or unused recovery
+code and returns `400 factor_required` for email. The UI offers the factor route in this state. With two-step
+off, the API accepts a fresh email code. Turning two-step on requires a `two_step_on` grant before displaying
+the QR. The grant must remain valid during confirmation and is consumed atomically at finish. Enrollment shares
 signup's local QR, manual key and recovery-code generator. Recovery-code replacement invalidates the old set.
+
+Password change also checks the current password. Setting and changing a password keep the current session and
+revoke other sessions. The sessions list displays last activity in IST and offers one sign-out action per session.
+The after-delete page uses the settings layout and explains encrypted backup retention.
 
 The delete endpoint checks exact username confirmation and consumes the grant in the same transaction
 that deletes the identity and dependent app rows. There is no username tombstone. The transaction
@@ -107,9 +110,9 @@ reconciliation before any production cutover.
    with the private-copy box selected. Open a second browser session. Confirm **Sign out everywhere
    else** revokes it while the main session stays signed in.
 3. Change the throwaway password after fresh email verification and confirm the new password works.
-   Turn on two-step from Account settings, confirm a current authenticator code, and save the test
-   recovery codes. Rotate them, check one old code fails, and check a replacement code works.
-4. Open **Delete account**, complete step-up, and enter an incorrect username once. Confirm the account
+   Turn on two-step from Account settings. Verify a fresh email code before the QR appears, then confirm
+   a current authenticator code and save the test recovery codes. Rotate them, check one old code fails, and check a replacement code works.
+4. Open **Delete account**, complete authenticator or recovery-code step-up, and enter an incorrect username once. Confirm the account
    stays usable, then enter the exact throwaway username. Verify the success page, expired session on
    revisit, and availability of the username during signup. Check the privacy page's in-app path,
    fallback email and stated backup retention.
