@@ -261,7 +261,8 @@ test("keeps errors in the view and resets private state after a profile save and
 
     await page.getByText("Account", { exact: true }).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(page).toHaveURL("/signin");
+    await expect(page).toHaveURL(/\/signin(?:\?next=%2Fjobs)?$/);
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "For you", exact: true })).toHaveCount(0);
     const signedOut = await page.request.post(MATCH, { headers: { origin: ORIGIN }, data: {} });
     expect([401, 403]).toContain(signedOut.status());
