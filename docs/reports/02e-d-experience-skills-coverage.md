@@ -5,16 +5,20 @@ Date 2026-12-03. Branch `task/02e-d-experience-skills-coverage`, based on live m
 
 ## Progress
 
-- The schema, batch command, crawl integration and archived benchmark are on the task branch.
-- GitHub Actions is the build and test environment. See the branch's [Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage).
-- The live sample remains for the orchestrator to measure after review.
+- The batch command, crawl integration and archived evaluation are on the task branch.
+- The final code commit `7a8a07d4cc551173476195518c94d59614242cec` passed the crawler precision,
+  race-test and architecture gates. The report commit runs crawler, API and web CI again. [Crawler evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47000836505) · [Branch Actions runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02e-d-experience-skills-coverage)
+- The orchestrator's 2026-12-03 baseline counted 4,191 published jobs, 1,840 with required skills,
+  917 with preferred skills, 33 legacy 0–1 ranges and 878 with neither years nor suggestions.
+  The orchestrator will measure live coverage with the dry run after review.
 
 ## Experience and skill evidence
 
 Explicit numeric statements retain their original years or months and set
 `employer_numeric_experience`. Explicit early-career eligibility in the JD can yield the 0–1
 filter bucket with an `employer_early_career_cue` containing the matched text. The numeric marker
-remains reserved for numbers. Conflicting role-level numeric ranges are withheld, as are inferred
+remains reserved for numbers. The current private-detail numeric display still requires the
+literal numeric marker to show a 0–1 range. Conflicting role-level numeric ranges are withheld, as are inferred
 ranges when the text and title disagree. A clear overall experience requirement wins over a
 skill-specific duration. The 02e-b senior, lead/staff and principal bands retain their calibrated
 provenance and publish with `Naukri24x7 suggested`. The archive has too few comparable examples
@@ -24,7 +28,7 @@ qualify through a compatible calibrated role-level signal, such as Senior Engine
 Requirements and eligibility sections, qualified prose, preferred sections and inline qualifiers
 drive the skill bands. Required mentions win over duplicates in preferred. Context rules
 distinguish Go, R, C, Swift, Rust, Spring and Excel from ordinary prose. The classifier catalog
-retains its 161 entries and the larger extraction catalog shares its canonical names with the
+retains its 161 entries and the extraction catalog shares all 2,037 canonical names with the
 profile and résumé path. The API workflow regenerates the JSON and tests the actual resolver.
 Four spelling collisions keep the profile API's already-resolved spelling.
 
@@ -68,14 +72,34 @@ for numeric positives. `archived-skills.csv` has 56 separate archived clauses fr
 responsibility context, including snippets with no skill qualification. This is a development
 evaluation on saved excerpts. Full live descriptions and employer prevalence can differ.
 
-The years metric matches the full pair of bounds and numeric provenance per snippet. Skills are
-micro-scored by the pair of canonical name and required/preferred band. The CI minimum precision
-is 90% for years and 85% for skills. Separate tests cover qualitative evidence, title provenance,
-contradictions, ambiguous aliases and mixed qualification classes.
+The years metric matches both bounds and numeric provenance per snippet. Skills are micro-scored
+for each canonical name and required/preferred band. The CI precision minimum is 90% for years
+and 85% for skills. The exact results from the final code commit were as follows.
+[Crawler benchmark log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47000836505)
+
+```text
+years snippets=329 precision=1.0000 recall=0.9970 tp=328 fp=0 fn=1
+skills snippets=56 precision=0.9891 recall=0.9785 tp=91 fp=1 fn=2
+mixed_years snippets=56 precision=1.0000 recall=1.0000 tp=3 fp=0 fn=0
+```
+
+The years miss was a posting with different numeric bounds in the title and description. The
+skill errors involved the disambiguation of RAG and the unqualified name Spectre. The mixed-years
+slice is small and includes only three positive cases. Separate tests cover qualitative evidence,
+title provenance, contradictions, ambiguous aliases and mixed qualification classes.
 
 ## CI and rollout
 
 Crawler Actions runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`,
-`go test -race ./...`, the classifier benchmark, both archived extraction benchmarks, and
-Linux amd64 and arm64 builds. The API and web workflows run their existing suites for the same SHA.
-No local builds, tests, SSH, databases, merge or deploy were used. The orchestrator owns the live dry run.
+`go test -race ./...`, the classifier benchmark, the archived extraction checks, and Linux amd64
+and arm64 builds. The API workflow regenerates the skill catalog and runs Maven verification
+and connected browser checks. Web CI runs the standalone Worker suite. All builds, tests and
+database operations for verification ran in GitHub Actions against its ephemeral fixtures.
+The only push destination was the task branch. The live dry run belongs to the orchestrator.
+
+To retrieve all three receipts for the current commit:
+
+```bash
+gh run list --branch task/02e-d-experience-skills-coverage --commit "$(git rev-parse HEAD)" \
+  --json name,headSha,status,conclusion,databaseId,url
+```
