@@ -112,46 +112,80 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var other = user(true);
     save(owner, 0, "Go");
     save(other, 0, "Python");
-    var profile = db.queryForMap("SELECT version,document::text FROM app.profiles WHERE user_id=?", owner.id);
+    var profile =
+        db.queryForMap("SELECT version,document::text FROM app.profiles WHERE user_id=?", owner.id);
     var initial = searchData(200, "GET", "/preferences", owner, null);
     assertTrue(initial.path("defaultSearch").isNull());
     assertEquals("pune", initial.path("profileFilters").path("locations").get(0).asText());
     assertEquals(2, initial.path("profileFilters").path("experienceMax").asInt());
 
-    String defaultBody = "{\"version\":0,\"filters\":{\"roles\":[],\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false}}";
+    String defaultBody =
+        "{\"version\":0,\"filters\":{\"roles\":[],\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false}}";
     var defaults = searchData(200, "PUT", "/default", owner, defaultBody);
     assertTrue(defaults.path("filters").path("locations").isEmpty());
     assertTrue(defaults.path("filters").path("experienceMax").isNull());
     assertFalse(defaults.path("filters").path("remoteIndia").asBoolean());
-    assertEquals(defaults, searchData(200, "GET", "/preferences", owner, null).path("defaultSearch"));
+    assertEquals(
+        defaults, searchData(200, "GET", "/preferences", owner, null).path("defaultSearch"));
     assertTrue(searchData(200, "GET", "/preferences", other, null).path("defaultSearch").isNull());
     error(searchCall("PUT", "/default", owner, defaultBody, true), 409, "search_conflict");
 
-    var saved = searchData(201, "POST", "/saved", owner,
-        "{\"name\":\"  Product work  \",\"filters\":{\"mustHaveSkills\":[\"Go\",\"golang\"]}}");
+    var saved =
+        searchData(
+            201,
+            "POST",
+            "/saved",
+            owner,
+            "{\"name\":\"  Product work  \",\"filters\":{\"mustHaveSkills\":[\"Go\",\"golang\"]}}");
     assertEquals("Product work", saved.path("name").asText());
     assertEquals(1, saved.path("filters").path("mustHaveSkills").size());
-    error(searchCall("POST", "/saved", owner, "{\"name\":\"PRODUCT WORK\",\"filters\":{}}", true),
-        409, "search_name_taken");
+    error(
+        searchCall("POST", "/saved", owner, "{\"name\":\"PRODUCT WORK\",\"filters\":{}}", true),
+        409,
+        "search_name_taken");
     assertTrue(searchData(200, "GET", "/preferences", other, null).path("saved").isEmpty());
     String identity = "\"id\":" + saved.path("id") + ",\"version\":" + saved.path("version");
-    error(searchCall("DELETE", "/saved", other, "{" + identity + "}", true), 409, "search_conflict");
-    var renamed = searchData(200, "PUT", "/saved", owner, "{" + identity + ",\"name\":\"Backend roles\"}");
+    error(
+        searchCall("DELETE", "/saved", other, "{" + identity + "}", true), 409, "search_conflict");
+    var renamed =
+        searchData(200, "PUT", "/saved", owner, "{" + identity + ",\"name\":\"Backend roles\"}");
     assertEquals("Backend roles", renamed.path("name").asText());
     assertEquals(saved.path("filters"), renamed.path("filters"));
-    error(searchCall("DELETE", "/saved", owner, "{" + identity + "}", true), 409, "search_conflict");
-    assertEquals(204, searchCall("DELETE", "/saved", owner,
-        "{\"id\":" + renamed.path("id") + ",\"version\":" + renamed.path("version") + "}", true).statusCode());
-    var reset = searchData(200, "DELETE", "/default", owner, "{\"version\":" + defaults.path("version") + "}");
+    error(
+        searchCall("DELETE", "/saved", owner, "{" + identity + "}", true), 409, "search_conflict");
+    assertEquals(
+        204,
+        searchCall(
+                "DELETE",
+                "/saved",
+                owner,
+                "{\"id\":" + renamed.path("id") + ",\"version\":" + renamed.path("version") + "}",
+                true)
+            .statusCode());
+    var reset =
+        searchData(
+            200, "DELETE", "/default", owner, "{\"version\":" + defaults.path("version") + "}");
     assertEquals(initial.path("profileFilters"), reset.path("profileFilters"));
     searchData(200, "PUT", "/default", owner, defaultBody);
-    error(searchCall("DELETE", "/default", owner, "{\"version\":" + defaults.path("version") + "}", true),
-        409, "search_conflict");
-    assertEquals(profile, db.queryForMap("SELECT version,document::text FROM app.profiles WHERE user_id=?", owner.id));
+    error(
+        searchCall(
+            "DELETE", "/default", owner, "{\"version\":" + defaults.path("version") + "}", true),
+        409,
+        "search_conflict");
+    assertEquals(
+        profile,
+        db.queryForMap(
+            "SELECT version,document::text FROM app.profiles WHERE user_id=?", owner.id));
 
     searchData(201, "POST", "/saved", owner, "{\"name\":\"Before deletion\",\"filters\":{}}");
+    db.update("DELETE FROM app.sessions WHERE user_id=?", owner.id);
     db.update("DELETE FROM app.users WHERE id=?", owner.id);
-    assertEquals(0, db.queryForObject("SELECT count(*) FROM app.search_preferences WHERE user_id=?", Integer.class, owner.id));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.search_preferences WHERE user_id=?",
+            Integer.class,
+            owner.id));
     error(searchCall("GET", "/preferences", owner, null, true), 401, "signed_out");
   }
 
@@ -163,26 +197,47 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     error(searchCall("GET", "/preferences", owner, null, true), 409, "matching_profile_required");
     save(owner, 0, "Go");
     error(searchCall("POST", "/saved", owner, "{}", false), 403, "csrf");
-    error(searchCall("GET", "/preferences?filters=synthetic", owner, null, true), 400, "invalid_search");
-    for (String input : List.of("{\"name\":null}", "{\"name\":\"Default search\",\"filters\":{}}")) {
+    error(
+        searchCall("GET", "/preferences?filters=synthetic", owner, null, true),
+        400,
+        "invalid_search");
+    for (String input :
+        List.of("{\"name\":null}", "{\"name\":\"Default search\",\"filters\":{}}")) {
       error(searchCall("POST", "/saved", owner, input, true), 400, "invalid_search_name");
     }
-    for (String input : List.of("{} {}", "{\"name\":\"A\",\"name\":\"B\",\"filters\":{}}", "{\"userId\":123}")) {
+    for (String input :
+        List.of("{} {}", "{\"name\":\"A\",\"name\":\"B\",\"filters\":{}}", "{\"userId\":123}")) {
       error(searchCall("POST", "/saved", owner, input, true), 400, "invalid_search");
     }
-    error(searchCall("POST", "/saved", owner, "{\"name\":\"Example\",\"filters\":{\"bogus\":true}}", true),
-        400, "invalid_matching_filters");
-    error(searchCall("POST", "/saved", owner, " ".repeat(8193), true), 413, "search_request_too_large");
+    error(
+        searchCall(
+            "POST", "/saved", owner, "{\"name\":\"Example\",\"filters\":{\"bogus\":true}}", true),
+        400,
+        "invalid_matching_filters");
+    error(
+        searchCall("POST", "/saved", owner, " ".repeat(8193), true),
+        413,
+        "search_request_too_large");
 
-    for (int i = 0; i < 4; i++) searchData(201, "POST", "/saved", owner,
-        "{\"name\":\"Search " + i + "\",\"filters\":{}}");
-    var first = HTTP.sendAsync(searchRequest("POST", "/saved", owner,
-        "{\"name\":\"Concurrent A\",\"filters\":{}}", true), HttpResponse.BodyHandlers.ofString());
-    var second = HTTP.sendAsync(searchRequest("POST", "/saved", owner,
-        "{\"name\":\"Concurrent B\",\"filters\":{}}", true), HttpResponse.BodyHandlers.ofString());
+    for (int i = 0; i < 4; i++)
+      searchData(201, "POST", "/saved", owner, "{\"name\":\"Search " + i + "\",\"filters\":{}}");
+    var first =
+        HTTP.sendAsync(
+            searchRequest(
+                "POST", "/saved", owner, "{\"name\":\"Concurrent A\",\"filters\":{}}", true),
+            HttpResponse.BodyHandlers.ofString());
+    var second =
+        HTTP.sendAsync(
+            searchRequest(
+                "POST", "/saved", owner, "{\"name\":\"Concurrent B\",\"filters\":{}}", true),
+            HttpResponse.BodyHandlers.ofString());
     var replies = List.of(first.get(), second.get());
-    assertEquals(List.of(201, 409), replies.stream().map(HttpResponse::statusCode).sorted().toList());
-    error(replies.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow(), 409, "saved_search_limit");
+    assertEquals(
+        List.of(201, 409), replies.stream().map(HttpResponse::statusCode).sorted().toList());
+    error(
+        replies.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow(),
+        409,
+        "saved_search_limit");
     assertEquals(5, searchData(200, "GET", "/preferences", owner, null).path("saved").size());
     for (int i = 0; i < 24; i++) searchCall("POST", "/saved", owner, "{}", true);
     var limited = searchCall("POST", "/saved", owner, "{}", true);
@@ -229,8 +284,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         Set.copyOf(slugs(unknown)));
     assertNull(card(unknown, "100001").get("experienceMin"));
     assertEquals(0, ((Number) card(unknown, "100002").get("experienceMin")).intValue());
-    assertTrue(card(unknown, "100003").get("reasons").toString().contains("Naukri24x7 suggested 5–7 years"));
-    assertTrue(card(unknown, "100006").get("reasons").toString().contains("Employer asks for 0 years"));
+    assertTrue(
+        card(unknown, "100003")
+            .get("reasons")
+            .toString()
+            .contains("Naukri24x7 suggested 5–7 years"));
+    assertTrue(
+        card(unknown, "100006").get("reasons").toString().contains("Employer asks for 0 years"));
     assertFalse(card(unknown, "100003").get("reasons").toString().contains("your 0-1"));
     assertFalse(card(unknown, "100003").get("reasons").toString().contains("5 years outside"));
     assertFalse(card(unknown, "100010").get("reasons").toString().contains("Naukri24x7 suggested"));
@@ -506,11 +566,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return post(PATH, "__Host-naukri247_session", user.token, body);
   }
 
-  private HttpRequest searchRequest(String method, String route, User user, String body, boolean csrf) {
-    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + SEARCH + route))
-        .header("Origin", "https://naukri247.test")
-        .header("Content-Type", "application/json")
-        .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+  private HttpRequest searchRequest(
+      String method, String route, User user, String body, boolean csrf) {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + SEARCH + route))
+            .header("Origin", "https://naukri247.test")
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body));
     if (user != null) {
       request.header("Cookie", "__Host-naukri247_session=" + user.token);
       if (csrf) request.header("X-CSRF-Token", accounts.csrf(user.token));
@@ -518,13 +584,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return request.build();
   }
 
-  private HttpResponse<String> searchCall(String method, String route, User user, String body, boolean csrf) throws Exception {
-    var result = HTTP.send(searchRequest(method, route, user, body, csrf), HttpResponse.BodyHandlers.ofString());
+  private HttpResponse<String> searchCall(
+      String method, String route, User user, String body, boolean csrf) throws Exception {
+    var result =
+        HTTP.send(
+            searchRequest(method, route, user, body, csrf), HttpResponse.BodyHandlers.ofString());
     assertEquals("private, no-store", result.headers().firstValue("Cache-Control").orElseThrow());
     return result;
   }
 
-  private tools.jackson.databind.JsonNode searchData(int status, String method, String route, User user, String body) throws Exception {
+  private tools.jackson.databind.JsonNode searchData(
+      int status, String method, String route, User user, String body) throws Exception {
     var result = searchCall(method, route, user, body, true);
     assertEquals(status, result.statusCode(), result.body());
     assertFalse(result.body().contains("Private Synthetic Name"));

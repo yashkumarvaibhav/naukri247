@@ -27,46 +27,71 @@ final class SearchPreferencesController {
 
   @PutMapping("/default")
   SearchPreferences.Saved saveDefault(HttpServletRequest request) {
-    return write(request, (user, body) -> searches.saveDefault(user, version(body),
-        body.path("filters")), "version", "filters");
+    return write(
+        request,
+        (user, body) -> searches.saveDefault(user, version(body), body.path("filters")),
+        "version",
+        "filters");
   }
 
   @DeleteMapping("/default")
   Map<String, JsonNode> resetDefault(HttpServletRequest request) {
-    return write(request, (user, body) -> Map.of("profileFilters",
-        searches.resetDefault(user, version(body))), "version");
+    return write(
+        request,
+        (user, body) -> Map.of("profileFilters", searches.resetDefault(user, version(body))),
+        "version");
   }
 
   @PostMapping("/saved")
   ResponseEntity<SearchPreferences.Saved> create(HttpServletRequest request) {
-    return write(request, (user, body) -> ResponseEntity.status(201)
-        .body(searches.create(user, name(body), body.path("filters"))), "name", "filters");
+    return write(
+        request,
+        (user, body) ->
+            ResponseEntity.status(201)
+                .body(searches.create(user, name(body), body.path("filters"))),
+        "name",
+        "filters");
   }
 
   @PutMapping("/saved")
   SearchPreferences.Saved update(HttpServletRequest request) {
-    return write(request, (user, body) -> {
-      if (!body.has("name") && !body.has("filters")) throw invalid();
-      return searches.saveNamed(user, id(body), version(body), body.has("name") ? name(body) : null,
-          body.get("filters"));
-    }, "id", "version", "name", "filters");
+    return write(
+        request,
+        (user, body) -> {
+          if (!body.has("name") && !body.has("filters")) throw invalid();
+          return searches.saveNamed(
+              user,
+              id(body),
+              version(body),
+              body.has("name") ? name(body) : null,
+              body.get("filters"));
+        },
+        "id",
+        "version",
+        "name",
+        "filters");
   }
 
   @DeleteMapping("/saved")
   ResponseEntity<Void> delete(HttpServletRequest request) {
-    return write(request, (user, body) -> {
-      searches.deleteNamed(user, id(body), version(body));
-      return ResponseEntity.noContent().build();
-    }, "id", "version");
+    return write(
+        request,
+        (user, body) -> {
+          searches.deleteNamed(user, id(body), version(body));
+          return ResponseEntity.noContent().build();
+        },
+        "id",
+        "version");
   }
 
-  private <T> T write(HttpServletRequest request, BiFunction<Long, JsonNode, T> operation,
-      String... fields) {
+  private <T> T write(
+      HttpServletRequest request, BiFunction<Long, JsonNode, T> operation, String... fields) {
     // jobs.user locks the owner and session. Keep that lock through write admission and commit.
-    return jobs.a.transaction(() -> {
-      long user = user(request, true);
-      return operation.apply(user, input(request, fields));
-    });
+    return jobs.a.transaction(
+        () -> {
+          long user = user(request, true);
+          return operation.apply(user, input(request, fields));
+        });
   }
 
   private long user(HttpServletRequest request, boolean write) {
@@ -95,7 +120,8 @@ final class SearchPreferencesController {
 
   private static String name(JsonNode body) {
     var value = body.path("name");
-    if (!value.isString() || value.asText().length() > 60
+    if (!value.isString()
+        || value.asText().length() > 60
         || value.asText().codePoints().anyMatch(Character::isISOControl))
       throw new ApiError(400, "invalid_search_name");
     String name = value.asText().strip();

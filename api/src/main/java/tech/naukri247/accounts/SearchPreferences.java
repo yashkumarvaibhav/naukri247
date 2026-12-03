@@ -14,7 +14,10 @@ final class SearchPreferences {
   private static final String COLUMNS = "id, name, version, filters::text";
   private static final RowMapper<Saved> RECORD =
       (row, i) ->
-          new Saved(row.getObject(1, UUID.class), row.getString(2), row.getLong(3),
+          new Saved(
+              row.getObject(1, UUID.class),
+              row.getString(2),
+              row.getLong(3),
               Profiles.JSON.readTree(row.getString(4)));
 
   private final Accounts accounts;
@@ -33,73 +36,102 @@ final class SearchPreferences {
 
   Library load(long user) {
     var profileFilters = normalize(user, Profiles.JSON.createObjectNode());
-    var rows = accounts.db.query(
-        "SELECT " + COLUMNS + " FROM app.search_preferences WHERE user_id=? ORDER BY lower(name)",
-        RECORD, user);
-    return new Library(profileFilters, rows.stream().filter(row -> row.name == null).findFirst().orElse(null),
-        rows.stream().filter(row -> row.name != null).toList(), catalog.document.path("roles"));
+    var rows =
+        accounts.db.query(
+            "SELECT "
+                + COLUMNS
+                + " FROM app.search_preferences WHERE user_id=? ORDER BY lower(name)",
+            RECORD,
+            user);
+    return new Library(
+        profileFilters,
+        rows.stream().filter(row -> row.name == null).findFirst().orElse(null),
+        rows.stream().filter(row -> row.name != null).toList(),
+        catalog.document.path("roles"));
   }
 
   Saved saveDefault(long user, long version, JsonNode filters) {
-      var current = defaultSearch(user);
-      checkVersion(current, version);
-      var normalized = normalize(user, filters);
-      if (current == null) return insert(user, null, normalized);
-      return update(user, current.id, null, normalized);
+    var current = defaultSearch(user);
+    checkVersion(current, version);
+    var normalized = normalize(user, filters);
+    if (current == null) return insert(user, null, normalized);
+    return update(user, current.id, null, normalized);
   }
 
   JsonNode resetDefault(long user, long version) {
-      var current = defaultSearch(user);
-      checkVersion(current, version);
-      var profileFilters = normalize(user, Profiles.JSON.createObjectNode());
-      if (current != null) delete(user, current.id);
-      return profileFilters;
+    var current = defaultSearch(user);
+    checkVersion(current, version);
+    var profileFilters = normalize(user, Profiles.JSON.createObjectNode());
+    if (current != null) delete(user, current.id);
+    return profileFilters;
   }
 
   Saved create(long user, String name, JsonNode filters) {
-      checkName(user, null, name);
-      int count = accounts.db.queryForObject(
-          "SELECT count(*) FROM app.search_preferences WHERE user_id=? AND name IS NOT NULL",
-          Integer.class, user);
-      if (count >= LIMIT) throw new ApiError(409, "saved_search_limit");
-      return insert(user, name, normalize(user, filters));
+    checkName(user, null, name);
+    int count =
+        accounts.db.queryForObject(
+            "SELECT count(*) FROM app.search_preferences WHERE user_id=? AND name IS NOT NULL",
+            Integer.class,
+            user);
+    if (count >= LIMIT) throw new ApiError(409, "saved_search_limit");
+    return insert(user, name, normalize(user, filters));
   }
 
   Saved saveNamed(long user, UUID id, long version, String name, JsonNode filters) {
-      var current = named(user, id);
-      checkVersion(current, version);
-      if (name != null) checkName(user, id, name);
-      return update(user, id, name == null ? current.name : name,
-          filters == null ? current.filters : normalize(user, filters));
+    var current = named(user, id);
+    checkVersion(current, version);
+    if (name != null) checkName(user, id, name);
+    return update(
+        user,
+        id,
+        name == null ? current.name : name,
+        filters == null ? current.filters : normalize(user, filters));
   }
 
   void deleteNamed(long user, UUID id, long version) {
-      checkVersion(named(user, id), version);
-      delete(user, id);
+    checkVersion(named(user, id), version);
+    delete(user, id);
   }
 
   private JsonNode normalize(long user, JsonNode filters) {
-    var docs = accounts.db.query("SELECT document::text FROM app.profiles WHERE user_id=?",
-        (rs, i) -> Profiles.JSON.readTree(rs.getString(1)), user);
+    var docs =
+        accounts.db.query(
+            "SELECT document::text FROM app.profiles WHERE user_id=?",
+            (rs, i) -> Profiles.JSON.readTree(rs.getString(1)),
+            user);
     if (docs.isEmpty()) throw new ApiError(409, "matching_profile_required");
     var profile = docs.getFirst();
     var today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
     var computed = profiles.computed(profile, today);
     if (!Boolean.TRUE.equals(computed.get("complete")))
       throw new ApiError(409, "matching_profile_required");
-    return MatchingFilters.parse(filters, profile.path("preferences"),
-        ((Number) computed.get("effectiveYears")).doubleValue(), today, catalog).document();
+    return MatchingFilters.parse(
+            filters,
+            profile.path("preferences"),
+            ((Number) computed.get("effectiveYears")).doubleValue(),
+            today,
+            catalog)
+        .document();
   }
 
   private Saved defaultSearch(long user) {
-    var records = accounts.db.query("SELECT " + COLUMNS
-        + " FROM app.search_preferences WHERE user_id=? AND name IS NULL", RECORD, user);
+    var records =
+        accounts.db.query(
+            "SELECT " + COLUMNS + " FROM app.search_preferences WHERE user_id=? AND name IS NULL",
+            RECORD,
+            user);
     return records.isEmpty() ? null : records.getFirst();
   }
 
   private Saved named(long user, UUID id) {
-    var records = accounts.db.query("SELECT " + COLUMNS
-        + " FROM app.search_preferences WHERE user_id=? AND id=? AND name IS NOT NULL", RECORD, user, id);
+    var records =
+        accounts.db.query(
+            "SELECT "
+                + COLUMNS
+                + " FROM app.search_preferences WHERE user_id=? AND id=? AND name IS NOT NULL",
+            RECORD,
+            user,
+            id);
     if (records.isEmpty()) throw new ApiError(409, "search_conflict");
     return records.getFirst();
   }
@@ -109,23 +141,37 @@ final class SearchPreferences {
   }
 
   private void checkName(long user, UUID id, String name) {
-    var matches = accounts.db.queryForList(
-        "SELECT id FROM app.search_preferences WHERE user_id=? AND lower(name)=lower(?)",
-        UUID.class, user, name);
+    var matches =
+        accounts.db.queryForList(
+            "SELECT id FROM app.search_preferences WHERE user_id=? AND lower(name)=lower(?)",
+            UUID.class,
+            user,
+            name);
     if (matches.stream().anyMatch(existing -> !existing.equals(id)))
       throw new ApiError(409, "search_name_taken");
   }
 
   private Saved insert(long user, String name, JsonNode filters) {
     return accounts.db.queryForObject(
-        "INSERT INTO app.search_preferences (user_id, name, filters) VALUES (?, ?, ?::jsonb) RETURNING " + COLUMNS,
-        RECORD, user, name, Profiles.JSON.writeValueAsString(filters));
+        "INSERT INTO app.search_preferences (user_id, name, filters) VALUES (?, ?, ?::jsonb)"
+            + " RETURNING "
+            + COLUMNS,
+        RECORD,
+        user,
+        name,
+        Profiles.JSON.writeValueAsString(filters));
   }
 
   private Saved update(long user, UUID id, String name, JsonNode filters) {
     return accounts.db.queryForObject(
-        "UPDATE app.search_preferences SET name=?, filters=?::jsonb, version=DEFAULT WHERE user_id=? AND id=? RETURNING " + COLUMNS,
-        RECORD, name, Profiles.JSON.writeValueAsString(filters), user, id);
+        "UPDATE app.search_preferences SET name=?, filters=?::jsonb, version=DEFAULT WHERE"
+            + " user_id=? AND id=? RETURNING "
+            + COLUMNS,
+        RECORD,
+        name,
+        Profiles.JSON.writeValueAsString(filters),
+        user,
+        id);
   }
 
   private void delete(long user, UUID id) {

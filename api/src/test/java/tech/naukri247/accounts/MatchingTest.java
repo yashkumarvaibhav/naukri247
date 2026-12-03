@@ -109,7 +109,7 @@ class MatchingTest {
     assertEquals("Strong match", shown.band());
     assertEquals("employer", shown.experienceProvenance());
     assertEquals(
-        "Employer asks for 4-6 years, inside your 0-10 year search.", shown.reasons().experience());
+        "Employer asks for 4–6 years, inside your 0-10 year search.", shown.reasons().experience());
     assertEquals(
         "Bengaluru matches your locations. Work mode is remote.", shown.reasons().location());
     assertEquals("Backend matches your roles. Title suggests senior.", shown.reasons().role());
@@ -360,7 +360,7 @@ class MatchingTest {
     assertTrue(evaluated.passesFilters());
     assertEquals(0, evaluated.components().experience());
     assertEquals(
-        "Employer asks for 0-20 years, 7 years outside your 2-3 year search.",
+        "Employer asks for 0–20 years, 7 years outside your 2-3 year search.",
         evaluated.reasons().experience());
 
     var outside =
