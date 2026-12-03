@@ -116,7 +116,7 @@ func TestFetchPortalPathAnd304(t *testing.T) {
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
 	b := platform.Board{Token: "acme.zohorecruit.com", Site: "Jobs-India"}
 	res, err := Source{}.Fetch(ctx, client(), b)
-	if err != nil || len(res.Postings) != 5 || res.ETag != `"p1"` || !strings.HasPrefix(res.Postings[0].ApplyURL, "https://acme.zohorecruit.in/jobs/Jobs-India/") {
+	if err != nil || len(res.Postings) != 5 || res.ETag != `"p1"` || !strings.HasPrefix(res.Postings[0].ApplyURL, "https://acme.zohorecruit.com/jobs/Jobs-India/") {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 	b.ETag = `"p1"`
