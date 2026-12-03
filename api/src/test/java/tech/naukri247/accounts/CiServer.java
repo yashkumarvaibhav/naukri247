@@ -108,7 +108,7 @@ public class CiServer {
               .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
               .execute(
                   "TRUNCATE"
-                      + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts"
+                      + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts,app.erased_account_ip_attempts"
                       + " CONTINUE IDENTITY CASCADE");
           CLOCK.offset.set(0);
         };

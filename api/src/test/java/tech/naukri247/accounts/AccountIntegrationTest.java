@@ -68,7 +68,7 @@ class AccountIntegrationTest {
   void reset() {
     db.execute(
         "TRUNCATE"
-            + " app.resume_delete_queue,app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts"
+            + " app.resume_delete_queue,app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts,app.erased_account_ip_attempts"
             + " RESTART IDENTITY CASCADE");
     clock.reset();
     provider.mail.clear();
@@ -321,6 +321,18 @@ class AccountIntegrationTest {
         400, owner.call("DELETE", "/api/account", Map.of("username", "wrong")).statusCode());
     clock.advance(Duration.ofSeconds(3));
 
+    // Two more sends fill the shared IP's five-per-hour budget.
+    db.update(
+        "INSERT INTO app.code_requests VALUES (?,?,?,?),(?,?,?,?)",
+        UUID.randomUUID(),
+        email,
+        a.crypto.mac("ip:127.0.0.1"),
+        a.now(),
+        UUID.randomUUID(),
+        email,
+        a.crypto.mac("ip:127.0.0.1"),
+        a.now());
+
     var explicit =
         Set.of(
             "app.auth_flows.user_id",
@@ -401,6 +413,18 @@ class AccountIntegrationTest {
       assertEquals(
           object,
           db.queryForObject("SELECT object_key FROM app.resume_delete_queue", String.class));
+      assertEquals(
+          5,
+          db.queryForObject(
+              "SELECT count(*) FROM app.erased_account_ip_attempts WHERE kind='email'",
+              Integer.class));
+      var retryFromSameIp = new Browser();
+      retryFromSameIp.boot();
+      assertEquals(
+          429,
+          retryFromSameIp
+              .call("POST", "/api/auth/reset/start", Map.of("email", "another-settings@example.test"))
+              .statusCode());
       fake.failDelete = true;
       queue.retry();
       assertEquals(

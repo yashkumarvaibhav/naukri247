@@ -557,7 +557,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
   proofs are retained, and refreshing ordinary signup/Google onboarding resumes its stage.
 - **AU-8 Abuse limits:** per-IP and per-email/account limits on code requests, password tries, step-up and
   delete confirmation; growing delays. Settings email codes share AU-6's send limits with signup and
-  password recovery. Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
+  password recovery. Deletion clears account-bound attempts and preserves short-lived IP-only limits. Turnstile (Cloudflare's free bot check) on the "send code" form if abuse appears.
 - **AU-9 Google OAuth details:** authorization-code flow with PKCE and `state`/`nonce`; only accept ID tokens whose
   `email_verified` is true; store Google's stable `sub` id, never Google access tokens. Redirect URI
   `https://naukri247.tech/api/auth/google/callback` (the website forwards `/api/*` to the API).

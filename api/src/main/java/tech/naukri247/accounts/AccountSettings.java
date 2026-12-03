@@ -217,17 +217,17 @@ class AccountSettings {
   }
 
   void delete(String token, String username, String ip) {
-    admitChange(token, "delete", "delete:", ip);
+    var admission = admitChange(token, "delete", "delete:", ip);
     // Restricted auth flows also lock their rows while validating. A serialization failure
     // rolls back both account removal and grant consumption, so a single retry is safe.
     try {
-      erase(token, username);
+      erase(token, username, admission);
     } catch (PessimisticLockingFailureException e) {
-      erase(token, username);
+      erase(token, username, admission);
     }
   }
 
-  private void erase(String token, String username) {
+  private void erase(String token, String username, AuthLimits.Admission admission) {
     a.transaction(
         () -> {
           var s = a.session(token, true);
@@ -269,21 +269,11 @@ class AccountSettings {
               u.email(),
               u.googleSub());
           a.db.update("DELETE FROM app.email_codes WHERE email=?", u.email());
-          a.db.update("DELETE FROM app.code_requests WHERE email=?", u.email());
           a.db.update("DELETE FROM app.recovery_codes WHERE user_id=?", u.id());
           a.db.update("DELETE FROM app.security_log WHERE user_id=?", u.id());
           a.db.update("DELETE FROM app.sessions WHERE user_id=?", u.id());
-          a.db.update(
-              "DELETE FROM app.password_attempts WHERE identity_hash IN (?,?,?,?,?)",
-              a.crypto.mac("password:user:" + u.id()),
-              a.crypto.mac("password:input:" + u.email()),
-              a.crypto.mac("password:input:" + u.username()),
-              a.crypto.mac("password:step-up:user:" + u.id()),
-              a.crypto.mac("password:delete:user:" + u.id()));
-          a.db.update(
-              "DELETE FROM app.factor_attempts WHERE identity_hash IN (?,?)",
-              a.crypto.mac("factor:user:" + u.id()),
-              a.crypto.mac("factor:email:" + u.email()));
+          limits.success(admission.id());
+          limits.forget(u);
           a.db.update("DELETE FROM app.users WHERE id=?", u.id());
           return null;
         });

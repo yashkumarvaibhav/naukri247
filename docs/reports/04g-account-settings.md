@@ -22,7 +22,8 @@ signup's local QR, manual key and recovery-code generator. Recovery-code replace
 
 The delete endpoint checks exact username confirmation and consumes the grant in the same transaction
 that deletes the identity and dependent app rows. There is no username tombstone. The transaction
-records private resume object keys for removal, even if R2 is unavailable. The scheduled worker leases
+records private resume object keys for removal, even if R2 is unavailable. Recent abuse counters
+retain only the network hash, attempt time and outcome until the short-lived quota records are purged. The scheduled worker leases
 due keys and retries failures about every five minutes. It emits a generic error and, when configured,
 an ntfy notification for copies still queued after 24 hours. Work continues after the alert.
 The queue stores object keys and scheduling timestamps. The browser clears account cookies and opens

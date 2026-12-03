@@ -29,8 +29,15 @@ public class AuthLimits {
                   since);
           var shared =
               a.db.queryForList(
-                  "SELECT attempted_at,failed FROM app.password_attempts WHERE ip_hash=? AND"
-                      + " attempted_at>? ORDER BY attempted_at",
+                  """
+                  SELECT attempted_at,failed FROM app.password_attempts
+                    WHERE ip_hash=? AND attempted_at>?
+                  UNION ALL SELECT attempted_at,failed FROM app.erased_account_ip_attempts
+                    WHERE kind='password' AND ip_hash=? AND attempted_at>?
+                  ORDER BY attempted_at
+                  """,
+                  ipHash,
+                  since,
                   ipHash,
                   since);
           long retry = 0;
@@ -89,8 +96,14 @@ public class AuthLimits {
                   since);
           var shared =
               a.db.queryForList(
-                  "SELECT attempted_at FROM app.factor_attempts WHERE ip_hash=? AND attempted_at>?"
-                      + " ORDER BY attempted_at",
+                  """
+                  SELECT attempted_at FROM app.factor_attempts WHERE ip_hash=? AND attempted_at>?
+                  UNION ALL SELECT attempted_at FROM app.erased_account_ip_attempts
+                    WHERE kind='factor' AND ip_hash=? AND attempted_at>?
+                  ORDER BY attempted_at
+                  """,
+                  ipHash,
+                  since,
                   ipHash,
                   since);
           long retry = 0;
@@ -115,6 +128,40 @@ public class AuthLimits {
                 a.now());
           return retry;
         });
+  }
+
+  void forget(Accounts.User user) {
+    a.db.update(
+        """
+        WITH removed AS (DELETE FROM app.code_requests WHERE email=? RETURNING ip_hash,requested_at)
+        INSERT INTO app.erased_account_ip_attempts
+          SELECT 'email',ip_hash,requested_at,false FROM removed
+        """,
+        user.email());
+    a.db.update(
+        """
+        WITH removed AS (
+          DELETE FROM app.password_attempts WHERE identity_hash IN (?,?,?,?,?)
+          RETURNING ip_hash,attempted_at,failed
+        )
+        INSERT INTO app.erased_account_ip_attempts
+          SELECT 'password',ip_hash,attempted_at,failed FROM removed
+        """,
+        a.crypto.mac("password:user:" + user.id()),
+        a.crypto.mac("password:input:" + user.email()),
+        a.crypto.mac("password:input:" + user.username()),
+        a.crypto.mac("password:step-up:user:" + user.id()),
+        a.crypto.mac("password:delete:user:" + user.id()));
+    a.db.update(
+        """
+        WITH removed AS (
+          DELETE FROM app.factor_attempts WHERE identity_hash IN (?,?) RETURNING ip_hash,attempted_at
+        )
+        INSERT INTO app.erased_account_ip_attempts
+          SELECT 'factor',ip_hash,attempted_at,false FROM removed
+        """,
+        a.crypto.mac("factor:user:" + user.id()),
+        a.crypto.mac("factor:email:" + user.email()));
   }
 
   void claim(String ip) {

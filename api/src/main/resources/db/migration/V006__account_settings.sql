@@ -37,3 +37,13 @@ CREATE TABLE app.resume_delete_queue (
 
 CREATE INDEX resume_delete_due ON app.resume_delete_queue(next_attempt_at);
 CREATE INDEX resume_delete_overdue ON app.resume_delete_queue(requested_at) WHERE alerted_at IS NULL;
+
+-- Keep only the network side of a deleted account's rolling abuse limits.
+CREATE TABLE app.erased_account_ip_attempts (
+ kind text NOT NULL CHECK (kind IN ('email','password','factor')),
+ ip_hash text NOT NULL,
+ attempted_at timestamptz NOT NULL,
+ failed boolean NOT NULL
+);
+CREATE INDEX erased_account_ip_window ON app.erased_account_ip_attempts(kind,ip_hash,attempted_at);
+CREATE INDEX erased_account_ip_cleanup ON app.erased_account_ip_attempts(attempted_at);

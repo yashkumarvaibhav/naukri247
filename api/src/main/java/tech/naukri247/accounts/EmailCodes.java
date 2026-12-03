@@ -54,8 +54,14 @@ public class EmailCodes {
             since);
     var ipTimes =
         a.db.queryForList(
-            "SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND"
-                + " requested_at>? ORDER BY requested_at",
+            """
+            SELECT requested_at FROM app.code_requests WHERE ip_hash=? AND requested_at>?
+            UNION ALL SELECT attempted_at FROM app.erased_account_ip_attempts
+              WHERE kind='email' AND ip_hash=? AND attempted_at>?
+            ORDER BY requested_at
+            """,
+            ipHash,
+            since,
             ipHash,
             since);
     long retry = 0;

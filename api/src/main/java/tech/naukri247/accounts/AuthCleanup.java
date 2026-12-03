@@ -33,6 +33,7 @@ public class AuthCleanup {
     db.update("DELETE FROM app.password_attempts WHERE attempted_at<=?", old);
     db.update("DELETE FROM app.factor_attempts WHERE attempted_at<=?", old);
     db.update("DELETE FROM app.claim_attempts WHERE attempted_at<=?", old);
+    db.update("DELETE FROM app.erased_account_ip_attempts WHERE attempted_at<=?", old);
     db.update(
         "DELETE FROM app.security_log WHERE created_at<=?",
         Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(90))));
