@@ -50,6 +50,61 @@ export const SITE_CSS = `
 .username-suggestions { display:flex;gap:6px;flex-wrap:wrap; }
 @media(max-width:700px){.account-page{grid-template-columns:1fr;gap:28px;padding:32px 0}.account-intro h1{font-size:48px}.account-panel{padding:22px}.account-intro .lede{font-size:16px}}
 
+.settings-page {
+  display:block; max-width:1000px; margin-inline:auto; padding:40px 0 64px;
+}
+.settings-page .account-intro { display:none; }
+.settings-page [hidden] { display:none !important; }
+.settings-page .account-panel { border:0; background:none; padding:0; }
+.settings-page h1 {
+  font-size:clamp(30px,4vw,46px); line-height:1.1; margin-bottom:20px;
+  scroll-margin-top:120px;
+}
+.settings-page h1:focus { outline:none; }
+.settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.settings-card, .settings-page .settings-step {
+  background:var(--surface); border:1px solid var(--line); border-radius:16px;
+  padding:clamp(18px,3vw,28px);
+}
+.settings-wide { grid-column:1 / -1; }
+.settings-card h2 { font-size:23px; margin:0 0 14px; }
+.settings-card h3 { font-size:17px; margin:0 0 6px; }
+.settings-card p { margin:0 0 8px; }
+.settings-identity { margin:0; }
+.settings-identity div + div, .settings-action + .settings-action {
+  margin-top:16px; padding-top:16px; border-top:1px solid var(--line);
+}
+.settings-identity dt { color:var(--muted); font-size:14px; }
+.settings-identity dd { margin:3px 0 0; font-weight:600; }
+.settings-identity small { display:block; font-weight:400; }
+.settings-page .btn {
+  min-height:44px; height:auto; padding-block:8px; line-height:1.25;
+  white-space:normal; text-align:center;
+}
+.settings-page .btn + .btn { margin-inline-start:8px; }
+.settings-page .btn.danger { border-color:var(--err); color:var(--err); font-weight:650; }
+.settings-page .btn.danger:hover { background:var(--surface-2); }
+.settings-danger { border-color:var(--err); }
+.settings-session {
+  display:flex; justify-content:space-between; align-items:center; gap:8px 16px; flex-wrap:wrap;
+}
+.settings-session p { margin:2px 0 0; }
+.settings-page .account-message { color:var(--text); margin:12px 0; }
+.settings-page .account-message:empty { margin:0; }
+.settings-page .settings-step { width:min(100%,560px); margin-inline:auto; }
+.settings-page .settings-step h1 { font-size:clamp(28px,4vw,38px); }
+.settings-step .recovery-codes, .settings-step .totp-key {
+  background:var(--surface-2); border-radius:8px; padding:12px; font-family:"DM Mono",monospace;
+}
+.settings-step .totp-key { text-align:center; }
+.settings-step .save-recovery input { flex:none; }
+@media(max-width:690px) {
+  .settings-page { padding:26px 0 44px; }
+  .settings-grid { grid-template-columns:minmax(0,1fr); }
+  .settings-page .btn + .btn { margin-inline-start:0; }
+  .settings-page .settings-action .btn, .settings-page .settings-step > .btn { display:flex; width:100%; }
+}
+
 :root {
   --bg: #101012;
   --surface: #18181b;

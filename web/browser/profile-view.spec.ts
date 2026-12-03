@@ -384,7 +384,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await expect(panel.getByRole("heading", { name: "Layout Example", exact: true })).toBeVisible();
     const other = await context.newPage();
     await other.goto("/accounts", { timeout: ACTION_MS, waitUntil: "domcontentloaded" });
-    await expect(other.getByRole("heading", { name: "Account & sessions", exact: true })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Account settings", exact: true })).toBeVisible();
     const signOut = other.getByRole("button", { name: "Sign out this session", exact: true });
     await expect(signOut, "current-session sign-out").toBeVisible();
     const signedOut = other.waitForURL(/\/signin(?:\?|$)/, { timeout: ACTION_MS, waitUntil: "commit" });

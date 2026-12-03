@@ -1027,7 +1027,7 @@ test("D-051 display name stays in every page title and header, including unavail
   assert.match(icon, />24x7<\/text>/);
 });
 
- test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account &amp; sessions/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|What we serve|How it works|Experience/);}});
+ test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account settings/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|What we serve|How it works|Experience/);}});
 
 test("D-072 black and orange tokens, theme-color and favicon", async () => {
   const dark = await text(await anonymousHome("naukri247_intro=1"));

@@ -557,6 +557,14 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
 
+  if (path === "/account-deleted") {
+    return respond(renderStatus(
+      null, null, chrome, "Your account was deleted",
+      "You've been signed out. Thank you for using naukri24x7.",
+      '<a class="btn primary" href="/">Go to the homepage</a>',
+    ), 200);
+  }
+
   if (path === "/profile") return respond(renderProfile(chrome, url.search === "?edit=1"), 200);
 
   // A jobs API answer that says the session is no longer valid fails closed like /api/auth/me.
