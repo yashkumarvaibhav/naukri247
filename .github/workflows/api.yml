@@ -96,7 +96,7 @@ jobs:
         env:
           CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
           CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
-      - name: Crawler login applies jobs migrations (009 grants the API read-only published_jobs)
+      - name: Crawler login applies jobs migrations (009 published_jobs, 013 catalog_status)
         working-directory: crawler
         run: go run ./cmd/naukri247 migrate
         env:

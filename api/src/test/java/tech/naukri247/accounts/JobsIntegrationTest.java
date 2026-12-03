@@ -106,6 +106,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void statsAreAggregateTotalsThatMatchTheSeededListWithoutASession() throws Exception {
+    jobs.stats = null;
     var response = get("/api/stats", null);
     assertEquals(200, response.statusCode(), response.body());
     var stats = JSONObjectUtils.parse(response.body());
@@ -126,15 +127,64 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         db.queryForObject(
             "SELECT count(*) FROM jobs.published_jobs WHERE job_type='full-time'", Long.class),
         ((Number) stats.get("fullTime")).longValue());
-    assertEquals(
+    assertNotNull(
         db.queryForObject(
-                "SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
-            .toInstant(),
-        Instant.parse((String) stats.get("updatedAt")));
+            "SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class));
+    assertNull(stats.get("updatedAt"));
+    assertFalse(Jobs.STATS_COUNTS_SQL.toLowerCase(Locale.ROOT).contains("listed_at"));
+    assertEquals("SELECT refreshed_at FROM jobs.catalog_status", Jobs.CATALOG_REFRESHED_SQL);
     assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""));
-    // Totals only: no titles or company names.
+    // Totals only: no titles or company names, and no crawl diagnostics.
     assertFalse(response.body().contains("PayPal"));
     assertFalse(response.body().contains("Engineer"));
+    assertFalse(response.body().contains("crawl"));
+  }
+
+  @Test
+  void statsUseTheLatestQualifyingCatalogRefreshAndIgnoreNewerActivity() throws Exception {
+    jobs.stats = null;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      try (var s = c.createStatement()) {
+        s.execute(
+            "INSERT INTO jobs.crawl_runs (started_at, finished_at, platform, board, boards_ok,"
+                + " boards_not_modified, boards_failed, jobs_new, notes, error,"
+                + " catalog_refreshed_at) VALUES ('2026-11-06 03:08:00+00','2026-11-06"
+                + " 03:08:00+00','','',130,8,0,12, '02d-fixture','','2026-11-06 03:08:00+00'),"
+                + " ('2026-11-09 01:08:00+00','2026-11-09 01:08:00+00','','',49,0,51,40,"
+                + " '02d-fixture','',NULL), ('2026-11-08 03:08:00+00','2026-11-08"
+                + " 03:08:00+00','greenhouse','',20,0,0,3, '02d-fixture','',NULL), ('2026-11-08"
+                + " 04:08:00+00','2026-11-08 04:08:00+00','','secret-board',1,0,0,1,"
+                + " '02d-fixture','',NULL), ('2026-11-08 05:08:00+00','2026-11-08"
+                + " 05:08:00+00','','',0,0,138,0, '02d-fixture','timeout',NULL), ('2026-11-09"
+                + " 03:08:00+00','2026-11-09 03:08:00+00','','',0,0,0,0, '02d-fixture','',NULL),"
+                + " ('2026-11-07 08:00:00+00','2026-11-07 08:00:00+00','','',138,0,0,0,"
+                + " '02d-fixture','','2026-11-07 08:00:00+00'), ('2026-11-08"
+                + " 02:30:00+00','2026-11-08 02:30:00+00','','',0,69,69,0,"
+                + " '02d-fixture','','2026-11-08 02:30:00+00')");
+      }
+    }
+    try {
+      var response = get("/api/stats", null);
+      assertEquals(200, response.statusCode(), response.body());
+      var stats = JSONObjectUtils.parse(response.body());
+      assertEquals(
+          Instant.parse("2026-11-08T02:30:00Z"), Instant.parse((String) stats.get("updatedAt")));
+      assertNotEquals(
+          db.queryForObject(
+                  "SELECT max(listed_at) FROM jobs.published_jobs", java.sql.Timestamp.class)
+              .toInstant(),
+          Instant.parse((String) stats.get("updatedAt")));
+      for (String leaked :
+          List.of("greenhouse", "secret-board", "timeout", "02d-fixture", "crawl_runs", "PayPal"))
+        assertFalse(response.body().contains(leaked), leaked);
+    } finally {
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+        try (var s = c.createStatement()) {
+          s.execute("DELETE FROM jobs.crawl_runs WHERE notes = '02d-fixture'");
+        }
+      }
+      jobs.stats = null;
+    }
   }
 
   @Test
@@ -614,7 +664,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void apiLoginReadsOnlyThePublishedViewAndCannotWrite() {
+  void apiLoginReadsOnlyTheJobsViewsAndCannotWrite() {
     assertEquals("naukri247_api", db.queryForObject("SELECT current_user", String.class));
     assertEquals(24L, db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class));
     for (String sql :
@@ -623,6 +673,11 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "SELECT count(*) FROM jobs.companies",
             "SELECT count(*) FROM jobs.job_sources",
             "SELECT count(*) FROM jobs.crawl_runs",
+            "SELECT catalog_refreshed_at FROM jobs.crawl_runs",
+            "SELECT platform FROM jobs.crawl_runs",
+            "SELECT board FROM jobs.crawl_runs",
+            "SELECT notes FROM jobs.crawl_runs",
+            "SELECT error FROM jobs.crawl_runs",
             "SELECT count(*) FROM jobs.role_probe",
             "INSERT INTO jobs.jobs (title) VALUES ('x')",
             "UPDATE jobs.jobs SET title='x'",
@@ -640,7 +695,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           Set.of("42501", "55000").contains(((java.sql.SQLException) cause).getSQLState()), sql);
     }
     assertEquals(
-        List.of("published_jobs", "published_matching_jobs"),
+        List.of("catalog_status", "published_jobs", "published_matching_jobs"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
@@ -653,6 +708,13 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "SELECT privilege FROM unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES',"
                 + "'TRIGGER']) AS privilege WHERE has_table_privilege(current_user,"
                 + " 'jobs.published_jobs', privilege)",
+            String.class));
+    assertEquals(
+        List.of(),
+        db.queryForList(
+            "SELECT privilege FROM unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES',"
+                + "'TRIGGER']) AS privilege WHERE has_table_privilege(current_user,"
+                + " 'jobs.catalog_status', privilege)",
             String.class));
     assertEquals(
         false,

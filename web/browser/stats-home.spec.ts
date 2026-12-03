@@ -1,18 +1,20 @@
 import { expect, test } from "./ci-test.ts";
 
 // D-069: the landing-page totals come from GET /api/stats (live), never from hand-written numbers.
-// Live mode: the isolated API with the 24 seeded visible jobs (api JobSeed.java). Jobs-down mode: the stats read
+// Live mode: the isolated API with the 24 seeded visible jobs (api JobSeed.java) and no qualifying
+// catalog pass, so no age is shown. Jobs-down mode: the stats read
 // fails too, so the page shows the packaged snapshot's numbers, dated. No API at all: the same snapshot numbers.
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1" && process.env.NAUKRI247_JOBS_DOWN !== "1";
 
-test("home totals are live from the API with 'updated X ago', and show no job data", async ({ page, context }) => {
+test("home shows live totals and omits the age until a crawl qualifies", async ({ page, context }) => {
   test.skip(!live, "Needs the isolated API with seeded jobs");
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
   await expect(stats).toContainText("24 open jobs");
   await expect(stats.locator("div").nth(1)).toContainText(/^\d+ companies$/);
-  await expect(stats.locator("[data-stats-updated]")).toHaveText(/^Updated (?:\d+ (?:minutes?|hours?|days?) ago|just now)$/);
+  await expect(stats.locator("[data-stats-updated]")).toHaveCount(0);
+  await expect(stats).not.toContainText(/Updated|just now/);
   await expect(stats).not.toContainText("snapshot");
   await expect(page.locator("main")).not.toContainText("Sr Software Engineer");
   await expect(page.locator("main")).not.toContainText("PayPal");

@@ -18,7 +18,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs view; it has no rights on any jobs table.
+ * jobs.published_jobs, jobs.catalog_status, and jobs.published_matching_jobs views. It has no
+ * rights on any underlying jobs table.
  */
 @Service
 public class Jobs {
@@ -27,6 +28,16 @@ public class Jobs {
 
   /** Public preview (D-064): title and company from the published view, nothing else. */
   static final String PREVIEW_SQL = "SELECT title, company FROM jobs.published_jobs WHERE id=?";
+
+  /** Landing totals. The age of the catalog is not a column of this view. */
+  static final String STATS_COUNTS_SQL =
+      "SELECT count(*), count(DISTINCT company),"
+          + " count(*) FILTER (WHERE job_type='internship'),"
+          + " count(*) FILTER (WHERE job_type='full-time')"
+          + " FROM jobs.published_jobs";
+
+  /** Migration 013: one timestamp, or null when no qualifying catalog pass is stored. */
+  static final String CATALOG_REFRESHED_SQL = "SELECT refreshed_at FROM jobs.catalog_status";
 
   static final int DESCRIPTION_LIMIT = 20_000;
   static final List<String> TYPES =
@@ -120,7 +131,10 @@ public class Jobs {
     read.setQueryTimeout(3);
   }
 
-  /** Aggregate totals for the landing page (D-069): no job data, cached for a few minutes. */
+  /**
+   * Aggregate totals for the landing page (D-069). updatedAt is the last qualifying catalog
+   * refresh, not the newest job and not the time this page was read. Null means unknown.
+   */
   record Stats(
       long jobs,
       long companies,
@@ -137,22 +151,28 @@ public class Jobs {
     Instant now = a.clock.instant();
     if (current == null || current.cachedAt().plus(STATS_TTL).isBefore(now)) {
       try {
-        current =
+        var counts =
             read.queryForObject(
-                "SELECT count(*), count(DISTINCT company),"
-                    + " count(*) FILTER (WHERE job_type='internship'),"
-                    + " count(*) FILTER (WHERE job_type='full-time'), max(listed_at)"
-                    + " FROM jobs.published_jobs",
+                STATS_COUNTS_SQL,
+                (rs, n) ->
+                    new Stats(
+                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), null, now));
+        // query() keeps a SQL NULL. queryForObject treats a null mapping as no row.
+        var refreshed =
+            read.query(
+                CATALOG_REFRESHED_SQL,
                 (rs, n) -> {
-                  var at = rs.getObject(5, OffsetDateTime.class);
-                  return new Stats(
-                      rs.getLong(1),
-                      rs.getLong(2),
-                      rs.getLong(3),
-                      rs.getLong(4),
-                      at == null ? null : at.toInstant(),
-                      now);
+                  var at = rs.getObject(1, OffsetDateTime.class);
+                  return at == null ? null : at.toInstant();
                 });
+        current =
+            new Stats(
+                counts.jobs(),
+                counts.companies(),
+                counts.internships(),
+                counts.fullTime(),
+                refreshed.isEmpty() ? null : refreshed.getFirst(),
+                now);
         stats = current;
       } catch (RuntimeException e) {
         // Keep serving the last good numbers; with none, the Worker uses its own fallback.

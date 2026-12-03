@@ -52,7 +52,8 @@ export function memoryStatsStore(): StatsStore {
   return { get: async () => held, put: async (value) => { held = value; } };
 }
 
-const CACHE_URL = "https://naukri247.internal/cache/home-stats";
+// Older Worker releases cached listing dates in updatedAt.
+const CACHE_URL = "https://naukri247.internal/cache/home-stats-catalog";
 
 /** The edge cache (Cache API, per data centre), falling back to memory when unavailable. */
 export function edgeStatsStore(): StatsStore {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { handleRequest } from "./http.ts";
 import { loadPreview } from "./snapshot.ts";
-import { memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
+import { edgeStatsStore, memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as { jobs: { title: string; company: string }[]; exportedAt: string };
 const snapshot = loadPreview(raw, { sha256: "ab".repeat(32), jobCount: raw.jobs.length, schemaVersion: 1, sourceName: "preview-snapshot.json" });
@@ -55,6 +55,44 @@ test("numbers are cached for ten minutes, then refreshed", async () => {
   assert.equal(seen.length, 1);
   await home(upstream, store, T0 + STATS_TTL_MS + 1000);
   assert.equal(seen.length, 2);
+});
+
+test("unknown catalog freshness leaves live and cached totals without an age", async () => {
+  const html = await home(api([], () => Response.json({ ...BODY, updatedAt: null })), memoryStatsStore(), T0);
+  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.doesNotMatch(html, /data-stats-updated|just now|Updated /);
+  const store = memoryStatsStore();
+  await home(api([], () => Response.json({ ...BODY, updatedAt: null })), store, T0);
+  const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
+  assert.match(cached, /Last known numbers<\/div>/);
+  assert.doesNotMatch(cached, /data-stats-updated|just now|Updated /);
+});
+
+test("the new Worker ignores listing dates from the legacy totals cache", async () => {
+  const legacyKey = "https://naukri247.internal/cache/home-stats";
+  const entries = new Map([[legacyKey, Response.json({ stats: BODY, fetchedAt: T0 })]]);
+  const cache = {
+    match: async (key: string) => entries.get(key)?.clone(),
+    put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: cache } });
+  let store;
+  try {
+    store = edgeStatsStore();
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "caches", previous);
+    else Reflect.deleteProperty(globalThis, "caches");
+  }
+  const seen: Seen[] = [];
+  const html = await home(api(seen, () => Response.json({ ...BODY, updatedAt: null })), store);
+  assert.equal(seen.length, 1);
+  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.doesNotMatch(html, /data-stats-updated/);
+  assert.equal(entries.size, 2);
+  const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
+  assert.match(cached, /Last known numbers<\/div>/);
+  assert.doesNotMatch(cached, /data-stats-updated/);
 });
 
 test("API down: last cached numbers with their time; never an error or blank", async () => {

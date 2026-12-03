@@ -12,17 +12,20 @@ BEGIN
     PERFORM * FROM jobs.role_probe;
     RAISE EXCEPTION 'jobs read unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  -- D-068 and 05b: USAGE on jobs and SELECT on the two published views.
+  -- D-068, 02d and 05b: USAGE on jobs and SELECT on the three published views.
   PERFORM count(*) FROM jobs.published_jobs;
   PERFORM count(*) FROM jobs.published_matching_jobs;
+  PERFORM refreshed_at FROM jobs.catalog_status;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
      OR NOT has_table_privilege(current_user, 'jobs.published_jobs', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR NOT has_table_privilege(current_user, 'jobs.published_matching_jobs', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_matching_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.catalog_status', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.catalog_status', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN

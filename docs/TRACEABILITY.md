@@ -260,7 +260,7 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-1 | done (CI; 009 and 011 not applied to Azure) | `crawler/internal/store/migrations/009_published_jobs.sql`; `011_published_job_facts.sql` appends typed pay and suggestion columns | `published_jobs_test.go`; `published_job_facts_test.go` `TestPublishedJobFacts` (provenance, column list, API role cannot read `details`); `JobsIntegrationTest.apiLoginReadsOnlyThePublishedViewAndCannotWrite`; `ops/verify-api-role.sql` in api CI | Grant skipped with a notice where `naukri247_api` doesn't exist (crawler CI/local). `docs/RELEASE.md` §4a: run 009, then 011, before an API that selects the new columns. 010 is unused here. |
+| LJ-1 | done (CI; 009 and 011 not applied to Azure) | `crawler/internal/store/migrations/009_published_jobs.sql`; `011_published_job_facts.sql` appends typed pay and suggestion columns | `published_jobs_test.go`; `published_job_facts_test.go` `TestPublishedJobFacts` (provenance, column list, API role cannot read `details`); `JobsIntegrationTest.apiLoginReadsOnlyTheJobsViewsAndCannotWrite`; `ops/verify-api-role.sql` in api CI | Grant skipped with a notice where `naukri247_api` doesn't exist (crawler CI/local). `docs/RELEASE.md` §4a: run 009, then 011, before an API that selects the new columns. 010 is unused here. |
 | LJ-2 | done (CI) | `api/.../Jobs.java` (`query`, `list`), `JobsController.java` | `JobsIntegrationTest` paging/total/hidden rows, every filter incl. internship + not-stated, bad input 400, signed-out/locked/unanswered/expired | Seed `JobSeed.java` (crawler login) mirrors the web fixture + internships, remote, hidden rows. |
 | LJ-3 | done (CI) | `Jobs.job`, `Jobs.facts`, `Jobs.description` | `JobsIntegrationTest.jobPageHasTextDescriptionTypeAndEmployerLink` and `detailProjectsEmployerPayAndKeepsSuggestionsOutOfFilters`; `http.test.ts` escaped paragraphs and saved-list jobs without pay; `live-jobs.spec.ts`; `job-facts.spec.ts` | Slug is the numeric job id; id 0 is queried for anything else so a broken read is a 503, not 404. Fact columns are selected only on the private detail. |
 | LJ-4 | done (CI) | `Jobs.admit`, `read.setQueryTimeout(3)`, `Security.java` unchanged | `searchRateLimitAnswers429WithRetryAfter`; `GatewaySecurityTest` now includes `/api/jobs` and `/api/jobs/9001` | In-memory window (single API process). No logging added. |
@@ -281,7 +281,7 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 | done (CI) | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` only; no new grants. `updatedAt` = newest `listed_at`. |
+| LJ-7 | done (CI); freshness source replaced by 02d | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` for the counts and `jobs.catalog_status` for `updatedAt`. |
 | LJ-8 | done (CI) | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts`, `render.ts` `homeTotals` | `stats.test.ts` (live, 10-minute cache, cached fallback, snapshot fallback, no API, no job data, no literal counts); `stats-home.spec.ts` (dev + production builds) | Edge cache (Cache API, memory fallback) ~10 min. API down: last cached numbers with their time, else the dated packaged snapshot. Not in the browser allowlist. |
 | WE-1 | partial, unchanged | as LJ-8 | as LJ-8 | Home no longer says "snapshot"; numbers are never hand-written. |
 
@@ -447,3 +447,11 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
   known and unknown reasons, saved fallback and URL propagation. `fresher-filter.spec.ts` runs the
   connected feature on the built Worker with browser checks in both themes at 360–1920 CSS px.
   [03i implementation and CI evidence](reports/03i-fresher-filter.md)
+
+## 02d — catalog freshness evidence (2026-12-02)
+
+Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| LJ-7 / D-086 | implemented | `crawl.Run`, `catalogRefresh`, `Store.SaveRun`, `Store.Housekeep`, migration `013_catalog_status`, `Jobs.stats`, `homeTotals` | `freshness_test.go` (49%, 50%, 100%, all failed, 304, truncation and scope), `catalog_status_test.go` (retention and role isolation), `JobsIntegrationTest` (mixed history and null), `stats.test.ts` and `stats-home.spec.ts` (age omitted when unknown), `jobs-fallback.spec.ts` (dated signed-in saved list) | Only unfiltered passes completing at least half of their scheduled boards advance the age. Housekeeping preserves the last qualifying timestamp. Migration 013 leaves legacy rows null. |

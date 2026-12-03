@@ -55,9 +55,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
-  start). It cannot write `jobs`; since D-068 it reads only the crawler's `jobs.published_jobs` view (LJ-1).
-  The crawler role stays as it is. Role SQL lives in the repo with
-  placeholders; passwords never do.
+  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs` and `jobs.catalog_status`
+  views (LJ-1 and LJ-7). Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
   that nothing is sold or used for ads, and that deletion requests go to `privacy@naukri247.tech` until
@@ -125,11 +124,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `internship`, `early_career_title`, `entry_level_eligibility`, `freshers_can_apply`,
   `graduate_eligibility`, `eligible_batch`, `apprenticeship` or `no_experience_required`. Otherwise
   the reason is null. 016 keeps the 012 eligibility rule and view grants and has
-  no dependency on 013 (catalog status) or 014 (matching). The API login on this branch has SELECT only
-  on `jobs.published_jobs`. Indexes are `(listed_at, id)`, `(job_type, listed_at, id)` and GIN `domains`. Grants:
-  `USAGE` on schema `jobs` and `SELECT` on the view to `naukri247_api` only; no other jobs table, sequence, function
-  or write. Apply 016 with the crawler (`naukri247 migrate`) before installing the API jar
-  ([release handoff](reports/03i-fresher-filter.md)).
+  no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
+  `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
+  `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), and `jobs.published_matching_jobs` (014).
+  Apply 013, 014 and 016 with the crawler (`naukri247 migrate`) before installing the API jar
+  (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
@@ -177,6 +176,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **LJ-10 Fresher eligibility in the UI (03i, D-084).** The **Fresher-friendly** toggle uses `fresher=1`
   and the signed-in list's GET form and in-place navigation. The card badge and job fact use the validated
   reason when available. The saved list pauses this filter with a note. See UX-SPEC §5 for labels and empty state.
+- **LJ-7 Catalog freshness (02d, D-086).** `GET /api/stats` takes `updatedAt` from the one-column
+  `jobs.catalog_status` view. It is the finish time of the latest unfiltered crawl to complete at least half
+  of its scheduled boards. An untruncated success or a 304 completes a board even when there are zero
+  new listings. Failed and truncated boards count toward the scheduled total. A scoped, limited, empty,
+  cancelled or below-threshold pass leaves the last qualifying time in place. Housekeeping keeps the last
+  qualifying row beyond the usual 14-day retention. Rows predating migration 013 stay null.
+  The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
+  aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
 
 ## 4. Crawler (milestone M1)
 

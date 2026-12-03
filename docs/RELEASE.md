@@ -192,7 +192,29 @@ cannot read any jobs table or write anything in `jobs`.
 If 009 is missing or the grant is absent, nothing breaks for users: signed-in visitors see the packaged snapshot with
 "updated X ago" (WE-1). Rollback of the API or Worker does not need a database rollback: the view and indexes are
 additive and the previous jar never reads them. `ops/api-role.sql` is the first-release template and still expects
-no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) now expects exactly the 009 grants.
+no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) expects the 009 and 013 grants.
+
+## 4b. Catalog freshness (02d): crawler migration 013 **before** the API that reads it
+
+Migration `013_catalog_status` adds `jobs.crawl_runs.catalog_refreshed_at` and the one-column view
+`jobs.catalog_status` (`refreshed_at` only). It grants `naukri247_api` `SELECT` on that view. The API still
+cannot read `jobs.crawl_runs` or any board, company, or error column. `GET /api/stats` `updatedAt` is that
+timestamp. Older rows stay null; do not backfill them.
+
+1. Apply it the same way as 009: crawler login, `naukri247 migrate`, while no crawl is running.
+2. If the role was missing when 013 ran, as the crawler login run
+   `GRANT SELECT ON jobs.catalog_status TO naukri247_api;`.
+3. Check as the API login: `SELECT refreshed_at FROM jobs.catalog_status;` returns one row (null until a
+   qualifying pass from this writer), and `SELECT catalog_refreshed_at FROM jobs.crawl_runs;` is denied.
+4. Only then install the API jar that selects the view. Until 013 is applied, `/api/stats` fails and the
+   landing page uses its existing fallback (last cached totals, otherwise the dated packaged snapshot).
+   Signed-in job reads do not use this view. Rollback of the API does not require dropping 013.
+
+The next uncancelled, unfiltered pass that completes at least 50% of its scheduled boards sets the timestamp.
+A board completes with an untruncated success or a 304. All scheduled boards count toward the total.
+Below-threshold passes leave the previous time in place, and housekeeping preserves the latest qualifying
+row beyond 14 days. The landing page omits the age until it has a qualifying timestamp. The Worker uses a
+new totals cache key so entries written before 013 cannot supply a listing date as crawl freshness.
 
 **011 before an API that reads job facts (03f, D-077).** Migration `011_published_job_facts` replaces
 `jobs.published_jobs` and appends typed pay, stipend, foreign-pay and suggested-year columns. It does not grant

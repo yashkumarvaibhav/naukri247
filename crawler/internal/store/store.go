@@ -323,12 +323,21 @@ func (s *Store) NoteBoardEffort(ctx context.Context, boardID int64, duration tim
 	return err
 }
 
-// Housekeep drops fingerprints older than 90 days and crawl logs older than 14 days.
+// Housekeep drops fingerprints older than 90 days and crawl logs older than 14 days,
+// preserving the last qualifying catalog refresh.
 func (s *Store) Housekeep(ctx context.Context) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.expired_jobs WHERE expired_at < now() - interval '90 days'`); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM jobs.crawl_runs WHERE started_at < now() - interval '14 days'`)
+	_, err := s.pool.Exec(ctx, `
+		DELETE FROM jobs.crawl_runs
+		WHERE started_at < now() - interval '14 days'
+		  AND id IS DISTINCT FROM (
+			SELECT id FROM jobs.crawl_runs
+			WHERE catalog_refreshed_at IS NOT NULL
+			ORDER BY catalog_refreshed_at DESC, id DESC
+			LIMIT 1
+		  )`)
 	return err
 }
 
@@ -345,19 +354,25 @@ type RunRecord struct {
 	DropLocation, DropTech int
 	Duration               time.Duration
 	Notes, Err             string
+	// CatalogRefresh is set by the crawl writer. SaveRun does not infer it.
+	CatalogRefresh bool
 }
 
-// SaveRun inserts the summary.
+// SaveRun inserts the summary. catalog_refreshed_at equals finished_at only when
+// the writer set CatalogRefresh; otherwise it stays null.
 func (s *Store) SaveRun(ctx context.Context, r RunRecord) error {
 	_, err := s.pool.Exec(ctx, `
+		WITH stamp AS (SELECT now() AS finished)
 		INSERT INTO jobs.crawl_runs (
 			started_at, finished_at, platform, board, boards_ok, boards_not_modified, boards_failed,
 			postings_seen, postings_kept, jobs_new, jobs_updated, jobs_expired, bytes_downloaded,
-			drop_location, drop_tech, duration_ms, notes, error)
-		VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+			drop_location, drop_tech, duration_ms, notes, error, catalog_refreshed_at)
+		SELECT $1, finished, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+			CASE WHEN $18 THEN finished ELSE NULL END
+		FROM stamp`,
 		r.Started, r.Platform, r.Board, r.BoardsOK, r.BoardsNotModified, r.BoardsFailed,
 		r.Seen, r.Kept, r.New, r.Updated, r.Expired, r.Bytes, r.DropLocation, r.DropTech,
-		int(r.Duration.Milliseconds()), r.Notes, r.Err)
+		int(r.Duration.Milliseconds()), r.Notes, r.Err, r.CatalogRefresh)
 	return err
 }
 
