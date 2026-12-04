@@ -208,6 +208,24 @@ func TestRobotsChallengeSkipsHost(t *testing.T) {
 	}
 }
 
+func TestChallengeHeaderStopsBeforeFollowingRedirect(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/jobs" {
+			w.Header().Set("cf-mitigated", "challenge")
+			http.Redirect(w, r, "/follow", http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	c := newClient(nil)
+	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
+	var challenge *ChallengeError
+	if !errors.As(err, &challenge) || challenge.Status != http.StatusFound || hits.Load() != 2 {
+		t.Fatalf("challenge=%+v err=%v hits=%d", challenge, err, hits.Load())
+	}
+}
+
 func TestRobots5xxAndTimeoutSkipHost(t *testing.T) {
 	var api atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

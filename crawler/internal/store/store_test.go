@@ -200,6 +200,32 @@ func TestDedupAndChurn(t *testing.T) {
 	}
 }
 
+func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workday", "", "acme", "Careers", "wd1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("job1", "https://example.com/jobs/1", "REQ-1")
+	in := ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "workday", Postings: []Posting{p}}
+	for i, sig := range []string{"", "first", "changed", ""} {
+		in.Postings[0].ListSignature = sig
+		res, err := s.ApplyBoard(ctx, in)
+		if err != nil || i > 0 && (res.Unchanged != 1 || res.Updated != 0) {
+			t.Fatalf("pass=%d result=%+v error=%v", i, res, err)
+		}
+		known, err := s.KnownSources(ctx, boardID)
+		want := sig
+		if i == 3 {
+			want = "changed"
+		}
+		if err != nil || !known[p.SourceJobID].Stored || known[p.SourceJobID].ListSignature != want {
+			t.Fatalf("pass=%d known=%+v error=%v", i, known, err)
+		}
+	}
+}
+
 func TestExpiryHookAndFingerprint(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

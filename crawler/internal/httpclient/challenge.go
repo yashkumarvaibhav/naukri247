@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-var ErrWorkdayChallengeStop = errors.New("Workday stopped after its first request was challenged")
+var ErrWorkdayChallengeStop = errors.New("first workday request was challenged; stopping the family")
 
 // ChallengeError records a response that closed a host for this run.
 type ChallengeError struct {
