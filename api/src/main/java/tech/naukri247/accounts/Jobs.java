@@ -462,7 +462,9 @@ public class Jobs {
     out.put("jobType", TYPES.contains(type) ? type : NOT_STATED);
     var posted = rs.getObject("posted_at", OffsetDateTime.class);
     out.put("postedAt", posted == null ? null : posted.toInstant().toString());
-    out.put("lastCheckedAt", rs.getObject("last_checked_at", OffsetDateTime.class).toInstant().toString());
+    out.put(
+        "lastCheckedAt",
+        rs.getObject("last_checked_at", OffsetDateTime.class).toInstant().toString());
     out.put("fresherFriendly", rs.getBoolean("fresher_friendly"));
     out.put("fresherReason", rs.getString("fresher_reason"));
     return out;

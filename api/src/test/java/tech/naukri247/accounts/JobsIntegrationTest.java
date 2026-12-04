@@ -562,8 +562,11 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
       try {
-        assertEquals(1, s.executeUpdate(
-            "UPDATE jobs.job_sources SET last_seen_at=statement_timestamp() WHERE job_id=9027"));
+        assertEquals(
+            1,
+            s.executeUpdate(
+                "UPDATE jobs.job_sources SET last_seen_at=statement_timestamp() WHERE"
+                    + " job_id=9027"));
         assertEquals(200, get("/api/jobs/9027", token).statusCode());
         assertEquals(200, get("/api/jobs/9027/preview", null).statusCode());
         assertEquals(1, ((Number) json("/api/jobs?q=Unchecked+Fixture").get("total")).intValue());
@@ -605,7 +608,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertEquals("Live Co", JSONObjectUtils.parse(preview.body()).get("company"));
       try (var s = c.createStatement()) {
         s.execute("DELETE FROM jobs.jobs WHERE id = 9100");
-        s.execute("DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE name = 'Live Co')");
+        s.execute(
+            "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE name"
+                + " = 'Live Co')");
         s.execute("DELETE FROM jobs.companies WHERE name = 'Live Co'");
       }
       assertEquals("9015", slugs(json("/api/jobs")).getFirst());

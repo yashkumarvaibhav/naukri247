@@ -54,7 +54,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         var s = c.createStatement()) {
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
       s.executeUpdate(
-          "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE domain='syntheticmatchingcompany.example')");
+          "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE"
+              + " domain='syntheticmatchingcompany.example')");
       s.executeUpdate("DELETE FROM jobs.companies WHERE domain='syntheticmatchingcompany.example'");
     }
   }
