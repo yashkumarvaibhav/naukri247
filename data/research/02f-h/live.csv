@@ -8,7 +8,9 @@ blackrock,crawler,jsonld,https://careers.blackrock.com/location/india-jobs/45831
 boeing,crawler,jsonld,https://jobs.boeing.com/location/india-country-jobs/185/1269750/2,ed626c7d1966d2504c6ccc58ef7dee1f409f2509,complete,,jobs.boeing.com=200,200=7,0,7,6142.879,7,7,2,2,2,2,0
 cisco,crawler,phenom,https://careers.cisco.com/global/en/search-results?qcountry=India,f8041374dbeb797088b29edb3f3954167fd356f6,truncated,,careers.cisco.com=200,200=804,0,804,809434.173,363,363,296,296,296,296,0
 cisco-embedded,crawler,phenom,https://careers.cisco.com/global/en/search-results?qcountry=India,a656ad3b23536dddd3977aaa6dccc9401292dd4a,failed,cancelled,careers.cisco.com=200,200=245,0,245,257283.497,,,,,,,0
+cisco-public-detail,crawler,phenom,https://careers.cisco.com/global/en/search-results?qcountry=India,df2e27d11a1675c29cc48997f46fb55a697a2843,truncated,,careers.cisco.com=200,200=800,0,800,801190.415,361,361,294,294,294,294,0
 citi,crawler,jsonld,https://jobs.citi.com/location/india-jobs/287/1269750/2/1,ed626c7d1966d2504c6ccc58ef7dee1f409f2509,truncated,,jobs.citi.com=200,200=572,0,572,585515.686,610,610,320,320,320,320,0
+citi-tabbed,crawler,jsonld,https://jobs.citi.com/location/india-jobs/287/1269750/2/1,ed91983edc2288cff5b1ab5244c612e4b5e4b2de,complete,,jobs.citi.com=200,200=572,0,572,576911.424,610,610,322,322,322,322,0
 ge-healthcare,crawler,phenom,https://careers.gehealthcare.com/global/en/search-results?qcountry=India,f8041374dbeb797088b29edb3f3954167fd356f6,truncated,,careers.gehealthcare.com=200,200=288,0,288,288915.513,173,173,102,102,102,102,0
 ge-healthcare-embedded,crawler,phenom,https://careers.gehealthcare.com/global/en/search-results?qcountry=India,a656ad3b23536dddd3977aaa6dccc9401292dd4a,truncated,,careers.gehealthcare.com=200,200=276,0,276,276293.121,173,173,102,102,102,102,0
 ge-healthcare-public-detail,crawler,phenom,https://careers.gehealthcare.com/global/en/search-results?qcountry=India,df2e27d11a1675c29cc48997f46fb55a697a2843,truncated,,careers.gehealthcare.com=200,200=292,0,292,292563.386,173,173,102,102,102,102,0
@@ -23,3 +25,4 @@ palo-alto-networks,crawler,jsonld,https://jobs.paloaltonetworks.com/en/location/
 paypal,crawler,eightfold,https://paypal.eightfold.ai,47930e93895f34dcd6c9468bfb80754cc0049f5d,failed,challenged,paypal.eightfold.ai=403,403=1,0,1,245.651,,,,,,,0
 qualcomm,crawler,eightfold,https://careers.qualcomm.com,47930e93895f34dcd6c9468bfb80754cc0049f5d,failed,http_429,careers.qualcomm.com=200,200=1|429=1,0,2,1298.036,,,,,,,0
 thermo-fisher,crawler,phenom,https://jobs.thermofisher.com/global/en/search-results?qcountry=India,f8041374dbeb797088b29edb3f3954167fd356f6,truncated,,jobs.thermofisher.com=200,200=452,0,452,462788.439,245,245,133,133,133,133,0
+thermo-fisher-public-detail,crawler,phenom,https://jobs.thermofisher.com/global/en/search-results?qcountry=India,df2e27d11a1675c29cc48997f46fb55a697a2843,truncated,,jobs.thermofisher.com=200,200=498,0,498,499622.539,243,243,132,132,132,132,0
