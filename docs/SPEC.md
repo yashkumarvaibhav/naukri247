@@ -127,7 +127,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
   `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
   `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), and `jobs.published_matching_jobs` (014).
-  Apply 013, 014 and 016 with the crawler (`naukri247 migrate`) before installing the API jar
+  Apply 013, 014, 016 and 018 with the crawler (`naukri247 migrate`) before installing the API jar
   (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
@@ -137,7 +137,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   roles. Omission or `fresher=0` leaves that filter off. The flag predicate combines with the other filters
   and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
   (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
-  Each signed-in card includes boolean `fresherFriendly` and nullable `fresherReason`.
+  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, and ISO timestamp
+  `lastCheckedAt` (LJ-11).
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
@@ -185,6 +186,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
   aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
 
+- **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
+  `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. The view includes jobs
+  confirmed within seven IST calendar days, including day seven. The date advances at read time. All jobs,
+  matching candidates and cursor pages, keywords, detail and public preview, and aggregate counts inherit
+  this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
+  same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on
+  days four through seven. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
+  expire at the IST day boundary. The packaged fallback evaluates per-job `lastCheckedAt`, when present, with
+  the same cutoff. Its older format has no eligible rows without that evidence.
+
 ## 4. Crawler (milestone M1)
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
@@ -198,7 +209,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
   (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
-  2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
+  at most 1 request/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 2 s between request starts
   (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
   Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
@@ -333,6 +344,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
   `~/Crypto_Paper_2/naukri247/go/` (`source env.sh` sets GOROOT/GOPATH/GOCACHE inside the folder), code copied with
   rsync, run with `nice -n 19`, under ~1 GB RAM, secrets from `config/crawler.env`.
+
+- **CR-17 Complete-pass confirmation (D-088).** The crawler sets board `last_ok_at` and source
+  `last_seen_at` together after a complete 200 or 304. A 200 confirms only retained source IDs present
+  in that response. A 304 confirms sources that belong to the last complete list and have no pending miss.
+  Truncation clears the ETag and leaves confirmation times untouched. Failures leave confirmation times
+  untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
+  The release backfill reconstructs board successes from scheduled report rosters and outcomes. Older
+  reports can use the exact historical seeds and, when needed, the corresponding crawl log. For sources,
+  estimate from the board's last success when the row was already present at run start and has no pending
+  miss. With no evidence, use the Unix epoch. See [release commands](reports/02f-d-last-checked.md).
 
 ## 5. Data model
 
@@ -597,6 +618,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **WE-4 Capacity watch:** before launch, load-test N simulated users; in production alert when database CPU credits
   run low, p95 search > 1 s, connections > 40, or database size > 25 GB. Those are the triggers to move to Oracle or a
   paid server (orchestration RESEARCH §3.2).
+- **WE-5 Public crawler policy (D-089).** The footer links to `/bot`, which is available without sign-in.
+  It states the honest user agent, source scope, robots.txt opt-out, per-host rate, IST schedule,
+  response to site challenges, and `privacy@naukri247.tech` contact. It uses the site theme at 360–1920 CSS px.
 
 ## 13. Privacy and security
 

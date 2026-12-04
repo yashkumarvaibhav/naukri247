@@ -61,6 +61,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-15 | Tracker entry | Status timeline, referral, notes, next step, resume version |
 | U-16 | Account & security | Email, linked Google, set/change password, username (shown, can't change), two-step, recovery codes, sessions, delete account |
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
+| U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 
 ## 3. Profile flow (PR-1…PR-5)
 
@@ -267,6 +268,12 @@ When a live search with the checkbox on has no matches, show "No fresher-friendl
 right now." **Clear fresher filter** turns off that checkbox and keeps the other filters. The saved list
 shows a note that fresher filtering is paused. The signed-out preview gives only the job title and company.
 
+**Last checked (D-088).** When a job was last confirmed four to seven IST calendar days ago,
+show **Last checked N days ago** in muted secondary text on All jobs and For you cards and beneath the
+job detail title. From day eight, it drops out of results and counts. Opening its shared link shows
+“This job isn't open any more, or the link is out of date.” A successful check can bring back the same job.
+A visible signed-out preview still shows the title and company only.
+
 **03f (D-077).** The private detail shows employer experience in the stated unit, including months and open
 bounds. An ambiguous legacy 0–1 year range shows "Experience not stated". A suggestion requires no employer
 number and no ambiguous legacy range. The card and hard years filter use the existing year buckets. Annual pay
@@ -442,3 +449,11 @@ WCAG 2.2 AA contrast in both themes. All actions are keyboard reachable, with an
 Hover and press feedback uses 170 ms transitions without changing layout.
 `prefers-reduced-motion` turns off the transitions and movement. The current preview has no visible
 "Pause motion" switch, as requested by the user on 2026-11-04 (D-041).
+
+
+## 8. Public crawler policy (U-18, D-089)
+
+The footer's **Crawler policy** link opens `/bot` without sign-in. Use the standard naukri24x7 header,
+theme control and footer. The page lists the crawler's user agent, the public listings it reads, the
+robots.txt opt-out example, request rate and crawl times in IST, challenge handling, and the privacy
+email. The user agent wraps on small screens. The opt-out example keeps its two lines.

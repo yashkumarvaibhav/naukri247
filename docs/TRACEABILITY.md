@@ -563,3 +563,20 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 ## 02f-c Workday challenge handling and daily cohorts
 
 - **CR-3 / CR-4 / CR-10.** Workday lists come before details. `workday.go` hashes stable list metadata. Migration 017 stores signatures for kept sources and for postings filtered out after reading the detail. `TestWorkdayWarmCrawlOnlyFetchesChangedDetails` and `TestWorkdayWarmCrawlReusesDetailExclusions` cover cold and warm request counts. `TestWorkdayListSignaturePersistsIndependentlyOfJobContent` covers both paths through the PostgreSQL applier. [02f-c evidence](reports/02f-c-curl-workday.md)
+
+## 02f-d — source confirmation and public crawler policy (D-088, D-089, D-091)
+
+- **CR-17 / DM-1.** Migration 018 adds board and source confirmation times. The crawler stamps
+  complete 200 and 304 passes in the board transaction. `TestLastCheckedTracksCompletePassesAndNewestSource`
+  covers deduplication, incomplete and failed passes, age, and republication. `TestReportConfirmations` uses
+  scheduled receipts with and without platform names, ambiguous failure keys, active rosters, and companion
+  logs. `TestLastCheckedBackfillIsReadOnlyThenPreservesLiveEvidence` checks dry-run, the epoch fallback,
+  and repeat execution after a live confirmation on CI PostgreSQL.
+- **LJ-11 / LJ-2 / LJ-3 / LJ-9 / MA-6.** The private and public publication views share the IST cutoff.
+  `JobsIntegrationTest` checks 2/4/8-day fixtures across search totals, facts, shared links, stats
+  and reappearance. Browser tests in `last-checked.spec.ts` and `for-you.spec.ts` cover both job lists,
+  job detail and the shared-link state. `last-checked.test.ts` checks aging over IST midnight and saved data.
+- **CR-2 / WE-5 / U-18.** Public `/bot` uses the app shell and footer. Crawler config caps the rate at
+  one request per second per host. Browser tests exercise both themes and the opt-out text, with overflow
+  checks at 360, 1440 and 1920 CSS px. The [02f-d report](reports/02f-d-last-checked.md) has the rollout
+  commands and CI evidence.

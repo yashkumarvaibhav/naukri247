@@ -1,0 +1,92 @@
+# 02f-d — last checked and crawler policy
+
+## Progress
+
+- 2026-12-04. Implemented on `task/02f-d-last-checked` from audited base `8bbd0b6`.
+- CI and screenshot review in progress. All execution and browser tests run in GitHub Actions.
+- Release C owner actions are below.
+
+## Changes
+
+- Migration 018 adds nullable `jobs.boards.last_ok_at` and `jobs.job_sources.last_seen_at`. A complete 200 confirms the retained sources present in the result. A 304 confirms zero-miss sources of the complete stored list. Failed and truncated passes leave confirmation dates untouched. Migration clears old ETags once, and later truncated passes clear that board's ETag before the next request.
+- `jobs.published_jobs` uses the newest source confirmation for the canonical job. All jobs, keyword search, For you, counts, detail and public preview use this view or its matching projection. At midnight IST, a job last confirmed more than seven calendar days ago falls out of those reads. A new confirmation republishes the same row. The existing explicit closure path still handles two successful misses.
+- Signed-in cards and job details show **Last checked N days ago** from day four through day seven. The signed-out preview has the existing title and company fields. The API and edge totals caches discard previous-day entries, and For you snapshots expire at midnight IST or the existing TTL, whichever comes first.
+- The packaged fallback evaluates per-job confirmation dates on read. The approved legacy snapshot lacks this field, so an outage leaves it with zero eligible cards and “Live job totals are temporarily unavailable” when no same-day stats are available. CI stamps only its synthetic fixture.
+- Public `/bot` uses the brand shell and is linked from the footer. It covers the user agent, public source scope, opt-out, 05:30/13:30/21:30 IST schedule, request rate, challenge handling and contact. The crawler config caps requests at one start per second per host, including when an older scheduler still supplies `HOST_RPS=2`. ATS family gaps still apply. The longer run time under the new cap has no live timing measurement.
+
+## Release C backfill
+
+The owner runs this once the Release C crawler source has been staged inside the server's naukri247 directory. The dry-run can run before migration 018. Plan and apply use the same reports and run under the scheduled crawl lock. Apply 018 and run the write backfill together before the new API and Worker go live. The current API's views begin enforcing the cutoff as soon as 018 applies.
+
+### Prepare historical rosters
+
+Current reports with a complete `BoardEffort` roster need only the JSON. Older reports use an exact `seed-YYYYMMDD-HHMM.csv` for the same run in a separate directory. Use the captured seed CSV for any run whose server seed was locally edited, including the Workday pause. For runs with the committed roster, use the revision recorded in `logs/scheduled/summary.log`. With a copy of that log called `summary.log`, run this in the release Git checkout and place the extracted CSVs in `out/scheduled/legacy-seeds/` on the crawler host.
+
+```bash
+mkdir -p naukri247-legacy-seeds
+sed -nE 's/.* source=([0-9a-f]{7,40}) log=crawl-([0-9]{8}-[0-9]{4})\.log .*/\2 \1/p' summary.log |
+while read -r stamp source_sha; do
+  if git cat-file -e "${source_sha}:data/seed_boards.csv" 2>/dev/null; then
+    git show "${source_sha}:data/seed_boards.csv" > "naukri247-legacy-seeds/seed-${stamp}.csv"
+  fi
+done
+```
+
+Keep the report and its companion `logs/scheduled/crawl-YYYYMMDD-HHMM.log` together for older reports with only a failure count. The command uses those log outcomes only if their roster and result totals reconcile. A failure with no platform excludes every matching board key in the run. A tenant-only Workday key excludes every matching site. A report with an incomplete or mismatched roster is skipped with a diagnostic.
+
+### Preview, apply and verify
+
+On the crawler host, from the staged release source:
+
+```bash
+set -o pipefail
+naukri247_root="$HOME/Crypto_Paper_2/naukri247"
+cd "$naukri247_root"
+source ./env.sh
+export NAUKRI247_ENV_FILE="$naukri247_root/config/crawler.env"
+export GOMAXPROCS=2 GOMEMLIMIT=768MiB
+(
+  cd app/main/crawler
+  nice -n 19 go build -trimpath \
+    -o "$naukri247_root/bin/naukri247-crawler.02f-d" ./cmd/naukri247
+)
+naukri247_bin="$naukri247_root/bin/naukri247-crawler.02f-d"
+naukri247_backfill=(
+  backfill-last-checked
+  --reports "$naukri247_root/out/scheduled"
+  --legacy-seeds "$naukri247_root/out/scheduled/legacy-seeds"
+  --legacy-logs "$naukri247_root/logs/scheduled"
+  --report-timezone Asia/Kolkata
+)
+flock -n "$naukri247_root/run/crawl.lock" nice -n 19 "$naukri247_bin" \
+  "${naukri247_backfill[@]}" --dry-run | tee "$naukri247_root/out/last-checked-plan.txt"
+awk '/^platform=workday /' "$naukri247_root/out/last-checked-plan.txt"
+```
+
+The plan shows UTC run starts and whether each board's time came from a report, an existing stored time, or no evidence. For most paused Workday boards, D-091 expects 2026-12-01 around 21:30 IST through 2026-12-02 IST. For example, 21:30 IST prints as `2026-12-01T16:00:00Z`. Verify the legacy rosters, receipt diagnostics and unexpected `evidence=unknown` rows before applying. Run timestamps come from the minute-level report filename. The source estimate covers rows already present at that time with no recorded miss. A row first created during that run is eligible for a later confirmed run. With no evidence the command uses `1970-01-01T00:00:00Z`. It preserves later stored board times and existing source confirmations.
+
+Apply from the same shell during the release window:
+
+```bash
+flock -n "$naukri247_root/run/crawl.lock" bash -c '
+  nice -n 19 "$1" migrate && exec nice -n 19 "$@"
+' bash "$naukri247_bin" "${naukri247_backfill[@]}" |
+tee "$naukri247_root/out/last-checked-applied.txt"
+```
+
+Compare the Workday lines with the dry-run. Check a Workday-only job in the signed-in UI against the IST date of its newest inferred source. A job with a newer confirmation through another source should use that newer date. With a connected crawler-role SQL session, use this read-only check to compare the publication count with the otherwise-eligible jobs:
+
+```sql
+SELECT count(*) AS eligible_before_age,
+       count(p.id) AS currently_published,
+       count(*) - count(p.id) AS hidden_by_confirmation_age
+FROM jobs.published_jobs_facts AS f
+LEFT JOIN jobs.published_jobs AS p USING (id);
+```
+
+For a hidden ID, check the usual unlisted response on its shared URL. Check that the footer link opens `https://naukri247.tech/bot` in a signed-out browser.
+
+## CI and captures
+
+The crawler workflow runs vet, staticcheck, gosec, govulncheck, the PostgreSQL 18 race suite, classifier and extraction checks, and both architecture builds. The API workflow runs the migration with the isolated crawler login, the Java integration suites, and the connected production Worker browser tests. Web CI runs unit tests, typechecking, the builds and standalone browser checks. The dedicated API artifact includes All jobs cards, standalone job detail and `/bot` at 360 and 1440 CSS px in light and dark. The policy test also checks for horizontal overflow at 1920.
+
