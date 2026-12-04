@@ -31,11 +31,15 @@ func main() {
 		}
 	case len(os.Args) == 5 && os.Args[1] == "harvest":
 		err = harvest(os.Args[2], os.Args[3], os.Args[4])
-	case len(os.Args) == 7 && os.Args[1] == "inventory":
+	case (len(os.Args) == 7 || len(os.Args) == 8) && os.Args[1] == "inventory":
 		var cap int
 		cap, err = strconv.Atoi(os.Args[6])
 		if err == nil && cap > 0 && cap <= 3000 {
-			err = inventory(os.Args[2], os.Args[3], os.Args[4], os.Args[5], cap)
+			var pinned string
+			if len(os.Args) == 8 {
+				pinned = os.Args[7]
+			}
+			err = inventory(os.Args[2], os.Args[3], os.Args[4], os.Args[5], cap, pinned)
 		} else {
 			err = fmt.Errorf("candidate cap must be between 1 and 3000")
 		}
@@ -48,7 +52,7 @@ func main() {
 			err = fmt.Errorf("scheduled baseline must be a positive duration below the deadline in seconds")
 		}
 	default:
-		err = fmt.Errorf("usage: links BASE | harvest REGISTER SOURCE OUTPUT | inventory SEEDS INDEX_DIR LINKS_DIR OUT_DIR CAP | promote SEEDS CANDIDATES RECEIPT_DIR OUT_DIR DATE BASELINE_SECONDS")
+		err = fmt.Errorf("usage: links BASE | harvest REGISTER SOURCE OUTPUT | inventory SEEDS INDEX_DIR LINKS_DIR OUT_DIR CAP [PINNED_CSV] | promote SEEDS CANDIDATES RECEIPT_DIR OUT_DIR DATE BASELINE_SECONDS")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -61,7 +65,7 @@ type observed struct {
 	sources map[string]string
 }
 
-func inventory(seedFile, indexDir, linksDir, outDir string, cap int) error {
+func inventory(seedFile, indexDir, linksDir, outDir string, cap int, pinnedFile string) error {
 	known, err := seed.Load(seedFile)
 	if err != nil {
 		return err
@@ -118,10 +122,13 @@ func inventory(seedFile, indexDir, linksDir, outDir string, cap int) error {
 			return err
 		}
 	}
-	if err := os.MkdirAll(outDir, 0o750); err != nil {
+	if err := os.MkdirAll(outDir, 0o750); err != nil { // #nosec G703 -- explicit output directory from the CLI operator.
 		return err
 	}
-	selected := selectCandidates(found, cap)
+	selected, err := keepPinned(found, pinnedFile, cap)
+	if err != nil {
+		return err
+	}
 	var boards []seed.Board
 	batchKeys := map[string]bool{}
 	for _, row := range selected {
@@ -169,6 +176,36 @@ func countEligible(found map[string]*observed) int {
 		}
 	}
 	return n
+}
+
+// Retain the earlier verification queue when extending the inventory. This
+// preserves the cap across the whole session and gives receipts stable spelling.
+func keepPinned(found map[string]*observed, pinnedFile string, cap int) ([]*observed, error) {
+	remainder := make(map[string]*observed, len(found))
+	for key, row := range found {
+		remainder[key] = row
+	}
+	var pinned []*observed
+	if pinnedFile != "" {
+		prior, err := seed.Load(pinnedFile)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range prior {
+			key := boardKey(b)
+			row, ok := remainder[key]
+			if !ok {
+				return nil, fmt.Errorf("pinned board %s is missing from the current inventory", key)
+			}
+			row.Board = b
+			pinned = append(pinned, row)
+			delete(remainder, key)
+		}
+	}
+	if len(pinned) > cap {
+		return nil, fmt.Errorf("pinned queue exceeds the candidate cap")
+	}
+	return append(pinned, selectCandidates(remainder, cap-len(pinned))...), nil
 }
 
 func selectCandidates(found map[string]*observed, cap int) []*observed {

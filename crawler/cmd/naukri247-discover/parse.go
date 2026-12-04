@@ -176,30 +176,7 @@ func boardKey(b seed.Board) string {
 // emits listing text, embedded non-application URLs or job-board job IDs.
 func outboundLinks(r io.Reader, base *url.URL) map[string]string {
 	out := make(map[string]string)
-	add := func(raw string, application bool) {
-		ref, err := url.Parse(raw)
-		if err != nil {
-			return
-		}
-		u := publicURL(base.ResolveReference(ref).String())
-		if u == nil {
-			return
-		}
-		if under(u.Host, base.Hostname()) || under(base.Hostname(), u.Host) {
-			if strings.HasPrefix(u.Path, "/job/") || strings.HasPrefix(u.Path, "/jobs/") {
-				u.RawQuery = ""
-				out[u.String()] = "page"
-			}
-			return
-		}
-		if candidate := boardLead(u.String()); candidate.Key != "" {
-			out[candidate.URL] = "lead"
-		} else if (application && u.Path != "/") || looksLikeCareer(u.Path) {
-			if domain, err := publicsuffix.EffectiveTLDPlusOne(u.Host); err == nil && !thirdParty(domain) {
-				out["https://"+domain] = "company"
-			}
-		}
-	}
+
 	z := html.NewTokenizer(r)
 	for {
 		switch z.Next() {
@@ -210,7 +187,7 @@ func outboundLinks(r io.Reader, base *url.URL) map[string]string {
 			if t.Data == "a" {
 				for _, a := range t.Attr {
 					if a.Key == "href" {
-						add(a.Val, false)
+						collectLink(out, base, a.Val, false)
 					}
 				}
 			}
@@ -219,10 +196,35 @@ func outboundLinks(r io.Reader, base *url.URL) map[string]string {
 				for _, m := range applyField.FindAllStringSubmatch(payload, -1) {
 					var link string
 					if json.Unmarshal([]byte(m[1]), &link) == nil {
-						add(link, true)
+						collectLink(out, base, link, true)
 					}
 				}
 			}
+		}
+	}
+}
+
+func collectLink(out map[string]string, base *url.URL, raw string, application bool) {
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return
+	}
+	u := publicURL(base.ResolveReference(ref).String())
+	if u == nil {
+		return
+	}
+	if under(u.Host, base.Hostname()) || under(base.Hostname(), u.Host) {
+		if strings.HasPrefix(u.Path, "/job/") || strings.HasPrefix(u.Path, "/jobs/") {
+			u.RawQuery = ""
+			out[u.String()] = "page"
+		}
+		return
+	}
+	if candidate := boardLead(u.String()); candidate.Key != "" {
+		out[candidate.URL] = "lead"
+	} else if (application && u.Path != "/") || looksLikeCareer(u.Path) {
+		if domain, err := publicsuffix.EffectiveTLDPlusOne(u.Host); err == nil && !thirdParty(domain) {
+			out["https://"+domain] = "company"
 		}
 	}
 }

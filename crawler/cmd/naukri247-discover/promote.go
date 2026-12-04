@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,7 +46,7 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(outDir, 0o750); err != nil {
+	if err := os.MkdirAll(outDir, 0o750); err != nil { // #nosec G703 -- explicit output directory from the CLI operator.
 		return err
 	}
 	known := map[string]bool{}
@@ -122,13 +123,18 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 }
 
 func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	files, err := fs.Glob(root.FS(), "*.json")
 	if err != nil {
 		return nil, err
 	}
 	receipts := map[string]crawl.VerifyLine{}
 	for _, path := range files {
-		data, err := os.ReadFile(path) // #nosec G304 -- operator-selected batch receipt directory.
+		data, err := root.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}

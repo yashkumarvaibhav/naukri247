@@ -868,3 +868,30 @@ func TestWorkdayRotation(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyCountsAllIndiaTechJobTypes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"id":"1","text":"Software Engineer","categories":{"location":"India","commitment":"Full-time"}},
+			{"id":"2","text":"Software Engineer Intern","categories":{"location":"India"}},
+			{"id":"2","text":"Software Engineer Intern","categories":{"location":"India"}},
+			{"id":"3","text":"Data Engineer","categories":{"location":"India"}},
+			{"id":"4","text":"Software Engineer","categories":{"location":"London"}},
+			{"id":"5","text":"Account Executive","categories":{"location":"India"}}
+		]`))
+	}))
+	defer srv.Close()
+	lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL, CountTech: true,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "lever", Token: "acme"}}})
+	if err != nil || len(lines) != 1 {
+		t.Fatalf("lines=%+v err=%v", lines, err)
+	}
+	got := lines[0]
+	if got.Status != "ok" || got.India != 4 || got.Tech != 3 || got.Requests != 2 ||
+		got.JobTypes["full-time"] != 1 || got.JobTypes["internship"] != 1 || got.JobTypes["unknown"] != 1 {
+		t.Fatalf("verification receipt = %+v", got)
+	}
+}
