@@ -701,3 +701,16 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 - **CR-8 / CR-13.** Live probe (`data/research/02f-i/`): 3 robots and 3 full Workday boards over curl, 324 requests,
   all HTTP 200, `challenged=0`, 118 India tech postings, 702 s. The 52 Workday seeds are active again.
   `TestOwnCareerSitesMatchPausedWorkdaySurvey` checks that. [Task report](reports/02f-i-curl-workday.md#02f-i-b-curl-for-workday-claude-implementor-d-100)
+
+## 02c-4 — Public Darwinbox careers and shared robots handling (D-097)
+
+- **CR-1 / CR-3 / CR-9.** The Darwinbox Candidate V2 connector is available to the crawler and
+  `seeds verify --count-tech`. Migration 025 adds the platform to the board constraint. Fixtures
+  cover the signed-out JSON feed, ineligible list rows and new, unchanged and changed detail reads.
+- **CR-2.** Shared robots fetching follows up to five redirects and applies parseable rules to
+  the original origin. The path and query stay intact for matching. HTML or an empty policy
+  permits the crawl, while a 5xx or network failure closes the origin for the run. Robots tests
+  cover Workday and the Go transport, including the five-hop limit and exact paths. Freshteam and
+  Darwinbox decline redirects for job requests and stop at a refusal or recognized challenge.
+- **CR-11 / CR-12 / CR-13.** The [02c-4 report](reports/02c-4-darwinbox.md) records all 143 lead
+  dispositions, the measured and serial budgets, and the live and CI verification results.

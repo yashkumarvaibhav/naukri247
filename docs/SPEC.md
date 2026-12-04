@@ -250,7 +250,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
   exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
-  Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
+  **02c-4 (D-097).** Darwinbox seeds specify the tenant host in `token` and the public candidate company
+  ID in `site`. The Go connector reads the signed-out Candidate V2 list at
+  `/ms/candidatev2/{site}/careers/allJobs` and its public JSON feed at `/ms/candidateapi/job/alljobs`.
+  Migration 025 admits the platform in `jobs.boards`. The live qualification and seed dispositions
+  are recorded in the [02c-4 report](reports/02c-4-darwinbox.md).
   **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
   Qualcomm. A board generally needs a complete, permitted India-tech crawl to qualify. The Phenom
   audit follow-up accepts a rerun that reads at least 95% of the declared India list with HTTP 200
@@ -284,7 +288,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
   A family 429 defers the board at the first response and pauses the family for at least 15 s or a
-  longer `Retry-After` (seconds or HTTP date). Other 429s outside the own career sources below and all 503s keep exponential backoff
+  longer `Retry-After` (seconds or HTTP date). Other 429s outside the own career sources below and job-request 503s keep exponential backoff
   with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
   120 s) skips the request. An ordinary jobs 403 stops the board. On every platform, a `cf-mitigated`
   header, any 403 or 429 on the robots fetch, or a 403 or 429 carrying a challenge page closes the host
@@ -295,16 +299,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
   no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
-  otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
-  failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
-  again for origins held by a 429 family cooldown and excludes challenged hosts.
-  A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
+  otherwise under the working directory. A successful response with no parseable rules, including
+  an HTML login page at the end of a robots handoff, permits access. Rules reached within five
+  redirects apply to the initiating origin and the requested path and query. A 5xx or unreachable
+  policy closes that origin for the run and supplies no reusable policy. The 429 late pass checks
+  robots again for origins held by a 429 family cooldown and excludes challenged hosts.
+  A fresh fetch is required after an expired policy.
+  [RFC 9309 §2.3](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3)
   **Own career sources.** Eightfold, Phenom and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
   Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
   An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML
   challenge stops the host even at HTTP 200.
-  Freshteam uses the same hard stop and enforces a minimum one-second gap for the tenant. It declines
-  redirects, including robots handoffs, and treats an HTML robots response as unavailable.
+  Freshteam and Darwinbox use the same hard stop and enforce a minimum one-second gap per host.
+  Job requests decline redirects. Robots requests use the shared redirect policy and stop before a
+  sign-in provider or authentication-state handoff. Darwinbox reads the signed-out careers list and
+  its public data without credentials or a cookie jar.
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported. A 304 is a successful run against
   the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
   filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
@@ -336,6 +345,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   a reached cap with more pages prevent complete confirmation. The signature includes the posting URL,
   visible title, location, remote and job-type markers, and teaser. Description-only edits without a
   corresponding list change are outside this signal.
+  Darwinbox reads pages of 50 and limits a board to 40 pages. A duplicate ID, inconsistent reported
+  total, or page cap prevents a complete confirmation. The observed public feed has no verified
+  India or tech selector. The crawler applies CR-5 and CR-6 after reading the list, using inline
+  descriptions when available. When a qualified row lacks its description, a stored list signature
+  gates the request to its public detail page. The detail must match the same posting.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
   tenant offers them, otherwise page and filter. The page cap is configurable per tenant. The crawler reads the
   lists before details. A new or changed eligible posting gets a detail fetch. Migration 017 stores a signature
@@ -384,7 +398,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
   count as missing. A company rename updates matching expiry fingerprints in the same transaction and
   preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
-  and contributes no misses. Freshteam also treats an empty list or invalid portal as a failure.
+  and contributes no misses. Freshteam and Darwinbox also treat an empty list or invalid portal as a failure.
   A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
@@ -415,6 +429,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Twelve Freshteam boards qualified with 137 India-tech postings at verification, bringing the roster to
   537 active boards and the scheduled forecast to 4 h 26 min 33 s.
   [Candidate and source receipts](../data/research/02c-3/)
+  **02c-4 (D-097).** Darwinbox promotion requires a complete public India-tech result, a reviewed
+  employer name and terms URL, and deduplication by board and company/domain against existing seeds.
+  Each promoted row records D-097 and the platform and employer terms URLs.
+  [Qualification receipts](../data/research/02c-4/)
   **Company opt-out.** Set `inactive_reason=company_opt_out_YYYY-MM-DD` in the affected active line
   of `data/seed_boards.csv`, using the request date, then run the standard crawler update with the
   approved commit (`bash tools/release/crawler-update.sh <full-sha>` from the orchestration folder).
