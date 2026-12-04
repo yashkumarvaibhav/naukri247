@@ -73,7 +73,7 @@ func (s *Store) BackfillLastChecked(ctx context.Context, evidence map[seed.Repor
 			return nil
 		}
 
-		// Both writes commit together. Hold job-write serialization so a live
+		// Hold job-write serialization so a live
 		// pass cannot race the inference made from first_seen_at and missed_runs.
 		const input = "unnest($1::bigint[], $2::timestamptz[]) AS plan(board_id, checked_at)"
 		if _, err := tx.Exec(ctx, `
@@ -82,7 +82,7 @@ func (s *Store) BackfillLastChecked(ctx context.Context, evidence map[seed.Repor
 			WHERE b.id = plan.board_id AND (b.last_ok_at IS NULL OR b.last_ok_at < plan.checked_at)`, ids, times); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE jobs.job_sources AS s
 			SET last_seen_at = CASE WHEN s.missed_runs = 0 AND s.first_seen_at <= plan.checked_at
 			                        THEN plan.checked_at ELSE 'epoch'::timestamptz END
@@ -90,7 +90,12 @@ func (s *Store) BackfillLastChecked(ctx context.Context, evidence map[seed.Repor
 			WHERE s.board_id = plan.board_id AND (
 				s.last_seen_at IS NULL OR
 				(s.last_seen_at = 'epoch'::timestamptz AND s.missed_runs = 0
-				 AND s.first_seen_at <= plan.checked_at AND s.last_seen_at < plan.checked_at))`, ids, times)
+				 AND s.first_seen_at <= plan.checked_at AND s.last_seen_at < plan.checked_at))`, ids, times); err != nil {
+			return err
+		}
+		// Publish the age rule atomically with the evidence, including the
+		// epoch fallback. Dry runs and failed writes leave the gate untouched.
+		_, err = tx.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES ON CONFLICT DO NOTHING`)
 		return err
 	})
 	return result, err

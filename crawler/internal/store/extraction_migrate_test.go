@@ -57,31 +57,7 @@ func TestFreshExtractionMigration(t *testing.T) {
 func TestUpgradeFrom003PreservesRows(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
-	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.pool.Exec(ctx, `CREATE SCHEMA jobs`); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"001_init.sql", "002_board_effort.sql", "003_domains.sql"} {
-		sqlText, err := migrations.FS.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		conn, err := s.pool.Acquire(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = execSQL(ctx, conn.Conn(), string(sqlText))
-		conn.Release()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		ver := name[:3]
-		if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.schema_migrations (version) VALUES ($1)`, ver); err != nil {
-			t.Fatal(err)
-		}
-	}
+	installMigrationFixture(t, ctx, s, []string{"001_init.sql", "002_board_effort.sql", "003_domains.sql"})
 	var companyID int64
 	if err := s.pool.QueryRow(ctx, `INSERT INTO jobs.companies (name, domain) VALUES ('Acme', 'acme.example') RETURNING id`).Scan(&companyID); err != nil {
 		t.Fatal(err)
@@ -145,6 +121,35 @@ func TestUpgradeFrom003PreservesRows(t *testing.T) {
 		t.Fatalf("upgrade versions %s", got)
 	}
 	assertPlatformCheckAndPublishedView(t, ctx, s)
+}
+
+func installMigrationFixture(t *testing.T, ctx context.Context, s *Store, names []string) {
+	t.Helper()
+	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `CREATE SCHEMA jobs`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		sqlText, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := s.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = execSQL(ctx, conn.Conn(), string(sqlText))
+		conn.Release()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		ver := name[:3]
+		if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.schema_migrations (version) VALUES ($1)`, ver); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestMigrationFillsPlatformGapAfter016(t *testing.T) {

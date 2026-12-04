@@ -2,10 +2,13 @@ package store
 
 import (
 	"context"
+	"io/fs"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
 func confirmFixtureJobs(t *testing.T, s *Store, companyID int64) {
@@ -25,6 +28,9 @@ func confirmFixtureJobs(t *testing.T, s *Store, companyID int64) {
 func TestLastCheckedTracksCompletePassesAndNewestSource(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
+	if _, err := s.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
 	company, gh, err := s.EnsureBoard(ctx, "Acme", "acme.example", "greenhouse", "acme", "", "", "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -154,5 +160,104 @@ func TestLastCheckedBackfillIsReadOnlyThenPreservesLiveEvidence(t *testing.T) {
 	apply()
 	if plan := backfill(false); plan[0].Evidence != "stored" || !plan[0].LastOKAt.After(at) {
 		t.Fatalf("backfill reverted a live confirmation: %+v", plan)
+	}
+}
+
+func TestMigration018ActivatesOnlyAfterCommittedBackfill(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installMigrationFixture(t, ctx, s, slices.DeleteFunc(names, func(name string) bool {
+		return name == "018_last_checked.sql"
+	}))
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`
+		WITH company AS (
+		    INSERT INTO jobs.companies (name, domain) VALUES ('Acme', 'acme.example') RETURNING id
+		), boards AS (
+		    INSERT INTO jobs.boards (company_id, platform, token)
+		    SELECT id, 'greenhouse', token FROM company
+		    CROSS JOIN unnest(ARRAY['two', 'four', 'eight', 'unknown']) AS board(token)
+		    RETURNING id, token
+		), listings AS (
+		    INSERT INTO jobs.jobs (company_id, title, work_mode, job_type, country_codes, domains, description_hash, content_hash)
+		    SELECT id, title, 'onsite', 'full-time', '{IN}', '{software_it}', '', ''
+		    FROM company CROSS JOIN unnest(ARRAY['two', 'four', 'eight', 'unknown', 'no-source']) AS listing(title)
+		    RETURNING id, title
+		)
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, content_hash, first_seen_at)
+		SELECT j.id, b.id, j.title, '', now()-interval '10 days'
+		FROM listings j JOIN boards b ON j.title=b.token`)
+	checkFeed := func(want []string) {
+		t.Helper()
+		var browse, matching []string
+		err := s.pool.QueryRow(ctx, `
+			SELECT ARRAY(SELECT title FROM jobs.published_jobs ORDER BY title),
+			       ARRAY(SELECT title FROM jobs.published_matching_jobs ORDER BY title)`).Scan(&browse, &matching)
+		if err != nil || !slices.Equal(browse, want) || !slices.Equal(matching, want) {
+			t.Fatalf("browse=%v matching=%v want=%v: %v", browse, matching, want, err)
+		}
+	}
+	legacyFeed := []string{"eight", "four", "no-source", "two", "unknown"}
+	checkFeed(legacyFeed)
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkFeed(legacyFeed)
+
+	var midnight time.Time
+	if err := s.pool.QueryRow(ctx, `
+		SELECT date_trunc('day', statement_timestamp(), 'Asia/Kolkata')`).Scan(&midnight); err != nil {
+		t.Fatal(err)
+	}
+	evidence := map[seed.ReportBoard]time.Time{
+		{Platform: "greenhouse", Key: "two"}:   midnight.AddDate(0, 0, -2),
+		{Platform: "greenhouse", Key: "four"}:  midnight.AddDate(0, 0, -4),
+		{Platform: "greenhouse", Key: "eight"}: midnight.AddDate(0, 0, -8),
+	}
+	if _, err := s.BackfillLastChecked(ctx, evidence, true); err != nil {
+		t.Fatal(err)
+	}
+	checkFeed(legacyFeed)
+
+	// Fail the final write after the board and source updates have run.
+	exec(`ALTER TABLE jobs.last_checked_backfill ADD CONSTRAINT fixture_abort CHECK (NOT singleton)`)
+	if _, err := s.BackfillLastChecked(ctx, evidence, false); err == nil {
+		t.Fatal("backfill unexpectedly committed")
+	}
+	checkFeed(legacyFeed)
+	var stamped int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(last_seen_at) FROM jobs.job_sources`).Scan(&stamped); err != nil || stamped != 0 {
+		t.Fatalf("failed backfill left %d source timestamps: %v", stamped, err)
+	}
+	exec(`ALTER TABLE jobs.last_checked_backfill DROP CONSTRAINT fixture_abort`)
+
+	if _, err := s.BackfillLastChecked(ctx, evidence, false); err != nil {
+		t.Fatal(err)
+	}
+	checkFeed([]string{"four", "two"})
+	for _, key := range []string{"two", "four"} {
+		var at time.Time
+		if err := s.pool.QueryRow(ctx, "SELECT last_checked_at FROM jobs.published_jobs WHERE title=$1", key).
+			Scan(&at); err != nil || !at.Equal(evidence[seed.ReportBoard{Platform: "greenhouse", Key: key}]) {
+			t.Fatalf("%s confirmation %v: %v", key, at, err)
+		}
+	}
+	var stored int
+	var unknown time.Time
+	if err := s.pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM jobs.jobs),
+		       (SELECT last_seen_at FROM jobs.job_sources WHERE source_job_id='unknown')`).
+		Scan(&stored, &unknown); err != nil || stored != len(legacyFeed) || unknown.Unix() != 0 {
+		t.Fatalf("stored=%d unknown=%v: %v", stored, unknown, err)
 	}
 }

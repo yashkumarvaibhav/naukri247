@@ -535,6 +535,26 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void migrationOnlyKeepsLegacyReadsAvailableWithoutAConfirmationDate() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+      try {
+        var cards = jobs(json("/api/jobs?q=Unchecked+Fixture"));
+        assertEquals(1, cards.size());
+        assertNull(cards.getFirst().get("lastCheckedAt"));
+        assertNull(json("/api/jobs/9027").get("lastCheckedAt"));
+        assertEquals(200, get("/api/jobs/9027/preview", null).statusCode());
+        jobs.stats = null;
+        assertEquals(25, ((Number) json("/api/stats").get("jobs")).intValue());
+      } finally {
+        s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+        jobs.stats = null;
+      }
+    }
+  }
+
+  @Test
   void publishedReadsUseTheSourceConfirmationAndRestoreAnUncheckedRole() throws Exception {
     assertEquals(
         2,

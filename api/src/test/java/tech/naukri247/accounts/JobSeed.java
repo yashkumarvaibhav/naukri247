@@ -397,6 +397,8 @@ public final class JobSeed {
               AT TIME ZONE 'Asia/Kolkata')
           WHERE job_id IN (9001, 9002, 9027)
           """);
+      statement.executeUpdate(
+          "INSERT INTO jobs.last_checked_backfill DEFAULT VALUES ON CONFLICT DO NOTHING");
     }
     applyFacts(c);
   }
