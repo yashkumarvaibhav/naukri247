@@ -6,7 +6,7 @@ import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { COVERAGE_CSS, SITE_CSS } from "./styles.ts";
+import { COVERAGE_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { visibleSavedJobs } from "./snapshot.ts";
@@ -120,7 +120,7 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <style>${SITE_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
+  <style>${SITE_CSS}${TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body>
   ${WAIT_TEMPLATE}
@@ -130,7 +130,7 @@ function shell(options: {
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -498,6 +498,7 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
       <p class="meta">${escapeHtml(job.company)}</p>
       <h1>${escapeHtml(job.title)}</h1>
       <div class="actions"><a class="btn primary" href="${escapeHtml(signInHref)}">Sign in to see the full job and apply</a></div>
+      <p class="meta">Sign in to save this job or track your application.</p>
     </article>`;
   return shell({
     title: `${job.title} — ${job.company} — naukri24x7`,
@@ -618,6 +619,16 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
     ${jobPanelHead(job, back, origin, applyBlock)}
     <div class="job-panel-scroll">
       ${saved}
+      <section class="job-tracker" data-job-tracker aria-label="Job actions">
+        <div class="tracker-actions" aria-label="Your choices">
+          <button class="btn tiny" type="button" data-track-action="save">Save</button>
+          <button class="btn tiny" type="button" data-track-action="applied">Applied</button>
+          <button class="btn tiny" type="button" data-track-action="hide">Hide</button>
+          <button class="btn tiny" type="button" data-track-action="not_interested">Not interested</button>
+        </div>
+        <p class="meta" data-track-status role="status"></p>
+        <div class="tracker-actions" data-track-extra></div>
+      </section>
       <article class="detail">
         ${facts ? `<dl class="job-facts">${facts}</dl>` : ""}
         ${about}
@@ -683,6 +694,7 @@ export function renderPrivacy(chrome: Chrome): string {
   <p>naukri24x7 is the job search service at naukri247.tech. Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
   <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. Your profile is private to your account in this pilot. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
   <p>When you save a search, we keep its filters and any name you give it in your account on the same Azure database. Unsaved search edits stay in the open For you view. You can delete a named search or reset the default to your profile from For you. Removed searches can remain in encrypted backups until those backups expire.</p>
+  <p>Your tracker, including application notes and referrals, is private to your account. You can remove an entry at any time. Closed-job entries are kept for six months after the posting closes, and deleting your account removes all tracker data from the live database.</p>
   <h2>Where it goes</h2><p>Account and profile records are stored in Azure Database for PostgreSQL in East Asia (Hong Kong), with the API in the same region. Cloudflare serves and protects the website and forwards account requests; your browser holds secure sign-in cookies and site preferences. Unsaved profile drafts stay only in the page memory until you save or leave. Personal data never goes to our shared crawl server.</p>
   <p>Resend sends verification and recovery email and receives the delivery address and message. Google receives sign-in information only if you choose Continue with Google; we request your verified email, name and stable Google identifier. We do not keep Google access tokens.</p>
   <h2>Resume imports and optional copies</h2><p>We read PDF and DOCX resumes in memory on the API server to create an editable draft. No imported profile is saved until you confirm it. Unsaved drafts and selected files stay only in page memory. We keep a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured and you tick “Keep a private copy of my resume” (off by default). When storage is off, the file is discarded after reading. The database stores metadata for retained copies, without extracted text. You can delete a retained copy from your profile at any time; deleting a copy does not remove your saved profile.</p>

@@ -1,0 +1,650 @@
+const statuses = [
+  ["saved", "Saved"], ["applied", "Applied"], ["assessment", "Assessment"],
+  ["interview", "Interview"], ["offer", "Offer"], ["rejected", "Rejected"],
+  ["withdrawn", "Withdrawn"], ["no_reply", "No reply"],
+] as const;
+
+const fields = [
+  ["appliedOn", "Applied date", "date", 0],
+  ["appliedAtUrl", "Where applied (link)", "url", 2000],
+  ["referralPerson", "Referral person", "text", 120],
+  ["referralContact", "Referral contact", "text", 254],
+  ["referralStatus", "Referral status", "select", 0],
+  ["notes", "Notes", "textarea", 4000],
+  ["nextStep", "Next step", "text", 240],
+  ["nextStepOn", "Next step date", "date", 0],
+  ["resumeVersion", "Resume version", "text", 120],
+] as const;
+
+interface Entry {
+  id: string;
+  jobId: string;
+  status: string;
+  title: string;
+  company: string;
+  location: string;
+  closedOn: string | null;
+  keptUntil: string | null;
+  appliedOn: string | null;
+  nextStep: string | null;
+  nextStepOn: string | null;
+}
+
+type Detail = Entry & Record<typeof fields[number][0], string | null> & {
+  version: number;
+  description: string;
+  jobLink: string;
+  timeline: { status: string; changedOn: string }[];
+};
+type Visibility = "visible" | "hidden" | "not_interested";
+type JobState = { visibility: Visibility; entry: { id: string; status: string } | null };
+type JobAction = "save" | "applied" | "hide" | "not_interested" | "show";
+
+export function groupTrackerEntries<T extends Pick<Entry, "status">>(
+  entries: T[], order: ReadonlyArray<readonly [string, string]> = statuses,
+) {
+  const groups = order.map(([status, label]) => ({ status, label, entries: [] as T[] }));
+  const byStatus = new Map(groups.map(group => [group.status, group.entries]));
+  for (const entry of entries) byStatus.get(entry.status)?.push(entry);
+  return groups;
+}
+
+export function trackerLink(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function trackerClient(
+  order: typeof statuses,
+  editorFields: typeof fields,
+  group: typeof groupTrackerEntries,
+  safeLink: typeof trackerLink,
+) {
+  const workspace = document.querySelector<HTMLElement>(".jobs-shell");
+  if (!workspace) return;
+  const lifetime = new AbortController();
+  const trackerNav = document.querySelector<HTMLAnchorElement>("#open-tracker");
+  const path = "/api/tracker";
+  let host: HTMLElement | null = null;
+  let main: HTMLElement | null = null;
+  let opener: HTMLElement | null = null;
+  let entries: Entry[] | null = null;
+  let editor: Detail | null = null;
+  let lastEntry: string | null = null;
+  let dirty = false;
+  let saving = false;
+  let turn = 0;
+  let sessionId = "";
+  let checkingSession = false;
+  let lastSessionCheck = 0;
+  const panels = new WeakMap<HTMLElement, { id: string; state: JobState; busy: boolean }>();
+  const notice = node("div", "", "tracker-toast");
+  const noticeText = node("p");
+  const noticeActions = node("div", "", "tracker-actions");
+  noticeText.setAttribute("role", "status");
+  notice.append(noticeText, noticeActions);
+  notice.hidden = true;
+  workspace.append(notice);
+  let undoId = "";
+
+  function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+  function button(text: string, click: () => void, className = "btn tiny") {
+    const el = node("button", text, className);
+    el.type = "button";
+    el.addEventListener("click", click);
+    return el;
+  }
+  function link(text: string, href: string) {
+    const el = node("a", text, "btn tiny");
+    el.href = href;
+    return el;
+  }
+  function label(status: string) {
+    return order.find(([key]) => key === status)?.[1] ?? status;
+  }
+  function date(value: string) {
+    const time = node("time", value);
+    time.dateTime = value;
+    return time;
+  }
+  function closed(entry: Entry) {
+    if (!entry.closedOn || !entry.keptUntil) return null;
+    const note = node("span", "", "tracker-closed");
+    note.append("Closed on ", date(entry.closedOn), " · kept until ", date(entry.keptUntil));
+    return note;
+  }
+  function openerEvent(trigger: HTMLElement, pane: "tracker" | "profile", entry?: string) {
+    workspace!.dispatchEvent(new CustomEvent("naukri247:open-context", { detail: { pane, trigger, entry } }));
+  }
+  function announce(text: string, action?: HTMLButtonElement) {
+    notice.hidden = !text;
+    noticeText.textContent = text;
+    noticeActions.replaceChildren(...(action ? [action] : []));
+  }
+  function previousStep() {
+    const el = button("← All applications", () => {
+      if (canLeave()) void loadList(true);
+    });
+    main?.prepend(el);
+  }
+  function stage(title: string, focus = false) {
+    if (!main) return null;
+    const heading = node("h1", title);
+    heading.tabIndex = -1;
+    main.classList.remove("tracker-editing");
+    main.replaceChildren(heading);
+    main.scrollTop = 0;
+    if (focus) heading.focus({ preventScroll: true });
+    return main;
+  }
+  function problem(container: HTMLElement, text: string, retry?: () => void) {
+    const message = node("p", text, "meta");
+    message.setAttribute("role", "status");
+    container.append(message);
+    if (retry) container.append(button("Try again", retry));
+  }
+  function signedOut() {
+    entries = null;
+    editor = null;
+    dirty = false;
+    const body = stage("Sign in to open your tracker", true);
+    body?.append(link("Sign in", "/signin?next=%2Fjobs%3Fpane%3Dtracker"));
+  }
+  function endSession() {
+    close(false, true);
+    announce("");
+    entries = null;
+    editor = null;
+    undoId = "";
+    sessionId = "";
+    lifetime.abort();
+    workspace!.querySelectorAll("[data-job-tracker]").forEach(element => element.remove());
+  }
+  async function checkSession() {
+    if (checkingSession || lifetime.signal.aborted || Date.now() - lastSessionCheck < 1500) return;
+    checkingSession = true;
+    lastSessionCheck = Date.now();
+    try {
+      const response = await fetch("/api/auth/me", { cache: "no-store", signal: lifetime.signal });
+      if (authFailure(response.status)) {
+        endSession();
+        location.assign("/signin");
+      } else if (response.ok) {
+        const identity = await response.json() as { authenticated?: boolean; sessionId?: string };
+        if (!identity.authenticated || sessionId && sessionId !== identity.sessionId) {
+          endSession();
+          location.assign("/signin");
+        } else sessionId = identity.sessionId ?? "";
+      }
+    } catch {
+      // An unreachable API leaves the current page available.
+    } finally {
+      checkingSession = false;
+    }
+  }
+  async function api<T>(endpoint: string, method = "GET", payload?: unknown) {
+    try {
+      const headers = new Headers({ accept: "application/json" });
+      if (method !== "GET") {
+        const session = await fetch("/api/auth/me", { cache: "no-store", signal: lifetime.signal });
+        if (!session.ok) return { status: session.status, data: null };
+        const info = await session.json() as { authenticated?: boolean; csrf?: string; sessionId?: string };
+        if (!info.authenticated || !info.csrf || sessionId && sessionId !== info.sessionId)
+          return { status: 401, data: null };
+        sessionId = info.sessionId ?? "";
+        headers.set("x-csrf-token", info.csrf);
+        headers.set("content-type", "application/json");
+      }
+      const response = await fetch(endpoint, {
+        method, headers, cache: "no-store", signal: lifetime.signal,
+        body: payload === undefined ? undefined : JSON.stringify(payload),
+      });
+      return { status: response.status, data: response.ok ? await response.json() as T : null };
+    } catch {
+      return { status: 503, data: null };
+    }
+  }
+  function authFailure(status: number) {
+    return status === 401 || status === 403;
+  }
+  function canLeave() {
+    if (saving) return false;
+    return !dirty || window.confirm("Discard your unsaved application changes?");
+  }
+  function close(history: boolean, switching = false) {
+    turn++;
+    host?.remove();
+    host = main = null;
+    entries = editor = null;
+    lastEntry = null;
+    dirty = saving = false;
+    const restore = opener?.isConnected ? opener : trackerNav;
+    opener = null;
+    if (switching) return;
+    workspace!.dispatchEvent(new CustomEvent("naukri247:context-changed", { detail: { pane: "tracker", open: false, history } }));
+    if (!workspace!.hasAttribute("data-visible-detail")) restore?.focus({ preventScroll: true });
+  }
+  function open(trigger: HTMLElement | null, history: boolean, entry?: string) {
+    if (host && entry && !canLeave()) return;
+    if (!host) {
+      opener = trigger;
+      host = node("div", "", "profile-panel tracker-panel");
+      host.id = "profile-panel";
+      host.tabIndex = -1;
+      host.dataset.jobsScroll = String(window.scrollY);
+      host.setAttribute("role", "dialog");
+      host.setAttribute("aria-label", "Application tracker");
+
+      const bar = node("div", "", "profile-panel-bar");
+      const profile = button("Profile", () => openerEvent(
+        document.querySelector<HTMLElement>("#open-profile") ?? profile, "profile",
+      ));
+      const results = button("Results", () => {});
+      results.dataset.resultsToggle = "";
+      results.setAttribute("aria-controls", "job-results");
+      const back = button("← Back to job", () => {});
+      back.dataset.backToJob = "";
+      back.hidden = true;
+      const expand = button("⤢", () => {}, "btn tiny pane-icon");
+      expand.dataset.paneExpand = "profile";
+      expand.setAttribute("aria-label", "Expand tracker");
+      const leave = button("×", () => { if (canLeave()) close(true); }, "btn tiny pane-icon");
+      leave.id = "profile-panel-close";
+      leave.setAttribute("aria-label", "Close");
+      bar.append(node("span", "Tracker", "panel-label"), profile, results, expand, leave, back);
+
+      main = node("section", "", "profile-app tracker-body");
+      main.id = "profile-panel-body";
+      host.append(bar, main);
+      workspace!.append(host);
+    }
+    workspace!.dispatchEvent(new CustomEvent("naukri247:context-changed", { detail: { pane: "tracker", open: true, history } }));
+    if (!host.hidden) host.querySelector<HTMLElement>("#profile-panel-close")?.focus({ preventScroll: true });
+    if (entry) void openEntry(entry);
+    else if (!main?.childElementCount) void loadList();
+  }
+
+  function renderList(focus = false) {
+    const current = entries ?? [];
+    editor = null;
+    dirty = false;
+    const body = stage("Application tracker", focus);
+    if (!body) return;
+    body.append(node("p", current.length === 1 ? "1 application" : current.length + " applications", "tracker-count meta"));
+    if (!current.length) {
+      const empty = node("section", "", "tracker-empty");
+      empty.append(node("h2", "Start with a job"), node("p", "Save a role to revisit it, or choose Applied on a job to track your progress."));
+      empty.append(button("Browse jobs", () => close(true), "btn primary"));
+      body.append(empty);
+      return;
+    }
+    const board = node("div", "", "tracker-board");
+    for (const lane of group(current, order)) {
+      const section = node("section", "", "tracker-lane");
+      const heading = node("h2", lane.label);
+      heading.id = "tracker-lane-" + lane.status;
+      const count = node("span", String(lane.entries.length), "tracker-lane-count");
+      count.setAttribute("aria-hidden", "true");
+      heading.append(" ", count);
+      section.setAttribute("aria-labelledby", heading.id);
+      section.append(heading);
+      if (!lane.entries.length) {
+        section.classList.add("tracker-lane-empty");
+        section.append(node("p", "No applications", "meta"));
+      } else {
+        const list = node("ul", "", "tracker-cards");
+        for (const entry of lane.entries) {
+          const item = node("li");
+          const edit = button(entry.title, () => void openEntry(entry.id), "tracker-card");
+          edit.dataset.trackerEntry = entry.id;
+          edit.append(node("span", [entry.company, entry.location].filter(Boolean).join(" · "), "meta"));
+          if (entry.nextStep) {
+            const next = node("span", entry.nextStep, "tracker-next");
+            if (entry.nextStepOn) next.append(" · ", date(entry.nextStepOn));
+            edit.append(next);
+          }
+          const expiry = closed(entry);
+          if (expiry) edit.append(expiry);
+          item.append(edit);
+          list.append(item);
+        }
+        section.append(list);
+      }
+      board.append(section);
+    }
+    body.append(board);
+    if (focus && lastEntry) {
+      Array.from(body.querySelectorAll<HTMLButtonElement>("[data-tracker-entry]"))
+        .find(el => el.dataset.trackerEntry === lastEntry)?.focus({ preventScroll: true });
+    }
+  }
+
+  async function loadList(focus = false) {
+    const request = ++turn;
+    const body = stage("Application tracker", focus);
+    if (!body) return;
+    editor = null;
+    dirty = false;
+    problem(body, "Loading your applications…");
+    body.setAttribute("aria-busy", "true");
+    const result = await api<Entry[]>(path);
+    if (request !== turn) return;
+    body.removeAttribute("aria-busy");
+    if (authFailure(result.status)) return signedOut();
+    if (result.data) {
+      entries = result.data;
+      renderList(focus);
+    } else {
+      if (entries) renderList(focus);
+      else stage("Application tracker", focus);
+      problem(body, "Your tracker is taking a break. Try again in a moment.", () => void loadList(true));
+    }
+  }
+
+  async function openEntry(id: string) {
+    const request = ++turn;
+    const body = stage("Application details", true);
+    if (!body) return;
+    editor = null;
+    dirty = false;
+    lastEntry = id;
+    previousStep();
+    problem(body, "Loading your application…");
+    body.setAttribute("aria-busy", "true");
+    const result = await api<Detail>(path + "/" + id);
+    if (request !== turn) return;
+    body.removeAttribute("aria-busy");
+    if (authFailure(result.status)) return signedOut();
+    if (!result.data) {
+      stage("Application details", true);
+      previousStep();
+      if (result.status === 404) problem(body, "This application is no longer available.");
+      else problem(body, "Your application is taking a break.", () => void openEntry(id));
+      return;
+    }
+    editor = result.data;
+    renderEditor(true);
+  }
+
+  function select(options: ReadonlyArray<readonly [string, string]>) {
+    const input = node("select");
+    for (const [key, text] of options) {
+      const option = node("option", text);
+      option.value = key;
+      input.append(option);
+    }
+    return input;
+  }
+
+  function renderEditor(focus = false) {
+    const entry = editor;
+    if (!entry) return;
+    const body = stage(entry.title, focus);
+    if (!body) return;
+    body.classList.add("tracker-editing");
+    previousStep();
+    body.append(node("p", [entry.company, entry.location].filter(Boolean).join(" · "), "tracker-company meta"));
+    const expiry = closed(entry);
+    if (expiry) body.append(expiry);
+    const source = safeLink(entry.jobLink);
+    if (source) {
+      const posting = link("Original posting ↗", source);
+      posting.target = "_blank";
+      posting.rel = "noopener noreferrer";
+      body.append(posting);
+    }
+    if (entry.description) {
+      const description = node("details", "", "tracker-snapshot");
+      description.append(node("summary", "Job description"), node("p", entry.description, "meta"));
+      body.append(description);
+    }
+
+    const layout = node("div", "", "tracker-editor");
+    const form = node("form", "", "tracker-fields");
+    form.setAttribute("aria-label", "Edit application");
+    const status = select(order);
+    status.name = "status";
+    status.value = entry.status;
+    const statusLabel = node("label", "Status", "tracker-field");
+    statusLabel.append(status);
+    form.append(statusLabel);
+    for (const [name, title, type, limit] of editorFields) {
+      const field = node("label", title, "tracker-field");
+      const input = type === "select" ? select([["", "No referral status"], ["asked", "Asked"], ["referred", "Referred"], ["declined", "Declined"]])
+        : type === "textarea" ? node("textarea") : node("input");
+      if (input instanceof HTMLInputElement) input.type = type;
+      if (limit && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.maxLength = limit;
+      if (input instanceof HTMLTextAreaElement) input.rows = 4;
+      input.name = name;
+      input.value = entry[name] ?? "";
+      field.append(input);
+      form.append(field);
+    }
+    form.addEventListener("input", () => { dirty = true; });
+    const tools = node("div", "", "tracker-actions tracker-form-actions");
+    const save = node("button", "Save changes", "btn primary");
+    save.type = "submit";
+    const remove = button("Remove application", () => {
+      if (!saving && window.confirm("Remove this application and its status history?")) void change("DELETE");
+    });
+    tools.append(save, remove);
+    const feedback = node("p", "", "meta tracker-feedback");
+    feedback.setAttribute("role", "status");
+    const retryTools = node("div", "", "tracker-actions");
+    form.append(tools, feedback, retryTools);
+
+    const timeline = node("section", "", "tracker-timeline");
+    const title = node("h2", "Status timeline");
+    const history = node("ol");
+    for (const item of [...entry.timeline].reverse()) {
+      const step = node("li");
+      step.append(node("strong", label(item.status)), date(item.changedOn));
+      history.append(step);
+    }
+    timeline.append(title, history);
+    layout.append(timeline, form);
+    body.append(layout);
+    form.addEventListener("submit", event => { event.preventDefault(); void change("PUT"); });
+
+    async function change(method: "PUT" | "DELETE") {
+      if (!entry || saving) return;
+      const data = Object.fromEntries(new FormData(form));
+      if (method === "PUT" && data.appliedAtUrl && !safeLink(String(data.appliedAtUrl).trim())) {
+        feedback.textContent = "Use an HTTP or HTTPS link for where you applied.";
+        form.querySelector<HTMLElement>('[name="appliedAtUrl"]')?.focus();
+        return;
+      }
+      saving = save.disabled = remove.disabled = true;
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")
+        .forEach(input => { input.disabled = true; });
+      retryTools.replaceChildren();
+      feedback.textContent = method === "PUT" ? "Saving changes…" : "Removing application…";
+      const request = turn;
+      const result = await api<Detail>(path + "/" + entry.id, method, method === "PUT"
+        ? { ...data, version: entry.version } : {});
+      if (request !== turn) return;
+      saving = save.disabled = remove.disabled = false;
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")
+        .forEach(input => { input.disabled = false; });
+      if (authFailure(result.status)) return signedOut();
+      if (!result.data) {
+        feedback.textContent = result.status === 409
+          ? "This entry changed in another tab. Reload it before saving again."
+          : result.status === 404 ? "This application is no longer available."
+            : method === "PUT" ? "Changes couldn’t be saved. Your draft is still here."
+              : "The application couldn’t be removed. Try again.";
+        if (result.status === 409) retryTools.append(button("Reload entry", () => {
+          if (canLeave()) void openEntry(entry.id);
+        }));
+        else if (result.status !== 404) retryTools.append(button("Try again", () => void change(method)));
+        return;
+      }
+      dirty = false;
+      entries = null;
+      if (method === "DELETE") {
+        void loadList(true);
+        announce("Application removed.");
+      } else {
+        editor = result.data;
+        renderEditor();
+        const updated = main?.querySelector<HTMLElement>(".tracker-feedback");
+        if (updated) updated.textContent = "Changes saved.";
+        main?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+      }
+      refreshJob();
+    }
+  }
+
+  function paintJob(section: HTMLElement, item: { id: string; state: JobState; busy: boolean }, note = "", retry?: () => void) {
+    if (!section.isConnected || lifetime.signal.aborted) return;
+    const { state, busy } = item;
+    const status = section.querySelector<HTMLElement>("[data-track-status]")!;
+    const extra = section.querySelector<HTMLElement>("[data-track-extra]")!;
+    for (const action of section.querySelectorAll<HTMLButtonElement>("[data-track-action]")) {
+      action.disabled = busy;
+      const key = action.dataset.trackAction;
+      if (key === "save") action.setAttribute("aria-pressed", String(!!state.entry));
+      if (key === "hide") action.setAttribute("aria-pressed", String(state.visibility === "hidden"));
+      if (key === "not_interested") action.setAttribute("aria-pressed", String(state.visibility === "not_interested"));
+    }
+    status.textContent = note || (state.visibility !== "visible" ? visibilityText(state.visibility)
+      : state.entry ? label(state.entry.status) + " in your tracker." : "");
+    const existing = extra.querySelector<HTMLElement>(":focus");
+    const focusText = existing?.textContent;
+    extra.replaceChildren();
+    if (state.visibility !== "visible" && !busy) extra.append(button("Undo", () => void act(item.id, "show", section)));
+    if (state.entry && !busy) extra.append(button("Open tracker entry", () => openerEvent(
+      document.activeElement as HTMLElement, "tracker", state.entry!.id,
+    )));
+    if (retry) extra.append(button("Try again", retry));
+    if (focusText) Array.from(extra.querySelectorAll("button")).find(el => el.textContent === focusText)?.focus();
+  }
+  function visibilityText(visibility: Visibility) {
+    return visibility === "hidden" ? "Job hidden from your results." : "Marked not interested.";
+  }
+  function visibility(id: string, hidden: boolean, committed = false) {
+    workspace!.dispatchEvent(new CustomEvent("naukri247:job-visibility", { detail: { id, hidden, committed } }));
+  }
+  function currentJob(id?: string) {
+    const section = workspace!.querySelector<HTMLElement>("[data-job-tracker]");
+    return section && (!id || panels.get(section)?.id === id) ? section : null;
+  }
+  async function refreshJob() {
+    const section = currentJob();
+    const item = section ? panels.get(section) : null;
+    if (!section || !item || item.busy) return;
+    const prior = item.state;
+    const result = await api<JobState>(path + "/jobs/" + item.id);
+    if (item.busy || item.state !== prior || !section.isConnected || lifetime.signal.aborted) return;
+    if (authFailure(result.status)) {
+      paintJob(section, item, "Sign in to save or track this job.");
+      section.querySelector("[data-track-extra]")?.append(link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
+    } else if (result.data) {
+      item.state = result.data;
+      if (item.state.visibility !== "visible") visibility(item.id, true);
+      paintJob(section, item);
+    } else {
+      paintJob(section, item, "Job actions are temporarily unavailable.", () => void refreshJob());
+    }
+  }
+  async function act(id: string, action: JobAction, section: HTMLElement | null = currentJob(id)) {
+    const item = (section && panels.get(section)) ?? { id, state: { visibility: "hidden", entry: null } as JobState, busy: false };
+    if (item.busy || lifetime.signal.aborted) return;
+    const prior = item.state;
+    const suppression = action === "hide" || action === "not_interested" || action === "show";
+    const next = action === "hide" ? "hidden" : action === "show" ? "visible" : "not_interested";
+    const trigger = document.activeElement as HTMLElement;
+    item.busy = true;
+    if (suppression) visibility(id, next !== "visible");
+    if (section) paintJob(section, item, "Updating…");
+    const result = await api<JobState>(path + "/jobs/" + id, "PUT", { action });
+    if (lifetime.signal.aborted) return;
+    item.busy = false;
+    if (!result.data) {
+      if (suppression) visibility(id, prior.visibility !== "visible");
+      const retry = () => { void act(id, action, currentJob(id)); };
+      const failure = authFailure(result.status) ? "Sign in to save or track this job." : "That change couldn’t be saved.";
+      if (section?.isConnected) {
+        paintJob(section, item, failure, authFailure(result.status) ? undefined : retry);
+        if (authFailure(result.status)) section.querySelector("[data-track-extra]")?.append(link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
+      } else announce(failure, button("Try again", retry));
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+      return;
+    }
+    item.state = result.data;
+    if (suppression) {
+      visibility(id, item.state.visibility !== "visible", true);
+      if (item.state.visibility === "visible") {
+        if (undoId === id) undoId = "";
+        announce("Job restored to your results.");
+      } else {
+        undoId = id;
+        announce(visibilityText(item.state.visibility), button("Undo", () => void act(id, "show")));
+      }
+    }
+    const active = section?.isConnected && currentJob(id) === section;
+    if (active && section) {
+      paintJob(section, item, action === "show" ? "Job restored to your results." : "");
+      if (action === "applied" && item.state.entry) openerEvent(trigger, "tracker", item.state.entry.id);
+      else if (action === "hide" || action === "not_interested") section.querySelector<HTMLButtonElement>("[data-track-extra] button")?.focus();
+      else if (trigger.isConnected) trigger.focus({ preventScroll: true });
+      else if (action === "show") section.querySelector<HTMLButtonElement>('[data-track-action="hide"]')?.focus();
+    }
+    if (!suppression && host && !editor) void loadList();
+  }
+
+  function mountJob() {
+    const section = currentJob();
+    if (!section || panels.has(section)) return;
+    const id = section.closest<HTMLElement>("#job-panel")?.dataset.jobId ?? "";
+    if (!/^[1-9][0-9]{0,17}$/.test(id)) {
+      section.hidden = true;
+      return;
+    }
+    panels.set(section, { id, state: { visibility: "visible", entry: null }, busy: false });
+    void refreshJob();
+  }
+  const observer = new MutationObserver(mountJob);
+  observer.observe(workspace, { childList: true, subtree: true });
+  mountJob();
+  workspace.addEventListener("click", event => {
+    if (!(event.target instanceof Element)) return;
+    const action = event.target.closest<HTMLButtonElement>("[data-track-action]");
+    const section = action?.closest<HTMLElement>("[data-job-tracker]");
+    if (!section || !action) return;
+    const item = panels.get(section);
+    if (item) void act(item.id, action.dataset.trackAction as JobAction, section);
+  });
+  trackerNav?.addEventListener("click", event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
+    event.preventDefault();
+    openerEvent(trackerNav, "tracker");
+  });
+  workspace.addEventListener("naukri247:tracker-request", event => {
+    const action = (event as CustomEvent<{ open: boolean; history: boolean; switching?: boolean; trigger?: HTMLElement; entry?: string }>).detail;
+    if (action.open) open(action.trigger ?? trackerNav, action.history, action.entry);
+    else if (canLeave()) close(action.history, action.switching);
+    else event.preventDefault();
+  });
+  if (new URLSearchParams(location.search).get("pane") === "tracker") open(trackerNav, false);
+  void checkSession();
+  window.addEventListener("focus", () => void checkSession());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void checkSession();
+  });
+  window.addEventListener("naukri247-signout", endSession);
+  window.addEventListener("pagehide", () => { observer.disconnect(); endSession(); });
+}
+
+export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(fields)},${groupTrackerEntries.toString()},${trackerLink.toString()});`;

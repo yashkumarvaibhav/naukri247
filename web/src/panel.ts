@@ -20,13 +20,19 @@ export const JOB_PANEL_SCRIPT = `(function(){
   var stale = false;
   var restoringFocus = false;
   var start = new URLSearchParams(location.search);
-  var contextWanted = start.get("pane") === "profile";
+  var contextWanted = contextFrom(start);
   var focusedPane = contextWanted && start.get("focus") !== "job" ? "context" : "detail";
   var expanded = expansion(start);
   var jobWidth = 540;
   var profileWidth = 440;
   var loadList = root.querySelector(":scope > .browse");
-  if (!loadList) contextWanted = false;
+  if (!loadList && contextWanted === "profile") contextWanted = "";
+  var suppressed = new Set();
+  var refreshAllOnRestore = false;
+  function contextFrom(params) {
+    var value = params.get("pane");
+    return value === "profile" || value === "tracker" ? value : "";
+  }
   function preference(key, value) {
     try {
       if (value !== undefined) sessionStorage.setItem("naukri247-" + key, value);
@@ -44,7 +50,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function workspaceHref(list, id) {
     var url = new URL(id ? jobHref(id, list) : list, location.origin);
     var params = url.searchParams;
-    if (contextWanted) params.set("pane", "profile");
+    if (contextWanted) params.set("pane", contextWanted);
+    if (root.hasAttribute("data-job-page") && id) params.set("layout", "job");
     if (contextWanted && id && focusedPane === "detail") params.set("focus", "job");
     if (expanded === "detail" && id || expanded === "profile" && contextWanted) params.set("layout", expanded);
     return url.pathname + url.search;
@@ -61,12 +68,26 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (write && contextWanted && detailPane()) writeWorkspace(false);
     syncChrome();
   }
-  function closeContext() {
-    root.dispatchEvent(new CustomEvent("naukri247:profile-request", { detail: { open: false, history: true } }));
+  function switchContext(next, write, trigger, entry) {
+    if (contextWanted && contextWanted !== next) {
+      var close = new CustomEvent("naukri247:" + contextWanted + "-request", {
+        cancelable: true, detail: { open: false, history: write && !next, switching: !!next }
+      });
+      if (!root.dispatchEvent(close)) return false;
+    }
+    if (next) root.dispatchEvent(new CustomEvent("naukri247:" + next + "-request", {
+      detail: { open: true, history: write, trigger: trigger, entry: entry }
+    }));
+    return true;
   }
-  root.addEventListener("naukri247:profile-changed", function(event) {
+  function closeContext() { switchContext("", true); }
+  root.addEventListener("naukri247:open-context", function(event) {
     var action = event.detail;
-    contextWanted = action.open;
+    switchContext(action.pane, true, action.trigger, action.entry);
+  });
+  root.addEventListener("naukri247:context-changed", function(event) {
+    var action = event.detail;
+    contextWanted = action.open ? action.pane : "";
     if (action.open) {
       if (action.history) { focusedPane = "context"; if (expanded === "detail") expanded = ""; }
     } else {
@@ -78,6 +99,23 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (action.history) writeWorkspace(action.open);
     if (!action.open && detailPane() && !detailPane().hidden) focusTitle(detailPane());
   });
+  root.addEventListener("naukri247:job-visibility", function(event) {
+    var action = event.detail;
+    if (action.hidden) suppressed.add(action.id);
+    else suppressed.delete(action.id);
+    syncChrome();
+    if (!action.committed || !loadList) return;
+    if (matching?.refreshVisibility()) refreshAllOnRestore = true;
+    else updateResults(listHref, false, false);
+  });
+  function paintVisibility() {
+    root.querySelectorAll(".cards a.card").forEach(function(card) {
+      card.hidden = suppressed.has(jobIdFrom(card.getAttribute("href")));
+    });
+    root.querySelectorAll(".matching-band").forEach(function(group) {
+      group.hidden = !group.querySelector("a.card:not([hidden])");
+    });
+  }
   root.addEventListener("focusin", activateFromEvent);
   root.addEventListener("pointerdown", activateFromEvent);
   function activateFromEvent(event) {
@@ -117,7 +155,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
   function jobHref(id, list) {
     return "/jobs/" + id + "?from=" + encodeURIComponent(list);
   }
-  function cards() { return Array.from(root.querySelectorAll(".cards a.card")); }
+  function cards() { return Array.from(root.querySelectorAll(".cards a.card:not([hidden])")); }
   function cardFor(id) { return cards().find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; }); }
   function nearby(panel) {
     var page = cards();
@@ -148,12 +186,13 @@ export const JOB_PANEL_SCRIPT = `(function(){
   }
   function syncChrome() {
     measureHeader();
+    paintVisibility();
     var job = detailPane();
     var profile = contextPane();
     var browse = root.querySelector(":scope > .browse");
     var phone = narrow.matches;
     var available = root.getBoundingClientRect().width;
-    var columns = phone || available < MIN_LIST + MIN_JOB + SPLIT ? 0 :
+    var columns = phone || !loadList && !!profile || available < MIN_LIST + MIN_JOB + SPLIT ? 0 :
       window.innerWidth >= 1500 && available >= MIN_LIST + MIN_JOB + MIN_PROFILE + SPLIT * 2 ? 2 : 1;
     var revealJob = !!job;
     var revealProfile = !!profile;
@@ -189,7 +228,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       var isExpanded = expanded === button.dataset.paneExpand;
       button.hidden = !columns;
       button.setAttribute("aria-expanded", String(isExpanded));
-      button.setAttribute("aria-label", isExpanded ? "Restore panels" : button.dataset.paneExpand === "detail" ? "Expand job" : "Expand profile");
+      button.setAttribute("aria-label", isExpanded ? "Restore panels" : button.dataset.paneExpand === "detail" ? "Expand job" : contextWanted === "tracker" ? "Expand tracker" : "Expand profile");
     });
     document.querySelectorAll("[data-panel-inert]").forEach(function(element) {
       element.removeAttribute("inert");
@@ -282,7 +321,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     } else if (split) { split.remove(); split = null; }
     if (side && revealProfile && (list || revealJob)) {
       if (!profileSplit) {
-        profileSplit = newSplit("Resize profile panel", "profile-panel-body");
+        profileSplit = newSplit("Resize " + (contextWanted === "tracker" ? "tracker" : "profile") + " panel", "profile-panel-body");
         profileSplit.classList.add("profile-split");
         profile.appendChild(profileSplit);
       }
@@ -809,6 +848,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     listFlight?.abort();
     clearTimeout(filterTimer);
     warm.clear();
+    suppressed.clear();
     root.replaceChildren();
     document.title = "naukri24x7";
   }
@@ -876,7 +916,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (expand && root.contains(expand)) { toggleExpansion(expand.dataset.paneExpand); return; }
     if (target.closest("[data-back-to-job]")) { closeContext(); return; }
     if (target.closest("[data-jobs-profile]")) {
-      root.dispatchEvent(new CustomEvent("naukri247:profile-request", { detail: { open: true, history: true, trigger: target.closest("[data-jobs-profile]") } }));
+      switchContext("profile", true, target.closest("[data-jobs-profile]"));
       return;
     }
     var step = target.closest("[data-job-step]");
@@ -956,13 +996,12 @@ export const JOB_PANEL_SCRIPT = `(function(){
     stopWarming();
     var href = location.pathname + location.search;
     var params = new URLSearchParams(location.search);
-    var wantsContext = params.get("pane") === "profile";
+    var wantsContext = contextFrom(params);
     var nextFocus = wantsContext && params.get("focus") !== "job" ? "context" : "detail";
     var previousExpansion = expanded;
     expanded = expansion(params);
     if (wantsContext !== contextWanted) {
-      var command = new CustomEvent("naukri247:profile-request", { cancelable: true, detail: { open: wantsContext, history: false } });
-      if (!root.dispatchEvent(command)) { expanded = previousExpansion; writeWorkspace(true); return; }
+      if (!switchContext(wantsContext, false)) { expanded = previousExpansion; writeWorkspace(true); return; }
     }
     contextWanted = wantsContext;
     focusedPane = nextFocus;
@@ -1009,6 +1048,11 @@ export const JOB_PANEL_SCRIPT = `(function(){
         syncListContext(panel);
         if (settled) paintOutsideResults(panel, !cardFor(panel.dataset.jobId));
       }
+    },
+    restoreAll: function() {
+      if (!refreshAllOnRestore) return;
+      refreshAllOnRestore = false;
+      updateResults(listHref, false, false);
     },
     leave: function(path) { scrub(); location.assign(path); }
   }, ${FOR_YOU_CONFIG});

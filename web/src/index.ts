@@ -10,13 +10,15 @@ const loaded = loadPreview(snapshotJson, metaJson);
 export default {
   async fetch(request: Request, env: import("./accounts.ts").AccountEnv): Promise<Response> {
     const path = new URL(request.url).pathname;
+    const logPath = path.startsWith("/api/tracker") ? "/api/tracker"
+      : path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path;
     const started = Date.now();
     try {
       const response = fontResponse(request, fonts) ?? await handleRequest(request, loaded, env);
       console.log(JSON.stringify({
         event: "request",
         method: request.method,
-        path: path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path,
+        path: logPath,
         status: response.status,
         ms: Date.now() - started,
       }));
@@ -25,7 +27,7 @@ export default {
       console.error(JSON.stringify({
         event: "request_failed",
         method: request.method,
-        path: path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path,
+        path: logPath,
         ms: Date.now() - started,
       }));
       return renderFailure();
