@@ -5,7 +5,8 @@
 ## Progress
 
 - The source register was recorded before harvesting. Discovery resumed from completed Common Crawl pages under `run02b/`.
-- The discovery and verification code passed crawler CI on `cae62125afac6ab7fc84daddb866f9d3c9e9ae18`. Seed promotion and final receipts are pending live verification. [Crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47249803608)
+- Discovery covered all 42 archive-and-host combinations and selected 3,000 of 11,934 new supported board identities. The verification resumed at 07:55 IST with 144 prior receipts from `run02b/receipts/`. The active pass writes each board to `run02b/receipts/progress.jsonl`. Seed promotion and the final receipts are pending.
+- The code passed crawler CI on `01b857562ec34cf610c673cf9a534fa734df6707`. [Crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47251382437)
 
 ## Source policy and discovery
 
