@@ -23,8 +23,11 @@ final class TrackerController {
       JsonMapper.builder(
               JsonFactory.builder()
                   .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                  .streamReadConstraints(StreamReadConstraints.builder()
-                      .maxNestingDepth(4).maxStringLength(5000).build())
+                  .streamReadConstraints(
+                      StreamReadConstraints.builder()
+                          .maxNestingDepth(4)
+                          .maxStringLength(5000)
+                          .build())
                   .build())
           .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
           .build();
@@ -50,36 +53,40 @@ final class TrackerController {
   }
 
   @GetMapping("/{id}")
-  Map<String, Object> entry(HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
+  Map<String, Object> entry(
+      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
     var result = tracker.entry(AccountController.session(req), entryId(id));
     AccountController.refresh(req, res);
     return result;
   }
 
   @PutMapping("/{id}")
-  Map<String, Object> update(HttpServletRequest req, HttpServletResponse res, @PathVariable String id)
-      throws IOException {
+  Map<String, Object> update(
+      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) throws IOException {
     var result = tracker.update(AccountController.session(req), entryId(id), body(req));
     AccountController.refresh(req, res);
     return result;
   }
 
   @DeleteMapping("/{id}")
-  Map<String, Object> delete(HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
+  Map<String, Object> delete(
+      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
     tracker.delete(AccountController.session(req), entryId(id));
     AccountController.refresh(req, res);
     return Map.of("deleted", true);
   }
 
   @GetMapping("/jobs/{slug}")
-  Map<String, Object> state(HttpServletRequest req, HttpServletResponse res, @PathVariable String slug) {
+  Map<String, Object> state(
+      HttpServletRequest req, HttpServletResponse res, @PathVariable String slug) {
     var result = tracker.jobState(AccountController.session(req), slug);
     AccountController.refresh(req, res);
     return result;
   }
 
   @PutMapping("/jobs/{slug}")
-  Map<String, Object> act(HttpServletRequest req, HttpServletResponse res, @PathVariable String slug)
+  Map<String, Object> act(
+      HttpServletRequest req, HttpServletResponse res, @PathVariable String slug)
       throws IOException {
     var result = tracker.act(AccountController.session(req), slug, body(req));
     AccountController.refresh(req, res);

@@ -13,11 +13,22 @@ import tools.jackson.databind.JsonNode;
 @Service
 final class Tracker {
   static String visibleJob(String idColumn) {
-    return "NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=? AND action.job_id="
-        + idColumn + ")";
+    return "NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=? AND"
+               + " action.job_id="
+        + idColumn
+        + ")";
   }
+
   private static final Set<String> STATUSES =
-      Set.of("saved", "applied", "assessment", "interview", "offer", "rejected", "withdrawn", "no_reply");
+      Set.of(
+          "saved",
+          "applied",
+          "assessment",
+          "interview",
+          "offer",
+          "rejected",
+          "withdrawn",
+          "no_reply");
   private static final Set<String> ACTIONS =
       Set.of("save", "applied", "hide", "not_interested", "show");
   private static final Set<String> REFERRALS = Set.of("asked", "referred", "declined");
@@ -56,14 +67,19 @@ final class Tracker {
   List<Map<String, Object>> list(String session) {
     return withUser(
         session,
-        user -> db.queryForList(SUMMARY + ACTIVE + " ORDER BY updated_at DESC, entry.id", accounts.now(), user));
+        user ->
+            db.queryForList(
+                SUMMARY + ACTIVE + " ORDER BY updated_at DESC, entry.id", accounts.now(), user));
   }
 
   List<String> suppressed(String session) {
     return withUser(
         session,
-        user -> db.queryForList(
-            "SELECT CAST(job_id AS text) FROM app.job_actions WHERE user_id=?", String.class, user));
+        user ->
+            db.queryForList(
+                "SELECT CAST(job_id AS text) FROM app.job_actions WHERE user_id=?",
+                String.class,
+                user));
   }
 
   Map<String, Object> entry(String session, UUID id) {
@@ -84,9 +100,12 @@ final class Tracker {
   }
 
   private Map<String, Object> owned(long user, UUID id, boolean lock) {
-    var rows = db.queryForList(
-        SUMMARY + DETAILS + ACTIVE + " AND entry.id=?" + (lock ? " FOR UPDATE OF entry" : ""),
-        accounts.now(), user, id);
+    var rows =
+        db.queryForList(
+            SUMMARY + DETAILS + ACTIVE + " AND entry.id=?" + (lock ? " FOR UPDATE OF entry" : ""),
+            accounts.now(),
+            user,
+            id);
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     return rows.getFirst();
   }
@@ -100,18 +119,28 @@ final class Tracker {
           if (!body.path("version").isIntegralNumber() || !body.path("version").canConvertToInt())
             throw invalid("version");
           int version = (int) old.get("version");
-          if (body.path("version").intValue() != version) throw new ApiError(409, "tracker_changed");
+          if (body.path("version").intValue() != version)
+            throw new ApiError(409, "tracker_changed");
           db.update(
               """
               UPDATE app.applications SET status=?, version=?, applied_on=?, applied_at_url=?,
                 referral_person=?, referral_contact=?, referral_status=?, notes=?, next_step=?,
                 next_step_on=?, resume_version=?, updated_at=? WHERE user_id=? AND id=?
               """,
-              status, version + 1, date(body, "appliedOn"), link(body, "appliedAtUrl"),
-              field(body, "referralPerson", 120), field(body, "referralContact", 254),
-              choice(body, "referralStatus", REFERRALS, false), field(body, "notes", 4000),
-              field(body, "nextStep", 240), date(body, "nextStepOn"),
-              field(body, "resumeVersion", 120), accounts.now(), user, id);
+              status,
+              version + 1,
+              date(body, "appliedOn"),
+              link(body, "appliedAtUrl"),
+              field(body, "referralPerson", 120),
+              field(body, "referralContact", 254),
+              choice(body, "referralStatus", REFERRALS, false),
+              field(body, "notes", 4000),
+              field(body, "nextStep", 240),
+              date(body, "nextStepOn"),
+              field(body, "resumeVersion", 120),
+              accounts.now(),
+              user,
+              id);
           if (!status.equals(old.get("status"))) recordStatus(id, version + 1, status);
           return detail(user, id);
         });
@@ -133,11 +162,15 @@ final class Tracker {
   }
 
   private Map<String, Object> state(long user, long job) {
-    var entries = db.queryForList(
-        "SELECT entry.id, status" + ACTIVE + " AND entry.job_id=?", accounts.now(), user, job);
-    var visibility = db.queryForList(
-        "SELECT visibility FROM app.job_actions WHERE user_id=? AND job_id=?", String.class,
-        user, job);
+    var entries =
+        db.queryForList(
+            "SELECT entry.id, status" + ACTIVE + " AND entry.job_id=?", accounts.now(), user, job);
+    var visibility =
+        db.queryForList(
+            "SELECT visibility FROM app.job_actions WHERE user_id=? AND job_id=?",
+            String.class,
+            user,
+            job);
     var out = new LinkedHashMap<String, Object>();
     out.put("visibility", visibility.isEmpty() ? "visible" : visibility.getFirst());
     out.put("entry", entries.isEmpty() ? null : entries.getFirst());
@@ -152,17 +185,22 @@ final class Tracker {
           String action = choice(body, "action", ACTIONS, true);
           switch (action) {
             case "save", "applied" -> start(user, job, action);
-            case "show" -> db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=?", user, job);
+            case "show" ->
+                db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=?", user, job);
             default -> {
-              if (!Boolean.TRUE.equals(jobs.read.queryForObject(
-                  "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=?)", Boolean.class, job)))
-                throw new ApiError(404, "not_found");
+              if (!Boolean.TRUE.equals(
+                  jobs.read.queryForObject(
+                      "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=?)",
+                      Boolean.class,
+                      job))) throw new ApiError(404, "not_found");
               db.update(
                   """
                   INSERT INTO app.job_actions (user_id,job_id,visibility) VALUES (?,?,?)
                   ON CONFLICT (user_id,job_id) DO UPDATE SET visibility=excluded.visibility
                   """,
-                  user, job, action.equals("hide") ? "hidden" : "not_interested");
+                  user,
+                  job,
+                  action.equals("hide") ? "hidden" : "not_interested");
             }
           }
           return state(user, job);
@@ -172,9 +210,12 @@ final class Tracker {
   private void start(long user, long job, String action) {
     String status = action.equals("save") ? "saved" : "applied";
     LocalDate today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
-    var prior = db.queryForList(
-        "SELECT entry.id, status, version" + ACTIVE + " AND entry.job_id=? FOR UPDATE OF entry",
-        accounts.now(), user, job);
+    var prior =
+        db.queryForList(
+            "SELECT entry.id, status, version" + ACTIVE + " AND entry.job_id=? FOR UPDATE OF entry",
+            accounts.now(),
+            user,
+            job);
     if (!prior.isEmpty()) {
       var row = prior.getFirst();
       if (status.equals("applied") && row.get("status").equals("saved")) {
@@ -183,21 +224,29 @@ final class Tracker {
         db.update(
             "UPDATE app.applications SET status=?,version=?,applied_on=COALESCE(applied_on,?),"
                 + "updated_at=? WHERE user_id=? AND id=?",
-            status, version, today, accounts.now(), user, id);
+            status,
+            version,
+            today,
+            accounts.now(),
+            user,
+            id);
         recordStatus(id, version, status);
       }
       return;
     }
     UUID id = UUID.randomUUID();
-    var postings = jobs.read.query(
-        "SELECT title,company,locations,apply_url,description FROM jobs.published_jobs WHERE id=?",
-        (rs, i) -> new Snapshot(
-            Jobs.clip(rs.getString("title"), 300, "Untitled role"),
-            Jobs.clip(rs.getString("company"), 200, "Company not stated"),
-            Jobs.clip(String.join(", ", Jobs.locations(rs.getArray("locations"))), 480, ""),
-            Objects.toString(httpLink(rs.getString("apply_url")), ""),
-            Jobs.clip(Jobs.description(rs.getBytes("description")).value(), 1000, "")),
-        job);
+    var postings =
+        jobs.read.query(
+            "SELECT title,company,locations,apply_url,description FROM jobs.published_jobs WHERE"
+                + " id=?",
+            (rs, i) ->
+                new Snapshot(
+                    Jobs.clip(rs.getString("title"), 300, "Untitled role"),
+                    Jobs.clip(rs.getString("company"), 200, "Company not stated"),
+                    Jobs.clip(String.join(", ", Jobs.locations(rs.getArray("locations"))), 480, ""),
+                    Objects.toString(httpLink(rs.getString("apply_url")), ""),
+                    Jobs.clip(Jobs.description(rs.getBytes("description")).value(), 1000, "")),
+            job);
     if (postings.isEmpty()) throw new ApiError(404, "not_found");
     var post = postings.getFirst();
     db.update(
@@ -206,17 +255,30 @@ final class Tracker {
           (id,user_id,job_id,status,title,company,location,job_link,description,applied_on,updated_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?)
         """,
-        id, user, job, status, post.title(), post.company(), post.location(), post.link(),
-        post.description(), status.equals("applied") ? today : null, accounts.now());
+        id,
+        user,
+        job,
+        status,
+        post.title(),
+        post.company(),
+        post.location(),
+        post.link(),
+        post.description(),
+        status.equals("applied") ? today : null,
+        accounts.now());
     recordStatus(id, 1, status);
   }
 
-  private record Snapshot(String title, String company, String location, String link, String description) {}
+  private record Snapshot(
+      String title, String company, String location, String link, String description) {}
 
   private void recordStatus(UUID id, int version, String status) {
     db.update(
         "INSERT INTO app.application_status_history VALUES (?,?,?,?)",
-        id, version, status, accounts.now());
+        id,
+        version,
+        status,
+        accounts.now());
   }
 
   @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT10M")
@@ -248,7 +310,8 @@ final class Tracker {
     if (node == null || node.isNull()) return null;
     if (!node.isTextual()) throw invalid(name);
     String text = node.asString();
-    if (text.length() > limit || text.chars().anyMatch(c -> c < 32 && c != '\r' && c != '\n' && c != '\t'))
+    if (text.length() > limit
+        || text.chars().anyMatch(c -> c < 32 && c != '\r' && c != '\n' && c != '\t'))
       throw invalid(name);
     text = text.strip();
     return text.isEmpty() ? null : text;
@@ -283,7 +346,8 @@ final class Tracker {
     try {
       URI uri = URI.create(raw);
       String scheme = uri.getScheme();
-      if (uri.getHost() != null && uri.getRawUserInfo() == null
+      if (uri.getHost() != null
+          && uri.getRawUserInfo() == null
           && ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) return raw;
     } catch (IllegalArgumentException e) {
       return null;

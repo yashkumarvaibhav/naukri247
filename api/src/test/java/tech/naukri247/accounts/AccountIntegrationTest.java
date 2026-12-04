@@ -582,68 +582,124 @@ class AccountIntegrationTest {
         var sql = crawler.createStatement()) {
       try {
         JobSeed.insert(
-            crawler, new HashMap<>(),
-            JobSeed.job(1930001, "Tracker Fixture Role", "Tracker Fixture Co", JobSeed.SW,
-                "Pune", "full-time", 1, 3, "2026-11-01T00:00:00Z",
-                "https://example.test/jobs/fixture", "Short description fixture"));
+            crawler,
+            new HashMap<>(),
+            JobSeed.job(
+                1930001,
+                "Tracker Fixture Role",
+                "Tracker Fixture Co",
+                JobSeed.SW,
+                "Pune",
+                "full-time",
+                1,
+                3,
+                "2026-11-01T00:00:00Z",
+                "https://example.test/jobs/fixture",
+                "Short description fixture"));
         assertEquals(401, new Browser().call("GET", "/api/tracker", null).statusCode());
-        assertEquals(403, owner.call("PUT", action, Map.of("action", "save"),
-            "https://naukri247.test", null, Map.of()).statusCode());
-        assertEquals(403, owner.call("PUT", action, Map.of("action", "save"),
-            "https://other.example.test", owner.csrf, Map.of()).statusCode());
+        assertEquals(
+            403,
+            owner
+                .call(
+                    "PUT",
+                    action,
+                    Map.of("action", "save"),
+                    "https://naukri247.test",
+                    null,
+                    Map.of())
+                .statusCode());
+        assertEquals(
+            403,
+            owner
+                .call(
+                    "PUT",
+                    action,
+                    Map.of("action", "save"),
+                    "https://other.example.test",
+                    owner.csrf,
+                    Map.of())
+                .statusCode());
         var saved = owner.accept(owner.call("PUT", action, Map.of("action", "save")));
         String id = (String) ((Map<?, ?>) saved.get("entry")).get("id");
         String entry = "/api/tracker/" + id;
         assertTrue(owner.call("GET", "/api/tracker", null).body().contains(id));
         assertEquals("[]", other.call("GET", "/api/tracker", null).body());
         assertEquals(404, other.call("GET", entry, null).statusCode());
-        assertEquals(404, other.call("PUT", entry, Map.of("status", "applied", "version", 1)).statusCode());
+        assertEquals(
+            404, other.call("PUT", entry, Map.of("status", "applied", "version", 1)).statusCode());
         assertEquals(404, other.call("DELETE", entry, Map.of()).statusCode());
-        assertEquals("Short description fixture", owner.accept(owner.call("GET", entry, null)).get("description"));
+        assertEquals(
+            "Short description fixture",
+            owner.accept(owner.call("GET", entry, null)).get("description"));
 
         for (String choice : List.of("hide", "not_interested")) {
           owner.accept(owner.call("PUT", action, Map.of("action", choice)));
-          assertEquals(0, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
-          assertEquals(1, ((Number) other.accept(other.call("GET", browse, null)).get("total")).intValue());
+          assertEquals(
+              0, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
+          assertEquals(
+              1, ((Number) other.accept(other.call("GET", browse, null)).get("total")).intValue());
           owner.accept(owner.call("PUT", action, Map.of("action", "show")));
-          assertEquals(1, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
+          assertEquals(
+              1, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
         }
 
         clock.advance(Duration.ofDays(1));
         owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
         owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
-        var edit = Map.<String, Object>ofEntries(
-            Map.entry("status", "interview"), Map.entry("version", 2),
-            Map.entry("appliedOn", "2026-11-02"), Map.entry("appliedAtUrl", "https://example.test/applied"),
-            Map.entry("referralPerson", "Fixture Referrer"), Map.entry("referralContact", "fixture@example.test"),
-            Map.entry("referralStatus", "referred"), Map.entry("notes", "Fixture notes"),
-            Map.entry("nextStep", "Prepare conversation"), Map.entry("nextStepOn", "2026-11-09"),
-            Map.entry("resumeVersion", "Backend v2"));
-        for (var bad : Map.of(
-            "appliedAtUrl", "javascript:alert(1)", "appliedOn", "2026-02-30",
-            "notes", "x".repeat(4001), "status", "unknown", "referralStatus", "pending").entrySet()) {
+        var edit =
+            Map.<String, Object>ofEntries(
+                Map.entry("status", "interview"),
+                Map.entry("version", 2),
+                Map.entry("appliedOn", "2026-11-02"),
+                Map.entry("appliedAtUrl", "https://example.test/applied"),
+                Map.entry("referralPerson", "Fixture Referrer"),
+                Map.entry("referralContact", "fixture@example.test"),
+                Map.entry("referralStatus", "referred"),
+                Map.entry("notes", "Fixture notes"),
+                Map.entry("nextStep", "Prepare conversation"),
+                Map.entry("nextStepOn", "2026-11-09"),
+                Map.entry("resumeVersion", "Backend v2"));
+        for (var bad :
+            Map.of(
+                    "appliedAtUrl",
+                    "javascript:alert(1)",
+                    "appliedOn",
+                    "2026-02-30",
+                    "notes",
+                    "x".repeat(4001),
+                    "status",
+                    "unknown",
+                    "referralStatus",
+                    "pending")
+                .entrySet()) {
           var invalid = new HashMap<>(edit);
           invalid.put(bad.getKey(), bad.getValue());
           assertEquals(400, owner.call("PUT", entry, invalid).statusCode());
         }
         var updated = owner.accept(owner.call("PUT", entry, edit));
         assertEquals(409, owner.call("PUT", entry, edit).statusCode());
-        edit.forEach((key, value) -> {
-          if (!key.equals("version")) assertEquals(value, updated.get(key), key);
-        });
+        edit.forEach(
+            (key, value) -> {
+              if (!key.equals("version")) assertEquals(value, updated.get(key), key);
+            });
         var history = (List<?>) updated.get("timeline");
-        assertEquals(List.of("saved", "applied", "interview"),
+        assertEquals(
+            List.of("saved", "applied", "interview"),
             history.stream().map(item -> ((Map<?, ?>) item).get("status")).toList());
-        assertNotEquals(((Map<?, ?>) history.get(0)).get("changedOn"),
+        assertNotEquals(
+            ((Map<?, ?>) history.get(0)).get("changedOn"),
             ((Map<?, ?>) history.get(1)).get("changedOn"));
         var sameStatus = new HashMap<>(edit);
         sameStatus.put("version", 3);
         assertEquals(history, owner.accept(owner.call("PUT", entry, sameStatus)).get("timeline"));
         owner.accept(owner.call("DELETE", entry, Map.of()));
         assertEquals(404, owner.call("GET", entry, null).statusCode());
-        assertEquals(0, db.queryForObject(
-            "SELECT count(*) FROM app.application_status_history WHERE application_id=?",
-            Integer.class, UUID.fromString(id)));
+        assertEquals(
+            0,
+            db.queryForObject(
+                "SELECT count(*) FROM app.application_status_history WHERE application_id=?",
+                Integer.class,
+                UUID.fromString(id)));
       } finally {
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930001");
         sql.execute("DELETE FROM jobs.job_closures WHERE id=1930001");
@@ -661,16 +717,28 @@ class AccountIntegrationTest {
         var sql = crawler.createStatement()) {
       try {
         JobSeed.insert(
-            crawler, new HashMap<>(),
-            JobSeed.job(1930002, "Closing Fixture Role", "Closing Fixture Co", JobSeed.SW, "Pune",
-                "full-time", 1, 3, "2026-02-27T00:00:00Z",
-                "https://example.test/jobs/closed", "Original job description"));
+            crawler,
+            new HashMap<>(),
+            JobSeed.job(
+                1930002,
+                "Closing Fixture Role",
+                "Closing Fixture Co",
+                JobSeed.SW,
+                "Pune",
+                "full-time",
+                1,
+                3,
+                "2026-02-27T00:00:00Z",
+                "https://example.test/jobs/closed",
+                "Original job description"));
         var started = owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
         String id = (String) ((Map<?, ?>) started.get("entry")).get("id");
         String entry = "/api/tracker/" + id;
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
-        assertEquals(1, sql.executeUpdate(
-            "UPDATE jobs.job_closures SET closed_at='2026-01-31T10:00:00Z' WHERE id=1930002"));
+        assertEquals(
+            1,
+            sql.executeUpdate(
+                "UPDATE jobs.job_closures SET closed_at='2026-01-31T10:00:00Z' WHERE id=1930002"));
         var closed = owner.accept(owner.call("GET", entry, null));
         assertEquals("Closing Fixture Role", closed.get("title"));
         assertEquals("Closing Fixture Co", closed.get("company"));
@@ -687,7 +755,10 @@ class AccountIntegrationTest {
         assertEquals(404, owner.call("GET", entry, null).statusCode());
         tracker.clean();
         assertEquals(0, db.queryForObject("SELECT count(*) FROM app.applications", Integer.class));
-        assertEquals(0, db.queryForObject("SELECT count(*) FROM app.application_status_history", Integer.class));
+        assertEquals(
+            0,
+            db.queryForObject(
+                "SELECT count(*) FROM app.application_status_history", Integer.class));
       } finally {
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
         sql.execute("DELETE FROM jobs.job_closures WHERE id=1930002");

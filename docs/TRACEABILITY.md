@@ -634,3 +634,24 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   search. `coverage.test.ts` checks the cookie-free upstream request, cache TTL, public projection,
   and the IST day boundary. `coverage.spec.ts` checks live navigation, search, API-down rendering
   and layout at 360, 701, 1440 and 1920 CSS px. [Task report](reports/03b-coverage-page.md)
+
+
+## 06 — Application tracker (D-093)
+
+- **TR-1 / U-13.** `TrackerController`, `Tracker`, Jobs Browse and matching queries, and the job panel.
+  HTTP integration exercises visibility and Undo per account. `tracker.spec.ts` checks optimistic rollback,
+  reload persistence and Undo in Browse and For you. The signed-out route returns through sign-in.
+- **TR-2 / TR-3 / U-15.** `V007` and the private tracker editor. `AccountIntegrationTest` verifies creation,
+  read, update, deletion, all editor fields, validation, version conflicts, dated history, and 404 for
+  another user's entry. Web tests verify the live editor and timeline in both themes and widths.
+- **TR-4.** Crawler migration `024`, the API snapshot at entry creation, and `Tracker.clean`.
+  `trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion` deletes the source row with the
+  crawler role, reads the snapshot through the API and checks the expiry boundary and history cleanup.
+- **U-14 / D-081.** `panel.ts`, `tracker.ts` and the existing profile slot. Browser tests check panel swaps,
+  focus restoration, retry, responsive widths and captures. `tracker.test.ts` covers status grouping,
+  link handling and Worker request guards.
+- **AU-7 / AU-10.** Session and CSRF checks match profile. The existing 04g deletion test seeds and verifies
+  application rows with snapshots, status history and hidden jobs. The API role check permits only the
+  public closure projection and verifies the underlying jobs tables remain isolated.
+
+See [the task report](reports/06-application-tracker.md) for the CI and evidence links.

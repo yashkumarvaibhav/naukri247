@@ -28,7 +28,7 @@ async function capture(page: Page, info: TestInfo, surface: string, theme: strin
 
 test("signed-out tracker opens a sign-in prompt with the intended return", async ({ page }) => {
   await page.goto("/tracker");
-  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/signin\?/);
   expect(new URL(page.url()).searchParams.get("next")).toBe("/jobs?pane=tracker");
 });
 

@@ -74,6 +74,7 @@ function trackerClient(
   let host: HTMLElement | null = null;
   let main: HTMLElement | null = null;
   let opener: HTMLElement | null = null;
+  let resultsScroll = 0;
   let entries: Entry[] | null = null;
   let editor: Detail | null = null;
   let lastEntry: string | null = null;
@@ -233,16 +234,20 @@ function trackerClient(
     opener = null;
     if (switching) return;
     workspace!.dispatchEvent(new CustomEvent("naukri247:context-changed", { detail: { pane: "tracker", open: false, history } }));
-    if (!workspace!.hasAttribute("data-visible-detail")) restore?.focus({ preventScroll: true });
+    if (!workspace!.hasAttribute("data-visible-detail")) {
+      window.scrollTo(0, resultsScroll);
+      restore?.focus({ preventScroll: true });
+    }
   }
   function open(trigger: HTMLElement | null, history: boolean, entry?: string) {
     if (host && entry && !canLeave()) return;
     if (!host) {
       opener = trigger;
+      resultsScroll = window.scrollY;
       host = node("div", "", "profile-panel tracker-panel");
       host.id = "profile-panel";
       host.tabIndex = -1;
-      host.dataset.jobsScroll = String(window.scrollY);
+      host.dataset.jobsScroll = String(resultsScroll);
       host.setAttribute("role", "dialog");
       host.setAttribute("aria-label", "Application tracker");
 
@@ -498,8 +503,8 @@ function trackerClient(
       } else {
         editor = result.data;
         renderEditor();
-        const updated = main?.querySelector<HTMLElement>(".tracker-feedback");
-        if (updated) updated.textContent = "Changes saved.";
+        const confirmation = main?.querySelector<HTMLElement>(".tracker-feedback");
+        if (confirmation) confirmation.textContent = "Changes saved.";
         main?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
       }
       refreshJob();
@@ -552,7 +557,7 @@ function trackerClient(
       section.querySelector("[data-track-extra]")?.append(link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
     } else if (result.data) {
       item.state = result.data;
-      if (item.state.visibility !== "visible") visibility(item.id, true);
+      visibility(item.id, item.state.visibility !== "visible");
       paintJob(section, item);
     } else {
       paintJob(section, item, "Job actions are temporarily unavailable.", () => void refreshJob());
@@ -601,7 +606,7 @@ function trackerClient(
       else if (trigger.isConnected) trigger.focus({ preventScroll: true });
       else if (action === "show") section.querySelector<HTMLButtonElement>('[data-track-action="hide"]')?.focus();
     }
-    if (!suppression && host && !editor) void loadList();
+    if (action === "save" && host && !lastEntry) void loadList();
   }
 
   function mountJob() {
