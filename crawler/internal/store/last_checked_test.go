@@ -212,8 +212,10 @@ func TestMigration018ActivatesOnlyAfterCommittedBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A 017 database: 018 and the later migrations (023 replaces the 018 view)
+	// run through Migrate below.
 	installMigrationFixture(t, ctx, s, slices.DeleteFunc(names, func(name string) bool {
-		return name == "018_last_checked.sql"
+		return name >= "018"
 	}))
 	exec := func(sql string) {
 		t.Helper()
@@ -301,5 +303,87 @@ func TestMigration018ActivatesOnlyAfterCommittedBackfill(t *testing.T) {
 		       (SELECT last_seen_at FROM jobs.job_sources WHERE source_job_id='unknown')`).
 		Scan(&stored, &unknown); err != nil || stored != len(legacyFeed) || unknown.Unix() != 0 {
 		t.Fatalf("stored=%d unknown=%v: %v", stored, unknown, err)
+	}
+}
+
+func TestWorkdaySourcesStayVisibleFourteenDays(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`)
+	// One job per (platform, age). Ages are whole IST calendar days: each source
+	// was confirmed one hour into the IST day that many days before today.
+	exec(`
+		WITH company AS (
+		    INSERT INTO jobs.companies (name, domain) VALUES ('Acme', 'acme.example') RETURNING id
+		), boards AS (
+		    INSERT INTO jobs.boards (company_id, platform, token, tenant, site, wd)
+		    SELECT id, b.platform, b.token, b.tenant, b.site, b.wd FROM company CROSS JOIN (VALUES
+		        ('greenhouse', 'acme', '', '', ''), ('workday', '', 'acme', 'External', 'wd1')
+		    ) AS b(platform, token, tenant, site, wd)
+		    RETURNING id, platform
+		), ages AS (
+		    SELECT age FROM unnest(ARRAY[6, 7, 8, 13, 14, 15]) AS a(age)
+		), listings AS (
+		    INSERT INTO jobs.jobs (company_id, title, work_mode, job_type, country_codes, domains, description_hash, content_hash)
+		    SELECT company.id, b.platform || '-' || ages.age, 'onsite', 'full-time', '{IN}', '{software_it}', '', ''
+		    FROM company CROSS JOIN boards AS b CROSS JOIN ages
+		    RETURNING id, title
+		)
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, content_hash, last_seen_at)
+		SELECT j.id, b.id, j.title, '',
+		       date_trunc('day', statement_timestamp(), 'Asia/Kolkata')
+		           - make_interval(days => split_part(j.title, '-', 2)::int) + interval '1 hour'
+		FROM listings AS j JOIN boards AS b ON split_part(j.title, '-', 1) = b.platform`)
+	visible := func() []string {
+		t.Helper()
+		var browse, matching []string
+		if err := s.pool.QueryRow(ctx, `
+			SELECT ARRAY(SELECT title FROM jobs.published_jobs ORDER BY title),
+			       ARRAY(SELECT title FROM jobs.published_matching_jobs ORDER BY title)`).Scan(&browse, &matching); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(browse, matching) {
+			t.Fatalf("browse %v, matching %v", browse, matching)
+		}
+		return browse
+	}
+	want := []string{"greenhouse-6", "greenhouse-7", "workday-13", "workday-14", "workday-6", "workday-7", "workday-8"}
+	if got := visible(); !slices.Equal(got, want) {
+		t.Fatalf("visible %v, want %v", got, want)
+	}
+
+	// A job with sources on both systems shows the newest source still inside
+	// its own window: a 9-day Greenhouse source no longer counts, a 12-day
+	// Workday source does, and a fresh Greenhouse source wins over Workday.
+	exec(`
+		WITH company AS (SELECT id FROM jobs.companies WHERE domain = 'acme.example'),
+		listing AS (
+		    INSERT INTO jobs.jobs (company_id, title, work_mode, job_type, country_codes, domains, description_hash, content_hash)
+		    SELECT id, 'both', 'onsite', 'full-time', '{IN}', '{software_it}', '', '' FROM company RETURNING id
+		)
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, content_hash, last_seen_at)
+		SELECT listing.id, b.id, 'both', '',
+		       date_trunc('day', statement_timestamp(), 'Asia/Kolkata')
+		           - CASE b.platform WHEN 'workday' THEN interval '12 days' ELSE interval '9 days' END
+		FROM listing CROSS JOIN jobs.boards AS b`)
+	var checked, workdaySeen time.Time
+	query := `
+		SELECT (SELECT last_checked_at FROM jobs.published_jobs WHERE title = 'both'),
+		       (SELECT s.last_seen_at FROM jobs.job_sources s JOIN jobs.boards b ON b.id = s.board_id
+		         WHERE s.source_job_id = 'both' AND b.platform = $1)`
+	if err := s.pool.QueryRow(ctx, query, "workday").Scan(&checked, &workdaySeen); err != nil || !checked.Equal(workdaySeen) {
+		t.Fatalf("mixed job checked %v, workday source %v: %v", checked, workdaySeen, err)
+	}
+	exec(`UPDATE jobs.job_sources s SET last_seen_at = statement_timestamp() - interval '3 days'
+		FROM jobs.boards b WHERE b.id = s.board_id AND s.source_job_id = 'both' AND b.platform = 'greenhouse'`)
+	var greenhouseSeen time.Time
+	if err := s.pool.QueryRow(ctx, query, "greenhouse").Scan(&checked, &greenhouseSeen); err != nil || !checked.Equal(greenhouseSeen) {
+		t.Fatalf("mixed job checked %v, greenhouse source %v: %v", checked, greenhouseSeen, err)
 	}
 }
