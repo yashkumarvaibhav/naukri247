@@ -68,12 +68,12 @@ type Options struct {
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	// CountTech reports every confirmed India tech posting and its job type.
-	CountTech      bool
-	VerifyWorkers  int
-	WorkdayCohorts bool
-	decLog         *decisionLog
-	latePass       bool
-	ladder         *extract.CompanyLadder
+	CountTech        bool
+	VerifyWorkers    int
+	ScheduledCohorts bool
+	decLog           *decisionLog
+	latePass         bool
+	ladder           *extract.CompanyLadder
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -161,8 +161,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	started := time.Now()
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
-	if opt.WorkdayCohorts {
-		boards = selectWorkdayCohort(boards, started)
+	if opt.ScheduledCohorts {
+		boards = selectScheduledCohorts(boards, started)
 	}
 	if len(boards) > 0 && opt.Applier != nil {
 		var err error
@@ -325,7 +325,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 }
 
 func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan boardOutcome {
-	regular, workday, keka, zoho := splitBoards(boards)
+	regular, workday, keka, zoho, eightfold := splitBoards(boards)
 	results := make(chan boardOutcome, len(boards))
 	var wg sync.WaitGroup
 	start := func(queue []seed.Board, workers int) {
@@ -348,6 +348,7 @@ func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan
 	start(workday, 1)
 	start(keka, 1)
 	start(zoho, 1)
+	start(eightfold, 1)
 	go func() {
 		wg.Wait()
 		close(results)
@@ -355,7 +356,7 @@ func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan
 	return results
 }
 
-func splitBoards(boards []seed.Board) (regular, workday, keka, zoho []seed.Board) {
+func splitBoards(boards []seed.Board) (regular, workday, keka, zoho, eightfold []seed.Board) {
 	for _, b := range boards {
 		switch b.Platform {
 		case platform.Workday:
@@ -364,6 +365,8 @@ func splitBoards(boards []seed.Board) (regular, workday, keka, zoho []seed.Board
 			keka = append(keka, b)
 		case platform.ZohoRecruit:
 			zoho = append(zoho, b)
+		case platform.Eightfold:
+			eightfold = append(eightfold, b)
 		default:
 			regular = append(regular, b)
 		}

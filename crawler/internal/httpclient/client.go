@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,9 @@ const maxBody = 32 << 20
 
 // FamilyMinGap is the production start-to-start floor for the shared ATS edges.
 const FamilyMinGap = 2 * time.Second
+
+// EightfoldMinGap is the default shared gap across Eightfold career sites.
+const EightfoldMinGap = 5 * time.Second
 
 // Errors returned to callers. Boards stop on ErrForbidden and ErrRobotsDisallowed.
 var (
@@ -102,6 +106,7 @@ type Options struct {
 	MaxRetries        int
 	RetryAfterMax     time.Duration
 	WorkdayGap        time.Duration
+	EightfoldGap      time.Duration
 	RobotsCacheDir    string
 	// Sleep replaces time.Sleep in tests. Production leaves it nil.
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -140,6 +145,7 @@ type Client struct {
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
 	workday       familyGate
+	eightfold     familyGate
 	keka          familyGate
 	zoho          familyGate
 	cacheDir      string
@@ -162,6 +168,15 @@ type HostMetrics struct {
 	NotModified     int
 	Statuses        map[int]int
 	TransportErrors int
+	Refusals        []HTTPRefusal `json:",omitempty"`
+}
+
+// HTTPRefusal contains the wire status line and the permitted rate headers of
+// an Eightfold 403 or 429, including responses recognized as challenges.
+type HTTPRefusal struct {
+	Path       string
+	StatusLine string
+	Headers    http.Header
 }
 
 func (c *Client) Metrics() map[string]HostMetrics {
@@ -174,12 +189,16 @@ func (c *Client) Metrics() map[string]HostMetrics {
 		for s, n := range m.Statuses {
 			copyM.Statuses[s] = n
 		}
+		copyM.Refusals = slices.Clone(m.Refusals)
+		for i := range copyM.Refusals {
+			copyM.Refusals[i].Headers = copyM.Refusals[i].Headers.Clone()
+		}
 		out[host] = copyM
 	}
 	return out
 }
 
-func (c *Client) noteResponse(host string, status int) {
+func (c *Client) noteResponse(host string, status int, refusal *HTTPRefusal) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	m := c.metrics[host]
@@ -195,6 +214,9 @@ func (c *Client) noteResponse(host string, status int) {
 	if status == http.StatusNotModified {
 		m.NotModified++
 	}
+	if refusal != nil {
+		m.Refusals = append(m.Refusals, *refusal)
+	}
 	c.metrics[host] = m
 }
 
@@ -202,7 +224,7 @@ type hostCtl struct {
 	lim   *rate.Limiter
 	sem   chan struct{}
 	delay time.Duration
-	// Read and written while holding the corresponding family slot.
+	// Accessed under Client.mu while holding a family slot.
 	lastStart time.Time
 }
 
@@ -229,6 +251,9 @@ func New(opt Options) *Client {
 	if opt.WorkdayGap <= 0 {
 		opt.WorkdayGap = FamilyMinGap
 	}
+	if opt.EightfoldGap <= 0 {
+		opt.EightfoldGap = EightfoldMinGap
+	}
 	tr := &http.Transport{
 		MaxIdleConns:        opt.GlobalConcurrency,
 		MaxIdleConnsPerHost: opt.HostConcurrency,
@@ -251,6 +276,7 @@ func New(opt Options) *Client {
 		hosts:          map[string]*hostCtl{},
 		robots:         map[string]*robotsEntry{},
 		workday:        newFamilyGate("workday", opt.WorkdayGap),
+		eightfold:      newFamilyGate("eightfold", opt.EightfoldGap),
 		keka:           newFamilyGate("keka", FamilyMinGap),
 		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
 		cacheDir:       opt.RobotsCacheDir,

@@ -233,9 +233,9 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:      *decisions,
-		WorkdayCohorts: *jsonl == "" && *decisions == "" && *platformName == "" && *board == "" && *limit <= 0,
-		WorkdayPages:   cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		Decisions:        *decisions,
+		ScheduledCohorts: *jsonl == "" && *decisions == "" && *platformName == "" && *board == "" && *limit <= 0,
+		WorkdayPages:     cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages,
 	})
 	if err != nil {
@@ -418,6 +418,7 @@ func newClient(cfg config.Config) *httpclient.Client {
 		MaxRetries:        cfg.MaxRetries,
 		RetryAfterMax:     time.Duration(cfg.RetryAfterMaxSec) * time.Second,
 		WorkdayGap:        time.Duration(cfg.WorkdayGapMillis) * time.Millisecond,
+		EightfoldGap:      time.Duration(cfg.EightfoldGapMillis) * time.Millisecond,
 		RobotsCacheDir:    cfg.RobotsCacheDir,
 	})
 }

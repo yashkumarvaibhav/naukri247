@@ -16,20 +16,21 @@ import (
 
 // Config is the process configuration. Secrets stay in EnvFile / the environment.
 type Config struct {
-	DatabaseURL       string
-	EnvFile           string
-	GlobalConcurrency int
-	HostConcurrency   int
-	HostRPS           float64
-	HTTPTimeoutSec    int
-	WorkdayPageCap    int
-	WorkdayGapMillis  int
-	RobotsCacheDir    string
-	SRPageCap         int
-	RetryAfterMaxSec  int
-	MaxRetries        int
-	HealthchecksURL   string
-	SeedPath          string
+	DatabaseURL        string
+	EnvFile            string
+	GlobalConcurrency  int
+	HostConcurrency    int
+	HostRPS            float64
+	HTTPTimeoutSec     int
+	WorkdayPageCap     int
+	WorkdayGapMillis   int
+	EightfoldGapMillis int
+	RobotsCacheDir     string
+	SRPageCap          int
+	RetryAfterMaxSec   int
+	MaxRetries         int
+	HealthchecksURL    string
+	SeedPath           string
 }
 
 // Load reads NAUKRI247_ENV_FILE (if set) and then the environment.
@@ -43,20 +44,21 @@ func Load() (Config, error) {
 		}
 	}
 	c := Config{
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		EnvFile:           file,
-		GlobalConcurrency: envInt("GLOBAL_CONCURRENCY", 16),
-		HostConcurrency:   envInt("HOST_CONCURRENCY", 2),
-		HostRPS:           envFloat("HOST_RPS", 1),
-		HTTPTimeoutSec:    envInt("HTTP_TIMEOUT_SECONDS", 60),
-		WorkdayPageCap:    envInt("WORKDAY_PAGE_CAP", 100),
-		WorkdayGapMillis:  envInt("WORKDAY_MIN_GAP_MILLIS", int(httpclient.FamilyMinGap/time.Millisecond)),
-		RobotsCacheDir:    envStr("ROBOTS_CACHE_DIR", filepath.Join(os.Getenv("N247_HOME"), "out", "robots-cache")),
-		SRPageCap:         envInt("SR_PAGE_CAP", 50),
-		RetryAfterMaxSec:  envInt("RETRY_AFTER_MAX_SECONDS", 120),
-		MaxRetries:        3,
-		HealthchecksURL:   os.Getenv("HEALTHCHECKS_PING_URL"),
-		SeedPath:          envStr("SEED_PATH", "data/seed_boards.csv"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		EnvFile:            file,
+		GlobalConcurrency:  envInt("GLOBAL_CONCURRENCY", 16),
+		HostConcurrency:    envInt("HOST_CONCURRENCY", 2),
+		HostRPS:            envFloat("HOST_RPS", 1),
+		HTTPTimeoutSec:     envInt("HTTP_TIMEOUT_SECONDS", 60),
+		WorkdayPageCap:     envInt("WORKDAY_PAGE_CAP", 100),
+		WorkdayGapMillis:   envInt("WORKDAY_MIN_GAP_MILLIS", int(httpclient.FamilyMinGap/time.Millisecond)),
+		EightfoldGapMillis: envInt("EIGHTFOLD_MIN_GAP_MILLIS", int(httpclient.EightfoldMinGap/time.Millisecond)),
+		RobotsCacheDir:     envStr("ROBOTS_CACHE_DIR", filepath.Join(os.Getenv("N247_HOME"), "out", "robots-cache")),
+		SRPageCap:          envInt("SR_PAGE_CAP", 50),
+		RetryAfterMaxSec:   envInt("RETRY_AFTER_MAX_SECONDS", 120),
+		MaxRetries:         3,
+		HealthchecksURL:    os.Getenv("HEALTHCHECKS_PING_URL"),
+		SeedPath:           envStr("SEED_PATH", "data/seed_boards.csv"),
 	}
 	if c.GlobalConcurrency < 1 {
 		c.GlobalConcurrency = 1
@@ -77,6 +79,7 @@ func Load() (Config, error) {
 		c.HTTPTimeoutSec = 5
 	}
 	c.WorkdayGapMillis = max(int(httpclient.FamilyMinGap/time.Millisecond), min(c.WorkdayGapMillis, 300_000))
+	c.EightfoldGapMillis = max(int(httpclient.EightfoldMinGap/time.Millisecond), min(c.EightfoldGapMillis, 300_000))
 	if c.WorkdayPageCap < 1 {
 		c.WorkdayPageCap = 1
 	}

@@ -150,13 +150,14 @@ func TestFirstWorkdayChallengeStopsFamilyOnly(t *testing.T) {
 
 func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Duration) {
 	t.Helper()
-	c := New(Options{UserAgent: version.UserAgent, WorkdayGap: 25 * time.Millisecond, GlobalConcurrency: 2, HostRPS: 1000})
+	c := New(Options{UserAgent: version.UserAgent, WorkdayGap: 25 * time.Millisecond,
+		EightfoldGap: gap, GlobalConcurrency: 2, HostRPS: 1000})
 	var starts []time.Time
 	var active atomic.Int32
 	var mu sync.Mutex
 	opened, unblock := make(chan struct{}), make(chan struct{})
 	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		gate := c.familyFor(req.URL.Hostname())
+		gate := c.requestFamily(req.Context(), req.URL.Hostname())
 		family := gate != nil && gate.name == name
 		res := &http.Response{StatusCode: 200, Header: make(http.Header)}
 		if family {
@@ -187,8 +188,12 @@ func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Dur
 	})}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	familyCtx := ctx
+	if name == "eightfold" {
+		familyCtx = WithEightfoldRequests(ctx)
+	}
 	first := make(chan error, 1)
-	go func() { _, err := c.Get(ctx, originA+"/jobs", nil); first <- err }()
+	go func() { _, err := c.Get(familyCtx, originA+"/jobs", nil); first <- err }()
 	select {
 	case <-opened:
 	case <-ctx.Done():
@@ -196,7 +201,7 @@ func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Dur
 		t.Fatalf("never reached %s job request: %v", name, <-first)
 	}
 	second := make(chan error, 1)
-	go func() { _, err := c.Get(ctx, originB+"/jobs", nil); second <- err }()
+	go func() { _, err := c.Get(familyCtx, originB+"/jobs", nil); second <- err }()
 	// An unrelated host can use the spare global slot while the body is open.
 	if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
 		close(unblock)
@@ -270,6 +275,73 @@ func checkFamilyCooldown(t *testing.T, name, first, second, other string) {
 	}
 	if _, err := c.Get(ctx, "https://"+other+"/jobs", nil); err != nil || calls.Load() != 1 {
 		t.Fatalf("other host error=%v %s calls=%d", err, name, calls.Load())
+	}
+}
+
+func TestEightfoldPacesCustomDomainsAndRobotsRedirectsTogether(t *testing.T) {
+	checkFamilyPacing(t, "eightfold", "https://jobs.chip.example", "https://careers.acme.example", 25*time.Millisecond)
+}
+
+func TestEightfoldRefusalStopsHostAndHonorsFamilyRetryAfter(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, status string
+		code               int
+		challenge          bool
+	}{
+		{"rate_limit", "/api/pcsx/search", "429 Too Many Requests", http.StatusTooManyRequests, false},
+		{"refusal", "/api/pcsx/search", "403 Forbidden", http.StatusForbidden, false},
+		{"robots_challenge", "/robots.txt", "403 Forbidden", http.StatusForbidden, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const host = "jobs.chip.example"
+			const other = "careers.acme.example"
+			const path = "/api/pcsx/search"
+			c := New(Options{EightfoldGap: time.Millisecond, HostRPS: 1000, MaxRetries: 3, RetryAfterMax: time.Second})
+			c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				res := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}
+				if req.URL.Hostname() == host && req.URL.Path == tc.path {
+					res.StatusCode, res.Status, res.Proto = tc.code, tc.status, "HTTP/1.1"
+					res.Header.Set("Retry-After", "7200")
+					res.Header.Set("X-RateLimit-Remaining", "0")
+					res.Header.Set("Set-Cookie", "fixture=ignore")
+					if tc.challenge {
+						res.Header.Set("Cf-Mitigated", "challenge")
+					}
+				}
+				return res, nil
+			})}
+			ctx := WithEightfoldRequests(context.Background())
+			for i := 0; i < 2; i++ {
+				if _, err := c.Get(ctx, "https://"+host+path, nil); err == nil {
+					t.Fatalf("attempt %d accepted the stopped host", i)
+				} else if _, late := RateLimitUntil(err); late {
+					t.Fatalf("stopped host could be retried: %v", err)
+				}
+			}
+			var cooldown *FamilyCooldownError
+			if _, err := c.Get(ctx, "https://"+other+path, nil); !errors.As(err, &cooldown) ||
+				cooldown.Family != "eightfold" || cooldown.Status != tc.code {
+				t.Fatalf("other Eightfold domain ignored cooldown: %v", err)
+			}
+			if _, err := c.Get(context.Background(), "https://unrelated.example/jobs", nil); err != nil {
+				t.Fatalf("unrelated site inherited cooldown: %v", err)
+			}
+			metrics := c.Metrics()
+			first := metrics[host]
+			wantAttempts := 2
+			if tc.challenge {
+				wantAttempts = 1
+			}
+			if first.Requests != wantAttempts || first.Statuses[tc.code] != 1 || metrics[other].Requests != 0 || len(first.Refusals) != 1 {
+				t.Fatalf("wrong wire attempts: %+v", metrics)
+			}
+			refusal := first.Refusals[0]
+			if refusal.Path != tc.path || refusal.StatusLine != "HTTP/1.1 "+tc.status ||
+				refusal.Headers.Get("Retry-After") != "7200" || refusal.Headers.Get("X-RateLimit-Remaining") != "0" ||
+				len(refusal.Headers) != 2 {
+				t.Fatalf("wrong refusal receipt: %+v", refusal)
+			}
+		})
 	}
 }
 

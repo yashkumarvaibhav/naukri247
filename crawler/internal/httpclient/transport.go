@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	h := c.host(host)
-	family := c.familyFor(req.URL.Hostname())
+	family := c.requestFamily(ctx, req.URL.Hostname())
 	if family != nil {
 		if err := c.waitFamily(ctx, family, h, host); err != nil {
 			return nil, err
@@ -74,7 +75,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if family != nil {
 		now := time.Now()
 		family.lastStart = now
+		c.mu.Lock()
 		h.lastStart = now
+		c.mu.Unlock()
 		// Fresh HTTP/1.1 connections keep transport-level automatic retries
 		// on stale idle connections from bypassing the family scheduler.
 		req.Close = true
@@ -82,25 +85,21 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	noteRequest(ctx)
 	res, err := t.next.RoundTrip(req)
 	if err != nil {
-		c.noteResponse(host, 0)
+		c.noteResponse(host, 0, nil)
 		done()
 		return nil, err
 	}
-	c.noteResponse(host, res.StatusCode)
-	if isChallenge(req, res) {
-		challenge := c.markChallenge(host, res.StatusCode, firstWorkday)
-		if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" && robotsHost != host {
-			c.markChallenge(robotsHost, res.StatusCode, false)
-		}
-		_ = res.Body.Close()
-		done()
-		return nil, challenge
+	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
+	var refusal *HTTPRefusal
+	eightfoldRefusal := family == &c.eightfold && refused
+	if eightfoldRefusal {
+		refusal = eightfoldRefusalReceipt(req, res)
 	}
-	if careerRequests(ctx) && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests) {
-		c.stopCareer(ctx, host, &StatusError{Status: res.StatusCode, Path: req.URL.Path})
-	}
+	c.noteResponse(host, res.StatusCode, refusal)
+	challenged := isChallenge(req, res)
 	var rateLimitedUntil time.Time
-	if family != nil && retryable(res.StatusCode) {
+	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
+	if family != nil && (!challenged && retryable(res.StatusCode) || eightfoldCooldown) {
 		attempt, _ := ctx.Value(attemptKey{}).(int)
 		wait := retryWait(res.Header, attempt)
 		if res.StatusCode == http.StatusTooManyRequests {
@@ -112,8 +111,30 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			rateLimitedUntil = family.retryAt
 		}
 	}
+	if challenged {
+		challenge := c.markChallenge(host, res.StatusCode, firstWorkday)
+		if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" && robotsHost != host {
+			c.markChallenge(robotsHost, res.StatusCode, false)
+		}
+		_ = res.Body.Close()
+		done()
+		return nil, challenge
+	}
+	if careerRequests(ctx) && refused {
+		c.stopCareer(ctx, host, &StatusError{Status: res.StatusCode, Path: req.URL.Path})
+	}
 	res.Body = &limitedBody{ReadCloser: res.Body, release: done, rateLimitedUntil: rateLimitedUntil}
 	return res, nil
+}
+
+func eightfoldRefusalReceipt(req *http.Request, res *http.Response) *HTTPRefusal {
+	headers := make(http.Header)
+	for key, values := range res.Header {
+		if strings.EqualFold(key, "Retry-After") || strings.HasPrefix(strings.ToLower(key), "x-ratelimit-") {
+			headers[http.CanonicalHeaderKey(key)] = slices.Clone(values)
+		}
+	}
+	return &HTTPRefusal{Path: req.URL.EscapedPath(), StatusLine: res.Proto + " " + res.Status, Headers: headers}
 }
 
 type limitedBody struct {
@@ -140,6 +161,13 @@ type familyGate struct {
 
 func newFamilyGate(name string, gap time.Duration) familyGate {
 	return familyGate{name: name, gap: gap, slot: make(chan struct{}, 1)}
+}
+
+func (c *Client) requestFamily(ctx context.Context, hostname string) *familyGate {
+	if ctx.Value(eightfoldRequestsKey{}) == true {
+		return &c.eightfold
+	}
+	return c.familyFor(hostname)
 }
 
 func (c *Client) familyFor(hostname string) *familyGate {
@@ -171,15 +199,19 @@ func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl, host
 		<-g.slot
 		return err
 	}
+	if err := c.careerStop(ctx, host); err != nil {
+		<-g.slot
+		return err
+	}
 	if time.Until(g.retryAt) > c.retryAfterMax {
 		<-g.slot
 		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus, until: g.retryAt, host: host}
 	}
 	c.mu.Lock()
-	delay := h.delay
+	delay, lastHostStart := h.delay, h.lastStart
 	c.mu.Unlock()
 	next := g.lastStart.Add(g.gap)
-	for _, at := range []time.Time{h.lastStart.Add(delay), g.retryAt} {
+	for _, at := range []time.Time{lastHostStart.Add(delay), g.retryAt} {
 		if at.After(next) {
 			next = at
 		}

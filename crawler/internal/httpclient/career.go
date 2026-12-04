@@ -13,11 +13,18 @@ var ErrCareerRequest = errors.New("refusing out-of-scope career request")
 
 type careerRequestsKey struct{}
 type careerNoRedirectsKey struct{}
+type eightfoldRequestsKey struct{}
 
 // WithCareerRequests restricts a connector to public career requests. The
 // restriction also covers robots and redirects, before any network attempt.
 func WithCareerRequests(ctx context.Context) context.Context {
 	return context.WithValue(ctx, careerRequestsKey{}, true)
+}
+
+// WithEightfoldRequests applies the career rules and the shared Eightfold
+// pacing gate, even when the employer uses a custom domain.
+func WithEightfoldRequests(ctx context.Context) context.Context {
+	return context.WithValue(WithCareerRequests(ctx), eightfoldRequestsKey{}, true)
 }
 
 // WithCareerRequestsNoRedirects limits a source to the exact requested URLs,

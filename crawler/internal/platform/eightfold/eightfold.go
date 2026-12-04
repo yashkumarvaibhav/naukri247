@@ -51,7 +51,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if !b.Valid(platform.Eightfold) {
 		return platform.Result{}, fmt.Errorf("%w: invalid Eightfold board", platform.ErrInvalidPortal)
 	}
-	ctx = httpclient.WithCareerRequests(ctx)
+	ctx = httpclient.WithEightfoldRequests(ctx)
 	base := platform.BaseURL(ctx, b.Token)
 	capPages := b.PageCap
 	if capPages <= 0 || capPages > maxPages {
@@ -139,7 +139,7 @@ func (row position) posting(origin string) (platform.Posting, bool) {
 }
 
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
-	ctx = httpclient.WithCareerRequests(ctx)
+	ctx = httpclient.WithEightfoldRequests(ctx)
 	q := url.Values{"domain": {b.Site}, "hl": {"en"}, "position_id": {p.SourceJobID}}
 	var payload struct {
 		Data struct {

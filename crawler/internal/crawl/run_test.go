@@ -104,7 +104,7 @@ func (f *fakeApply) SaveRun(_ context.Context, r store.RunRecord) error {
 func testClient() *httpclient.Client {
 	return httpclient.New(httpclient.Options{
 		UserAgent: version.UserAgent, GlobalConcurrency: 2, HostConcurrency: 2,
-		HostRPS: 1000, MaxRetries: 3,
+		HostRPS: 1000, MaxRetries: 3, EightfoldGap: time.Millisecond,
 	})
 }
 
@@ -953,7 +953,7 @@ func TestWorkdayCohorts(t *testing.T) {
 	seen := make(map[seed.Board]int)
 	for i := range 3 {
 		started := time.Date(2026, 12, 3, 8*i, 0, 0, 0, time.UTC)
-		regular, workday, keka, zoho := splitBoards(selectWorkdayCohort(boards, started))
+		regular, workday, keka, zoho, _ := splitBoards(selectScheduledCohorts(boards, started))
 		if len(regular) != 1 || len(workday) == 0 {
 			t.Fatalf("slot %d regular=%v workday=%v", i, regular, workday)
 		}
@@ -969,6 +969,33 @@ func TestWorkdayCohorts(t *testing.T) {
 	}
 	if len(seen) != 4 || seen[boards[0]] != seen[boards[1]] {
 		t.Fatalf("assignments: %v", seen)
+	}
+}
+
+func TestEightfoldScheduledCompaniesSpreadAcrossSlots(t *testing.T) {
+	boards := []seed.Board{
+		{Platform: platform.Eightfold, Domain: "astrazeneca.com", Token: "https://astrazeneca.eightfold.ai"},
+		{Platform: platform.Eightfold, Domain: "eightfold.ai", Token: "https://app.eightfold.ai"},
+		{Platform: platform.Eightfold, Domain: "fortive.com", Token: "https://fortive.eightfold.ai"},
+		{Platform: platform.Eightfold, Domain: "fortive.com", Token: "https://careers.fortive.com"},
+		{Platform: platform.Greenhouse, Domain: "acme.test", Token: "acme"},
+	}
+	seen := make(map[seed.Board]int)
+	for slot := range 3 {
+		started := time.Date(2026, 12, 5, 8*slot, 0, 0, 0, time.UTC)
+		regular, _, _, _, eightfold := splitBoards(selectScheduledCohorts(boards, started))
+		if len(regular) != 1 || len(eightfold) == 0 {
+			t.Fatalf("slot %d regular=%v eightfold=%v", slot, regular, eightfold)
+		}
+		for _, board := range eightfold {
+			if _, duplicate := seen[board]; duplicate {
+				t.Fatalf("duplicate assignment: %+v", board)
+			}
+			seen[board] = slot
+		}
+	}
+	if len(seen) != 4 || seen[boards[2]] != seen[boards[3]] {
+		t.Fatalf("Eightfold cohort assignments: %v", seen)
 	}
 }
 

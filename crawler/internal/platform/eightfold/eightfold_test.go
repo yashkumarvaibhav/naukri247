@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -52,7 +53,7 @@ func TestPublicSearchAndDetail(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
-	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000})
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, EightfoldGap: time.Millisecond})
 	b := platform.Board{Token: "https://careers.example.test", Site: "example.test"}
 	result, err := (Source{}).Fetch(ctx, c, b)
 	if err != nil || result.Truncated || len(result.Postings) != 2 {
@@ -94,7 +95,7 @@ func TestUnreliableSearchDoesNotConfirmExpiry(t *testing.T) {
 			}))
 			defer srv.Close()
 			ctx := platform.WithBaseURL(context.Background(), srv.URL)
-			c := httpclient.New(httpclient.Options{HostRPS: 1000})
+			c := httpclient.New(httpclient.Options{HostRPS: 1000, EightfoldGap: time.Millisecond})
 			b := platform.Board{Token: "https://careers.example.test", Site: "example.test"}
 			result, err := (Source{}).Fetch(ctx, c, b)
 			if (err != nil) != tc.wantErr || (err == nil && !result.Truncated) {
