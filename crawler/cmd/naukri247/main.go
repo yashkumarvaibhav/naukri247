@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -212,6 +213,16 @@ func runCrawl(args []string) int {
 		if err := st.Housekeep(ctx); err != nil {
 			fmt.Fprintln(os.Stderr, "housekeep failed")
 			return 1
+		}
+		// A scoped or alternate-seed crawl must never replace the scheduled roster.
+		seedFile, seedErr := filepath.Abs(path)
+		configuredFile, configErr := filepath.Abs(cfg.SeedPath)
+		if seedErr == nil && configErr == nil && seedFile == configuredFile &&
+			*platformName == "" && *board == "" && *limit <= 0 && *decisions == "" {
+			if err := st.PublishCoverageRoster(ctx, boards); err != nil {
+				fmt.Fprintln(os.Stderr, "coverage roster publish failed")
+				return 1
+			}
 		}
 	}
 	client := newClient(cfg)
