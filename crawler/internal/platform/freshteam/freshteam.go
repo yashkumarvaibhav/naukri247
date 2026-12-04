@@ -187,7 +187,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return fmt.Errorf("%w: missing Freshteam JobPosting detail", platform.ErrInvalidPortal)
 	}
 	detail := jobs[0]
-	if canonicalJobID(portal, detail.ApplyURL) != id || !strings.EqualFold(strings.Join(strings.Fields(detail.Title), " "), p.Title) {
+	if canonicalJobID(portal, detail.ApplyURL) != id {
 		return fmt.Errorf("%w: Freshteam detail differs from list identity", platform.ErrInvalidPortal)
 	}
 	p.RequisitionID, p.PostedAt = detail.RequisitionID, detail.PostedAt
