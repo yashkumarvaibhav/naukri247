@@ -3,5 +3,7 @@ cisco-audit,Cisco,phenom,,https://careers.cisco.com/global/en/search-results?qco
 ge-healthcare-audit,GE HealthCare,phenom,,https://careers.gehealthcare.com/global/en/search-results?qcountry=India,432b5055033e16c70b9e48c457b3cef056600c9b,173,173,173,102,272,200=272,0,0,272.845343,True,0,,102,promoted
 ge-vernova-paradox,GE Vernova,jsonld,paradox,https://careers.gevernova.com/jobs?filter%5Bcountry%5D%5B0%5D=India,bc04fad268c31d5dd1659c0fddafd506e0cd87d0,,0,0,0,22,200=21,1,0,118.460778,False,0,timeout,0,held
 hitachi-paradox,Hitachi,jsonld,paradox,https://careers.hitachi.com/jobs?filter%5Bcountry%5D%5B0%5D=India,bc04fad268c31d5dd1659c0fddafd506e0cd87d0,,0,0,0,54,200=53,1,0,271.365004,False,0,timeout,0,held
+hitachi-paradox-retry,Hitachi,jsonld,paradox,https://careers.hitachi.com/jobs?filter%5Bcountry%5D%5B0%5D=India,bc04fad268c31d5dd1659c0fddafd506e0cd87d0,,0,0,0,106,200=105|500=1,0,0,971.678123,False,0,http_500,0,held
 stryker-paradox,Stryker,jsonld,paradox,https://careers.stryker.com/jobs?filter%5Bcountry%5D%5B0%5D=India,bc04fad268c31d5dd1659c0fddafd506e0cd87d0,,0,0,0,26,200=25,1,0,144.977372,False,0,timeout,0,held
+stryker-paradox-retry,Stryker,jsonld,paradox,https://careers.stryker.com/jobs?filter%5Bcountry%5D%5B0%5D=India,bc04fad268c31d5dd1659c0fddafd506e0cd87d0,142,142,142,41,230,200=230,0,0,1496.421951,False,0,,41,promoted
 thermo-fisher-audit,Thermo Fisher,phenom,,https://jobs.thermofisher.com/global/en/search-results?qcountry=India,432b5055033e16c70b9e48c457b3cef056600c9b,245,245,245,133,474,200=473|410=1,0,0,474.981141,True,0,,133,held
