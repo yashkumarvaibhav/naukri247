@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -168,13 +169,16 @@ func TestDetailRejectsDifferentRequisition(t *testing.T) {
 }
 
 func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
+	var mu sync.Mutex
 	var offsets []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
 			return
 		}
 		offset := r.URL.Query().Get("from")
+		mu.Lock()
 		offsets = append(offsets, offset)
+		mu.Unlock()
 		var a, b string
 		switch offset {
 		case "":
@@ -196,6 +200,8 @@ func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
 	client := httpclient.New(httpclient.Options{HostRPS: 1000, HostConcurrency: 1})
 	result, err := (Source{}).Fetch(ctx, client, platform.Board{Token: indiaURL})
+	mu.Lock()
+	defer mu.Unlock()
 	if err != nil || result.Truncated || len(result.Postings) != 4 || !slices.Equal(offsets, []string{"", "2", "1"}) {
 		t.Fatalf("result=%+v offsets=%v err=%v", result, offsets, err)
 	}
