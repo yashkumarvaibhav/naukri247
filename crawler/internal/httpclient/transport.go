@@ -59,6 +59,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := c.challengeBlock(host); err != nil {
 		return nil, err
 	}
+	if ctx.Value(careerNoRedirectsKey{}) == true {
+		c.tuneDelay(host, time.Second)
+	}
 	h := c.host(host)
 	family := c.requestFamily(ctx, req.URL.Hostname())
 	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)

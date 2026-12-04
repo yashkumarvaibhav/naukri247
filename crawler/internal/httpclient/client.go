@@ -323,8 +323,13 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // the original host. A robots.txt fetch may follow a redirect to another host,
 // because that file is allowed to live elsewhere.
 func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
-	if req.Context().Value(careerNoRedirectsKey{}) == true {
+	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
+	robotsFetch := robotsHost != ""
+	if !robotsFetch && req.Context().Value(careerNoRedirectsKey{}) == true {
 		return ErrCareerRequest
+	}
+	if req.URL.User != nil || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+		return errors.New("refusing unsafe redirect URL")
 	}
 	if err := checkCareerURL(req.Context(), req.URL); err != nil {
 		return err
@@ -337,8 +342,6 @@ func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	if len(via) >= 6 {
 		return errors.New("too many redirects")
 	}
-	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
-	robotsFetch := robotsHost != ""
 	if !robotsFetch && robotsOrigin(req.URL) != robotsOrigin(via[0].URL) {
 		return errors.New("refusing redirect to a different host")
 	}
@@ -466,6 +469,9 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		}
 		if err := c.challengeBlock(u.Host); err != nil {
 			return res, err
+		}
+		if isRobots && res.Status >= 500 {
+			return res, nil // An unreachable policy disallows jobs for this run.
 		}
 		if careerRequests(ctx) && res.Status == http.StatusTooManyRequests {
 			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, &StatusError{Status: res.Status, Path: u.Path})

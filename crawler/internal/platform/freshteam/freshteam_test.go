@@ -127,24 +127,20 @@ func TestFreshteamStopsAtChallengesAndRefusals(t *testing.T) {
 	}
 }
 
-func TestFreshteamRejectsSignInRobots(t *testing.T) {
-	for _, htmlPage := range []bool{false, true} {
-		t.Run(fmt.Sprint(htmlPage), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/robots.txt" {
-					t.Errorf("unexpected request %s", r.URL.Path)
-				}
-				if htmlPage {
-					_, _ = io.WriteString(w, "<html><title>Sign in</title></html>")
-					return
-				}
-				http.Redirect(w, r, "/user/login", http.StatusFound)
-			}))
-			defer server.Close()
-			ctx := platform.WithBaseURL(context.Background(), server.URL)
-			if _, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board); !errors.Is(err, httpclient.ErrRobotsUnavailable) {
-				t.Fatalf("robots error %v", err)
-			}
-		})
+func TestFreshteamRejectsSignInJobRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /jobs\n")
+		case "/jobs":
+			http.Redirect(w, r, "/user/login", http.StatusFound)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	ctx := platform.WithBaseURL(context.Background(), server.URL)
+	if _, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board); !errors.Is(err, httpclient.ErrCareerRequest) {
+		t.Fatalf("job redirect error %v", err)
 	}
 }

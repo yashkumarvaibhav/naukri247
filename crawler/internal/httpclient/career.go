@@ -27,9 +27,9 @@ func WithEightfoldRequests(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequests(ctx), eightfoldRequestsKey{}, true)
 }
 
-// WithCareerRequestsNoRedirects limits a source to the exact requested URLs,
-// including the origin's robots.txt. It prevents portal handoffs to sign-in,
-// other tenants or unreviewed routes.
+// WithCareerRequestsNoRedirects prevents job requests from following handoffs
+// to sign-in, other tenants or unreviewed routes. Robots uses the shared
+// redirect policy. The one-second minimum applies to every hop.
 func WithCareerRequestsNoRedirects(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequests(ctx), careerNoRedirectsKey{}, true)
 }
@@ -52,6 +52,15 @@ func checkCareerURL(ctx context.Context, u *url.URL) error {
 	if strings.Contains(p+"/", "/wday/cxs/") ||
 		strings.HasPrefix(p+"/", "/api/apply/v2/jobs/") {
 		return ErrCareerRequest
+	}
+	if ctx.Value(careerNoRedirectsKey{}) == true {
+		// A public policy may land on a plain login page. Stop before an
+		// identity-provider handoff or a URL carrying authentication state.
+		q := u.Query()
+		if host == "accounts.google.com" || q.Has("SAMLRequest") || q.Has("SAMLResponse") ||
+			q.Has("client_id") || q.Has("access_token") || q.Has("id_token") {
+			return ErrCareerRequest
+		}
 	}
 	return nil
 }

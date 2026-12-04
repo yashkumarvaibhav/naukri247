@@ -413,7 +413,7 @@ func TestRobotsCacheReuseAndExpiry(t *testing.T) {
 	}
 }
 
-func TestRobots503RetryCoalescesConcurrentChecks(t *testing.T) {
+func TestRobots503StopsConcurrentChecksForTheRun(t *testing.T) {
 	var robotsHits, jobs atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
@@ -427,29 +427,19 @@ func TestRobots503RetryCoalescesConcurrentChecks(t *testing.T) {
 		jobs.Add(1)
 	}))
 	defer srv.Close()
-	retrying, resume := make(chan struct{}), make(chan struct{})
-	c := newClient(func(_ context.Context, delay time.Duration) error {
-		if delay != time.Second {
-			t.Errorf("robots retry wait %s", delay)
-		}
-		close(retrying)
-		<-resume
-		return nil
-	})
+	c := New(Options{HostRPS: 1000, MaxRetries: 3})
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := c.Get(context.Background(), srv.URL+"/private", nil); !errors.Is(err, ErrRobotsDisallowed) {
+			if _, err := c.Get(context.Background(), srv.URL+"/jobs", nil); !errors.Is(err, ErrRobotsUnavailable) {
 				t.Errorf("err=%v", err)
 			}
 		}()
 	}
-	<-retrying
-	close(resume)
 	wg.Wait()
-	if robotsHits.Load() != 2 || jobs.Load() != 0 {
+	if robotsHits.Load() != 1 || jobs.Load() != 0 {
 		t.Fatalf("robots=%d jobs=%d", robotsHits.Load(), jobs.Load())
 	}
 }

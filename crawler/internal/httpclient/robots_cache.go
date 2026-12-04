@@ -138,12 +138,6 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		f.Error, f.DisallowAll = "cancelled", true
 		return robotsPolicy{err: ctx.Err()}, f
 	}
-	if ctx.Value(careerNoRedirectsKey{}) == true && res.Status == http.StatusOK &&
-		(strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html") ||
-			strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(string(res.Body), "\ufeff")), "<")) {
-		f.DisallowAll, f.Error = true, "HTML returned instead of robots.txt"
-		return robotsPolicy{err: ErrRobotsUnavailable}, f
-	}
 	if err != nil || !usableRobotsStatus(res.Status) {
 		f.DisallowAll = true
 		f.Error = "fetch failed"
@@ -177,7 +171,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 	}
 	now := time.Now()
 	rec := robotsRecord{Status: res.Status, Fetched: now, Expires: now.Add(robotsFreshness(res.Header))}
-	if res.Status >= 200 && res.Status < 300 {
+	if res.Status >= 200 && res.Status < 300 && !strings.HasPrefix(http.DetectContentType(res.Body), "text/html") {
 		rec.Body = string(res.Body)
 	}
 	if path != "" && rec.Expires.After(now) {
@@ -203,7 +197,7 @@ func (c *Client) checkPath(u *url.URL, policy robotsPolicy) error {
 	if policy.err != nil {
 		return policy.err
 	}
-	path := u.Path
+	path := u.EscapedPath()
 	if path == "" {
 		path = "/"
 	}

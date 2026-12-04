@@ -1,10 +1,11 @@
-// Package robots parses a subset of RFC 9309 robots.txt.
+// Package robots parses robots.txt access rules and the Crawl-delay extension.
 package robots
 
 import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Rule is one Allow or Disallow path.
@@ -37,12 +38,9 @@ func Parse(body string) *Set {
 		set.Groups = append(set.Groups, *cur)
 		cur = nil
 	}
-	for _, line := range strings.Split(body, "\n") {
+	body = strings.TrimPrefix(body, "\ufeff")
+	for _, line := range strings.FieldsFunc(body, func(r rune) bool { return r == '\r' || r == '\n' }) {
 		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
-		if line == "" {
-			flush()
-			continue
-		}
 		key, val, ok := strings.Cut(line, ":")
 		if !ok {
 			continue
@@ -53,19 +51,23 @@ func Parse(body string) *Set {
 		case "sitemap":
 			set.Sitemaps = append(set.Sitemaps, val)
 		case "user-agent":
+			if !validAgent(val) {
+				continue
+			}
 			if cur == nil || len(cur.Rules) > 0 || cur.CrawlDelay > 0 {
 				flush()
 				cur = &Group{}
 			}
 			cur.Agents = append(cur.Agents, strings.ToLower(val))
 		case "allow", "disallow":
-			if cur == nil {
-				cur = &Group{Agents: []string{"*"}}
+			if cur == nil || (val != "" && (!strings.HasPrefix(val, "/") || !utf8.ValidString(val) ||
+				strings.ContainsAny(val, " \t\x00"))) {
+				continue
 			}
-			cur.Rules = append(cur.Rules, Rule{Allow: key == "allow", Path: val})
+			cur.Rules = append(cur.Rules, Rule{Allow: key == "allow", Path: normalizePath(val)})
 		case "crawl-delay":
 			if cur == nil {
-				cur = &Group{Agents: []string{"*"}}
+				continue
 			}
 			if sec, err := strconv.ParseFloat(val, 64); err == nil && sec > 0 {
 				cur.CrawlDelay = time.Duration(sec * float64(time.Second))
@@ -74,6 +76,16 @@ func Parse(body string) *Set {
 	}
 	flush()
 	return &set
+}
+
+func validAgent(value string) bool {
+	if value == "*" {
+		return true
+	}
+	// Accept digits for deployed product tokens such as naukri247-bot.
+	return value != "" && strings.IndexFunc(value, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_')
+	}) < 0
 }
 
 // ProductToken is the token before the first slash in a user agent.
@@ -94,21 +106,16 @@ func (s *Set) Allowed(ua, path string) bool {
 	if path == "" {
 		path = "/"
 	}
-	g := s.matchGroup(ua)
-	if g == nil || len(g.Rules) == 0 {
-		return true
-	}
+	path = normalizePath(path)
 	bestLen := -1
 	bestAllow := true
-	for _, r := range g.Rules {
-		if r.Path == "" {
-			continue
-		}
-		if matchPath(r.Path, path) {
-			n := specLen(r.Path)
-			if n > bestLen || (n == bestLen && r.Allow && !bestAllow) {
-				bestLen = n
-				bestAllow = r.Allow
+	for _, g := range s.matchGroups(ua) {
+		for _, r := range g.Rules {
+			if r.Path != "" && matchPath(r.Path, path) {
+				n := specLen(r.Path)
+				if n > bestLen || (n == bestLen && r.Allow && !bestAllow) {
+					bestLen, bestAllow = n, r.Allow
+				}
 			}
 		}
 	}
@@ -123,37 +130,68 @@ func (s *Set) CrawlDelay(ua string) time.Duration {
 	if s == nil {
 		return 0
 	}
-	g := s.matchGroup(ua)
-	if g == nil {
-		return 0
+	var delay time.Duration
+	for _, g := range s.matchGroups(ua) {
+		delay = max(delay, g.CrawlDelay)
 	}
-	return g.CrawlDelay
+	return delay
 }
 
-func (s *Set) matchGroup(ua string) *Group {
+func (s *Set) matchGroups(ua string) []*Group {
 	token := ProductToken(ua)
-	var star *Group
-	bestLen := -1
-	var best *Group
+	var specific, fallback []*Group
 	for i := range s.Groups {
 		g := &s.Groups[i]
 		for _, a := range g.Agents {
-			if a == "*" {
-				if star == nil {
-					star = g
-				}
-				continue
+			if a == token {
+				specific = append(specific, g)
+				break
 			}
-			if strings.HasPrefix(token, a) && len(a) > bestLen {
-				bestLen = len(a)
-				best = g
+		}
+		for _, a := range g.Agents {
+			if a == "*" {
+				fallback = append(fallback, g)
+				break
 			}
 		}
 	}
-	if best != nil {
-		return best
+	if len(specific) > 0 {
+		return specific
 	}
-	return star
+	return fallback
+}
+
+// Decode percent-encoded unreserved ASCII and normalize the remaining octets.
+// In particular, an encoded slash must stay distinct from a path separator.
+func normalizePath(path string) string {
+	const digits = "0123456789ABCDEF"
+	var result strings.Builder
+	for i := 0; i < len(path); i++ {
+		b := path[i]
+		if b == '%' && i+2 < len(path) {
+			if value, err := strconv.ParseUint(path[i+1:i+3], 16, 8); err == nil {
+				b = byte(value)
+				i += 2
+				if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' ||
+					strings.IndexByte("-._~", b) >= 0 {
+					result.WriteByte(b)
+					continue
+				}
+				result.WriteByte('%')
+				result.WriteByte(digits[b>>4])
+				result.WriteByte(digits[b&15])
+				continue
+			}
+		}
+		if b >= utf8.RuneSelf {
+			result.WriteByte('%')
+			result.WriteByte(digits[b>>4])
+			result.WriteByte(digits[b&15])
+		} else {
+			result.WriteByte(b)
+		}
+	}
+	return result.String()
 }
 
 func specLen(pattern string) int {
@@ -172,6 +210,17 @@ func matchPath(pattern, path string) bool {
 		pattern = strings.TrimSuffix(pattern, "$")
 	}
 	parts := strings.Split(pattern, "*")
+	if end {
+		if len(parts) == 1 {
+			return pattern == path
+		}
+		suffix := parts[len(parts)-1]
+		if !strings.HasSuffix(path, suffix) {
+			return false
+		}
+		path = strings.TrimSuffix(path, suffix)
+		parts = parts[:len(parts)-1]
+	}
 	rest := path
 	for i, part := range parts {
 		if part == "" {
@@ -185,9 +234,6 @@ func matchPath(pattern, path string) bool {
 			return false
 		}
 		rest = rest[idx+len(part):]
-	}
-	if end && rest != "" {
-		return false
 	}
 	return true
 }

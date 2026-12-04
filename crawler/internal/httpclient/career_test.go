@@ -86,3 +86,55 @@ func TestCareerRequestsStopOnRefusalRateLimitOrChallenge(t *testing.T) {
 		})
 	}
 }
+
+func TestSharedRobotsHandoffAndExactPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name, mime, body string
+		status           int
+		blocked          bool
+	}{
+		{"login HTML", "text/html", "<html><title>Sign in</title><form></form></html>", 200, false},
+		{"no valid rules", "text/plain", "Disallow: /\nUser-agent: *\nDisallow: invalid", 200, false},
+		{"real rules", "text/plain", "User-agent: *\nDisallow: /jobs?private=1$\nDisallow: /detail%2Fprivate$\n", 200, true},
+		{"unavailable", "text/plain", "User-agent: *\nDisallow: /", 401, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/user/login" ||
+					r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+					t.Errorf("unexpected robots redirect request %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", tc.mime)
+				w.Header().Set("Set-Cookie", "private=session; Path=/")
+				w.WriteHeader(tc.status)
+				_, _ = fmt.Fprint(w, tc.body)
+			}))
+			defer policy.Close()
+			board := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+					t.Error("sent credentials")
+				}
+				if r.URL.Path == "/robots.txt" {
+					http.Redirect(w, r, policy.URL+"/user/login", http.StatusFound)
+					return
+				}
+				if tc.blocked && (r.URL.RawQuery == "private=1" || r.URL.EscapedPath() == "/detail%2Fprivate") {
+					t.Errorf("sent a disallowed request %s", r.URL.RequestURI())
+				}
+			}))
+			defer board.Close()
+			c := New(Options{HostRPS: 1000})
+			ctx := WithCareerRequestsNoRedirects(context.Background())
+			for _, p := range []string{"/jobs?private=1", "/detail%2Fprivate", "/jobs?private=12", "/detail/private"} {
+				_, err := c.Get(ctx, board.URL+p, nil)
+				if tc.blocked && (p == "/jobs?private=1" || p == "/detail%2Fprivate") {
+					if !errors.Is(err, ErrRobotsDisallowed) {
+						t.Errorf("%s: got %v, want robots disallow", p, err)
+					}
+				} else if err != nil {
+					t.Errorf("%s: %v", p, err)
+				}
+			}
+		})
+	}
+}
