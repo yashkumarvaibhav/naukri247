@@ -514,7 +514,7 @@ test("For you shows the check note and excludes unchecked roles from its match c
   await isolatedSession(page, request, `ranked-check-${info.project.name}`);
   await saveProfile(page);
   const me = await (await page.request.get("/api/auth/me")).json();
-  const saved = await page.request.put("/api/search/preferences/default", {
+  const saved = await page.request.put("/api/search/default", {
     headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
     data: {
       version: 0,

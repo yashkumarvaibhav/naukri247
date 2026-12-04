@@ -78,12 +78,17 @@ test("confirmed jobs at two and four IST days display correctly; eight days is h
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
     await page.goto("/jobs?q=Cisco");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    const aged = page.locator(".cards .card").filter({ hasText: "Platform Engineer" });
-    await expect(aged.locator(".meta.last-checked")).toHaveText("Last checked 4 days ago");
+    if (width === 360 && await page.locator("#filters-toggle").isChecked()) {
+      await page.locator(".filters-toggle-label").click();
+    }
+    const note = page.locator(".cards .card").filter({ hasText: "Platform Engineer" }).locator(".meta.last-checked");
+    await expect(note).toHaveText("Last checked 4 days ago");
+    await expect(note).toBeInViewport();
     await capture(page, info, `card-${theme}`);
     await page.goto("/jobs/9002?layout=job");
     await expect(page.getByRole("heading", { name: "Platform Engineer", exact: true })).toBeVisible();
     await expect(page.locator(".job-panel-head .meta.last-checked")).toHaveText("Last checked 4 days ago");
+    await expect(page.locator(".job-panel-head .meta.last-checked")).toBeInViewport();
     await capture(page, info, `detail-${theme}`);
   }
 });
