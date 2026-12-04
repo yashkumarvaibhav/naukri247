@@ -99,6 +99,7 @@ func TestCompanyIdentity(t *testing.T) {
 		{Company: "acme-technologies", Domain: "jobs.lever.co/acme-technologies", Token: "acme-technologies", Platform: "lever"},
 		{Company: "A different label", Domain: "www.acme.co.in", Token: "another", Platform: "ashby"},
 		{Company: "acme", Domain: "acme.keka.com", Token: "acme", Platform: "keka"},
+		{Company: "acmetechnologiesindia", Domain: "jobs.lever.co/acmetechnologiesindia", Token: "acmetechnologiesindia", Platform: "lever"},
 	} {
 		if idx.match(b) == "" {
 			t.Errorf("missed existing identity %+v", b)

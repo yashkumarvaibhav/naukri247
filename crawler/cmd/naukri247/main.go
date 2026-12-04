@@ -57,7 +57,7 @@ func usage() {
   naukri247 stats
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
-  naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech]
+  naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
 
 `, version.Version)
 }

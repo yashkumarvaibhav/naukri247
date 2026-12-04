@@ -37,7 +37,13 @@ func companyAliases(b seed.Board) []string {
 	keys := []string{companyKey(b.Company), companyKey(b.Tenant)}
 	token := strings.SplitN(b.Token, ".", 2)[0]
 	if b.Platform != "jsonld" {
-		keys = append(keys, companyKey(token))
+		key := companyKey(token)
+		keys = append(keys, key)
+		for _, suffix := range []string{"privatelimited", "pvtltd", "india", "careers"} {
+			if stem, found := strings.CutSuffix(key, suffix); found && len(stem) >= 4 {
+				keys = append(keys, stem)
+			}
+		}
 	}
 	host, _, atsPath := strings.Cut(strings.TrimSuffix(strings.ToLower(b.Domain), "."), "/")
 	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil && !thirdParty(domain) {

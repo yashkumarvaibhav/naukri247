@@ -73,6 +73,8 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 			row.outcome = "incomplete"
 		case line.Tech < 1 || line.India < line.Tech || line.Requests < 1 || !typeTotalMatches(line):
 			return fmt.Errorf("incomplete tech count or request receipt for %s", key)
+		case companyKey(candidate.Company) == "":
+			row.outcome = "unclear company"
 		case known[key]:
 			row.outcome = "duplicate board"
 		default:
@@ -85,7 +87,7 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 				break
 			}
 			row.cold, row.seconds = budgetCost(line)
-			if used+row.seconds > budget {
+			if used+row.seconds >= budget {
 				row.outcome = "budget"
 				break
 			}
