@@ -20,6 +20,7 @@ func TestReportConfirmations(t *testing.T) {
 	want := map[seed.ReportBoard]string{
 		{Platform: "workday", Key: "acme/Careers"}: "2026-12-01T16:00:00Z",
 		{Platform: "lever", Key: "confirmed"}:      "2026-12-02T00:00:00Z",
+		{Platform: "workday", Key: "old/Careers"}:  "2026-12-01T08:00:00Z",
 	}
 	if len(latest) != len(want) {
 		t.Fatalf("got %v, want %v", latest, want)

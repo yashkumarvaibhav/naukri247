@@ -59,7 +59,7 @@ naukri247_backfill=(
   --report-timezone Asia/Kolkata
 )
 flock -n "$naukri247_root/run/crawl.lock" nice -n 19 "$naukri247_bin" \
-  "${naukri247_backfill[@]}" --dry-run | tee "$naukri247_root/out/last-checked-plan.txt"
+  "${naukri247_backfill[@]}" --dry-run 2>&1 | tee "$naukri247_root/out/last-checked-plan.txt"
 awk '/^platform=workday /' "$naukri247_root/out/last-checked-plan.txt"
 ```
 
@@ -70,7 +70,7 @@ Apply from the same shell during the release window:
 ```bash
 flock -n "$naukri247_root/run/crawl.lock" bash -c '
   nice -n 19 "$1" migrate && exec nice -n 19 "$@"
-' bash "$naukri247_bin" "${naukri247_backfill[@]}" |
+' bash "$naukri247_bin" "${naukri247_backfill[@]}" 2>&1 |
 tee "$naukri247_root/out/last-checked-applied.txt"
 ```
 
@@ -89,4 +89,3 @@ For a hidden ID, check the usual unlisted response on its shared URL. Check that
 ## CI and captures
 
 The crawler workflow runs vet, staticcheck, gosec, govulncheck, the PostgreSQL 18 race suite, classifier and extraction checks, and both architecture builds. The API workflow runs the migration with the isolated crawler login, the Java integration suites, and the connected production Worker browser tests. Web CI runs unit tests, typechecking, the builds and standalone browser checks. The dedicated API artifact includes All jobs cards, standalone job detail and `/bot` at 360 and 1440 CSS px in light and dark. The policy test also checks for horizontal overflow at 1920.
-
