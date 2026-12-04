@@ -30,6 +30,9 @@ type wireReady interface{ ready() error }
 // hop never falls back to the Go client.
 func (t politeTransport) wire(workday bool) (http.RoundTripper, string, error) {
 	if !workday {
+		if _, curl := t.next.(*curlTransport); curl {
+			return t.next, "curl", nil
+		}
 		return t.next, "", nil
 	}
 	if t.workday == nil {

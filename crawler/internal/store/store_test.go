@@ -733,7 +733,8 @@ func testCareerReconfirm(t *testing.T, source, token, site string, career1, care
 	if err != nil || result.New != 2 {
 		t.Fatalf("initial apply %+v %v", result, err)
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE board_id=$1`, workdayID); err != nil {
+	// Past the 14-day Workday window (D-100), so the paused Workday jobs are hidden.
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '16 days' WHERE board_id=$1`, workdayID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`); err != nil {
