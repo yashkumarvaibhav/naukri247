@@ -1,7 +1,6 @@
 package tech.naukri247.accounts;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -38,59 +37,47 @@ final class TrackerController {
     this.tracker = tracker;
   }
 
+  // Background tracker responses must never reissue a session cookie after sign-out
+  // or account switching. Document navigation handles normal browser cookie renewal.
+  @GetMapping("/session")
+  Map<String, Object> session(HttpServletRequest req) {
+    return tracker.session(AccountController.session(req));
+  }
+
   @GetMapping
-  List<Map<String, Object>> list(HttpServletRequest req, HttpServletResponse res) {
-    var result = tracker.list(AccountController.session(req));
-    AccountController.refresh(req, res);
-    return result;
+  List<Map<String, Object>> list(HttpServletRequest req) {
+    return tracker.list(AccountController.session(req));
   }
 
   @GetMapping("/suppressed")
-  List<String> suppressed(HttpServletRequest req, HttpServletResponse res) {
-    var result = tracker.suppressed(AccountController.session(req));
-    AccountController.refresh(req, res);
-    return result;
+  List<String> suppressed(HttpServletRequest req) {
+    return tracker.suppressed(AccountController.session(req));
   }
 
   @GetMapping("/{id}")
-  Map<String, Object> entry(
-      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
-    var result = tracker.entry(AccountController.session(req), entryId(id));
-    AccountController.refresh(req, res);
-    return result;
+  Map<String, Object> entry(HttpServletRequest req, @PathVariable String id) {
+    return tracker.entry(AccountController.session(req), entryId(id));
   }
 
   @PutMapping("/{id}")
-  Map<String, Object> update(
-      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) throws IOException {
-    var result = tracker.update(AccountController.session(req), entryId(id), body(req));
-    AccountController.refresh(req, res);
-    return result;
+  Map<String, Object> update(HttpServletRequest req, @PathVariable String id) throws IOException {
+    return tracker.update(AccountController.session(req), entryId(id), body(req));
   }
 
   @DeleteMapping("/{id}")
-  Map<String, Object> delete(
-      HttpServletRequest req, HttpServletResponse res, @PathVariable String id) {
+  Map<String, Object> delete(HttpServletRequest req, @PathVariable String id) {
     tracker.delete(AccountController.session(req), entryId(id));
-    AccountController.refresh(req, res);
     return Map.of("deleted", true);
   }
 
   @GetMapping("/jobs/{slug}")
-  Map<String, Object> state(
-      HttpServletRequest req, HttpServletResponse res, @PathVariable String slug) {
-    var result = tracker.jobState(AccountController.session(req), slug);
-    AccountController.refresh(req, res);
-    return result;
+  Map<String, Object> state(HttpServletRequest req, @PathVariable String slug) {
+    return tracker.jobState(AccountController.session(req), slug);
   }
 
   @PutMapping("/jobs/{slug}")
-  Map<String, Object> act(
-      HttpServletRequest req, HttpServletResponse res, @PathVariable String slug)
-      throws IOException {
-    var result = tracker.act(AccountController.session(req), slug, body(req));
-    AccountController.refresh(req, res);
-    return result;
+  Map<String, Object> act(HttpServletRequest req, @PathVariable String slug) throws IOException {
+    return tracker.act(AccountController.session(req), slug, body(req));
   }
 
   private static UUID entryId(String raw) {

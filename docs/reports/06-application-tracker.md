@@ -4,15 +4,11 @@
 
 - 2026-12-05. Started on `task/06-application-tracker` from Release C `5977d8c`.
 - Tracker API and Jobs workspace are implemented on the task branch.
-- The web workflow on `da38b16` passed unit tests, typecheck, production build and the Worker browser suite.
-  The same commit passed the dedicated production tracker test at both widths, including the light and dark
-  capture matrix. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47419513565) ·
-  [Connected API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47419513179)
-- The crawler workflow on `e11dd48` passed fresh and upgrade migration checks, lint, the race suite and
-  both architecture builds. [Crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47418960441)
-- The first API integration run passed all 65 account integration tests, including tracker ownership,
-  CRUD, timelines, expiry, and the 04g cascade. Its browser run was superseded by a newer push.
-  [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47417012634)
+- The audited tip `5a996dc` passed web CI, API integration and the dedicated tracker browser step.
+  Four connected browser cases failed in the existing private-job and shared-preview tests.
+  [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47421200167)
+- The follow-up keeps those scenarios unchanged and covers the regression and seven-month marker
+  cleanup in the branch CI.
 
 ## What changed
 
@@ -25,10 +21,17 @@ records creation and each status change. Updates validate ownership, CSRF, input
 The API captures the snapshot at save or apply time. Crawler migration `024_published_job_closures` records
 the canonical job ID and removal time atomically with job deletion. This projection lets tracker reads
 distinguish a genuine close from a missing list result. The crawler holds no privileges on the app
-schema. The public-catalog marker has an ID and timestamp only and is durable so the API can reconcile
-even after downtime. Tracker entries expire at the six-calendar-month UTC boundary. The API omits
-expired entries from reads and sweeps them every ten minutes. Account deletion cascades through all
+schema. Tracker entries expire at the six-calendar-month UTC boundary. The API omits them from reads
+and sweeps them every ten minutes. The sweep deletes expired entries and prunes public closure markers
+older than seven calendar months in one transaction. The API calls a jobs-owned routine that enforces
+the age cutoff and has no direct table-write privileges. Account deletion cascades through all
 application, snapshot, history and visibility data.
+
+The original tracker startup check issued a competing sign-in navigation when a session expired.
+Background session and tracker reads also renewed the session cookie, so a late response could reset
+a previously cleared cookie. Tracker now validates its session on demand through a private cookie-free
+endpoint and clears tracker state in place on a failed revalidation. Server navigation still applies
+the Jobs session gate and preserves the intended return.
 
 ## Run and verify
 

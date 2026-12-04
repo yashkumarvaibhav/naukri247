@@ -619,7 +619,15 @@ class AccountIntegrationTest {
                     owner.csrf,
                     Map.of())
                 .statusCode());
-        var saved = owner.accept(owner.call("PUT", action, Map.of("action", "save")));
+        for (String path : List.of("/api/tracker/session", "/api/tracker", action)) {
+          var response = owner.call("GET", path, null);
+          assertEquals(200, response.statusCode());
+          assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+          assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        }
+        var save = owner.call("PUT", action, Map.of("action", "save"));
+        assertTrue(save.headers().allValues("Set-Cookie").isEmpty());
+        var saved = owner.accept(save);
         String id = (String) ((Map<?, ?>) saved.get("entry")).get("id");
         String entry = "/api/tracker/" + id;
         assertTrue(owner.call("GET", "/api/tracker", null).body().contains(id));
@@ -753,15 +761,31 @@ class AccountIntegrationTest {
         clock.instant = Instant.parse("2026-07-31T10:00:00Z");
         db.update("UPDATE app.sessions SET expires_at=?", a.after(Duration.ofHours(1)));
         assertEquals(404, owner.call("GET", entry, null).statusCode());
+
+        // Simulate the cleanup waking after the seven-month boundary with the entry still present.
+        // A marker younger than seven months must survive that same sweep.
+        clock.instant = Instant.parse("2026-09-01T10:00:00Z");
+        sql.execute(
+            "INSERT INTO jobs.job_closures VALUES (1930003,'2026-02-02T10:00:00Z'),"
+                + " (1930004,'2026-02-01T10:00:00Z')");
         tracker.clean();
         assertEquals(0, db.queryForObject("SELECT count(*) FROM app.applications", Integer.class));
         assertEquals(
             0,
-            db.queryForObject(
-                "SELECT count(*) FROM app.application_status_history", Integer.class));
+            db.queryForObject("SELECT count(*) FROM app.application_status_history", Integer.class));
+        assertEquals(
+            List.of(1930003L, 1930004L),
+            db.queryForList(
+                "SELECT id FROM jobs.published_job_closures"
+                    + " WHERE id BETWEEN 1930002 AND 1930004 ORDER BY id",
+                Long.class));
+        tracker.clean();
+        assertEquals(2, db.queryForObject(
+            "SELECT count(*) FROM jobs.published_job_closures WHERE id BETWEEN 1930002 AND 1930004",
+            Integer.class));
       } finally {
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
-        sql.execute("DELETE FROM jobs.job_closures WHERE id=1930002");
+        sql.execute("DELETE FROM jobs.job_closures WHERE id BETWEEN 1930002 AND 1930004");
       }
     }
   }

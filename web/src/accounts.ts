@@ -3,7 +3,7 @@ import { ACCOUNT_SETTINGS_SCRIPT } from "./account-settings.ts";
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
   "/api/matching/jobs": ["POST"],
-  "/api/tracker": ["GET"], "/api/tracker/suppressed": ["GET"],
+  "/api/tracker": ["GET"], "/api/tracker/suppressed": ["GET"], "/api/tracker/session": ["GET"],
   "/api/search/preferences": ["GET"], "/api/search/default": ["PUT", "DELETE"],
   "/api/search/saved": ["POST", "PUT", "DELETE"],
   "/api/profile/resume": ["GET", "POST"],

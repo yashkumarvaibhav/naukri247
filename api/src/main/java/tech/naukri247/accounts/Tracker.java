@@ -64,6 +64,14 @@ final class Tracker {
     return accounts.transaction(() -> work.apply(accounts.session(session, true).user().id()));
   }
 
+  Map<String, Object> session(String token) {
+    return accounts.transaction(
+        () -> {
+          var session = accounts.session(token, true);
+          return Map.of("sessionId", session.id(), "csrf", accounts.csrf(session.token()));
+        });
+  }
+
   List<Map<String, Object>> list(String session) {
     return withUser(
         session,
@@ -284,13 +292,20 @@ final class Tracker {
   @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT10M")
   public void clean() {
     try {
-      db.update(
-          "DELETE FROM app.applications entry USING jobs.published_job_closures closure"
-              + " WHERE entry.job_id=closure.id AND closure.kept_until<=?",
-          accounts.now());
-      db.update(
-          "DELETE FROM app.job_actions action USING jobs.published_job_closures closure"
-              + " WHERE action.job_id=closure.id");
+      var now = accounts.now();
+      accounts.transaction(
+          () -> {
+            db.update(
+                "DELETE FROM app.applications entry USING jobs.published_job_closures closure"
+                    + " WHERE entry.job_id=closure.id AND closure.kept_until<=?",
+                now);
+            db.update(
+                "DELETE FROM app.job_actions action USING jobs.published_job_closures closure"
+                    + " WHERE action.job_id=closure.id");
+            // Keep closure evidence until the app deletion and marker prune can commit together.
+            db.queryForObject("SELECT jobs.prune_job_closures(?)", Long.class, now);
+            return null;
+          });
     } catch (org.springframework.dao.DataAccessException e) {
       // Keep private rows and SQL out of logs; the next scheduled run retries.
     }

@@ -646,12 +646,15 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   another user's entry. Web tests verify the live editor and timeline in both themes and widths.
 - **TR-4.** Crawler migration `024`, the API snapshot at entry creation, and `Tracker.clean`.
   `trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion` deletes the source row with the
-  crawler role, reads the snapshot through the API and checks the expiry boundary and history cleanup.
+  crawler role, reads the snapshot through the API and checks the expiry boundary, history cleanup and
+  seven-month marker pruning with a delayed sweep.
 - **U-14 / D-081.** `panel.ts`, `tracker.ts` and the existing profile slot. Browser tests check panel swaps,
   focus restoration, retry, responsive widths and captures. `tracker.test.ts` covers status grouping,
   link handling and Worker request guards.
 - **AU-7 / AU-10.** Session and CSRF checks match profile. The existing 04g deletion test seeds and verifies
   application rows with snapshots, status history and hidden jobs. The API role check permits only the
-  public closure projection and verifies the underlying jobs tables remain isolated.
+  public closure projection and the seven-month pruning function, and verifies the underlying jobs
+  tables remain isolated. The tracker HTTP integration asserts no browser cookie renewal. The original
+  private-jobs and shared-preview browser scenarios cover expiry, revocation and signed-out navigation.
 
 See [the task report](reports/06-application-tracker.md) for the CI and evidence links.

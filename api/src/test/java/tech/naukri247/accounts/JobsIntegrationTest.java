@@ -835,6 +835,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "SELECT notes FROM jobs.crawl_runs",
             "SELECT error FROM jobs.crawl_runs",
             "SELECT count(*) FROM jobs.role_probe",
+            "SELECT * FROM jobs.job_closures",
+            "DELETE FROM jobs.job_closures",
             "INSERT INTO jobs.jobs (title) VALUES ('x')",
             "UPDATE jobs.jobs SET title='x'",
             "DELETE FROM jobs.jobs",
@@ -884,8 +886,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + " pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='jobs'"
                 + " AND c.relkind='S' AND has_sequence_privilege(current_user, c.oid,"
                 + " 'USAGE,SELECT,UPDATE')) OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n"
-                + " ON n.oid=p.pronamespace WHERE n.nspname='jobs' AND"
-                + " has_function_privilege(current_user, p.oid, 'EXECUTE'))",
+                + " ON n.oid=p.pronamespace WHERE n.nspname='jobs'"
+                + " AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure"
+                + " AND has_function_privilege(current_user, p.oid, 'EXECUTE'))",
             Boolean.class));
   }
 }

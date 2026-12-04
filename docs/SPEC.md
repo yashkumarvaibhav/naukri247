@@ -714,10 +714,13 @@ Sign up and sign in are separate. The account identity remains the normalized **
   the canonical ID and closing timestamp when a job is deleted. A read-only view lets the API distinguish
   closure from feed eligibility changes and outages. Both schemas keep their own write privileges.
   The entry shows “Closed on … · kept until …”, stops being available after six calendar months from
-  deletion (UTC), and is removed with its snapshot and history by scheduled API cleanup.
+  deletion (UTC), and is removed with its snapshot and history by scheduled API cleanup. The same
+  transaction prunes closure markers older than seven calendar months through a jobs-owned function
+  with a fixed age cutoff. The API login has no direct write privileges on the underlying jobs tables.
 - **Ownership and session.** Flyway `V007` stores the tracker and job actions in `app`. API reads and writes
   are scoped to the active account. Another account's entry returns 404. Mutations use the profile's
-  Origin and CSRF checks. Responses are private and no-store. Request logs omit tracker payloads and entry
+  Origin and CSRF checks. Responses are private and no-store. Tracker background reads and writes
+  leave the browser session cookie to the document and account flows. Request logs omit tracker payloads and entry
   identifiers. Account deletion cascades to application rows, snapshots, timeline and visibility actions.
 
 ## 11. Alerts (later)

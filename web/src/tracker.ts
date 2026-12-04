@@ -159,9 +159,10 @@ function trackerClient(
     if (retry) append(container, button("Try again", retry));
   }
   function signedOut() {
+    turn++;
     entries = null;
     editor = null;
-    dirty = false;
+    dirty = saving = false;
     const body = stage("Sign in to open your tracker", true);
     if (body) append(body, link("Sign in", "/signin?next=%2Fjobs%3Fpane%3Dtracker"));
   }
@@ -175,39 +176,14 @@ function trackerClient(
     lifetime.abort();
     workspace!.querySelectorAll("[data-job-tracker]").forEach(element => element.remove());
   }
-  async function checkSession() {
-    if (checkingSession || lifetime.signal.aborted || Date.now() - lastSessionCheck < 1500) return;
-    checkingSession = true;
-    lastSessionCheck = Date.now();
-    try {
-      const response = await fetch("/api/auth/me", { cache: "no-store", signal: lifetime.signal });
-      if (authFailure(response.status)) {
-        endSession();
-        location.assign("/signin");
-      } else if (response.ok) {
-        const identity = await response.json() as { authenticated?: boolean; sessionId?: string };
-        if (!identity.authenticated || sessionId && sessionId !== identity.sessionId) {
-          endSession();
-          location.assign("/signin");
-        } else sessionId = identity.sessionId ?? "";
-      }
-    } catch {
-      // An unreachable API leaves the current page available.
-    } finally {
-      checkingSession = false;
-    }
-  }
-  async function api<T>(endpoint: string, method = "GET", payload?: unknown) {
+  type Session = { sessionId: string; csrf: string };
+  let identityFlight: Promise<{ status: number; data: Session | null }> | null = null;
+
+  async function request<T>(endpoint: string, method = "GET", payload?: unknown, csrf?: string) {
     try {
       const headers = new Headers({ accept: "application/json" });
-      if (method !== "GET") {
-        const session = await fetch("/api/auth/me", { cache: "no-store", signal: lifetime.signal });
-        if (!session.ok) return { status: session.status, data: null };
-        const info = await session.json() as { authenticated?: boolean; csrf?: string; sessionId?: string };
-        if (!info.authenticated || !info.csrf || sessionId && sessionId !== info.sessionId)
-          return { status: 401, data: null };
-        sessionId = info.sessionId ?? "";
-        headers.set("x-csrf-token", info.csrf);
+      if (csrf) {
+        headers.set("x-csrf-token", csrf);
         headers.set("content-type", "application/json");
       }
       const response = await fetch(endpoint, {
@@ -218,6 +194,44 @@ function trackerClient(
     } catch {
       return { status: 503, data: null };
     }
+  }
+  function readSession() {
+    if (!identityFlight) {
+      identityFlight = request<Session>(path + "/session").then(result => {
+        if (!result.data) return result;
+        if (sessionId && sessionId !== result.data.sessionId) return { status: 401, data: null };
+        sessionId = result.data.sessionId;
+        return result;
+      }).finally(() => { identityFlight = null; });
+    }
+    return identityFlight;
+  }
+  async function checkSession() {
+    if ((!host && !currentJob() && !undoId) || checkingSession || lifetime.signal.aborted
+      || Date.now() - lastSessionCheck < 1500) return;
+    checkingSession = true;
+    lastSessionCheck = Date.now();
+    try {
+      const session = await readSession();
+      if (authFailure(session.status) && !lifetime.signal.aborted) {
+        const section = currentJob();
+        if (host) signedOut();
+        if (section) showJobSignIn(section);
+        announce("");
+        undoId = "";
+      }
+    } finally {
+      checkingSession = false;
+    }
+  }
+  async function api<T>(endpoint: string, method = "GET", payload?: unknown) {
+    let csrf: string | undefined;
+    if (!sessionId || method !== "GET") {
+      const session = await readSession();
+      if (!session.data) return { status: session.status, data: null };
+      csrf = method === "GET" ? undefined : session.data.csrf;
+    }
+    return request<T>(endpoint, method, payload, csrf);
   }
   function authFailure(status: number) {
     return status === 401 || status === 403;
@@ -551,7 +565,14 @@ function trackerClient(
     const section = workspace!.querySelector<HTMLElement>("[data-job-tracker]");
     return section && (!id || panels.get(section)?.id === id) ? section : null;
   }
-  function appendSignIn(section: HTMLElement) {
+  function showJobSignIn(section: HTMLElement) {
+    const item = panels.get(section);
+    if (item) {
+      item.state = { visibility: "visible", entry: null };
+      visibility(item.id, false);
+      paintJob(section, item, "Sign in to save or track this job.");
+      section.querySelectorAll<HTMLButtonElement>("[data-track-action]").forEach(button => { button.disabled = true; });
+    }
     const actions = section.querySelector("[data-track-extra]");
     if (actions) append(actions, link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
   }
@@ -563,8 +584,7 @@ function trackerClient(
     const result = await api<JobState>(path + "/jobs/" + item.id);
     if (item.busy || item.state !== prior || !section.isConnected || lifetime.signal.aborted) return;
     if (authFailure(result.status)) {
-      paintJob(section, item, "Sign in to save or track this job.");
-      appendSignIn(section);
+      showJobSignIn(section);
     } else if (result.data) {
       item.state = result.data;
       visibility(item.id, item.state.visibility !== "visible");
@@ -584,15 +604,18 @@ function trackerClient(
     if (suppression) visibility(id, next !== "visible");
     if (section) paintJob(section, item, "Updating…");
     const result = await api<JobState>(path + "/jobs/" + id, "PUT", { action });
-    if (lifetime.signal.aborted) return;
     item.busy = false;
+    if (lifetime.signal.aborted || item.state !== prior) {
+      if (section?.isConnected && !lifetime.signal.aborted) showJobSignIn(section);
+      return;
+    }
     if (!result.data) {
       if (suppression) visibility(id, prior.visibility !== "visible");
       const retry = () => { void act(id, action, currentJob(id)); };
       const failure = authFailure(result.status) ? "Sign in to save or track this job." : "That change couldn’t be saved.";
       if (section?.isConnected) {
-        paintJob(section, item, failure, authFailure(result.status) ? undefined : retry);
-        if (authFailure(result.status)) appendSignIn(section);
+        if (authFailure(result.status)) showJobSignIn(section);
+        else paintJob(section, item, failure, retry);
       } else announce(failure, button("Try again", retry));
       if (trigger.isConnected) trigger.focus({ preventScroll: true });
       return;
@@ -653,7 +676,6 @@ function trackerClient(
     else event.preventDefault();
   });
   if (new URLSearchParams(location.search).get("pane") === "tracker") open(trackerNav, false);
-  void checkSession();
   window.addEventListener("focus", () => void checkSession());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void checkSession();
