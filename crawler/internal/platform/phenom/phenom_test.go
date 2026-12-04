@@ -23,6 +23,8 @@ const listPath = "/us/en/search-results"
 const indiaURL = "https://careers.acme.test" + listPath + "?qcountry=India"
 
 func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
+	const globalListPath = "/global/en/search-results"
+	const globalJobPath = "/global/en/job/R-288001"
 	list, err := os.ReadFile("testdata/list.html")
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +42,7 @@ func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
 		switch r.URL.Path {
 		case "/robots.txt":
 			_, _ = io.WriteString(w, "User-agent: *\nDisallow: */apply\n")
-		case listPath:
+		case globalListPath:
 			pages.Add(1)
 			q := r.URL.Query()
 			if q.Get("qcountry") != "India" || q.Has("s") {
@@ -54,10 +56,10 @@ func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
 			default:
 				t.Errorf("unexpected offset %s", q.Get("from"))
 			}
-		case "/us/en/job/R-288001":
+		case globalJobPath:
 			w.Header().Set("Set-Cookie", "fixture_session=ignore")
-			http.Redirect(w, r, "/us/en/job/R-288001/Platform-Engineer", http.StatusFound)
-		case "/us/en/job/R-288001/Platform-Engineer":
+			http.Redirect(w, r, globalJobPath+"/Platform-Engineer", http.StatusFound)
+		case globalJobPath + "/Platform-Engineer":
 			_, _ = w.Write(detail)
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
@@ -67,14 +69,14 @@ func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
 	defer srv.Close()
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
 	client := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000})
-	b := platform.Board{Token: indiaURL}
+	b := platform.Board{Token: "https://careers.acme.test" + globalListPath + "?qcountry=India"}
 	got, err := (Source{}).Fetch(ctx, client, b)
 	if err != nil || got.Truncated || len(got.Postings) != 3 || pages.Load() != 2 {
 		t.Fatalf("result=%+v pages=%d err=%v", got, pages.Load(), err)
 	}
 	p := got.Postings[0]
 	if p.SourceJobID != "R-288001" || p.RequisitionID != p.SourceJobID || p.PostedAt == nil ||
-		p.ApplyURL != "https://careers.acme.test/us/en/job/R-288001" || len(p.Locations) != 2 ||
+		p.ApplyURL != "https://careers.acme.test"+globalJobPath || len(p.Locations) != 2 ||
 		p.Locations[0].Country != "Singapore" || p.Locations[1].Text != "Pune, India" || p.ListSignature == "" {
 		t.Fatalf("unexpected posting %+v", p)
 	}

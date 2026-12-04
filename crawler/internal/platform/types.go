@@ -54,7 +54,7 @@ const (
 var (
 	safeToken      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 	safeWD         = regexp.MustCompile(`^wd[0-9]{1,3}$`)
-	phenomListPath = regexp.MustCompile(`^/[a-z]{2}/[a-z]{2}/[a-zA-Z0-9-]+/?$`)
+	phenomListPath = regexp.MustCompile(`^/(?:[a-z]{2}|global)/[a-z]{2}/[a-zA-Z0-9-]+/?$`)
 	// Keka boards are the company's subdomain of keka.com. The label is
 	// lower-case so the URL host cannot change by case.
 	kekaTenant = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
