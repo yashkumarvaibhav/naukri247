@@ -6,6 +6,9 @@
   on `task/03b-coverage-page`, based on `04e4622`.
 - Crawler CI and ops CI passed on `a02b365`. Web CI passed on `358155d` and API CI passed on `d816d87`.
   Reviewed the four production Worker captures from the API run.
+- Audit follow-up for D-094 and D-096 updated the public collection copy to describe crawler
+  identification, robots.txt, request rate, stopping on blocks and company opt-out.
+  Browser assertions cover the revised copy and check both public pages for the retired claim.
 
 ## What changed
 

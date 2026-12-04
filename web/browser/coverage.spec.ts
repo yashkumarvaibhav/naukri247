@@ -65,6 +65,10 @@ test("coverage can fall back to its public explanation with a cold edge cache an
   await expect(page).toHaveTitle("Coverage — naukri24x7");
   await expect(page.getByRole("heading", { name: "Coverage data is temporarily unavailable" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "How we collect jobs" })).toBeVisible();
+  await expect(page.locator(".coverage-method")).toContainText(
+    "We follow robots.txt, identify ourselves as naukri247-bot, keep requests slow and stop when a site blocks us. Companies can ask us to stop at any time.",
+  );
+  await expect(page.locator(".coverage-method")).not.toContainText(/site terms/i);
   await expect(page.getByRole("link", { name: "Read our crawler policy" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage totals" })).toHaveCount(0);
 });

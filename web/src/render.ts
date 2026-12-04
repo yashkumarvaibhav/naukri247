@@ -730,7 +730,8 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
     <h2 id="coverage-method">How we collect jobs</h2>
     <p>We collect public listings from company career sites and their hiring systems. We use public directories and links to find employers’ official career pages.</p>
     <p>Scheduled checks run about three times a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation.</p>
-    <p>We do not collect jobs from LinkedIn, Indeed or Naukri. We respect robots.txt and site terms. <a href="/bot">Read our crawler policy</a>.</p>
+    <p>We do not collect jobs from LinkedIn, Indeed or Naukri.</p>
+    <p>We follow robots.txt, identify ourselves as naukri247-bot, keep requests slow and stop when a site blocks us. Companies can ask us to stop at any time. <a href="/bot">Read our crawler policy</a>.</p>
   </section>`;
   let main = `${how}<section class="coverage-unavailable" aria-labelledby="coverage-unavailable">
     <h2 id="coverage-unavailable">Coverage data is temporarily unavailable</h2>

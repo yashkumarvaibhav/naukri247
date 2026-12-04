@@ -500,7 +500,9 @@ and **Companies A–Z**. Use the company display name and its hiring systems in 
 Explain that listings come from company career sites and hiring systems, with public directories and
 links helping find official career pages. Checks run about three times a day. Confirmed closures and
 jobs unconfirmed for more than seven days are hidden. Say that LinkedIn, Indeed and Naukri are outside
-the listing sources, explain that robots.txt and site terms are respected, and link to **Crawler policy**.
+the listing sources. Explain that the crawler follows robots.txt, identifies itself as
+`naukri247-bot`, keeps requests slow, and stops when a site blocks it. Companies can ask it to
+stop at any time. Link to **Crawler policy**. This wording reflects D-094 and D-096.
 
 The directory and totals show the same public fields for all visitors. Individual job details still
 follow the access rules in §1. During a temporary outage, say “Showing saved coverage” and show its

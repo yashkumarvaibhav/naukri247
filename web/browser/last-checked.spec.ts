@@ -31,6 +31,7 @@ test("crawler policy is public, linked, and readable in both themes", async ({ p
   await expect(page.locator("main")).toContainText("at most one request per second per host");
   await expect(page.locator("main")).toContainText("05:30, 13:30 and 21:30 IST");
   await expect(page.locator("main")).toContainText("stop requesting a site when it challenges");
+  await expect(page.locator("main")).not.toContainText(/site terms/i);
   await expect(page.locator("main").getByRole("link", { name: "privacy@naukri247.tech" })).toHaveAttribute("href", "mailto:privacy@naukri247.tech");
   for (const theme of themes) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
