@@ -8,6 +8,7 @@
 - **D-094 promoted 12 Freshteam boards** with **137 India-tech postings** on the final cold verification. The seed roster rises from 525 to **537 active boards**.
 - **Darwinbox is blocked at robots.txt.** All 93 checked origins, including all 90 archived origins with candidate-career evidence, returned a 302 to `/user/login`. The research stopped there. Darwinbox has no connector or migration entry on this branch.
 - The scheduled forecast rises to **4 h 26 min 33 s** with **18 min 27 s of headroom**. The [D-094 receipts](../../data/research/02c-3/d094-live.jsonl) record each lead's disposition and the final cold HTTP counts.
+- **Crawler CI passed** on `27c935d22fc76775847f3dd0d6d38fe96456a1ed`, the newest crawler/data commit. The suite passed the company display-name guard, race tests with PostgreSQL, and Linux amd64 and arm64 builds in 2 min 30 s. [D-094 crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47388597026)
 
 ## D-094 verification and promotion
 
