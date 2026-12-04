@@ -498,7 +498,7 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
       <p class="meta">${escapeHtml(job.company)}</p>
       <h1>${escapeHtml(job.title)}</h1>
       <div class="actions"><a class="btn primary" href="${escapeHtml(signInHref)}">Sign in to see the full job and apply</a></div>
-      <p class="meta">Sign in to save this job or track your application.</p>
+      <p class="muted">Sign in to save this job or track your application.</p>
     </article>`;
   return shell({
     title: `${job.title} — ${job.company} — naukri24x7`,

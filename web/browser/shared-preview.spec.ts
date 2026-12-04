@@ -43,6 +43,7 @@ test("signed-out share shows title and company, then sign-in returns to that job
   await expect(page.locator(".shared-preview")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sr Software Engineer");
   await expect(page.locator(".shared-preview .meta")).toHaveText("PayPal");
+  await expect(page.getByText("Sign in to save this job or track your application.")).toBeVisible();
   const signIn = page.getByRole("link", { name: "Sign in to see the full job and apply" });
   await expect(signIn).toHaveAttribute("href", "/signin?next=%2Fjobs%2F9001");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
