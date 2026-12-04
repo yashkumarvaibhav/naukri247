@@ -36,10 +36,10 @@ Keep the report and its companion `logs/scheduled/crawl-YYYYMMDD-HHMM.log` toget
 
 ### Preview, apply and verify
 
-On the crawler host, from the staged release source:
+Run the following from the staged release source on the crawler host.
 
 ```bash
-set -o pipefail
+set -euo pipefail
 naukri247_root="$HOME/Crypto_Paper_2/naukri247"
 cd "$naukri247_root"
 source ./env.sh
@@ -63,9 +63,9 @@ flock -n "$naukri247_root/run/crawl.lock" nice -n 19 "$naukri247_bin" \
 awk '/^platform=workday /' "$naukri247_root/out/last-checked-plan.txt"
 ```
 
-The plan shows UTC run starts and whether each board's time came from a report, an existing stored time, or no evidence. For most paused Workday boards, D-091 expects 2026-12-01 around 21:30 IST through 2026-12-02 IST. For example, 21:30 IST prints as `2026-12-01T16:00:00Z`. Verify the legacy rosters, receipt diagnostics and unexpected `evidence=unknown` rows before applying. Run timestamps come from the minute-level report filename. The source estimate covers rows already present at that time with no recorded miss. A row first created during that run is eligible for a later confirmed run. With no evidence the command uses `1970-01-01T00:00:00Z`. It preserves later stored board times and existing source confirmations.
+The plan shows UTC run starts and whether each board's time came from a report, an existing stored time, or no evidence. For most paused Workday boards, D-091 expects 2026-12-01 around 21:30 IST through 2026-12-02 IST. For example, 21:30 IST prints as `2026-12-01T16:00:00Z`. Verify the legacy rosters, receipt diagnostics and unexpected `evidence=unknown` rows before applying. Run timestamps come from the minute-level report filename. The command assumes the filename clock was IST. Check the scheduler log offset before using the flag for reports copied from a host with a different clock. The source estimate covers rows already present at that time with no recorded miss. A row first created during that run is eligible for a later confirmed run. With no evidence the command uses `1970-01-01T00:00:00Z`. It preserves later stored board times and existing source confirmations.
 
-Apply from the same shell during the release window:
+Apply from the same shell during the release window.
 
 ```bash
 flock -n "$naukri247_root/run/crawl.lock" bash -c '
@@ -74,7 +74,7 @@ flock -n "$naukri247_root/run/crawl.lock" bash -c '
 tee "$naukri247_root/out/last-checked-applied.txt"
 ```
 
-Compare the Workday lines with the dry-run. Check a Workday-only job in the signed-in UI against the IST date of its newest inferred source. A job with a newer confirmation through another source should use that newer date. With a connected crawler-role SQL session, use this read-only check to compare the publication count with the otherwise-eligible jobs:
+Compare the Workday lines with the dry-run. Check a Workday-only job in the signed-in UI against the IST date of its newest inferred source. A job with a newer confirmation through another source should use that newer date. In a crawler-role SQL session, this read-only query compares the publication count with the otherwise-eligible jobs.
 
 ```sql
 SELECT count(*) AS eligible_before_age,
@@ -89,3 +89,9 @@ For a hidden ID, check the usual unlisted response on its shared URL. Check that
 ## CI and captures
 
 The crawler workflow runs vet, staticcheck, gosec, govulncheck, the PostgreSQL 18 race suite, classifier and extraction checks, and both architecture builds. The API workflow runs the migration with the isolated crawler login, the Java integration suites, and the connected production Worker browser tests. Web CI runs unit tests, typechecking, the builds and standalone browser checks. The dedicated API artifact includes All jobs cards, standalone job detail and `/bot` at 360 and 1440 CSS px in light and dark. The policy test also checks for horizontal overflow at 1920.
+
+The workflows ran the following commands.
+
+- Crawler ran `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, and `go test -race ./...` against Postgres 18. It then ran the classifier, extraction and calibration selections from `.github/workflows/crawler.yml` and built `./cmd/naukri247` for linux/amd64 and linux/arm64.
+- API applied the jobs schema with `go run ./cmd/naukri247 migrate` as the isolated crawler login. It ran `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` and the connected Worker suites in `.github/workflows/api.yml`.
+- Web ran `npm run prepare:fixture`, `npm test`, `npm run typecheck`, `npm run build`, and `npm run test:browser`. It also built the approved release snapshot and checked the production Worker output.

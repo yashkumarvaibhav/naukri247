@@ -153,8 +153,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   user or SQL in logs.
 - **LJ-5 Website.** After the usual session check (§3), `/jobs` and `/jobs/<id>` call the API from the Worker
   (`/api/jobs` is not a browser route). If the jobs read fails or answers badly, the Worker shows the packaged
-  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." — never an error
-  page. A job missing from the saved list shows a calm "Job unavailable right now" page. Session answers (401 / 403 /
+  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." Only rows
+  that meet LJ-11's confirmation cutoff can be shown. A job missing from the eligible saved list shows a
+  calm "Job unavailable right now" page. Session answers (401 / 403 /
   409) fail closed like `/api/auth/me`; 429 shows a calm "Too many searches" page. If the whole API is down the session
   check fails first, so §3's signin/unavailable flow applies (no jobs without current validation). A single job
   with no session cookie is LJ-9 instead of this check.

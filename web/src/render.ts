@@ -683,10 +683,10 @@ export function renderBot(chrome: Chrome): string {
     title: "Crawler policy — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null,
     main: `<article class="profile-page crawler-policy">
       <h1>Crawler policy</h1>
-      <p>The naukri24x7 crawler reads public job listings on company career sites and their hiring systems. It sends this user agent:</p>
+      <p>The naukri24x7 crawler reads public job listings on company career sites and their hiring systems. This user agent identifies our requests.</p>
       <p><code>naukri247-bot/&lt;version&gt; (+https://naukri247.tech/bot)</code></p>
       <h2>Site controls</h2>
-      <p>We respect your <code>robots.txt</code>. To opt out, add these lines to that file:</p>
+      <p>We respect your <code>robots.txt</code>. Add these two lines to opt out.</p>
       <pre><code>User-agent: naukri247-bot
 Disallow: /</code></pre>
       <p>We stop requesting a site when it challenges the crawler.</p>
