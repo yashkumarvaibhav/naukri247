@@ -45,11 +45,13 @@ type FamilyCooldownError struct {
 	Family string
 	Status int
 	until  time.Time
+	host   string
 }
 
 type rateLimitError struct {
 	status *StatusError
 	until  time.Time
+	host   string
 }
 
 func (e *rateLimitError) Error() string { return e.status.Error() }
@@ -149,6 +151,8 @@ type Client struct {
 	finding        map[string]Finding
 	metrics        map[string]HostMetrics
 	discoveryPages map[string]int
+	challenged     map[string]*ChallengeError
+	workdayStopped bool
 }
 
 // HostMetrics counts actual HTTP attempts (including robots and retries).
@@ -252,6 +256,7 @@ func New(opt Options) *Client {
 		finding:        map[string]Finding{},
 		metrics:        map[string]HostMetrics{},
 		discoveryPages: map[string]int{},
+		challenged:     map[string]*ChallengeError{},
 	}
 	c.http = &http.Client{Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
 	return c
@@ -282,7 +287,8 @@ func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	if len(via) >= 6 {
 		return errors.New("too many redirects")
 	}
-	robotsFetch, _ := req.Context().Value(robotsRequestKey{}).(bool)
+	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
+	robotsFetch := robotsHost != ""
 	if !robotsFetch && robotsOrigin(req.URL) != robotsOrigin(via[0].URL) {
 		return errors.New("refusing redirect to a different host")
 	}
@@ -378,9 +384,12 @@ type robotsRequestKey struct{}
 // fetch shares the same retry policy between robots.txt and job requests.
 func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string, isRobots bool) (Response, error) {
 	if isRobots {
-		ctx = context.WithValue(ctx, robotsRequestKey{}, true)
+		ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
 	}
 	for attempt := 0; ; attempt++ {
+		if err := c.challengeBlock(u.Host); err != nil {
+			return Response{}, err
+		}
 		if !isRobots {
 			if err := c.checkRobots(ctx, u); err != nil {
 				return Response{}, err
@@ -388,6 +397,9 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		}
 		res, err := c.once(context.WithValue(ctx, attemptKey{}, attempt), method, u, body, headers)
 		if err != nil {
+			return res, err
+		}
+		if err := c.challengeBlock(u.Host); err != nil {
 			return res, err
 		}
 		if !retryable(res.Status) {
@@ -406,7 +418,7 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 				until = res.familyRetryAt
 				wait = time.Until(until)
 			}
-			failure = &rateLimitError{status: status, until: until}
+			failure = &rateLimitError{status: status, until: until, host: u.Host}
 		}
 		if wait > c.retryAfterMax {
 			return res, fmt.Errorf("%w: %w", ErrRetryAfterTooLong, failure)
@@ -448,7 +460,7 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 		return out, nil
 	}
 	limit := maxBody
-	if isRobots, _ := ctx.Value(robotsRequestKey{}).(bool); isRobots {
+	if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" {
 		limit = maxRobotsBody
 	}
 	wire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))

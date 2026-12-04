@@ -160,7 +160,7 @@ func TestUserAgentConstant(t *testing.T) {
 }
 
 func TestRobots4xxMeansNoRules(t *testing.T) {
-	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusNotFound} {
 		var api atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/robots.txt" {
@@ -180,36 +180,31 @@ func TestRobots4xxMeansNoRules(t *testing.T) {
 	}
 }
 
-func TestRobots429RetriesThenSkipsHost(t *testing.T) {
-	var api, robotsHits atomic.Int32
-	var slept []time.Duration
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/robots.txt" {
-			robotsHits.Add(1)
+func TestRobotsChallengeSkipsHost(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
 			w.Header().Set("Retry-After", "2")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
+			w.WriteHeader(status)
+		}))
+		c := newClient(func(context.Context, time.Duration) error {
+			t.Error("retried a challenged host")
+			return nil
+		})
+		for _, path := range []string{"/jobs", "/other-jobs"} {
+			_, err := c.Get(context.Background(), srv.URL+path, nil)
+			var challenge *ChallengeError
+			if !errors.As(err, &challenge) || challenge.Status != status {
+				t.Errorf("challenge: %v", err)
+			}
+			c.RecheckRateLimitedRobots()
 		}
-		api.Add(1)
-	}))
-	defer srv.Close()
-	c := newClient(func(_ context.Context, d time.Duration) error {
-		slept = append(slept, d)
-		return nil
-	})
-	_, err := c.Get(context.Background(), srv.URL+"/jobs", nil)
-	if !errors.Is(err, ErrRobotsUnavailable) {
-		t.Fatalf("err %v", err)
-	}
-	if api.Load() != 0 || robotsHits.Load() != 4 {
-		t.Fatalf("api=%d robots=%d", api.Load(), robotsHits.Load())
-	}
-	if len(slept) != 3 || slept[0] != 2*time.Second || slept[1] != 2*time.Second || slept[2] != 4*time.Second {
-		t.Fatalf("slept %v", slept)
-	}
-	found := c.Findings()
-	if len(found) != 1 || !found[0].DisallowAll || found[0].Status != http.StatusTooManyRequests {
-		t.Fatalf("finding %+v", found)
+		srv.Close()
+		found := c.Findings()
+		if hits.Load() != 1 || len(found) != 1 || !found[0].DisallowAll || found[0].Status != status {
+			t.Fatalf("hits=%d findings=%+v", hits.Load(), found)
+		}
 	}
 }
 

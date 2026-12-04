@@ -26,10 +26,13 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	c := t.client
 	ctx := req.Context()
 	host := req.URL.Host
+	if err := c.challengeBlock(host); err != nil {
+		return nil, err
+	}
 	h := c.host(host)
 	family := c.familyFor(req.URL.Hostname())
 	if family != nil {
-		if err := c.waitFamily(ctx, family, h); err != nil {
+		if err := c.waitFamily(ctx, family, h, host); err != nil {
 			return nil, err
 		}
 	}
@@ -55,7 +58,12 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		done()
 		return nil, err
 	}
+	if err := c.challengeBlock(host); err != nil {
+		done()
+		return nil, err
+	}
 	req = req.Clone(wireCtx)
+	firstWorkday := family == &c.workday && family.lastStart.IsZero()
 	if family != nil {
 		now := time.Now()
 		family.lastStart = now
@@ -72,6 +80,15 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	c.noteResponse(host, res.StatusCode)
+	if isChallenge(req, res) {
+		challenge := c.markChallenge(host, res.StatusCode, firstWorkday)
+		if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" && robotsHost != host {
+			c.markChallenge(robotsHost, res.StatusCode, false)
+		}
+		_ = res.Body.Close()
+		done()
+		return nil, challenge
+	}
 	var rateLimitedUntil time.Time
 	if family != nil && retryable(res.StatusCode) {
 		attempt, _ := ctx.Value(attemptKey{}).(int)
@@ -134,15 +151,19 @@ func inHostFamily(host, base string) bool {
 }
 
 // waitFamily holds the family slot as it waits, without taking a global slot.
-func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl) error {
+func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl, host string) error {
 	select {
 	case g.slot <- struct{}{}:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	if err := c.challengeBlock(host); err != nil {
+		<-g.slot
+		return err
+	}
 	if time.Until(g.retryAt) > c.retryAfterMax {
 		<-g.slot
-		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus, until: g.retryAt}
+		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus, until: g.retryAt, host: host}
 	}
 	c.mu.Lock()
 	delay := h.delay

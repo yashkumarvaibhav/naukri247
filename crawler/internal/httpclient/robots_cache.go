@@ -126,6 +126,14 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 	}
 	res, err := c.fetch(ctx, http.MethodGet, u, nil, nil, true)
 	f.Status = res.Status
+	var challenge *ChallengeError
+	if errors.As(err, &challenge) || errors.Is(err, ErrWorkdayChallengeStop) {
+		f.DisallowAll, f.Error = true, err.Error()
+		if challenge != nil {
+			f.Status = challenge.Status
+		}
+		return robotsPolicy{err: err}, f
+	}
 	if ctx.Err() != nil {
 		f.Error, f.DisallowAll = "cancelled", true
 		return robotsPolicy{err: ctx.Err()}, f
@@ -171,7 +179,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 }
 
 func usableRobotsStatus(status int) bool {
-	return (status >= 200 && status < 300) || (status >= 400 && status < 500 && status != http.StatusTooManyRequests)
+	return (status >= 200 && status < 300) || (status >= 400 && status < 500 && status != http.StatusForbidden && status != http.StatusTooManyRequests)
 }
 
 func (c *Client) useRobots(rec robotsRecord, f Finding) (robotsPolicy, Finding) {
