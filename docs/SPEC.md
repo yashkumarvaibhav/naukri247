@@ -277,8 +277,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
   120 s) skips the request. An ordinary jobs 403 stops the board. On every platform, a `cf-mitigated`
   header, any 403 or 429 on the robots fetch, or a 403 or 429 carrying a challenge page closes the host
-  for the run. Challenge detection precedes redirects and retries. The first Workday request closes
-  the entire Workday family for the run if challenged. Other platforms can continue.
+  for the run. Challenge detection precedes redirects and retries. A challenge at any stage of a
+  Workday crawl closes the entire Workday family for the run. This includes recognizable HTML
+  challenge pages served with HTTP 200 and challenges encountered on a robots redirect. Other
+  platforms can continue. [02f-i verification](reports/02f-i-curl-workday.md)
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
   no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
