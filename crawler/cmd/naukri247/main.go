@@ -57,7 +57,7 @@ func usage() {
   naukri247 stats
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
-  naukri247 seeds verify [--seed PATH] [--keep PATH]
+  naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech]
 
 `, version.Version)
 }
@@ -266,6 +266,7 @@ func runSeeds(args []string) int {
 	keep := fs.String("keep", "", "write boards that returned an India job")
 	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	report := fs.String("report", "", "write every verification result as JSON")
+	countTech := fs.Bool("count-tech", false, "count all confirmed India tech jobs by employment type")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -289,10 +290,14 @@ func runSeeds(args []string) int {
 		Client: newClient(cfg), Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
-		CareerPages: *careerPages,
+		CareerPages: *careerPages, CountTech: *countTech,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
-			fmt.Printf("%s %s %s india=%d tech_witness=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Tech, line.Total, line.Truncated, line.Detail)
+			techField := "tech_witness"
+			if *countTech {
+				techField = "india_tech"
+			}
+			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, line.Detail)
 			verifyMu.Unlock()
 		},
 	})

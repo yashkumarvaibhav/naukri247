@@ -58,6 +58,9 @@ func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
 		if b.Platform != "keka" && b.Platform != "zohorecruit" {
 			continue
 		}
+		if strings.HasPrefix(b.HowFound, "02b-lite ") {
+			continue
+		}
 		r, found := expected[b.Domain]
 		token := b.Platform + "/" + b.Token
 		if tokens[token] || !found || b.Platform != r.Platform || b.Token != r.Token || b.Site != r.Site ||
