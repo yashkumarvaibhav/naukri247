@@ -279,9 +279,13 @@ func embeddedDetail(body []byte, p *platform.Posting) error {
 		Status int `json:"status"`
 		Data   struct {
 			Job struct {
-				job
-				Status      string `json:"postingStatus"`
-				Description string `json:"description"`
+				ID          platform.FlexID `json:"jobId"`
+				Requisition platform.FlexID `json:"reqId"`
+				Status      string          `json:"postingStatus"`
+				Visibility  string          `json:"visibilityType"`
+				Description string          `json:"description"`
+				Employment  string          `json:"type"`
+				PostingEnd  string          `json:"jobPostingEndDate"`
 			} `json:"job"`
 		} `json:"data"`
 	}

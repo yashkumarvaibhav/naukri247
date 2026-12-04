@@ -172,7 +172,7 @@ func TestDetailRejectsDifferentRequisition(t *testing.T) {
 
 func TestPublicEmbeddedDetailRequiresMatchingOpenExternalJob(t *testing.T) {
 	const job = `{"jobId":"R-288004","reqId":"R-288004","postingStatus":"OPEN","visibilityType":"External",
-		"type":"Full time","description":"<p>Build Go APIs.</p>"}`
+		"type":"Full time","description":"<p>Build Go APIs.</p>","multi_location":[{"city":"Pune","country":"India"}]}`
 	for _, tc := range []struct {
 		name, old, new string
 		wantError      bool
