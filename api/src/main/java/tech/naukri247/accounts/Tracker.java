@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
 final class Tracker {
   static String visibleJob(String idColumn) {
     return "NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=? AND"
-               + " action.job_id="
+        + " action.job_id="
         + idColumn
         + ")";
   }

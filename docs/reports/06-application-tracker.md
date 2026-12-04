@@ -7,8 +7,9 @@
 - The audited tip `5a996dc` passed web CI, API integration and the dedicated tracker browser step.
   Four connected browser cases failed in the existing private-job and shared-preview tests.
   [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47421200167)
-- The follow-up keeps those scenarios unchanged and covers the regression and seven-month marker
-  cleanup in the branch CI.
+- The follow-up keeps those scenarios unchanged and adds a browser regression that delays an already
+  authenticated tracker response until after the cookie is cleared. The API test prunes markers after a
+  delayed sweep and the crawler test verifies that a future cutoff cannot prune recent markers.
 
 ## What changed
 

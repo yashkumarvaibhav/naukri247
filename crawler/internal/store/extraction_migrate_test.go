@@ -66,6 +66,31 @@ func TestFreshExtractionMigration(t *testing.T) {
 	}
 }
 
+func TestClosurePruneUsesDatabaseClockAsUpperBound(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO jobs.job_closures (id, closed_at)
+		VALUES (1931001, now() - interval '8 months'), (1931002, now() - interval '6 months')`); err != nil {
+		t.Fatal(err)
+	}
+	var pruned int
+	if err := tx.QueryRow(ctx, `SELECT jobs.prune_job_closures('infinity'::timestamptz)`).Scan(&pruned); err != nil || pruned < 1 {
+		t.Fatalf("prune old closure: rows=%d err=%v", pruned, err)
+	}
+	var old, recent bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT FROM jobs.job_closures WHERE id = 1931001),
+		       EXISTS (SELECT FROM jobs.job_closures WHERE id = 1931002)`).Scan(&old, &recent); err != nil || old || !recent {
+		t.Fatalf("closure markers after future cutoff: old=%v recent=%v err=%v", old, recent, err)
+	}
+}
+
 func TestUpgradeFrom003PreservesRows(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

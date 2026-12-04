@@ -623,7 +623,8 @@ class AccountIntegrationTest {
           var response = owner.call("GET", path, null);
           assertEquals(200, response.statusCode());
           assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
-          assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+          assertEquals(
+              "private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());
         }
         var save = owner.call("PUT", action, Map.of("action", "save"));
         assertTrue(save.headers().allValues("Set-Cookie").isEmpty());
@@ -772,7 +773,8 @@ class AccountIntegrationTest {
         assertEquals(0, db.queryForObject("SELECT count(*) FROM app.applications", Integer.class));
         assertEquals(
             0,
-            db.queryForObject("SELECT count(*) FROM app.application_status_history", Integer.class));
+            db.queryForObject(
+                "SELECT count(*) FROM app.application_status_history", Integer.class));
         assertEquals(
             List.of(1930003L, 1930004L),
             db.queryForList(
@@ -780,9 +782,12 @@ class AccountIntegrationTest {
                     + " WHERE id BETWEEN 1930002 AND 1930004 ORDER BY id",
                 Long.class));
         tracker.clean();
-        assertEquals(2, db.queryForObject(
-            "SELECT count(*) FROM jobs.published_job_closures WHERE id BETWEEN 1930002 AND 1930004",
-            Integer.class));
+        assertEquals(
+            2,
+            db.queryForObject(
+                "SELECT count(*) FROM jobs.published_job_closures WHERE id BETWEEN 1930002 AND"
+                    + " 1930004",
+                Integer.class));
       } finally {
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
         sql.execute("DELETE FROM jobs.job_closures WHERE id BETWEEN 1930002 AND 1930004");

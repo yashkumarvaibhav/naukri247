@@ -160,6 +160,33 @@ test.describe("connected tracker", () => {
     await expect(rankedCard).toHaveCount(1);
   });
 
+  test("a tracker response arriving after cookie clearing leaves the shared preview signed out", async ({ page, request }, info) => {
+    await isolatedSession(page, request, "tracker-late-" + info.project.name);
+    const endpoint = "**/api/tracker/jobs/9001";
+    let observed!: (status: number) => void;
+    const upstream = new Promise<number>(resolve => { observed = resolve; });
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    await page.route(endpoint, async route => {
+      const response = await route.fetch();
+      observed(response.status());
+      await hold;
+      await route.fulfill({ response });
+    });
+    const late = page.waitForResponse(response => response.url().endsWith("/api/tracker/jobs/9001"));
+    try {
+      await page.goto("/jobs/9001");
+      expect(await upstream).toBe(200);
+      await page.context().clearCookies();
+    } finally {
+      release();
+    }
+    expect(await (await late).headerValue("set-cookie")).toBeNull();
+    await page.goto("/jobs/9001");
+    await expect(page.locator(".shared-preview h1")).toHaveText("Sr Software Engineer");
+    await expect(page.getByRole("link", { name: "Sign in to see the full job and apply" })).toBeVisible();
+  });
+
   test("tracker list retries a temporary outage without losing the Jobs page", async ({ page, request }, info) => {
     await isolatedSession(page, request, "tracker-retry-" + info.project.name);
     await page.route("**/api/tracker", route => route.fulfill({ status: 503, json: { code: "unavailable" } }));
