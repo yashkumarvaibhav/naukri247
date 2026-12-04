@@ -104,6 +104,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		n := len(list.Data.Jobs)
 		if page == 0 {
 			total = *list.Total
+			out.ListedTotal = list.Total
 			overlaps = overlapStarts(n)
 		} else if *list.Total != total {
 			out.Truncated = true

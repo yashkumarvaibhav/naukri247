@@ -187,6 +187,7 @@ type Result struct {
 	ETag           string
 	NotModified    bool
 	Truncated      bool
+	ListedTotal    *int     // publisher's first-page count, when available
 	DiscoveryLinks []string // public links observed on career pages; never fetched implicitly
 	BoardName      string   // the board's own public title, when it states one (seed curation only)
 }

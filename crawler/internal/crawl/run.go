@@ -127,6 +127,7 @@ type BoardEffort struct {
 	Platform, Board string
 	Requests        int
 	Duration        time.Duration
+	ListedTotal     *int `json:",omitempty"`
 }
 
 type boardResult struct {
@@ -135,6 +136,7 @@ type boardResult struct {
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
+	listedTotal                   *int
 	new, updated, expired, merged int
 	line                          string
 	retryAt                       time.Time
@@ -228,7 +230,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			platform.Challenged++
 		}
 		sum.BoardEffort = append(sum.BoardEffort, BoardEffort{
-			Platform: r.board.Platform, Board: boardKey(r.board), Requests: r.requests, Duration: r.duration,
+			Platform: r.board.Platform, Board: boardKey(r.board), Requests: r.requests, Duration: r.duration, ListedTotal: r.listedTotal,
 		})
 		sum.Seen += r.seen
 		sum.Kept += r.kept
@@ -722,7 +724,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	return boardResult{
 		ok: true, truncated: res.Truncated, name: label,
-		seen: len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
+		listedTotal: res.ListedTotal,
+		seen:        len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
 			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
