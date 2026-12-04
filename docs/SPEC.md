@@ -442,8 +442,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   jobs, matching, catalog and coverage views in LJ-1.
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
-  (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
-  application_snapshots (TR-4), audit_log of security events.
+  (private-copy metadata only; no extracted text), search preferences, job actions (hidden / not interested),
+  applications with embedded job snapshots and status history (TR-4), and the security event log.
 - **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
   `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
   (**required**, unique, lowercase; chosen first in email signup), `full_name`, `password_hash` (Argon2id;

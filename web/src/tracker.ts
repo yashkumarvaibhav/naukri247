@@ -89,9 +89,9 @@ function trackerClient(
   const noticeText = node("p");
   const noticeActions = node("div", "", "tracker-actions");
   noticeText.setAttribute("role", "status");
-  notice.append(noticeText, noticeActions);
+  append(notice, noticeText, noticeActions);
   notice.hidden = true;
-  workspace.append(notice);
+  append(workspace, notice);
   let undoId = "";
 
   function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") {
@@ -99,6 +99,9 @@ function trackerClient(
     if (text) element.textContent = text;
     if (className) element.className = className;
     return element;
+  }
+  function append(parent: Node, ...children: (Node | string)[]) {
+    for (const child of children) parent.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
   }
   function button(text: string, click: () => void, className = "btn tiny") {
     const el = node("button", text, className);
@@ -122,7 +125,7 @@ function trackerClient(
   function closed(entry: Entry) {
     if (!entry.closedOn || !entry.keptUntil) return null;
     const note = node("span", "", "tracker-closed");
-    note.append("Closed on ", date(entry.closedOn), " · kept until ", date(entry.keptUntil));
+    append(note, "Closed on ", date(entry.closedOn), " · kept until ", date(entry.keptUntil));
     return note;
   }
   function openerEvent(trigger: HTMLElement, pane: "tracker" | "profile", entry?: string) {
@@ -137,7 +140,7 @@ function trackerClient(
     const el = button("← All applications", () => {
       if (canLeave()) void loadList(true);
     });
-    main?.prepend(el);
+    if (main) main.insertBefore(el, main.firstChild);
   }
   function stage(title: string, focus = false) {
     if (!main) return null;
@@ -152,15 +155,15 @@ function trackerClient(
   function problem(container: HTMLElement, text: string, retry?: () => void) {
     const message = node("p", text, "meta");
     message.setAttribute("role", "status");
-    container.append(message);
-    if (retry) container.append(button("Try again", retry));
+    append(container, message);
+    if (retry) append(container, button("Try again", retry));
   }
   function signedOut() {
     entries = null;
     editor = null;
     dirty = false;
     const body = stage("Sign in to open your tracker", true);
-    body?.append(link("Sign in", "/signin?next=%2Fjobs%3Fpane%3Dtracker"));
+    if (body) append(body, link("Sign in", "/signin?next=%2Fjobs%3Fpane%3Dtracker"));
   }
   function endSession() {
     close(false, true);
@@ -252,9 +255,11 @@ function trackerClient(
       host.setAttribute("aria-label", "Application tracker");
 
       const bar = node("div", "", "profile-panel-bar");
-      const profile = button("Profile", () => openerEvent(
-        document.querySelector<HTMLElement>("#open-profile") ?? profile, "profile",
-      ));
+      const profile = button("Profile", () => {
+        if (workspace!.hasAttribute("data-panel-standalone")) {
+          if (canLeave()) location.assign("/profile");
+        } else openerEvent(document.querySelector<HTMLElement>("#open-profile") ?? profile, "profile");
+      });
       const results = button("Results", () => {});
       results.dataset.resultsToggle = "";
       results.setAttribute("aria-controls", "job-results");
@@ -267,12 +272,12 @@ function trackerClient(
       const leave = button("×", () => { if (canLeave()) close(true); }, "btn tiny pane-icon");
       leave.id = "profile-panel-close";
       leave.setAttribute("aria-label", "Close");
-      bar.append(node("span", "Tracker", "panel-label"), profile, results, expand, leave, back);
+      append(bar, node("span", "Tracker", "panel-label"), profile, results, expand, leave, back);
 
       main = node("section", "", "profile-app tracker-body");
       main.id = "profile-panel-body";
-      host.append(bar, main);
-      workspace!.append(host);
+      append(host, bar, main);
+      append(workspace!, host);
     }
     workspace!.dispatchEvent(new CustomEvent("naukri247:context-changed", { detail: { pane: "tracker", open: true, history } }));
     if (!host.hidden) host.querySelector<HTMLElement>("#profile-panel-close")?.focus({ preventScroll: true });
@@ -286,12 +291,12 @@ function trackerClient(
     dirty = false;
     const body = stage("Application tracker", focus);
     if (!body) return;
-    body.append(node("p", current.length === 1 ? "1 application" : current.length + " applications", "tracker-count meta"));
+    append(body, node("p", current.length === 1 ? "1 application" : current.length + " applications", "tracker-count meta"));
     if (!current.length) {
       const empty = node("section", "", "tracker-empty");
-      empty.append(node("h2", "Start with a job"), node("p", "Save a role to revisit it, or choose Applied on a job to track your progress."));
-      empty.append(button("Browse jobs", () => close(true), "btn primary"));
-      body.append(empty);
+      append(empty, node("h2", "Start with a job"), node("p", "Save a role to revisit it, or choose Applied on a job to track your progress."));
+      append(empty, button("Browse jobs", () => close(true), "btn primary"));
+      append(body, empty);
       return;
     }
     const board = node("div", "", "tracker-board");
@@ -301,34 +306,34 @@ function trackerClient(
       heading.id = "tracker-lane-" + lane.status;
       const count = node("span", String(lane.entries.length), "tracker-lane-count");
       count.setAttribute("aria-hidden", "true");
-      heading.append(" ", count);
+      append(heading, " ", count);
       section.setAttribute("aria-labelledby", heading.id);
-      section.append(heading);
+      append(section, heading);
       if (!lane.entries.length) {
         section.classList.add("tracker-lane-empty");
-        section.append(node("p", "No applications", "meta"));
+        append(section, node("p", "No applications", "meta"));
       } else {
         const list = node("ul", "", "tracker-cards");
         for (const entry of lane.entries) {
           const item = node("li");
           const edit = button(entry.title, () => void openEntry(entry.id), "tracker-card");
           edit.dataset.trackerEntry = entry.id;
-          edit.append(node("span", [entry.company, entry.location].filter(Boolean).join(" · "), "meta"));
+          append(edit, node("span", [entry.company, entry.location].filter(Boolean).join(" · "), "meta"));
           if (entry.nextStep) {
             const next = node("span", entry.nextStep, "tracker-next");
-            if (entry.nextStepOn) next.append(" · ", date(entry.nextStepOn));
-            edit.append(next);
+            if (entry.nextStepOn) append(next, " · ", date(entry.nextStepOn));
+            append(edit, next);
           }
           const expiry = closed(entry);
-          if (expiry) edit.append(expiry);
-          item.append(edit);
-          list.append(item);
+          if (expiry) append(edit, expiry);
+          append(item, edit);
+          append(list, item);
         }
-        section.append(list);
+        append(section, list);
       }
-      board.append(section);
+      append(board, section);
     }
-    body.append(board);
+    append(body, board);
     if (focus && lastEntry) {
       Array.from(body.querySelectorAll<HTMLButtonElement>("[data-tracker-entry]"))
         .find(el => el.dataset.trackerEntry === lastEntry)?.focus({ preventScroll: true });
@@ -387,7 +392,7 @@ function trackerClient(
     for (const [key, text] of options) {
       const option = node("option", text);
       option.value = key;
-      input.append(option);
+      append(input, option);
     }
     return input;
   }
@@ -399,20 +404,20 @@ function trackerClient(
     if (!body) return;
     body.classList.add("tracker-editing");
     previousStep();
-    body.append(node("p", [entry.company, entry.location].filter(Boolean).join(" · "), "tracker-company meta"));
+    append(body, node("p", [entry.company, entry.location].filter(Boolean).join(" · "), "tracker-company meta"));
     const expiry = closed(entry);
-    if (expiry) body.append(expiry);
+    if (expiry) append(body, expiry);
     const source = safeLink(entry.jobLink);
     if (source) {
       const posting = link("Original posting ↗", source);
       posting.target = "_blank";
       posting.rel = "noopener noreferrer";
-      body.append(posting);
+      append(body, posting);
     }
     if (entry.description) {
       const description = node("details", "", "tracker-snapshot");
-      description.append(node("summary", "Job description"), node("p", entry.description, "meta"));
-      body.append(description);
+      append(description, node("summary", "Job description"), node("p", entry.description, "meta"));
+      append(body, description);
     }
 
     const layout = node("div", "", "tracker-editor");
@@ -421,9 +426,10 @@ function trackerClient(
     const status = select(order);
     status.name = "status";
     status.value = entry.status;
+    const controls: (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[] = [status];
     const statusLabel = node("label", "Status", "tracker-field");
-    statusLabel.append(status);
-    form.append(statusLabel);
+    append(statusLabel, status);
+    append(form, statusLabel);
     for (const [name, title, type, limit] of editorFields) {
       const field = node("label", title, "tracker-field");
       const input = type === "select" ? select([["", "No referral status"], ["asked", "Asked"], ["referred", "Referred"], ["declined", "Declined"]])
@@ -432,9 +438,10 @@ function trackerClient(
       if (limit && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.maxLength = limit;
       if (input instanceof HTMLTextAreaElement) input.rows = 4;
       input.name = name;
+      controls.push(input);
       input.value = entry[name] ?? "";
-      field.append(input);
-      form.append(field);
+      append(field, input);
+      append(form, field);
     }
     form.addEventListener("input", () => { dirty = true; });
     const tools = node("div", "", "tracker-actions tracker-form-actions");
@@ -443,36 +450,36 @@ function trackerClient(
     const remove = button("Remove application", () => {
       if (!saving && window.confirm("Remove this application and its status history?")) void change("DELETE");
     });
-    tools.append(save, remove);
+    append(tools, save, remove);
     const feedback = node("p", "", "meta tracker-feedback");
     feedback.setAttribute("role", "status");
     const retryTools = node("div", "", "tracker-actions");
-    form.append(tools, feedback, retryTools);
+    append(form, tools, feedback, retryTools);
 
     const timeline = node("section", "", "tracker-timeline");
     const title = node("h2", "Status timeline");
     const history = node("ol");
     for (const item of [...entry.timeline].reverse()) {
       const step = node("li");
-      step.append(node("strong", label(item.status)), date(item.changedOn));
-      history.append(step);
+      append(step, node("strong", label(item.status)), date(item.changedOn));
+      append(history, step);
     }
-    timeline.append(title, history);
-    layout.append(timeline, form);
-    body.append(layout);
+    append(timeline, title, history);
+    append(layout, timeline, form);
+    append(body, layout);
     form.addEventListener("submit", event => { event.preventDefault(); void change("PUT"); });
 
     async function change(method: "PUT" | "DELETE") {
       if (!entry || saving) return;
-      const data = Object.fromEntries(new FormData(form));
+      const data: Record<string, string> = {};
+      for (const input of controls) data[input.name] = input.value;
       if (method === "PUT" && data.appliedAtUrl && !safeLink(String(data.appliedAtUrl).trim())) {
         feedback.textContent = "Use an HTTP or HTTPS link for where you applied.";
         form.querySelector<HTMLElement>('[name="appliedAtUrl"]')?.focus();
         return;
       }
       saving = save.disabled = remove.disabled = true;
-      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")
-        .forEach(input => { input.disabled = true; });
+      for (const input of controls) input.disabled = true;
       retryTools.replaceChildren();
       feedback.textContent = method === "PUT" ? "Saving changes…" : "Removing application…";
       const request = turn;
@@ -480,8 +487,7 @@ function trackerClient(
         ? { ...data, version: entry.version } : {});
       if (request !== turn) return;
       saving = save.disabled = remove.disabled = false;
-      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")
-        .forEach(input => { input.disabled = false; });
+      for (const input of controls) input.disabled = false;
       if (authFailure(result.status)) return signedOut();
       if (!result.data) {
         feedback.textContent = result.status === 409
@@ -489,10 +495,10 @@ function trackerClient(
           : result.status === 404 ? "This application is no longer available."
             : method === "PUT" ? "Changes couldn’t be saved. Your draft is still here."
               : "The application couldn’t be removed. Try again.";
-        if (result.status === 409) retryTools.append(button("Reload entry", () => {
+        if (result.status === 409) append(retryTools, button("Reload entry", () => {
           if (canLeave()) void openEntry(entry.id);
         }));
-        else if (result.status !== 404) retryTools.append(button("Try again", () => void change(method)));
+        else if (result.status !== 404) append(retryTools, button("Try again", () => void change(method)));
         return;
       }
       dirty = false;
@@ -516,7 +522,7 @@ function trackerClient(
     const { state, busy } = item;
     const status = section.querySelector<HTMLElement>("[data-track-status]")!;
     const extra = section.querySelector<HTMLElement>("[data-track-extra]")!;
-    for (const action of section.querySelectorAll<HTMLButtonElement>("[data-track-action]")) {
+    for (const action of Array.from(section.querySelectorAll<HTMLButtonElement>("[data-track-action]"))) {
       action.disabled = busy;
       const key = action.dataset.trackAction;
       if (key === "save") action.setAttribute("aria-pressed", String(!!state.entry));
@@ -528,11 +534,11 @@ function trackerClient(
     const existing = extra.querySelector<HTMLElement>(":focus");
     const focusText = existing?.textContent;
     extra.replaceChildren();
-    if (state.visibility !== "visible" && !busy) extra.append(button("Undo", () => void act(item.id, "show", section)));
-    if (state.entry && !busy) extra.append(button("Open tracker entry", () => openerEvent(
+    if (state.visibility !== "visible" && !busy) append(extra, button("Undo", () => void act(item.id, "show", section)));
+    if (state.entry && !busy) append(extra, button("Open tracker entry", () => openerEvent(
       document.activeElement as HTMLElement, "tracker", state.entry!.id,
     )));
-    if (retry) extra.append(button("Try again", retry));
+    if (retry) append(extra, button("Try again", retry));
     if (focusText) Array.from(extra.querySelectorAll("button")).find(el => el.textContent === focusText)?.focus();
   }
   function visibilityText(visibility: Visibility) {
@@ -545,6 +551,10 @@ function trackerClient(
     const section = workspace!.querySelector<HTMLElement>("[data-job-tracker]");
     return section && (!id || panels.get(section)?.id === id) ? section : null;
   }
+  function appendSignIn(section: HTMLElement) {
+    const actions = section.querySelector("[data-track-extra]");
+    if (actions) append(actions, link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
+  }
   async function refreshJob() {
     const section = currentJob();
     const item = section ? panels.get(section) : null;
@@ -554,7 +564,7 @@ function trackerClient(
     if (item.busy || item.state !== prior || !section.isConnected || lifetime.signal.aborted) return;
     if (authFailure(result.status)) {
       paintJob(section, item, "Sign in to save or track this job.");
-      section.querySelector("[data-track-extra]")?.append(link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
+      appendSignIn(section);
     } else if (result.data) {
       item.state = result.data;
       visibility(item.id, item.state.visibility !== "visible");
@@ -582,7 +592,7 @@ function trackerClient(
       const failure = authFailure(result.status) ? "Sign in to save or track this job." : "That change couldn’t be saved.";
       if (section?.isConnected) {
         paintJob(section, item, failure, authFailure(result.status) ? undefined : retry);
-        if (authFailure(result.status)) section.querySelector("[data-track-extra]")?.append(link("Sign in", "/signin?next=" + encodeURIComponent(location.pathname + location.search)));
+        if (authFailure(result.status)) appendSignIn(section);
       } else announce(failure, button("Try again", retry));
       if (trigger.isConnected) trigger.focus({ preventScroll: true });
       return;

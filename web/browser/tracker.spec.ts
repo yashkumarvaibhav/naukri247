@@ -69,7 +69,17 @@ test.describe("connected tracker", () => {
       await tracker.getByLabel("Next step", { exact: true }).fill("Prepare for system design");
       await tracker.getByLabel("Next step date").fill("2026-12-12");
       await tracker.getByLabel("Resume version").fill("Platform v2");
-      await tracker.getByRole("button", { name: "Save changes" }).click();
+      if (theme === "dark") {
+        const entryRoute = /\/api\/tracker\/[a-f0-9-]{36}$/;
+        await page.route(entryRoute, route => route.request().method() === "PUT"
+          ? route.fulfill({ status: 503, json: { code: "unavailable" } }) : route.continue());
+        await tracker.getByRole("button", { name: "Save changes" }).click();
+        await expect(tracker.getByText("Changes couldn’t be saved. Your draft is still here.")).toBeVisible();
+        await expect(tracker.getByLabel("Resume version")).toHaveValue("Platform v2");
+        await expect(tracker.locator(".tracker-timeline li strong")).toHaveText(["Applied", "Saved"]);
+        await page.unroute(entryRoute);
+        await tracker.getByRole("button", { name: "Try again" }).click();
+      } else await tracker.getByRole("button", { name: "Save changes" }).click();
       await expect(tracker.getByText("Changes saved.")).toBeVisible();
       await expect(tracker.locator(".tracker-timeline li strong")).toHaveText(["Interview", "Applied", "Saved"]);
       await tracker.locator(".tracker-body").evaluate(element => { element.scrollTop = 0; });

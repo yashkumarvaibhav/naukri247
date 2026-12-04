@@ -4,6 +4,9 @@
 
 - 2026-12-05. Started on `task/06-application-tracker` from Release C `5977d8c`.
 - Tracker API and Jobs workspace are implemented. GitHub Actions verification is in progress on the task branch.
+- The first API integration run passed all 65 account integration tests, including tracker ownership,
+  CRUD, timelines, expiry, and the 04g cascade. Its browser run was superseded by a newer push.
+  [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47417012634)
 
 ## What changed
 
