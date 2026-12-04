@@ -219,8 +219,9 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:    *decisions,
-		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		Decisions:      *decisions,
+		WorkdayCohorts: *jsonl == "" && *decisions == "" && *platformName == "" && *board == "" && *limit <= 0,
+		WorkdayPages:   cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages,
 	})
 	if err != nil {

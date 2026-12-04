@@ -99,6 +99,7 @@ func (s *Store) callHook(ctx context.Context, snaps []Snapshot) error {
 // Posting is a filtered job ready to store.
 type Posting struct {
 	SourceJobID             string
+	ListSignature           string `json:"-"`
 	RequisitionID           string
 	Title                   string
 	Locations               []string
@@ -170,6 +171,7 @@ type ApplyResult struct {
 // A later crawl that does not refetch the description must keep them: classifying
 // the title alone would wipe labels that came from the JD and rewrite the row.
 type SourceInfo struct {
+	ListSignature     string
 	ExtractionVersion int
 	DescriptionEmpty  bool
 	JobType           string
@@ -214,7 +216,7 @@ var emptyDescHash = sha256.Sum256(nil)
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, j.description_hash = $2, j.job_type,
+		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
@@ -236,7 +238,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		var info SourceInfo
 		var id string
 		if err := rows.Scan(
-			&id, &info.DescriptionEmpty, &info.JobType,
+			&id, &info.ListSignature, &info.DescriptionEmpty, &info.JobType,
 			&info.Domains, &info.Subdomains, &info.Unsure, &info.Fresher,
 			&info.ExpMin, &info.ExpMax,
 			&info.SalaryMin, &info.SalaryMax, &info.SalaryCurrency, &info.SalaryPeriod,

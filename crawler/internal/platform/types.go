@@ -141,8 +141,9 @@ type Posting struct {
 	Workplace        string
 	Compensation     string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
-	Experience  string
-	NeedsDetail bool
+	Experience    string
+	NeedsDetail   bool
+	ListSignature string // Stable source list metadata used to decide when a detail needs refreshing.
 }
 
 // Result is one board fetch.

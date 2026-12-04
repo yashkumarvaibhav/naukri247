@@ -14,22 +14,23 @@ import (
 )
 
 type existingSource struct {
-	RowID     int64
-	CompanyID int64
-	SourceID  string
-	JobID     int64
-	Missed    int
-	Hash      []byte
-	Req       string
-	ApplyNorm string
-	ApplyURL  string
-	Title     string
-	PostedAt  *time.Time
-	Version   int
-	Desc      []byte
-	DescHash  []byte
-	Details   []byte
-	SkillIDs  []int32
+	RowID         int64
+	CompanyID     int64
+	SourceID      string
+	JobID         int64
+	Missed        int
+	Hash          []byte
+	ListSignature string
+	Req           string
+	ApplyNorm     string
+	ApplyURL      string
+	Title         string
+	PostedAt      *time.Time
+	Version       int
+	Desc          []byte
+	DescHash      []byte
+	Details       []byte
+	SkillIDs      []int32
 }
 
 // ApplyBoard merges one successful board observation. It is the only writer of job rows.
@@ -180,7 +181,7 @@ func cleanPosting(p Posting) Posting {
 
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
+		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,
 		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
@@ -194,7 +195,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	out := map[string]existingSource{}
 	for rows.Next() {
 		var ex existingSource
-		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
+		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
 			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
@@ -232,17 +233,20 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	sum := hashPosting(p, descHash, skillIDs)
 	unchanged := bytesEqual(sum, ex.Hash) && (ladder == nil || p.ExtractionVersion == 0 ||
 		extract.EqualSuggestions(previous, extract.StoredSuggestion(p.Details)))
-	if unchanged && ex.Missed == 0 {
+	if p.ListSignature == "" {
+		p.ListSignature = ex.ListSignature
+	}
+	if unchanged && ex.Missed == 0 && p.ListSignature == ex.ListSignature {
 		return false, nil
 	}
 	if unchanged {
-		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
-		return true, err
+		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature)
+		return ex.Missed != 0, err
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.job_sources SET
-			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0
-		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6
+		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
 	if err != nil {
 		return false, err
 	}
@@ -431,9 +435,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 
 func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, sum []byte) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
 	return err
 }
 
