@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -46,7 +49,7 @@ func fetchParadox(ctx context.Context, c *httpclient.Client, b platform.Board) (
 	processed := 0
 	for page := 1; page <= limit; page++ {
 		u := url.URL{Path: path, RawQuery: query.Encode()}
-		body, err := readCareerPage(ctx, c, wire+u.String())
+		body, err := readParadoxListPage(ctx, c, wire+u.String())
 		if err != nil {
 			return platform.Result{}, err
 		}
@@ -84,6 +87,25 @@ func fetchParadox(ctx context.Context, c *httpclient.Client, b platform.Board) (
 	}
 	result.Truncated = result.Truncated || len(seen) != *result.ListedTotal
 	return result, nil
+}
+
+// A long paginated list can encounter a transient upstream failure. Retry
+// the same public page once through the polite client, within the crawl deadline.
+func readParadoxListPage(ctx context.Context, c *httpclient.Client, rawURL string) ([]byte, error) {
+	res, err := c.Get(ctx, rawURL, nil)
+	var timeout net.Error
+	if ctx.Err() == nil && (err == nil && res.Status == http.StatusInternalServerError && res.Header.Get("Retry-After") == "" ||
+		errors.As(err, &timeout) && timeout.Timeout()) {
+		return readCareerPage(ctx, c, rawURL)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if res.Status != http.StatusOK {
+		u, _ := url.Parse(rawURL)
+		return nil, &httpclient.StatusError{Status: res.Status, Path: u.Path}
+	}
+	return res.Body, nil
 }
 
 type paradoxPage struct {
