@@ -325,7 +325,7 @@ func TestExpiryHookAndFingerprint(t *testing.T) {
 func TestCompanyRenamePreservesExpiryFingerprints(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
-	companyID, boardID, err := s.EnsureBoard(ctx, "acme", "acme.test", "greenhouse", "acme", "", "", false)
+	companyID, boardID, err := s.EnsureBoard(ctx, "acme", "acme.test", "greenhouse", "acme", "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestCompanyRenamePreservesExpiryFingerprints(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	newCompanyID, newBoardID, err := s.EnsureBoard(ctx, "Acme Labs", "acme.test", "greenhouse", "acme", "", "", false)
+	newCompanyID, newBoardID, err := s.EnsureBoard(ctx, "Acme Labs", "acme.test", "greenhouse", "acme", "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
