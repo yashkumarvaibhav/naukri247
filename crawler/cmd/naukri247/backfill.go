@@ -16,7 +16,7 @@ func runBackfillLastChecked(args []string) int {
 	reports := fs.String("reports", "", "directory containing scheduled report-YYYYMMDD-HHMM.json files")
 	legacy := fs.String("legacy-seeds", "", "directory containing seed-YYYYMMDD-HHMM.csv used by legacy runs")
 	zone := fs.String("report-timezone", "Asia/Kolkata", "time zone used in scheduled report filenames")
-	dryRun := fs.Bool("dry-run", false, "show the per-board plan without writes")
+	dryRun := fs.Bool("dry-run", false, "show the per-board plan without writes, including before migration 018")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *reports == "" {
 		fs.Usage()
 		return 2

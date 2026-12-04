@@ -70,7 +70,7 @@ func Load() (Config, error) {
 	if c.HostConcurrency > 2 {
 		c.HostConcurrency = 2
 	}
-	if c.HostRPS <= 0 || c.HostRPS > 1 {
+	if !(c.HostRPS > 0 && c.HostRPS <= 1) {
 		c.HostRPS = 1
 	}
 	if c.HTTPTimeoutSec < 5 {

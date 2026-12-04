@@ -36,8 +36,8 @@ func (s *Store) BackfillLastChecked(ctx context.Context, evidence map[seed.Repor
 			LastOKAt *time.Time
 		}
 		rows, err := tx.Query(ctx, `
-			SELECT id, platform, token, tenant, site, last_ok_at
-			FROM jobs.boards ORDER BY platform, token, tenant, site`)
+			SELECT id, platform, token, tenant, site, (to_jsonb(b)->>'last_ok_at')::timestamptz
+			FROM jobs.boards AS b ORDER BY platform, token, tenant, site`)
 		if err != nil {
 			return err
 		}
