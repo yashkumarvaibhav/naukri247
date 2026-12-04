@@ -1,0 +1,10 @@
+board,reference,review_finding
+darwinbox/1mg,https://www.1mg.com/tnc/,Tata 1mg's own website terms restrict automated navigation and copying. Darwinbox supplied no usable robots policy for the archived career routes.
+darwinbox/esds,https://www.esds.co.in/acceptable-use-policy,Reviewed the employer's acceptable use policy. The Darwinbox sign-in handoff stopped the tenant review before access to its career terms links.
+freshteam/affinity-talent,https://www.affinity.com/terms-of-use/,Affinity's corporate careers site links terms restricting automation and republication on affinity.com. The sampled Freshteam list exposed no employer legal link and supplied no syndication permission.
+freshteam/creditsaisonin-talent,https://www.creditsaison.in/privacy-policy,Credit Saison India's own policy includes a commercial-content restriction. The sampled Freshteam list exposed no employer legal link and supplied no syndication permission.
+freshteam/nxtwave,https://www.nxtwave.in/terms-and-conditions,NxtWave links this corporate terms URL but its text could not be retrieved by the source review. The Freshteam list and structural detail review exposed no employer legal link.
+freshteam/pricelabs,https://hello.pricelabs.co/tandc-updated/,Sections E and F of the employer's website and services terms restrict automated extraction and use on third-party sites. Sample limited to tenant robots.
+freshteam/rocketlane,https://www.rocketlane.com/legal/terms,Section 3.2 restricts scraping pages related to the subscribed services. Sample limited to tenant robots.
+freshteam/leapfinance,https://leapfinance.com/terms,The employer's own site terms restrict automated monitoring and copying. Sample limited to tenant robots.
+freshteam/spinny,https://support.spinny.com/hc/en-gb/articles/7193566082580-User-Terms-And-Conditions-Pureride,The published Pureride platform terms restrict automated collection. Scope is that platform. Sample limited to tenant robots.

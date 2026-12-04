@@ -602,3 +602,18 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   one request per second per host. Browser tests exercise both themes and the opt-out text, with overflow
   checks at 360, 1440 and 1920 CSS px. The [02f-d report](reports/02f-d-last-checked.md) has the rollout
   commands and CI evidence.
+
+## 02c-3 Freshteam preparation and Darwinbox source review (D-093)
+
+- **CR-1 / CR-2 / CR-3 / CR-5 / CR-9.** `platform/freshteam` reads signed-out lists and same-tenant
+  JobPosting details. `TestPublicListDetailAndPagination` covers the default template, closed scope,
+  pagination and the cap. `TestFreshteamStopsAtChallengesAndRefusals` and `TestFreshteamRejectsSignInRobots`
+  exercise stop responses. `TestFreshteamFetchesOnlyNewOrChangedIndiaDetails` covers India triage and
+  signature reuse through the crawler entry point. Migration 021 admits Freshteam and the existing
+  fresh-install and upgrade tests check the publication view. Darwinbox has no connector because its
+  surveyed robots URL served a sign-in handoff.
+- **CR-11 / CR-12 / CR-13.** `naukri247-discover career-leads` reuses the Common Crawl identity parser.
+  `TestCareerLeadsReusesArchiveAndSeedIdentities` covers capture provenance, seed exclusions and URL
+  scrubbing. The [live policy receipts](../data/research/02c-3/live.jsonl) record HTTP and timing
+  evidence. India-tech counts and promotion await eligible sources. The active roster is 525 and
+  forecast 15,635 s. [Task report](reports/02c-3-darwinbox-freshteam.md)

@@ -1,0 +1,7 @@
+crawl,pattern,shard,start,bytes,http_status,status_200_captures
+CC-MAIN-2026-43,darwinbox-com,cdx-00058.gz,612896751,269872,206,153
+CC-MAIN-2026-43,darwinbox-in,cdx-00198.gz,98250272,266573,206,82
+CC-MAIN-2026-43,freshteam,cdx-00071.gz,796253138,588031,206,738
+CC-MAIN-2026-47,darwinbox-com,cdx-00059.gz,24158756,280150,206,491
+CC-MAIN-2026-47,darwinbox-in,cdx-00199.gz,178989405,265105,206,54
+CC-MAIN-2026-47,freshteam,cdx-00072.gz,184044672,297891,206,700

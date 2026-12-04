@@ -207,7 +207,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **02c-2 (D-082):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
   and Zoho Recruit `GET https://{account}.zohorecruit.{com|in}/jobs/{portal}` (portal defaults to `Careers`).
   Migration `010` widens the platform check and leaves `jobs.published_jobs` intact. The migrator also applies
-  010 when 011–016 are already recorded. Darwinbox and Freshteam stay paused.
+  010 when 011–016 are already recorded.
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
   **02f-e (D-089/D-090).** Eightfold boards use a verified HTTPS career origin as the seed `token`
@@ -218,6 +218,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
   The connector reads the site's embedded search JSON and each selected posting's public
   schema.org `JobPosting` detail page. Migration 020 admits `phenom` boards.
+  **02c-3 (D-093).** The Freshteam connector accepts a tenant hostname in `token` and reads its
+  signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
+  admits `freshteam`. Release C carries zero Freshteam seeds pending clearance for republication.
+  Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
   (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
@@ -245,6 +249,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
   An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML
   challenge stops the host even at HTTP 200.
+  Freshteam uses the same hard stop and enforces a minimum one-second gap for the tenant. It declines
+  redirects, including robots handoffs, and treats an HTML robots response as unavailable.
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported. A 304 is a successful run against
   the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
   filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
@@ -261,6 +267,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   country filter, incomplete list or 100-page bound prevents a complete confirmation.
   The persisted list signature includes locations and the description teaser, so only new
   or changed eligible listings fetch details. A valid detail must carry the list's requisition ID.
+  Freshteam applies the India filter and title triage from the visible list before fetching details.
+  The default template serves its filters in the HTML. The reader accepts only an explicit same-tenant
+  next page with the next numeric `page` value, within a 40-page cap. Invalid pages, repeated IDs and
+  a reached cap with more pages prevent complete confirmation. The signature includes the posting URL,
+  visible title, location, remote and job-type markers, and teaser. Description-only edits without a
+  corresponding list change are outside this signal.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
   tenant offers them, otherwise page and filter. The page cap is configurable per tenant. The crawler reads the
   lists before details. A new or changed eligible posting gets a detail fetch. Migration 017 stores a signature
@@ -309,7 +321,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
   count as missing. A company rename updates matching expiry fingerprints in the same transaction and
   preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
-  and contributes no misses.
+  and contributes no misses. Freshteam also treats an empty list or invalid portal as a failure.
   A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
@@ -334,6 +346,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   active boards before 02f-g, including the three Eightfold sources. 02f-g adds the verified
   Mastercard Phenom board using its existing `mastercard.com` domain and name, for 525 active
   boards. All 52 Workday rows stay paused. [Phenom site review](../data/research/02f-g/sites.csv)
+  **02c-3.** The Common Crawl inventory records 143 Darwinbox and 204 Freshteam leads, including
+  three possible company duplicates held against current seeds. The policy checks qualified zero
+  additional seeds. [Candidate and source receipts](../data/research/02c-3/)
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
