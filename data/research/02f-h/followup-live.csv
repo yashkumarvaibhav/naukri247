@@ -1,0 +1,2 @@
+run,company,platform,site,board,source_sha,listed_total,seen,india_eligible,india_tech,requests,http_statuses,transport_errors,late_retries,crawler_seconds,truncated,challenged,reason,distinct_requisitions,decision
+ge-healthcare-audit,GE HealthCare,phenom,,https://careers.gehealthcare.com/global/en/search-results?qcountry=India,432b5055033e16c70b9e48c457b3cef056600c9b,173,173,173,102,272,200=272,0,0,272.845343,True,0,,102,promoted
