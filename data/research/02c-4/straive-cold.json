@@ -1,0 +1,44 @@
+{
+  "Duration": 5283793347,
+  "Kept": 0,
+  "Platforms": {
+    "darwinbox": {
+      "Scheduled": 1,
+      "OK": 0,
+      "NotModified": 0,
+      "Failed": 1,
+      "Truncated": 0,
+      "Deferred429": 0,
+      "LateRetried": 0,
+      "LateRecovered": 0,
+      "Challenged": 0
+    }
+  },
+  "BoardEffort": [
+    {
+      "Platform": "darwinbox",
+      "Board": "straive.darwinbox.com",
+      "Requests": 6,
+      "Duration": 5283088459
+    }
+  ],
+  "Failures": [
+    {
+      "Company": "Unverified straive",
+      "Platform": "darwinbox",
+      "Board": "straive.darwinbox.com",
+      "Reason": "empty_portal"
+    }
+  ],
+  "HTTP": {
+    "straive.darwinbox.com": {
+      "Requests": 6,
+      "NotModified": 0,
+      "Statuses": {
+        "200": 4,
+        "302": 2
+      },
+      "TransportErrors": 0
+    }
+  }
+}

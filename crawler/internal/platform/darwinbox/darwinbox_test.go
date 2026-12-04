@@ -73,10 +73,16 @@ func TestDarwinboxStopsAtJobListHandoffOrRefusal(t *testing.T) {
 					_, _ = io.WriteString(w, "User-agent: *\nAllow: /ms/\n")
 				case "/ms/candidatev2/main/careers/allJobs":
 					w.Header().Set("Content-Type", "text/html")
-					w.Header().Set("Location", "/user/login")
-					w.Header().Set("Retry-After", "1")
+					if status == http.StatusFound {
+						w.Header().Set("Location", "/user/login")
+					}
+					if status == http.StatusTooManyRequests {
+						w.Header().Set("Retry-After", "1")
+					}
 					w.WriteHeader(status)
-					_, _ = io.WriteString(w, "<!doctype html><title>Just a moment...</title>")
+					if status == http.StatusOK {
+						_, _ = io.WriteString(w, "<!doctype html><title>Just a moment...</title>")
+					}
 				default:
 					t.Errorf("requested %s after the stop response", r.URL.Path)
 				}

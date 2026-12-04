@@ -1,0 +1,144 @@
+lead,career_evidence,host,site,decision,status,wire_requests,tenant_http_status_counts,duration_ms,postings_read,india,india_tech,truncated,detail
+darwinbox/1mg,career_capture,1mg.darwinbox.in,main,held_before_verify,live_http_403,3,302:1 200:1 403:1,,,,,,See the preliminary checks in the task report
+darwinbox/2xpeople,career_capture,2xpeople.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/3pillar,career_capture,3pillar.darwinbox.com,main,held_before_verify,live_robots_sso_handoff,6,302:6,,,,,,See the preliminary checks in the task report
+darwinbox/academy,origin_only,academy.darwinbox.com,main,held,dead,2,200:1 404:1,2093,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/accpeoplehr,origin_only,accpeoplehr.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/adaglobal,career_capture,adaglobal.darwinbox.com,main,held,robots_unavailable,3,302:3,2342,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/addof,career_capture,addof.darwinbox.com,main,held,robots_unavailable,3,302:3,2733,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/africarehrms,career_capture,africarehrms.darwinbox.in,a638da688bc902,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/airtel,career_capture,airtel.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/alef,career_capture,alef.darwinbox.com,main,held,robots_unavailable,3,302:3,2588,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/algurg,career_capture,algurg.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/amwl,career_capture,amwl.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/api-docs,origin_only,api-docs.darwinbox.com,main,held,dead,2,404:2,2541,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/armynavybrands,career_capture,armynavybrands.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5012,0,0,0,false,forbidden: http 403
+darwinbox/asdp,origin_only,asdp.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5114,0,0,0,false,forbidden: http 403
+darwinbox/askdarwin,origin_only,askdarwin.darwinbox.com,main,held,dead,2,200:1 302:1,2354,0,0,0,false,error: refusing out-of-scope career request: Darwinbox request reached a restricted redirect
+darwinbox/atlas,career_capture,atlas.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/banyanhcmuat,career_capture,banyanhcmuat.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5013,0,0,0,false,forbidden: http 403
+darwinbox/bemisworldwide,career_capture,bemisworldwide.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5239,0,0,0,false,forbidden: http 403
+darwinbox/bflgroup,career_capture,bflgroup.darwinbox.com,main,held,robots_unavailable,3,302:2,1599,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/bgx,career_capture,bgx.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/bharatpe,origin_only,bharatpe.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5017,0,0,0,false,forbidden: http 403
+darwinbox/blibli,career_capture,blibli.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/blog,origin_only,blog.darwinbox.com,main,held,dead,2,200:1 404:1,2149,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/brigadegroup,origin_only,brigadegroup.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/busybeesasia,career_capture,busybeesasia.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/buyersedgeplatform,career_capture,buyersedgeplatform.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5018,0,0,0,false,forbidden: http 403
+darwinbox/carsome,career_capture,carsome.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5018,0,0,0,false,forbidden: http 403
+darwinbox/cbcsynchrone,origin_only,cbcsynchrone.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/changemakers,origin_only,changemakers.darwinbox.com,main,held,dead,2,200:1 500:1,1943,0,0,0,false,http_500: http 500 /ms/candidatev2/main/careers/allJobs
+darwinbox/clear,career_capture,clear.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/cliffordcapital,origin_only,cliffordcapital.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,6401,0,0,0,false,forbidden: http 403
+darwinbox/cliqonnect,career_capture,cliqonnect.darwinbox.in,main,held,robots_unavailable,3,302:3,2302,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/cloudkinetics,career_capture,cloudkinetics.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/cr3-care,origin_only,cr3-care.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5005,0,0,0,false,forbidden: http 403
+darwinbox/darwinbox,origin_only,darwinbox.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/dbox,career_capture,dbox.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/deltacorphrms,career_capture,deltacorphrms.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/disha,career_capture,disha.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/doku,career_capture,doku.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5018,0,0,0,false,forbidden: http 403
+darwinbox/ecdhrconnect,career_capture,ecdhrconnect.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/efishery,origin_only,efishery.darwinbox.com,main,held,forbidden,8,200:3 302:4 403:1,7008,0,0,0,false,forbidden: http 403
+darwinbox/ekahospital,career_capture,ekahospital.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/emeritus,career_capture,emeritus.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5018,0,0,0,false,forbidden: http 403
+darwinbox/engagearada,career_capture,engagearada.darwinbox.com,a68b5303ce13a3,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/esds,career_capture,esds.darwinbox.in,main,held_before_verify,live_http_403,3,302:1 200:1 403:1,,,,,,See the preliminary checks in the task report
+darwinbox/explore,origin_only,explore.darwinbox.com,main,held,dead,2,200:1 404:1,3309,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/federalhcm,career_capture,federalhcm.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5011,0,0,0,false,forbidden: http 403
+darwinbox/gagpulse,career_capture,gagpulse.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/gcxworld,career_capture,gcxworld.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/geppeoplecentral,origin_only,geppeoplecentral.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/glenmarkspring,origin_only,glenmarkspring.darwinbox.com,main,held,robots_unavailable,3,302:3,2512,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/globalcloudxchange,career_capture,globalcloudxchange.darwinbox.com,main,held,robots_unavailable,3,302:2,2050,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/grp,origin_only,grp.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/guhrms,origin_only,guhrms.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/halodoc,career_capture,halodoc.darwinbox.com,main,held,robots_unavailable,3,302:2,1601,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/hcconnect,career_capture,hcconnect.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5023,0,0,0,false,forbidden: http 403
+darwinbox/hisbkk,career_capture,hisbkk.darwinbox.com,main,held,robots_unavailable,3,302:3,2391,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/hrkare,career_capture,hrkare.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/hrmocb,career_capture,hrmocb.darwinbox.com,main,held,robots_unavailable,3,302:2,1458,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/hrmsadcg,career_capture,hrmsadcg.darwinbox.com,a6824900ab7f53,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/hrmsbloomholding,career_capture,hrmsbloomholding.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5253,0,0,0,false,forbidden: http 403
+darwinbox/hrsr,career_capture,hrsr.darwinbox.com,a64cb26a248723,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/indivaragroup,career_capture,indivaragroup.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/indoramacorp,career_capture,indoramacorp.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/intogreatsolutions,career_capture,intogreatsolutions.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5024,0,0,0,false,forbidden: http 403
+darwinbox/jgsummit,career_capture,jgsummit.darwinbox.com,60865805f1d11,held,forbidden,6,200:3 302:2 403:1,5022,0,0,0,false,forbidden: http 403
+darwinbox/juhrconnect,origin_only,juhrconnect.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5011,0,0,0,false,forbidden: http 403
+darwinbox/kale,career_capture,kale.darwinbox.in,main,held_before_verify,live_http_403,3,302:1 200:1 403:1,,,,,,See the preliminary checks in the task report
+darwinbox/kideco,career_capture,kideco.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/kopikenangan,origin_only,kopikenangan.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/kotaklifeinsurance,career_capture,kotaklifeinsurance.darwinbox.in,main,held,robots_unavailable,3,302:3,2283,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/kpncorporation,origin_only,kpncorporation.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/kumparan,career_capture,kumparan.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/leadsquaredhrms,career_capture,leadsquaredhrms.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/lgsihrms,career_capture,lgsihrms.darwinbox.in,a6914476a29263,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/lighthouse,career_capture,lighthouse.darwinbox.com,main,held_before_verify,reported_challenge_2026-11-11,0,,,,,,,See the preliminary checks in the task report
+darwinbox/linfoxasiahrms,origin_only,linfoxasiahrms.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/lionbridge,career_capture,lionbridge.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/mandsmyhr,origin_only,mandsmyhr.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/map,career_capture,map.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5018,0,0,0,false,forbidden: http 403
+darwinbox/marketplace,origin_only,marketplace.darwinbox.com,main,held,forbidden,3,200:2 403:1,2009,0,0,0,false,forbidden: http 403
+darwinbox/masafi,origin_only,masafi.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/matchmove,origin_only,matchmove.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5006,0,0,0,false,forbidden: http 403
+darwinbox/mayapadahospital,origin_only,mayapadahospital.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/meego,career_capture,meego.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5020,0,0,0,false,forbidden: http 403
+darwinbox/mgenhcm,career_capture,mgenhcm.darwinbox.com,main,held,robots_unavailable,3,302:3,2401,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/mhealth,career_capture,mhealth.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/mordorintelligence,origin_only,mordorintelligence.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/movate,origin_only,movate.darwinbox.com,main,held,robots_unavailable,3,302:2,1324,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/mpevans,origin_only,mpevans.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/mptc,origin_only,mptc.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/mycrisil,career_capture,mycrisil.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/myhratni,career_capture,myhratni.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/myshalina,career_capture,myshalina.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/myspace-datamatics,origin_only,myspace-datamatics.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/myunobank,career_capture,myunobank.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/mywio,origin_only,mywio.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/newsroom,origin_only,newsroom.darwinbox.com,main,held,dead,2,200:1 404:1,1553,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/nhg,career_capture,nhg.darwinbox.com,a65c0b82864715,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/noventiq,career_capture,noventiq.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/nrucfc,career_capture,nrucfc.darwinbox.com,main,held,robots_unavailable,3,302:3,3518,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/odmva,career_capture,odmva.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/one-coronishealth,career_capture,one-coronishealth.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5227,0,0,0,false,forbidden: http 403
+darwinbox/onehrad,origin_only,onehrad.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/opteamix,origin_only,opteamix.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/orange-jetex,career_capture,orange-jetex.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/paplconnectplus,career_capture,paplconnectplus.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/paragoncorp,origin_only,paragoncorp.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/partnerconnect,career_capture,partnerconnect.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/pasarpolis,origin_only,pasarpolis.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5012,0,0,0,false,forbidden: http 403
+darwinbox/paymongo,origin_only,paymongo.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/pdax,origin_only,pdax.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5019,0,0,0,false,forbidden: http 403
+darwinbox/peakoutsourcing,career_capture,peakoutsourcing.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/peoplefirst,career_capture,peoplefirst.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/pluanghrms,career_capture,pluanghrms.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/protelindo,career_capture,protelindo.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/qxhrms,origin_only,qxhrms.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5020,0,0,0,false,forbidden: http 403
+darwinbox/rategain,origin_only,rategain.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/rbank,career_capture,rbank.darwinbox.com,main,held,robots_unavailable,3,302:2,1324,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/rpmhrms,origin_only,rpmhrms.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,6003,0,0,0,false,forbidden: http 403
+darwinbox/sbchero,origin_only,sbchero.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/scripbox,career_capture,scripbox.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/shrempower,career_capture,shrempower.darwinbox.com,a6987ff8545cef574531988,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/singland,origin_only,singland.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/singlife,career_capture,singlife.darwinbox.com,main,held,robots_unavailable,3,302:3,2338,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/slack-bot,origin_only,slack-bot.darwinbox.in,main,held,dead,2,404:2,1025,0,0,0,false,http_404: http 404 /ms/candidatev2/main/careers/allJobs
+darwinbox/smile,career_capture,smile.darwinbox.com,a66f10a4125684,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/spectrum,origin_only,spectrum.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/straive,career_capture,straive.darwinbox.com,main,held,empty,6,200:4 302:2,5830,0,0,0,false,no_india_tech_witness
+darwinbox/subex,career_capture,subex.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/synamedia,career_capture,synamedia.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5012,0,0,0,false,forbidden: http 403
+darwinbox/synergymarinegroup,origin_only,synergymarinegroup.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/telkomsigma,origin_only,telkomsigma.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5011,0,0,0,false,forbidden: http 403
+darwinbox/tessolve,career_capture,tessolve.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/transcarent,career_capture,transcarent.darwinbox.com,main,held,robots_unavailable,3,302:3,2513,0,0,0,false,robots_unavailable: robots.txt unavailable
+darwinbox/tvsmsampark,career_capture,tvsmsampark.darwinbox.in,5ffc190a05f27,held,forbidden,6,200:3 302:2 403:1,5008,0,0,0,false,forbidden: http 403
+darwinbox/uemsunrise,origin_only,uemsunrise.darwinbox.com,main,held,forbidden,6,200:3 302:2 403:1,5009,0,0,0,false,forbidden: http 403
+darwinbox/unilab,career_capture,unilab.darwinbox.com,a69f0694ce8178122199207,held,forbidden,6,200:3 302:2 403:1,6311,0,0,0,false,forbidden: http 403
+darwinbox/xceedance,origin_only,xceedance.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
+darwinbox/y-axis,origin_only,y-axis.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/yashoda,career_capture,yashoda.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5007,0,0,0,false,forbidden: http 403
+darwinbox/zepto,career_capture,zepto.darwinbox.in,main,held,forbidden,6,200:3 302:2 403:1,5010,0,0,0,false,forbidden: http 403
