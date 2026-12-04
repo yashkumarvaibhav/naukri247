@@ -8,7 +8,8 @@ import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeL
 import { SITE_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
-import { agoLabel, formatIstDate } from "./time.ts";
+import { visibleSavedJobs } from "./snapshot.ts";
+import { agoLabel, checkedAge, checkedLabel, formatIstDate } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
 
 /** D-060: shown under the privacy links on every page. */
@@ -136,9 +137,14 @@ function shell(options: {
   <main id="content" class="wrap">
     ${options.main}
   </main>
-  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
+  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
 </body>
 </html>`;
+}
+
+function lastCheckedNote(job: PreviewJob): string {
+  const text = checkedLabel(checkedAge(job.lastCheckedAt));
+  return text ? `<p class="meta last-checked">${text}</p>` : "";
 }
 
 function jobCard(job: PreviewJob, href: string, selected = false): string {
@@ -157,6 +163,7 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
+    ${lastCheckedNote(job)}
     <div class="chips">${chips}</div>
   </a>`;
 }
@@ -164,9 +171,11 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
 /** The landing-page totals line (D-069): every number comes from the API or from the packaged snapshot itself. */
 function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): string {
   if (stats.kind === "snapshot") {
-    const companies = new Set(snapshot.jobs.map((job) => job.company)).size;
+    const visible = visibleSavedJobs(snapshot, now);
+    if (visible.length === 0) return '<div>Live job totals are temporarily unavailable.</div>';
+    const companies = new Set(visible.map((job) => job.company)).size;
     const dated = formatIstDate(snapshot.exportedAt);
-    return `<div><strong>${formatCount(snapshot.jobs.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
+    return `<div><strong>${formatCount(visible.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
           <div><strong>${formatCount(companies)}</strong> companies</div>`;
   }
   const { updatedAt } = stats.stats;
@@ -576,6 +585,7 @@ function jobPanelHead(job: PreviewJob | null, back: string, origin: string, appl
         ${pending ? '<span class="job-apply-placeholder" aria-hidden="true"></span>' : apply}
       </div>
       <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job?.title ?? "")}</h1>
+      ${job ? lastCheckedNote(job) : ""}
     </div>
   </div>`;
 }
@@ -666,4 +676,24 @@ export function renderPrivacy(chrome: Chrome): string {
   <h2>Retention and deletion requests</h2><p>Your account and saved profile remain until deletion is requested. Sessions expire after 30 days without renewal. Expired sign-in flows and abuse records are cleaned regularly; security events are kept for up to 90 days. Azure keeps automatic database restore points for 7 days. We also make encrypted nightly backups of account and profile records, kept in Cloudflare R2 in Asia-Pacific for up to about 8 weeks (14 daily + 8 weekly copies). A bucket rule deletes anything older than 70 days. Removed records can remain in these encrypted backups until they age out.</p>
   <p>In-app account deletion is not available yet. To request deletion or ask a privacy question, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a> from your verified account email. We will verify ownership and handle the request manually. If our hosting region changes, we will update this notice first.</p>
   </article>`});
+}
+
+export function renderBot(chrome: Chrome): string {
+  return shell({
+    title: "Crawler policy — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null,
+    main: `<article class="profile-page crawler-policy">
+      <h1>Crawler policy</h1>
+      <p>The naukri24x7 crawler reads public job listings on company career sites and their hiring systems. It sends this user agent:</p>
+      <p><code>naukri247-bot/&lt;version&gt; (+https://naukri247.tech/bot)</code></p>
+      <h2>Site controls</h2>
+      <p>We respect your <code>robots.txt</code>. To opt out, add these lines to that file:</p>
+      <pre><code>User-agent: naukri247-bot
+Disallow: /</code></pre>
+      <p>We stop requesting a site when it challenges the crawler.</p>
+      <h2>Schedule and rate</h2>
+      <p>Scheduled checks start at 05:30, 13:30 and 21:30 IST. We make at most one request per second per host, and go slower on some hiring systems or when a site asks us to wait.</p>
+      <h2>Contact</h2>
+      <p>For crawling or opt-out questions, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a>.</p>
+    </article>`,
+  });
 }

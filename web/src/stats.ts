@@ -1,3 +1,4 @@
+import { checkedAge } from "./time.ts";
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 
@@ -52,8 +53,8 @@ export function memoryStatsStore(): StatsStore {
   return { get: async () => held, put: async (value) => { held = value; } };
 }
 
-// Older Worker releases cached listing dates in updatedAt.
-const CACHE_URL = "https://naukri247.internal/cache/home-stats-catalog";
+// Older Worker releases counted listings without confirmation evidence.
+const CACHE_URL = "https://naukri247.internal/cache/home-stats-confirmed";
 
 /** The edge cache (Cache API, per data centre), falling back to memory when unavailable. */
 export function edgeStatsStore(): StatsStore {
@@ -67,7 +68,7 @@ export function edgeStatsStore(): StatsStore {
         if (hit) {
           const body = (await hit.json()) as { stats?: unknown; fetchedAt?: unknown };
           const stats = parseStats(body.stats);
-          if (stats && typeof body.fetchedAt === "number" && Number.isFinite(body.fetchedAt)) return { stats, fetchedAt: body.fetchedAt };
+          if (stats && typeof body.fetchedAt === "number" && Number.isFinite(new Date(body.fetchedAt).getTime())) return { stats, fetchedAt: body.fetchedAt };
         }
       } catch { /* fall through to memory */ }
       return memory.get();
@@ -100,7 +101,8 @@ async function fetchStats(request: Request, env: AccountEnv, upstream: typeof fe
 export async function homeStats(request: Request, env: AccountEnv, upstream: typeof fetch, store: StatsStore, now: number): Promise<HomeStats> {
   let cached: CachedStats | null = null;
   try { cached = await store.get(); } catch { cached = null; }
-  if (cached && now - cached.fetchedAt >= 0 && now - cached.fetchedAt < STATS_TTL_MS) return { kind: "live", stats: cached.stats, fetchedAt: cached.fetchedAt };
+  if (cached && checkedAge(new Date(cached.fetchedAt).toISOString(), now) !== 0) cached = null;
+  if (cached && now - cached.fetchedAt < STATS_TTL_MS) return { kind: "live", stats: cached.stats, fetchedAt: cached.fetchedAt };
   const fresh = await fetchStats(request, env, upstream);
   if (fresh) {
     try { await store.put({ stats: fresh, fetchedAt: now }); } catch { /* showing it is enough */ }

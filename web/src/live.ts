@@ -107,6 +107,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     ? value.locations.map((place) => text(place, 120)).filter((place): place is string => place !== null).slice(0, 20)
     : [];
   const posted = typeof value.postedAt === "string" && value.postedAt.length <= 40 && !Number.isNaN(Date.parse(value.postedAt)) ? value.postedAt : null;
+  const checked = typeof value.lastCheckedAt === "string" && value.lastCheckedAt.length <= 40
+    && Number.isFinite(Date.parse(value.lastCheckedAt)) ? value.lastCheckedAt : undefined;
   const jobType: JobType = (JOB_TYPES as readonly unknown[]).includes(value.jobType) ? (value.jobType as JobType) : "not-stated";
   const fresherFriendly = value.fresherFriendly === true;
   const fresherReason = fresherFriendly ? FRESHER_REASONS.find((reason) => reason === value.fresherReason) : undefined;
@@ -117,6 +119,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     domains,
     applyUrl: "",
     postedAt: posted,
+    ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     locations,
     experienceMin: year(value.experienceMin),
     experienceMax: year(value.experienceMax),

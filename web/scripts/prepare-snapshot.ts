@@ -31,8 +31,7 @@ if (fixture === review) {
 
 const override = process.env.NAUKRI247_SNAPSHOT;
 const source = fixture ? fixturePath : override ? resolve(override) : defaultReview;
-const bytes = readFileSync(source);
-const sha256 = createHash("sha256").update(bytes).digest("hex");
+let bytes = readFileSync(source);
 let parsed: ReturnType<typeof parseSnapshot>;
 try {
   parsed = parseSnapshot(JSON.parse(bytes.toString("utf8")));
@@ -41,6 +40,14 @@ try {
   console.error(message);
   process.exit(1);
 }
+
+if (fixture) {
+  const lastCheckedAt = new Date().toISOString();
+  bytes = Buffer.from(JSON.stringify({
+    ...parsed, jobs: parsed.jobs.map((job) => ({ ...job, lastCheckedAt })),
+  }) + "\n");
+}
+const sha256 = createHash("sha256").update(bytes).digest("hex");
 
 if (review) {
   if (sha256 !== REVIEW_SNAPSHOT_SHA256 || parsed.jobs.length !== REVIEW_SNAPSHOT_JOBS || parsed.schemaVersion !== REVIEW_SNAPSHOT_SCHEMA) {

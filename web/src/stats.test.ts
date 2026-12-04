@@ -6,9 +6,9 @@ import { loadPreview } from "./snapshot.ts";
 import { edgeStatsStore, memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as { jobs: { title: string; company: string }[]; exportedAt: string };
-const snapshot = loadPreview(raw, { sha256: "ab".repeat(32), jobCount: raw.jobs.length, schemaVersion: 1, sourceName: "preview-snapshot.json" });
-const env = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "k".repeat(40) };
 const T0 = Date.parse("2026-11-07T12:00:00Z");
+const snapshot = loadPreview({ ...raw, jobs: raw.jobs.map((job) => ({ ...job, lastCheckedAt: new Date(T0).toISOString() })) }, { sha256: "ab".repeat(32), jobCount: raw.jobs.length, schemaVersion: 1, sourceName: "preview-snapshot.json" });
+const env = { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local", NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "k".repeat(40) };
 const BODY = { jobs: 12345, companies: 678, internships: 90, fullTime: 11000, updatedAt: "2026-11-07T10:00:00Z" };
 
 interface Seen { url: string; cookie: string | null; gateway: string | null }
@@ -69,7 +69,7 @@ test("unknown catalog freshness leaves live and cached totals without an age", a
 });
 
 test("the new Worker ignores listing dates from the legacy totals cache", async () => {
-  const legacyKey = "https://naukri247.internal/cache/home-stats";
+  const legacyKey = "https://naukri247.internal/cache/home-stats-catalog";
   const entries = new Map([[legacyKey, Response.json({ stats: BODY, fetchedAt: T0 })]]);
   const cache = {
     match: async (key: string) => entries.get(key)?.clone(),

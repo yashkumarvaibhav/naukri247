@@ -1,5 +1,6 @@
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
 import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
+import { checkedAge, checkedLabel } from "./time.ts";
 import { WAIT_DELAY_MS } from "./waiting.ts";
 import type { FresherReason, JobType } from "./types.ts";
 
@@ -57,6 +58,7 @@ interface RankedCard {
   experienceMax: number | null;
   jobType: JobType;
   postedAt: string | null;
+  lastCheckedAt?: string;
   workMode: string | null;
   pay?: Compensation | null;
   stipend?: Compensation | null;
@@ -100,6 +102,8 @@ function forYouClient(
   searchClient: SearchPreferencesClient,
   searchPrefix: string,
   searchLimit: number,
+  age: typeof checkedAge,
+  checked: typeof checkedLabel,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -232,6 +236,8 @@ function forYouClient(
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const metadata = [locations, mode, suggestion ? "" : experience, posted].filter(Boolean).join(" · ");
     append(link, headline, element("p", "meta", metadata));
+    const lastChecked = checked(age(job.lastCheckedAt));
+    if (lastChecked) append(link, element("p", "meta last-checked", lastChecked));
     const pay = compensation(job.pay);
     const stipend = compensation(job.stipend);
     if (pay) append(link, element("p", "meta", pay));
@@ -530,4 +536,5 @@ export const FOR_YOU_CLIENT = `(${forYouClient.toString()})`;
 export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
+  checkedAge.toString(), checkedLabel.toString(),
 ].join(",");
