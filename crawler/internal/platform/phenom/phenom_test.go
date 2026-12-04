@@ -170,6 +170,48 @@ func TestDetailRejectsDifferentRequisition(t *testing.T) {
 	}
 }
 
+func TestPublicEmbeddedDetailRequiresMatchingOpenExternalJob(t *testing.T) {
+	const job = `{"jobId":"R-288004","reqId":"R-288004","postingStatus":"OPEN","visibilityType":"External",
+		"type":"Full time","description":"<p>Build Go APIs.</p>"}`
+	for _, tc := range []struct {
+		name, old, new string
+		wantError      bool
+	}{
+		{"open", "", "", false},
+		{"different requisition", `"reqId":"R-288004"`, `"reqId":"R-288005"`, true},
+		{"different posting", `"jobId":"R-288004"`, `"jobId":"R-288005"`, true},
+		{"closed", `"OPEN"`, `"CLOSED"`, true},
+		{"internal", `"External"`, `"Internal"`, true},
+		{"past end date", `"type":"Full time"`, `"jobPostingEndDate":"2000-01-01"`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+				case "/us/en/job/R-288004":
+					row := strings.Replace(job, tc.old, tc.new, 1)
+					_, _ = fmt.Fprintf(w, `<script type="application/ld+json"></script>
+						<script>phApp.ddo={"jobDetail":{"status":200,"data":{"job":%s}}};</script>`, row)
+				default:
+					t.Errorf("unexpected request: %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			ctx := platform.WithBaseURL(context.Background(), server.URL)
+			client := httpclient.New(httpclient.Options{HostRPS: 1000})
+			p := platform.Posting{SourceJobID: "R-288004", RequisitionID: "R-288004", NeedsDetail: true}
+			err := (Source{}).Detail(ctx, client, platform.Board{Token: indiaURL}, &p)
+			if tc.wantError {
+				if !errors.Is(err, platform.ErrInvalidPortal) || !p.NeedsDetail {
+					t.Fatalf("invalid posting accepted: %+v %v", p, err)
+				}
+			} else if err != nil || p.NeedsDetail || p.DescriptionPlain != "Build Go APIs." || p.Employment != "Full time" {
+				t.Fatalf("valid posting rejected: %+v %v", p, err)
+			}
+		})
+	}
+}
+
 func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
 	var mu sync.Mutex
 	var offsets []string

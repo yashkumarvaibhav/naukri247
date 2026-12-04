@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
@@ -25,6 +26,7 @@ const maxPages = 100
 
 var (
 	searchField = regexp.MustCompile(`"eagerLoadRefineSearch"\s*:\s*`)
+	detailField = regexp.MustCompile(`"jobDetail"\s*:\s*`)
 	jobID       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$`)
 )
 
@@ -159,12 +161,24 @@ func overlapStarts(width int) []int {
 
 func parseList(body []byte) (listing, error) {
 	var result listing
+	if err := decodeEmbedded(body, searchField, &result); err != nil {
+		return listing{}, err
+	}
+	if result.Status != http.StatusOK || result.Total == nil || *result.Total < 0 ||
+		result.Hits == nil || *result.Hits != len(result.Data.Jobs) ||
+		(*result.Total == 0 && len(result.Data.Jobs) != 0) {
+		return listing{}, fmt.Errorf("%w: incomplete Phenom embedded list", platform.ErrInvalidPortal)
+	}
+	return result, nil
+}
+
+func decodeEmbedded(body []byte, field *regexp.Regexp, dst any) error {
 	tokens := html.NewTokenizer(bytes.NewReader(body))
 	inScript := false
 	for {
 		switch tokens.Next() {
 		case html.ErrorToken:
-			return listing{}, fmt.Errorf("%w: Phenom has no public embedded list", platform.ErrInvalidPortal)
+			return fmt.Errorf("%w: Phenom has no matching public embedded data", platform.ErrInvalidPortal)
 		case html.StartTagToken:
 			name, _ := tokens.TagName()
 			inScript = string(name) == "script"
@@ -175,19 +189,14 @@ func parseList(body []byte) (listing, error) {
 				continue
 			}
 			raw := tokens.Text()
-			field := searchField.FindIndex(raw)
-			if field == nil {
+			match := field.FindIndex(raw)
+			if match == nil {
 				continue
 			}
-			if err := json.NewDecoder(bytes.NewReader(raw[field[1]:])).Decode(&result); err != nil {
-				return listing{}, fmt.Errorf("%w: malformed Phenom embedded list", platform.ErrInvalidPortal)
+			if err := json.NewDecoder(bytes.NewReader(raw[match[1]:])).Decode(dst); err != nil {
+				return fmt.Errorf("%w: malformed Phenom embedded data", platform.ErrInvalidPortal)
 			}
-			if result.Status != http.StatusOK || result.Total == nil || *result.Total < 0 ||
-				result.Hits == nil || *result.Hits != len(result.Data.Jobs) ||
-				(*result.Total == 0 && len(result.Data.Jobs) != 0) {
-				return listing{}, fmt.Errorf("%w: incomplete Phenom embedded list", platform.ErrInvalidPortal)
-			}
-			return result, nil
+			return nil
 		}
 	}
 }
@@ -248,6 +257,9 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	postings, broken := jsonld.ParseJobPostings(string(body), detailURL, time.Now())
+	if len(postings) == 0 && !bytes.Contains(body, []byte(`"JobPosting"`)) {
+		return embeddedDetail(body, p)
+	}
 	if broken || len(postings) != 1 || postings[0].RequisitionID != p.RequisitionID || postings[0].DescriptionPlain == "" {
 		return fmt.Errorf("%w: Phenom JobPosting identity or description unavailable", platform.ErrInvalidPortal)
 	}
@@ -255,6 +267,42 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	if detail.Employment != "" {
 		p.Employment = detail.Employment
+	}
+	p.NeedsDetail = false
+	return nil
+}
+
+// Some current public Phenom pages omit JobPosting. The same HTML carries
+// signed-out job data with an explicit posting status and both identities.
+func embeddedDetail(body []byte, p *platform.Posting) error {
+	var detail struct {
+		Status int `json:"status"`
+		Data   struct {
+			Job struct {
+				job
+				Status      string `json:"postingStatus"`
+				Description string `json:"description"`
+			} `json:"job"`
+		} `json:"data"`
+	}
+	if err := decodeEmbedded(body, detailField, &detail); err != nil {
+		return err
+	}
+	j := detail.Data.Job
+	plain := htmltext.ToText(j.Description)
+	if detail.Status != http.StatusOK || j.Status != "OPEN" || j.Visibility != "External" ||
+		string(j.ID) != p.SourceJobID || string(j.Requisition) != p.RequisitionID || plain == "" {
+		return fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
+	}
+	if j.PostingEnd != "" {
+		end := platform.ParseTime(j.PostingEnd)
+		if end == nil || time.Now().After(*end) {
+			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
+		}
+	}
+	p.DescriptionHTML, p.DescriptionPlain = j.Description, plain
+	if j.Employment != "" {
+		p.Employment = j.Employment
 	}
 	p.NeedsDetail = false
 	return nil
