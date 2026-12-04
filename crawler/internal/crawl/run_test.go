@@ -1134,7 +1134,7 @@ func TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails(t *testing.T) {
 			_, _ = io.WriteString(w, `<meta name="search-analytics-currentJobId" content="11">
 				<a href="https://acme.wd1.myworkdayjobs.com/Careers/job/Pune/Engineer_R-11/apply">Apply</a>
 				<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer",
-				"description":"<p>Build Go services.</p>","identifier":{"value":"R-11"},
+				"description":"<p>Build	Go services.</p>","identifier":{"value":"R-11"},
 				"jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}}</script>`)
 		case "/job/boston/software-engineer/87/13":
 			detailCalls.Add(1)

@@ -80,8 +80,8 @@ func fetchRadancy(ctx context.Context, c *httpclient.Client, b platform.Board) (
 
 type radancyList struct {
 	total, pages, page int
-	next              string
-	postings          []platform.Posting
+	next               string
+	postings           []platform.Posting
 }
 
 func parseRadancyList(body []byte, listURL *url.URL) (radancyList, error) {
@@ -173,7 +173,9 @@ func detailRadancy(ctx context.Context, c *httpclient.Client, b platform.Board, 
 	if err != nil {
 		return err
 	}
-	postings, broken := ParseJobPostings(string(body), p.ApplyURL, time.Now())
+	// Radancy can insert literal tab whitespace in a JobPosting description.
+	// Normalize it without changing valid JSON escapes or relaxing identity checks.
+	postings, broken := ParseJobPostings(strings.ReplaceAll(string(body), "\t", " "), p.ApplyURL, time.Now())
 	if broken || len(postings) != 1 || postings[0].RequisitionID == "" || postings[0].DescriptionPlain == "" ||
 		radancyMeta(body, "search-analytics-currentJobId") != p.SourceJobID {
 		return fmt.Errorf("%w: Radancy JobPosting identity or description unavailable", platform.ErrInvalidPortal)
