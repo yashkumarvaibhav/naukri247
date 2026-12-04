@@ -151,38 +151,49 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 		t.Fatalf("paused companies=%d", len(paused))
 	}
 
-	file, err := os.Open(data + "research/02f-e/survey.csv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	rows, err := csv.NewReader(file).ReadAll()
-	if err != nil || len(rows) != len(paused)+1 {
-		t.Fatalf("survey rows=%d err=%v", len(rows), err)
-	}
-	col := map[string]int{}
-	for i, name := range rows[0] {
-		col[name] = i
-	}
-	for _, field := range []string{"company", "domain", "assessed_url", "decision"} {
-		if _, ok := col[field]; !ok {
-			t.Fatalf("survey missing %s", field)
-		}
-	}
-	for _, row := range rows[1:] {
-		company, domain := row[col["company"]], row[col["domain"]]
-		if expected := paused[domain]; expected == "" || expected != company {
-			t.Fatalf("unexpected paused company %s (%s)", company, domain)
-		}
-		delete(paused, domain)
-		if row[col["decision"]] != "promoted" {
-			continue
-		}
-		board, ok := replacements[domain]
-		if !ok || board.Company != company || !strings.HasPrefix(row[col["assessed_url"]], board.Token+"/api/pcsx/search?") {
-			t.Fatalf("promoted source for %s did not preserve company identity or match the assessed URL", domain)
-		}
-		delete(replacements, domain)
+	for _, inventory := range []string{"survey.csv", "supplemental.csv"} {
+		t.Run(inventory, func(t *testing.T) {
+			file, err := os.Open(data + "research/02f-e/" + inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			rows, err := csv.NewReader(file).ReadAll()
+			if err != nil || len(rows) < 2 {
+				t.Fatalf("inventory rows=%d err=%v", len(rows), err)
+			}
+			mainSurvey := inventory == "survey.csv"
+			if mainSurvey && len(rows)-1 != len(paused) {
+				t.Fatalf("survey rows=%d paused companies=%d", len(rows)-1, len(paused))
+			}
+			col := map[string]int{}
+			for i, name := range rows[0] {
+				col[name] = i
+			}
+			for _, field := range []string{"company", "domain", "assessed_url", "decision"} {
+				if _, ok := col[field]; !ok {
+					t.Fatalf("inventory missing %s", field)
+				}
+			}
+			for _, row := range rows[1:] {
+				company, domain := row[col["company"]], row[col["domain"]]
+				if mainSurvey {
+					if expected := paused[domain]; expected == "" || expected != company {
+						t.Fatalf("unexpected paused company %s (%s)", company, domain)
+					}
+					delete(paused, domain)
+				}
+				if row[col["decision"]] != "promoted" {
+					continue
+				}
+				board, ok := replacements[domain]
+				if !ok || board.Company != company || board.Site != domain ||
+					!strings.HasPrefix(row[col["assessed_url"]], board.Token+"/api/pcsx/search?") {
+					t.Fatalf("promoted source for %s did not preserve company identity or match the assessed URL", domain)
+				}
+				delete(replacements, domain)
+			}
+		})
 	}
 	if len(replacements) != 0 {
 		t.Fatalf("active Eightfold boards without survey proof: %v", replacements)

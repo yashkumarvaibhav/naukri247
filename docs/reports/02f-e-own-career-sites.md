@@ -4,8 +4,8 @@
 
 ## Progress
 
-- The survey covers all **52 paused Workday companies**. AstraZeneca qualified through its public Eightfold career site. Its cold crawl kept **16 India-tech postings** from 26 India results. The seed grows from 521 to **522 active boards**. The original 576 rows are byte-for-byte preserved.
-- The Eightfold connector passed live JSONL runs on AstraZeneca plus Eightfold and Fortive. The latter two supplied additional test coverage and are outside the production seed.
+- The survey covers all **52 paused Workday companies**. AstraZeneca qualified through its public Eightfold career site. Its cold crawl kept **16 India-tech postings** from 26 India results. The seed grows from 521 to **524 active boards**. The original 576 rows are byte-for-byte preserved.
+- The 02f-e-b follow-up promotes Eightfold and Fortive from the existing all-200 JSONL runs, adding two boards with 45 previously observed India-tech postings.
 - Migration 019 admits Eightfold boards. CI confirms shared-company deduplication and publication after fresh source confirmation. Release C remains the point for measuring the change in published coverage.
 
 ## Survey
@@ -36,7 +36,7 @@ All three board checks used `crawl --jsonl` in `~/Crypto_Paper_2/naukri247/app/0
 - **Eightfold** · 26 requests, all HTTP 200 · 25.670 s · 17 source-filtered rows · 14 India rows · 11 India-tech rows.
 - **Fortive** · 78 requests, all HTTP 200 · 80.021 s · 41 India rows · 34 India-tech rows.
 
-The measurements use the crawler source at `ea7313b58581a79955eb3740fd1c14e4d72e3123`. The earlier pilot and the final repeat each made 144 HTTP requests. The final AstraZeneca export contained 16 unique Eightfold IDs and 16 distinct employer requisition IDs. The two supplemental boards verify the connector across independent employers. The isolated runs have no stored source history. CI covers the warm path, where an unchanged list takes no detail request, and an updated India job triggers one detail request.
+The measurements use the crawler source at `ea7313b58581a79955eb3740fd1c14e4d72e3123`. The earlier pilot and the final repeat each made 144 HTTP requests. The final AstraZeneca export contained 16 unique Eightfold IDs and 16 distinct employer requisition IDs. The supplemental promotions use these existing receipts. The isolated runs have no stored source history. CI covers the warm path, where an unchanged list takes no detail request, and an updated India job triggers one detail request.
 
 The source was copied to the task directory with `rsync`. The existing server Go toolchain built the CLI with `nice -n 19 go build -p 2 -trimpath -o ../probe/naukri247-02f-e-final ./cmd/naukri247` from its staged `crawler/` directory. The task-local guard ran `pgrep -x naukri247-crawl` before and every two seconds during each run and denied starts near 05:30, 13:30 and 21:30 IST. It applied `nice -n 19` to the child. The probe runner, isolated three-row seed and guard are in the task's `probe/` directory. The published receipts contain URLs, statuses, timings and counts.
 
@@ -55,14 +55,14 @@ done
 
 ## Scheduled-run budget
 
-Each of the three daily slots gets the AstraZeneca board. The observed cold charge is **39.541 s and 40 wire attempts**. The 02b-lite serial model budgets an additional robots request and applies a 10% reserve to the higher of paced wire starts and observed elapsed time with that allowance, giving **46 s per run**.
+Each daily slot gets all three Eightfold boards. Their cold runs sum to **145.232 s and 144 wire attempts**. The 02b-lite serial model budgets one additional robots request per board, applies a 10% reserve to the higher of paced wire starts and elapsed time with that allowance, and rounds each board up to a whole second. The allowances are **46 s** for AstraZeneca, **30 s** for Eightfold and **90 s** for Fortive. Together they budget **166 s per run**, including **120 s** for the two supplemental boards.
 
 - 02f-c paused-Workday baseline and promotions account for **13,716 s**.
 - The 02f-d 1 request/s cap gets a **1,500 s** planning allowance. As a volume proxy, the historical non-Workday host receipts contain 1,449 attempts and the 240 promoted boards carry 1,424 cold attempts in the 02b-lite planning ledgers. Charging the whole proxy a further 0.5 s per attempt gives 1,436.5 s, rounded up. This also charges families that already had stricter pacing. [02f-c calculation](02f-c-curl-workday.md#requests-and-runtime) · [02f-d cap](02f-d-last-checked.md#changes) · [Historical host receipt](../../data/research/02a/live-host-results.csv)
-- **Total 15,262 s (4 h 14 min 22 s)**, with **1,838 s (30 min 38 s)** of planning headroom against the 17,100 s deadline. The projection combines historical workload receipts and the targeted cold run. Release C will provide the first measurement of the combined scheduled roster.
+- **Total 15,382 s (4 h 16 min 22 s)**, with **1,718 s (28 min 38 s)** of planning headroom against the 17,100 s deadline. The projection combines historical workload receipts and the targeted cold run. Release C will provide the first measurement of the combined scheduled roster.
 
 ## Checks
 
-- Offline checks confirmed that the original 576 seed rows were byte-identical, the survey maps exactly to the 52 paused domains and names, the new board matches its survey row, and no stopped host received another survey request.
+- Offline checks confirmed that the original 576 seed rows were byte-identical, the survey maps exactly to the 52 paused domains and names, each promoted board matches its survey or supplemental row, and no stopped host received another survey request.
 - The first crawler run surfaced discovery fixture regressions from a change to the shared URL validator. The fix keeps the validator available to offline discovery and enforces the Workday exclusion at the career HTTP boundary. The next run passed linting, PostgreSQL race tests, classifier and extraction checks and both Linux builds. [First crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47300297042) · [Corrected crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47301702522)
-- Crawler CI passed in 2 min 8 s on `9a15385eccfa02566eda22ac94cbad03ae82c260`, the latest commit touching `crawler/` or `data/`. It ran `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, and `go test -race ./...` with the isolated PostgreSQL 18 service. The workflow also passed the classifier benchmark, extraction sample, company calibration timings and Linux amd64 and arm64 builds. The existing GitHub Actions Node.js 20 deprecation notice was the only annotation. [Final crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47303086899)
+- Crawler CI passed in 2 min 8 s on `9a15385eccfa02566eda22ac94cbad03ae82c260`, the original AstraZeneca promotion commit. It ran `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, and `go test -race ./...` with the isolated PostgreSQL 18 service. The workflow also passed the classifier benchmark, extraction sample, company calibration timings and Linux amd64 and arm64 builds. The existing GitHub Actions Node.js 20 deprecation notice was the only annotation. [Final crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47303086899)

@@ -320,7 +320,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   AstraZeneca's Eightfold seed reuses the existing `astrazeneca.com` company and name.
   Eightfold retains the employer ATS requisition, using the display requisition when the ATS field is absent.
   The existing CR-8 merge attaches alternate sources by company and requisition or normalized apply URL.
-  The seed now has 522 active boards, including the one new source. All 52 Workday rows stay paused.
+  The supplemental survey qualified Eightfold and Fortive on their own domains. The seed now has 524
+  active boards, including the three Eightfold sources. All 52 Workday rows stay paused.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
