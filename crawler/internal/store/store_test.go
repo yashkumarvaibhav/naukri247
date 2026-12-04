@@ -322,6 +322,52 @@ func TestExpiryHookAndFingerprint(t *testing.T) {
 	}
 }
 
+func TestCompanyRenamePreservesExpiryFingerprints(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "acme", "acme.test", "greenhouse", "acme", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id)
+		VALUES ('acme', 'greenhouse', 'expired'),
+		       ('acme', 'lever', 'expired-lever'),
+		       ('Other Co', 'greenhouse', 'expired')`); err != nil {
+		t.Fatal(err)
+	}
+
+	newCompanyID, newBoardID, err := s.EnsureBoard(ctx, "Acme Labs", "acme.test", "greenhouse", "acme", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newCompanyID != companyID || newBoardID != boardID {
+		t.Fatalf("rename changed company or board IDs to %d, %d", newCompanyID, newBoardID)
+	}
+	var old, renamed, other int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE company_name = 'acme'),
+		       count(*) FILTER (WHERE company_name = 'Acme Labs'),
+		       count(*) FILTER (WHERE company_name = 'Other Co')
+		FROM jobs.expired_jobs`).Scan(&old, &renamed, &other); err != nil {
+		t.Fatal(err)
+	}
+	if old != 0 || renamed != 2 || other != 1 {
+		t.Fatalf("fingerprints old=%d renamed=%d other=%d", old, renamed, other)
+	}
+
+	repost := sample("expired", "https://example.com/repost", "")
+	res, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme Labs", Platform: "greenhouse", Postings: []Posting{repost},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.SkippedFingerprint != 1 || res.New != 0 {
+		t.Fatalf("repost after rename %+v", res)
+	}
+}
+
 func TestHookRollbackAnd304AndTruncation(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
