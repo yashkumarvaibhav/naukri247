@@ -509,3 +509,34 @@ test("keeps errors in the view and resets private state after a profile save and
     await other.close();
   }
 });
+
+test("For you shows the check note and excludes unchecked roles from its match count", async ({ page, request }, info) => {
+  await isolatedSession(page, request, `ranked-check-${info.project.name}`);
+  await saveProfile(page);
+  const me = await (await page.request.get("/api/auth/me")).json();
+  const saved = await page.request.put("/api/search/default", {
+    headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
+    data: {
+      version: 0,
+      filters: {
+        includeCompanies: ["Cisco", "PayPal", "Unchecked Fixture Company"],
+        minimumMatchPercent: 0,
+        showMore: true,
+        experienceMin: null,
+        experienceMax: null,
+      },
+    },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  const cards = page.locator("[data-match-cards] .card");
+  const aged = cards.filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
+  const fresh = cards.filter({ has: page.getByRole("heading", { name: "Sr Software Engineer", exact: true }) });
+  await expect(aged.locator(".last-checked")).toHaveText("Last checked 4 days ago");
+  await expect(fresh).toBeVisible();
+  await expect(fresh.locator(".last-checked")).toHaveCount(0);
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
+  await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
+});

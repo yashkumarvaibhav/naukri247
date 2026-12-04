@@ -84,6 +84,8 @@ func TestPublishedJobFacts(t *testing.T) {
 	insert("both pay", 4, 7, 2400000, 3600000, "INR", "year", 25000, 25000,
 		`{"salary_min":{"value":2400000,"source":"rules","confidence":"high"},"salary_max":{"value":3600000,"source":"rules","confidence":"high"},"stipend_min":{"value":25000,"source":"api","confidence":"high"},"stipend_max":{"value":25000,"source":"api","confidence":"high"},"foreign_pay_range":{"value":"EUR 40000-50000","source":"rules","confidence":"medium"},"suggested_experience":{"min_years":5,"max_years":7,"label":"Naukri24x7 suggested","source":"title","confidence":"medium"}}`)
 
+	confirmFixtureJobs(t, s, companyID)
+
 	var canReadFacts bool
 	if err := s.pool.QueryRow(ctx, `SELECT has_table_privilege('naukri247_api', 'jobs.published_jobs_facts', 'SELECT')`).Scan(&canReadFacts); err != nil || canReadFacts {
 		t.Fatalf("backing facts view should stay private: access=%t, error=%v", canReadFacts, err)
@@ -109,7 +111,7 @@ func TestPublishedJobFacts(t *testing.T) {
 		"foreign_pay", "suggested_min", "suggested_max", "suggested_label",
 		"employer_numeric_experience", "experience_months_min", "experience_months_max",
 		"published_work_mode", "work_mode_from_description",
-		"fresher_friendly", "fresher_reason",
+		"fresher_friendly", "fresher_reason", "last_checked_at",
 	}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("columns %v", columns)
@@ -121,14 +123,14 @@ func TestPublishedJobFacts(t *testing.T) {
 	}
 
 	checks := []struct {
-		title                 string
-		expMin, expMax        *int
-		payMin, payMax        *int
-		unit, basis           string
-		stipMin, stipMax      *int
-		stipUnit, foreign     string
-		sugMin, sugMax        *int
-		label                 string
+		title             string
+		expMin, expMax    *int
+		payMin, payMax    *int
+		unit, basis       string
+		stipMin, stipMax  *int
+		stipUnit, foreign string
+		sugMin, sugMax    *int
+		label             string
 	}{
 		{title: "annual", payMin: n(2400000), payMax: n(3600000), unit: "INR/year", basis: "ctc"},
 		{title: "open min", payMin: n(1800000), unit: "INR/year"},

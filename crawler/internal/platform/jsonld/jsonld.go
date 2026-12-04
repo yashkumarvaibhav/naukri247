@@ -29,6 +29,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if !b.Valid(platform.JSONLD) {
 		return platform.Result{}, fmt.Errorf("invalid career URL")
 	}
+	ctx = httpclient.WithCareerRequests(ctx)
 	seed, _ := url.Parse(b.Token)
 	if base := platform.BaseURL(ctx, ""); base != "" {
 		u, _ := url.Parse(base)
@@ -165,6 +166,12 @@ func careerPath(path string) bool {
 		}
 	}
 	return false
+}
+
+// ParseJobPostings reads schema.org JobPosting objects from one public page.
+func ParseJobPostings(body, page string, now time.Time) ([]platform.Posting, bool) {
+	postings, _, broken := parseHTML(body, page, now)
+	return postings, broken
 }
 
 func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, bool) {

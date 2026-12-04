@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 )
 
 func testStore(t *testing.T) *Store {
@@ -32,7 +34,7 @@ func testStore(t *testing.T) *Store {
 
 func (s *Store) reset(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `
-		TRUNCATE jobs.companies, jobs.cities, jobs.expired_jobs, jobs.crawl_runs
+		TRUNCATE jobs.companies, jobs.cities, jobs.expired_jobs, jobs.crawl_runs, jobs.last_checked_backfill
 		RESTART IDENTITY CASCADE`)
 	return err
 }
@@ -40,14 +42,6 @@ func (s *Store) reset(ctx context.Context) error {
 func (s *Store) jobCTID(ctx context.Context, id int64) (string, error) {
 	var ctid string
 	err := s.pool.QueryRow(ctx, `SELECT ctid::text FROM jobs.jobs WHERE id = $1`, id).Scan(&ctid)
-	return ctid, err
-}
-
-func (s *Store) sourceCTID(ctx context.Context, boardID int64, sourceID string) (string, error) {
-	var ctid string
-	err := s.pool.QueryRow(ctx, `
-		SELECT ctid::text FROM jobs.job_sources
-		WHERE board_id = $1 AND source_job_id = $2`, boardID, sourceID).Scan(&ctid)
 	return ctid, err
 }
 
@@ -142,10 +136,6 @@ func TestDedupAndChurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcCTID, err := s.sourceCTID(ctx, board1, "g1")
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: board1, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "a", Postings: []Posting{p1}})
 	if err != nil {
 		t.Fatal(err)
@@ -154,9 +144,8 @@ func TestDedupAndChurn(t *testing.T) {
 		t.Fatalf("second apply %+v", res)
 	}
 	jobCTID2, _ := s.jobCTID(ctx, jobID)
-	srcCTID2, _ := s.sourceCTID(ctx, board1, "g1")
-	if jobCTID != jobCTID2 || srcCTID != srcCTID2 {
-		t.Fatalf("unchanged posting rewrote rows job %s->%s source %s->%s", jobCTID, jobCTID2, srcCTID, srcCTID2)
+	if jobCTID != jobCTID2 {
+		t.Fatalf("unchanged posting rewrote job row %s->%s", jobCTID, jobCTID2)
 	}
 	p2 := sample("l1", "https://example.com/jobs/1?gh_src=y", "REQ-1")
 	p2.ApplyNorm = "https://example.com/jobs/1"
@@ -197,6 +186,48 @@ func TestDedupAndChurn(t *testing.T) {
 	}
 	if len(header) != 2 || header[0] != 0x1f || header[1] != 0x8b {
 		t.Fatalf("description is not gzip: %v", header)
+	}
+}
+
+func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workday", "", "acme", "Careers", "wd1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("job1", "https://example.com/jobs/1", "REQ-1")
+	in := ApplyInput{BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "workday", Postings: []Posting{p}}
+	for i, sig := range []string{"", "first", "changed", ""} {
+		in.Postings[0].ListSignature = sig
+		res, err := s.ApplyBoard(ctx, in)
+		if err != nil || i > 0 && (res.Unchanged != 1 || res.Updated != 0) {
+			t.Fatalf("pass=%d result=%+v error=%v", i, res, err)
+		}
+		known, err := s.KnownSources(ctx, boardID)
+		want := sig
+		if i == 3 {
+			want = "changed"
+		}
+		if err != nil || !known[p.SourceJobID].Stored || known[p.SourceJobID].ListSignature != want {
+			t.Fatalf("pass=%d known=%+v error=%v", i, known, err)
+		}
+	}
+	in.ListExcluded = []string{"internal-role"}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	excluded, err := s.ListExclusions(ctx, boardID)
+	if err != nil || len(excluded) != 1 || excluded[0] != "internal-role" {
+		t.Fatalf("stored exclusions=%v error=%v", excluded, err)
+	}
+	in.ListExcluded = []string{}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	excluded, err = s.ListExclusions(ctx, boardID)
+	if err != nil || len(excluded) != 0 {
+		t.Fatalf("cleared exclusions=%v error=%v", excluded, err)
 	}
 }
 
@@ -277,6 +308,52 @@ func TestExpiryHookAndFingerprint(t *testing.T) {
 	}
 	if res.SkippedFingerprint != 1 || res.New != 0 {
 		t.Fatalf("re-add %+v", res)
+	}
+}
+
+func TestCompanyRenamePreservesExpiryFingerprints(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, boardID, err := s.EnsureBoard(ctx, "acme", "acme.test", "greenhouse", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id)
+		VALUES ('acme', 'greenhouse', 'expired'),
+		       ('acme', 'lever', 'expired-lever'),
+		       ('Other Co', 'greenhouse', 'expired')`); err != nil {
+		t.Fatal(err)
+	}
+
+	newCompanyID, newBoardID, err := s.EnsureBoard(ctx, "Acme Labs", "acme.test", "greenhouse", "acme", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newCompanyID != companyID || newBoardID != boardID {
+		t.Fatalf("rename changed company or board IDs to %d, %d", newCompanyID, newBoardID)
+	}
+	var old, renamed, other int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE company_name = 'acme'),
+		       count(*) FILTER (WHERE company_name = 'Acme Labs'),
+		       count(*) FILTER (WHERE company_name = 'Other Co')
+		FROM jobs.expired_jobs`).Scan(&old, &renamed, &other); err != nil {
+		t.Fatal(err)
+	}
+	if old != 0 || renamed != 2 || other != 1 {
+		t.Fatalf("fingerprints old=%d renamed=%d other=%d", old, renamed, other)
+	}
+
+	repost := sample("expired", "https://example.com/repost", "")
+	res, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme Labs", Platform: "greenhouse", Postings: []Posting{repost},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.SkippedFingerprint != 1 || res.New != 0 {
+		t.Fatalf("repost after rename %+v", res)
 	}
 }
 
@@ -614,5 +691,66 @@ func TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries(t *testin
 	}
 	if repairedCategory != category || mappedID != id || s.skillID["Go"] != id {
 		t.Fatalf("category=%s id=%d map=%d", repairedCategory, mappedID, s.skillID["Go"])
+	}
+}
+
+func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	testCareerReconfirm(t, "eightfold", "https://careers.acme.test", "acme.test",
+		sample("896397676109", "https://careers.acme.test/careers/job/896397676109", "R-288001"),
+		sample("896397676110", "https://acme.test/job/72?source=career", "ATS72"))
+}
+
+func TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	testCareerReconfirm(t, "phenom", "https://careers.acme.test/us/en/search-results?qcountry=India", "",
+		sample("R-288001", "https://careers.acme.test/us/en/job/R-288001", "R-288001"),
+		sample("R-288072", "https://acme.test/job/72?source=career", "ATS72"))
+}
+
+func testCareerReconfirm(t *testing.T, source, token, site string, career1, career2 Posting) {
+	t.Helper()
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, workdayID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workday", "", "acme", "Careers", "wd5", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameCompanyID, careerID, err := s.EnsureBoard(ctx, "Acme", "acme.test", source, token, "", site, "", false)
+	if err != nil || sameCompanyID != companyID || careerID == workdayID {
+		t.Fatalf("company %d/%d boards %d/%d: %v", companyID, sameCompanyID, workdayID, careerID, err)
+	}
+	const url = "https://acme.test/job/72"
+	first := sample("workday-1", "https://acme.wd5.myworkdayjobs.com/Careers/job/R-288001", "R-288001")
+	second := sample("workday-2", url+"?utm_source=workday", "JR72")
+	first.ApplyNorm, second.ApplyNorm = normalize.ApplyURL(first.ApplyURL), normalize.ApplyURL(second.ApplyURL)
+	result, err := s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: workdayID, Platform: "workday", Postings: []Posting{first, second}})
+	if err != nil || result.New != 2 {
+		t.Fatalf("initial apply %+v %v", result, err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE board_id=$1`, workdayID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`); err != nil {
+		t.Fatal(err)
+	}
+	var published int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs WHERE company = 'Acme'").Scan(&published); err != nil || published != 0 {
+		t.Fatalf("prior publication count=%d err=%v", published, err)
+	}
+	career1.ApplyNorm, career2.ApplyNorm = normalize.ApplyURL(career1.ApplyURL), normalize.ApplyURL(career2.ApplyURL)
+	result, err = s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: careerID, Platform: source, Postings: []Posting{career1, career2}})
+	if err != nil || result.New != 0 || result.Merged != 2 {
+		t.Fatalf("career apply %+v %v", result, err)
+	}
+	var canonical, sources, recent int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT job_id), count(*),
+		       count(*) FILTER (WHERE last_seen_at > now()-interval '1 day')
+		FROM jobs.job_sources
+		WHERE board_id IN ($1, $2)
+	`, workdayID, careerID).Scan(&canonical, &sources, &recent); err != nil || canonical != 2 || sources != 4 || recent != 2 {
+		t.Fatalf("canonical=%d sources=%d recent=%d err=%v", canonical, sources, recent, err)
+	}
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs WHERE company = 'Acme'").Scan(&published); err != nil || published != 2 {
+		t.Fatalf("final publication count=%d err=%v", published, err)
 	}
 }

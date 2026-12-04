@@ -1,3 +1,4 @@
+import { checkedAge } from "./time.ts";
 import type { Domain, LastFullCrawl, PreviewJob, PreviewSnapshot, SnapshotMeta } from "./types.ts";
 
 export class SnapshotError extends Error {
@@ -24,6 +25,7 @@ const JOB_KEYS = [
   "experienceMin",
   "experienceMax",
 ] as const;
+const JOB_KEYS_WITH_CHECK = [...JOB_KEYS, "lastCheckedAt"];
 const META_KEYS = ["sha256", "jobCount", "schemaVersion", "sourceName"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -78,7 +80,7 @@ function parseDomains(value: unknown, index: number): Domain[] {
 }
 
 function parseJob(value: unknown, index: number): PreviewJob {
-  if (!isRecord(value) || !exactKeys(value, JOB_KEYS)) {
+  if (!isRecord(value) || (!exactKeys(value, JOB_KEYS) && !exactKeys(value, JOB_KEYS_WITH_CHECK))) {
     throw new SnapshotError(`jobs[${index}] has unexpected or missing fields`);
   }
   if (typeof value.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.id)) {
@@ -109,7 +111,12 @@ function parseJob(value: unknown, index: number): PreviewJob {
   if (!isYear(value.experienceMin) || !isYear(value.experienceMax)) {
     throw new SnapshotError(`jobs[${index}] has an experience bound this preview cannot read`);
   }
+  const checked = value.lastCheckedAt;
+  if (checked !== undefined && !isTimestamp(checked)) {
+    throw new SnapshotError(`jobs[${index}] has a last-checked time this preview cannot read`);
+  }
   return {
+    ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     id: value.id,
     title: value.title,
     company: value.company,
@@ -178,4 +185,8 @@ export function loadPreview(snapshot: unknown, meta: unknown): LoadedPreview {
   } catch {
     return { ok: false };
   }
+}
+
+export function visibleSavedJobs(snapshot: PreviewSnapshot, now: number): PreviewJob[] {
+  return snapshot.jobs.filter((job) => checkedAge(job.lastCheckedAt, now) <= 7);
 }

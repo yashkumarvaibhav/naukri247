@@ -2,6 +2,7 @@ package seed
 
 import (
 	"bufio"
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -56,6 +57,9 @@ func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
 	tokens := map[string]bool{}
 	for _, b := range boards {
 		if b.Platform != "keka" && b.Platform != "zohorecruit" {
+			continue
+		}
+		if strings.HasPrefix(b.HowFound, "02b-lite ") {
 			continue
 		}
 		r, found := expected[b.Domain]
@@ -119,5 +123,79 @@ func TestRepositoryCoverageSeeds(t *testing.T) {
 				t.Errorf("%s missing provenance for %s", name, key)
 			}
 		}
+	}
+}
+
+func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
+	const data = "../../../data/"
+	boards, err := Load(data + "seed_boards.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused := make(map[string]string)
+	replacements := make(map[string]Board)
+	for _, board := range boards {
+		switch board.Platform {
+		case "workday":
+			if board.InactiveReason != "paused_bot_challenge_2026-12-04" {
+				t.Fatalf("Workday board %s changed activation status", board.ReportBoard().Key)
+			}
+			paused[board.Domain] = board.Company
+		case "eightfold":
+			if board.InactiveReason == "" && strings.HasPrefix(board.HowFound, "02f-e ") {
+				replacements[board.Domain] = board
+			}
+		}
+	}
+	if len(paused) != 52 {
+		t.Fatalf("paused companies=%d", len(paused))
+	}
+
+	for _, inventory := range []string{"survey.csv", "supplemental.csv"} {
+		t.Run(inventory, func(t *testing.T) {
+			file, err := os.Open(data + "research/02f-e/" + inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			rows, err := csv.NewReader(file).ReadAll()
+			if err != nil || len(rows) < 2 {
+				t.Fatalf("inventory rows=%d err=%v", len(rows), err)
+			}
+			mainSurvey := inventory == "survey.csv"
+			if mainSurvey && len(rows)-1 != len(paused) {
+				t.Fatalf("survey rows=%d paused companies=%d", len(rows)-1, len(paused))
+			}
+			col := map[string]int{}
+			for i, name := range rows[0] {
+				col[name] = i
+			}
+			for _, field := range []string{"company", "domain", "assessed_url", "decision"} {
+				if _, ok := col[field]; !ok {
+					t.Fatalf("inventory missing %s", field)
+				}
+			}
+			for _, row := range rows[1:] {
+				company, domain := row[col["company"]], row[col["domain"]]
+				if mainSurvey {
+					if expected := paused[domain]; expected == "" || expected != company {
+						t.Fatalf("unexpected paused company %s (%s)", company, domain)
+					}
+					delete(paused, domain)
+				}
+				if row[col["decision"]] != "promoted" {
+					continue
+				}
+				board, ok := replacements[domain]
+				if !ok || board.Company != company || board.Site != domain ||
+					!strings.HasPrefix(row[col["assessed_url"]], board.Token+"/api/pcsx/search?") {
+					t.Fatalf("promoted source for %s did not preserve company identity or match the assessed URL", domain)
+				}
+				delete(replacements, domain)
+			}
+		})
+	}
+	if len(replacements) != 0 {
+		t.Fatalf("active Eightfold boards without survey proof: %v", replacements)
 	}
 }

@@ -34,6 +34,8 @@ func main() {
 		os.Exit(runMigrate())
 	case "crawl":
 		os.Exit(runCrawl(os.Args[2:]))
+	case "backfill-last-checked":
+		os.Exit(runBackfillLastChecked(os.Args[2:]))
 	case "stats":
 		os.Exit(runStats())
 	case "reextract":
@@ -55,9 +57,10 @@ func usage() {
   naukri247 migrate
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
+  naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
-  naukri247 seeds verify [--seed PATH] [--keep PATH]
+  naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
 
 `, version.Version)
 }
@@ -160,7 +163,7 @@ func runReclassify() int {
 
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
-	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, or zohorecruit")
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, eightfold, or phenom")
 	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
@@ -219,8 +222,9 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:    *decisions,
-		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		Decisions:      *decisions,
+		WorkdayCohorts: *jsonl == "" && *decisions == "" && *platformName == "" && *board == "" && *limit <= 0,
+		WorkdayPages:   cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages,
 	})
 	if err != nil {
@@ -266,6 +270,9 @@ func runSeeds(args []string) int {
 	keep := fs.String("keep", "", "write boards that returned an India job")
 	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	report := fs.String("report", "", "write every verification result as JSON")
+	countTech := fs.Bool("count-tech", false, "count all confirmed India tech jobs by employment type")
+	checkpoint := fs.String("checkpoint", "", "append completed verification results as JSONL")
+	workers := fs.Int("workers", 8, "concurrent board verification tasks (maximum 32)")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -285,17 +292,47 @@ func runSeeds(args []string) int {
 		fmt.Fprintln(os.Stderr, "cannot read seed list")
 		return 1
 	}
-	lines, err := crawl.Verify(context.Background(), crawl.Options{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var progress *json.Encoder
+	if *checkpoint != "" {
+		f, openErr := os.OpenFile(*checkpoint, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600) // #nosec G304 G703 -- explicit operator checkpoint filename.
+		if openErr != nil {
+			fmt.Fprintln(os.Stderr, "cannot open verification checkpoint")
+			return 1
+		}
+		defer f.Close()
+		progress = json.NewEncoder(f)
+	}
+	var checkpointErr error
+	lines, err := crawl.Verify(ctx, crawl.Options{
 		Client: newClient(cfg), Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
-		CareerPages: *careerPages,
+		CareerPages: *careerPages, CountTech: *countTech, VerifyWorkers: *workers,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
-			fmt.Printf("%s %s %s india=%d tech_witness=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, line.Tech, line.Total, line.Truncated, line.Detail)
-			verifyMu.Unlock()
+			defer verifyMu.Unlock()
+			if ctx.Err() != nil {
+				return
+			}
+			if progress != nil {
+				if checkpointErr = progress.Encode(line); checkpointErr != nil {
+					stop()
+					return
+				}
+			}
+			techField := "tech_witness"
+			if *countTech {
+				techField = "india_tech"
+			}
+			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, line.Detail)
 		},
 	})
+	if checkpointErr != nil {
+		fmt.Fprintln(os.Stderr, "cannot write verification checkpoint")
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "verify failed")
 		return 1

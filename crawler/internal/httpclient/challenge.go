@@ -1,0 +1,109 @@
+package httpclient
+
+import (
+	"bytes"
+	"compress/gzip"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+)
+
+var ErrWorkdayChallengeStop = errors.New("first workday request was challenged; stopping the family")
+
+// ChallengeError records a response that closed a host for this run.
+type ChallengeError struct {
+	Host   string
+	Status int
+}
+
+func (e *ChallengeError) Error() string {
+	return fmt.Sprintf("host %s challenged (http %d)", e.Host, e.Status)
+}
+
+func challengeKey(host string) string {
+	return strings.TrimSuffix(strings.ToLower(host), ".")
+}
+
+func (c *Client) challengeBlock(host string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.challenged[challengeKey(host)]; err != nil {
+		return err
+	}
+	name, _, err := net.SplitHostPort(host)
+	if err != nil {
+		name = host
+	}
+	if c.workdayStopped && c.familyFor(name) == &c.workday {
+		return ErrWorkdayChallengeStop
+	}
+	return nil
+}
+
+// RetryChallenge prevents a deferred board from starting a late pass after
+// another board has encountered a challenge on its host or stopped Workday.
+func (c *Client) RetryChallenge(err error) error {
+	var limit *rateLimitError
+	var cooldown *FamilyCooldownError
+	switch {
+	case errors.As(err, &limit):
+		return c.challengeBlock(limit.host)
+	case errors.As(err, &cooldown):
+		return c.challengeBlock(cooldown.host)
+	default:
+		return nil
+	}
+}
+
+func (c *Client) markChallenge(host string, status int, firstWorkday bool) *ChallengeError {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := challengeKey(host)
+	if c.challenged[key] == nil {
+		c.challenged[key] = &ChallengeError{Host: host, Status: status}
+	}
+	c.workdayStopped = c.workdayStopped || firstWorkday
+	return c.challenged[key]
+}
+
+func isChallenge(req *http.Request, res *http.Response) bool {
+	if _, present := res.Header[http.CanonicalHeaderKey("cf-mitigated")]; present {
+		return true
+	}
+	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
+	careerHTML := careerRequests(req.Context()) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
+	if !refused && !careerHTML {
+		return false
+	}
+	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
+	if refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
+		return true
+	}
+	// Sniff a bounded prefix and preserve it for ordinary 403/429 responses.
+	const maxPrefix = 32 << 10
+	wire, _ := io.ReadAll(io.LimitReader(res.Body, maxPrefix))
+	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), res.Body), Closer: res.Body}
+	prefix := wire
+	if strings.EqualFold(res.Header.Get("Content-Encoding"), "gzip") {
+		reader, err := gzip.NewReader(bytes.NewReader(wire))
+		if err != nil {
+			return false
+		}
+		defer reader.Close()
+		prefix, _ = io.ReadAll(io.LimitReader(reader, maxPrefix))
+	}
+	page := strings.ToLower(string(prefix))
+	return strings.Contains(page, "/cdn-cgi/challenge-platform/") ||
+		strings.Contains(page, "cf-chl-") || strings.Contains(page, "cf_chl_opt") ||
+		strings.Contains(page, "<title>just a moment") || strings.Contains(page, "<title>access denied") ||
+		strings.Contains(page, "verify you are human") ||
+		strings.Contains(page, "verify that you are human") || strings.Contains(page, "checking your browser")
+}
+
+type prefixedBody struct {
+	io.Reader
+	io.Closer
+}

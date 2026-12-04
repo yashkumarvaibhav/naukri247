@@ -128,7 +128,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
   `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
   `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), and `jobs.published_matching_jobs` (014).
-  Apply 013, 014 and 016 with the crawler (`naukri247 migrate`) before installing the API jar
+  Apply 013, 014, 016 and 018 with the crawler (`naukri247 migrate`) before installing the API jar
   (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
@@ -138,7 +138,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   roles. Omission or `fresher=0` leaves that filter off. The flag predicate combines with the other filters
   and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
   (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
-  Each signed-in card includes boolean `fresherFriendly` and nullable `fresherReason`.
+  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, and nullable ISO
+  timestamp `lastCheckedAt` (LJ-11).
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
@@ -153,8 +154,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   user or SQL in logs.
 - **LJ-5 Website.** After the usual session check (§3), `/jobs` and `/jobs/<id>` call the API from the Worker
   (`/api/jobs` is not a browser route). If the jobs read fails or answers badly, the Worker shows the packaged
-  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." — never an error
-  page. A job missing from the saved list shows a calm "Job unavailable right now" page. Session answers (401 / 403 /
+  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." Only rows
+  that meet LJ-11's confirmation cutoff can be shown. A job missing from the eligible saved list shows a
+  calm "Job unavailable right now" page. Session answers (401 / 403 /
   409) fail closed like `/api/auth/me`; 429 shows a calm "Too many searches" page. If the whole API is down the session
   check fails first, so §3's signin/unavailable flow applies (no jobs without current validation). A single job
   with no session cookie is LJ-9 instead of this check.
@@ -186,6 +188,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
   aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
 
+- **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
+  `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone
+  preserves the eligible feed and returns null for `lastCheckedAt`. The backfill commits its publication
+  marker with the source timestamps. Once that transaction commits, the view includes only jobs confirmed
+  within seven IST calendar days, including day seven. The date advances at read time. All jobs,
+  matching candidates and cursor pages, keywords, detail and public preview, and aggregate counts inherit
+  this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
+  same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on
+  days four through seven. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
+  expire at the IST day boundary. The packaged fallback evaluates per-job `lastCheckedAt`, when present, with
+  the same cutoff. Its older format has no eligible rows without that evidence.
+
 ## 4. Crawler (milestone M1)
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
@@ -196,30 +210,63 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   010 when 011–016 are already recorded. Darwinbox and Freshteam stay paused.
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
+  **02f-e (D-089/D-090).** Eightfold boards use a verified HTTPS career origin as the seed `token`
+  and the employer's PCSX domain as `site`. The public endpoints are `GET /api/pcsx/search` and
+  `GET /api/pcsx/position_details`. Migration 019 admits `eightfold` boards in the existing jobs schema.
+  Employer career pages with schema.org `JobPosting` use the existing JSON-LD connector when their
+  robots policy, terms and complete listing permit the crawl.
+  **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
+  The connector reads the site's embedded search JSON and each selected posting's public
+  schema.org `JobPosting` detail page. Migration 020 admits `phenom` boards.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
-  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The defaults are ≤2 parallel requests and
-  2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
+  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
+  (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
+  at most 1 request/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 2 s between request starts
   (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
   Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
   Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
   A family 429 defers the board at the first response and pauses the family for at least 15 s or a
-  longer `Retry-After` (seconds or HTTP date). Other 429s and all 503s keep exponential backoff
+  longer `Retry-After` (seconds or HTTP date). Other 429s outside the own career sources below and all 503s keep exponential backoff
   with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
-  120 s) skips the request. A jobs 403 stops the board.
+  120 s) skips the request. An ordinary jobs 403 stops the board. On every platform, a `cf-mitigated`
+  header, any 403 or 429 on the robots fetch, or a 403 or 429 carrying a challenge page closes the host
+  for the run. Challenge detection precedes redirects and retries. The first Workday request closes
+  the entire Workday family for the run if challenged. Other platforms can continue.
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
-  no-rules policy for 4xx other than 429 are cached across invocations for up to 24 h, shortened by
+  no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
-  otherwise under the working directory. A robots 429 or 503 may retry robots only. An unresolved fetch
+  otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
   failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
-  again for origins that received 429 or were held by a 429 family cooldown.
+  again for origins held by a 429 family cooldown and excludes challenged hosts.
   A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
-- **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
-  Fetch descriptions only for **new** postings that pass the India filter and are either kept or **ambiguous** by
-  title (CR-6 stage 2) — Greenhouse list without content, Workday detail calls; Lever and Ashby lists include them.
+  **Own career sources.** Eightfold, Phenom and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
+  Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
+  An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML
+  challenge stops the host even at HTTP 200.
+- **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported. A 304 is a successful run against
+  the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
+  filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
+  Workday uses the source-list signature in CR-4 to decide when to fetch a detail.
+  Eightfold queries `location=India` at the source and applies CR-5 against the returned locations.
+  It reads all list pages before details and uses the existing stored signatures and detail exclusions
+  to fetch new or changed India postings that pass title triage. A signature reflects list metadata,
+  including the publisher's update timestamp when present. Description-only edits without a
+  list-visible change are outside that signal. An invalid envelope fails the board. Duplicate IDs,
+  incomplete pagination or the 60-page bound prevent a complete confirmation.
+  Phenom preserves the source's India country selection across `from` offsets where supported.
+  Overlapping pages can recover repeated positions across page boundaries. The crawler requires
+  the same declared total and a matching count of distinct job IDs. A conflicting row, lost
+  country filter, incomplete list or 100-page bound prevents a complete confirmation.
+  The persisted list signature includes locations and the description teaser, so only new
+  or changed eligible listings fetch details. A valid detail must carry the list's requisition ID.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
-  tenant offers them, otherwise page and filter; configurable page cap per tenant.
+  tenant offers them, otherwise page and filter. The page cap is configurable per tenant. The crawler reads the
+  lists before details. A new or changed eligible posting gets a detail fetch. Migration 017 stores a signature
+  of stable list metadata with each Workday source after its detail succeeds. It also stores signatures on the
+  board for postings filtered out after reading their description. Existing sources establish their signature
+  on the next eligible fetch. The signature reflects list-visible edits and excludes relative posting age.
 - **CR-5 India / remote filter:** keep a posting if it has an Indian location, or is remote and open to India
   (scope India, APAC/Asia, or worldwide/anywhere). Plain "Remote" with no country: keep only if the company is
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
@@ -260,7 +307,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
   no sources left is **deleted right away** after calling the pre-delete hook (the tracker snapshots jobs users
   applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
-  count as missing. An empty or invalid Keka or Zoho portal is a board failure and contributes no misses.
+  count as missing. A company rename updates matching expiry fingerprints in the same transaction and
+  preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
+  and contributes no misses.
   A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
@@ -269,13 +318,29 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (GCCs) — not US new-grad lists. An optional `inactive_reason` keeps the historical row and excludes it from
   crawl and seed verification. Inactive seeds do not generate missing-job observations. 02c-2 adds 197 active
   boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
-  and token. Each promoted row records `verified 2026-12-02` in `how_found`.
+  and token. Each promoted row records `verified 2026-12-02` in `how_found`. D-090 keeps all 52 Workday
+  seeds paused under D-088. **02f-f (D-091):** `company` is the employer's display name for every seed,
+  including inactive rows. Prefer a published ATS employer name, then the employer site's title on an
+  owned domain, then a reviewed manual name. Strip recruitment headings and collapse whitespace.
+  Boards sharing a domain must use the same name. CI rejects raw lowercase board or domain slugs,
+  except documented brand spellings, as well as recruitment headings and repeated whitespace.
+  The 02f-f names have row-level provenance in `data/research/02f-f/names.csv`. The crawler upserts
+  names by domain, so changing a display name preserves company and board identity.
+  **02f-e.** The [survey](../data/research/02f-e/survey.csv) covers all 52 paused Workday companies.
+  AstraZeneca's Eightfold seed reuses the existing `astrazeneca.com` company and name.
+  Eightfold retains the employer ATS requisition, using the display requisition when the ATS field is absent.
+  The existing CR-8 merge attaches alternate sources by company and requisition or normalized apply URL.
+  The supplemental survey qualified Eightfold and Fortive on their own domains. The seed now has 524
+  active boards before 02f-g, including the three Eightfold sources. 02f-g adds the verified
+  Mastercard Phenom board using its existing `mastercard.com` domain and name, for 525 active
+  boards. All 52 Workday rows stay paused. [Phenom site review](../data/research/02f-g/sites.csv)
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
-  platform, board identity and reason (such as `robots_429`, `http_403`, `http_404`, `timeout`,
+  platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
-  Optional `HEALTHCHECKS_PING_URL`.
+  `--report PATH` includes per-platform `Challenged` board counts and per-board HTTP attempts and duration.
+  The summary line includes `challenged=N`. Optional `HEALTHCHECKS_PING_URL`.
 - **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
   experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
@@ -306,14 +371,25 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
   The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Keka and Zoho
-  Recruit each have a sequential queue alongside the other platforms. The Workday queue rotates by eight-hour
-  UTC slot. After the first pass, boards deferred on 429 are eligible for one late pass within the same
-  deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
+  Recruit each have a sequential queue alongside the other platforms. An unfiltered database crawl assigns
+  each eligible Workday company domain to one stable eight-hour UTC slot. Targeted crawls and diagnostic
+  exports use the explicitly selected active boards. After the first pass, boards deferred on an ordinary
+  429 are eligible for one late pass within the same deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
   late recoveries by platform. Unfinished work cannot advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
   `~/Crypto_Paper_2/naukri247/go/` (`source env.sh` sets GOROOT/GOPATH/GOCACHE inside the folder), code copied with
   rsync, run with `nice -n 19`, under ~1 GB RAM, secrets from `config/crawler.env`.
+
+- **CR-17 Complete-pass confirmation (D-088).** The crawler sets board `last_ok_at` and source
+  `last_seen_at` together after a complete 200 or 304. A 200 confirms only retained source IDs present
+  in that response. A 304 confirms sources that belong to the last complete list and have no pending miss.
+  Truncation clears the ETag and leaves confirmation times untouched. Failures leave confirmation times
+  untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
+  The release backfill reconstructs board successes from scheduled report rosters and outcomes. Older
+  reports can use the exact historical seeds and, when needed, the corresponding crawl log. For sources,
+  estimate from the board's last success when the row was already present at run start and has no pending
+  miss. With no evidence, use the Unix epoch. See [release commands](reports/02f-d-last-checked.md).
 
 ## 5. Data model
 
@@ -598,6 +674,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **WE-4 Capacity watch:** before launch, load-test N simulated users; in production alert when database CPU credits
   run low, p95 search > 1 s, connections > 40, or database size > 25 GB. Those are the triggers to move to Oracle or a
   paid server (orchestration RESEARCH §3.2).
+- **WE-5 Public crawler policy (D-089).** The footer links to `/bot`, which is available without sign-in.
+  It states the honest user agent, source scope, robots.txt opt-out, per-host rate, IST schedule,
+  response to site challenges, and `privacy@naukri247.tech` contact. It uses the site theme at 360–1920 CSS px.
 
 ## 13. Privacy and security
 

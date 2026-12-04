@@ -96,13 +96,13 @@ func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
 }
 
 func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
-	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent})
-	var robotsHits int
+	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent, WorkdayGap: time.Millisecond})
+	var jobsHits int
 	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		robotsHits++
-		if req.URL.Path != "/robots.txt" {
-			t.Errorf("jobs requested during robots failure: %s", req.URL.Path)
+		if req.URL.Path == "/robots.txt" {
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 		}
+		jobsHits++
 		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: http.NoBody}, nil
 	})}
 	start := time.Now()
@@ -110,8 +110,41 @@ func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
 	defer cancel()
 	_, err := c.Get(ctx, "https://alpha.wd1.myworkdayjobs.com/jobs", nil)
 	until, limited := RateLimitUntil(err)
-	if !limited || !errors.Is(err, ErrRobotsUnavailable) || until.Sub(start) < 15*time.Second || robotsHits != 1 {
-		t.Fatalf("requests=%d rateLimited=%v delay=%s err=%v", robotsHits, limited, until.Sub(start), err)
+	if !limited || until.Sub(start) < 15*time.Second || jobsHits != 1 {
+		t.Fatalf("requests=%d rateLimited=%v delay=%s err=%v", jobsHits, limited, until.Sub(start), err)
+	}
+}
+
+func TestFirstWorkdayChallengeStopsFamilyOnly(t *testing.T) {
+	const first = "https://alpha.wd1.myworkdayjobs.com"
+	const second = "https://beta.wd5.myworkdayjobs.com"
+	for _, challengePath := range []string{"/robots.txt", "/jobs"} {
+		t.Run(challengePath, func(t *testing.T) {
+			c := New(Options{WorkdayGap: time.Millisecond, HostRPS: 1000})
+			c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				header := make(http.Header)
+				if strings.HasPrefix(req.URL.String(), first) && req.URL.Path == challengePath {
+					header.Set("cf-mitigated", "challenge")
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: http.NoBody}, nil
+			})}
+			_, err := c.Get(context.Background(), first+"/jobs", nil)
+			var challenge *ChallengeError
+			if !errors.As(err, &challenge) {
+				t.Fatalf("first tenant: %v", err)
+			}
+			_, err = c.Get(context.Background(), second+"/jobs", nil)
+			if challengePath == "/robots.txt" {
+				if !errors.Is(err, ErrWorkdayChallengeStop) || c.Metrics()["beta.wd5.myworkdayjobs.com"].Requests != 0 {
+					t.Fatalf("second tenant: %v, metrics: %+v", err, c.Metrics())
+				}
+			} else if err != nil {
+				t.Fatalf("a later challenge closed other tenants: %v", err)
+			}
+			if _, err := c.Get(context.Background(), "https://other.example/jobs", nil); err != nil {
+				t.Fatalf("other platform: %v", err)
+			}
+		})
 	}
 }
 
@@ -220,7 +253,7 @@ func checkFamilyCooldown(t *testing.T, name, first, second, other string) {
 	defer cancel()
 	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
-		if req.URL.Hostname() == first || req.URL.Hostname() == second {
+		if req.URL.Path != "/robots.txt" && (req.URL.Hostname() == first || req.URL.Hostname() == second) {
 			calls.Add(1)
 			res.StatusCode = http.StatusTooManyRequests
 			res.Header.Set("Retry-After", "7200")

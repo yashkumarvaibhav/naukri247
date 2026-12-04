@@ -46,11 +46,14 @@ const (
 	JSONLD          = "jsonld"
 	Keka            = "keka"
 	ZohoRecruit     = "zohorecruit"
+	Eightfold       = "eightfold"
+	Phenom          = "phenom"
 )
 
 var (
-	safeToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
-	safeWD    = regexp.MustCompile(`^wd[0-9]{1,3}$`)
+	safeToken      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
+	safeWD         = regexp.MustCompile(`^wd[0-9]{1,3}$`)
+	phenomListPath = regexp.MustCompile(`^/[a-z]{2}/[a-z]{2}/[a-zA-Z0-9-]+/?$`)
 	// Keka boards are the company's subdomain of keka.com. The label is
 	// lower-case so the URL host cannot change by case.
 	kekaTenant = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -105,6 +108,10 @@ func (b Board) Valid(platform string) bool {
 	switch platform {
 	case JSONLD:
 		return ValidCareerURL(b.Token)
+	case Phenom:
+		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case Eightfold:
+		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
 	case Keka:
@@ -114,6 +121,27 @@ func (b Board) Valid(platform string) bool {
 	default:
 		return safeToken.MatchString(b.Token)
 	}
+}
+
+func validPhenomList(raw string) bool {
+	if !ValidCareerURL(raw) {
+		return false
+	}
+	u, _ := url.Parse(raw)
+	if !phenomListPath.MatchString(u.Path) || u.RawPath != "" || u.ForceQuery || strings.Contains(raw, "#") {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	return err == nil && (len(query) == 0 ||
+		(len(query) == 1 && len(query["qcountry"]) == 1 && query.Get("qcountry") == "India"))
+}
+
+func validCareerOrigin(raw string) bool {
+	if !ValidCareerURL(raw) {
+		return false
+	}
+	u, _ := url.Parse(raw)
+	return raw == u.Scheme+"://"+u.Host
 }
 
 // Location is a structured location when the API provides one.
@@ -141,8 +169,9 @@ type Posting struct {
 	Workplace        string
 	Compensation     string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
-	Experience  string
-	NeedsDetail bool
+	Experience    string
+	NeedsDetail   bool
+	ListSignature string // Stable source list metadata used to decide when a detail needs refreshing.
 }
 
 // Result is one board fetch.

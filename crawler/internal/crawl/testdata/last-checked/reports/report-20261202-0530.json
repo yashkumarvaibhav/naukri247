@@ -1,0 +1,10 @@
+{
+  "BoardsOK": 1, "BoardsNotModified": 1, "BoardsFailed": 1,
+  "Failures": [{"Platform": "workday", "Board": "acme/Careers", "Reason": "challenged"}],
+  "BoardsTruncated": 1, "Truncated": ["ashby/collision"],
+  "BoardEffort": [
+    {"Platform": "workday", "Board": "acme/Careers"},
+    {"Platform": "ashby", "Board": "collision"},
+    {"Platform": "lever", "Board": "confirmed"}
+  ]
+}

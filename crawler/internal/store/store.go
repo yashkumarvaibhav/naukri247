@@ -99,6 +99,7 @@ func (s *Store) callHook(ctx context.Context, snaps []Snapshot) error {
 // Posting is a filtered job ready to store.
 type Posting struct {
 	SourceJobID             string
+	ListSignature           string `json:"-"`
 	RequisitionID           string
 	Title                   string
 	Locations               []string
@@ -153,6 +154,9 @@ type ApplyInput struct {
 	Truncated   bool
 	Postings    []Posting
 	Ladder      *extract.CompanyLadder
+	// ListExcluded holds signatures for detail-checked, filtered postings.
+	// Nil leaves the previous observation untouched; an empty slice clears it.
+	ListExcluded []string
 }
 
 // ApplyResult counts writes.
@@ -170,6 +174,7 @@ type ApplyResult struct {
 // A later crawl that does not refetch the description must keep them: classifying
 // the title alone would wipe labels that came from the JD and rewrite the row.
 type SourceInfo struct {
+	ListSignature     string
 	ExtractionVersion int
 	DescriptionEmpty  bool
 	JobType           string
@@ -211,10 +216,17 @@ type SourceInfo struct {
 
 var emptyDescHash = sha256.Sum256(nil)
 
+// ListExclusions uses the column introduced for Workday in migration 017.
+func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, error) {
+	var signatures []string
+	err := s.pool.QueryRow(ctx, `SELECT workday_excluded FROM jobs.boards WHERE id = $1`, boardID).Scan(&signatures)
+	return signatures, err
+}
+
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, j.description_hash = $2, j.job_type,
+		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
@@ -236,7 +248,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		var info SourceInfo
 		var id string
 		if err := rows.Scan(
-			&id, &info.DescriptionEmpty, &info.JobType,
+			&id, &info.ListSignature, &info.DescriptionEmpty, &info.JobType,
 			&info.Domains, &info.Subdomains, &info.Unsure, &info.Fresher,
 			&info.ExpMin, &info.ExpMax,
 			&info.SalaryMin, &info.SalaryMax, &info.SalaryCurrency, &info.SalaryPeriod,
@@ -259,18 +271,28 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 // EnsureBoard upserts a company and board and returns their ids. Unchanged rows are not rewritten.
 func (s *Store) EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error) {
 	var companyID int64
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO jobs.companies (name, domain, india_based)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (domain) DO UPDATE SET
-			name = EXCLUDED.name,
-			india_based = jobs.companies.india_based OR EXCLUDED.india_based
-		WHERE jobs.companies.name IS DISTINCT FROM EXCLUDED.name
-		   OR jobs.companies.india_based IS DISTINCT FROM (jobs.companies.india_based OR EXCLUDED.india_based)
-		RETURNING id`, company, domain, india).Scan(&companyID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = s.pool.QueryRow(ctx, `SELECT id FROM jobs.companies WHERE domain = $1`, domain).Scan(&companyID)
-	}
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var oldName *string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO jobs.companies (name, domain, india_based)
+			VALUES ($1, $2, $3)
+			ON CONFLICT (domain) DO UPDATE SET
+				name = EXCLUDED.name,
+				india_based = jobs.companies.india_based OR EXCLUDED.india_based
+			WHERE jobs.companies.name IS DISTINCT FROM EXCLUDED.name
+			   OR jobs.companies.india_based IS DISTINCT FROM (jobs.companies.india_based OR EXCLUDED.india_based)
+			RETURNING NEW.id, OLD.name`, company, domain, india).Scan(&companyID, &oldName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tx.QueryRow(ctx, `SELECT id FROM jobs.companies WHERE domain = $1`, domain).Scan(&companyID)
+		}
+		if err != nil || oldName == nil || *oldName == company {
+			return err
+		}
+		// The upsert holds the company row lock. A fresh snapshot here sees
+		// fingerprints moved by any preceding rename that held that lock.
+		_, err = tx.Exec(ctx, `UPDATE jobs.expired_jobs SET company_name = $2 WHERE company_name = $1`, *oldName, company)
+		return err
+	})
 	if err != nil {
 		return 0, 0, err
 	}

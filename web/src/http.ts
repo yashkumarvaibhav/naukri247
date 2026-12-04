@@ -18,6 +18,7 @@ import {
   renderProfile,
   renderPrivacy,
   renderAccountDeleted,
+  renderBot,
   renderAccounts,
   renderHome,
   renderJobFrame,
@@ -28,7 +29,7 @@ import {
   renderWaitingFrame,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
-import type { LoadedPreview } from "./snapshot.ts";
+import { visibleSavedJobs, type LoadedPreview } from "./snapshot.ts";
 
 const BASE = "https://preview.local";
 
@@ -352,9 +353,9 @@ function liveView(query: JobQuery, list: LiveList): ListView {
   };
 }
 
-function savedView(query: JobQuery, snapshot: PreviewSnapshot): ListView {
+function savedView(query: JobQuery, snapshot: PreviewSnapshot, now: number): ListView {
   // The packaged snapshot has no job types or cursors: page numbers, and the type filter pauses.
-  const result = queryJobs(snapshot.jobs, query);
+  const result = queryJobs(visibleSavedJobs(snapshot, now), query);
   const at = (page: number) => jobsHref(query, { page, after: null, before: null });
   return {
     live: false,
@@ -522,6 +523,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   }
 
   if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
+  if (path === "/bot") return respond(renderBot(chrome), 200);
   if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
 
   if (request.method === "POST" && path === "/skip-intro") {
@@ -595,7 +597,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
         const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
         return htmlResponse(body, 503, sessionCookies, false, nonce);
       }
-      return listResponse(savedView(query, loaded.snapshot), nonce);
+      return listResponse(savedView(query, loaded.snapshot, now()), nonce);
     };
     if (!documentRead || fragment) return complete(await liveRead);
     const ready = await beforeWait(liveRead, WAIT_DELAY_MS - (Date.now() - requestStarted));
@@ -642,7 +644,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (live.kind === "ok") job = live.value;
     else if (!loaded.ok) return unavailable();
     else {
-      const saved = loaded.snapshot.jobs.find((item) => item.id === id);
+      const saved = visibleSavedJobs(loaded.snapshot, now()).find((item) => item.id === id);
       if (saved === undefined) return unavailable();
       job = saved;
       savedAt = loaded.snapshot.exportedAt;
@@ -661,7 +663,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (listLive.kind === "limited") {
       return respond(renderJobFrame(panel, chrome, title, "You're searching very quickly. Please wait a minute, then try again."), 200);
     }
-    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot), chrome, open), 200);
+    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot, now()), chrome, open), 200);
     return respond(renderJobFrame(panel, chrome, title, "We can't reach our servers right now, and there's no saved list to show. Try again in a moment."), 200);
   }
 

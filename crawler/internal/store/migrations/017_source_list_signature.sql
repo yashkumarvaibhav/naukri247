@@ -1,0 +1,2 @@
+ALTER TABLE jobs.job_sources ADD COLUMN IF NOT EXISTS list_signature TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs.boards ADD COLUMN IF NOT EXISTS workday_excluded TEXT[] NOT NULL DEFAULT '{}';

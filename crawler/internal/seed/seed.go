@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/zohorecruit"
 )
 
 // Board is one row of the seed list.
@@ -108,7 +109,7 @@ func Write(path string, boards []Board) error {
 // Valid checks identifiers that would be placed in a URL.
 func (b Board) Valid() error {
 	switch b.Platform {
-	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday, platform.Workable, platform.JSONLD, platform.Keka, platform.ZohoRecruit:
+	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday, platform.Workable, platform.JSONLD, platform.Keka, platform.ZohoRecruit, platform.Eightfold, platform.Phenom:
 	default:
 		return fmt.Errorf("unknown platform %q", b.Platform)
 	}
@@ -145,4 +146,26 @@ func truth(s string) bool {
 	default:
 		return false
 	}
+}
+
+// ReportBoard is the platform-qualified identity used in scheduled receipts.
+type ReportBoard struct {
+	Platform string
+	Key      string
+}
+
+// ReportBoard distinguishes sites within Workday tenants and Zoho accounts.
+func (b Board) ReportBoard() ReportBoard {
+	key := b.Key()
+	switch b.Platform {
+	case platform.Workday:
+		key += "/" + b.Site
+	case platform.ZohoRecruit:
+		portal := b.Site
+		if portal == "" {
+			portal = zohorecruit.DefaultPortal
+		}
+		key += "/" + portal
+	}
+	return ReportBoard{Platform: b.Platform, Key: key}
 }

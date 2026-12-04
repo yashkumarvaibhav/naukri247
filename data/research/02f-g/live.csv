@@ -1,0 +1,2 @@
+company,board,robots_http,wire_statuses,transport_errors,requests,board_runtime_ms,list_rows,india_rows,india_tech_rows,truncated_boards,crawler_sha
+Mastercard,https://careers.mastercard.com/us/en/search-results?qcountry=India,200,200=220,0,220,228158,96,96,80,0,a1de144e75cba9f7f11f8b9650c88405e6ba38ff

@@ -44,3 +44,15 @@ export function agoLabel(iso: string, now: number = Date.now()): string {
   const days = Math.floor(hours / 24);
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
+
+/** Whole IST calendar days. India uses UTC+05:30 year-round. */
+export function checkedAge(at: string | undefined, now: number = Date.now()): number {
+  const then = at === undefined ? NaN : Date.parse(at);
+  if (!Number.isFinite(then) || then > now) return Infinity;
+  const istDay = (stamp: number) => Math.floor((stamp + 19_800_000) / 86_400_000);
+  return istDay(now) - istDay(then);
+}
+
+export function checkedLabel(days: number): string {
+  return days > 3 && days <= 7 ? `Last checked ${days} days ago` : "";
+}

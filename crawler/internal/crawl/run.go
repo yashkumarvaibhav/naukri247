@@ -22,10 +22,12 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
@@ -40,6 +42,7 @@ type Applier interface {
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
+	ListExclusions(ctx context.Context, boardID int64) ([]string, error)
 	ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error)
 	MarkBoardFailure(ctx context.Context, boardID int64, status, msg string) error
 	NoteBoardEffort(ctx context.Context, boardID int64, duration time.Duration, requests int) error
@@ -63,9 +66,13 @@ type Options struct {
 	Out          io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
-	decLog   *decisionLog
-	latePass bool
-	ladder   *extract.CompanyLadder
+	// CountTech reports every confirmed India tech posting and its job type.
+	CountTech      bool
+	VerifyWorkers  int
+	WorkdayCohorts bool
+	decLog         *decisionLog
+	latePass       bool
+	ladder         *extract.CompanyLadder
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -73,6 +80,7 @@ type Summary struct {
 	BoardsOK          int
 	BoardsNotModified int
 	BoardsFailed      int
+	Challenged        int
 	Failures          []BoardFailure
 	Deferred429       []BoardFailure
 	Platforms         map[string]PlatformSummary
@@ -92,16 +100,18 @@ type Summary struct {
 	Truncated         []string
 	Robots            []httpclient.Finding
 	HTTP              map[string]httpclient.HostMetrics
+	BoardEffort       []BoardEffort
 }
 
 type PlatformSummary struct {
 	Scheduled, OK, NotModified, Failed, Truncated int
 	Deferred429, LateRetried, LateRecovered       int
+	Challenged                                    int
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows)
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d challenged=%d",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.Challenged)
 }
 
 // BoardFailure identifies a failed seed and its machine-readable reason.
@@ -110,6 +120,12 @@ type BoardFailure struct {
 	Platform string
 	Board    string
 	Reason   string
+}
+
+type BoardEffort struct {
+	Platform, Board string
+	Requests        int
+	Duration        time.Duration
 }
 
 type boardResult struct {
@@ -121,6 +137,9 @@ type boardResult struct {
 	new, updated, expired, merged int
 	line                          string
 	retryAt                       time.Time
+	retryErr                      error
+	requests                      int
+	duration                      time.Duration
 	failedBoardID                 int64
 	failureStatus, failureMessage string
 	emptyJDAttachment             int
@@ -137,8 +156,11 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if opt.Out == nil {
 		opt.Out = os.Stdout
 	}
-	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	started := time.Now()
+	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
+	if opt.WorkdayCohorts {
+		boards = selectWorkdayCohort(boards, started)
+	}
 	if len(boards) > 0 && opt.Applier != nil {
 		var err error
 		opt.ladder, err = opt.Applier.LoadCompanyLadder(ctx, started)
@@ -200,6 +222,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			sum.Failures = append(sum.Failures, r.failure)
 			platform.Failed++
 		}
+		if r.failure.Reason == "challenged" {
+			sum.Challenged++
+			platform.Challenged++
+		}
+		sum.BoardEffort = append(sum.BoardEffort, BoardEffort{
+			Platform: r.board.Platform, Board: boardKey(r.board), Requests: r.requests, Duration: r.duration,
+		})
 		sum.Seen += r.seen
 		sum.Kept += r.kept
 		sum.New += r.new
@@ -218,7 +247,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	var lateBoards []seed.Board
 	deferred := make(map[seed.Board]boardResult)
-	for r := range runBoardPass(boards, started, func(b seed.Board) boardOutcome {
+	for r := range runBoardPass(boards, func(b seed.Board) boardOutcome {
 		return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc)}
 	}) {
 		if !r.retryAt.IsZero() {
@@ -233,13 +262,22 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if len(lateBoards) > 0 {
 		opt.latePass = true
 		opt.Client.RecheckRateLimitedRobots()
-		for r := range runBoardPass(lateBoards, time.Time{}, func(b seed.Board) boardOutcome {
+		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
 			first := deferred[b]
+			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
+				result := failBoard(ctx, opt, first.failedBoardID, b, err)
+				result.requests, result.duration = first.requests, first.duration
+				return boardOutcome{board: b, boardResult: result}
+			}
 			if !opt.Client.WaitForLateRetry(ctx, first.retryAt) {
 				recordFailure(ctx, opt, first.failedBoardID, first.failureStatus, first.failureMessage)
 				return boardOutcome{board: b, boardResult: first}
 			}
-			return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc), lateAttempted: true}
+			result := crawlOne(ctx, opt, b, enc)
+			lateAttempted := result.requests > 0
+			result.requests += first.requests
+			result.duration += first.duration
+			return boardOutcome{board: b, boardResult: result, lateAttempted: lateAttempted}
 		}) {
 			count(r, true)
 		}
@@ -254,6 +292,10 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
 	sort.Strings(sum.Truncated)
+	sort.Slice(sum.BoardEffort, func(i, j int) bool {
+		a, b := sum.BoardEffort[i], sum.BoardEffort[j]
+		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
+	})
 	sum.Duration = time.Since(started)
 	if opt.decLog != nil {
 		sum.DecisionRows = opt.decLog.N()
@@ -279,8 +321,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	return sum, nil
 }
 
-func runBoardPass(boards []seed.Board, started time.Time, run func(seed.Board) boardOutcome) <-chan boardOutcome {
-	regular, workday, keka, zoho := splitBoards(boards, started)
+func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan boardOutcome {
+	regular, workday, keka, zoho := splitBoards(boards)
 	results := make(chan boardOutcome, len(boards))
 	var wg sync.WaitGroup
 	start := func(queue []seed.Board, workers int) {
@@ -310,9 +352,7 @@ func runBoardPass(boards []seed.Board, started time.Time, run func(seed.Board) b
 	return results
 }
 
-// Scheduled crawls start eight hours apart. Rotate which third of the Workday
-// queue goes first, so a deadline doesn't repeatedly defer the same tenants.
-func splitBoards(boards []seed.Board, started time.Time) (regular, workday, keka, zoho []seed.Board) {
+func splitBoards(boards []seed.Board) (regular, workday, keka, zoho []seed.Board) {
 	for _, b := range boards {
 		switch b.Platform {
 		case platform.Workday:
@@ -325,9 +365,7 @@ func splitBoards(boards []seed.Board, started time.Time) (regular, workday, keka
 			regular = append(regular, b)
 		}
 	}
-	slot := started.UTC().Hour() / 8
-	pivot := len(workday) * slot / 3
-	return regular, append(workday[pivot:], workday[:pivot]...), keka, zoho
+	return regular, workday, keka, zoho
 }
 
 func selectBoards(all []seed.Board, platformName, board string, limit int) []seed.Board {
@@ -366,6 +404,10 @@ func connector(name string) (platform.Source, bool) {
 		return workable.Source{}, true
 	case platform.JSONLD:
 		return jsonld.Source{}, true
+	case platform.Eightfold:
+		return eightfold.Source{}, true
+	case platform.Phenom:
+		return phenom.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:
@@ -386,7 +428,7 @@ func (e *lockedJSON) write(v any) {
 	_ = e.enc.Encode(v)
 }
 
-func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) boardResult {
+func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (result boardResult) {
 	if err := ctx.Err(); err != nil {
 		return failBoard(ctx, opt, 0, b, err)
 	}
@@ -395,8 +437,9 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 	ctx = httpclient.WithRequestCount(ctx, &reqs)
 	var boardID int64
 	defer func() {
+		result.requests, result.duration = int(reqs.Load()), time.Since(started)
 		if opt.Applier != nil && boardID != 0 {
-			_ = opt.Applier.NoteBoardEffort(ctx, boardID, time.Since(started), int(reqs.Load()))
+			_ = opt.Applier.NoteBoardEffort(ctx, boardID, result.duration, result.requests)
 		}
 	}()
 	src, ok := connector(b.Platform)
@@ -404,7 +447,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 		return failedResult(b, "invalid_platform", "invalid_platform")
 	}
 	var companyID int64
-	var known map[string]store.SourceInfo
+	var history sourceHistory
 	if opt.Applier != nil {
 		var err error
 		companyID, boardID, err = opt.Applier.EnsureBoard(ctx, b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, b.IndiaBased)
@@ -415,9 +458,19 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("read etag: %w", err))
 		}
-		known, err = opt.Applier.KnownSources(ctx, boardID)
+		history.sources, err = opt.Applier.KnownSources(ctx, boardID)
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
+		}
+		if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
+			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
+			if err != nil {
+				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
+			}
+			history.excluded = make(map[string]bool, len(signatures))
+			for _, signature := range signatures {
+				history.excluded[signature] = true
+			}
 		}
 		pb := boardOf(b, opt)
 		// A decisions file has to see every current posting, so this run does not
@@ -425,9 +478,9 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) b
 		if opt.Decisions == "" {
 			pb.ETag = etag
 		}
-		return finish(ctx, opt, b, src, pb, companyID, boardID, known, enc)
+		return finish(ctx, opt, b, src, pb, companyID, boardID, history, enc)
 	}
-	return finish(ctx, opt, b, src, boardOf(b, opt), 0, 0, nil, enc)
+	return finish(ctx, opt, b, src, boardOf(b, opt), 0, 0, history, enc)
 }
 
 func boardOf(b seed.Board, opt Options) platform.Board {
@@ -445,7 +498,12 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 
 var errEmptyPortal = errors.New("empty careers portal")
 
-func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) (result boardResult) {
+type sourceHistory struct {
+	sources  map[string]store.SourceInfo
+	excluded map[string]bool
+}
+
+func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
@@ -471,6 +529,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting
+	var excluded []string
+	if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
+		excluded = []string{}
+	}
 	var decisionRows [][]string
 	attachments := 0
 	noteAttachment := func(plain, html string) {
@@ -486,7 +548,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	defer func() {
 		// A retry starts the board from its first page. Keep diagnostics from
 		// the final attempt so an interrupted detail loop cannot duplicate rows.
-		if !result.retryAt.IsZero() {
+		if !result.retryAt.IsZero() || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
 			return
 		}
 		result.emptyJDAttachment = attachments
@@ -520,23 +582,26 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			writeDecision(p, d, plainOf(p))
 			continue
 		}
-		info, seen := known[p.SourceJobID]
-		listType := parse.JobType(p.Employment, p.Title, "")
+		listSignature := p.ListSignature
+		if opt.Decisions == "" && history.excluded[listSignature] {
+			excluded = append(excluded, listSignature)
+			dropTech++
+			continue
+		}
+		info, seen := history.sources[p.SourceJobID]
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
 		// the file has the requirements text.
 		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty)
-		// Workday's list puts the time type on the detail call. Requisition ids
-		// in bulletFields are not a job type. Fetch the detail once when the
-		// stored type is still unknown; later crawls reuse the stored type.
-		needType := b.Platform == platform.Workday && seen && !info.DescriptionEmpty && listType == "unknown" && (info.JobType == "" || info.JobType == "unknown")
+		if listSignature != "" {
+			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
+		}
 		hasPlain := !p.NeedsDetail
-		if wantText || needType {
+		if wantText {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
-				var cooldown *httpclient.FamilyCooldownError
-				if ctx.Err() != nil || errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) || errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown) {
+				if ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
 				}
 				res.Truncated = true
@@ -549,7 +614,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					writeDecision(p, d, plainOf(p))
 					continue
 				}
-			} else if wantText || needType {
+			} else {
 				hasPlain = true
 			}
 		}
@@ -594,19 +659,26 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
+			if listSignature != "" && plain != "" {
+				excluded = append(excluded, listSignature)
+			}
 			dropTech++
 			continue
 		}
 		row := toStore(p, place, d, hasPlain)
+		if hasPlain {
+			row.ListSignature = listSignature
+		}
 		kept = append(kept, row)
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
+		sort.Strings(excluded)
 		var aerr error
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
-			Ladder: opt.ladder,
+			Ladder: opt.ladder, ListExcluded: excluded,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))
@@ -626,17 +698,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 }
 
 func boardKey(b seed.Board) string {
-	switch b.Platform {
-	case platform.Workday:
-		return b.Tenant + "/" + b.Site
-	case platform.ZohoRecruit:
-		portal := b.Site
-		if portal == "" {
-			portal = zohorecruit.DefaultPortal
-		}
-		return b.Token + "/" + portal
-	}
-	return b.Key()
+	return b.ReportBoard().Key
 }
 
 func boardLabel(b seed.Board) string {
@@ -659,6 +721,7 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 	result := failedResult(b, status, reason)
 	if until, limited := httpclient.RateLimitUntil(err); limited && !opt.latePass {
 		result.retryAt, result.failedBoardID = until, boardID
+		result.retryErr = err
 		result.failureStatus, result.failureMessage = status, msg
 	} else {
 		recordFailure(ctx, opt, boardID, status, msg)
@@ -673,10 +736,15 @@ func recordFailure(ctx context.Context, opt Options, boardID int64, status, msg 
 }
 
 func classify(err error) (string, string) {
+	var challenge *httpclient.ChallengeError
 	var status *httpclient.StatusError
 	var cooldown *httpclient.FamilyCooldownError
 	var timeout net.Error
 	switch {
+	case errors.As(err, &challenge):
+		return "challenged", err.Error()
+	case errors.Is(err, httpclient.ErrWorkdayChallengeStop):
+		return "workday_challenge_stop", err.Error()
 	case errors.Is(err, httpclient.ErrForbidden):
 		return "forbidden", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsDisallowed):
@@ -713,6 +781,18 @@ func classify(err error) (string, string) {
 	}
 }
 
+func blocksBoard(err error) bool {
+	var challenge *httpclient.ChallengeError
+	var cooldown *httpclient.FamilyCooldownError
+	var status *httpclient.StatusError
+	return errors.As(err, &challenge) || errors.Is(err, httpclient.ErrWorkdayChallengeStop) ||
+		errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) ||
+		errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) ||
+		errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown) ||
+		errors.Is(err, httpclient.ErrCareerRequest) ||
+		(errors.As(err, &status) && (status.Status == 403 || status.Status == 429))
+}
+
 // VerifyLine is one seed row checked for an India (or India-remote) job.
 type VerifyLine struct {
 	Board          seed.Board
@@ -720,7 +800,11 @@ type VerifyLine struct {
 	India          int
 	Total          int
 	Detail         string
-	Tech           int // confirmed witness count (at most one), not the board's tech-job total
+	Tech           int            // at most one witness unless CountTech is enabled
+	JobTypes       map[string]int `json:",omitempty"`
+	Requests       int            `json:",omitempty"`
+	DurationMillis int64          `json:",omitempty"`
+	RetryAtUnix    int64          `json:",omitempty"`
 	Truncated      bool
 	DiscoveryLinks []string
 	BoardName      string // the board's own public title, for seed curation
@@ -735,6 +819,9 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	out := make([]VerifyLine, len(boards))
 	workers := 8
+	if opt.VerifyWorkers > 0 {
+		workers = min(opt.VerifyWorkers, 32)
+	}
 	if len(boards) < workers {
 		workers = len(boards)
 	}
@@ -755,16 +842,30 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 			}
 		}()
 	}
+send:
 	for i := range boards {
-		jobs <- i
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			break send
+		}
 	}
 	close(jobs)
 	wg.Wait()
-	return out, nil
+	return out, ctx.Err()
 }
 
-func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
-	line := VerifyLine{Board: b}
+func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine) {
+	line.Board = b
+	if opt.CountTech {
+		start := time.Now()
+		var requests atomic.Int64
+		ctx = httpclient.WithRequestCount(ctx, &requests)
+		defer func() {
+			line.Requests = int(requests.Load())
+			line.DurationMillis = time.Since(start).Milliseconds()
+		}()
+	}
 	src, ok := connector(b.Platform)
 	if !ok {
 		line.Status = "dead"
@@ -775,32 +876,38 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	// Stop pagination only after a confirmed tech witness, including its JD.
 	checked := map[string]bool{}
 	var witnessErr error
-	pb.ShouldStop = func(posts []platform.Posting) bool {
+	stopAtWitness := func(posts []platform.Posting) bool {
 		for _, p := range posts {
 			if checked[p.SourceJobID] {
 				continue
 			}
 			checked[p.SourceJobID] = true
-			keep, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
+			jobType, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if err != nil {
 				witnessErr = err
 				return true
 			}
-			if keep {
+			if jobType != "" {
 				line.Tech = 1
 				return true
 			}
 		}
 		return false
 	}
+	if !opt.CountTech {
+		pb.ShouldStop = stopAtWitness
+	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err == nil {
 		err = witnessErr
 	}
 	if err != nil {
+		if until, limited := httpclient.RateLimitUntil(err); opt.CountTech && limited {
+			line.RetryAtUnix = until.Unix() + 1
+		}
 		status, msg := classify(err)
 		line.Status = status
-		if !strings.HasPrefix(status, "robots") && status != "forbidden" && !strings.HasSuffix(status, "_cooldown") {
+		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "challenged" && status != "workday_challenge_stop" && !strings.HasSuffix(status, "_cooldown") {
 			line.Status = "dead"
 		}
 		line.Detail = status + ": " + msg
@@ -811,17 +918,32 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	line.BoardName = res.BoardName
 	line.Truncated = res.Truncated
 	for _, p := range res.Postings {
+		if opt.CountTech && p.SourceJobID != "" && checked[p.SourceJobID] {
+			continue
+		}
+		if opt.CountTech && p.SourceJobID != "" {
+			checked[p.SourceJobID] = true
+		}
 		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
 			line.India++
 		}
-		if line.Tech == 0 && !checked[p.SourceJobID] {
-			keep, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
+		if opt.CountTech || (line.Tech == 0 && !checked[p.SourceJobID]) {
+			jobType, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if detailErr != nil {
+				if until, limited := httpclient.RateLimitUntil(detailErr); opt.CountTech && limited {
+					line.RetryAtUnix = until.Unix() + 1
+				}
 				line.Status, line.Detail = classify(detailErr)
 				return line
 			}
-			if keep {
-				line.Tech = 1
+			if jobType != "" {
+				line.Tech++
+				if opt.CountTech {
+					if line.JobTypes == nil {
+						line.JobTypes = make(map[string]int)
+					}
+					line.JobTypes[jobType]++
+				}
 			}
 		}
 	}
@@ -838,20 +960,23 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) VerifyLine {
 	return line
 }
 
-func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (bool, error) {
+func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
 	if !filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
-		return false, nil
+		return "", nil
 	}
 	d := filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), "")
 	if !d.Keep && !d.NeedsJD {
-		return false, nil
+		return "", nil
 	}
 	if p.NeedsDetail {
 		if err := src.Detail(ctx, c, pb, &p); err != nil {
-			return false, err
+			return "", err
 		}
 	}
 	plain := plainOf(p)
 	d = filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), plain)
-	return filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain), nil
+	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain) {
+		return parse.JobType(p.Employment, p.Title, plain), nil
+	}
+	return "", nil
 }

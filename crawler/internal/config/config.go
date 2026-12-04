@@ -47,7 +47,7 @@ func Load() (Config, error) {
 		EnvFile:           file,
 		GlobalConcurrency: envInt("GLOBAL_CONCURRENCY", 16),
 		HostConcurrency:   envInt("HOST_CONCURRENCY", 2),
-		HostRPS:           envFloat("HOST_RPS", 2),
+		HostRPS:           envFloat("HOST_RPS", 1),
 		HTTPTimeoutSec:    envInt("HTTP_TIMEOUT_SECONDS", 60),
 		WorkdayPageCap:    envInt("WORKDAY_PAGE_CAP", 100),
 		WorkdayGapMillis:  envInt("WORKDAY_MIN_GAP_MILLIS", int(httpclient.FamilyMinGap/time.Millisecond)),
@@ -70,8 +70,8 @@ func Load() (Config, error) {
 	if c.HostConcurrency > 2 {
 		c.HostConcurrency = 2
 	}
-	if c.HostRPS <= 0 || c.HostRPS > 2 {
-		c.HostRPS = 2
+	if !(c.HostRPS > 0 && c.HostRPS <= 1) {
+		c.HostRPS = 1
 	}
 	if c.HTTPTimeoutSec < 5 {
 		c.HTTPTimeoutSec = 5

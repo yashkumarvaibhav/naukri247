@@ -4,10 +4,12 @@ package workday
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -264,6 +266,11 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 			break
 		}
 	}
+	// postedOn is a relative display string and can change every day without
+	// any edit to the job. Hash only stable list metadata.
+	bullets := slices.Clone(j.BulletFields)
+	slices.Sort(bullets)
+	metadata, _ := json.Marshal(append([]string{j.Title, j.ExternalPath, j.LocationsText, emp}, bullets...))
 	return platform.Posting{
 		SourceJobID:   j.ExternalPath,
 		RequisitionID: req,
@@ -272,6 +279,7 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 		PostedAt:      platform.ParsePostedOn(j.PostedOn, time.Now()),
 		Employment:    emp,
 		NeedsDetail:   true,
+		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
 }

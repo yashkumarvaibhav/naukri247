@@ -8,7 +8,7 @@ import { loadPreview } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8"));
-const snapshot = loadPreview(raw, {
+const snapshot = loadPreview({ ...raw, jobs: raw.jobs.map((job: object) => ({ ...job, lastCheckedAt: new Date().toISOString() })) }, {
   sha256: "ab".repeat(32),
   jobCount: (raw as { jobs: unknown[] }).jobs.length,
   schemaVersion: 1,

@@ -1,0 +1,5 @@
+{
+  "BoardsOK": 3, "BoardsNotModified": 1, "BoardsFailed": 1,
+  "Failures": [{"Board": "collision", "Reason": "robots_429"}],
+  "BoardsTruncated": 1, "Truncated": ["workday/partial"]
+}

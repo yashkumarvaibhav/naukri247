@@ -711,6 +711,12 @@ html.intro-on { overflow: hidden; }
 }
 
 .profile-page{max-width:1100px;margin:40px auto 80px}.profile-page>h1{font-size:clamp(30px,5vw,48px);line-height:1.12;margin:8px 0 20px}
+.crawler-policy { max-width: 68ch; }
+.crawler-policy h2 { margin: 28px 0 8px; }
+.crawler-policy p { margin: 0 0 12px; line-height: 1.55; }
+.crawler-policy code { font: .9em/1.55 "DM Mono", monospace; overflow-wrap: anywhere; }
+.crawler-policy pre { padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); white-space: pre-wrap; }
+.job-heading .last-checked { margin: 6px 0 0; }
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .footer-note{color:var(--muted);font-size:12px;max-width:80ch;margin:6px 0 0}
 .profile-app{min-width:0}

@@ -14,22 +14,23 @@ import (
 )
 
 type existingSource struct {
-	RowID     int64
-	CompanyID int64
-	SourceID  string
-	JobID     int64
-	Missed    int
-	Hash      []byte
-	Req       string
-	ApplyNorm string
-	ApplyURL  string
-	Title     string
-	PostedAt  *time.Time
-	Version   int
-	Desc      []byte
-	DescHash  []byte
-	Details   []byte
-	SkillIDs  []int32
+	RowID         int64
+	CompanyID     int64
+	SourceID      string
+	JobID         int64
+	Missed        int
+	Hash          []byte
+	ListSignature string
+	Req           string
+	ApplyNorm     string
+	ApplyURL      string
+	Title         string
+	PostedAt      *time.Time
+	Version       int
+	Desc          []byte
+	DescHash      []byte
+	Details       []byte
+	SkillIDs      []int32
 }
 
 // ApplyBoard merges one successful board observation. It is the only writer of job rows.
@@ -47,6 +48,9 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 		return ApplyResult{}, err
 	}
 
+	if err := touchBoard(ctx, tx, in); err != nil {
+		return ApplyResult{}, err
+	}
 	var res ApplyResult
 	if in.NotModified {
 		n, err := s.confirmMisses(ctx, tx, in)
@@ -54,14 +58,16 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 			return ApplyResult{}, err
 		}
 		res.Expired = n
+		if !in.Truncated {
+			if err := confirmSources(ctx, tx, in.BoardID, nil); err != nil {
+				return ApplyResult{}, err
+			}
+		}
 	} else {
 		res, err = s.applyFull(ctx, tx, in)
 		if err != nil {
 			return ApplyResult{}, err
 		}
-	}
-	if err := touchBoard(ctx, tx, in); err != nil {
-		return ApplyResult{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ApplyResult{}, err
@@ -71,24 +77,26 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 
 func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 	status := "ok"
+	etag := in.ETag
 	switch {
-	case in.NotModified:
-		status = "not_modified"
 	case in.Truncated:
 		status = "truncated"
+		etag = ""
+	case in.NotModified:
+		status = "not_modified"
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.boards SET
 			etag = $2,
 			last_status = $3,
 			last_error = '',
-			last_run_at = now(),
+			last_run_at = clock_timestamp(),
+			last_ok_at = CASE WHEN $3 <> 'truncated' THEN clock_timestamp() ELSE last_ok_at END,
 			consecutive_failures = 0,
-			failing = false
-		WHERE id = $1
-		  AND (etag IS DISTINCT FROM $2 OR last_status IS DISTINCT FROM $3
-		       OR consecutive_failures <> 0 OR failing OR last_error <> '')`,
-		in.BoardID, in.ETag, status)
+			failing = false,
+			workday_excluded = COALESCE($4, workday_excluded)
+		WHERE id = $1`,
+		in.BoardID, etag, status, in.ListExcluded)
 	return err
 }
 
@@ -157,8 +165,28 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		res.Expired += n
+		ids := make([]string, 0, len(seen))
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		if err := confirmSources(ctx, tx, in.BoardID, ids); err != nil {
+			return ApplyResult{}, err
+		}
 	}
 	return res, nil
+}
+
+// A nil list is the 304 case: zero-miss sources belong to the stored complete
+// response. An empty non-nil list is a full response that confirmed no postings.
+func confirmSources(ctx context.Context, tx pgx.Tx, boardID int64, ids []string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.job_sources AS s
+		SET last_seen_at = b.last_ok_at
+		FROM jobs.boards AS b
+		WHERE b.id = $1 AND s.board_id = b.id AND s.missed_runs = 0
+		  AND ($2::text[] IS NULL OR s.source_job_id = ANY ($2))
+		  AND (s.last_seen_at IS NULL OR s.last_seen_at < b.last_ok_at)`, boardID, ids)
+	return err
 }
 
 func cleanPosting(p Posting) Posting {
@@ -180,7 +208,7 @@ func cleanPosting(p Posting) Posting {
 
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash,
+		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,
 		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
@@ -194,7 +222,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	out := map[string]existingSource{}
 	for rows.Next() {
 		var ex existingSource
-		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash,
+		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
 			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
@@ -232,17 +260,20 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	sum := hashPosting(p, descHash, skillIDs)
 	unchanged := bytesEqual(sum, ex.Hash) && (ladder == nil || p.ExtractionVersion == 0 ||
 		extract.EqualSuggestions(previous, extract.StoredSuggestion(p.Details)))
-	if unchanged && ex.Missed == 0 {
+	if p.ListSignature == "" {
+		p.ListSignature = ex.ListSignature
+	}
+	if unchanged && ex.Missed == 0 && p.ListSignature == ex.ListSignature {
 		return false, nil
 	}
 	if unchanged {
-		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0 WHERE id = $1 AND missed_runs <> 0`, ex.RowID)
-		return true, err
+		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature)
+		return ex.Missed != 0, err
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.job_sources SET
-			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0
-		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6
+		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
 	if err != nil {
 		return false, err
 	}
@@ -431,9 +462,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 
 func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, sum []byte) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum)
+		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
 	return err
 }
 

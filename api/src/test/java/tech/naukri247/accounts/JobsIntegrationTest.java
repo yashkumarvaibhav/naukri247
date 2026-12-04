@@ -222,7 +222,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "jobType",
             "postedAt",
             "fresherFriendly",
-            "fresherReason"),
+            "fresherReason",
+            "lastCheckedAt"),
         card.keySet());
     assertEquals("internship", card.get("jobType"));
     assertEquals("2026-11-05T06:00:00Z", card.get("postedAt"));
@@ -271,6 +272,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               first_seen_at, apply_url || '/' || n, description, description_hash, content_hash, n <> 12
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
+        JobSeed.confirmFixtures(c, 9101, 9123);
         String filter = "/api/jobs?fresher=1&type=internship&q=cursor+fixture";
         var first = json(filter);
         assertEquals(22, ((Number) first.get("total")).intValue());
@@ -380,7 +382,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "jobType",
             "postedAt",
             "fresherFriendly",
-            "fresherReason"),
+            "fresherReason",
+            "lastCheckedAt"),
         card.keySet());
     var paypal = json("/api/jobs/9001");
     assertEquals(
@@ -532,6 +535,72 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void migrationOnlyKeepsLegacyReadsAvailableWithoutAConfirmationDate() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+      try {
+        var cards = jobs(json("/api/jobs?q=Unchecked+Fixture"));
+        assertEquals(1, cards.size());
+        assertNull(cards.getFirst().get("lastCheckedAt"));
+        assertNull(json("/api/jobs/9027").get("lastCheckedAt"));
+        assertEquals(200, get("/api/jobs/9027/preview", null).statusCode());
+        jobs.stats = null;
+        assertEquals(25, ((Number) json("/api/stats").get("jobs")).intValue());
+      } finally {
+        s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+        jobs.stats = null;
+      }
+    }
+  }
+
+  @Test
+  void publishedReadsUseTheSourceConfirmationAndRestoreAnUncheckedRole() throws Exception {
+    assertEquals(
+        2,
+        java.time.temporal.ChronoUnit.DAYS.between(
+            Jobs.istDay(Instant.parse((String) json("/api/jobs/9001").get("lastCheckedAt"))),
+            Jobs.istDay(Instant.now())));
+    assertEquals(
+        4,
+        java.time.temporal.ChronoUnit.DAYS.between(
+            Jobs.istDay(Instant.parse((String) json("/api/jobs/9002").get("lastCheckedAt"))),
+            Jobs.istDay(Instant.now())));
+    assertEquals(
+        json("/api/jobs/9002").get("lastCheckedAt"),
+        jobs(json("/api/jobs?q=Cisco")).stream()
+            .filter(card -> card.get("slug").equals("9002"))
+            .findFirst()
+            .orElseThrow()
+            .get("lastCheckedAt"));
+    assertEquals(0, ((Number) json("/api/jobs?q=Unchecked+Fixture").get("total")).intValue());
+    assertEquals(404, get("/api/jobs/9027", token).statusCode());
+    assertEquals(404, get("/api/jobs/9027/preview", null).statusCode());
+    jobs.stats = null;
+    assertEquals(24, ((Number) json("/api/stats").get("jobs")).intValue());
+
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        assertEquals(
+            1,
+            s.executeUpdate(
+                "UPDATE jobs.job_sources SET last_seen_at=statement_timestamp() WHERE"
+                    + " job_id=9027"));
+        assertEquals(200, get("/api/jobs/9027", token).statusCode());
+        assertEquals(200, get("/api/jobs/9027/preview", null).statusCode());
+        assertEquals(1, ((Number) json("/api/jobs?q=Unchecked+Fixture").get("total")).intValue());
+        jobs.stats = null;
+        assertEquals(25, ((Number) json("/api/stats").get("jobs")).intValue());
+      } finally {
+        s.executeUpdate(
+            "UPDATE jobs.job_sources SET last_seen_at=now()-interval '8 days' WHERE job_id=9027");
+        jobs.stats = null;
+      }
+    }
+  }
+
+  @Test
   void crawlerChangesShowUpOnTheNextRequest() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
       JobSeed.insert(
@@ -559,6 +628,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertEquals("Live Co", JSONObjectUtils.parse(preview.body()).get("company"));
       try (var s = c.createStatement()) {
         s.execute("DELETE FROM jobs.jobs WHERE id = 9100");
+        s.execute(
+            "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE name"
+                + " = 'Live Co')");
         s.execute("DELETE FROM jobs.companies WHERE name = 'Live Co'");
       }
       assertEquals("9015", slugs(json("/api/jobs")).getFirst());

@@ -1,0 +1,3 @@
+greenhouse/bad status=http_503
+workday/old status=ok seen=2 kept=1
+boards_ok=1 boards_304=0 boards_failed=1 boards_truncated=0

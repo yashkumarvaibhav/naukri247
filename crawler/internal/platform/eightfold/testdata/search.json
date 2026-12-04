@@ -1,0 +1,15 @@
+{
+  "data": {
+    "appliedFilters": {"includeRemote": ["1"], "includeRelocation": ["0"]},
+    "count": 2,
+    "positions": [
+      {
+        "id": 896397676109, "name": "Senior Software Engineer", "department": "Engineering",
+        "atsJobId": "JR1234", "displayJobId": "DISPLAY-1234",
+        "locations": ["India, Bengaluru", "Remote - India"], "workLocationOption": "remote_local",
+        "postedTs": 1796083200, "creationTs": 1796083200, "positionUrl": "/careers/job/896397676109",
+        "solrScore": 0.128
+      }
+    ]
+  }
+}

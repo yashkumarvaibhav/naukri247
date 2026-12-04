@@ -25,6 +25,7 @@ export interface PreviewJob {
   locations: string[];
   experienceMin: number | null;
   experienceMax: number | null;
+  lastCheckedAt?: string;
   /** These fields come from the signed-in live API. */
   jobType?: JobType;
   fresherFriendly?: boolean;
