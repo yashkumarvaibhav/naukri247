@@ -1176,3 +1176,46 @@ body:has([data-google-callback]) #content { padding:0; }
 }
 
 `.trim();
+
+export const COVERAGE_CSS = `
+.coverage-page { max-width: 1120px; margin: clamp(4px, 3vw, 36px) auto 0; overflow-wrap: anywhere; }
+.coverage-intro { margin-bottom: clamp(22px, 4vw, 42px); }
+.coverage-intro h1 { font-size: clamp(42px, 5vw, 72px); margin-bottom: 10px; }
+.coverage-intro p { margin: 0; }
+.coverage-totals {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 18px; corner-shape: squircle; background: var(--surface);
+}
+.coverage-totals > div { display: flex; flex-direction: column-reverse; gap: 6px; padding: clamp(14px, 2.6vw, 28px); }
+.coverage-totals > div + div { border-inline-start: 1px solid var(--line); }
+.coverage-totals dt { color: var(--muted); font-size: 14px; }
+.coverage-totals dd, .coverage-systems dd { margin: 0; font-family: "DM Mono", ui-monospace, monospace; }
+.coverage-totals dd { color: var(--accent); font-size: clamp(25px, 4vw, 42px); line-height: 1.1; }
+.coverage-updated { font-size: 14px; margin: 10px 0 0; }
+.coverage-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px); align-items: start; margin-block: clamp(30px, 5vw, 60px);
+}
+.coverage-page h2 { font-size: clamp(24px, 3vw, 32px); margin-bottom: 14px; line-height: 1.1; }
+.coverage-method p { line-height: 1.55; max-width: 65ch; }
+.coverage-method p:last-child { margin-bottom: 0; }
+.coverage-systems dl, .coverage-companies { margin: 0; display: grid; column-gap: clamp(20px, 4vw, 48px); }
+.coverage-systems dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr)); }
+.coverage-systems dl > div { display: flex; gap: 12px; justify-content: space-between; padding-block: 8px; border-top: 1px solid var(--line); }
+.coverage-systems dd { flex-shrink: 0; }
+.coverage-directory { scroll-margin-block-start: 120px; padding-top: 24px; border-top: 1px solid var(--line); }
+.coverage-directory form { margin-bottom: 18px; }
+.coverage-directory form > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.coverage-directory input { width: min(100%, 320px); min-width: 120px; flex: 0 1 320px; }
+.coverage-companies { grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; }
+.coverage-companies li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
+.coverage-companies li span { font-size: 14px; color: var(--muted); }
+.coverage-unavailable { margin-top: 28px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+@media (max-width: 700px) {
+  .coverage-summary, .coverage-companies { grid-template-columns: minmax(0, 1fr); }
+  .coverage-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coverage-totals > div:nth-child(3) { border-inline-start: 0; }
+  .coverage-totals > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .coverage-directory input { flex: 1 1 120px; }
+}
+`;

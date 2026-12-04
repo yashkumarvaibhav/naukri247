@@ -401,6 +401,29 @@ public final class JobSeed {
           "INSERT INTO jobs.last_checked_backfill DEFAULT VALUES ON CONFLICT DO NOTHING");
     }
     applyFacts(c);
+    try (var statement = c.createStatement()) {
+      statement.executeUpdate(
+          """
+          INSERT INTO jobs.boards (company_id, platform, tenant, site)
+          SELECT id, 'workday', 'paused-fixture', 'Careers'
+          FROM jobs.companies WHERE name = 'Unchecked Fixture Company'
+          """);
+      statement.executeUpdate(
+          """
+          INSERT INTO jobs.coverage_roster (boards) VALUES ('[
+            {"domain":"atlas.example","company":"Atlas Labs","platform":"greenhouse"},
+            {"domain":"blackrock.example","company":"BlackRock","platform":"greenhouse"},
+            {"domain":"cisco.example","company":"Cisco","platform":"phenom"},
+            {"domain":"freshco.example","company":"Fresh Co","platform":"freshteam"},
+            {"domain":"paypal.example","company":"PayPal","platform":"greenhouse"},
+            {"domain":"paypal.example","company":"PayPal","platform":"greenhouse"},
+            {"domain":"paypal.example","company":"PayPal","platform":"lever"},
+            {"domain":"quasar.example","company":"Quasar Systems","platform":"ashby"},
+            {"domain":"zenith.example","company":"Zenith Devices","platform":"workable"}
+          ]'::jsonb)
+          ON CONFLICT (singleton) DO UPDATE SET boards = EXCLUDED.boards
+          """);
+    }
   }
 
   /** 03f pay, suggestions, and numeric experience archives alongside the seeded filter years. */

@@ -1,15 +1,16 @@
 import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
+import type { CoverageView } from "./coverage.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { SITE_CSS } from "./styles.ts";
+import { COVERAGE_CSS, SITE_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { visibleSavedJobs } from "./snapshot.ts";
-import { agoLabel, checkedAge, checkedLabel, formatIstDate } from "./time.ts";
+import { agoLabel, checkedAge, checkedLabel, formatIst, formatIstDate } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
 
 /** D-060: shown under the privacy links on every page. */
@@ -67,7 +68,7 @@ function shell(options: {
   title: string;
   chrome: Chrome;
   intro: boolean;
-  current: "home" | "jobs" | "accounts" | "other";
+  current: "home" | "jobs" | "accounts" | "coverage" | "other";
   snapshot: PreviewSnapshot | null;
   meta: SnapshotMeta | null;
   main: string;
@@ -119,7 +120,7 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <style>${SITE_CSS}</style>
+  <style>${SITE_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body>
   ${WAIT_TEMPLATE}
@@ -137,7 +138,7 @@ function shell(options: {
   <main id="content" class="wrap">
     ${options.main}
   </main>
-  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
+  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a> · <a href="/coverage"${current("coverage")}>Coverage</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
 </body>
 </html>`;
 }
@@ -707,6 +708,90 @@ Disallow: /</code></pre>
       <p>Scheduled checks start at 05:30, 13:30 and 21:30 IST. We make at most one request per second per host, and go slower on some hiring systems or when a site asks us to wait.</p>
       <h2>Contact</h2>
       <p>For crawling or opt-out questions, email <a href="mailto:privacy@naukri247.tech">privacy@naukri247.tech</a>.</p>
+    </article>`,
+  });
+}
+
+const hiringSystemNames = new Map(Object.entries({
+  ashby: "Ashby", eightfold: "Eightfold", freshteam: "Freshteam", greenhouse: "Greenhouse",
+  jsonld: "Company career sites", keka: "Keka", lever: "Lever", phenom: "Phenom",
+  smartrecruiters: "SmartRecruiters", workable: "Workable", workday: "Workday", zohorecruit: "Zoho Recruit",
+}));
+
+function hiringSystem(platform: string): string {
+  return hiringSystemNames.get(platform) ?? platform;
+}
+
+const coverageAlphabet = new Intl.Collator("en-IN", { sensitivity: "base", numeric: true });
+
+export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: string): string {
+  const query = rawQuery.trim().slice(0, 120);
+  const how = `<section class="coverage-method" aria-labelledby="coverage-method">
+    <h2 id="coverage-method">How we collect jobs</h2>
+    <p>We collect public listings from company career sites and their hiring systems. We use public directories and links to find employers’ official career pages.</p>
+    <p>Scheduled checks run about three times a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation.</p>
+    <p>We do not collect jobs from LinkedIn, Indeed or Naukri.</p>
+    <p>We follow robots.txt, identify ourselves as naukri247-bot, keep requests slow and stop when a site blocks us. Companies can ask us to stop at any time. <a href="/bot">Read our crawler policy</a>.</p>
+  </section>`;
+  let main = `${how}<section class="coverage-unavailable" aria-labelledby="coverage-unavailable">
+    <h2 id="coverage-unavailable">Coverage data is temporarily unavailable</h2>
+    <p>Check back shortly for the totals and company list.</p><a class="btn" href="/coverage">Try again</a>
+  </section>`;
+  if (view) {
+    const data = view.data;
+    const updated = data.updatedAt ? formatIst(data.updatedAt) : null;
+    const lastUpdated = updated && data.updatedAt
+      ? `Last updated <time datetime="${escapeHtml(data.updatedAt)}">${updated}</time>`
+      : "Last updated time is unavailable";
+    const totals: [string, number][] = [
+      ["Companies tracked", data.companyCount], ["Active jobs", data.activeJobs],
+      ["Full-time jobs", data.fullTime], ["Internships", data.internships],
+    ];
+    const systems = data.systems
+      .map(({ platform, boards }) => ({ name: hiringSystem(platform), boards }))
+      .sort((a, b) => coverageAlphabet.compare(a.name, b.name));
+    const search = query.toLocaleLowerCase("en-IN");
+    const companies = data.companies
+      .filter(({ name }) => name.toLocaleLowerCase("en-IN").includes(search))
+      .sort((a, b) => coverageAlphabet.compare(a.name, b.name));
+    const directory = companies.length > 0
+      ? `<ul class="coverage-companies" role="list">${companies.map(({ name, systems }) => `<li>
+          <strong>${escapeHtml(name)}</strong>
+          <span>${escapeHtml(systems.map(hiringSystem).sort(coverageAlphabet.compare).join(" · "))}</span>
+        </li>`).join("")}</ul>`
+      : `<p class="muted">${query ? "No company names match that search." : "There are no active boards in the company directory yet."}</p>`;
+    main = `<section aria-label="Coverage totals">
+      <dl class="coverage-totals">${totals.map(([label, count]) => `<div><dt>${label}</dt><dd>${formatCount(count)}</dd></div>`).join("")}</dl>
+      <p class="coverage-updated muted">${lastUpdated}.${view.cached ? ` Showing saved coverage, retrieved <time datetime="${new Date(view.fetchedAt).toISOString()}">${formatIst(new Date(view.fetchedAt).toISOString())}</time>.` : ""}</p>
+    </section>
+    <div class="coverage-summary">
+      ${how}
+      <section class="coverage-systems" aria-labelledby="coverage-systems">
+        <h2 id="coverage-systems">Active boards by hiring system</h2>
+        ${systems.length ? `<dl>${systems.map(({ name, boards }) =>
+          `<div><dt>${escapeHtml(name)}</dt><dd>${formatCount(boards)}</dd></div>`).join("")}</dl>`
+          : '<p class="muted">There are no active boards right now.</p>'}
+      </section>
+    </div>
+    <section class="coverage-directory" id="companies" aria-labelledby="coverage-companies">
+      <h2 id="coverage-companies">Companies A–Z</h2>
+      <form action="/coverage#companies" method="get" role="search" aria-label="Company directory">
+        <label for="coverage-query">Search by company name</label>
+        <div>
+          <input id="coverage-query" name="q" type="search" maxlength="120" value="${escapeHtml(query)}">
+          <button class="btn" type="submit">Search</button>
+          ${query ? '<a class="btn" href="/coverage#companies">Clear</a>' : ""}
+        </div>
+      </form>
+      ${query && companies.length ? `<p class="muted">${formatCount(companies.length)} of ${formatCount(data.companyCount)} companies</p>` : ""}
+      ${directory}
+    </section>`;
+  }
+  return shell({
+    title: "Coverage — naukri24x7", chrome, intro: false, current: "coverage", snapshot: null, meta: null,
+    main: `<article class="coverage-page">
+      <header class="coverage-intro"><h1>Coverage</h1><p class="lede">Where naukri24x7 finds tech jobs in India and remote roles open to India.</p></header>
+      ${main}
     </article>`,
   });
 }

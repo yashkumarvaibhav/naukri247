@@ -82,9 +82,9 @@ function apiHeaders(request: Request, env: AccountEnv, copy: readonly string[]):
   }
   return headers;
 }
-/** Gateway-only reads: no visitor cookie. Stats are totals; a job preview is one title and company. */
+/** Gateway-only reads that don't send a visitor cookie. */
 export function anonymousRead(pathAndQuery: string): boolean {
-  return pathAndQuery === "/api/stats" || /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/preview$/.test(pathAndQuery);
+  return pathAndQuery === "/api/stats" || pathAndQuery === "/api/coverage" || /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/preview$/.test(pathAndQuery);
 }
 
 /**

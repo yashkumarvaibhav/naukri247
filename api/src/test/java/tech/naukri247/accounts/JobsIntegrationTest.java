@@ -188,6 +188,89 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void publicCoverageMatchesPublishedJobsAndIncludesOnlyTheActiveRoster() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.execute(
+          """
+          INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+          VALUES ('2026-11-06 03:08:00+00', '2026-11-06 03:08:00+00',
+                  '2026-11-06 03:08:00+00', 'coverage-fixture')
+          """);
+    }
+    try {
+      var response = get("/api/coverage", null);
+      assertEquals(200, response.statusCode(), response.body());
+      assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""));
+      var coverage = JSONObjectUtils.parse(response.body());
+      assertEquals(
+          Set.of(
+              "companyCount",
+              "activeJobs",
+              "fullTime",
+              "internships",
+              "updatedAt",
+              "systems",
+              "companies"),
+          coverage.keySet());
+      assertEquals(7L, ((Number) coverage.get("companyCount")).longValue());
+      assertEquals(24L, ((Number) coverage.get("activeJobs")).longValue());
+      assertEquals(
+          db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class),
+          ((Number) coverage.get("activeJobs")).longValue());
+      for (var pair : Map.of("full-time", "fullTime", "internship", "internships").entrySet()) {
+        assertEquals(
+            db.queryForObject(
+                "SELECT count(*) FROM jobs.published_jobs WHERE job_type=?",
+                Long.class,
+                pair.getKey()),
+            ((Number) coverage.get(pair.getValue())).longValue());
+      }
+      assertEquals("2026-11-06T03:08:00Z", coverage.get("updatedAt"));
+      var systems = new TreeMap<String, Long>();
+      for (Object entry : (List<?>) coverage.get("systems")) {
+        var system = (Map<?, ?>) entry;
+        assertEquals(Set.of("platform", "boards"), system.keySet());
+        systems.put((String) system.get("platform"), ((Number) system.get("boards")).longValue());
+      }
+      assertEquals(
+          Map.of(
+              "ashby",
+              1L,
+              "freshteam",
+              1L,
+              "greenhouse",
+              4L,
+              "lever",
+              1L,
+              "phenom",
+              1L,
+              "workable",
+              1L),
+          systems);
+      assertEquals(
+          List.of(
+              Map.of("name", "Atlas Labs", "systems", List.of("greenhouse")),
+              Map.of("name", "BlackRock", "systems", List.of("greenhouse")),
+              Map.of("name", "Cisco", "systems", List.of("phenom")),
+              Map.of("name", "Fresh Co", "systems", List.of("freshteam")),
+              Map.of("name", "PayPal", "systems", List.of("greenhouse", "lever")),
+              Map.of("name", "Quasar Systems", "systems", List.of("ashby")),
+              Map.of("name", "Zenith Devices", "systems", List.of("workable"))),
+          coverage.get("companies"));
+      var forged = get("/api/coverage", "not-a-real-session");
+      assertEquals(200, forged.statusCode());
+      assertEquals(coverage, JSONObjectUtils.parse(forged.body()));
+      assertEquals(coverage, json("/api/coverage"));
+    } finally {
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var s = c.createStatement()) {
+        s.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'coverage-fixture'");
+      }
+    }
+  }
+
+  @Test
   void newestFirstCursorPagesOfTwentyAndHiddenRows() throws Exception {
     var first = json("/api/jobs");
     assertEquals(24L, ((Number) first.get("total")).longValue());
@@ -743,6 +826,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         List.of(
             "SELECT count(*) FROM jobs.jobs",
             "SELECT count(*) FROM jobs.companies",
+            "SELECT count(*) FROM jobs.coverage_roster",
             "SELECT count(*) FROM jobs.job_sources",
             "SELECT count(*) FROM jobs.crawl_runs",
             "SELECT catalog_refreshed_at FROM jobs.crawl_runs",
@@ -767,7 +851,11 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           Set.of("42501", "55000").contains(((java.sql.SQLException) cause).getSQLState()), sql);
     }
     assertEquals(
-        List.of("catalog_status", "published_jobs", "published_matching_jobs"),
+        List.of(
+            "catalog_status",
+            "published_coverage_boards",
+            "published_jobs",
+            "published_matching_jobs"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
