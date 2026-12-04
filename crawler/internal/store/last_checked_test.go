@@ -121,6 +121,7 @@ func TestPartialPhenomConfirmsOnlyObservedSources(t *testing.T) {
 	seen := sample("seen", "https://acme.example/job/seen", "seen")
 	unseen := sample("unseen", "https://acme.example/job/unseen", "unseen")
 	fresh := sample("fresh", "https://acme.example/job/fresh", "fresh")
+	seen.ApplyNorm, unseen.ApplyNorm, fresh.ApplyNorm = seen.ApplyURL, unseen.ApplyURL, fresh.ApplyURL
 	apply := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "phenom",
 		Postings: []Posting{seen, unseen}}
 	if _, err := s.ApplyBoard(ctx, apply); err != nil {
