@@ -544,6 +544,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var excluded []string
+	radancy := b.Platform == platform.JSONLD && b.Site == platform.RadancySite
 	if usesListSignatures(b) {
 		excluded = []string{}
 	}
@@ -597,6 +598,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		listSignature := p.ListSignature
+		locationExclusion := "location:" + listSignature
+		if radancy && opt.Decisions == "" && history.excluded[locationExclusion] {
+			excluded = append(excluded, locationExclusion)
+			dropLoc++
+			continue
+		}
 		if opt.Decisions == "" && history.excluded[listSignature] {
 			excluded = append(excluded, listSignature)
 			dropTech++
@@ -630,9 +637,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
-				if b.Platform == platform.JSONLD && b.Site == platform.RadancySite {
+				if radancy {
 					place = filter.Decide(toLocs(p.Locations), b.IndiaBased)
 					if !place.Keep {
+						excluded = append(excluded, locationExclusion)
 						dropLoc++
 						continue
 					}
@@ -665,6 +673,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
+			if radancy && info.Title != "" {
+				row.Title = info.Title
+			}
 			kept = append(kept, row)
 			continue
 		}

@@ -1122,12 +1122,13 @@ func TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails(t *testing.T) {
 		case "/robots.txt":
 			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /search-jobs\nDisallow: /job/blocked\n")
 		case list + "1":
-			_, _ = fmt.Fprintf(w, `<section data-search-results-module-name="Search Results" data-total-job-results="2" data-total-pages="2" data-current-page="1">
-				<ul><li><a data-job-id="11" href="/job/pune/software-engineer/87/11"><h3>Software Engineer</h3>
+			_, _ = fmt.Fprintf(w, `<section data-search-results-module-name="Search Results" data-total-job-results="3" data-total-pages="2" data-current-page="1">
+				<ul><li><a data-job-id="11" href="/job/pune/software-engineer/87/11"><h3>Software Engineer, Pune</h3>
 				<span>Pune update %d</span></a></li></ul><a class="next" href="%s2">Next</a></section>`, phase.Load()/2, list)
 		case list + "2":
-			_, _ = io.WriteString(w, `<section data-search-results-module-name="Search Results" data-total-job-results="2" data-total-pages="2" data-current-page="2">
-				<ul><li><a data-job-id="12" href="/job/delhi/finance-manager/87/12"><h3>Finance Manager</h3></a></li></ul></section>`)
+			_, _ = io.WriteString(w, `<section data-search-results-module-name="Search Results" data-total-job-results="3" data-total-pages="2" data-current-page="2">
+				<ul><li><a data-job-id="12" href="/job/delhi/finance-manager/87/12"><h3>Finance Manager</h3></a></li>
+				<li><a data-job-id="13" href="/job/boston/software-engineer/87/13"><h3>Software Engineer</h3></a></li></ul></section>`)
 		case "/job/pune/software-engineer/87/11":
 			detailCalls.Add(1)
 			_, _ = io.WriteString(w, `<meta name="search-analytics-currentJobId" content="11">
@@ -1135,6 +1136,12 @@ func TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails(t *testing.T) {
 				<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer",
 				"description":"<p>Build Go services.</p>","identifier":{"value":"R-11"},
 				"jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}}</script>`)
+		case "/job/boston/software-engineer/87/13":
+			detailCalls.Add(1)
+			_, _ = io.WriteString(w, `<meta name="search-analytics-currentJobId" content="13">
+				<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer",
+				"description":"<p>Build Go services.</p>","identifier":{"value":"R-13"},
+				"jobLocation":{"address":{"addressLocality":"Boston","addressCountry":"US"}}}</script>`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -1144,31 +1151,33 @@ func TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails(t *testing.T) {
 
 	client := testClient()
 	history := map[string]store.SourceInfo{}
-	for run, requests := range []int{4, 2, 3} {
+	var excluded []string
+	for run, requests := range []int{5, 2, 3} {
 		phase.Store(int32(run)) // #nosec G115 -- three fixture passes.
-		fake := &fakeApply{known: history}
+		fake := &fakeApply{known: history, excluded: excluded}
 		summary, err := Run(context.Background(), Options{
 			Client: client, Applier: fake, BaseURL: server.URL, Out: io.Discard,
 			Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: platform.JSONLD,
 				Token: "https://careers.acme.test" + list + "1", Site: platform.RadancySite}},
 		})
-		if err != nil || summary.BoardsTruncated != 0 || len(summary.BoardEffort) != 1 ||
+		if err != nil || summary.BoardsTruncated != 0 || summary.DropLocation != 1 || len(summary.BoardEffort) != 1 ||
 			summary.BoardEffort[0].Requests != requests || len(fake.postings) != 1 {
 			t.Fatalf("run=%d summary=%+v postings=%+v err=%v", run, summary, fake.postings, err)
 		}
 		p := fake.postings[0]
-		if p.SourceJobID != "11" || p.RequisitionID != "R-11" || !slices.Contains(p.Locations, "Pune") ||
+		if p.SourceJobID != "11" || p.RequisitionID != "R-11" || p.Title != "Software Engineer" || !slices.Contains(p.Locations, "Pune") ||
 			p.ApplyURL != "https://careers.acme.test/job/pune/software-engineer/87/11" {
 			t.Fatalf("wrong career posting: %+v", p)
 		}
 		if run == 0 {
 			history[p.SourceJobID] = store.SourceInfo{
-				Stored: true, ListSignature: p.ListSignature, RequisitionID: p.RequisitionID,
+				Stored: true, Title: p.Title, ListSignature: p.ListSignature, RequisitionID: p.RequisitionID,
 				ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm, Locations: p.Locations, CountryCodes: p.CountryCodes,
 			}
 		}
+		excluded = fake.excluded
 	}
-	if detailCalls.Load() != 2 {
+	if detailCalls.Load() != 3 {
 		t.Fatalf("detail requests=%d", detailCalls.Load())
 	}
 }

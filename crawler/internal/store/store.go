@@ -177,6 +177,7 @@ type SourceInfo struct {
 	ListSignature     string
 	ExtractionVersion int
 	DescriptionEmpty  bool
+	Title             string
 	JobType           string
 	Stored            bool
 	Domains           []string
@@ -226,7 +227,7 @@ func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, er
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.job_type,
+		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.title, j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
@@ -248,7 +249,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		var info SourceInfo
 		var id string
 		if err := rows.Scan(
-			&id, &info.ListSignature, &info.DescriptionEmpty, &info.JobType,
+			&id, &info.ListSignature, &info.DescriptionEmpty, &info.Title, &info.JobType,
 			&info.Domains, &info.Subdomains, &info.Unsure, &info.Fresher,
 			&info.ExpMin, &info.ExpMax,
 			&info.SalaryMin, &info.SalaryMax, &info.SalaryCurrency, &info.SalaryPeriod,
