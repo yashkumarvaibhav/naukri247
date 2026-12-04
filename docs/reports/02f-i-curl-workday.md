@@ -12,7 +12,7 @@ request stops the whole Workday family for the run.
 - [x] curl transport for Workday only (`d4634ba`, test fix `1f909cc`).
 - [x] 14 days for Workday jobs, migration 023 (`61585cb`).
 - [x] `/bot` and `/coverage` reworded, browser and unit tests updated (`e3744f7`).
-- [x] Crawler CI green on `1f909cc`. Web CI green on `e3744f7`. API CI: see [Checks](#checks).
+- [x] CI green: crawler on `d6405ea` (includes the seed change), web and API on `e3744f7`. See [Checks](#checks).
 - [x] Live probe on Mudit's server: robots 3/3 HTTP 200, then 3 full boards with 324 requests, all
       HTTP 200, `challenged=0`.
 - [x] The probe was clean, so the 52 Workday seed rows are active again.
@@ -169,12 +169,15 @@ cohort, or watching its first Release C run, would settle it.
 - Crawler CI (vet, staticcheck, gosec, govulncheck, `go test -race` with PostgreSQL, builds) **passed** on
   `1f909cc` ([run 47419399032](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47419399032)). The first
   run on `61585cb` failed on two `Via` assertions and the three paused-Workday fixtures (9 days is now inside
-  the window). `1f909cc` fixed both. Later `crawler/`/`data/` commits are listed below.
+  the window). `1f909cc` fixed both. The seed unpause (`59032cb`) passed with its push head `d6405ea`
+  ([run 47422855251](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47422855251)). That is the
+  newest commit touching `crawler/` or `data/`.
 - Web CI **passed** on `e3744f7` ([run 47418991578](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47418991578)).
 - API CI on `e3744f7` (migration 023 against the connected browser suites): the first attempt had 1 of 184 browser
   tests fail. That was `owner-walkthrough.spec.ts:67` at desktop-1280, a "Light theme" click timeout on the job panel, which
   this branch does not touch. The other 163 passed, including `last-checked.spec.ts` and `coverage.spec.ts`. The
-  failed job was re-run.
+  re-run of the failed job **passed** ([run 47418992064](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47418992064)).
+  No later commit touches `api/`, `web/` or migrations.
 
 ### Open points
 
