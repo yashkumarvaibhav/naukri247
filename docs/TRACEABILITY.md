@@ -617,3 +617,18 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   scrubbing. The [live policy receipts](../data/research/02c-3/live.jsonl) record HTTP and timing
   evidence. India-tech counts and promotion await eligible sources. The active roster is 525 and
   forecast 15,635 s. [Task report](reports/02c-3-darwinbox-freshteam.md)
+
+## 03b — public coverage (D-060, D-093)
+
+- **LJ-12 / DM-1 / RL-4.** Migration 022 and `PublishCoverageRoster` publish the active seed roster.
+  `TestCoverageRosterFollowsTheConfiguredSeeds` covers the 525 configured boards, paused Workday
+  exclusion, roster replacement and historical board retention. `ops/verify-api-role.sql` checks the
+  read-only view grant and isolation from underlying jobs tables.
+- **LJ-12 / D-045.** `CoverageController` reads the published job, coverage and freshness views.
+  `publicCoverageMatchesPublishedJobsAndIncludesOnlyTheActiveRoster` checks aggregate counts, the
+  paused/expired fixtures, the company/system-only directory and identical results for missing,
+  forged and valid session cookies. `GatewaySecurityTest` covers the origin key.
+- **U-19 / WE-1 / WE-5.** The Worker renders `/coverage` with the shared footer and an A–Z company
+  search. `coverage.test.ts` checks the cookie-free upstream request, cache TTL, public projection,
+  and the IST day boundary. `coverage.spec.ts` checks live navigation, search, API-down rendering
+  and layout at 360, 701, 1440 and 1920 CSS px. [Task report](reports/03b-coverage-page.md)

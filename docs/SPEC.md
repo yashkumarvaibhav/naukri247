@@ -55,8 +55,9 @@ the database stays in East Asia until Q-01's move before broad launch.
   are refused before any account logic runs. A health/version endpoint reveals only the build SHA and whether
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
-  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs`, `jobs.catalog_status`, and
-  `jobs.published_matching_jobs` views (LJ-1, LJ-7 and §8). Role SQL in the repo uses placeholders for passwords.
+  start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs`, `jobs.catalog_status`,
+  `jobs.published_matching_jobs` and `jobs.published_coverage_boards` views (LJ-1, LJ-7, LJ-12 and §8).
+  Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
   that nothing is sold or used for ads, and that users can delete their account from Account settings
@@ -91,7 +92,8 @@ path. D-064 (LJ-9) is the one exception: a visitor with no session cookie may op
 Missing/unreachable API fails closed with a calm signin/unavailable flow. Never unlock jobs from
 an arbitrary cookie or serve cached job data without current server validation. The public home
 may show generic explanation and aggregate counts, but no individual snapshot samples, company/
-posting metadata or embedded job payloads. This supersedes the previous public-browsing/outage
+posting metadata or embedded job payloads. The public Coverage page has its own company-only
+directory and aggregate job totals (LJ-12). This supersedes the previous public-browsing/outage
 fallback rule for the new build; filtering and the release guard remain unchanged.
 
 
@@ -105,7 +107,7 @@ cannot bypass this authentication gate.
 
 Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
 share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
-beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging update the results in place and show "Loading jobs" while the read is pending. Without JavaScript they use the GET form and page links. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: coverage page, facet counts, large synthetic latency test.
+beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging update the results in place and show "Loading jobs" while the read is pending. Without JavaScript they use the GET form and page links. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: facet counts, large synthetic latency test.
 
 - **LJ-1 Read-only view.** Crawler migration `009_published_jobs` creates `jobs.published_jobs`
   (`security_barrier`): open India / India-remote tech jobs (CR-5: an `IN` country code, remote scope india / apac /
@@ -127,7 +129,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   the reason is null. 016 keeps the 012 eligibility rule and view grants and has
   no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
   `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
-  `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), and `jobs.published_matching_jobs` (014).
+  `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), `jobs.published_matching_jobs` (014) and
+  `jobs.published_coverage_boards` (022).
   Apply 013, 014, 016 and 018 with the crawler (`naukri247 migrate`) before installing the API jar
   (`docs/RELEASE.md` §4a and §4b).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
@@ -199,6 +202,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   days four through seven. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
   expire at the IST day boundary. The packaged fallback evaluates per-job `lastCheckedAt`, when present, with
   the same cutoff. Its older format has no eligible rows without that evidence.
+
+- **LJ-12 Public coverage (D-060, D-093).** The shared footer links to `/coverage`. The Worker reads
+  gateway-only `GET /api/coverage` without forwarding session cookies. The JSON contains a unique company
+  total, a directory of company display names and hiring systems, counts of active boards per system,
+  aggregate visible-job counts (all, full-time and internship) and the latest qualifying catalog
+  timestamp from `jobs.catalog_status` (LJ-7). The response has no individual job fields or
+  per-company job counts. The Worker does not forward browser calls to the origin endpoint.
+  Company counts use seed domains as the identity, while the directory exposes display names only.
+  A company with multiple boards contributes once to the company count. Each active board contributes
+  once to its system count. A listing that still passes LJ-11 counts toward the overall job totals,
+  including one whose only source board has since been paused.
+  Migration 022 creates a read-only projection of the active configured roster. An unfiltered
+  database-backed crawl using the configured seed file replaces it atomically. Paused, held and
+  removed boards stay outside that directory and board counts. The historical boards and source
+  records still supply job confirmation evidence. Scoped runs, alternate seed files and JSONL
+  exports leave the roster in place.
+  The Worker reuses the public response at the edge for five minutes and can show a dated saved
+  copy during an outage on the same IST day. Before the first roster publication or when no eligible
+  copy exists, the page shows the methodology and a retry link. The cache stops counting old
+  snapshots at IST midnight. Rendered HTML follows the normal private/no-store shell policy.
 
 ## 4. Crawler (milestone M1)
 
@@ -409,9 +432,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 ## 5. Data model
 
 - **DM-1 Schemas:** `jobs` (owned by login `naukri247_crawler`: companies, boards, jobs, job_sources,
-  expired_jobs, crawl_runs, skills dictionary) and `app` (owned by a separate app login, created in a later
+  expired_jobs, crawl_runs, coverage_roster, skills dictionary) and `app` (owned by a separate app login, created in a later
   milestone: everything about users). The crawler login can never read `app`. The API login reads the published
-  jobs, matching and catalog views in LJ-1.
+  jobs, matching, catalog and coverage views in LJ-1.
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
   (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),

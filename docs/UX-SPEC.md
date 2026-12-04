@@ -20,7 +20,8 @@ _v0.1, 2026-11-02. Owner: Yash. What users see and how it behaves. Technical rul
 5. Works on a phone first.
 
 **New-build access revision (user, 2026-11-04):** signed-out visitors see generic landing content
-and aggregate counts only. `/jobs` and job details redirect to separate signin, preserving a
+and aggregate counts. The public Coverage page also shows tracked companies and hiring systems (§9).
+`/jobs` and job details redirect to separate signin, preserving a
 validated same-origin intended job/search path. API failure stays calm and fails closed. Complete
 signup/username/TOTP and acknowledge the first-signin prompt before entering jobs. Profile Skip
 for now leads to authenticated jobs, not an anonymous list. Never include real snapshot sample
@@ -62,6 +63,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-16 | Account settings | Read-only email and username, linked Google, password, two-step, recovery codes, sessions and account deletion |
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
+| U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 
 ## 3. Profile flow (PR-1…PR-5)
 
@@ -485,3 +487,22 @@ The footer's **Crawler policy** link opens `/bot` without sign-in. Use the stand
 theme control and footer. The page lists the crawler's user agent, the public listings it reads, the
 robots.txt opt-out example, request rate and crawl times in IST, challenge handling, and the privacy
 email. The user agent wraps on small screens. The opt-out example keeps its two lines.
+
+## 9. Public coverage (U-19, D-060, D-093)
+
+The footer’s **Coverage** link opens `/coverage` in the naukri24x7 shell, with both themes and a
+single-column layout on narrow screens. Show **Companies tracked**, **Active jobs**, **Full-time jobs**
+and **Internships** above **Last updated** using the last qualifying crawl time in IST. If the
+timestamp is unknown, show “Last updated time is unavailable”. Show **Active boards by hiring system**
+and **Companies A–Z**. Use the company display name and its hiring systems in each row.
+**Search by company name** matches names case-insensitively. **Clear** resets the filter.
+
+Explain that listings come from company career sites and hiring systems, with public directories and
+links helping find official career pages. Checks run about three times a day. Confirmed closures and
+jobs unconfirmed for more than seven days are hidden. Say that LinkedIn, Indeed and Naukri are outside
+the listing sources, explain that robots.txt and site terms are respected, and link to **Crawler policy**.
+
+The directory and totals show the same public fields for all visitors. Individual job details still
+follow the access rules in §1. During a temporary outage, say “Showing saved coverage” and show its
+retrieval time when a same-day copy is available. Otherwise leave the collection explanation visible
+with “Coverage data is temporarily unavailable” and **Try again**.
