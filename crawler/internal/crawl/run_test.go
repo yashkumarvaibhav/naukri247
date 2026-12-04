@@ -1182,6 +1182,68 @@ func TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails(t *testing.T) {
 	}
 }
 
+func TestParadoxPreservesIndiaAcrossPagesAndOnlyReadsChangedDetails(t *testing.T) {
+	var revision, details atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /apply\n")
+		case "/jobs", "/jobs/page/2":
+			if got := r.URL.Query().Get("filter[country][0]"); got != "India" {
+				t.Errorf("list lost India selection: %q", got)
+			}
+			page, next, job, title := 1, `<a class="page-link-next selectable" href="/jobs/page/2">next</a>`, "R11", "Software Engineer"
+			if r.URL.Path == "/jobs/page/2" {
+				page, next, job, title = 2, "", "R12", "Finance Manager"
+			}
+			_, _ = fmt.Fprintf(w, `<div class="results-header">Showing %d - %d of 2 jobs</div>
+				<span class="jobs-current-searches__tag-label">India</span>
+				<ul class="results-list front"><li class="results-list__item">
+				<a class="results-list__item-title--link" href="/en/engineer/job/%s">%s</a><span>Pune %d</span>
+				</li></ul>%s`, page, page, job, title, revision.Load(), next)
+		case "/en/engineer/job/R11":
+			details.Add(1)
+			_, _ = io.WriteString(w, `<a href="https://acme.wd1.myworkdayjobs.com/Acme/job/Engineer_R11/apply">Apply</a>
+				<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer",
+				"url":"https://careers.acme.example/engineer/job/R11","description":"<p>Build Go services.</p>",
+				"identifier":{"value":"R11"},"jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}}</script>`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := testClient()
+	history := map[string]store.SourceInfo{}
+	for run, expected := range []int{4, 2, 3} {
+		if run == 2 {
+			revision.Add(1)
+		}
+		fake := &fakeApply{known: history}
+		summary, err := Run(context.Background(), Options{
+			Client: client, Applier: fake, BaseURL: server.URL, Out: io.Discard,
+			Seeds: []seed.Board{{Company: "Acme", Domain: "acme.example", Platform: platform.JSONLD, Site: platform.ParadoxSite,
+				Token: "https://careers.acme.example/jobs?filter%5Bcountry%5D%5B0%5D=India"}},
+		})
+		if err != nil || summary.BoardsTruncated != 0 || len(summary.BoardEffort) != 1 ||
+			summary.BoardEffort[0].Requests != expected || len(fake.postings) != 1 {
+			t.Fatalf("run=%d summary=%+v postings=%+v err=%v", run, summary, fake.postings, err)
+		}
+		p := fake.postings[0]
+		if p.SourceJobID != "R11" || p.RequisitionID != "R11" || !slices.Contains(p.Locations, "Pune") {
+			t.Fatalf("unexpected posting %+v", p)
+		}
+		if run == 0 {
+			history[p.SourceJobID] = store.SourceInfo{Stored: true, Title: p.Title,
+				ListSignature: p.ListSignature, RequisitionID: p.RequisitionID, Locations: p.Locations,
+				CountryCodes: p.CountryCodes, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm}
+		}
+	}
+	if details.Load() != 2 {
+		t.Fatalf("detail requests=%d", details.Load())
+	}
+}
+
 func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 	var revision, details atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

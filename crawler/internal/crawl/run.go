@@ -513,7 +513,7 @@ func usesListSignatures(b seed.Board) bool {
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
-		return b.Site == platform.RadancySite
+		return b.Site == platform.RadancySite || b.Site == platform.ParadoxSite
 	default:
 		return false
 	}
@@ -549,7 +549,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	var confirmedPartialIDs []string
 	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
 		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
-	radancy := b.Platform == platform.JSONLD && b.Site == platform.RadancySite
+	careerList := b.Platform == platform.JSONLD && usesListSignatures(b)
 	if usesListSignatures(b) {
 		excluded = []string{}
 	}
@@ -604,7 +604,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
-		if radancy && opt.Decisions == "" && history.excluded[locationExclusion] {
+		if careerList && opt.Decisions == "" && history.excluded[locationExclusion] {
 			excluded = append(excluded, locationExclusion)
 			dropLoc++
 			continue
@@ -642,7 +642,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
-				if radancy {
+				if careerList {
 					place = filter.Decide(toLocs(p.Locations), b.IndiaBased)
 					if !place.Keep {
 						excluded = append(excluded, locationExclusion)
@@ -678,7 +678,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
-			if radancy && info.Title != "" {
+			if careerList && info.Title != "" {
 				row.Title = info.Title
 			}
 			kept = append(kept, row)

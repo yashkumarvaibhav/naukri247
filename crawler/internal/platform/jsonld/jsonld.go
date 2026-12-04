@@ -26,8 +26,11 @@ type Source struct{}
 // (cap, malformed JSON-LD, bad sitemap) is truncated and cannot expire sources.
 // An index page ETag cannot validate linked job pages, so no board ETag is used.
 func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
-	if b.Site == platform.RadancySite {
+	switch b.Site {
+	case platform.RadancySite:
 		return fetchRadancy(ctx, c, b)
+	case platform.ParadoxSite:
+		return fetchParadox(ctx, c, b)
 	}
 	if !b.Valid(platform.JSONLD) {
 		return platform.Result{}, fmt.Errorf("invalid career URL")
@@ -158,8 +161,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	return out, nil
 }
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
-	if b.Site == platform.RadancySite {
+	switch b.Site {
+	case platform.RadancySite:
 		return detailRadancy(ctx, c, b, p)
+	case platform.ParadoxSite:
+		return detailParadox(ctx, c, b, p)
 	}
 	return nil
 }

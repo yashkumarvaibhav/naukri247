@@ -41,7 +41,7 @@ func fetchRadancy(ctx context.Context, c *httpclient.Client, b platform.Board) (
 	seen := map[string]bool{}
 	var result platform.Result
 	for page := 1; page <= limit; page++ {
-		body, err := radancyGet(ctx, c, wire+path)
+		body, err := readCareerPage(ctx, c, wire+path)
 		if err != nil {
 			return platform.Result{}, err
 		}
@@ -90,12 +90,12 @@ func parseRadancyList(body []byte, listURL *url.URL) (radancyList, error) {
 		return radancyList{}, err
 	}
 	for section := range doc.Descendants() {
-		if section.Data != "section" || radancyAttr(section, "data-search-results-module-name") == "" {
+		if section.Data != "section" || nodeAttr(section, "data-search-results-module-name") == "" {
 			continue
 		}
-		total, totalErr := strconv.Atoi(radancyAttr(section, "data-total-job-results"))
-		pages, pagesErr := strconv.Atoi(radancyAttr(section, "data-total-pages"))
-		page, pageErr := strconv.Atoi(radancyAttr(section, "data-current-page"))
+		total, totalErr := strconv.Atoi(nodeAttr(section, "data-total-job-results"))
+		pages, pagesErr := strconv.Atoi(nodeAttr(section, "data-total-pages"))
+		page, pageErr := strconv.Atoi(nodeAttr(section, "data-current-page"))
 		if totalErr != nil || pagesErr != nil || pageErr != nil || total < 0 || page < 1 || pages < page {
 			break
 		}
@@ -104,8 +104,8 @@ func parseRadancyList(body []byte, listURL *url.URL) (radancyList, error) {
 			if node.Data != "a" {
 				continue
 			}
-			href := radancyAttr(node, "href")
-			if radancyHasClass(node, "next") && !radancyHasClass(node, "disabled") {
+			href := nodeAttr(node, "href")
+			if hasClass(node, "next") && !hasClass(node, "disabled") {
 				next, err := listURL.Parse(href)
 				if err != nil || next.Scheme != listURL.Scheme || next.Host != listURL.Host ||
 					next.User != nil || next.RawQuery != "" || next.ForceQuery || next.Fragment != "" || next.RawPath != "" ||
@@ -114,7 +114,7 @@ func parseRadancyList(body []byte, listURL *url.URL) (radancyList, error) {
 				}
 				result.next = next.Path
 			}
-			if id := radancyAttr(node, "data-job-id"); id != "" {
+			if id := nodeAttr(node, "data-job-id"); id != "" {
 				p, ok := radancyPosting(node, listURL, href, id)
 				if !ok {
 					return radancyList{}, fmt.Errorf("%w: invalid Radancy list posting", platform.ErrInvalidPortal)
@@ -135,22 +135,22 @@ func radancyPosting(anchor *html.Node, listURL *url.URL, href, id string) (platf
 		!strings.Contains(job.Path, "/job/") || !strings.HasSuffix(job.Path, "/"+id) {
 		return platform.Posting{}, false
 	}
-	title := radancyText(anchor)
+	title := nodeText(anchor)
 	for child := range anchor.Descendants() {
-		if child.Data == "h2" || child.Data == "h3" || radancyHasClass(child, "search-results__job-title") {
-			title = radancyText(child)
+		if child.Data == "h2" || child.Data == "h3" || hasClass(child, "search-results__job-title") {
+			title = nodeText(child)
 			break
 		}
 	}
 	// Locations, titles and dates can be outside the link itself.
 	card := anchor
 	for n := anchor.Parent; n != nil && n.Data != "section"; n = n.Parent {
-		if n.Data == "li" || radancyHasClass(n, "sr-job-item") {
+		if n.Data == "li" || hasClass(n, "sr-job-item") {
 			card = n
 			break
 		}
 	}
-	sum := sha256.Sum256([]byte(job.String() + "\n" + radancyText(card)))
+	sum := sha256.Sum256([]byte(job.String() + "\n" + nodeText(card)))
 	return platform.Posting{
 		SourceJobID: id, ApplyURL: job.String(), Title: title, NeedsDetail: true,
 		// The country list selects the candidates. JSON-LD supplies the actual
@@ -169,7 +169,7 @@ func detailRadancy(ctx context.Context, c *httpclient.Client, b platform.Board, 
 	}
 	origin := job.Scheme + "://" + job.Host
 	ctx = httpclient.WithCareerRequests(ctx)
-	body, err := radancyGet(ctx, c, platform.BaseURL(ctx, origin)+job.RequestURI())
+	body, err := readCareerPage(ctx, c, platform.BaseURL(ctx, origin)+job.RequestURI())
 	if err != nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func detailRadancy(ctx context.Context, c *httpclient.Client, b platform.Board, 
 	return nil
 }
 
-func radancyGet(ctx context.Context, c *httpclient.Client, rawURL string) ([]byte, error) {
+func readCareerPage(ctx context.Context, c *httpclient.Client, rawURL string) ([]byte, error) {
 	res, err := c.Get(ctx, rawURL, nil)
 	if err != nil {
 		return nil, err
@@ -209,15 +209,15 @@ func radancyMeta(body []byte, name string) string {
 			continue
 		}
 		node := html.Node{Attr: t.Attr}
-		if radancyAttr(&node, "name") == name {
-			return radancyAttr(&node, "content")
+		if nodeAttr(&node, "name") == name {
+			return nodeAttr(&node, "content")
 		}
 	}
 	return ""
 }
 
-func radancyHasClass(n *html.Node, class string) bool {
-	for _, word := range strings.Fields(radancyAttr(n, "class")) {
+func hasClass(n *html.Node, class string) bool {
+	for _, word := range strings.Fields(nodeAttr(n, "class")) {
 		if word == class {
 			return true
 		}
@@ -225,7 +225,7 @@ func radancyHasClass(n *html.Node, class string) bool {
 	return false
 }
 
-func radancyAttr(n *html.Node, key string) string {
+func nodeAttr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {
 			return a.Val
@@ -234,7 +234,7 @@ func radancyAttr(n *html.Node, key string) string {
 	return ""
 }
 
-func radancyText(n *html.Node) string {
+func nodeText(n *html.Node) string {
 	var text strings.Builder
 	for child := range n.Descendants() {
 		if child.Type == html.TextNode {

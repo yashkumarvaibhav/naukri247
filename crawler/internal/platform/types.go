@@ -51,8 +51,11 @@ const (
 	Freshteam       = "freshteam"
 )
 
-// RadancySite selects the paginated India reader within the JSON-LD source.
-const RadancySite = "radancy"
+// Explicit site keys select paginated India readers within the JSON-LD source.
+const (
+	RadancySite = "radancy"
+	ParadoxSite = "paradox"
+)
 
 var (
 	safeToken      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)

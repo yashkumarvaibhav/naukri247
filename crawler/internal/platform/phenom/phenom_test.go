@@ -71,7 +71,7 @@ func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
 	client := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000})
 	b := platform.Board{Token: "https://careers.acme.test" + globalListPath + "?qcountry=India"}
 	got, err := (Source{}).Fetch(ctx, client, b)
-	if err != nil || got.Truncated || len(got.Postings) != 3 || pages.Load() != 2 {
+	if err != nil || got.Truncated || got.ListedTotal == nil || *got.ListedTotal != 3 || len(got.Postings) != 3 || pages.Load() != 2 {
 		t.Fatalf("result=%+v pages=%d err=%v", got, pages.Load(), err)
 	}
 	p := got.Postings[0]
