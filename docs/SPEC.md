@@ -206,19 +206,27 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A family 429 defers the board at the first response and pauses the family for at least 15 s or a
   longer `Retry-After` (seconds or HTTP date). Other 429s and all 503s keep exponential backoff
   with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
-  120 s) skips the request. A jobs 403 stops the board.
+  120 s) skips the request. An ordinary jobs 403 stops the board. On every platform, a `cf-mitigated`
+  header, any 403 or 429 on the robots fetch, or a 403 or 429 carrying a challenge page closes the host
+  for the run. Challenge detection precedes redirects and retries. The first Workday request closes
+  the entire Workday family for the run if challenged. Other platforms can continue.
   **Robots per origin (RFC 9309):** follow up to five redirects. Successful policies and the existing
-  no-rules policy for 4xx other than 429 are cached across invocations for up to 24 h, shortened by
+  no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
-  otherwise under the working directory. A robots 429 or 503 may retry robots only. An unresolved fetch
+  otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
   failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
-  again for origins that received 429 or were held by a 429 family cooldown.
+  again for origins held by a 429 family cooldown and excludes challenged hosts.
   A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
-- **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported; 304 = successful run, no changes.
-  Fetch descriptions only for **new** postings that pass the India filter and are either kept or **ambiguous** by
-  title (CR-6 stage 2) — Greenhouse list without content, Workday detail calls; Lever and Ashby lists include them.
+- **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported. A 304 is a successful run against
+  the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
+  filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
+  Workday uses the source-list signature in CR-4 to decide when to fetch a detail.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
-  tenant offers them, otherwise page and filter; configurable page cap per tenant.
+  tenant offers them, otherwise page and filter. The page cap is configurable per tenant. The crawler reads the
+  lists before details. A new or changed eligible posting gets a detail fetch. Migration 017 stores a signature
+  of stable list metadata with each Workday source after its detail succeeds. It also stores signatures on the
+  board for postings filtered out after reading their description. Existing sources establish their signature
+  on the next eligible fetch. The signature reflects list-visible edits and excludes relative posting age.
 - **CR-5 India / remote filter:** keep a posting if it has an Indian location, or is remote and open to India
   (scope India, APAC/Asia, or worldwide/anywhere). Plain "Remote" with no country: keep only if the company is
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
@@ -268,13 +276,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (GCCs) — not US new-grad lists. An optional `inactive_reason` keeps the historical row and excludes it from
   crawl and seed verification. Inactive seeds do not generate missing-job observations. 02c-2 adds 197 active
   boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
-  and token. Each promoted row records `verified 2026-12-02` in `how_found`.
+  and token. Each promoted row records `verified 2026-12-02` in `how_found`. The 52 Workday seeds record the
+  D-088 challenge pause until a permitted source is available.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
-  platform, board identity and reason (such as `robots_429`, `http_403`, `http_404`, `timeout`,
+  platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
-  Optional `HEALTHCHECKS_PING_URL`.
+  `--report PATH` includes per-platform `Challenged` board counts and per-board HTTP attempts and duration.
+  The summary line includes `challenged=N`. Optional `HEALTHCHECKS_PING_URL`.
 - **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
   experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
@@ -305,9 +315,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
   The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Keka and Zoho
-  Recruit each have a sequential queue alongside the other platforms. The Workday queue rotates by eight-hour
-  UTC slot. After the first pass, boards deferred on 429 are eligible for one late pass within the same
-  deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
+  Recruit each have a sequential queue alongside the other platforms. An unfiltered database crawl assigns
+  each eligible Workday company domain to one stable eight-hour UTC slot. Targeted crawls and diagnostic
+  exports use the explicitly selected active boards. After the first pass, boards deferred on an ordinary
+  429 are eligible for one late pass within the same deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
   late recoveries by platform. Unfinished work cannot advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in
