@@ -3,10 +3,12 @@ package phenom
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -162,5 +164,39 @@ func TestDetailRejectsDifferentRequisition(t *testing.T) {
 	p := platform.Posting{SourceJobID: "R-288004", RequisitionID: "R-288004"}
 	if err := (Source{}).Detail(ctx, client, platform.Board{Token: indiaURL}, &p); !errors.Is(err, platform.ErrInvalidPortal) {
 		t.Fatalf("mismatched requisition accepted: %v", err)
+	}
+}
+
+func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
+	var offsets []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		offset := r.URL.Query().Get("from")
+		offsets = append(offsets, offset)
+		var a, b string
+		switch offset {
+		case "":
+			a, b = "R-1", "R-2"
+		case "2":
+			a, b = "R-2", "R-4"
+		case "1":
+			a, b = "R-2", "R-3"
+		default:
+			t.Errorf("unexpected offset %q", offset)
+		}
+		_, _ = fmt.Fprintf(w, `<script>phApp.ddo={"eagerLoadRefineSearch":{"status":200,"totalHits":4,"hits":2,
+		  "data":{"ui_selections":{"country":["India"]},"jobs":[
+		    {"jobId":%q,"reqId":%q,"title":"Software Engineer","country":"India"},
+		    {"jobId":%q,"reqId":%q,"title":"Software Engineer","country":"India"}
+		  ]}}};</script>`, a, a, b, b)
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	client := httpclient.New(httpclient.Options{HostRPS: 1000, HostConcurrency: 1})
+	result, err := (Source{}).Fetch(ctx, client, platform.Board{Token: indiaURL})
+	if err != nil || result.Truncated || len(result.Postings) != 4 || !slices.Equal(offsets, []string{"", "2", "1"}) {
+		t.Fatalf("result=%+v offsets=%v err=%v", result, offsets, err)
 	}
 }

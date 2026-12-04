@@ -80,8 +80,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		limit = maxPages
 	}
 	var out platform.Result
-	seen := map[string]bool{}
+	seen := map[string]string{}
 	total, offset := 0, 0
+	var overlaps []int
 	for page := range limit {
 		if offset != 0 {
 			q.Set("from", strconv.Itoa(offset))
@@ -98,37 +99,62 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if countries := list.Data.Selections.Country; india && (len(countries) != 1 || countries[0] != "India") {
 			return platform.Result{}, fmt.Errorf("%w: Phenom dropped the India country filter", platform.ErrInvalidPortal)
 		}
+		n := len(list.Data.Jobs)
 		if page == 0 {
 			total = *list.Total
+			overlaps = overlapStarts(n)
 		} else if *list.Total != total {
 			out.Truncated = true
-			total = max(total, *list.Total)
+			break
 		}
-		n := len(list.Data.Jobs)
 		if n == 0 && offset < total {
 			out.Truncated = true
 			break
 		}
 		for _, row := range list.Data.Jobs {
 			posting, ok := row.posting(publicDetails)
-			if !ok || seen[posting.SourceJobID] {
+			if !ok {
 				out.Truncated = true
 				continue
 			}
-			seen[posting.SourceJobID] = true
+			if signature, duplicate := seen[posting.SourceJobID]; duplicate {
+				out.Truncated = out.Truncated || signature != posting.ListSignature
+				continue
+			}
+			seen[posting.SourceJobID] = posting.ListSignature
 			out.Postings = append(out.Postings, posting)
 		}
-		offset += n
 		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {
 			out.Truncated = true
 			break
 		}
-		if offset >= total {
+		if len(seen) >= total {
 			break
+		}
+		offset += n
+		if offset >= total {
+			if out.Truncated || len(overlaps) == 0 {
+				break
+			}
+			offset, overlaps = overlaps[0], overlaps[1:]
 		}
 	}
 	out.Truncated = out.Truncated || len(seen) != total
 	return out, nil
+}
+
+// Offset ranking can move equal results between adjacent pages. After the
+// ordinary pass, read overlapping public pages with different boundaries.
+// The shared page limit also bounds these requests.
+func overlapStarts(width int) []int {
+	middle := width / 2
+	var offsets []int
+	for _, offset := range []int{middle, middle / 2, middle + middle/2} {
+		if offset > 0 && !slices.Contains(offsets, offset) {
+			offsets = append(offsets, offset)
+		}
+	}
+	return offsets
 }
 
 func parseList(body []byte) (listing, error) {
