@@ -371,7 +371,7 @@ func splitBoards(boards []seed.Board) (regular, workday, keka, zoho, eightfold [
 			regular = append(regular, b)
 		}
 	}
-	return regular, workday, keka, zoho
+	return regular, workday, keka, zoho, eightfold
 }
 
 func selectBoards(all []seed.Board, platformName, board string, limit int) []seed.Board {
