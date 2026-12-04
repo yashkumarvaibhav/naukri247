@@ -5,6 +5,7 @@ import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accou
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { fetchLiveJob, fetchLiveList, fetchSharedPreview } from "./live.ts";
+import { edgeCoverageStore, publicCoverage, type CoverageStore } from "./coverage.ts";
 import { edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
@@ -19,6 +20,7 @@ import {
   renderPrivacy,
   renderAccountDeleted,
   renderBot,
+  renderCoverage,
   renderAccounts,
   renderHome,
   renderJobFrame,
@@ -386,8 +388,9 @@ export function renderFailure(): Response {
 }
 
 const defaultStatsStore: StatsStore = edgeStatsStore();
+const defaultCoverageStore = edgeCoverageStore();
 
-export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch, statsStore: StatsStore = defaultStatsStore, now: () => number = Date.now): Promise<Response> {
+export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch, statsStore: StatsStore = defaultStatsStore, now: () => number = Date.now, coverageStore: CoverageStore = defaultCoverageStore): Promise<Response> {
   const canonical = canonicalOriginResponse(request, env);
   if (canonical) return canonical;
   const url = new URL(request.url);
@@ -483,6 +486,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
   const readable = request.method === "GET" || request.method === "HEAD";
+  const coverageRead = path === "/coverage" && readable
+    ? publicCoverage(request, env, accountFetch, coverageStore, now())
+    : null;
   // Detail and list reads start with the session check. Nothing from them is written until both succeed.
   const detailRead = jobId !== "" && hasSession && readable
     ? fetchLiveJob(request, env, accountFetch, jobId)
@@ -524,6 +530,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
   if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
   if (path === "/bot") return respond(renderBot(chrome), 200);
+  if (coverageRead) return respond(renderCoverage(chrome, await coverageRead, url.searchParams.get("q") ?? ""), 200);
   if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
 
   if (request.method === "POST" && path === "/skip-intro") {

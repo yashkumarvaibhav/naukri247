@@ -51,11 +51,11 @@ jobs:
         run: printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
       - name: browser checks and screenshots
         run: npm run test:browser
-      - name: Production Worker home totals with a cold cache and no API
+      - name: Production Worker home and coverage with a cold cache and no API
         env:
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-stats
-        run: npm run test:browser -- browser/stats-home.spec.ts --grep "fall back" --output=test-results/production-stats
+        run: npm run test:browser -- browser/stats-home.spec.ts browser/coverage.spec.ts --grep "fall back" --output=test-results/production-stats
       - name: save browser evidence
         if: always()
         uses: actions/upload-artifact@v4
