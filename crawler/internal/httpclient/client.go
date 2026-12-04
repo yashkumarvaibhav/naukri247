@@ -153,6 +153,7 @@ type Client struct {
 	discoveryPages map[string]int
 	challenged     map[string]*ChallengeError
 	workdayStopped bool
+	careerStops    map[string]*StatusError
 }
 
 // HostMetrics counts actual HTTP attempts (including robots and retries).
@@ -257,6 +258,7 @@ func New(opt Options) *Client {
 		metrics:        map[string]HostMetrics{},
 		discoveryPages: map[string]int{},
 		challenged:     map[string]*ChallengeError{},
+		careerStops:    map[string]*StatusError{},
 	}
 	c.http = &http.Client{Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
 	return c
@@ -282,6 +284,9 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // the original host. A robots.txt fetch may follow a redirect to another host,
 // because that file is allowed to live elsewhere.
 func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
+	if err := checkCareerURL(req.Context(), req.URL); err != nil {
+		return err
+	}
 	// len(via) is how many requests have already completed. Rejecting at 6
 	// stops the 6th redirect and allows 5.
 	if len(via) >= 6 {
@@ -383,11 +388,17 @@ type robotsRequestKey struct{}
 
 // fetch shares the same retry policy between robots.txt and job requests.
 func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string, isRobots bool) (Response, error) {
+	if err := checkCareerURL(ctx, u); err != nil {
+		return Response{}, err
+	}
 	if isRobots {
 		ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
 	}
 	for attempt := 0; ; attempt++ {
 		if err := c.challengeBlock(u.Host); err != nil {
+			return Response{}, err
+		}
+		if err := c.careerStop(ctx, u.Host); err != nil {
 			return Response{}, err
 		}
 		if !isRobots {
@@ -401,6 +412,9 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		}
 		if err := c.challengeBlock(u.Host); err != nil {
 			return res, err
+		}
+		if careerRequests(ctx) && res.Status == http.StatusTooManyRequests {
+			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, &StatusError{Status: res.Status, Path: u.Path})
 		}
 		if !retryable(res.Status) {
 			if !isRobots && res.Status == http.StatusForbidden {

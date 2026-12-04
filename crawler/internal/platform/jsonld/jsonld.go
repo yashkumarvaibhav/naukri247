@@ -29,6 +29,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if !b.Valid(platform.JSONLD) {
 		return platform.Result{}, fmt.Errorf("invalid career URL")
 	}
+	ctx = httpclient.WithCareerRequests(ctx)
 	seed, _ := url.Parse(b.Token)
 	if base := platform.BaseURL(ctx, ""); base != "" {
 		u, _ := url.Parse(base)

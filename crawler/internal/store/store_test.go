@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 )
 
 func testStore(t *testing.T) *Store {
@@ -211,19 +213,19 @@ func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
 			t.Fatalf("pass=%d known=%+v error=%v", i, known, err)
 		}
 	}
-	in.WorkdayExcluded = []string{"internal-role"}
+	in.ListExcluded = []string{"internal-role"}
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
 	}
-	excluded, err := s.WorkdayExclusions(ctx, boardID)
+	excluded, err := s.ListExclusions(ctx, boardID)
 	if err != nil || len(excluded) != 1 || excluded[0] != "internal-role" {
 		t.Fatalf("stored exclusions=%v error=%v", excluded, err)
 	}
-	in.WorkdayExcluded = []string{}
+	in.ListExcluded = []string{}
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
 	}
-	excluded, err = s.WorkdayExclusions(ctx, boardID)
+	excluded, err = s.ListExclusions(ctx, boardID)
 	if err != nil || len(excluded) != 0 {
 		t.Fatalf("cleared exclusions=%v error=%v", excluded, err)
 	}
@@ -689,5 +691,46 @@ func TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries(t *testin
 	}
 	if repairedCategory != category || mappedID != id || s.skillID["Go"] != id {
 		t.Fatalf("category=%s id=%d map=%d", repairedCategory, mappedID, s.skillID["Go"])
+	}
+}
+
+func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	companyID, workdayID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workday", "", "acme", "Careers", "wd5", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameCompanyID, careerID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "eightfold", "https://careers.acme.test", "", "acme.test", "", false)
+	if err != nil || sameCompanyID != companyID || careerID == workdayID {
+		t.Fatalf("company %d/%d boards %d/%d: %v", companyID, sameCompanyID, workdayID, careerID, err)
+	}
+	const url = "https://acme.test/job/72"
+	first := sample("workday-1", "https://acme.wd5.myworkdayjobs.com/Careers/job/JR1234", "JR1234")
+	second := sample("workday-2", url+"?utm_source=workday", "JR72")
+	first.ApplyNorm, second.ApplyNorm = normalize.ApplyURL(first.ApplyURL), normalize.ApplyURL(second.ApplyURL)
+	result, err := s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: workdayID, Platform: "workday", Postings: []Posting{first, second}})
+	if err != nil || result.New != 2 {
+		t.Fatalf("initial apply %+v %v", result, err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE board_id=$1;
+	`, workdayID); err != nil {
+		t.Fatal(err)
+	}
+	career1 := sample("896397676109", "https://careers.acme.test/careers/job/896397676109", "JR1234")
+	career2 := sample("896397676110", url+"?source=career", "ATS72")
+	career1.ApplyNorm, career2.ApplyNorm = normalize.ApplyURL(career1.ApplyURL), normalize.ApplyURL(career2.ApplyURL)
+	result, err = s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: careerID, Platform: "eightfold", Postings: []Posting{career1, career2}})
+	if err != nil || result.New != 0 || result.Merged != 2 {
+		t.Fatalf("career apply %+v %v", result, err)
+	}
+	var canonical, sources, recent int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT job_id), count(*),
+		       count(*) FILTER (WHERE last_seen_at > now()-interval '1 day')
+		FROM jobs.job_sources
+		WHERE board_id IN ($1, $2)
+	`, workdayID, careerID).Scan(&canonical, &sources, &recent); err != nil || canonical != 2 || sources != 4 || recent != 2 {
+		t.Fatalf("canonical=%d sources=%d recent=%d err=%v", canonical, sources, recent, err)
 	}
 }

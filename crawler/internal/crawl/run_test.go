@@ -58,7 +58,7 @@ func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.Sourc
 	}
 	return map[string]store.SourceInfo{"2": {}}, nil
 }
-func (f *fakeApply) WorkdayExclusions(context.Context, int64) ([]string, error) {
+func (f *fakeApply) ListExclusions(context.Context, int64) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.excluded, nil
@@ -74,7 +74,7 @@ func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.Ap
 		return store.ApplyResult{}, errors.New("missing run company ladder")
 	}
 	f.postings = append(f.postings, in.Postings...)
-	f.excluded = in.WorkdayExcluded
+	f.excluded = in.ListExcluded
 	return store.ApplyResult{New: len(in.Postings)}, nil
 }
 func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, msg string) error {
@@ -994,5 +994,52 @@ func TestVerifyCountsAllIndiaTechJobTypes(t *testing.T) {
 	if got.Status != "ok" || got.India != 4 || got.Tech != 3 || got.Requests != 2 ||
 		got.JobTypes["full-time"] != 1 || got.JobTypes["internship"] != 1 || got.JobTypes["unknown"] != 1 {
 		t.Fatalf("verification receipt = %+v", got)
+	}
+}
+
+func TestEightfoldFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
+	var revision, details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /api/pcsx/\n")
+		case "/api/pcsx/search":
+			data := `{"data":{"count":2,"positions":[{"id":1,"atsJobId":"JR1","name":"Software Engineer","locations":["Bengaluru, India"],"updatedTs":1},{"id":2,"atsJobId":"JR2","name":"Software Engineer","locations":["London, United Kingdom"]}]}}`
+			if revision.Load() == 2 {
+				data = strings.Replace(data, `"updatedTs":1`, `"updatedTs":2`, 1)
+			}
+			_, _ = io.WriteString(w, data)
+		case "/api/pcsx/position_details":
+			details.Add(1)
+			if r.URL.Query().Get("position_id") != "1" {
+				t.Error("non-India job was fetched")
+			}
+			_, _ = io.WriteString(w, `{"data":{"id":1,"atsJobId":"JR1","jobDescription":"<p>Build Go APIs.</p>","efcustomTextTimeType":["Full time"]}}`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	c := testClient()
+	history := map[string]store.SourceInfo{}
+	for run, want := range []int{3, 1, 2} {
+		revision.Store(int32(run)) // #nosec G115 -- three fixture passes.
+		fake := &fakeApply{known: history}
+		summary, err := Run(context.Background(), Options{
+			Client: c, Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+			Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "eightfold", Token: "https://careers.acme.test", Site: "acme.test"}},
+		})
+		if err != nil || len(summary.BoardEffort) != 1 || summary.BoardEffort[0].Requests != want || len(fake.postings) != 1 {
+			t.Fatalf("run=%d summary=%+v postings=%+v err=%v", run, summary, fake.postings, err)
+		}
+		if signature := fake.postings[0].ListSignature; run != 1 {
+			if signature == "" || signature == history["1"].ListSignature {
+				t.Fatalf("run=%d signature did not change", run)
+			}
+			history["1"] = store.SourceInfo{Stored: true, JobType: "full-time", ListSignature: signature}
+		}
+	}
+	if details.Load() != 2 {
+		t.Fatalf("detail requests=%d", details.Load())
 	}
 }

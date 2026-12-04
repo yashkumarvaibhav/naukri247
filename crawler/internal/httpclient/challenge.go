@@ -73,10 +73,13 @@ func isChallenge(req *http.Request, res *http.Response) bool {
 	if _, present := res.Header[http.CanonicalHeaderKey("cf-mitigated")]; present {
 		return true
 	}
-	if res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusTooManyRequests {
+	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
+	careerHTML := careerRequests(req.Context()) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
+	if !refused && !careerHTML {
 		return false
 	}
-	if robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string); robotsHost != "" || req.URL.Path == "/robots.txt" {
+	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
+	if refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
 		return true
 	}
 	// Sniff a bounded prefix and preserve it for ordinary 403/429 responses.
@@ -95,7 +98,8 @@ func isChallenge(req *http.Request, res *http.Response) bool {
 	page := strings.ToLower(string(prefix))
 	return strings.Contains(page, "/cdn-cgi/challenge-platform/") ||
 		strings.Contains(page, "cf-chl-") || strings.Contains(page, "cf_chl_opt") ||
-		strings.Contains(page, "<title>just a moment") || strings.Contains(page, "verify you are human") ||
+		strings.Contains(page, "<title>just a moment") || strings.Contains(page, "<title>access denied") ||
+		strings.Contains(page, "verify you are human") ||
 		strings.Contains(page, "verify that you are human") || strings.Contains(page, "checking your browser")
 }
 

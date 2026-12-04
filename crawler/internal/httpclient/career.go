@@ -1,0 +1,59 @@
+package httpclient
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"path"
+	"strings"
+)
+
+// ErrCareerRequest marks a URL outside the public career source's scope.
+var ErrCareerRequest = errors.New("refusing out-of-scope career request")
+
+type careerRequestsKey struct{}
+
+// WithCareerRequests restricts a connector to public career requests. The
+// restriction also covers robots and redirects, before any network attempt.
+func WithCareerRequests(ctx context.Context) context.Context {
+	return context.WithValue(ctx, careerRequestsKey{}, true)
+}
+
+func careerRequests(ctx context.Context) bool {
+	return ctx.Value(careerRequestsKey{}) == true
+}
+
+func checkCareerURL(ctx context.Context, u *url.URL) error {
+	if !careerRequests(ctx) {
+		return nil
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	p := strings.ToLower(path.Clean(u.Path))
+	if inHostFamily(host, "myworkdayjobs.com") ||
+		strings.Contains(p+"/", "/wday/cxs/") ||
+		strings.HasPrefix(p+"/", "/api/apply/v2/jobs/") {
+		return ErrCareerRequest
+	}
+	return nil
+}
+
+func (c *Client) careerStop(ctx context.Context, host string) error {
+	if !careerRequests(ctx) {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if stop := c.careerStops[challengeKey(host)]; stop != nil {
+		return stop
+	}
+	return nil
+}
+
+func (c *Client) stopCareer(ctx context.Context, host string, status *StatusError) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.careerStops[challengeKey(host)] = status
+	if original, _ := ctx.Value(robotsRequestKey{}).(string); original != "" {
+		c.careerStops[challengeKey(original)] = status
+	}
+}

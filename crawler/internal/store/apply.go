@@ -96,7 +96,7 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 			failing = false,
 			workday_excluded = COALESCE($4, workday_excluded)
 		WHERE id = $1`,
-		in.BoardID, etag, status, in.WorkdayExcluded)
+		in.BoardID, etag, status, in.ListExcluded)
 	return err
 }
 

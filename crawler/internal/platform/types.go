@@ -27,7 +27,7 @@ func ValidCareerURL(raw string) bool {
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
 		return false
 	}
-	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com"} {
+	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com", "myworkdayjobs.com"} {
 		if host == banned || strings.HasSuffix(host, "."+banned) {
 			return false
 		}
@@ -46,6 +46,7 @@ const (
 	JSONLD          = "jsonld"
 	Keka            = "keka"
 	ZohoRecruit     = "zohorecruit"
+	Eightfold       = "eightfold"
 )
 
 var (
@@ -105,6 +106,8 @@ func (b Board) Valid(platform string) bool {
 	switch platform {
 	case JSONLD:
 		return ValidCareerURL(b.Token)
+	case Eightfold:
+		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
 	case Keka:
@@ -114,6 +117,14 @@ func (b Board) Valid(platform string) bool {
 	default:
 		return safeToken.MatchString(b.Token)
 	}
+}
+
+func validCareerOrigin(raw string) bool {
+	if !ValidCareerURL(raw) {
+		return false
+	}
+	u, _ := url.Parse(raw)
+	return u.Path == "" && u.RawQuery == "" && !u.ForceQuery
 }
 
 // Location is a structured location when the API provides one.

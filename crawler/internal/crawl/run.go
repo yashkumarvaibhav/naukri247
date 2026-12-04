@@ -22,6 +22,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
@@ -40,7 +41,7 @@ type Applier interface {
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
-	WorkdayExclusions(ctx context.Context, boardID int64) ([]string, error)
+	ListExclusions(ctx context.Context, boardID int64) ([]string, error)
 	ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error)
 	MarkBoardFailure(ctx context.Context, boardID int64, status, msg string) error
 	NoteBoardEffort(ctx context.Context, boardID int64, duration time.Duration, requests int) error
@@ -402,6 +403,8 @@ func connector(name string) (platform.Source, bool) {
 		return workable.Source{}, true
 	case platform.JSONLD:
 		return jsonld.Source{}, true
+	case platform.Eightfold:
+		return eightfold.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:
@@ -456,10 +459,10 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if b.Platform == platform.Workday {
-			signatures, err := opt.Applier.WorkdayExclusions(ctx, boardID)
+		if b.Platform == platform.Workday || b.Platform == platform.Eightfold {
+			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
-				return failBoard(ctx, opt, boardID, b, fmt.Errorf("workday exclusions: %w", err))
+				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
 			}
 			history.excluded = make(map[string]bool, len(signatures))
 			for _, signature := range signatures {
@@ -672,7 +675,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
-			Ladder: opt.ladder, WorkdayExcluded: excluded,
+			Ladder: opt.ladder, ListExcluded: excluded,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))
@@ -778,10 +781,13 @@ func classify(err error) (string, string) {
 func blocksBoard(err error) bool {
 	var challenge *httpclient.ChallengeError
 	var cooldown *httpclient.FamilyCooldownError
+	var status *httpclient.StatusError
 	return errors.As(err, &challenge) || errors.Is(err, httpclient.ErrWorkdayChallengeStop) ||
 		errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) ||
 		errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) ||
-		errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown)
+		errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown) ||
+		errors.Is(err, httpclient.ErrCareerRequest) ||
+		(errors.As(err, &status) && (status.Status == 403 || status.Status == 429))
 }
 
 // VerifyLine is one seed row checked for an India (or India-remote) job.

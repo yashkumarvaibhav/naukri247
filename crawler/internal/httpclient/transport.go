@@ -26,6 +26,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	c := t.client
 	ctx := req.Context()
 	host := req.URL.Host
+	if err := checkCareerURL(ctx, req.URL); err != nil {
+		return nil, err
+	}
 	if err := c.challengeBlock(host); err != nil {
 		return nil, err
 	}
@@ -62,6 +65,10 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		done()
 		return nil, err
 	}
+	if err := c.careerStop(ctx, host); err != nil {
+		done()
+		return nil, err
+	}
 	req = req.Clone(wireCtx)
 	firstWorkday := family == &c.workday && family.lastStart.IsZero()
 	if family != nil {
@@ -88,6 +95,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = res.Body.Close()
 		done()
 		return nil, challenge
+	}
+	if careerRequests(ctx) && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests) {
+		c.stopCareer(ctx, host, &StatusError{Status: res.StatusCode, Path: req.URL.Path})
 	}
 	var rateLimitedUntil time.Time
 	if family != nil && retryable(res.StatusCode) {
