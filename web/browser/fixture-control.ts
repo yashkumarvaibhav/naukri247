@@ -26,7 +26,8 @@ export async function isolateFixtures(request: Pick<APIRequestContext, "get">): 
       await delay(backoff);
       continue;
     }
-    assert.equal(response.status(), 200, "Connected fixture reset must return HTTP 200");
+    const status = response.status();
+    assert.equal(status, 200, `Connected fixture reset returned HTTP ${status}`);
     return;
   }
 }

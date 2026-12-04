@@ -167,7 +167,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Check connected fixture retry contract
         working-directory: web
-        run: node --experimental-strip-types --test browser/fixture-control.test.ts
+        run: node --experimental-strip-types --test browser/fixture-control.unit.ts
       - name: Build production Worker with generated page scripts
         working-directory: web
         run: npm run build
