@@ -34,6 +34,8 @@ func main() {
 		os.Exit(runMigrate())
 	case "crawl":
 		os.Exit(runCrawl(os.Args[2:]))
+	case "backfill-last-checked":
+		os.Exit(runBackfillLastChecked(os.Args[2:]))
 	case "stats":
 		os.Exit(runStats())
 	case "reextract":
@@ -55,6 +57,7 @@ func usage() {
   naukri247 migrate
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
+  naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--report-timezone ZONE] [--dry-run]
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]

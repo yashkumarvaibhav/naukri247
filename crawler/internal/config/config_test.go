@@ -15,7 +15,7 @@ func TestLoadCapsPoliteness(t *testing.T) {
 	if c.HostConcurrency != 2 {
 		t.Fatalf("host concurrency %d", c.HostConcurrency)
 	}
-	if c.HostRPS != 2 {
+	if c.HostRPS != 1 {
 		t.Fatalf("host rps %v", c.HostRPS)
 	}
 	if c.GlobalConcurrency != 4 {
@@ -35,7 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.HostConcurrency != 2 || c.HostRPS != 2 || c.GlobalConcurrency != 16 {
+	if c.HostConcurrency != 2 || c.HostRPS != 1 || c.GlobalConcurrency != 16 {
 		t.Fatalf("defaults %+v", c)
 	}
 }

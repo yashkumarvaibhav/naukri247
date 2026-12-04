@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/zohorecruit"
 )
 
 // Board is one row of the seed list.
@@ -145,4 +146,26 @@ func truth(s string) bool {
 	default:
 		return false
 	}
+}
+
+// ReportBoard is the platform-qualified identity used in scheduled receipts.
+type ReportBoard struct {
+	Platform string
+	Key      string
+}
+
+// ReportBoard distinguishes sites within Workday tenants and Zoho accounts.
+func (b Board) ReportBoard() ReportBoard {
+	key := b.Key()
+	switch b.Platform {
+	case platform.Workday:
+		key += "/" + b.Site
+	case platform.ZohoRecruit:
+		portal := b.Site
+		if portal == "" {
+			portal = zohorecruit.DefaultPortal
+		}
+		key += "/" + portal
+	}
+	return ReportBoard{Platform: b.Platform, Key: key}
 }

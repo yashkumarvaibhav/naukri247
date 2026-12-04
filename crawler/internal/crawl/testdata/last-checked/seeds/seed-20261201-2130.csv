@@ -1,0 +1,7 @@
+company,domain,platform,token,tenant,site,wd,how_found,inactive_reason
+Acme,acme.example,workday,,acme,Careers,wd1,fixture,
+Collision A,a.example,greenhouse,collision,,,,fixture,
+Collision B,b.example,ashby,collision,,,,fixture,
+Partial,partial.example,workday,,partial,Careers,wd1,fixture,
+Confirmed,confirmed.example,lever,confirmed,,,,fixture,
+Paused,paused.example,lever,paused,,,,fixture,paused

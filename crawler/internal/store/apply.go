@@ -48,6 +48,9 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 		return ApplyResult{}, err
 	}
 
+	if err := touchBoard(ctx, tx, in); err != nil {
+		return ApplyResult{}, err
+	}
 	var res ApplyResult
 	if in.NotModified {
 		n, err := s.confirmMisses(ctx, tx, in)
@@ -55,14 +58,16 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 			return ApplyResult{}, err
 		}
 		res.Expired = n
+		if !in.Truncated {
+			if err := confirmSources(ctx, tx, in.BoardID, nil); err != nil {
+				return ApplyResult{}, err
+			}
+		}
 	} else {
 		res, err = s.applyFull(ctx, tx, in)
 		if err != nil {
 			return ApplyResult{}, err
 		}
-	}
-	if err := touchBoard(ctx, tx, in); err != nil {
-		return ApplyResult{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ApplyResult{}, err
@@ -72,26 +77,26 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 
 func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 	status := "ok"
+	etag := in.ETag
 	switch {
-	case in.NotModified:
-		status = "not_modified"
 	case in.Truncated:
 		status = "truncated"
+		etag = ""
+	case in.NotModified:
+		status = "not_modified"
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.boards SET
 			etag = $2,
 			last_status = $3,
 			last_error = '',
-			last_run_at = now(),
+			last_run_at = clock_timestamp(),
+			last_ok_at = CASE WHEN $3 <> 'truncated' THEN clock_timestamp() ELSE last_ok_at END,
 			consecutive_failures = 0,
 			failing = false,
 			workday_excluded = COALESCE($4, workday_excluded)
-		WHERE id = $1
-		  AND (etag IS DISTINCT FROM $2 OR last_status IS DISTINCT FROM $3
-		       OR consecutive_failures <> 0 OR failing OR last_error <> ''
-		       OR workday_excluded IS DISTINCT FROM COALESCE($4, workday_excluded))`,
-		in.BoardID, in.ETag, status, in.WorkdayExcluded)
+		WHERE id = $1`,
+		in.BoardID, etag, status, in.WorkdayExcluded)
 	return err
 }
 
@@ -160,8 +165,28 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		res.Expired += n
+		ids := make([]string, 0, len(seen))
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		if err := confirmSources(ctx, tx, in.BoardID, ids); err != nil {
+			return ApplyResult{}, err
+		}
 	}
 	return res, nil
+}
+
+// A nil list is the 304 case: zero-miss sources belong to the stored complete
+// response. An empty non-nil list is a full response that confirmed no postings.
+func confirmSources(ctx context.Context, tx pgx.Tx, boardID int64, ids []string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.job_sources AS s
+		SET last_seen_at = b.last_ok_at
+		FROM jobs.boards AS b
+		WHERE b.id = $1 AND s.board_id = b.id AND s.missed_runs = 0
+		  AND ($2::text[] IS NULL OR s.source_job_id = ANY ($2))
+		  AND (s.last_seen_at IS NULL OR s.last_seen_at < b.last_ok_at)`, boardID, ids)
+	return err
 }
 
 func cleanPosting(p Posting) Posting {

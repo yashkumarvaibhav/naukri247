@@ -47,6 +47,8 @@ func TestPublishedJobsView(t *testing.T) {
 	insert("US only", []string{"software_it"}, []string{"US"}, "", false)
 	insert("Not tech", []string{}, []string{"IN"}, "", false)
 
+	confirmFixtureJobs(t, s, companyID)
+
 	var count int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_jobs`).Scan(&count); err != nil {
 		t.Fatal(err)

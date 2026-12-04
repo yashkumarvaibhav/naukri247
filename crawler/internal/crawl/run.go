@@ -692,17 +692,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 }
 
 func boardKey(b seed.Board) string {
-	switch b.Platform {
-	case platform.Workday:
-		return b.Tenant + "/" + b.Site
-	case platform.ZohoRecruit:
-		portal := b.Site
-		if portal == "" {
-			portal = zohorecruit.DefaultPortal
-		}
-		return b.Token + "/" + portal
-	}
-	return b.Key()
+	return b.ReportBoard().Key
 }
 
 func boardLabel(b seed.Board) string {

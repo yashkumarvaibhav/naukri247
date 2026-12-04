@@ -43,14 +43,6 @@ func (s *Store) jobCTID(ctx context.Context, id int64) (string, error) {
 	return ctid, err
 }
 
-func (s *Store) sourceCTID(ctx context.Context, boardID int64, sourceID string) (string, error) {
-	var ctid string
-	err := s.pool.QueryRow(ctx, `
-		SELECT ctid::text FROM jobs.job_sources
-		WHERE board_id = $1 AND source_job_id = $2`, boardID, sourceID).Scan(&ctid)
-	return ctid, err
-}
-
 func sample(id, url, req string) Posting {
 	min := int32(2000000)
 	max := int32(4000000)
@@ -142,10 +134,6 @@ func TestDedupAndChurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcCTID, err := s.sourceCTID(ctx, board1, "g1")
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err = s.ApplyBoard(ctx, ApplyInput{BoardID: board1, CompanyID: companyID, Company: "Acme", Platform: "greenhouse", ETag: "a", Postings: []Posting{p1}})
 	if err != nil {
 		t.Fatal(err)
@@ -154,9 +142,8 @@ func TestDedupAndChurn(t *testing.T) {
 		t.Fatalf("second apply %+v", res)
 	}
 	jobCTID2, _ := s.jobCTID(ctx, jobID)
-	srcCTID2, _ := s.sourceCTID(ctx, board1, "g1")
-	if jobCTID != jobCTID2 || srcCTID != srcCTID2 {
-		t.Fatalf("unchanged posting rewrote rows job %s->%s source %s->%s", jobCTID, jobCTID2, srcCTID, srcCTID2)
+	if jobCTID != jobCTID2 {
+		t.Fatalf("unchanged posting rewrote job row %s->%s", jobCTID, jobCTID2)
 	}
 	p2 := sample("l1", "https://example.com/jobs/1?gh_src=y", "REQ-1")
 	p2.ApplyNorm = "https://example.com/jobs/1"
