@@ -7,8 +7,10 @@
 - The audit of `36fb752` requested two step-up fixes and three UI changes. The fixes are complete
   and verified on this branch.
 - API Actions passed on `c180150134b96ac9f83c6a4ed4898003f07892dc`. Web Actions passed on
-  `8cd6ae12a22032ef3c7b490288b579e1664989df`. These are the latest commits touching their
-  respective paths. The final documentation commit records the evidence.
+  `8cd6ae12a22032ef3c7b490288b579e1664989df` for the re-audit. The connected fixture follow-up
+  below records the subsequent CI verification.
+- The connected fixture follow-up passed API and web Actions on
+  `0cd7c7d9e9a6893dbc0d7f7a8586315acbb14608`, the latest commit touching the fixture or workflows.
 - Release C and its live smoke checks are pending.
 
 ## What changed
@@ -87,6 +89,34 @@ manual key and recovery code values are masked in the published captures.
 
 The deletion queue was verified against the loopback S3 provider. Live R2 cleanup, the production
 ntfy notification and the throwaway-account smoke remain release checks.
+
+## Connected browser fixture reliability
+
+The failing main run `47195282984` (attempt 1) showed a browser `ECONNRESET` at
+`20:25:17 UTC` on 2026-12-03. PostgreSQL logged a deadlock for the fixture's `TRUNCATE` at the same
+instant. An in-flight API request was waiting on `app.users` while the reset waited on
+a lock that request already held. The loopback handler let the exception escape before
+sending a response. [Failed job and PostgreSQL log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47195282984/job/144571552051)
+
+The CI server now drains active servlet requests before taking the reset lock. Normal
+requests can still run concurrently. The startup step waits for the fixture's `/ready`
+endpoint and the API bootstrap endpoint before starting Playwright. Reset requests and
+responses send `Connection: close` to keep reset sockets out of the reuse pool.
+The helper retries only ECONNRESET, ECONNREFUSED and socket hang up
+with 100, 200 and 400 ms backoffs. The server returns HTTP 500 on a reset failure, and
+the helper immediately fails on an unexpected status, timeout or assertion.
+
+The CI-only retry contract check runs with
+`node --experimental-strip-types --test browser/fixture-control.unit.ts` from `web/`.
+It checks transport recovery, four-attempt exhaustion and immediate failure after an
+HTTP error or unrelated exception.
+
+API attempt 2 on `0cd7c7d9e9a6893dbc0d7f7a8586315acbb14608` passed all three retry
+contract tests, 145 Maven tests and 154 connected browser cases against each Worker build.
+Both widths passed the For you case that hit the deadlock in the cited run. The fallback and
+stopped-API checks passed as well. Web Actions also passed on the same SHA.
+[API attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47243017530/attempts/2)
+· [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47243017470)
 
 ## Release order
 
