@@ -278,7 +278,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   crawl and seed verification. Inactive seeds do not generate missing-job observations. 02c-2 adds 197 active
   boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
   and token. Each promoted row records `verified 2026-12-02` in `how_found`. D-090 keeps all 52 Workday
-  seeds paused under D-088.
+  seeds paused under D-088. **02f-f (D-091):** `company` is the employer's display name for every seed,
+  including inactive rows. Prefer a published ATS employer name, then the employer site's title on an
+  owned domain, then a reviewed manual name. Strip recruitment headings and collapse whitespace.
+  Boards sharing a domain must use the same name. CI rejects raw lowercase board or domain slugs,
+  except documented brand spellings, as well as recruitment headings and repeated whitespace.
+  The 02f-f names have row-level provenance in `data/research/02f-f/names.csv`. The crawler upserts
+  names by domain, so changing a display name preserves company and board identity.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
