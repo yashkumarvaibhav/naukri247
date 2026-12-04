@@ -71,7 +71,6 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	req = req.Clone(wireCtx)
-	firstWorkday := family == &c.workday && family.lastStart.IsZero()
 	if family != nil {
 		now := time.Now()
 		family.lastStart = now
@@ -96,7 +95,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		refusal = eightfoldRefusalReceipt(req, res)
 	}
 	c.noteResponse(host, res.StatusCode, refusal)
-	challenged := isChallenge(req, res)
+	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
+	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	challenged := isChallenge(req, res, workday)
 	var rateLimitedUntil time.Time
 	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
 	if family != nil && (!challenged && retryable(res.StatusCode) || eightfoldCooldown) {
@@ -112,9 +113,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	if challenged {
-		challenge := c.markChallenge(host, res.StatusCode, firstWorkday)
-		if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" && robotsHost != host {
-			c.markChallenge(robotsHost, res.StatusCode, false)
+		challenge := c.markChallenge(host, res.StatusCode)
+		if robotsHost != "" && robotsHost != host {
+			c.markChallenge(robotsHost, res.StatusCode)
 		}
 		_ = res.Body.Close()
 		done()

@@ -115,33 +115,60 @@ func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
 	}
 }
 
-func TestFirstWorkdayChallengeStopsFamilyOnly(t *testing.T) {
+func TestWorkdayChallengeStopsFamilyOnly(t *testing.T) {
 	const first = "https://alpha.wd1.myworkdayjobs.com"
 	const second = "https://beta.wd5.myworkdayjobs.com"
-	for _, challengePath := range []string{"/robots.txt", "/jobs"} {
-		t.Run(challengePath, func(t *testing.T) {
-			c := New(Options{WorkdayGap: time.Millisecond, HostRPS: 1000})
+	const detail = "/job/engineer"
+	const redirect = "https://policy.example/workday-robots.txt"
+	for _, tc := range []struct {
+		name       string
+		url        string
+		status     int
+		header     http.Header
+		body       string
+		wireStarts int
+	}{
+		{"first robots request", first + "/robots.txt", http.StatusTooManyRequests,
+			http.Header{"Cf-Mitigated": {"challenge"}}, "", 1},
+		{"list after robots", first + "/jobs", http.StatusTooManyRequests,
+			http.Header{"Cf-Mitigated": {"challenge"}, "Retry-After": {"60"}}, "", 2},
+		{"detail after list", first + detail, http.StatusOK,
+			http.Header{"Content-Type": {"text/html; charset=utf-8"}}, "<title>Just a moment...</title>", 3},
+		{"robots redirect", redirect, http.StatusOK,
+			http.Header{"Content-Type": {"text/html"}}, "<p>Verify you are human</p>", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := New(Options{WorkdayGap: time.Millisecond, HostRPS: 1000, MaxRetries: 3})
+			ctx := context.Background()
+			var starts atomic.Int64
+			ctx = WithRequestCount(ctx, &starts)
 			c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				header := make(http.Header)
-				if strings.HasPrefix(req.URL.String(), first) && req.URL.Path == challengePath {
-					header.Set("cf-mitigated", "challenge")
+				switch req.URL.String() {
+				case tc.url:
+					return &http.Response{StatusCode: tc.status, Header: tc.header, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+				case first + "/robots.txt":
+					if tc.url == redirect {
+						return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {redirect}}, Body: http.NoBody}, nil
+					}
 				}
-				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: http.NoBody}, nil
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 			})}
-			_, err := c.Get(context.Background(), first+"/jobs", nil)
+			_, err := c.PostJSON(ctx, first+"/jobs", []byte(`{}`), nil)
+			if tc.url == first+detail {
+				if err != nil {
+					t.Fatalf("list before detail: %v", err)
+				}
+				_, err = c.Get(ctx, first+detail, nil)
+			}
 			var challenge *ChallengeError
-			if !errors.As(err, &challenge) {
+			if !errors.As(err, &challenge) || challenge.Status != tc.status {
 				t.Fatalf("first tenant: %v", err)
 			}
-			_, err = c.Get(context.Background(), second+"/jobs", nil)
-			if challengePath == "/robots.txt" {
-				if !errors.Is(err, ErrWorkdayChallengeStop) || c.Metrics()["beta.wd5.myworkdayjobs.com"].Requests != 0 {
-					t.Fatalf("second tenant: %v, metrics: %+v", err, c.Metrics())
-				}
-			} else if err != nil {
-				t.Fatalf("a later challenge closed other tenants: %v", err)
+			_, err = c.Get(ctx, second+"/jobs", nil)
+			if !errors.Is(err, ErrWorkdayChallengeStop) || starts.Load() != int64(tc.wireStarts) {
+				t.Fatalf("second tenant: %v, %d requests, want %d", err, starts.Load(), tc.wireStarts)
 			}
-			if _, err := c.Get(context.Background(), "https://other.example/jobs", nil); err != nil {
+			if _, err := c.Get(ctx, "https://other.example/jobs", nil); err != nil {
 				t.Fatalf("other platform: %v", err)
 			}
 		})

@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-var ErrWorkdayChallengeStop = errors.New("first workday request was challenged; stopping the family")
+var ErrWorkdayChallengeStop = errors.New("workday challenge stopped the family for this run")
 
 // ChallengeError records a response that closed a host for this run.
 type ChallengeError struct {
@@ -33,14 +33,17 @@ func (c *Client) challengeBlock(host string) error {
 	if err := c.challenged[challengeKey(host)]; err != nil {
 		return err
 	}
-	name, _, err := net.SplitHostPort(host)
-	if err != nil {
-		name = host
-	}
-	if c.workdayStopped && c.familyFor(name) == &c.workday {
+	if c.workdayStopped && c.isWorkdayHost(host) {
 		return ErrWorkdayChallengeStop
 	}
 	return nil
+}
+
+func (c *Client) isWorkdayHost(host string) bool {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	return c.familyFor(host) == &c.workday
 }
 
 // RetryChallenge prevents a deferred board from starting a late pass after
@@ -58,31 +61,31 @@ func (c *Client) RetryChallenge(err error) error {
 	}
 }
 
-func (c *Client) markChallenge(host string, status int, firstWorkday bool) *ChallengeError {
+func (c *Client) markChallenge(host string, status int) *ChallengeError {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	key := challengeKey(host)
 	if c.challenged[key] == nil {
 		c.challenged[key] = &ChallengeError{Host: host, Status: status}
 	}
-	c.workdayStopped = c.workdayStopped || firstWorkday
+	c.workdayStopped = c.workdayStopped || c.isWorkdayHost(host)
 	return c.challenged[key]
 }
 
-func isChallenge(req *http.Request, res *http.Response) bool {
+func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
 	if _, present := res.Header[http.CanonicalHeaderKey("cf-mitigated")]; present {
 		return true
 	}
 	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
-	careerHTML := careerRequests(req.Context()) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	if !refused && !careerHTML {
+	inspectHTML := (workday || careerRequests(req.Context())) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
+	if !refused && !inspectHTML {
 		return false
 	}
 	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
 	if refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
 		return true
 	}
-	// Sniff a bounded prefix and preserve it for ordinary 403/429 responses.
+	// Sniff a bounded prefix and replay it when the response is not a challenge.
 	const maxPrefix = 32 << 10
 	wire, _ := io.ReadAll(io.LimitReader(res.Body, maxPrefix))
 	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), res.Body), Closer: res.Body}
