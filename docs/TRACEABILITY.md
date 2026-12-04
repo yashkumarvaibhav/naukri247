@@ -614,6 +614,8 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   surveyed robots URL served a sign-in handoff.
 - **CR-11 / CR-12 / CR-13.** `naukri247-discover career-leads` reuses the Common Crawl identity parser.
   `TestCareerLeadsReusesArchiveAndSeedIdentities` covers capture provenance, seed exclusions and URL
-  scrubbing. The [live policy receipts](../data/research/02c-3/live.jsonl) record HTTP and timing
-  evidence. India-tech counts and promotion await eligible sources. The active roster is 525 and
-  forecast 15,635 s. [Task report](reports/02c-3-darwinbox-freshteam.md)
+  scrubbing. D-094 authorizes the Freshteam-only promotion. `TestFreshteamDepartmentCanContainSeveralJobs`
+  covers the grouped-list structure found live. The detail fixture covers canonical URLs with encoded
+  job titles while preserving the linked apply URL. The [D-094 live receipts](../data/research/02c-3/d094-live.jsonl)
+  cover 201 tenant checks and a final cold pass for all 12 promotions. The roster is 537 active boards
+  and the forecast is 15,993 s against 17,100 s. [Task report](reports/02c-3-darwinbox-freshteam.md)

@@ -220,7 +220,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   schema.org `JobPosting` detail page. Migration 020 admits `phenom` boards.
   **02c-3 (D-093).** The Freshteam connector accepts a tenant hostname in `token` and reads its
   signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
-  admits `freshteam`. Release C carries zero Freshteam seeds pending clearance for republication.
+  admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
+  exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
   Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
@@ -346,9 +347,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   active boards before 02f-g, including the three Eightfold sources. 02f-g adds the verified
   Mastercard Phenom board using its existing `mastercard.com` domain and name, for 525 active
   boards. All 52 Workday rows stay paused. [Phenom site review](../data/research/02f-g/sites.csv)
-  **02c-3.** The Common Crawl inventory records 143 Darwinbox and 204 Freshteam leads, including
-  three possible company duplicates held against current seeds. The policy checks qualified zero
-  additional seeds. [Candidate and source receipts](../data/research/02c-3/)
+  **02c-3 (D-094).** The Common Crawl inventory records 143 Darwinbox and 204 Freshteam leads, including
+  three possible company duplicates held against current seeds. Seed promotion requires a complete
+  India-tech verification, a reviewed employer name and identity, and room in the 4 h 45 min forecast.
+  Twelve Freshteam boards qualified with 137 India-tech postings at verification, bringing the roster to
+  537 active boards and the scheduled forecast to 4 h 26 min 33 s.
+  [Candidate and source receipts](../data/research/02c-3/)
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
