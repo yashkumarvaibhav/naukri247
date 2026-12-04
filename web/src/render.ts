@@ -712,14 +712,14 @@ Disallow: /</code></pre>
   });
 }
 
-const hiringSystemNames: Readonly<Record<string, string>> = {
+const hiringSystemNames = new Map(Object.entries({
   ashby: "Ashby", eightfold: "Eightfold", freshteam: "Freshteam", greenhouse: "Greenhouse",
   jsonld: "Company career sites", keka: "Keka", lever: "Lever", phenom: "Phenom",
   smartrecruiters: "SmartRecruiters", workable: "Workable", workday: "Workday", zohorecruit: "Zoho Recruit",
-};
+}));
 
 function hiringSystem(platform: string): string {
-  return Object.hasOwn(hiringSystemNames, platform) ? hiringSystemNames[platform] : platform;
+  return hiringSystemNames.get(platform) ?? platform;
 }
 
 const coverageAlphabet = new Intl.Collator("en-IN", { sensitivity: "base", numeric: true });
