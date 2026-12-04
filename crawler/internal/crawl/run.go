@@ -465,7 +465,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if usesListSignatures(b.Platform) {
+		if usesListSignatures(b) {
 			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
@@ -506,10 +506,12 @@ type sourceHistory struct {
 	excluded map[string]bool
 }
 
-func usesListSignatures(name string) bool {
-	switch name {
+func usesListSignatures(b seed.Board) bool {
+	switch b.Platform {
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
+	case platform.JSONLD:
+		return b.Site == platform.RadancySite
 	default:
 		return false
 	}
@@ -542,7 +544,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var excluded []string
-	if usesListSignatures(b.Platform) {
+	if usesListSignatures(b) {
 		excluded = []string{}
 	}
 	var decisionRows [][]string
@@ -628,6 +630,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
+				if b.Platform == platform.JSONLD && b.Site == platform.RadancySite {
+					place = filter.Decide(toLocs(p.Locations), b.IndiaBased)
+					if !place.Keep {
+						dropLoc++
+						continue
+					}
+				}
 			}
 		}
 		if parse.JobType(p.Employment, p.Title, "") == "unknown" && seen && info.JobType != "" && info.JobType != "unknown" {

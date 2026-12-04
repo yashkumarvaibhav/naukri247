@@ -707,6 +707,12 @@ func TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
 		sample("R-288072", "https://acme.test/job/72?source=career", "ATS72"))
 }
 
+func TestRadancyReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	testCareerReconfirm(t, "jsonld", "https://careers.acme.test/location/india-jobs/87/1269750/2/1", "radancy",
+		sample("896397676109", "https://careers.acme.test/job/pune/engineer/87/896397676109", "R-288001"),
+		sample("896397676110", "https://acme.test/job/72?source=career", "ATS72"))
+}
+
 func testCareerReconfirm(t *testing.T, source, token, site string, career1, career2 Posting) {
 	t.Helper()
 	s := testStore(t)

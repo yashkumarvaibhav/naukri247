@@ -51,6 +51,9 @@ const (
 	Freshteam       = "freshteam"
 )
 
+// RadancySite selects the paginated India reader within the JSON-LD source.
+const RadancySite = "radancy"
+
 var (
 	safeToken      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 	safeWD         = regexp.MustCompile(`^wd[0-9]{1,3}$`)
