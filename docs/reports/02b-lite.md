@@ -5,7 +5,7 @@
 ## Progress
 
 - The source register was recorded before harvesting. Discovery resumed from completed Common Crawl pages under `run02b/`.
-- Discovery covered all 42 archive-and-host combinations and selected 3,000 of 11,934 new supported board identities. The verification resumed at 07:55 IST with 144 prior receipts from `run02b/receipts/`. The active pass writes each board to `run02b/receipts/progress.jsonl`. Seed promotion and the final receipts are pending.
+- Discovery covered all 42 archive-and-host combinations and selected 3,000 of 11,934 new supported board identities. The verification resumed at 07:55 IST with 144 prior receipts from `run02b/receipts/`. The active pass writes each board to `run02b/receipts/progress.jsonl`. The active queue was subsequently interleaved by ATS to overlap waits on independent hosts. Seed promotion and the final receipts are pending.
 - The code passed crawler CI on `01b857562ec34cf610c673cf9a534fa734df6707`. [Crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47251382437)
 
 ## Source policy and discovery
@@ -19,6 +19,10 @@ Common Crawl listed `CC-MAIN-2026-47` and `CC-MAIN-2026-43` as its latest two in
 - **SmartRecruiters** hosted URLs could identify boards. Its jobs API disallows this crawler in robots.txt. Verification records the robots outcome. [API robots.txt](https://api.smartrecruiters.com/robots.txt)
 
 The [source register](../../data/research/02b-lite/sources.csv) records dated findings. The link parser retains board identities and employer domains. It discards listing bodies, tracking parameters and excluded job-site URLs. Workday and unsupported ATS leads contribute distinct counts only.
+
+Both archives are covered across all 42 pattern-and-crawl combinations. Three used the cached CDX pages. The other 39 used 41 successful range reads and 64,676,243 compressed bytes, after two index lookup tables totaling 210,391,951 bytes. The 101 archived Lever captures matching the HTTP 200 filter were robots files. Its one candidate came from engineerHUB.
+
+The archive and public link samples identified 11,934 distinct new supported board identities, 3,689 Workday board identities, 10,604 unreadable ATS identities, and 95 company domains whose outbound link did not identify a supported ATS. The 3,000-board cap applied to the verification queue. Existing seed board identities are excluded from these totals.
 
 ## Verification and budget method
 

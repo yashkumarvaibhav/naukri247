@@ -1,6 +1,7 @@
 """Run the database-free seeds verifier with checkpoints on Mudit's server."""
 import csv
 import datetime as dt
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -67,11 +68,17 @@ def verify(candidate_file):
                ROBOTS_CACHE_DIR=str((RUN / "robots").resolve()), GOMAXPROCS="2", GOMEMLIMIT="1200MiB")
     for var in ("NAUKRI247_ENV_FILE", "DATABASE_URL", "HEALTHCHECKS_PING_URL"):
         env.pop(var, None)
+    # Keep each platform's discovery ranking, but service their independent
+    # hosts together so slow family queues do not stall the entire inventory.
+    by_platform = {}
+    for row in queue:
+        by_platform.setdefault(row["platform"], []).append(row)
     pending = RUN / "verify-pending.csv"
     with pending.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
-        writer.writerows(queue)
+        for wave in zip_longest(*by_platform.values()):
+            writer.writerows(row for row in wave if row is not None)
 
     next_start = max((line.get("RetryAtUnix", 0) for line in saved), default=0)
     while time.time() < next_start and safe_window():
