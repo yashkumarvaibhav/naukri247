@@ -852,7 +852,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
     assertEquals(
         List.of(
-            "catalog_status", "published_coverage_boards", "published_jobs", "published_matching_jobs"),
+            "catalog_status",
+            "published_coverage_boards",
+            "published_jobs",
+            "published_matching_jobs"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
