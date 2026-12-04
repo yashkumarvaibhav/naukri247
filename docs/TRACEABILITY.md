@@ -623,8 +623,8 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 ## 03b — public coverage (D-060, D-093)
 
 - **LJ-12 / DM-1 / RL-4.** Migration 022 and `PublishCoverageRoster` publish the active seed roster.
-  `TestCoverageRosterFollowsTheConfiguredSeeds` covers the 525 configured boards, paused Workday
-  exclusion, roster replacement and historical board retention. `ops/verify-api-role.sql` checks the
+  `TestCoverageRosterFollowsTheConfiguredSeeds` counts the active boards in the configured CSV and
+  checks inactive exclusion, roster replacement and historical board retention. `ops/verify-api-role.sql` checks the
   read-only view grant and isolation from underlying jobs tables.
 - **LJ-12 / D-045.** `CoverageController` reads the published job, coverage and freshness views.
   `publicCoverageMatchesPublishedJobsAndIncludesOnlyTheActiveRoster` checks aggregate counts, the
@@ -634,3 +634,22 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   search. `coverage.test.ts` checks the cookie-free upstream request, cache TTL, public projection,
   and the IST day boundary. `coverage.spec.ts` checks live navigation, search, API-down rendering
   and layout at 360, 701, 1440 and 1920 CSS px. [Task report](reports/03b-coverage-page.md)
+
+## 02f-h Own career sites under the D-096 terms exception
+
+- **CR-1 / CR-3 / CR-5.** Phenom supports the public global locale and a signed-out embedded
+  detail when the page omits JobPosting. It requires the matching posting and requisition and
+  checks the publisher's open, external and end-date fields. The Radancy reader uses the existing
+  JSON-LD platform, follows only links to the next India country page, and validates detail identity
+  and location. `TestPublicEmbeddedDetailRequiresMatchingOpenExternalJob` and
+  `TestRadancyReadsIndiaPagesAndOnlyFetchesNewOrChangedDetails` cover those paths and unchanged,
+  changed and non-India postings.
+- **CR-2 / CR-8 / CR-11.** Both readers use the same career HTTP guard.
+  `TestRadancyReconfirmsPausedWorkdayJobsWithoutDuplicates` joins replacement postings to existing
+  jobs by requisition and normalized apply URL. The seed uses each existing display name and
+  domain and records D-096 and the terms URL. The company display-name and paused Workday guards
+  run in crawler CI. SPEC §4 records the one-line opt-out and crawler update.
+- **CR-12 / CR-13 / LJ-12.** [Live board receipts](../data/research/02f-h/live.csv) record bounded
+  JSONL crawls and [scheduled receipts](../data/research/02f-h/scheduled.csv) preserve the baseline
+  read from the server. `TestCoverageRosterFollowsTheConfiguredSeeds` derives the count from the
+  seed and checks removal of an opted-out board. [Task report](reports/02f-h-terms-exception-boards.md)

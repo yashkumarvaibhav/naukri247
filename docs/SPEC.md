@@ -240,12 +240,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   robots policy, terms and complete listing permit the crawl.
   **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
   The connector reads the site's embedded search JSON and each selected posting's public
-  schema.org `JobPosting` detail page. Migration 020 admits `phenom` boards.
+  schema.org `JobPosting` detail page. It accepts the public `/global/en/` locale.
+  If a page omits JobPosting, its embedded Phenom detail must identify the same posting and requisition,
+  explicitly mark it open and external, and include a current description. Migration 020 admits
+  `phenom` boards.
   **02c-3 (D-093).** The Freshteam connector accepts a tenant hostname in `token` and reads its
   signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
   exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
   Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
+  **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
+  Qualcomm. A board still needs a complete, permitted India-tech crawl to qualify. Each promoted seed
+  records D-096 and its terms URL. Radancy's public India HTML reader uses `platform=jsonld` and
+  `site=radancy`. [Scope and verification](reports/02f-h-terms-exception-boards.md)
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
   (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
@@ -289,8 +296,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Overlapping pages can recover repeated positions across page boundaries. The crawler requires
   the same declared total and a matching count of distinct job IDs. A conflicting row, lost
   country filter, incomplete list or 100-page bound prevents a complete confirmation.
-  The persisted list signature includes locations and the description teaser, so only new
+  The persisted Phenom list signature includes locations and the description teaser, so only new
   or changed eligible listings fetch details. A valid detail must carry the list's requisition ID.
+  Radancy follows the next numbered link on the India country listing, checks the stated totals and
+  distinct posting IDs, and hashes the visible list card and job URL. It reads public JobPosting
+  details for new or changed candidate postings. The detail confirms India eligibility and supplies the
+  employer requisition for CR-8. An incomplete list or unverified detail cannot confirm the board.
   Freshteam applies the India filter and title triage from the visible list before fetching details.
   The default template serves its filters in the HTML. The reader accepts only an explicit same-tenant
   next page with the next numeric `page` value, within a 40-page cap. Invalid pages, repeated IDs and
@@ -376,6 +387,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Twelve Freshteam boards qualified with 137 India-tech postings at verification, bringing the roster to
   537 active boards and the scheduled forecast to 4 h 26 min 33 s.
   [Candidate and source receipts](../data/research/02c-3/)
+  **Company opt-out.** Set `inactive_reason=company_opt_out_YYYY-MM-DD` in the affected active line
+  of `data/seed_boards.csv`, using the request date, then run the standard crawler update with the
+  approved commit (`bash tools/release/crawler-update.sh <full-sha>` from the orchestration folder).
+  The updated crawler skips that board and replaces the public coverage roster at the next scheduled
+  run. Historic sources follow CR-17 and LJ-11. The public `/bot` policy gives companies the
+  `privacy@naukri247.tech` opt-out address and the crawler-specific robots.txt directive.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
