@@ -26,6 +26,7 @@ const listPath = "/jobs"
 const maxPages = 40
 
 var detailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/[A-Za-z0-9_-]{1,255}/?$`)
+var canonicalDetailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/[^/]+/?$`)
 
 type Source struct{}
 
@@ -186,13 +187,28 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return fmt.Errorf("%w: missing Freshteam JobPosting detail", platform.ErrInvalidPortal)
 	}
 	detail := jobs[0]
-	if _, detailID := jobLink(portal, detail.ApplyURL); detailID != id || !strings.EqualFold(strings.Join(strings.Fields(detail.Title), " "), p.Title) {
+	if canonicalJobID(portal, detail.ApplyURL) != id || !strings.EqualFold(strings.Join(strings.Fields(detail.Title), " "), p.Title) {
 		return fmt.Errorf("%w: Freshteam detail differs from list identity", platform.ErrInvalidPortal)
 	}
 	p.RequisitionID, p.PostedAt = detail.RequisitionID, detail.PostedAt
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	p.Employment, p.NeedsDetail = detail.Employment, false
 	return nil
+}
+
+// Freshteam JobPosting JSON-LD can use an encoded title in place of the list
+// slug. Only the tenant and ID identify that posting. The request and apply
+// link still use the validated, actually linked list route.
+func canonicalJobID(base *url.URL, raw string) string {
+	u, err := base.Parse(raw)
+	if err != nil || !sameOrigin(base, u) {
+		return ""
+	}
+	match := canonicalDetailPath.FindStringSubmatch(u.EscapedPath())
+	if match == nil {
+		return ""
+	}
+	return match[1]
 }
 
 func jobLink(base *url.URL, raw string) (string, string) {
