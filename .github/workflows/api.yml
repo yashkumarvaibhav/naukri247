@@ -178,6 +178,12 @@ jobs:
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-tracker
         run: npx playwright test browser/tracker.spec.ts --output=test-results/production-tracker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-tracker-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-tracker/**/tracker-*-*-*.png
+          if-no-files-found: error
       - name: Connected Worker-to-API account flows at 360px and desktop
         working-directory: web
         env:
@@ -299,12 +305,6 @@ jobs:
           name: naukri247-coverage-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/coverage-*-*.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: naukri247-tracker-${{ github.sha }}
-          retention-days: 30
-          path: web/test-results/production-tracker/**/tracker-*-*-*.png
           if-no-files-found: error
       - name: Committed Java source matches CI formatting
         run: git diff --exit-code -- api/src

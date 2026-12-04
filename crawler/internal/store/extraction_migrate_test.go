@@ -52,6 +52,18 @@ func TestFreshExtractionMigration(t *testing.T) {
 	if !details {
 		t.Fatal("missing details")
 	}
+
+	// The version write follows the DDL. Simulate an interruption between them.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.schema_migrations WHERE version = '024'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var reapplied bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM jobs.schema_migrations WHERE version = '024')`).Scan(&reapplied); err != nil || !reapplied {
+		t.Fatalf("reapply migration 024: applied=%v err=%v", reapplied, err)
+	}
 }
 
 func TestUpgradeFrom003PreservesRows(t *testing.T) {
