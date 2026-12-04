@@ -25,7 +25,7 @@ public class FakeProviders implements AutoCloseable {
   final AtomicInteger exchanges = new AtomicInteger();
   final AtomicReference<CountDownLatch> jobsWait = new AtomicReference<>();
   volatile java.util.function.BiConsumer<String, String> statusChange = (email, status) -> {};
-  volatile Runnable isolate = () -> {};
+  volatile Runnable isolate;
   volatile java.util.function.LongConsumer advance = seconds -> {};
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();
   volatile String name;
@@ -143,11 +143,28 @@ public class FakeProviders implements AutoCloseable {
             reply(e, 200, "{}");
           });
       server.createContext(
+          "/ready",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            reply(e, isolate == null ? 503 : 200, "{}");
+          });
+      server.createContext(
           "/isolate",
           e -> {
-            isolate.run();
-            mail.clear();
-            mode = "valid";
+            e.getResponseHeaders().set("Connection", "close");
+            var reset = isolate;
+            if (reset == null) {
+              reply(e, 503, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            try {
+              reset.run();
+            } catch (RuntimeException ex) {
+              System.getLogger(FakeProviders.class.getName())
+                  .log(System.Logger.Level.ERROR, "Connected fixture reset failed", ex);
+              reply(e, 500, "{\"code\":\"fixture_reset_failed\"}");
+              return;
+            }
             reply(e, 200, "{}");
           });
       server.createContext(

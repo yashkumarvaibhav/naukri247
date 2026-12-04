@@ -4,8 +4,11 @@ import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.*;
+import org.springframework.core.Ordered;
 
 /**
  * Launched only by the CI browser job using target/test-classes; no fake providers in production.
@@ -30,21 +33,31 @@ public class CiServer {
     }
 
     @Bean
-    Filter holdJobsList() {
-      return (request, response, chain) -> {
-        if (request instanceof HttpServletRequest http
-            && "/api/jobs".equals(http.getRequestURI())) {
-          var wait = PROVIDERS.jobsWait.get();
-          if (wait != null) {
+    FilterRegistrationBean<Filter> connectedRequests() {
+      Filter filter =
+          (request, response, chain) -> {
+            var lock = REQUESTS.readLock();
+            lock.lock();
             try {
-              wait.await(3, TimeUnit.SECONDS);
-            } catch (InterruptedException interrupted) {
-              Thread.currentThread().interrupt();
+              if (request instanceof HttpServletRequest http
+                  && "/api/jobs".equals(http.getRequestURI())) {
+                var wait = PROVIDERS.jobsWait.get();
+                if (wait != null) {
+                  try {
+                    wait.await(3, TimeUnit.SECONDS);
+                  } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                  }
+                }
+              }
+              chain.doFilter(request, response);
+            } finally {
+              lock.unlock();
             }
-          }
-        }
-        chain.doFilter(request, response);
-      };
+          };
+      var registration = new FilterRegistrationBean<>(filter);
+      registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+      return registration;
     }
 
     @Bean
@@ -71,6 +84,8 @@ public class CiServer {
     }
   }
 
+  // Drain in-flight servlet requests before TRUNCATE takes exclusive locks on the app tables.
+  private static final ReentrantReadWriteLock REQUESTS = new ReentrantReadWriteLock(true);
   static final AdjustableClock CLOCK = new AdjustableClock();
   static final FakeProviders PROVIDERS = new FakeProviders(8799);
 
@@ -103,14 +118,22 @@ public class CiServer {
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     PROVIDERS.isolate =
         () -> {
-          // Keep IDs distinct across browser scenarios. Jobs keeps per-user limits in memory.
-          context
-              .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
-              .execute(
-                  "TRUNCATE"
-                      + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts,app.erased_account_ip_attempts"
-                      + " CONTINUE IDENTITY CASCADE");
-          CLOCK.offset.set(0);
+          var lock = REQUESTS.writeLock();
+          lock.lock();
+          try {
+            // Keep IDs distinct across browser scenarios. Jobs keeps per-user limits in memory.
+            context
+                .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+                .execute(
+                    "TRUNCATE"
+                        + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts,app.erased_account_ip_attempts"
+                        + " CONTINUE IDENTITY CASCADE");
+            CLOCK.offset.set(0);
+            PROVIDERS.mail.clear();
+            PROVIDERS.mode = "valid";
+          } finally {
+            lock.unlock();
+          }
         };
   }
 }

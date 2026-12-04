@@ -1,3 +1,4 @@
+import { isolateFixtures } from "./fixture-control.ts";
 import { expect, test } from "./ci-test.ts";
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
 import { createHmac } from "node:crypto";
@@ -83,7 +84,7 @@ function token(secret: string, epoch: number): string {
   const hmac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest(); const offset = hmac[hmac.length - 1]! & 15;
   return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1000000).toString().padStart(6, "0");
 }
-test.beforeEach(async ({ request }) => { expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200); });
+test.beforeEach(async ({ request }) => { await isolateFixtures(request); });
 test("ordered email signup, optional skip, automatic signin and persistent profile nudge", async ({ page, request }, info) => {
   await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await expect(page.locator('.nav a[href="/signin"]')).toHaveAttribute("aria-current", "page"); await checkPasswordEyes(page, ["Password"]); await capture(page, info, "01-signin");
   await page.getByRole("link", { name: "Create an account" }).click();

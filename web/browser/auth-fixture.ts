@@ -1,8 +1,9 @@
+import { isolateFixtures } from "./fixture-control.ts";
 import { expect } from "./ci-test.ts";
 import type { APIRequestContext, Page } from "@playwright/test";
 export const FIXTURE_PASSWORD = "River lanterns in November 2026";
 export async function isolatedSession(page: Page, request: APIRequestContext, label: string, acknowledge = true): Promise<{ email: string; username: string }> {
-  expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200);
+  await isolateFixtures(request);
   const username = label.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 30), email = username + "@example.test";
   await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   const boot = await (await page.request.get("/api/auth/bootstrap")).json() as { csrf: string };

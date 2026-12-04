@@ -147,7 +147,11 @@ jobs:
           NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then exit 0; fi
+            if curl -fsS --max-time 2 http://127.0.0.1:8799/ready > /dev/null \
+              && curl -fsS --max-time 2 http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then
+              exit 0
+            fi
+            kill -0 "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")" || break
             sleep 1
           done
           tail -n 40 "$RUNNER_TEMP/naukri247-ci-api.log"
@@ -161,6 +165,9 @@ jobs:
           npm run prepare:fixture
           printf 'NAUKRI247_API_ORIGIN="http://127.0.0.1:8788"\nNAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
           npx playwright install --with-deps chromium
+      - name: Check connected fixture retry contract
+        working-directory: web
+        run: node --experimental-strip-types --test browser/fixture-control.test.ts
       - name: Build production Worker with generated page scripts
         working-directory: web
         run: npm run build

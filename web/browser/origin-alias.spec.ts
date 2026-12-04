@@ -1,9 +1,10 @@
+import { isolateFixtures } from "./fixture-control.ts";
 import { expect, test } from "./ci-test.ts";
 const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
 test.skip(!connected, "Connected API job supplies ephemeral providers and Postgres");
 
 test("served loopback alias establishes canonical browser origin before Google state and safe job return", async ({ page, request }) => {
-  expect((await request.get("http://127.0.0.1:8799/isolate")).status()).toBe(200);
+  await isolateFixtures(request);
   const canonical = "http://127.0.0.1:4173", alias = "http://localhost:4173";
   const destination = "/jobs/9001?from=%2Fjobs%3Fq%3Dpaypal";
   const path = "/signin?next=" + encodeURIComponent(destination);
