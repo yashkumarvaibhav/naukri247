@@ -270,6 +270,7 @@ func runSeeds(args []string) int {
 	keep := fs.String("keep", "", "write boards that returned an India job")
 	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40)")
 	report := fs.String("report", "", "write every verification result as JSON")
+	httpReport := fs.String("http-report", "", "write verification HTTP status counts by host as JSON")
 	countTech := fs.Bool("count-tech", false, "count all confirmed India tech jobs by employment type")
 	checkpoint := fs.String("checkpoint", "", "append completed verification results as JSONL")
 	workers := fs.Int("workers", 8, "concurrent board verification tasks (maximum 32)")
@@ -305,8 +306,9 @@ func runSeeds(args []string) int {
 		progress = json.NewEncoder(f)
 	}
 	var checkpointErr error
+	client := newClient(cfg)
 	lines, err := crawl.Verify(ctx, crawl.Options{
-		Client: newClient(cfg), Seeds: boards,
+		Client: client, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages, CountTech: *countTech, VerifyWorkers: *workers,
@@ -354,6 +356,15 @@ func runSeeds(args []string) int {
 		}
 	}
 	fmt.Printf("verify ok=%d empty=%d dead=%d robots=%d\n", ok, empty, dead, robots)
+	if *httpReport != "" {
+		data, err := json.MarshalIndent(client.Metrics(), "", "  ")
+		if err != nil {
+			return 1
+		}
+		if err := os.WriteFile(*httpReport, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+			return 1
+		}
+	}
 	if *report != "" {
 		data, err := json.MarshalIndent(lines, "", "  ")
 		if err != nil {

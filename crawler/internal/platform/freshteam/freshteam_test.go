@@ -58,7 +58,7 @@ func TestPublicListDetailAndPagination(t *testing.T) {
 	client := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test (+https://naukri247.tech/bot)"})
 	source := Source{}
 	out, err := source.Fetch(ctx, client, board)
-	if err != nil || out.Truncated || len(out.Postings) != 2 {
+	if err != nil || out.Truncated || len(out.Postings) != 2 || out.BoardName != "Acme Careers" {
 		t.Fatalf("list %+v: %v", out, err)
 	}
 	p := out.Postings[0]

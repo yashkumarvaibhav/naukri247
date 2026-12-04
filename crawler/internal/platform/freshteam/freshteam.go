@@ -49,9 +49,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if err != nil {
 			return platform.Result{}, err
 		}
-		postings, next, err := parseList(body, pageURL, page)
+		postings, next, name, err := parseList(body, pageURL, page)
 		if err != nil {
 			return platform.Result{}, err
+		}
+		if page == 1 {
+			out.BoardName = name
 		}
 		for _, p := range postings {
 			if seen[p.SourceJobID] {
@@ -74,19 +77,22 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	return out, nil
 }
 
-func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *url.URL, error) {
+func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *url.URL, string, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var (
 		postings []platform.Posting
 		lists    int
 		empty    bool
 		next     *url.URL
+		name     string
 	)
 	for node := range root.Descendants() {
 		switch {
+		case node.Type == html.ElementNode && node.Data == "title":
+			name = text(node)
 		case hasClass(node, "job-role-list"):
 			lists++
 			for card := range node.Descendants() {
@@ -95,7 +101,7 @@ func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *ur
 				}
 				p, ok := cardPosting(card, pageURL)
 				if !ok {
-					return nil, nil, fmt.Errorf("%w: malformed Freshteam job card", platform.ErrInvalidPortal)
+					return nil, nil, "", fmt.Errorf("%w: malformed Freshteam job card", platform.ErrInvalidPortal)
 				}
 				postings = append(postings, p)
 			}
@@ -105,20 +111,20 @@ func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *ur
 			slices.Contains(strings.Fields(attr(node, "rel")), "next"):
 			link, err := pageURL.Parse(attr(node, "href"))
 			if err != nil || !sameOrigin(pageURL, link) || link.EscapedPath() != listPath || link.Fragment != "" {
-				return nil, nil, fmt.Errorf("%w: unexpected Freshteam pagination URL", platform.ErrInvalidPortal)
+				return nil, nil, "", fmt.Errorf("%w: unexpected Freshteam pagination URL", platform.ErrInvalidPortal)
 			}
 			query, err := url.ParseQuery(link.RawQuery)
 			if err != nil || len(query) != 1 || len(query["page"]) != 1 || query.Get("page") != strconv.Itoa(page+1) ||
 				(next != nil && next.String() != link.String()) {
-				return nil, nil, fmt.Errorf("%w: invalid Freshteam page sequence", platform.ErrInvalidPortal)
+				return nil, nil, "", fmt.Errorf("%w: invalid Freshteam page sequence", platform.ErrInvalidPortal)
 			}
 			next = link
 		}
 	}
 	if lists == 0 || (len(postings) == 0 && (!empty || page > 1 || next != nil)) {
-		return nil, nil, fmt.Errorf("%w: missing Freshteam list envelope", platform.ErrInvalidPortal)
+		return nil, nil, "", fmt.Errorf("%w: missing Freshteam list envelope", platform.ErrInvalidPortal)
 	}
-	return postings, next, nil
+	return postings, next, name, nil
 }
 
 func cardPosting(card *html.Node, pageURL *url.URL) (platform.Posting, bool) {
