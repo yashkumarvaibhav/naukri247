@@ -1369,7 +1369,15 @@ func TestDarwinboxRequestsOnlyNewOrChangedIndiaTechDetails(t *testing.T) {
 			t.Fatalf("pass %d: summary %+v, postings %+v, error %v", run, summary, fake.postings, err)
 		}
 		signature := fake.postings[0].ListSignature
-		if signature == "" || (signature == history["india"].ListSignature) != (run == 1) {
+		if run == 1 {
+			// The store preserves the previous signature when a pass reuses
+			// the stored detail and supplies no replacement.
+			if signature != "" {
+				t.Fatal("unchanged pass unexpectedly replaced its stored signature")
+			}
+			continue
+		}
+		if signature == "" || signature == history["india"].ListSignature {
 			t.Fatalf("pass %d: unexpected list signature", run)
 		}
 		history["india"] = store.SourceInfo{Stored: true, ListSignature: signature}
