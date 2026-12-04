@@ -168,6 +168,12 @@ func careerPath(path string) bool {
 	return false
 }
 
+// ParseJobPostings reads schema.org JobPosting objects from one public page.
+func ParseJobPostings(body, page string, now time.Time) ([]platform.Posting, bool) {
+	postings, _, broken := parseHTML(body, page, now)
+	return postings, broken
+}
+
 func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, bool) {
 	doc, err := html.Parse(strings.NewReader(body))
 	if err != nil {

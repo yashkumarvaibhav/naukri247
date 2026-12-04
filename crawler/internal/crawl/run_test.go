@@ -5,11 +5,13 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1041,5 +1043,70 @@ func TestEightfoldFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 	}
 	if details.Load() != 2 {
 		t.Fatalf("detail requests=%d", details.Load())
+	}
+}
+
+func TestPhenomOnlyFetchesChangedIndiaDetails(t *testing.T) {
+	var phase, detailCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: */apply\n")
+		case "/us/en/search-results":
+			list := `<script>phApp.ddo={"eagerLoadRefineSearch":{"status":200,"totalHits":3,"hits":3,"data":{
+				"ui_selections":{"country":["India"]},"jobs":[
+				{"jobId":"R-1","reqId":"R-1","title":"Software Engineer","location":"Singapore","country":"Singapore","multi_location":["Singapore","Pune, India"],"descriptionTeaser":"Build APIs."},
+				{"jobId":"R-2","reqId":"R-2","title":"Software Engineer","location":"Remote - Canada","country":"Canada","remote":true},
+				{"jobId":"R-3","reqId":"R-3","title":"Software Engineer","location":"Remote - India","country":"India","remote":true}
+			]}}};</script>`
+			if phase.Load() == 2 {
+				list = strings.Replace(list, "Build APIs.", "Build and operate APIs.", 1)
+			}
+			_, _ = io.WriteString(w, list)
+		case "/us/en/job/R-1", "/us/en/job/R-3":
+			detailCalls.Add(1)
+			id := strings.TrimPrefix(r.URL.Path, "/us/en/job/")
+			_, _ = fmt.Fprintf(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","description":"<p>Build Go and PostgreSQL services.</p>","identifier":{"value":%q},"employmentType":"FULL_TIME"}</script>`, id)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	client := testClient()
+	history := map[string]store.SourceInfo{}
+	for run, requests := range []int{4, 1, 2} {
+		phase.Store(int32(run)) // #nosec G115 -- three fixture passes.
+		fake := &fakeApply{known: history}
+		summary, err := Run(context.Background(), Options{
+			Client: client, Applier: fake, BaseURL: server.URL, Out: io.Discard,
+			Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "phenom",
+				Token: "https://careers.acme.test/us/en/search-results?qcountry=India"}},
+		})
+		if err != nil || summary.DropLocation != 1 || len(summary.BoardEffort) != 1 ||
+			summary.BoardEffort[0].Requests != requests || len(fake.postings) != 2 {
+			t.Fatalf("run=%d summary=%+v postings=%+v err=%v", run, summary, fake.postings, err)
+		}
+		first, remote := fake.postings[0], fake.postings[1]
+		if first.SourceJobID != "R-1" || !slices.Contains(first.Locations, "Pune") ||
+			remote.SourceJobID != "R-3" || remote.RemoteScope != "india" {
+			t.Fatalf("wrong India selection: %+v", fake.postings)
+		}
+		if run == 2 && (first.ListSignature == "" || first.ListSignature == history["R-1"].ListSignature) {
+			t.Fatal("edited list teaser did not refresh the detail signature")
+		}
+		if run == 0 {
+			for _, posting := range fake.postings {
+				history[posting.SourceJobID] = store.SourceInfo{
+					Stored: true, JobType: "full-time", ListSignature: posting.ListSignature,
+					Locations: posting.Locations, CountryCodes: posting.CountryCodes,
+					WorkMode: posting.WorkMode, RemoteScope: posting.RemoteScope,
+				}
+			}
+		}
+	}
+	if detailCalls.Load() != 3 {
+		t.Fatalf("detail requests=%d", detailCalls.Load())
 	}
 }

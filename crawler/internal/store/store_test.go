@@ -695,18 +695,31 @@ func TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries(t *testin
 }
 
 func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	testCareerReconfirm(t, "eightfold", "https://careers.acme.test", "acme.test",
+		sample("896397676109", "https://careers.acme.test/careers/job/896397676109", "R-288001"),
+		sample("896397676110", "https://acme.test/job/72?source=career", "ATS72"))
+}
+
+func TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
+	testCareerReconfirm(t, "phenom", "https://careers.acme.test/us/en/search-results?qcountry=India", "",
+		sample("R-288001", "https://careers.acme.test/us/en/job/R-288001", "R-288001"),
+		sample("R-288072", "https://acme.test/job/72?source=career", "ATS72"))
+}
+
+func testCareerReconfirm(t *testing.T, source, token, site string, career1, career2 Posting) {
+	t.Helper()
 	s := testStore(t)
 	ctx := context.Background()
 	companyID, workdayID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "workday", "", "acme", "Careers", "wd5", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sameCompanyID, careerID, err := s.EnsureBoard(ctx, "Acme", "acme.test", "eightfold", "https://careers.acme.test", "", "acme.test", "", false)
+	sameCompanyID, careerID, err := s.EnsureBoard(ctx, "Acme", "acme.test", source, token, "", site, "", false)
 	if err != nil || sameCompanyID != companyID || careerID == workdayID {
 		t.Fatalf("company %d/%d boards %d/%d: %v", companyID, sameCompanyID, workdayID, careerID, err)
 	}
 	const url = "https://acme.test/job/72"
-	first := sample("workday-1", "https://acme.wd5.myworkdayjobs.com/Careers/job/JR1234", "JR1234")
+	first := sample("workday-1", "https://acme.wd5.myworkdayjobs.com/Careers/job/R-288001", "R-288001")
 	second := sample("workday-2", url+"?utm_source=workday", "JR72")
 	first.ApplyNorm, second.ApplyNorm = normalize.ApplyURL(first.ApplyURL), normalize.ApplyURL(second.ApplyURL)
 	result, err := s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: workdayID, Platform: "workday", Postings: []Posting{first, second}})
@@ -723,10 +736,8 @@ func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs WHERE company = 'Acme'").Scan(&published); err != nil || published != 0 {
 		t.Fatalf("prior publication count=%d err=%v", published, err)
 	}
-	career1 := sample("896397676109", "https://careers.acme.test/careers/job/896397676109", "JR1234")
-	career2 := sample("896397676110", url+"?source=career", "ATS72")
 	career1.ApplyNorm, career2.ApplyNorm = normalize.ApplyURL(career1.ApplyURL), normalize.ApplyURL(career2.ApplyURL)
-	result, err = s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: careerID, Platform: "eightfold", Postings: []Posting{career1, career2}})
+	result, err = s.ApplyBoard(ctx, ApplyInput{CompanyID: companyID, Company: "Acme", BoardID: careerID, Platform: source, Postings: []Posting{career1, career2}})
 	if err != nil || result.New != 0 || result.Merged != 2 {
 		t.Fatalf("career apply %+v %v", result, err)
 	}

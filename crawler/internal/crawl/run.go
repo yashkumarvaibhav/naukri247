@@ -27,6 +27,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
@@ -405,6 +406,8 @@ func connector(name string) (platform.Source, bool) {
 		return jsonld.Source{}, true
 	case platform.Eightfold:
 		return eightfold.Source{}, true
+	case platform.Phenom:
+		return phenom.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:
@@ -459,7 +462,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if b.Platform == platform.Workday || b.Platform == platform.Eightfold {
+		if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
 			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
@@ -527,7 +530,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var excluded []string
-	if b.Platform == platform.Workday || b.Platform == platform.Eightfold {
+	if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
 		excluded = []string{}
 	}
 	var decisionRows [][]string

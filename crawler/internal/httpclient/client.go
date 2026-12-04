@@ -287,6 +287,9 @@ func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	if err := checkCareerURL(req.Context(), req.URL); err != nil {
 		return err
 	}
+	if careerRequests(req.Context()) {
+		req.Header.Del("Referer")
+	}
 	// len(via) is how many requests have already completed. Rejecting at 6
 	// stops the 6th redirect and allows 5.
 	if len(via) >= 6 {
