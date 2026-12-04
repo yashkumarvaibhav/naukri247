@@ -268,7 +268,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
   no sources left is **deleted right away** after calling the pre-delete hook (the tracker snapshots jobs users
   applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
-  count as missing. An empty or invalid Keka or Zoho portal is a board failure and contributes no misses.
+  count as missing. A company rename updates matching expiry fingerprints in the same transaction and
+  preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
+  and contributes no misses.
   A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
