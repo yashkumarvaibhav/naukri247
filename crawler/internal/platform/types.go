@@ -48,6 +48,7 @@ const (
 	ZohoRecruit     = "zohorecruit"
 	Eightfold       = "eightfold"
 	Phenom          = "phenom"
+	Freshteam       = "freshteam"
 )
 
 var (
@@ -59,8 +60,9 @@ var (
 	kekaTenant = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	// Zoho Recruit boards are the company's full careers host. This lite pass
 	// reads only the .com and .in data centres named in D-067.
-	zohoHost   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zohorecruit\.(?:com|in)$`)
-	zohoPortal = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	zohoHost      = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zohorecruit\.(?:com|in)$`)
+	zohoPortal    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	freshteamHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.freshteam\.com$`)
 )
 
 // kekaReserved labels are Keka's own sites, not a customer careers tenant.
@@ -112,6 +114,8 @@ func (b Board) Valid(platform string) bool {
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
 	case Eightfold:
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
+	case Freshteam:
+		return freshteamHost.MatchString(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
 	case Keka:

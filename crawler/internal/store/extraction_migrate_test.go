@@ -9,7 +9,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
-const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020"
+const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021"
 
 func TestFreshExtractionMigration(t *testing.T) {
 	s := testStore(t)
@@ -160,7 +160,7 @@ func TestMigrationFillsPlatformGapAfter016(t *testing.T) {
 		ALTER TABLE jobs.boards DROP CONSTRAINT boards_platform_check;
 		ALTER TABLE jobs.boards ADD CONSTRAINT boards_platform_check
 			CHECK (platform IN ('greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workday', 'workable', 'jsonld'));
-		DELETE FROM jobs.schema_migrations WHERE version IN ('010', '019', '020');
+		DELETE FROM jobs.schema_migrations WHERE version IN ('010', '019', '020', '021');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -187,12 +187,12 @@ func assertPlatformCheckAndPublishedView(t *testing.T, ctx context.Context, s *S
 		  AND conrelid = 'jobs.boards'::regclass`).Scan(&def); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "workable", "jsonld", "keka", "zohorecruit", "eightfold", "phenom"} {
+	for _, name := range []string{"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "workable", "jsonld", "keka", "zohorecruit", "eightfold", "phenom", "freshteam"} {
 		if !strings.Contains(def, "'"+name+"'") {
 			t.Fatalf("platform check missing %s: %s", name, def)
 		}
 	}
-	if strings.Contains(def, "darwinbox") || strings.Contains(def, "freshteam") {
+	if strings.Contains(def, "darwinbox") {
 		t.Fatalf("paused platform admitted: %s", def)
 	}
 	var opts string

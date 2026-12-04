@@ -1110,3 +1110,59 @@ func TestPhenomOnlyFetchesChangedIndiaDetails(t *testing.T) {
 		t.Fatalf("detail requests=%d", detailCalls.Load())
 	}
 }
+
+func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
+	var revision, details atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /jobs\nDisallow: /\n")
+		case "/jobs":
+			_, _ = fmt.Fprintf(w, `<div class="job-role-list">
+				<div class="job-list"><a href="/jobs/IND123/software-engineer" data-portal-title="Software Engineer">
+					<div class="job-title">Software Engineer</div>
+					<div class="location-info">Pune, India</div><div class="job-desc">Job update %d</div>
+				</a></div>
+				<div class="job-list"><a href="/jobs/GBR456/software-engineer" data-portal-title="Software Engineer">
+					<div class="job-title">Software Engineer</div>
+					<div class="location-info">London, United Kingdom</div>
+				</a></div>
+			</div>`, revision.Load())
+		case "/jobs/IND123/software-engineer":
+			details.Add(1)
+			_, _ = io.WriteString(w, `<script type="application/ld+json">
+				{"@type":"JobPosting","title":"Software Engineer","description":"<p>Build Go services.</p>","employmentType":"FULL_TIME"}
+			</script>`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := testClient()
+	boards := []seed.Board{{Company: "Acme", Domain: "acme.example", Platform: platform.Freshteam, Token: "acme.freshteam.com"}}
+	history := map[string]store.SourceInfo{}
+	for run, want := range []int{3, 1, 2} {
+		if run == 2 {
+			revision.Add(1)
+		}
+		fake := &fakeApply{known: history}
+		summary, err := Run(context.Background(), Options{
+			Client: client, Applier: fake, BaseURL: server.URL, Out: io.Discard, Seeds: boards,
+		})
+		if err != nil || len(summary.BoardEffort) != 1 || summary.BoardEffort[0].Requests != want ||
+			summary.DropLocation != 1 || len(fake.postings) != 1 || fake.postings[0].SourceJobID != "IND123" {
+			t.Fatalf("pass %d: summary %+v, postings %+v, error %v", run, summary, fake.postings, err)
+		}
+		if run != 1 {
+			signature := fake.postings[0].ListSignature
+			if signature == "" || signature == history["IND123"].ListSignature {
+				t.Fatalf("pass %d must persist a new signature", run)
+			}
+			history["IND123"] = store.SourceInfo{Stored: true, JobType: "full-time", ListSignature: signature}
+		}
+	}
+	if details.Load() != 2 {
+		t.Fatalf("detail requests=%d", details.Load())
+	}
+}

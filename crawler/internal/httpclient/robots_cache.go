@@ -138,6 +138,12 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		f.Error, f.DisallowAll = "cancelled", true
 		return robotsPolicy{err: ctx.Err()}, f
 	}
+	if ctx.Value(careerNoRedirectsKey{}) == true && res.Status == http.StatusOK &&
+		(strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html") ||
+			strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(string(res.Body), "\ufeff")), "<")) {
+		f.DisallowAll, f.Error = true, "HTML returned instead of robots.txt"
+		return robotsPolicy{err: ErrRobotsUnavailable}, f
+	}
 	if err != nil || !usableRobotsStatus(res.Status) {
 		f.DisallowAll = true
 		f.Error = "fetch failed"

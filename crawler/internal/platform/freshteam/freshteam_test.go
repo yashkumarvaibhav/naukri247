@@ -1,0 +1,134 @@
+package freshteam
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+const robots = "User-agent: *\nAllow: /jobs\nDisallow: /\n"
+
+var board = platform.Board{Token: "acme.freshteam.com"}
+
+func TestPublicListDetailAndPagination(t *testing.T) {
+	list, err := os.ReadFile("testdata/list.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := os.ReadFile("testdata/detail.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodGet || r.UserAgent() != "naukri247-bot/test (+https://naukri247.tech/bot)" ||
+			r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("Referer") != "" {
+			t.Error("unexpected request method or headers")
+		}
+		switch r.URL.RequestURI() {
+		case "/robots.txt":
+			w.Header().Set("Set-Cookie", "session=ignore")
+			_, _ = io.WriteString(w, robots)
+		case "/jobs":
+			_, _ = w.Write(list)
+		case "/jobs?page=2":
+			page := strings.NewReplacer("FS123", "FS456", "Bengaluru, India", "London, United Kingdom").
+				Replace(strings.SplitN(string(list), "<link", 2)[0])
+			_, _ = io.WriteString(w, page)
+		case "/jobs/FS123/software-engineer":
+			_, _ = w.Write(detail)
+		default:
+			t.Errorf("unexpected request %s", r.URL.RequestURI())
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	ctx := platform.WithBaseURL(context.Background(), server.URL)
+	client := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test (+https://naukri247.tech/bot)"})
+	source := Source{}
+	out, err := source.Fetch(ctx, client, board)
+	if err != nil || out.Truncated || len(out.Postings) != 2 {
+		t.Fatalf("list %+v: %v", out, err)
+	}
+	p := out.Postings[0]
+	if p.SourceJobID != "FS123" || !p.NeedsDetail || p.Locations[0].Text != "Bengaluru, India" || p.ListSignature == "" ||
+		out.Postings[1].SourceJobID != "FS456" || calls.Load() != 3 {
+		t.Fatalf("list postings %+v, requests %d", out.Postings, calls.Load())
+	}
+	if err := source.Detail(ctx, client, board, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.NeedsDetail || p.DescriptionPlain != "Build and operate Go APIs." || p.PostedAt == nil || p.Employment != "FULL-TIME" || calls.Load() != 4 {
+		t.Fatalf("detail %+v, requests %d", p, calls.Load())
+	}
+	capped := board
+	capped.PageCap = 1
+	out, err = source.Fetch(ctx, client, capped)
+	if err != nil || !out.Truncated || len(out.Postings) != 1 || calls.Load() != 5 {
+		t.Fatalf("capped result %+v: %v, requests %d", out, err, calls.Load())
+	}
+}
+
+func TestFreshteamStopsAtChallengesAndRefusals(t *testing.T) {
+	for _, status := range []int{200, 403, 429} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if r.URL.Path == "/robots.txt" {
+					_, _ = io.WriteString(w, robots)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html")
+				w.WriteHeader(status)
+				if status == 200 {
+					_, _ = io.WriteString(w, "<html><title>Just a moment...</title></html>")
+				}
+			}))
+			defer server.Close()
+			ctx := platform.WithBaseURL(context.Background(), server.URL)
+			client := httpclient.New(httpclient.Options{MaxRetries: 3})
+			for range 2 {
+				if _, err := (Source{}).Fetch(ctx, client, board); err == nil {
+					t.Fatal("ignored protection response")
+				}
+			}
+			if calls.Load() != 2 {
+				t.Fatalf("retried or failed to stop the host: %d requests", calls.Load())
+			}
+		})
+	}
+}
+
+func TestFreshteamRejectsSignInRobots(t *testing.T) {
+	for _, htmlPage := range []bool{false, true} {
+		t.Run(fmt.Sprint(htmlPage), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/robots.txt" {
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+				if htmlPage {
+					_, _ = io.WriteString(w, "<html><title>Sign in</title></html>")
+					return
+				}
+				http.Redirect(w, r, "/user/login", http.StatusFound)
+			}))
+			defer server.Close()
+			ctx := platform.WithBaseURL(context.Background(), server.URL)
+			if _, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board); !errors.Is(err, httpclient.ErrRobotsUnavailable) {
+				t.Fatalf("robots error %v", err)
+			}
+		})
+	}
+}

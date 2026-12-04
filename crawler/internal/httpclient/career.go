@@ -12,11 +12,19 @@ import (
 var ErrCareerRequest = errors.New("refusing out-of-scope career request")
 
 type careerRequestsKey struct{}
+type careerNoRedirectsKey struct{}
 
 // WithCareerRequests restricts a connector to public career requests. The
 // restriction also covers robots and redirects, before any network attempt.
 func WithCareerRequests(ctx context.Context) context.Context {
 	return context.WithValue(ctx, careerRequestsKey{}, true)
+}
+
+// WithCareerRequestsNoRedirects limits a source to the exact requested URLs,
+// including the origin's robots.txt. It prevents portal handoffs to sign-in,
+// other tenants or unreviewed routes.
+func WithCareerRequestsNoRedirects(ctx context.Context) context.Context {
+	return context.WithValue(WithCareerRequests(ctx), careerNoRedirectsKey{}, true)
 }
 
 func careerRequests(ctx context.Context) bool {

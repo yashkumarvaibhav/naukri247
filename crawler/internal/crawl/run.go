@@ -23,6 +23,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/freshteam"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
@@ -408,6 +409,8 @@ func connector(name string) (platform.Source, bool) {
 		return eightfold.Source{}, true
 	case platform.Phenom:
 		return phenom.Source{}, true
+	case platform.Freshteam:
+		return freshteam.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:
@@ -462,7 +465,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
+		if usesListSignatures(b.Platform) {
 			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
@@ -490,7 +493,7 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
-	case platform.JSONLD:
+	case platform.JSONLD, platform.Freshteam:
 		pb.PageCap = opt.CareerPages
 	}
 	return pb
@@ -501,6 +504,15 @@ var errEmptyPortal = errors.New("empty careers portal")
 type sourceHistory struct {
 	sources  map[string]store.SourceInfo
 	excluded map[string]bool
+}
+
+func usesListSignatures(name string) bool {
+	switch name {
+	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
+		return true
+	default:
+		return false
+	}
 }
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
@@ -523,14 +535,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		return boardResult{notModified: true, expired: applied.Expired, line: fmt.Sprintf("%s status=304 expired=%d", label, applied.Expired)}
 	}
-	// An empty Keka or Zoho list is insufficient evidence to withdraw a
-	// board's current listings, even when the portal structure is valid.
-	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit) {
+	// These portals can return an empty shell without confirming the board's
+	// vacancies. Keep the last successful observation in that case.
+	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit || b.Platform == platform.Freshteam) {
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting
 	var excluded []string
-	if b.Platform == platform.Workday || b.Platform == platform.Eightfold || b.Platform == platform.Phenom {
+	if usesListSignatures(b.Platform) {
 		excluded = []string{}
 	}
 	var decisionRows [][]string
