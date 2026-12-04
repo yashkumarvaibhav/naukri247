@@ -552,3 +552,9 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   `TestDetail429LateRetryDoesNotDuplicateDiagnosticRows` cover safe recovery, deadline handling
   and single-count board outcomes. The [02f-b report](reports/02c-2-keka-zoho-activation.md#02f-b--workday-rate-limits)
   records the workday receipt comparison, timing and capacity estimate.
+
+## 02b-lite bounded board coverage (D-067)
+
+- **CR-1 / CR-2.** `crawler/cmd/naukri247-discover` and `crawler/tools/coverage-02b-*` cover the latest two Common Crawl archives and permitted signed-out link sources. The source register records robots and terms. Workday and unsupported ATS identities are counted without verification requests. SmartRecruiters reaches the verifier's robots gate. `TestCDXLines`, `TestOutboundLinks` and `TestBoardIdentity` cover discovery parsing.
+- **CR-5 / CR-6 / CR-7 / CR-12.** `seeds verify --count-tech` uses the existing India and tech filters and employment-type parser. `--checkpoint` records each finished board for resume. `TestVerifyRequiresTechWitnessAndReportsFailures` covers ordinary witness mode and `TestVerifyCountsAllIndiaTechJobTypes` checks full counts and request accounting.
+- **CR-11 / CR-13.** `TestCompanyIdentity` covers shared ATS hosts, cross-system aliases and employer domains. Promotion consults the current seed list and the deadline budget. The verification runner checks for scheduled crawler processes and pauses at schedule boundaries. [02b-lite run and receipts](reports/02b-lite.md)
