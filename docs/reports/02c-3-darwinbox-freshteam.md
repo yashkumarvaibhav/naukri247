@@ -8,6 +8,7 @@
 - Prepared the **Freshteam connector** and migration **021**. The survey confirmed the public HTML template on three boards. The production roster stays at **525 active boards** while republication is on hold.
 - **Darwinbox is blocked at robots.txt.** All 93 checked origins, including all 90 archived origins with candidate-career evidence, returned a 302 to `/user/login`. The research stopped there. Darwinbox has no connector or migration entry on this branch.
 - **Zero boards advanced to `seeds verify --count-tech` or promotion.** Live India-tech counts and the requested three complete live board verifications per system remain pending.
+- **Crawler CI passed** on `baefc3abd4ff1af16323024216634ada62a0b6af`, the newest commit touching `crawler/` or `data/`. [Final crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47379088024)
 
 ## Source rules and live observations
 
@@ -77,3 +78,7 @@ classifier and extraction checks, and Linux amd64 and arm64 builds. Local work u
 `git diff --check` and offline comparisons of archive and request receipts. The seed file matches the
 Release C base byte for byte, so all 52 Workday rows retain their pause. The task used no database
 connection or full crawl on Mudit's server. Only the task branch was pushed. [Connector CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47377925461)
+
+The final crawler/data SHA passed the same suite in 2 min 48 s after the receipt and CLI help commits.
+GitHub reported a Node.js runtime deprecation annotation for the existing checkout and Go setup actions.
+[Exact-SHA crawler CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47379088024)
