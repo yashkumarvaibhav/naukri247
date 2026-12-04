@@ -250,9 +250,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
   Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
   **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
-  Qualcomm. A board still needs a complete, permitted India-tech crawl to qualify. Each promoted seed
-  records D-096 and its terms URL. Radancy's public India HTML reader uses `platform=jsonld` and
-  `site=radancy`. [Scope and verification](reports/02f-h-terms-exception-boards.md)
+  Qualcomm. A board generally needs a complete, permitted India-tech crawl to qualify. The Phenom
+  audit follow-up accepts a rerun that reads at least 95% of the declared India list with HTTP 200
+  on list requests and HTTP 200, 404 or 410 on posting details. A detail-level 404 or 410 counts as
+  a closed posting for qualification. HTTP 403, HTTP 429 and challenges still stop the host.
+  Each promoted seed records D-096 and its terms URL. Radancy's public India HTML reader uses `platform=jsonld` and
+  `site=radancy`. Paradox (D-098) uses `platform=jsonld` and `site=paradox`.
+  [Scope and verification](reports/02f-h-terms-exception-boards.md)
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
   (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
@@ -260,6 +264,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   one in-flight slot through response-body close and a gap of at least 2 s between request starts
   (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
   Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
+  Under D-098, Eightfold jobs use one shared in-flight slot through body close, including on
+  custom domains. The configurable gap (`EIGHTFOLD_MIN_GAP_MILLIS`) defaults to 5 s and can be
+  increased. A 429 pauses the family for at least 15 s. A longer `Retry-After` on a 403 or 429
+  delays other Eightfold requests. The refusing or challenged host stays closed for the run.
+  The JSON receipt records the wire status line and `Retry-After` and `X-RateLimit-*` headers
+  for Eightfold 403 and 429 responses.
   Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
   A family 429 defers the board at the first response and pauses the family for at least 15 s or a
@@ -302,6 +312,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   distinct posting IDs, and hashes the visible list card and job URL. It reads public JobPosting
   details for new or changed candidate postings. The detail confirms India eligibility and supplies the
   employer requisition for CR-8. An incomplete list or unverified detail cannot confirm the board.
+  Paradox starts at `/jobs` with the public India country filter. Each page must display the India
+  selection and a contiguous range against the same declared total. The reader follows only the
+  linked next `/jobs/page/N`, carrying the India filter. A list-card signature gates the same-origin
+  JobPosting detail, which confirms the job identity, employer requisition and location.
+  The reader retries a list timeout or an HTTP 500 without `Retry-After` once on the same page.
   Freshteam applies the India filter and title triage from the visible list before fetching details.
   The default template serves its filters in the HTML. The reader accepts only an explicit same-tenant
   next page with the next numeric `page` value, within a 40-page cap. Invalid pages, repeated IDs and
@@ -429,10 +444,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   - **quality:** the model path must reach the CR-6 bar on the repo benchmark, run on Mudit's server (CI can't use a
     GPU; CI tests the queue, prompt building and JSON parsing with fixtures); the orchestrator re-checks on hidden sets.
 - **CR-13 Schedule (D-087):** the helper cron runs at 05:30, 13:30 and 21:30 IST with a 5 h limit.
-  The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Keka and Zoho
-  Recruit each have a sequential queue alongside the other platforms. An unfiltered database crawl assigns
-  each eligible Workday company domain to one stable eight-hour UTC slot. Targeted crawls and diagnostic
-  exports use the explicitly selected active boards. After the first pass, boards deferred on an ordinary
+  The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Eightfold,
+  Keka and Zoho Recruit each have a sequential queue alongside the other platforms. An unfiltered
+  database crawl assigns each eligible Workday and Eightfold company domain to one stable eight-hour
+  UTC slot. Targeted crawls and diagnostic exports use the explicitly selected active boards.
+  After the first pass, boards deferred on an ordinary
   429 are eligible for one late pass within the same deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
   late recoveries by platform. Unfinished work cannot advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
@@ -443,8 +459,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-17 Complete-pass confirmation (D-088).** The crawler sets board `last_ok_at` and source
   `last_seen_at` together after a complete 200 or 304. A 200 confirms only retained source IDs present
   in that response. A 304 confirms sources that belong to the last complete list and have no pending miss.
-  Truncation clears the ETag and leaves confirmation times untouched. Failures leave confirmation times
-  untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
+  Truncation clears the ETag and leaves the board's confirmation time and unseen sources untouched.
+  A Phenom observation with at least 95% of its declared list can refresh retained postings whose
+  details passed validation or whose list signature still matches stored details. Failures leave
+  confirmation times untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
   The release backfill reconstructs board successes from scheduled report rosters and outcomes. Older
   reports can use the exact historical seeds and, when needed, the corresponding crawl log. For sources,
   estimate from the board's last success when the row was already present at run start and has no pending

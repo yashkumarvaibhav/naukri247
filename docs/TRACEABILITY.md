@@ -653,3 +653,23 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   JSONL crawls and [scheduled receipts](../data/research/02f-h/scheduled.csv) preserve the baseline
   read from the server. `TestCoverageRosterFollowsTheConfiguredSeeds` derives the count from the
   seed and checks removal of an opted-out board. [Task report](reports/02f-h-terms-exception-boards.md)
+
+### 02f-h audit follow-up and D-098
+
+- **CR-11 / CR-12 / CR-17.** Phenom receipts expose the declared list size in `BoardEffort.ListedTotal`.
+  The audit requires at least 95% of the declared India list and HTTP 200 on list requests.
+  Detail-level 404 and 410 responses count as closed postings for qualification. Thermo Fisher's
+  receipt covers this exception.
+  `TestPartialPhenomConfirmsOnlyObservedSources` shows that the retained sources become visible
+  while the board's last complete check and unseen misses stay intact.
+- **CR-1 / CR-2 / CR-3 / CR-8.** The Paradox reader keeps the India facet through public HTML
+  pagination and uses the existing JobPosting and requisition pipeline.
+  `TestParadoxPreservesIndiaAcrossPagesAndOnlyReadsChangedDetails` covers the India filter, detail
+  identity and warm signatures. `TestParadoxListRetriesATransient500Only` covers ordinary retry
+  and the stop responses. [Scoped follow-up receipts](../data/research/02f-h/followup-live.csv)
+- **CR-2 / CR-3 / CR-12 / CR-13.** Eightfold requests share a platform-scoped gate, including
+  robots, redirects and custom domains. `TestEightfoldPacesCustomDomainsAndRobotsRedirectsTogether`
+  covers gap and in-flight limits. `TestEightfoldRefusalStopsHostAndHonorsFamilyRetryAfter` covers
+  403, 429, challenge handling and the report headers. `TestEightfoldScheduledCompaniesSpreadAcrossSlots`
+  and `TestEightfoldFetchesOnlyNewOrChangedIndiaDetails` cover cohort assignment and warm details.
+  [Task report](reports/02f-h-terms-exception-boards.md#2026-12-05-audit-follow-up)

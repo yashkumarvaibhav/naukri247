@@ -4,8 +4,9 @@
 
 ## Progress
 
-- **Eight boards qualified with 934 India-tech postings.** The seed roster moves from **537 to 545** active boards. All 52 Workday rows retain their pause marker.
-- Five boards stopped on a 403 or 429. Nine stayed survey-only. The task branch contains all 22 dispositions and the live evidence.
+- **Twelve boards qualified with 1,504 India-tech postings across the original task and follow-up.**
+  The active seed roster grew from **537 to 549**. All 52 Workday rows retain their pause marker.
+- Five boards stopped on a 403 or 429. Five are survey-only. The task branch contains all 22 dispositions and the live evidence.
 - The coverage roster test derives active board counts from the configured seed file and exercises the company opt-out marker.
 
 ## Scope and crawler behavior
@@ -54,8 +55,8 @@ NVIDIA and Qualcomm stopped on 429. HP, Micron Technology and PayPal stopped on 
 response came from robots.txt. Each stopped host was excluded after its first refusal. No other
 host in this task returned a 403, 429 or challenge.
 
-Cisco, GE HealthCare and Thermo Fisher returned 294, 102 and 132 India-tech rows on their latest
-passes, respectively. Each pass was incomplete. Gartner, GE Vernova, Hitachi, Novartis, Stryker and
+Cisco, GE HealthCare and Thermo Fisher returned 294, 102 and 132 India-tech rows in the original
+verification, respectively. Each pass was incomplete. Gartner, GE Vernova, Hitachi, Novartis, Stryker and
 Trimble still lack a qualified list and detail path under the supported readers. Only the 22
 authorized employers were surveyed. [Company decisions and terms URLs](../../data/research/02f-h/sites.csv)
 
@@ -138,3 +139,74 @@ estimate. The separate Release C serial model starts at **15,993 s** and charges
   display-name guard and paused Workday assertions. The classifier benchmark, extraction sample,
   company calibration timings, and Linux amd64 and arm64 builds also passed.
   [Crawler task CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47397481846)
+
+## 2026-12-05 audit follow-up
+
+The Phenom audit reran Cisco, GE HealthCare and Thermo Fisher once each with their existing public
+India query. Each scoped crawl used `guard.sh`, `crawl --jsonl` and an independent robots cache.
+The crawler receipt now records the declared India count alongside the number of distinct rows it
+read. [Follow-up receipts](../../data/research/02f-h/followup-live.csv)
+
+- **Cisco** qualified with **360 of 365** India results (98.6%) and **294 India-tech** postings.
+  All 800 requests returned 200 in **805.587 s**.
+- **GE HealthCare** qualified with **173 of 173** India results and **102 India-tech** postings.
+  All 272 requests returned 200 in **272.845 s**. Its full distinct count still came with a partial
+  board outcome, so the count alone cannot establish the cause of truncation.
+- **Thermo Fisher** qualified with **245 of 245** India results and **133 India-tech** postings in
+  **474.981 s**. Of its 474 requests, 473 returned 200 and one detail returned 410 for a closed
+  posting. Detail-level 404 and 410 responses are accepted for qualification. The receipt still
+  records the truncated outcome.
+
+A positive-only follow-up preserves usable results from near-complete Phenom observations. The
+previous store applied rows from a partial pass while leaving their freshness timestamps unchanged.
+Now a pass with at least 95% of the declared list refreshes individually validated or unchanged
+retained sources. The board remains truncated, its last complete pass is preserved, and unseen
+sources receive no misses. The regular age rule still governs individual sources.
+
+### Paradox
+
+The D-098 reader uses the existing JSON-LD platform with `site=paradox`. It follows the linked
+public page numbers, keeps the India filter on each request, and verifies the selection and
+declared range against the HTML. The signed-out JobPosting detail validates the listed posting ID
+and supplies the employer requisition. Stored signatures avoid rereading unchanged details.
+
+- **Stryker** qualified with **142 of 142** India results and **41 India-tech** postings.
+  All 230 requests in its completed run returned 200 in **1,496.422 s**.
+- **GE Vernova and Hitachi** remain survey-only. The available branch receipts show a timeout
+  for each, plus an HTTP 500 on Hitachi's recorded retry. The reader now retries a list timeout
+  or a 500 without `Retry-After` once. The promotion review used existing receipts.
+- **Gartner, Novartis and Trimble** remain survey-only. [Company decisions](../../data/research/02f-h/sites.csv)
+
+### Eightfold pacing
+
+D-098 tags Eightfold requests by connector. Custom domains, redirects and robots use the same
+single in-flight slot. The scheduler places each company in one daily cohort. The existing three
+boards fall in separate slots. The default gap is 5 s between any two Eightfold wire starts and
+`EIGHTFOLD_MIN_GAP_MILLIS` can raise it. The scheduled reports capture HTTP status lines and
+rate-limit headers for Eightfold 403 and 429 responses. A refusal ends that host's requests and its
+`Retry-After` applies to the other Eightfold tenants. These changes were exercised with fixtures.
+The owner retains the separate live retry. This follow-up sent zero Eightfold requests.
+
+### Updated scheduled-run budget
+
+The four follow-up promotions account for **570 India-tech postings**, **1,776 requests** and
+**3,049.835 s** of measured cold crawl time. Adding the original eight promotions' **2,117.303 s**
+to the measured scheduled baseline of **854–1,135 s** gives **6,021.138–6,302.138 s**.
+The baseline predates the full Release C roster. [Scheduled receipts](../../data/research/02f-h/scheduled.csv)
+
+- The slowest Eightfold cohort allowance is **390 s** at the default gap, based on Fortive's
+  historical 78-request cold run. Adding that modeled allowance to the upper measured estimate
+  gives **6,692.138 s**, leaving **10,407.862 s** against the 17,100 s deadline.
+  [Historical Eightfold receipts](../../data/research/02f-e/live.csv)
+- The four follow-up boards add **3,362 s** to the prior **18,337 s** serial model. Replacing the
+  earlier **166 s** Eightfold allowance with **435 s** for the slowest cohort brings the serial
+  model to **21,968 s**, or **4,868 s** over the deadline. The **435 s** includes one additional
+  paced request and the existing 10% reserve.
+
+### Follow-up verification
+
+Crawler CI passed on `b1b04e7eb03ef73acf31ea920e7db5b0ebf45cd8`, the newest
+commit touching `crawler/` or `data/`. It includes the Eightfold fixtures,
+the partial-pass freshness coverage and the company display-name guard.
+The seed and budget reconciliation used the existing receipts.
+[Crawler task CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47412193699)
