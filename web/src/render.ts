@@ -6,7 +6,7 @@ import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { SITE_CSS } from "./styles.ts";
+import { COVERAGE_CSS, SITE_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { visibleSavedJobs } from "./snapshot.ts";
@@ -120,7 +120,7 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <style>${SITE_CSS}</style>
+  <style>${SITE_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body>
   ${WAIT_TEMPLATE}

@@ -73,7 +73,8 @@ public class CoverageController {
       if (domain == null) continue; // The roster was published and has zero active boards.
       String company = rows.getString("company");
       String platform = rows.getString("platform");
-      companies.computeIfAbsent(domain, _ -> new Company(company, new ArrayList<>()))
+      companies
+          .computeIfAbsent(domain, _ -> new Company(company, new ArrayList<>()))
           .systems()
           .add(platform);
       boards.merge(platform, rows.getLong("boards"), Long::sum);

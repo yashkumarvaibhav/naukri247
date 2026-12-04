@@ -205,7 +205,12 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       var coverage = JSONObjectUtils.parse(response.body());
       assertEquals(
           Set.of(
-              "companyCount", "activeJobs", "fullTime", "internships", "updatedAt", "systems",
+              "companyCount",
+              "activeJobs",
+              "fullTime",
+              "internships",
+              "updatedAt",
+              "systems",
               "companies"),
           coverage.keySet());
       assertEquals(7L, ((Number) coverage.get("companyCount")).longValue());
@@ -216,7 +221,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       for (var pair : Map.of("full-time", "fullTime", "internship", "internships").entrySet()) {
         assertEquals(
             db.queryForObject(
-                "SELECT count(*) FROM jobs.published_jobs WHERE job_type=?", Long.class,
+                "SELECT count(*) FROM jobs.published_jobs WHERE job_type=?",
+                Long.class,
                 pair.getKey()),
             ((Number) coverage.get(pair.getValue())).longValue());
       }
@@ -229,8 +235,18 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       }
       assertEquals(
           Map.of(
-              "ashby", 1L, "freshteam", 1L, "greenhouse", 4L, "lever", 1L, "phenom", 1L,
-              "workable", 1L),
+              "ashby",
+              1L,
+              "freshteam",
+              1L,
+              "greenhouse",
+              4L,
+              "lever",
+              1L,
+              "phenom",
+              1L,
+              "workable",
+              1L),
           systems);
       assertEquals(
           List.of(
@@ -835,7 +851,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           Set.of("42501", "55000").contains(((java.sql.SQLException) cause).getSQLState()), sql);
     }
     assertEquals(
-        List.of("catalog_status", "published_jobs", "published_matching_jobs"),
+        List.of(
+            "catalog_status", "published_coverage_boards", "published_jobs", "published_matching_jobs"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"
