@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
@@ -32,12 +33,22 @@ func TestCoverageRosterFollowsTheConfiguredSeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var activeBoards, activeWorkday int
+	for _, entry := range seeds {
+		if entry.InactiveReason != "" {
+			continue
+		}
+		activeBoards++
+		if entry.Platform == platform.Workday {
+			activeWorkday++
+		}
+	}
 	if err := s.PublishCoverageRoster(ctx, seeds); err != nil {
 		t.Fatal(err)
 	}
 	read()
-	if boards != 537 || workday != 0 {
-		t.Fatalf("configured roster has %d boards, %d Workday", boards, workday)
+	if boards != activeBoards || workday != activeWorkday {
+		t.Fatalf("configured roster has %d boards and %d Workday, want %d and %d", boards, workday, activeBoards, activeWorkday)
 	}
 	entries := []seed.Board{
 		{Company: "Active Co", Domain: "active.example", Platform: "lever", Token: "active"},
@@ -54,7 +65,8 @@ func TestCoverageRosterFollowsTheConfiguredSeeds(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.boards WHERE platform = 'workday'").Scan(&historical); err != nil || historical != 1 {
 		t.Fatalf("historical boards = %d, err = %v", historical, err)
 	}
-	if err := s.PublishCoverageRoster(ctx, entries[1:]); err != nil {
+	entries[0].InactiveReason = "company_opt_out_2026-12-04"
+	if err := s.PublishCoverageRoster(ctx, entries); err != nil {
 		t.Fatal(err)
 	}
 	read()
