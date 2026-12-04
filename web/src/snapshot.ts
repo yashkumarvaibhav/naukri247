@@ -187,6 +187,7 @@ export function loadPreview(snapshot: unknown, meta: unknown): LoadedPreview {
   }
 }
 
+/** Saved jobs carry no hiring system, so they keep the shorter seven-day window. */
 export function visibleSavedJobs(snapshot: PreviewSnapshot, now: number): PreviewJob[] {
   return snapshot.jobs.filter((job) => checkedAge(job.lastCheckedAt, now) <= 7);
 }

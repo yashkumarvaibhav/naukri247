@@ -703,7 +703,9 @@ export function renderBot(chrome: Chrome): string {
       <p>We respect your <code>robots.txt</code>. Add these two lines to opt out.</p>
       <pre><code>User-agent: naukri247-bot
 Disallow: /</code></pre>
-      <p>We stop requesting a site when it challenges the crawler.</p>
+      <p>If a site answers one of our requests with a bot challenge, we send it no more requests for the rest of that crawl. We do not solve challenges, imitate a web browser or switch IP addresses.</p>
+      <h2>How requests are sent</h2>
+      <p>Our crawler sends most requests with its own built-in HTTP client. Some sites, including Workday career sites, are read with the standard curl program instead. Every request carries the same naukri247-bot user agent and follows the same robots.txt, rate and challenge rules.</p>
       <h2>Schedule and rate</h2>
       <p>Scheduled checks start at 05:30, 13:30 and 21:30 IST. We make at most one request per second per host, and go slower on some hiring systems or when a site asks us to wait.</p>
       <h2>Contact</h2>
@@ -729,9 +731,9 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
   const how = `<section class="coverage-method" aria-labelledby="coverage-method">
     <h2 id="coverage-method">How we collect jobs</h2>
     <p>We collect public listings from company career sites and their hiring systems. We use public directories and links to find employers’ official career pages.</p>
-    <p>Scheduled checks run about three times a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation.</p>
+    <p>Scheduled checks run about three times a day. Workday and Eightfold career sites are checked once a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation (14 days for Workday listings).</p>
     <p>We do not collect jobs from LinkedIn, Indeed or Naukri.</p>
-    <p>We follow robots.txt, identify ourselves as naukri247-bot, keep requests slow and stop when a site blocks us. Companies can ask us to stop at any time. <a href="/bot">Read our crawler policy</a>.</p>
+    <p>We follow robots.txt, identify ourselves as naukri247-bot on every request and keep requests slow. If a site answers with a bot challenge, we stop requesting it for the rest of that crawl. Companies can ask us to stop at any time. <a href="/bot">Read our crawler policy</a>.</p>
   </section>`;
   let main = `${how}<section class="coverage-unavailable" aria-labelledby="coverage-unavailable">
     <h2 id="coverage-unavailable">Coverage data is temporarily unavailable</h2>

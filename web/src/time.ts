@@ -53,6 +53,10 @@ export function checkedAge(at: string | undefined, now: number = Date.now()): nu
   return istDay(now) - istDay(then);
 }
 
+/**
+ * The API keeps a job only while a source is inside its window: seven IST days, or 14 for
+ * Workday sources (D-100). Any job it returns from day four on carries the note.
+ */
 export function checkedLabel(days: number): string {
-  return days > 3 && days <= 7 ? `Last checked ${days} days ago` : "";
+  return days > 3 && days <= 14 ? `Last checked ${days} days ago` : "";
 }

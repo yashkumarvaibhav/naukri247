@@ -30,7 +30,11 @@ test("crawler policy is public, linked, and readable in both themes", async ({ p
   await expect(page.locator("pre")).toHaveText("User-agent: naukri247-bot\nDisallow: /", { useInnerText: true });
   await expect(page.locator("main")).toContainText("at most one request per second per host");
   await expect(page.locator("main")).toContainText("05:30, 13:30 and 21:30 IST");
-  await expect(page.locator("main")).toContainText("stop requesting a site when it challenges");
+  await expect(page.locator("main")).toContainText("If a site answers one of our requests with a bot challenge, we send it no more requests for the rest of that crawl.");
+  await expect(page.locator("main")).toContainText("We do not solve challenges, imitate a web browser or switch IP addresses.");
+  await expect(page.getByRole("heading", { level: 2, name: "How requests are sent" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Some sites, including Workday career sites, are read with the standard curl program instead. Every request carries the same naukri247-bot user agent");
+  await expect(page.locator("main")).not.toContainText("when it challenges the crawler");
   await expect(page.locator("main")).not.toContainText(/site terms/i);
   await expect(page.locator("main").getByRole("link", { name: "privacy@naukri247.tech" })).toHaveAttribute("href", "mailto:privacy@naukri247.tech");
   for (const theme of themes) {

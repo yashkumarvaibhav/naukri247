@@ -66,8 +66,12 @@ test("coverage can fall back to its public explanation with a cold edge cache an
   await expect(page.getByRole("heading", { name: "Coverage data is temporarily unavailable" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "How we collect jobs" })).toBeVisible();
   await expect(page.locator(".coverage-method")).toContainText(
-    "We follow robots.txt, identify ourselves as naukri247-bot, keep requests slow and stop when a site blocks us. Companies can ask us to stop at any time.",
+    "We follow robots.txt, identify ourselves as naukri247-bot on every request and keep requests slow. If a site answers with a bot challenge, we stop requesting it for the rest of that crawl. Companies can ask us to stop at any time.",
   );
+  await expect(page.locator(".coverage-method")).toContainText(
+    "Workday and Eightfold career sites are checked once a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation (14 days for Workday listings).",
+  );
+  await expect(page.locator(".coverage-method")).not.toContainText("blocks us");
   await expect(page.locator(".coverage-method")).not.toContainText(/site terms/i);
   await expect(page.getByRole("link", { name: "Read our crawler policy" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage totals" })).toHaveCount(0);
