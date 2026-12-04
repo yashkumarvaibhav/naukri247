@@ -29,8 +29,12 @@ func checkCareerURL(ctx context.Context, u *url.URL) error {
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	p := strings.ToLower(path.Clean(u.Path))
-	if inHostFamily(host, "myworkdayjobs.com") ||
-		strings.Contains(p+"/", "/wday/cxs/") ||
+	for _, excluded := range []string{"myworkdayjobs.com", "linkedin.com", "indeed.com", "naukri.com"} {
+		if inHostFamily(host, excluded) {
+			return ErrCareerRequest
+		}
+	}
+	if strings.Contains(p+"/", "/wday/cxs/") ||
 		strings.HasPrefix(p+"/", "/api/apply/v2/jobs/") {
 		return ErrCareerRequest
 	}

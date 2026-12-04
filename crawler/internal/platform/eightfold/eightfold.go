@@ -37,6 +37,7 @@ type position struct {
 	CreationTS   int64           `json:"creationTs"`
 	PostedTS     int64           `json:"postedTs"`
 	UpdatedTS    int64           `json:"updatedTs"`
+	Private      bool            `json:"isPrivate"`
 }
 
 type searchResult struct {
@@ -108,7 +109,7 @@ func (row position) requisition() string {
 func (row position) posting(origin string) (platform.Posting, bool) {
 	number, err := strconv.ParseUint(string(row.ID), 10, 64)
 	title, req := strings.TrimSpace(row.Name), row.requisition()
-	if err != nil || number == 0 || title == "" || req == "" {
+	if err != nil || row.Private || number == 0 || title == "" || req == "" {
 		return platform.Posting{}, false
 	}
 	row.Locations = slices.Clone(row.Locations)
@@ -152,7 +153,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	detail := payload.Data
 	plain := htmltext.ToText(detail.JobDescription)
-	if string(detail.ID) != p.SourceJobID || detail.requisition() != p.RequisitionID || plain == "" {
+	if detail.Private || string(detail.ID) != p.SourceJobID || detail.requisition() != p.RequisitionID || plain == "" {
 		return fmt.Errorf("%w: PCSX detail identity or description missing", platform.ErrInvalidPortal)
 	}
 	p.DescriptionHTML, p.DescriptionPlain = detail.JobDescription, plain

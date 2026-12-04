@@ -713,9 +713,15 @@ func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
 	if err != nil || result.New != 2 {
 		t.Fatalf("initial apply %+v %v", result, err)
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE board_id=$1;
-	`, workdayID); err != nil {
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE board_id=$1`, workdayID); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`); err != nil {
+		t.Fatal(err)
+	}
+	var published int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs WHERE company = 'Acme'").Scan(&published); err != nil || published != 0 {
+		t.Fatalf("prior publication count=%d err=%v", published, err)
 	}
 	career1 := sample("896397676109", "https://careers.acme.test/careers/job/896397676109", "JR1234")
 	career2 := sample("896397676110", url+"?source=career", "ATS72")
@@ -732,5 +738,8 @@ func TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates(t *testing.T) {
 		WHERE board_id IN ($1, $2)
 	`, workdayID, careerID).Scan(&canonical, &sources, &recent); err != nil || canonical != 2 || sources != 4 || recent != 2 {
 		t.Fatalf("canonical=%d sources=%d recent=%d err=%v", canonical, sources, recent, err)
+	}
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs WHERE company = 'Acme'").Scan(&published); err != nil || published != 2 {
+		t.Fatalf("final publication count=%d err=%v", published, err)
 	}
 }

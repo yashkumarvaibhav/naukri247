@@ -527,7 +527,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var excluded []string
-	if b.Platform == platform.Workday {
+	if b.Platform == platform.Workday || b.Platform == platform.Eightfold {
 		excluded = []string{}
 	}
 	var decisionRows [][]string

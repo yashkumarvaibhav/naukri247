@@ -216,6 +216,7 @@ type SourceInfo struct {
 
 var emptyDescHash = sha256.Sum256(nil)
 
+// ListExclusions uses the column introduced for Workday in migration 017.
 func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, error) {
 	var signatures []string
 	err := s.pool.QueryRow(ctx, `SELECT workday_excluded FROM jobs.boards WHERE id = $1`, boardID).Scan(&signatures)

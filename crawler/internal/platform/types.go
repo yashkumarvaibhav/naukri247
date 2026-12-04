@@ -27,7 +27,7 @@ func ValidCareerURL(raw string) bool {
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
 		return false
 	}
-	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com", "myworkdayjobs.com"} {
+	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com"} {
 		if host == banned || strings.HasSuffix(host, "."+banned) {
 			return false
 		}
@@ -124,7 +124,7 @@ func validCareerOrigin(raw string) bool {
 		return false
 	}
 	u, _ := url.Parse(raw)
-	return u.Path == "" && u.RawQuery == "" && !u.ForceQuery
+	return raw == u.Scheme+"://"+u.Host
 }
 
 // Location is a structured location when the API provides one.
