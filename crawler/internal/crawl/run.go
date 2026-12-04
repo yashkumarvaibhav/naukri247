@@ -22,6 +22,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/darwinbox"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/freshteam"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
@@ -417,6 +418,8 @@ func connector(name string) (platform.Source, bool) {
 		return eightfold.Source{}, true
 	case platform.Phenom:
 		return phenom.Source{}, true
+	case platform.Darwinbox:
+		return darwinbox.Source{}, true
 	case platform.Freshteam:
 		return freshteam.Source{}, true
 	case platform.Keka:
@@ -501,7 +504,7 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
-	case platform.JSONLD, platform.Freshteam:
+	case platform.JSONLD, platform.Freshteam, platform.Darwinbox:
 		pb.PageCap = opt.CareerPages
 	}
 	return pb
@@ -516,7 +519,7 @@ type sourceHistory struct {
 
 func usesListSignatures(b seed.Board) bool {
 	switch b.Platform {
-	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
+	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam, platform.Darwinbox:
 		return true
 	case platform.JSONLD:
 		return b.Site == platform.RadancySite || b.Site == platform.ParadoxSite
@@ -547,7 +550,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	// These portals can return an empty shell without confirming the board's
 	// vacancies. Keep the last successful observation in that case.
-	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit || b.Platform == platform.Freshteam) {
+	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit || b.Platform == platform.Freshteam || b.Platform == platform.Darwinbox) {
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting

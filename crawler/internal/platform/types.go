@@ -49,6 +49,7 @@ const (
 	Eightfold       = "eightfold"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
+	Darwinbox       = "darwinbox"
 )
 
 // Explicit site keys select paginated India readers within the JSON-LD source.
@@ -68,6 +69,7 @@ var (
 	// reads only the .com and .in data centres named in D-067.
 	zohoHost      = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zohorecruit\.(?:com|in)$`)
 	zohoPortal    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	darwinboxHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.darwinbox\.(?:in|com)$`)
 	freshteamHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.freshteam\.com$`)
 )
 
@@ -120,6 +122,8 @@ func (b Board) Valid(platform string) bool {
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
 	case Eightfold:
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
+	case Darwinbox:
+		return darwinboxHost.MatchString(b.Token) && zohoPortal.MatchString(b.Site) && b.Tenant == "" && b.WD == ""
 	case Freshteam:
 		return freshteamHost.MatchString(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
 	case Workday:

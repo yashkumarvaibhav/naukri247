@@ -1326,3 +1326,55 @@ func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 		t.Fatalf("detail requests=%d", details.Load())
 	}
 }
+
+func TestDarwinboxRequestsOnlyNewOrChangedIndiaTechDetails(t *testing.T) {
+	const careers = "/ms/candidatev2/main/careers/"
+	var revision, details atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /ms/\nDisallow: /\n")
+		case careers + "allJobs":
+			_, _ = io.WriteString(w, "<html><title>Acme</title></html>")
+		case "/ms/candidateapi/job/alljobs":
+			_, _ = fmt.Fprintf(w, `{"status":"success","job_counts":3,"data":[
+				{"id":"india","title":"Software Engineer","locations":"Pune, India","updated_on":"%d"},
+				{"id":"overseas","title":"Software Engineer","locations":"London, United Kingdom"},
+				{"id":"nontech","title":"Pharmacy Intern","locations":"Mumbai, India"}
+			]}`, revision.Load())
+		case careers + "jobDetails/india":
+			details.Add(1)
+			_, _ = io.WriteString(w, `<script type="application/ld+json">
+				{"@type":"JobPosting","title":"Software Engineer","description":"<p>Build Go services.</p>"}
+			</script>`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := testClient()
+	boards := []seed.Board{{Company: "Acme", Domain: "acme.example", Platform: platform.Darwinbox, Token: "acme.darwinbox.in", Site: "main"}}
+	history := map[string]store.SourceInfo{}
+	for run, want := range []int{4, 2, 3} {
+		if run == 2 {
+			revision.Add(1)
+		}
+		fake := &fakeApply{known: history}
+		summary, err := Run(context.Background(), Options{
+			Client: client, Applier: fake, BaseURL: server.URL, Out: io.Discard, Seeds: boards,
+		})
+		if err != nil || len(summary.BoardEffort) != 1 || summary.BoardEffort[0].Requests != want ||
+			summary.DropLocation != 1 || len(fake.postings) != 1 || fake.postings[0].SourceJobID != "india" {
+			t.Fatalf("pass %d: summary %+v, postings %+v, error %v", run, summary, fake.postings, err)
+		}
+		signature := fake.postings[0].ListSignature
+		if signature == "" || (signature == history["india"].ListSignature) != (run == 1) {
+			t.Fatalf("pass %d: unexpected list signature", run)
+		}
+		history["india"] = store.SourceInfo{Stored: true, ListSignature: signature}
+	}
+	if details.Load() != 2 {
+		t.Fatalf("detail requests=%d, want 2", details.Load())
+	}
+}
