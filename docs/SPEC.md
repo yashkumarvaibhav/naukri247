@@ -196,7 +196,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
-  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The defaults are ≤2 parallel requests and
+  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
+  (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
   2 requests/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 2 s between request starts
   (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
@@ -276,8 +277,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (GCCs) — not US new-grad lists. An optional `inactive_reason` keeps the historical row and excludes it from
   crawl and seed verification. Inactive seeds do not generate missing-job observations. 02c-2 adds 197 active
   boards (181 Keka and 16 Zoho Recruit) from the 2026-12-02 verified checkpoint after deduplication by domain
-  and token. Each promoted row records `verified 2026-12-02` in `how_found`. The 52 Workday seeds record the
-  D-088 challenge pause until a permitted source is available.
+  and token. Each promoted row records `verified 2026-12-02` in `how_found`. D-090 keeps all 52 Workday
+  seeds paused under D-088.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
