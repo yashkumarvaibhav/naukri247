@@ -15,6 +15,7 @@ func runBackfillLastChecked(args []string) int {
 	fs := flag.NewFlagSet("backfill-last-checked", flag.ContinueOnError)
 	reports := fs.String("reports", "", "directory containing scheduled report-YYYYMMDD-HHMM.json files")
 	legacy := fs.String("legacy-seeds", "", "directory containing seed-YYYYMMDD-HHMM.csv used by legacy runs")
+	logs := fs.String("legacy-logs", "", "directory containing crawl-YYYYMMDD-HHMM.log for reports missing failure details")
 	zone := fs.String("report-timezone", "Asia/Kolkata", "time zone used in scheduled report filenames")
 	dryRun := fs.Bool("dry-run", false, "show the per-board plan without writes, including before migration 018")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *reports == "" {
@@ -26,7 +27,7 @@ func runBackfillLastChecked(args []string) int {
 		fmt.Fprintln(os.Stderr, "invalid report time zone")
 		return 2
 	}
-	evidence, err := crawl.ReportConfirmations(*reports, *legacy, location, time.Now(), os.Stderr)
+	evidence, err := crawl.ReportConfirmations(*reports, *legacy, *logs, location, time.Now(), os.Stderr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

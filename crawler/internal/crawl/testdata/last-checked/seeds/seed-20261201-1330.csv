@@ -1,0 +1,3 @@
+company,domain,platform,token,tenant,site,wd,how_found,inactive_reason
+Old,old.example,workday,,old,Careers,wd1,fixture,
+Bad,bad.example,greenhouse,bad,,,,fixture,

@@ -1,6 +1,7 @@
 package crawl
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,7 +15,7 @@ import (
 
 // ReportConfirmations recovers the latest complete pass for each board from
 // scheduled run reports. A legacy report needs the seed CSV used for that run.
-func ReportConfirmations(dir, legacySeeds string, zone *time.Location, now time.Time, notes io.Writer) (map[seed.ReportBoard]time.Time, error) {
+func ReportConfirmations(dir, legacySeeds, legacyLogs string, zone *time.Location, now time.Time, notes io.Writer) (map[seed.ReportBoard]time.Time, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "report-*.json"))
 	if err != nil || len(files) == 0 {
 		return nil, fmt.Errorf("no scheduled reports found")
@@ -37,6 +38,15 @@ func ReportConfirmations(dir, legacySeeds string, zone *time.Location, now time.
 		path := ""
 		if legacySeeds != "" {
 			path = filepath.Join(legacySeeds, "seed-"+stamp+".csv")
+		}
+		if len(summary.Failures) == 0 && summary.BoardsFailed > 0 && legacyLogs != "" && path != "" {
+			logPath := filepath.Join(legacyLogs, "crawl-"+stamp+".log")
+			failures, err := legacyReportFailures(summary, path, logPath)
+			if err != nil {
+				fmt.Fprintf(notes, "%s skipped: %s\n", filepath.Base(file), err)
+				continue
+			}
+			summary.Failures = failures
 		}
 		active, err := reportBoards(summary, path)
 		if err != nil {
@@ -126,4 +136,63 @@ func reportBoards(summary Summary, seedPath string) ([]seed.ReportBoard, error) 
 		return nil, fmt.Errorf("board exclusions do not cover all unsuccessful outcomes")
 	}
 	return complete, nil
+}
+
+// Some early reports counted failures without naming the boards. Their matching
+// scheduler log records one final status line per selected board. Confirm its
+// roster and status tallies before using those lines to fill the missing list.
+func legacyReportFailures(summary Summary, seedPath, logPath string) ([]BoardFailure, error) {
+	boards, err := seed.Load(seedPath)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read historical seed CSV")
+	}
+	roster := make(map[string]int)
+	for _, board := range selectBoards(boards, "", "", 0) {
+		roster[boardLabel(board)]++
+	}
+	file, err := os.Open(logPath) // #nosec G304 G703 -- explicit operator legacy logs directory.
+	if err != nil {
+		return nil, fmt.Errorf("cannot read historical crawl log")
+	}
+	defer file.Close()
+	var ok, notModified, truncated int
+	var failures []BoardFailure
+	scan := bufio.NewScanner(file)
+	for scan.Scan() {
+		label, detail, found := strings.Cut(scan.Text(), " status=")
+		remaining, known := roster[label]
+		if !found || !known {
+			continue
+		}
+		if remaining == 0 {
+			return nil, fmt.Errorf("historical crawl log repeats a board outcome")
+		}
+		roster[label]--
+		status, _, _ := strings.Cut(detail, " ")
+		switch status {
+		case "ok":
+			ok++
+			if strings.HasSuffix(detail, " truncated=1") {
+				truncated++
+			}
+		case "304":
+			notModified++
+		default:
+			platform, key, _ := strings.Cut(label, "/")
+			failures = append(failures, BoardFailure{Platform: platform, Board: key, Reason: status})
+		}
+	}
+	if err := scan.Err(); err != nil {
+		return nil, fmt.Errorf("cannot scan historical crawl log")
+	}
+	for _, remaining := range roster {
+		if remaining != 0 {
+			return nil, fmt.Errorf("historical crawl log is missing board outcomes")
+		}
+	}
+	if ok != summary.BoardsOK || notModified != summary.BoardsNotModified ||
+		truncated != summary.BoardsTruncated || len(failures) != summary.BoardsFailed {
+		return nil, fmt.Errorf("historical crawl log counts disagree with the report")
+	}
+	return failures, nil
 }
