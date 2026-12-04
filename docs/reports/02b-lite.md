@@ -72,7 +72,7 @@ The **05:30, 13:30 and 21:30 IST** slots each get the same 139 additions. That i
 
 The serial runtime allowance is **3,275 s (54 min 35 s)**. The latest measured baseline plus that allowance is **1 h 42 min 49 s**. The historical Workday-volume case plus the allowance is **4 h 44 min 59 s**. The latter determines the promotion limit. The 10% overhead reserve is already included in the added-time model. The first scheduled run with these seeds will measure the actual duration and request volume. [Promoted seed rows](../../data/seed_boards.csv)
 
-**101 confirmed boards were held for the runtime budget.** They comprise 47 Greenhouse, 31 Ashby, 14 Workable and nine Zoho Recruit boards. The outcome ledger records each with `outcome=budget`. Their board identifiers are also listed below. [Outcome ledger](../../data/research/02b-lite/results.csv)
+**101 confirmed boards were held for the original runtime budget.** They comprise 47 Greenhouse, 31 Ashby, 14 Workable and nine Zoho Recruit boards. The 02f-c follow-up promoted them under D-090 with Workday paused, using the original case-preserving candidate rows. [02f-c promotion evidence](02f-c-curl-workday.md#02b-lite-promotion-evidence) · [Outcome ledger](../../data/research/02b-lite/results.csv)
 
 <details>
 <summary>Board identities held for the scheduled runtime budget</summary>
