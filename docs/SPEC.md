@@ -209,6 +209,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   010 when 011–016 are already recorded. Darwinbox and Freshteam stay paused.
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
+  **02f-e (D-089/D-090).** Eightfold boards use a verified HTTPS career origin as the seed `token`
+  and the employer's PCSX domain as `site`. The public endpoints are `GET /api/pcsx/search` and
+  `GET /api/pcsx/position_details`. Migration 019 admits `eightfold` boards in the existing jobs schema.
+  Employer career pages with schema.org `JobPosting` use the existing JSON-LD connector when their
+  robots policy, terms and complete listing permit the crawl. Phenom was surveyed in 02f-e.
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
   `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
   (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
@@ -219,7 +224,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Each gate includes robots, list and detail requests,
   redirects and retries. Each network hop has a timeout.
   A family 429 defers the board at the first response and pauses the family for at least 15 s or a
-  longer `Retry-After` (seconds or HTTP date). Other 429s and all 503s keep exponential backoff
+  longer `Retry-After` (seconds or HTTP date). Other 429s outside the own career sources below and all 503s keep exponential backoff
   with at most three request retries and honour a longer `Retry-After`. A wait above the cap (default
   120 s) skips the request. An ordinary jobs 403 stops the board. On every platform, a `cf-mitigated`
   header, any 403 or 429 on the robots fetch, or a 403 or 429 carrying a challenge page closes the host
@@ -232,10 +237,20 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
   again for origins held by a 429 family cooldown and excludes challenged hosts.
   A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
+  **Own career sources.** Eightfold and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
+  Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
+  An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML
+  challenge stops the host even at HTTP 200.
 - **CR-3 Conditional requests:** use `ETag`/`If-None-Match` where supported. A 304 is a successful run against
   the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
   filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
   Workday uses the source-list signature in CR-4 to decide when to fetch a detail.
+  Eightfold queries `location=India` at the source and applies CR-5 against the returned locations.
+  It reads all list pages before details and uses the existing stored signatures and detail exclusions
+  to fetch new or changed India postings that pass title triage. A signature reflects list metadata,
+  including the publisher's update timestamp when present. Description-only edits without a
+  list-visible change are outside that signal. An invalid envelope fails the board. Duplicate IDs,
+  incomplete pagination or the 60-page bound prevent a complete confirmation.
 - **CR-4 Workday:** `POST …/wday/cxs/{tenant}/{site}/jobs`, 20 per page; use location facets for India when the
   tenant offers them, otherwise page and filter. The page cap is configurable per tenant. The crawler reads the
   lists before details. A new or changed eligible posting gets a detail fetch. Migration 017 stores a signature
@@ -301,6 +316,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   except documented brand spellings, as well as recruitment headings and repeated whitespace.
   The 02f-f names have row-level provenance in `data/research/02f-f/names.csv`. The crawler upserts
   names by domain, so changing a display name preserves company and board identity.
+  **02f-e.** The [survey](../data/research/02f-e/survey.csv) covers all 52 paused Workday companies.
+  AstraZeneca's Eightfold seed reuses the existing `astrazeneca.com` company and name.
+  Eightfold retains the employer ATS requisition, using the display requisition when the ATS field is absent.
+  The existing CR-8 merge attaches alternate sources by company and requisition or normalized apply URL.
+  The seed now has 522 active boards, including the one new source. All 52 Workday rows stay paused.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
