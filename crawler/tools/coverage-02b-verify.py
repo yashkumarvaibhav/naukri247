@@ -1,4 +1,4 @@
-"""Run the database-free seeds verifier in resumable batches on Mudit's server."""
+"""Run the database-free seeds verifier with checkpoints on Mudit's server."""
 import csv
 import datetime as dt
 import json
@@ -15,7 +15,7 @@ RUN = Path("run02b")
 RECEIPTS = RUN / "receipts"
 IST = ZoneInfo("Asia/Kolkata")
 CAP = 3000
-BATCH = 48
+CHECKPOINT = RECEIPTS / "progress.jsonl"
 
 
 def board_key(row):
@@ -37,11 +37,12 @@ def safe_window():
 
 
 def saved_lines():
-    return [
-        line
-        for receipt in RECEIPTS.glob("*.json")
-        for line in json.loads(receipt.read_text())
-    ]
+    for receipt in RECEIPTS.glob("*.json"):
+        yield from json.loads(receipt.read_text())
+    if CHECKPOINT.exists():
+        with CHECKPOINT.open() as f:
+            for line in f:
+                yield json.loads(line)
 
 
 def verify(candidate_file):
@@ -50,7 +51,7 @@ def verify(candidate_file):
         print("paused for scheduled crawl", flush=True)
         return
     RECEIPTS.mkdir(parents=True, exist_ok=True)
-    saved = saved_lines()
+    saved = list(saved_lines())
     checked = {board_key(line["Board"]) for line in saved}
     with candidate_file.open(newline="") as f:
         reader = csv.DictReader(f)
@@ -62,50 +63,43 @@ def verify(candidate_file):
         return
 
     env = dict(os.environ, HOST_RPS="1", HOST_CONCURRENCY="1", GLOBAL_CONCURRENCY="8",
-               HTTP_TIMEOUT_SECONDS="30", WORKDAY_MIN_GAP_MILLIS="2000",
+               HTTP_TIMEOUT_SECONDS="12", WORKDAY_MIN_GAP_MILLIS="2000",
                ROBOTS_CACHE_DIR=str((RUN / "robots").resolve()), GOMAXPROCS="2", GOMEMLIMIT="1200MiB")
     for var in ("NAUKRI247_ENV_FILE", "DATABASE_URL", "HEALTHCHECKS_PING_URL"):
         env.pop(var, None)
-    batch_file = RUN / "verify-batch.csv"
-    temp_receipt = RUN / "verify-batch.json"
+    pending = RUN / "verify-pending.csv"
+    with pending.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(queue)
+
     next_start = max((line.get("RetryAtUnix", 0) for line in saved), default=0)
-    for offset in range(0, len(queue), BATCH):
-        while time.time() < next_start and safe_window():
-            time.sleep(min(1, max(0, next_start - time.time())))
-        if not safe_window():
-            print("paused for scheduled crawl", flush=True)
-            return
-        batch = queue[offset:offset + BATCH]
-        with batch_file.open("w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(batch)
-        temp_receipt.unlink(missing_ok=True)
-        with (RUN / "verify-lines.log").open("a") as log:
-            process = subprocess.Popen(
-                [str(RUN / "bin" / "naukri247-verify"), "seeds", "verify", "--count-tech",
-                 "--seed", str(batch_file), "--report", str(temp_receipt)],
-                env=env, stdout=log, stderr=subprocess.STDOUT,
-            )
-            while process.poll() is None:
-                if not safe_window():
-                    process.terminate()
-                    process.wait(timeout=10)
-                    print("paused for scheduled crawl; incomplete batch will resume", flush=True)
-                    return
-                time.sleep(1)
-        if process.returncode:
-            raise SystemExit(f"verifier exited {process.returncode}; completed receipts remain valid")
-        lines = json.loads(temp_receipt.read_text())
-        if {board_key(line["Board"]) for line in lines} != {board_key(row) for row in batch}:
-            raise SystemExit("verification receipt does not cover its input batch")
-        filename = dt.datetime.now(IST).strftime("%Y%m%d-%H%M%S-%f.json")
-        temp_receipt.rename(RECEIPTS / filename)
-        checked.update(board_key(line["Board"]) for line in lines)
-        ok = sum(line["Status"] == "ok" for line in lines)
-        print(f"{dt.datetime.now(IST).isoformat(timespec='seconds')} completed={len(checked)} batch={len(lines)} ok={ok}", flush=True)
-        # Preserve the server's 429 deadline across verification processes.
-        next_start = max(time.time() + 2, *(line.get("RetryAtUnix", 0) for line in lines))
+    while time.time() < next_start and safe_window():
+        time.sleep(min(1, max(0, next_start - time.time())))
+    if not safe_window():
+        print("paused for scheduled crawl", flush=True)
+        return
+    print(f"{dt.datetime.now(IST).isoformat(timespec='seconds')} already_checked={len(checked)} pending={len(queue)}",
+          flush=True)
+    with (RUN / "verify-lines.log").open("a") as log:
+        process = subprocess.Popen(
+            [str(RUN / "bin" / "naukri247-verify-live"), "seeds", "verify", "--count-tech",
+             "--seed", str(pending), "--workers", "24", "--checkpoint", str(CHECKPOINT)],
+            env=env, stdout=log, stderr=subprocess.STDOUT,
+        )
+        while process.poll() is None:
+            if not safe_window():
+                process.terminate()
+                process.wait(timeout=10)
+                print("paused for scheduled crawl; completed boards are checkpointed", flush=True)
+                return
+            time.sleep(1)
+    if process.returncode:
+        raise SystemExit(f"verifier exited {process.returncode}; completed receipts remain valid")
+    now_checked = {board_key(line["Board"]) for line in saved_lines()}
+    if len(now_checked) != len(checked) + len(queue):
+        raise SystemExit("verification checkpoint does not cover its input")
+    print(f"{dt.datetime.now(IST).isoformat(timespec='seconds')} completed={len(now_checked)}", flush=True)
 
 
 if __name__ == "__main__":

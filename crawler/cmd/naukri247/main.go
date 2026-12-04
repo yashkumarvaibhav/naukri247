@@ -267,6 +267,8 @@ func runSeeds(args []string) int {
 	careerPages := fs.Int("career-pages", 100, "JSON-LD pages per host per run (hard cap 200)")
 	report := fs.String("report", "", "write every verification result as JSON")
 	countTech := fs.Bool("count-tech", false, "count all confirmed India tech jobs by employment type")
+	checkpoint := fs.String("checkpoint", "", "append completed verification results as JSONL")
+	workers := fs.Int("workers", 8, "concurrent board verification tasks (maximum 32)")
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -286,21 +288,47 @@ func runSeeds(args []string) int {
 		fmt.Fprintln(os.Stderr, "cannot read seed list")
 		return 1
 	}
-	lines, err := crawl.Verify(context.Background(), crawl.Options{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var progress *json.Encoder
+	if *checkpoint != "" {
+		f, openErr := os.OpenFile(*checkpoint, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600) // #nosec G304 G703 -- explicit operator checkpoint filename.
+		if openErr != nil {
+			fmt.Fprintln(os.Stderr, "cannot open verification checkpoint")
+			return 1
+		}
+		defer f.Close()
+		progress = json.NewEncoder(f)
+	}
+	var checkpointErr error
+	lines, err := crawl.Verify(ctx, crawl.Options{
 		Client: newClient(cfg), Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
-		CareerPages: *careerPages, CountTech: *countTech,
+		CareerPages: *careerPages, CountTech: *countTech, VerifyWorkers: *workers,
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
+			defer verifyMu.Unlock()
+			if ctx.Err() != nil {
+				return
+			}
+			if progress != nil {
+				if checkpointErr = progress.Encode(line); checkpointErr != nil {
+					stop()
+					return
+				}
+			}
 			techField := "tech_witness"
 			if *countTech {
 				techField = "india_tech"
 			}
 			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, line.Detail)
-			verifyMu.Unlock()
 		},
 	})
+	if checkpointErr != nil {
+		fmt.Fprintln(os.Stderr, "cannot write verification checkpoint")
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "verify failed")
 		return 1

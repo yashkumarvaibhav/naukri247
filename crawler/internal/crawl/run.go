@@ -64,10 +64,11 @@ type Options struct {
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	// CountTech reports every confirmed India tech posting and its job type.
-	CountTech bool
-	decLog    *decisionLog
-	latePass  bool
-	ladder    *extract.CompanyLadder
+	CountTech     bool
+	VerifyWorkers int
+	decLog        *decisionLog
+	latePass      bool
+	ladder        *extract.CompanyLadder
 }
 
 // Summary is the line printed at the end of a crawl.
@@ -741,6 +742,9 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	out := make([]VerifyLine, len(boards))
 	workers := 8
+	if opt.VerifyWorkers > 0 {
+		workers = min(opt.VerifyWorkers, 32)
+	}
 	if len(boards) < workers {
 		workers = len(boards)
 	}
@@ -761,12 +765,17 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 			}
 		}()
 	}
+send:
 	for i := range boards {
-		jobs <- i
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			break send
+		}
 	}
 	close(jobs)
 	wg.Wait()
-	return out, nil
+	return out, ctx.Err()
 }
 
 func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine) {

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -146,7 +148,24 @@ func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
 			receipts[boardKey(line.Board)] = line
 		}
 	}
-	return receipts, nil
+	f, err := root.Open("progress.jsonl")
+	if errors.Is(err, fs.ErrNotExist) {
+		return receipts, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64<<10), 1<<20)
+	for scanner.Scan() {
+		var line crawl.VerifyLine
+		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
+			return nil, fmt.Errorf("decode verification checkpoint: %w", err)
+		}
+		receipts[boardKey(line.Board)] = line
+	}
+	return receipts, scanner.Err()
 }
 
 // A job title or boilerplate portal label is insufficient to replace a slug.
