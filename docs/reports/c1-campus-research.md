@@ -35,3 +35,10 @@
 ## Verification and delivery
 
 Reviewed the docs-only diff against `5977d8c`, CP/CQ references and the amended scope. Checked whitespace with `git diff --check 5977d8c..HEAD` and branch contents with `git diff --name-only 5977d8c..HEAD`. No code, workflow, migration, database, test suite, live crawl, Mudit-server operation, or deployment is part of C1. The requested delivery is a push of `refs/heads/task/c1-campus-research` only, with no merge.
+
+## c1-c
+
+- Rewrote the [owner questions](../campus/QUESTIONS.md) with lettered choices, preserved CQ-1–12, and added separate decisions for simulation, academic records, company exceptions, invite expiry and document retention. Added a [one-page overview](../campus/OVERVIEW.md) for the owner and placement head.
+- Updated CP-39, the demo release, IIIT Delhi configuration and architecture. The proposed demo host is `iiitd-demo.naukri247.tech`, using current hosting, its own synthetic season and replaceable public branding. The walkthrough switcher uses six fictional accounts. Normal invitations and Google sign-in allow independent office-head use.
+- The live campus service goes to separate IIIT Delhi-provided servers before real student intake. The live setup starts empty using the same release and approved configuration. The demo dataset size is a proposal, and the simulator stays optional pending CQ-13.
+- Checked the Markdown diff and question IDs. No media was downloaded and no infra, data, sign-in or deployment changes were made.

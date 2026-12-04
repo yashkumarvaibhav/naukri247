@@ -6,16 +6,17 @@
 
 | Requirement | IIIT Delhi value and evidence |
 |---|---|
-| CP-1, CP-2 | Slug `iiitd`, canonical campus host `iiitd.naukri247.tech`, display name **IIIT Delhi**. Office can supply its own logo and cover. Actual files, approved use, alt text and pre-auth visibility are open (CQ-9). |
+| CP-1, CP-2 | Slug `iiitd`, live campus host `iiitd.naukri247.tech`, display name **IIIT Delhi**. For the proposed `iiitd-demo.naukri247.tech` host, use IIIT Delhi's public logo and a campus photo from its public website. Both can be replaced with official files from the office later. |
 | CP-6, CP-8, CP-38 | Platform admin onboards the college and appoints the head. Head delegates internal staff rights at or below the head's operational ceiling. Student coordinators are invited students with explicit office assignments and retain student access. Assignment scope, field projection and escalation owner need college approval (CQ-2). |
-| CP-9–11 | Office invitations only, per explicit placement year. Actual year labels, roster source, dates and deferral process are open (CQ-5, CQ-7). |
+| CP-9–11 | Office invitations only, per explicit placement year. Actual year labels, roster source, dates, expiry and deferral process are open (CQ-5, CQ-7, CQ-14, CQ-16). |
 | CP-13, CP-16 | Use company-submitted JAF/JD, including offer terms and any job-specific criteria. The public procedure supplies distinctions for graduate programs and CGPA. Authoritative roster fields/verification sources and how internship cycles differ are open (CQ-5–6). |
 | CP-15 | Company categories **B**, **A**, **A+**. Offer types **Intern only**, **FTE only**, **Intern + FTE**, **Summer intern**. Office must confirm any default category, stable mappings, computation basis/thresholds and policy effects per type (CQ-4). |
-| CP-21 | Place office can relax a rule for one student or for all, with a scoped record and audit. Authorized approvers and any company-concurrence evidence remain open (CQ-3). |
+| CP-21 | Placement office can relax a rule for one student or for all, with a scoped record and audit. Authorized approvers and when the company must agree remain open (CQ-3, CQ-15). |
 | CP-36–37 | Research found office-mediated JAF intake in the public procedure. Both operating modes are supported and must appear in the synthetic demo. Which modes IIIT Delhi permits live, which companies are approved, and what recruiters may see or do remain open (CQ-1). |
-| CP-27, CP-29, CP-31 | Actual scheduling templates, evidence/offer documents, notice routing, exports, retention and reporting definitions remain open (CQ-6, CQ-7, CQ-10). |
+| CP-27, CP-29, CP-31 | Actual scheduling templates, evidence/offer documents, notice routing, exports, retention and reporting definitions remain open (CQ-6, CQ-7, CQ-10, CQ-17). |
+| CP-39 | The demo uses existing hosting and its own fictional season, student records, companies, drives and files. A walkthrough switcher supplies six fictional accounts. The placement head can accept a normal invitation and explore via Google sign-in as the office head. Keep `iiitd.naukri247.tech` clean for real use. Bring up the live service on separate IIIT Delhi-provided servers well before any real student data arrives. The demo landing view and optional simulator are CQ-9 and CQ-13. |
 
-The role and workflow definitions derive from the owner's requirements and generic spec. Named staff, student identities, assets and company assignments are intentionally unspecified.
+The role and workflow definitions derive from the owner's requirements and generic spec. Named staff, student identities, exact branding files and company assignments are unspecified.
 
 ## RULE entries
 
@@ -32,6 +33,6 @@ The role and workflow definitions derive from the owner's requirements and gener
 
 - Public procedure lists an A CTC range from ₹7 lakh to ₹12 lakh and A+ starting at ₹12.5 lakh, using compensation with components. The 2026 statistics include a B category described below ₹7 lakh and 60 B upgrades to A/A+. These are published figures/wording. The remaining interval, exact boundary inclusivity, B transitions, and changes between seasons must be supplied by the office. Historical statistics are evidence for questions, not a rule to activate (CQ-4).
 - Public wording gives a final shortlist trigger and says first result can decide where processes run in parallel. Confirm authoritative timestamps, tie-breakers, rejection/reneging, timeouts, reinstatement, termination of existing stages, and type-by-type intern/FTE policy. Do not copy any IIT/NIT thresholds into IIIT Delhi's policies (CQ-4, CQ-6).
-- The demo may use clearly marked, fictional policy inputs to exercise all paths. The production configuration cannot treat a fictional cohort, mode grant, threshold or deadline as an IIIT Delhi decision (CP-39, CQ-9, CQ-11).
+- The demo may use clearly marked, fictional policy inputs to exercise all paths. Start the real portal with approved configuration and an empty student store on institute-provided servers (CP-39, CQ-4, CQ-5, CQ-11).
 
 Sources read as indexed public excerpts on 2026-12-05. [Placement procedure and policies](https://www.iiitd.ac.in/placement/procedure) · [2025–26 placement brochure](https://iiitd.ac.in/sites/default/files/docs/placements/2025/Final%20Placement%20Brochure%202025-26.pdf#page=38) · [Graduating 2026 placement statistics, updated 2026-09-25](https://iiitd.ac.in/placement/stats)
