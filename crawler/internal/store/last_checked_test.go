@@ -108,6 +108,47 @@ func TestLastCheckedTracksCompletePassesAndNewestSource(t *testing.T) {
 	}
 }
 
+func TestPartialPhenomConfirmsOnlyObservedSources(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	company, board, err := s.EnsureBoard(ctx, "Acme", "acme.example", "phenom", "https://careers.acme.example/us/en/search-results?qcountry=India", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	seen := sample("seen", "https://acme.example/job/seen", "seen")
+	unseen := sample("unseen", "https://acme.example/job/unseen", "unseen")
+	fresh := sample("fresh", "https://acme.example/job/fresh", "fresh")
+	apply := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "phenom",
+		Postings: []Posting{seen, unseen}}
+	if _, err := s.ApplyBoard(ctx, apply); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.boards SET last_ok_at = now()-interval '9 days';
+		UPDATE jobs.job_sources SET last_seen_at = now()-interval '9 days';
+		UPDATE jobs.job_sources SET missed_runs = 1 WHERE source_job_id = 'unseen'`); err != nil {
+		t.Fatal(err)
+	}
+	apply.Truncated = true
+	apply.Postings = []Posting{seen, fresh}
+	apply.ConfirmedPartialIDs = []string{"seen", "fresh"}
+	if result, err := s.ApplyBoard(ctx, apply); err != nil || result.Expired != 0 {
+		t.Fatalf("partial pass: %+v %v", result, err)
+	}
+	var published, missed int
+	var boardStayedOld bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM jobs.published_jobs),
+		       (SELECT missed_runs FROM jobs.job_sources WHERE source_job_id='unseen'),
+		       (SELECT last_ok_at < now()-interval '8 days' FROM jobs.boards WHERE id=$1)`, board).
+		Scan(&published, &missed, &boardStayedOld); err != nil || published != 2 || missed != 1 || !boardStayedOld {
+		t.Fatalf("published=%d unseen misses=%d board stayed old=%t: %v", published, missed, boardStayedOld, err)
+	}
+}
+
 func TestLastCheckedBackfillIsReadOnlyThenPreservesLiveEvidence(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)

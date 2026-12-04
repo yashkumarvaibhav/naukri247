@@ -546,6 +546,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var kept []store.Posting
 	var excluded []string
+	var confirmedPartialIDs []string
+	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
+		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
 	radancy := b.Platform == platform.JSONLD && b.Site == platform.RadancySite
 	if usesListSignatures(b) {
 		excluded = []string{}
@@ -679,6 +682,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				row.Title = info.Title
 			}
 			kept = append(kept, row)
+			if confirmPartial && !wantText && !info.DescriptionEmpty {
+				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
+			}
 			continue
 		}
 		if d.NeedsJD {
@@ -702,6 +708,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		row := toStore(p, place, d, hasPlain)
 		if hasPlain {
 			row.ListSignature = listSignature
+			if confirmPartial {
+				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
+			}
 		}
 		kept = append(kept, row)
 	}
@@ -712,7 +721,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
-			Ladder: opt.ladder, ListExcluded: excluded,
+			Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))

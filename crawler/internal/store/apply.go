@@ -59,7 +59,7 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 		}
 		res.Expired = n
 		if !in.Truncated {
-			if err := confirmSources(ctx, tx, in.BoardID, nil); err != nil {
+			if err := confirmSources(ctx, tx, in.BoardID, nil, false); err != nil {
 				return ApplyResult{}, err
 			}
 		}
@@ -169,7 +169,11 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		for id := range seen {
 			ids = append(ids, id)
 		}
-		if err := confirmSources(ctx, tx, in.BoardID, ids); err != nil {
+		if err := confirmSources(ctx, tx, in.BoardID, ids, false); err != nil {
+			return ApplyResult{}, err
+		}
+	} else if len(in.ConfirmedPartialIDs) > 0 {
+		if err := confirmSources(ctx, tx, in.BoardID, in.ConfirmedPartialIDs, true); err != nil {
 			return ApplyResult{}, err
 		}
 	}
@@ -178,14 +182,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 
 // A nil list is the 304 case: zero-miss sources belong to the stored complete
 // response. An empty non-nil list is a full response that confirmed no postings.
-func confirmSources(ctx context.Context, tx pgx.Tx, boardID int64, ids []string) error {
+func confirmSources(ctx context.Context, tx pgx.Tx, boardID int64, ids []string, partial bool) error {
 	_, err := tx.Exec(ctx, `
+		WITH observation AS (
+			SELECT id, CASE WHEN $3 THEN last_run_at ELSE last_ok_at END AS checked
+			FROM jobs.boards WHERE id = $1
+		)
 		UPDATE jobs.job_sources AS s
-		SET last_seen_at = b.last_ok_at
-		FROM jobs.boards AS b
-		WHERE b.id = $1 AND s.board_id = b.id AND s.missed_runs = 0
+		SET last_seen_at = observation.checked
+		FROM observation
+		WHERE s.board_id = observation.id AND s.missed_runs = 0
 		  AND ($2::text[] IS NULL OR s.source_job_id = ANY ($2))
-		  AND (s.last_seen_at IS NULL OR s.last_seen_at < b.last_ok_at)`, boardID, ids)
+		  AND (s.last_seen_at IS NULL OR s.last_seen_at < observation.checked)`, boardID, ids, partial)
 	return err
 }
 

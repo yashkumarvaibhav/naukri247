@@ -157,6 +157,9 @@ type ApplyInput struct {
 	// ListExcluded holds signatures for detail-checked, filtered postings.
 	// Nil leaves the previous observation untouched; an empty slice clears it.
 	ListExcluded []string
+	// ConfirmedPartialIDs are individually validated postings in a near-complete
+	// Phenom pass. They can refresh without confirming the board or any absence.
+	ConfirmedPartialIDs []string
 }
 
 // ApplyResult counts writes.
