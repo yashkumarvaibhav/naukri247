@@ -224,6 +224,22 @@ func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
 			t.Fatalf("pass=%d known=%+v error=%v", i, known, err)
 		}
 	}
+	in.WorkdayExcluded = []string{"internal-role"}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	excluded, err := s.WorkdayExclusions(ctx, boardID)
+	if err != nil || len(excluded) != 1 || excluded[0] != "internal-role" {
+		t.Fatalf("stored exclusions=%v error=%v", excluded, err)
+	}
+	in.WorkdayExcluded = []string{}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	excluded, err = s.WorkdayExclusions(ctx, boardID)
+	if err != nil || len(excluded) != 0 {
+		t.Fatalf("cleared exclusions=%v error=%v", excluded, err)
+	}
 }
 
 func TestExpiryHookAndFingerprint(t *testing.T) {

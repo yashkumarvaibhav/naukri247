@@ -154,6 +154,9 @@ type ApplyInput struct {
 	Truncated   bool
 	Postings    []Posting
 	Ladder      *extract.CompanyLadder
+	// WorkdayExcluded holds signatures for detail-checked, filtered postings.
+	// Nil leaves the previous observation untouched; an empty slice clears it.
+	WorkdayExcluded []string
 }
 
 // ApplyResult counts writes.
@@ -212,6 +215,12 @@ type SourceInfo struct {
 }
 
 var emptyDescHash = sha256.Sum256(nil)
+
+func (s *Store) WorkdayExclusions(ctx context.Context, boardID int64) ([]string, error) {
+	var signatures []string
+	err := s.pool.QueryRow(ctx, `SELECT workday_excluded FROM jobs.boards WHERE id = $1`, boardID).Scan(&signatures)
+	return signatures, err
+}
 
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {

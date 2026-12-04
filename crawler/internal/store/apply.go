@@ -85,11 +85,13 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 			last_error = '',
 			last_run_at = now(),
 			consecutive_failures = 0,
-			failing = false
+			failing = false,
+			workday_excluded = COALESCE($4, workday_excluded)
 		WHERE id = $1
 		  AND (etag IS DISTINCT FROM $2 OR last_status IS DISTINCT FROM $3
-		       OR consecutive_failures <> 0 OR failing OR last_error <> '')`,
-		in.BoardID, in.ETag, status)
+		       OR consecutive_failures <> 0 OR failing OR last_error <> ''
+		       OR workday_excluded IS DISTINCT FROM COALESCE($4, workday_excluded))`,
+		in.BoardID, in.ETag, status, in.WorkdayExcluded)
 	return err
 }
 

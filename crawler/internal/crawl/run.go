@@ -40,6 +40,7 @@ type Applier interface {
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
+	WorkdayExclusions(ctx context.Context, boardID int64) ([]string, error)
 	ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error)
 	MarkBoardFailure(ctx context.Context, boardID int64, status, msg string) error
 	NoteBoardEffort(ctx context.Context, boardID int64, duration time.Duration, requests int) error
@@ -440,7 +441,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		return failedResult(b, "invalid_platform", "invalid_platform")
 	}
 	var companyID int64
-	var known map[string]store.SourceInfo
+	var history sourceHistory
 	if opt.Applier != nil {
 		var err error
 		companyID, boardID, err = opt.Applier.EnsureBoard(ctx, b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, b.IndiaBased)
@@ -451,9 +452,19 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("read etag: %w", err))
 		}
-		known, err = opt.Applier.KnownSources(ctx, boardID)
+		history.sources, err = opt.Applier.KnownSources(ctx, boardID)
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
+		}
+		if b.Platform == platform.Workday {
+			signatures, err := opt.Applier.WorkdayExclusions(ctx, boardID)
+			if err != nil {
+				return failBoard(ctx, opt, boardID, b, fmt.Errorf("workday exclusions: %w", err))
+			}
+			history.excluded = make(map[string]bool, len(signatures))
+			for _, signature := range signatures {
+				history.excluded[signature] = true
+			}
 		}
 		pb := boardOf(b, opt)
 		// A decisions file has to see every current posting, so this run does not
@@ -461,9 +472,9 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if opt.Decisions == "" {
 			pb.ETag = etag
 		}
-		return finish(ctx, opt, b, src, pb, companyID, boardID, known, enc)
+		return finish(ctx, opt, b, src, pb, companyID, boardID, history, enc)
 	}
-	return finish(ctx, opt, b, src, boardOf(b, opt), 0, 0, nil, enc)
+	return finish(ctx, opt, b, src, boardOf(b, opt), 0, 0, history, enc)
 }
 
 func boardOf(b seed.Board, opt Options) platform.Board {
@@ -481,7 +492,12 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 
 var errEmptyPortal = errors.New("empty careers portal")
 
-func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, known map[string]store.SourceInfo, enc *lockedJSON) (result boardResult) {
+type sourceHistory struct {
+	sources  map[string]store.SourceInfo
+	excluded map[string]bool
+}
+
+func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
@@ -507,6 +523,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
 	var kept []store.Posting
+	var excluded []string
+	if b.Platform == platform.Workday {
+		excluded = []string{}
+	}
 	var decisionRows [][]string
 	attachments := 0
 	noteAttachment := func(plain, html string) {
@@ -556,12 +576,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			writeDecision(p, d, plainOf(p))
 			continue
 		}
-		info, seen := known[p.SourceJobID]
+		listSignature := p.ListSignature
+		if opt.Decisions == "" && history.excluded[listSignature] {
+			excluded = append(excluded, listSignature)
+			dropTech++
+			continue
+		}
+		info, seen := history.sources[p.SourceJobID]
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
 		// the file has the requirements text.
 		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty)
-		listSignature := p.ListSignature
 		if listSignature != "" {
 			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
 		}
@@ -628,6 +653,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
+			if listSignature != "" && plain != "" {
+				excluded = append(excluded, listSignature)
+			}
 			dropTech++
 			continue
 		}
@@ -639,11 +667,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
+		sort.Strings(excluded)
 		var aerr error
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
-			Ladder: opt.ladder,
+			Ladder: opt.ladder, WorkdayExcluded: excluded,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))

@@ -31,6 +31,7 @@ type fakeApply struct {
 	failMsg   []string
 	applyErr  error
 	known     map[string]store.SourceInfo
+	excluded  []string
 	applied   int
 	effortN   int
 	effortFor time.Duration
@@ -57,6 +58,11 @@ func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.Sourc
 	}
 	return map[string]store.SourceInfo{"2": {}}, nil
 }
+func (f *fakeApply) WorkdayExclusions(context.Context, int64) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.excluded, nil
+}
 func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.ApplyResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,6 +74,7 @@ func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.Ap
 		return store.ApplyResult{}, errors.New("missing run company ladder")
 	}
 	f.postings = append(f.postings, in.Postings...)
+	f.excluded = in.WorkdayExcluded
 	return store.ApplyResult{New: len(in.Postings)}, nil
 }
 func (f *fakeApply) MarkBoardFailure(_ context.Context, _ int64, status, msg string) error {
@@ -230,6 +237,31 @@ func TestWorkdayWarmCrawlOnlyFetchesChangedDetails(t *testing.T) {
 	}
 	if details.Load() != 2 {
 		t.Fatalf("detail requests=%d", details.Load())
+	}
+}
+
+func TestWorkdayWarmCrawlReusesDetailExclusions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/robots.txt":
+		case strings.Contains(r.URL.Path, "/job/"):
+			_, _ = io.WriteString(w, `{"jobPostingInfo":{"jobDescription":"<p>This position is for internal candidates only.</p>","location":"Bengaluru"}}`)
+		default:
+			_, _ = io.WriteString(w, `{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/JR1","locationsText":"Bengaluru"}]}`)
+		}
+	}))
+	defer srv.Close()
+	cache := t.TempDir()
+	fake := &fakeApply{}
+	for _, want := range []int{3, 1} {
+		sum, err := Run(context.Background(), Options{
+			Client:  httpclient.New(httpclient.Options{HostRPS: 1000, RobotsCacheDir: cache}),
+			Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+			Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "workday", Tenant: "acme", Site: "Careers", WD: "wd5"}},
+		})
+		if err != nil || sum.Kept != 0 || sum.DropTech != 1 || len(fake.excluded) != 1 || len(sum.BoardEffort) != 1 || sum.BoardEffort[0].Requests != want {
+			t.Fatalf("expected %d requests, summary=%+v exclusions=%v err=%v", want, sum, fake.excluded, err)
+		}
 	}
 }
 
