@@ -195,13 +195,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone
   preserves the eligible feed and returns null for `lastCheckedAt`. The backfill commits its publication
   marker with the source timestamps. Once that transaction commits, the view includes only jobs confirmed
-  within seven IST calendar days, including day seven. The date advances at read time. All jobs,
+  within seven IST calendar days, including day seven. Migration 023 (D-100) extends a source on a Workday
+  board to 14 IST calendar days, including day 14. The newest source inside its own window supplies
+  `last_checked_at`. The date advances at read time. All jobs,
   matching candidates and cursor pages, keywords, detail and public preview, and aggregate counts inherit
   this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
   same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on
-  days four through seven. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
+  days four through 14. Only Workday jobs reach days 8–14. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
   expire at the IST day boundary. The packaged fallback evaluates per-job `lastCheckedAt`, when present, with
-  the same cutoff. Its older format has no eligible rows without that evidence.
+  the seven-day cutoff, because saved jobs do not record their hiring system. Its older format has no eligible rows without that evidence.
 
 - **LJ-12 Public coverage (D-060, D-093).** The shared footer links to `/coverage`. The Worker reads
   gateway-only `GET /api/coverage` without forwarding session cookies. The JSON contains a unique company
@@ -258,8 +260,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `site=radancy`. Paradox (D-098) uses `platform=jsonld` and `site=paradox`.
   [Scope and verification](reports/02f-h-terms-exception-boards.md)
 - **CR-2 Politeness (hard rule, D-087):** use `naukri247-bot/<version> (+https://naukri247.tech/bot)`, obey
-  `robots.txt` and stricter `Crawl-delay`, and use direct connections. The crawler uses the Go HTTP client
-  (curl transport deferred, D-090). The defaults are ≤2 parallel requests and
+  `robots.txt` and stricter `Crawl-delay`, and use direct connections. **Wire (D-089, D-099, D-100, 02f-i):**
+  every Workday hop goes through the system `curl` program: robots, list POST, detail, retries and the redirect
+  hops of a Workday robots fetch. Every other platform uses the Go HTTP client. Only the sender changes. Pacing,
+  family gates, robots, ETag/304, size caps, gzip, timeouts, redirect policy, Retry-After, request counting and
+  challenge detection stay in the Go client. curl runs without a shell. Its arguments are a list and the URL follows
+  `--url`. It gets `-q` (no `.curlrc`), `--http1.1`, `--globoff`, `--noproxy '*'`, `--proto =http,https`,
+  `--max-time`, the client's own headers and a minimal environment. It never gets `-L`, cookies or a cookie jar,
+  `--compressed`, browser headers, a proxy or another address. A missing or unusable curl, or a build that
+  reports `impersonate`, fails closed: no Workday request is sent (`curl_unavailable`). There is no fallback to
+  the Go client. The JSON report records `HTTP.<host>.Via = "curl"` and `WorkdayCurl` (curl's version line).
+  The defaults are ≤2 parallel requests and
   at most 1 request/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 2 s between request starts
   (`WORKDAY_MIN_GAP_MILLIS`, 2000 or higher). Keka uses one such gate for `keka.com` and its subdomains.
@@ -753,9 +764,13 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **WE-4 Capacity watch:** before launch, load-test N simulated users; in production alert when database CPU credits
   run low, p95 search > 1 s, connections > 40, or database size > 25 GB. Those are the triggers to move to Oracle or a
   paid server (orchestration RESEARCH §3.2).
-- **WE-5 Public crawler policy (D-089).** The footer links to `/bot`, which is available without sign-in.
+- **WE-5 Public crawler policy (D-089, D-100).** The footer links to `/bot`, which is available without sign-in.
   It states the honest user agent, source scope, robots.txt opt-out, per-host rate, IST schedule,
   response to site challenges, and `privacy@naukri247.tech` contact. It uses the site theme at 360–1920 CSS px.
+  Every sentence must stay literally true. A challenge stops our requests to that site for the rest of the crawl.
+  We never solve challenges, imitate a browser or switch IP addresses. Some sites, including Workday career
+  sites, are read with the standard curl program under the same `naukri247-bot` user agent. `/coverage` says
+  the same and names the once-a-day Workday and Eightfold checks and the 14-day Workday window.
 
 ## 13. Privacy and security
 

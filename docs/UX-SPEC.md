@@ -270,9 +270,9 @@ When a live search with the checkbox on has no matches, show "No fresher-friendl
 right now." **Clear fresher filter** turns off that checkbox and keeps the other filters. The saved list
 shows a note that fresher filtering is paused. The signed-out preview gives only the job title and company.
 
-**Last checked (D-088).** When a job was last confirmed four to seven IST calendar days ago,
+**Last checked (D-088, D-100).** When a job was last confirmed four or more IST calendar days ago,
 show **Last checked N days ago** in muted secondary text on All jobs and For you cards and beneath the
-job detail title. From day eight, it drops out of results and counts. Opening its shared link shows
+job detail title. From day eight, it drops out of results and counts (from day 15 for Workday jobs). Opening its shared link shows
 “This job isn't open any more, or the link is out of date.” A successful check can bring back the same job.
 A visible signed-out preview still shows the title and company only.
 
@@ -485,8 +485,10 @@ Hover and press feedback uses 170 ms transitions without changing layout.
 
 The footer's **Crawler policy** link opens `/bot` without sign-in. Use the standard naukri24x7 header,
 theme control and footer. The page lists the crawler's user agent, the public listings it reads, the
-robots.txt opt-out example, request rate and crawl times in IST, challenge handling, and the privacy
-email. The user agent wraps on small screens. The opt-out example keeps its two lines.
+robots.txt opt-out example, request rate and crawl times in IST, challenge handling, how requests are sent,
+and the privacy email. Under **How requests are sent**, say that some sites, including Workday career sites,
+are read with the standard curl program under the same naukri247-bot user agent and rules (D-100). Every
+sentence must stay literally true. The user agent wraps on small screens. The opt-out example keeps its two lines.
 
 ## 9. Public coverage (U-19, D-060, D-093)
 
@@ -498,11 +500,13 @@ and **Companies A–Z**. Use the company display name and its hiring systems in 
 **Search by company name** matches names case-insensitively. **Clear** resets the filter.
 
 Explain that listings come from company career sites and hiring systems, with public directories and
-links helping find official career pages. Checks run about three times a day. Confirmed closures and
-jobs unconfirmed for more than seven days are hidden. Say that LinkedIn, Indeed and Naukri are outside
-the listing sources. Explain that the crawler follows robots.txt, identifies itself as
-`naukri247-bot`, keeps requests slow, and stops when a site blocks it. Companies can ask it to
-stop at any time. Link to **Crawler policy**. This wording reflects D-094 and D-096.
+links helping find official career pages. Checks run about three times a day; Workday and Eightfold
+career sites are checked once a day. Confirmed closures and jobs unconfirmed for more than seven days
+(14 for Workday) are hidden. Say that LinkedIn, Indeed and Naukri are outside the listing sources.
+Explain that the crawler follows robots.txt, identifies itself as `naukri247-bot` on every request,
+keeps requests slow, and stops requesting a site for the rest of that crawl when it answers with a bot
+challenge. Companies can ask it to stop at any time. Link to **Crawler policy**. This wording reflects
+D-094, D-096 and D-100.
 
 The directory and totals show the same public fields for all visitors. Individual job details still
 follow the access rules in §1. During a temporary outage, say “Showing saved coverage” and show its
