@@ -46,7 +46,7 @@ public class Jobs {
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String CARD_COLUMNS =
       "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,fresher_friendly";
-  static final String COLUMNS = CARD_COLUMNS + ",fresher_reason";
+  static final String COLUMNS = CARD_COLUMNS + ",fresher_reason,last_checked_at";
 
   /**
    * Detail-only projection from migrations 011 and 012. List and preview queries do not select
@@ -143,12 +143,17 @@ public class Jobs {
       Instant updatedAt,
       Instant cachedAt) {}
 
+  static LocalDate istDay(Instant at) {
+    return LocalDate.ofInstant(at, ZoneId.of("Asia/Kolkata"));
+  }
+
   static final Duration STATS_TTL = Duration.ofMinutes(5);
   volatile Stats stats;
 
   Map<String, Object> stats() {
     Stats current = stats;
     Instant now = a.clock.instant();
+    if (current != null && !istDay(current.cachedAt()).equals(istDay(now))) current = null;
     if (current == null || current.cachedAt().plus(STATS_TTL).isBefore(now)) {
       try {
         var counts =
@@ -457,6 +462,7 @@ public class Jobs {
     out.put("jobType", TYPES.contains(type) ? type : NOT_STATED);
     var posted = rs.getObject("posted_at", OffsetDateTime.class);
     out.put("postedAt", posted == null ? null : posted.toInstant().toString());
+    out.put("lastCheckedAt", rs.getObject("last_checked_at", OffsetDateTime.class).toInstant().toString());
     out.put("fresherFriendly", rs.getBoolean("fresher_friendly"));
     out.put("fresherReason", rs.getString("fresher_reason"));
     return out;

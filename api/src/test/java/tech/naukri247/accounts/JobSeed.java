@@ -373,6 +373,31 @@ public final class JobSeed {
     }
     var companies = new HashMap<String, Long>();
     for (Job job : jobs()) insert(c, companies, job);
+    insert(
+        c,
+        companies,
+        job(
+            9027,
+            "Unchecked Fixture Engineer",
+            "Unchecked Fixture Company",
+            SW,
+            "Bengaluru",
+            "full-time",
+            1,
+            3,
+            "2026-11-03T02:38:08Z",
+            "https://example.com/jobs/unchecked",
+            "Unchecked fixture description"));
+    try (var statement = c.createStatement()) {
+      statement.executeUpdate(
+          """
+          UPDATE jobs.job_sources
+          SET last_seen_at = (((now() AT TIME ZONE 'Asia/Kolkata')::date -
+              CASE job_id WHEN 9001 THEN 2 WHEN 9002 THEN 4 ELSE 8 END)::timestamp
+              AT TIME ZONE 'Asia/Kolkata')
+          WHERE job_id IN (9001, 9002, 9027)
+          """);
+    }
     applyFacts(c);
   }
 
@@ -601,6 +626,35 @@ public final class JobSeed {
       ps.setBytes(15, sha(text));
       ps.setBytes(16, sha(job.title()));
       ps.setArray(17, c.createArrayOf("text", job.domains()));
+      ps.executeUpdate();
+    }
+    confirmFixtures(c, job.id(), job.id());
+  }
+
+  static void confirmFixtures(Connection c, long first, long last) throws SQLException {
+    try (var ps =
+        c.prepareStatement(
+            """
+            INSERT INTO jobs.boards (company_id, platform, token)
+            SELECT DISTINCT company_id, 'greenhouse', 'ci-' || company_id
+            FROM jobs.jobs WHERE id BETWEEN ? AND ?
+            ON CONFLICT (platform, token, tenant, site) DO NOTHING
+            """)) {
+      ps.setLong(1, first);
+      ps.setLong(2, last);
+      ps.executeUpdate();
+    }
+    try (var ps =
+        c.prepareStatement(
+            """
+            INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, content_hash, last_seen_at)
+            SELECT j.id, b.id, j.id::text, j.content_hash, statement_timestamp()
+            FROM jobs.jobs j JOIN jobs.boards b ON b.token = 'ci-' || j.company_id
+            WHERE j.id BETWEEN ? AND ?
+            ON CONFLICT (board_id, source_job_id) DO NOTHING
+            """)) {
+      ps.setLong(1, first);
+      ps.setLong(2, last);
       ps.executeUpdate();
     }
   }

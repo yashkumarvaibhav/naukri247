@@ -53,6 +53,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = crawler();
         var s = c.createStatement()) {
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
+      s.executeUpdate(
+          "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE domain='syntheticmatchingcompany.example')");
       s.executeUpdate("DELETE FROM jobs.companies WHERE domain='syntheticmatchingcompany.example'");
     }
   }
@@ -497,6 +499,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
           FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
           """);
+      JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
               + " id=100001");

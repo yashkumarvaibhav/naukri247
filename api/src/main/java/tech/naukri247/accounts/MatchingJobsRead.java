@@ -108,7 +108,7 @@ final class MatchingJobsRead {
     return read.query(
         "SELECT "
             + Jobs.CARD_COLUMNS
-            + ",(SELECT fresher_reason FROM jobs.published_jobs WHERE id=p.id) AS fresher_reason"
+            + ",published.fresher_reason,published.last_checked_at"
             + ","
             + SCORER_FACTS
             + ",pay_min,pay_max,pay_unit,pay_basis,"
@@ -117,6 +117,8 @@ final class MatchingJobsRead {
             + " JOIN "
             + VIEW
             + " AS p USING (id)"
+            + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
+            + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql
             + " ORDER BY ranked.ord LIMIT ?",
         (rs, n) ->

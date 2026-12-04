@@ -283,7 +283,10 @@ final class MatchingJobs {
     }
 
     private void discardExpired(Instant now) {
-      entries.values().removeIf(value -> !now.isBefore(value.createdAt.plus(TTL)));
+      entries.values().removeIf(
+          value ->
+              !now.isBefore(value.createdAt.plus(TTL))
+                  || !Jobs.istDay(now).equals(Jobs.istDay(value.createdAt)));
     }
   }
 }
