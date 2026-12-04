@@ -270,10 +270,9 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 // EnsureBoard upserts a company and board and returns their ids. Unchanged rows are not rewritten.
 func (s *Store) EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error) {
 	var companyID int64
-	// Use the old name from the locked upsert row so the fingerprint move is
-	// atomic with the rename, including when another board upserts this domain.
-	err := s.pool.QueryRow(ctx, `
-		WITH upserted AS (
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var oldName *string
+		err := tx.QueryRow(ctx, `
 			INSERT INTO jobs.companies (name, domain, india_based)
 			VALUES ($1, $2, $3)
 			ON CONFLICT (domain) DO UPDATE SET
@@ -281,17 +280,18 @@ func (s *Store) EnsureBoard(ctx context.Context, company, domain, platform, toke
 				india_based = jobs.companies.india_based OR EXCLUDED.india_based
 			WHERE jobs.companies.name IS DISTINCT FROM EXCLUDED.name
 			   OR jobs.companies.india_based IS DISTINCT FROM (jobs.companies.india_based OR EXCLUDED.india_based)
-			RETURNING NEW.id, OLD.name AS old_name, NEW.name AS new_name
-		), moved_fingerprints AS (
-			UPDATE jobs.expired_jobs AS f
-			SET company_name = u.new_name
-			FROM upserted AS u
-			WHERE u.old_name <> u.new_name AND f.company_name = u.old_name
-		)
-		SELECT id FROM upserted`, company, domain, india).Scan(&companyID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = s.pool.QueryRow(ctx, `SELECT id FROM jobs.companies WHERE domain = $1`, domain).Scan(&companyID)
-	}
+			RETURNING NEW.id, OLD.name`, company, domain, india).Scan(&companyID, &oldName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tx.QueryRow(ctx, `SELECT id FROM jobs.companies WHERE domain = $1`, domain).Scan(&companyID)
+		}
+		if err != nil || oldName == nil || *oldName == company {
+			return err
+		}
+		// The upsert holds the company row lock. A fresh snapshot here sees
+		// fingerprints moved by any preceding rename that held that lock.
+		_, err = tx.Exec(ctx, `UPDATE jobs.expired_jobs SET company_name = $2 WHERE company_name = $1`, *oldName, company)
+		return err
+	})
 	if err != nil {
 		return 0, 0, err
 	}
