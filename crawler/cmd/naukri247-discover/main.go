@@ -31,6 +31,8 @@ func main() {
 		}
 	case len(os.Args) == 5 && os.Args[1] == "harvest":
 		err = harvest(os.Args[2], os.Args[3], os.Args[4])
+	case len(os.Args) == 5 && os.Args[1] == "career-leads":
+		err = careerLeads(os.Args[2], os.Args[3], os.Args[4])
 	case (len(os.Args) == 7 || len(os.Args) == 8) && os.Args[1] == "inventory":
 		var cap int
 		cap, err = strconv.Atoi(os.Args[6])
@@ -52,7 +54,7 @@ func main() {
 			err = fmt.Errorf("scheduled baseline must be a positive duration below the deadline in seconds")
 		}
 	default:
-		err = fmt.Errorf("usage: links BASE | harvest REGISTER SOURCE OUTPUT | inventory SEEDS INDEX_DIR LINKS_DIR OUT_DIR CAP [PINNED_CSV] | promote SEEDS CANDIDATES RECEIPT_DIR OUT_DIR DATE BASELINE_SECONDS")
+		err = fmt.Errorf("usage: links BASE | harvest REGISTER SOURCE OUTPUT | inventory SEEDS INDEX_DIR LINKS_DIR OUT_DIR CAP [PINNED_CSV] | career-leads SEEDS INDEX_DIR OUTPUT_CSV | promote SEEDS CANDIDATES RECEIPT_DIR OUT_DIR DATE BASELINE_SECONDS")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

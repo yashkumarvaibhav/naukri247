@@ -244,7 +244,7 @@ func looksLikeCareer(path string) bool {
 
 func thirdParty(host string) bool {
 	switch host {
-	case "jobfound.org", "engineerhub.in", "interndoor.com", "hirastra.com", "facebook.com", "instagram.com", "youtube.com", "x.com", "twitter.com", "whatsapp.com", "t.me", "google.com", "surveymonkey.com", "bit.ly", "forms.gle", "linktr.ee", "workable.com", "greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "keka.com", "zohorecruit.com", "zohorecruit.in", "myworkdayjobs.com":
+	case "jobfound.org", "engineerhub.in", "interndoor.com", "hirastra.com", "facebook.com", "instagram.com", "youtube.com", "x.com", "twitter.com", "whatsapp.com", "t.me", "google.com", "surveymonkey.com", "bit.ly", "forms.gle", "linktr.ee", "workable.com", "greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "keka.com", "zohorecruit.com", "zohorecruit.in", "myworkdayjobs.com", "darwinbox.com", "darwinbox.in", "freshteam.com":
 		return true
 	}
 	return false
