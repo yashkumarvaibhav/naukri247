@@ -1,0 +1,117 @@
+{
+  "BoardsOK": 3,
+  "BoardsNotModified": 0,
+  "BoardsFailed": 0,
+  "Challenged": 0,
+  "Failures": null,
+  "Deferred429": null,
+  "Platforms": {
+    "workday": {
+      "Scheduled": 3,
+      "OK": 3,
+      "NotModified": 0,
+      "Failed": 0,
+      "Truncated": 0,
+      "Deferred429": 0,
+      "LateRetried": 0,
+      "LateRecovered": 0,
+      "Challenged": 0
+    }
+  },
+  "Seen": 231,
+  "Kept": 118,
+  "New": 0,
+  "Updated": 0,
+  "Merged": 0,
+  "Expired": 0,
+  "DropLocation": 68,
+  "DropTech": 45,
+  "EmptyJDAttachment": 0,
+  "DecisionRows": 0,
+  "Bytes": 563051,
+  "Duration": 701656045051,
+  "BoardsTruncated": 0,
+  "Truncated": null,
+  "Robots": [
+    {
+      "Host": "broadcom.wd1.myworkdayjobs.com",
+      "RobotsURL": "https://broadcom.wd1.myworkdayjobs.com/robots.txt",
+      "Status": 200,
+      "Error": "",
+      "CrawlDelay": 0,
+      "DisallowAll": false,
+      "CacheHit": false,
+      "CacheError": false
+    },
+    {
+      "Host": "motorolasolutions.wd5.myworkdayjobs.com",
+      "RobotsURL": "https://motorolasolutions.wd5.myworkdayjobs.com/robots.txt",
+      "Status": 200,
+      "Error": "",
+      "CrawlDelay": 0,
+      "DisallowAll": false,
+      "CacheHit": false,
+      "CacheError": false
+    },
+    {
+      "Host": "salesforce.wd12.myworkdayjobs.com",
+      "RobotsURL": "https://salesforce.wd12.myworkdayjobs.com/robots.txt",
+      "Status": 200,
+      "Error": "",
+      "CrawlDelay": 0,
+      "DisallowAll": false,
+      "CacheHit": false,
+      "CacheError": false
+    }
+  ],
+  "HTTP": {
+    "broadcom.wd1.myworkdayjobs.com": {
+      "Via": "curl",
+      "Requests": 178,
+      "NotModified": 0,
+      "Statuses": {
+        "200": 178
+      },
+      "TransportErrors": 0
+    },
+    "motorolasolutions.wd5.myworkdayjobs.com": {
+      "Via": "curl",
+      "Requests": 88,
+      "NotModified": 0,
+      "Statuses": {
+        "200": 88
+      },
+      "TransportErrors": 0
+    },
+    "salesforce.wd12.myworkdayjobs.com": {
+      "Via": "curl",
+      "Requests": 58,
+      "NotModified": 0,
+      "Statuses": {
+        "200": 58
+      },
+      "TransportErrors": 0
+    }
+  },
+  "BoardEffort": [
+    {
+      "Platform": "workday",
+      "Board": "broadcom/External_Career",
+      "Requests": 178,
+      "Duration": 403682146331
+    },
+    {
+      "Platform": "workday",
+      "Board": "motorolasolutions/Careers",
+      "Requests": 88,
+      "Duration": 181332698288
+    },
+    {
+      "Platform": "workday",
+      "Board": "salesforce/External_Career_Site",
+      "Requests": 58,
+      "Duration": 116641025901
+    }
+  ],
+  "WorkdayCurl": "curl 7.68.0 (x86_64-pc-linux-gnu) libcurl/7.68.0 OpenSSL/1.1.1f zlib/1.2.11 brotli/1.0.7 libidn2/2.2.0 libpsl/0.21.0 (+libidn2/2.2.0) libssh/0.9.3/openssl/zlib nghttp2/1.40.0 librtmp/2.3"
+}

@@ -137,7 +137,9 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 	for _, board := range boards {
 		switch board.Platform {
 		case "workday":
-			if board.InactiveReason != "paused_bot_challenge_2026-12-04" {
+			// The 52 surveyed Workday boards were paused on 2026-12-04 and are active
+			// again through the curl transport after the clean 02f-i probe (D-100).
+			if board.InactiveReason != "" {
 				t.Fatalf("Workday board %s changed activation status", board.ReportBoard().Key)
 			}
 			paused[board.Domain] = board.Company
