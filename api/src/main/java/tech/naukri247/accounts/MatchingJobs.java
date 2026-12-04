@@ -81,7 +81,7 @@ final class MatchingJobs {
     var query = inputs.search();
     var person = Matching.ProfileSignals.fromDocument(saved.doc);
     var prepared = scorer.prepare(person, query.asOf());
-    var where = read.filters(query, person);
+    var where = read.filters(user, query, person);
     if (snapshot == null) {
       jobs.admit("matching-rank:" + user, 8);
       String key = jobs.a.crypto.token();

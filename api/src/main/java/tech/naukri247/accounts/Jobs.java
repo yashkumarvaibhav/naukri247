@@ -305,8 +305,9 @@ public class Jobs {
 
   Map<String, Object> list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
-    var where = new StringBuilder(" WHERE true");
+    var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
     var args = new ArrayList<Object>();
+    args.add(user);
     for (String term : q.terms()) {
       where.append(
           " AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10)))"

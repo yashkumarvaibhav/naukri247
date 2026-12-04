@@ -854,6 +854,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         List.of(
             "catalog_status",
             "published_coverage_boards",
+            "published_job_closures",
             "published_jobs",
             "published_matching_jobs"),
         db.queryForList(

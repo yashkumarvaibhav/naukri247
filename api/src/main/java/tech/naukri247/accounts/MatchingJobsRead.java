@@ -203,8 +203,9 @@ final class MatchingJobsRead {
     }
   }
 
-  Where filters(Matching.SearchQuery query, Matching.ProfileSignals profile) {
+  Where filters(long user, Matching.SearchQuery query, Matching.ProfileSignals profile) {
     var where = new Where();
+    where.and(Tracker.visibleJob("id"), user);
     if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
     if (!query.roles().isEmpty())
       where.and(

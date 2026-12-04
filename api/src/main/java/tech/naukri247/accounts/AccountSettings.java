@@ -277,6 +277,7 @@ class AccountSettings {
           a.db.update("DELETE FROM app.sessions WHERE user_id=?", u.id());
           limits.success(admission.id());
           limits.forget(u);
+          // User-owned tracker entries, snapshots, history and job actions cascade here.
           a.db.update("DELETE FROM app.users WHERE id=?", u.id());
           return null;
         });
