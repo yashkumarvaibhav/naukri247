@@ -3,8 +3,8 @@
 ## Progress
 
 - 2026-12-04. Implemented on `task/02f-d-last-checked` from audited base `8bbd0b6`.
-- CI and screenshot review in progress. All execution and browser tests run in GitHub Actions.
-- Release C owner actions are below.
+- API, web and crawler CI passed on their latest source revisions. Reviewed all 12 captures from the connected production Worker.
+- The historical dry-run, migration and backfill are Release C owner actions. This branch was verified against CI fixtures.
 
 ## Changes
 
@@ -88,7 +88,10 @@ For a hidden ID, check the usual unlisted response on its shared URL. Check that
 
 ## CI and captures
 
-The crawler workflow runs vet, staticcheck, gosec, govulncheck, the PostgreSQL 18 race suite, classifier and extraction checks, and both architecture builds. The API workflow runs the migration with the isolated crawler login, the Java integration suites, and the connected production Worker browser tests. Web CI runs unit tests, typechecking, the builds and standalone browser checks. The dedicated API artifact includes All jobs cards, standalone job detail and `/bot` at 360 and 1440 CSS px in light and dark. The policy test also checks for horizontal overflow at 1920.
+- **API passed** at `47f38cfc664475c9d1050b682279a45b06439148`. This includes migration on isolated PostgreSQL, Java tests, connected dev and production Worker browser suites, the jobs-read and API-down cases, and role isolation. [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47291516112)
+- **Web passed** at `47f38cfc664475c9d1050b682279a45b06439148`. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47291516174)
+- **Crawler passed** at `e8f060c34d838b4b67bea1991fac43b857062a05`, the latest crawler revision. [Crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47289352724)
+- **12 reviewed screenshots** show the job card, standalone job detail and `/bot` in both themes at 360 and 1440 CSS px. Both `/bot` themes also passed the 1920 px overflow check. [Production Worker screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47291516112/artifacts/15821450508)
 
 The workflows ran the following commands.
 
