@@ -102,6 +102,8 @@ type Summary struct {
 	Robots            []httpclient.Finding
 	HTTP              map[string]httpclient.HostMetrics
 	BoardEffort       []BoardEffort
+	// WorkdayCurl is the curl program's version line when Workday ran (D-100).
+	WorkdayCurl string `json:",omitempty"`
 }
 
 type PlatformSummary struct {
@@ -307,6 +309,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Bytes = opt.Client.BytesDownloaded()
 		sum.Robots = opt.Client.Findings()
 		sum.HTTP = opt.Client.Metrics()
+		sum.WorkdayCurl = opt.Client.CurlVersion()
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
 	if opt.Applier != nil {
@@ -792,6 +795,8 @@ func classify(err error) (string, string) {
 		return "challenged", err.Error()
 	case errors.Is(err, httpclient.ErrWorkdayChallengeStop):
 		return "workday_challenge_stop", err.Error()
+	case errors.Is(err, httpclient.ErrCurlUnavailable):
+		return "curl_unavailable", err.Error()
 	case errors.Is(err, httpclient.ErrForbidden):
 		return "forbidden", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsDisallowed):
@@ -836,7 +841,7 @@ func blocksBoard(err error) bool {
 		errors.Is(err, httpclient.ErrForbidden) || errors.Is(err, httpclient.ErrRobotsDisallowed) ||
 		errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrRetryAfterTooLong) ||
 		errors.Is(err, httpclient.ErrRetriesExhausted) || errors.As(err, &cooldown) ||
-		errors.Is(err, httpclient.ErrCareerRequest) ||
+		errors.Is(err, httpclient.ErrCareerRequest) || errors.Is(err, httpclient.ErrCurlUnavailable) ||
 		(errors.As(err, &status) && (status.Status == 403 || status.Status == 429))
 }
 
@@ -954,7 +959,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		}
 		status, msg := classify(err)
 		line.Status = status
-		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "challenged" && status != "workday_challenge_stop" && !strings.HasSuffix(status, "_cooldown") {
+		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "challenged" && status != "workday_challenge_stop" && status != "curl_unavailable" && !strings.HasSuffix(status, "_cooldown") {
 			line.Status = "dead"
 		}
 		line.Detail = status + ": " + msg

@@ -108,6 +108,9 @@ type Options struct {
 	WorkdayGap        time.Duration
 	EightfoldGap      time.Duration
 	RobotsCacheDir    string
+	// CurlPath is the curl program for Workday requests. Empty means "curl"
+	// on PATH. A missing or unusable curl stops Workday requests (fail closed).
+	CurlPath string
 	// Sleep replaces time.Sleep in tests. Production leaves it nil.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
@@ -149,6 +152,7 @@ type Client struct {
 	keka          familyGate
 	zoho          familyGate
 	cacheDir      string
+	curl          *curlTransport
 
 	mu             sync.Mutex
 	hosts          map[string]*hostCtl
@@ -164,6 +168,8 @@ type Client struct {
 
 // HostMetrics counts actual HTTP attempts (including robots and retries).
 type HostMetrics struct {
+	// Via is "curl" when this host's requests went through the curl wire.
+	Via             string `json:",omitempty"`
 	Requests        int
 	NotModified     int
 	Statuses        map[int]int
@@ -198,7 +204,7 @@ func (c *Client) Metrics() map[string]HostMetrics {
 	return out
 }
 
-func (c *Client) noteResponse(host string, status int, refusal *HTTPRefusal) {
+func (c *Client) noteResponse(host string, status int, refusal *HTTPRefusal, via string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	m := c.metrics[host]
@@ -206,6 +212,9 @@ func (c *Client) noteResponse(host string, status int, refusal *HTTPRefusal) {
 		m.Statuses = map[int]int{}
 	}
 	m.Requests++
+	if via != "" {
+		m.Via = via
+	}
 	if status == 0 {
 		m.TransportErrors++
 	} else {
@@ -286,7 +295,11 @@ func New(opt Options) *Client {
 		challenged:     map[string]*ChallengeError{},
 		careerStops:    map[string]*StatusError{},
 	}
-	c.http = &http.Client{Transport: politeTransport{client: c, next: tr}, CheckRedirect: c.redirectPolicy}
+	c.curl = newCurlTransport(opt.CurlPath, opt.Timeout)
+	c.http = &http.Client{
+		Transport:     politeTransport{client: c, next: tr, workday: c.curl},
+		CheckRedirect: c.redirectPolicy,
+	}
 	return c
 }
 
@@ -357,6 +370,15 @@ func noteRequest(ctx context.Context) {
 	if n != nil {
 		n.Add(1)
 	}
+}
+
+// CurlVersion names the curl program that sent this run's Workday requests,
+// or is empty when none ran.
+func (c *Client) CurlVersion() string {
+	if c.curl == nil {
+		return ""
+	}
+	return c.curl.Version()
 }
 
 // BytesDownloaded is the sum of response body sizes on the wire (compressed).

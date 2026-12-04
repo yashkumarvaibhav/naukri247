@@ -158,13 +158,15 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		case errors.As(err, &cooldown):
 			f.Status = cooldown.Status
 			f.Error = cooldown.Error()
+		case errors.Is(err, ErrCurlUnavailable):
+			f.Error = "curl unavailable"
 		}
 		if errors.Is(err, ErrRetryAfterTooLong) {
 			f.Error += "; retry-after exceeds cap"
 		}
 		var failure error = ErrRobotsUnavailable
 		switch {
-		case errors.As(err, &status), cooldown != nil:
+		case errors.As(err, &status), cooldown != nil, errors.Is(err, ErrCurlUnavailable):
 			failure = fmt.Errorf("%w: %w", failure, err)
 		case res.Status != 0:
 			failure = fmt.Errorf("%w: %w", failure, &StatusError{Status: res.Status, Path: "/robots.txt"})

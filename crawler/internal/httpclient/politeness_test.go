@@ -22,6 +22,11 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// fakeWires sends both the Go wire and the Workday curl wire to one fake.
+func fakeWires(c *Client, f roundTripFunc) politeTransport {
+	return politeTransport{client: c, next: f, workday: f}
+}
+
 type heldBody struct {
 	io.Reader
 	release func()
@@ -52,7 +57,7 @@ func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
 	var mu sync.Mutex
 	var last time.Time
 	var robotsHits, listHits, detailHits, limited int
-	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		now := time.Now()
@@ -74,7 +79,7 @@ func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
 			detailHits++
 		}
 		return &http.Response{StatusCode: status, Header: make(http.Header), Body: http.NoBody}, nil
-	})}
+	}))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -98,13 +103,13 @@ func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
 func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
 	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent, WorkdayGap: time.Millisecond})
 	var jobsHits int
-	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/robots.txt" {
 			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 		}
 		jobsHits++
 		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: http.NoBody}, nil
-	})}
+	}))
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -142,7 +147,7 @@ func TestWorkdayChallengeStopsFamilyOnly(t *testing.T) {
 			ctx := context.Background()
 			var starts atomic.Int64
 			ctx = WithRequestCount(ctx, &starts)
-			c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch req.URL.String() {
 				case tc.url:
 					return &http.Response{StatusCode: tc.status, Header: tc.header, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
@@ -152,7 +157,7 @@ func TestWorkdayChallengeStopsFamilyOnly(t *testing.T) {
 					}
 				}
 				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
-			})}
+			}))
 			_, err := c.PostJSON(ctx, first+"/jobs", []byte(`{}`), nil)
 			if tc.url == first+detail {
 				if err != nil {
@@ -183,7 +188,7 @@ func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Dur
 	var active atomic.Int32
 	var mu sync.Mutex
 	opened, unblock := make(chan struct{}), make(chan struct{})
-	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		gate := c.requestFamily(req.Context(), req.URL.Hostname())
 		family := gate != nil && gate.name == name
 		res := &http.Response{StatusCode: 200, Header: make(http.Header)}
@@ -212,7 +217,7 @@ func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Dur
 			}}
 		}
 		return res, nil
-	})}
+	}))
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	familyCtx := ctx
@@ -283,7 +288,7 @@ func checkFamilyCooldown(t *testing.T, name, first, second, other string) {
 	var calls atomic.Int32
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
 		if req.URL.Path != "/robots.txt" && (req.URL.Hostname() == first || req.URL.Hostname() == second) {
 			calls.Add(1)
@@ -291,7 +296,7 @@ func checkFamilyCooldown(t *testing.T, name, first, second, other string) {
 			res.Header.Set("Retry-After", "7200")
 		}
 		return res, nil
-	})}
+	}))
 	if _, err := c.Get(ctx, "https://"+first+"/jobs", nil); !errors.Is(err, ErrRetryAfterTooLong) {
 		t.Fatalf("first tenant: %v", err)
 	}
@@ -324,7 +329,7 @@ func TestEightfoldRefusalStopsHostAndHonorsFamilyRetryAfter(t *testing.T) {
 			const other = "careers.acme.example"
 			const path = "/api/pcsx/search"
 			c := New(Options{EightfoldGap: time.Millisecond, HostRPS: 1000, MaxRetries: 3, RetryAfterMax: time.Second})
-			c.http.Transport = politeTransport{client: c, next: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				res := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}
 				if req.URL.Hostname() == host && req.URL.Path == tc.path {
 					res.StatusCode, res.Status, res.Proto = tc.code, tc.status, "HTTP/1.1"
@@ -336,7 +341,7 @@ func TestEightfoldRefusalStopsHostAndHonorsFamilyRetryAfter(t *testing.T) {
 					}
 				}
 				return res, nil
-			})}
+			}))
 			ctx := WithEightfoldRequests(context.Background())
 			for i := 0; i < 2; i++ {
 				if _, err := c.Get(ctx, "https://"+host+path, nil); err == nil {

@@ -15,9 +15,32 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// politeTransport gates every hop. Workday hops (robots, list, detail and the
+// redirects of a Workday robots fetch) go to the curl wire; every other hop goes
+// to the Go wire in next (D-099, D-100).
 type politeTransport struct {
-	client *Client
-	next   http.RoundTripper
+	client  *Client
+	next    http.RoundTripper
+	workday http.RoundTripper
+}
+
+type wireReady interface{ ready() error }
+
+// wire picks the sender for one hop before any request is counted. A Workday
+// hop never falls back to the Go client.
+func (t politeTransport) wire(workday bool) (http.RoundTripper, string, error) {
+	if !workday {
+		return t.next, "", nil
+	}
+	if t.workday == nil {
+		return nil, "", ErrCurlUnavailable
+	}
+	if r, ok := t.workday.(wireReady); ok {
+		if err := r.ready(); err != nil {
+			return nil, "", err
+		}
+	}
+	return t.workday, "curl", nil
 }
 
 const family429Cooldown = 15 * time.Second
@@ -35,6 +58,12 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	h := c.host(host)
 	family := c.requestFamily(ctx, req.URL.Hostname())
+	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
+	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	wire, via, err := t.wire(workday)
+	if err != nil {
+		return nil, err
+	}
 	if family != nil {
 		if err := c.waitFamily(ctx, family, h, host); err != nil {
 			return nil, err
@@ -82,9 +111,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req.Close = true
 	}
 	noteRequest(ctx)
-	res, err := t.next.RoundTrip(req)
+	res, err := wire.RoundTrip(req)
 	if err != nil {
-		c.noteResponse(host, 0, nil)
+		c.noteResponse(host, 0, nil, via)
 		done()
 		return nil, err
 	}
@@ -94,9 +123,7 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if eightfoldRefusal {
 		refusal = eightfoldRefusalReceipt(req, res)
 	}
-	c.noteResponse(host, res.StatusCode, refusal)
-	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
-	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	c.noteResponse(host, res.StatusCode, refusal, via)
 	challenged := isChallenge(req, res, workday)
 	var rateLimitedUntil time.Time
 	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
