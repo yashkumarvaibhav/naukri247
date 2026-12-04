@@ -25,7 +25,7 @@ import (
 const listPath = "/jobs"
 const maxPages = 40
 
-var detailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9]{1,64})/[A-Za-z0-9_-]{1,255}/?$`)
+var detailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/[A-Za-z0-9_-]{1,255}/?$`)
 
 type Source struct{}
 
@@ -95,11 +95,11 @@ func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *ur
 			name = text(node)
 		case hasClass(node, "job-role-list"):
 			lists++
-			for card := range node.Descendants() {
-				if !hasClass(card, "job-list") {
+			for anchor := range node.Descendants() {
+				if anchor.Type != html.ElementNode || anchor.Data != "a" || !hasAttr(anchor, "data-portal-title") {
 					continue
 				}
-				p, ok := cardPosting(card, pageURL)
+				p, ok := cardPosting(anchor, pageURL)
 				if !ok {
 					return nil, nil, "", fmt.Errorf("%w: malformed Freshteam job card", platform.ErrInvalidPortal)
 				}
@@ -127,16 +127,10 @@ func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *ur
 	return postings, next, name, nil
 }
 
-func cardPosting(card *html.Node, pageURL *url.URL) (platform.Posting, bool) {
-	var anchor *html.Node
+func cardPosting(anchor *html.Node, pageURL *url.URL) (platform.Posting, bool) {
 	var title, location, teaser string
-	for child := range card.Descendants() {
+	for child := range anchor.Descendants() {
 		switch {
-		case child.Type == html.ElementNode && child.Data == "a" && attr(child, "data-portal-title") != "":
-			if anchor != nil {
-				return platform.Posting{}, false
-			}
-			anchor = child
 		case hasClass(child, "location-info"):
 			location = text(child)
 		case hasClass(child, "job-title"):
@@ -144,9 +138,6 @@ func cardPosting(card *html.Node, pageURL *url.URL) (platform.Posting, bool) {
 		case hasClass(child, "job-desc"):
 			teaser = text(child)
 		}
-	}
-	if anchor == nil {
-		return platform.Posting{}, false
 	}
 	link, id := jobLink(pageURL, attr(anchor, "href"))
 	if id == "" || title == "" {
@@ -244,6 +235,10 @@ func attr(node *html.Node, key string) string {
 		}
 	}
 	return ""
+}
+
+func hasAttr(node *html.Node, key string) bool {
+	return slices.ContainsFunc(node.Attr, func(a html.Attribute) bool { return a.Key == key })
 }
 
 func text(node *html.Node) string {
