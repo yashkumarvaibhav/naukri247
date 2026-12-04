@@ -137,8 +137,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   roles. Omission or `fresher=0` leaves that filter off. The flag predicate combines with the other filters
   and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
   (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
-  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, and ISO timestamp
-  `lastCheckedAt` (LJ-11).
+  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, and nullable ISO
+  timestamp `lastCheckedAt` (LJ-11).
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
   20,000 characters, `descriptionTruncated`) — always text, never HTML; the Worker escapes it into paragraphs.
@@ -188,8 +188,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
 
 - **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
-  `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. The view includes jobs
-  confirmed within seven IST calendar days, including day seven. The date advances at read time. All jobs,
+  `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone
+  preserves the eligible feed and returns null for `lastCheckedAt`. The backfill commits its publication
+  marker with the source timestamps. Once that transaction commits, the view includes only jobs confirmed
+  within seven IST calendar days, including day seven. The date advances at read time. All jobs,
   matching candidates and cursor pages, keywords, detail and public preview, and aggregate counts inherit
   this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
   same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on

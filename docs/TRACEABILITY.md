@@ -572,6 +572,10 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   scheduled receipts with and without platform names, ambiguous failure keys, active rosters, and companion
   logs. `TestLastCheckedBackfillIsReadOnlyThenPreservesLiveEvidence` checks dry-run, the epoch fallback,
   and repeat execution after a live confirmation on CI PostgreSQL.
+  `TestMigration018ActivatesOnlyAfterCommittedBackfill` upgrades a populated 017 database and checks
+  identical browse and matching results through migration, dry-run, and an injected final-write failure.
+  A successful backfill enables the age rule and keeps 2/4-day jobs while hiding the 8-day and unknown rows.
+  `JobsIntegrationTest` also checks list, detail, preview and totals with the marker absent.
 - **LJ-11 / LJ-2 / LJ-3 / LJ-9 / MA-6.** The private and public publication views share the IST cutoff.
   `JobsIntegrationTest` checks 2/4/8-day fixtures across search totals, facts, shared links, stats
   and reappearance. Browser tests in `last-checked.spec.ts` and `for-you.spec.ts` cover both job lists,
