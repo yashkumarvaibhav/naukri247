@@ -53,8 +53,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   @AfterEach
   void clean() throws Exception {
     db.update(
-        "DELETE FROM app.security_log WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE"
-            + " 'alert-ci-%')");
+        "DELETE FROM app.security_log WHERE user_id IN (SELECT id FROM app.users WHERE username"
+            + " LIKE 'alert-ci-%')");
     db.update(
         "DELETE FROM app.sessions WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE"
             + " 'alert-ci-%')");
@@ -226,21 +226,34 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
     job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var missing = assertNotNullClaim(publisher);
+    fixtureEmail(user, "");
+    assertFalse(alerts.settings(user.token, null).emailVerified());
+    publisher.dispatch(missing);
+    assertTrue(mail.messages.isEmpty());
+    assertEquals("cancelled", outcome(user));
+
+    clock.advance(Duration.ofDays(1));
+    fixtureEmail(user, user.email);
     var claim = assertNotNullClaim(publisher);
-    // Email changes aren't an account feature yet. Simulate a future atomic verified change.
+    fixtureEmail(user, "changed-address@example.test");
+    publisher.dispatch(claim);
+    assertEquals("changed-address@example.test", mail.messages.getFirst().address);
+  }
+
+  private void fixtureEmail(User user, String address) {
+    // The current schema protects identity changes. Simulate an account prerequisite transition.
     accounts.transaction(
         () -> {
           db.execute("ALTER TABLE app.users DISABLE TRIGGER immutable_identity");
           db.update(
               "UPDATE app.users SET email=?,email_verified_at=? WHERE id=?",
-              "changed-address@example.test",
+              address,
               accounts.now(),
               user.id);
           db.execute("ALTER TABLE app.users ENABLE TRIGGER immutable_identity");
           return null;
         });
-    publisher.dispatch(claim);
-    assertEquals("changed-address@example.test", mail.messages.getFirst().address);
   }
 
   @Test

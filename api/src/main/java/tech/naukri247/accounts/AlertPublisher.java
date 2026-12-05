@@ -144,7 +144,8 @@ final class AlertPublisher {
               accounts.db.queryForList(
                   "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
           Instant now = accounts.clock.instant();
-          if (users.isEmpty() || !Jobs.istDay(now).equals(Jobs.istDay(claim.reservedAt))) return null;
+          if (users.isEmpty() || !Jobs.istDay(now).equals(Jobs.istDay(claim.reservedAt)))
+            return null;
           String outcome =
               accounts.db.queryForObject(
                   "SELECT outcome FROM app.email_alert_deliveries WHERE id=?",

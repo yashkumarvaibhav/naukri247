@@ -65,6 +65,14 @@ set `NAUKRI247_EMAIL_ALERT_DELIVERY=true` in the private API environment and res
 Observe aggregate attempt counts and outcomes by IST day on the primary database, and check the
 existing security mail path. Keep operational checks to counts and generic outcomes.
 
+```sql
+SELECT ist_day, outcome, count(*)
+FROM app.email_alert_deliveries
+WHERE ist_day >= (current_timestamp AT TIME ZONE 'Asia/Kolkata')::date - 7
+GROUP BY ist_day, outcome
+ORDER BY ist_day DESC, outcome;
+```
+
 To stop dispatch, set the flag to false or remove it and restart the API. The kill switch takes
 effect on startup. An already accepted provider request can still arrive. Existing consent,
 checkpoints and the budget remain available for a later activation. If reverting the release,

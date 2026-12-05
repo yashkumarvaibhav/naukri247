@@ -243,6 +243,15 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
   const lastActive = `${indiaDate}, ${hour % 12 || 12}:${String(india.getUTCMinutes()).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
   await expect(page.getByText("Last active: " + lastActive, { exact: true })).toBeVisible();
 
+  await page.getByRole("button", { name: "Sign out this session", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await page.goto("/accounts?next=%2Faccounts");
+  await page.getByLabel("Username or email").fill(username);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
+  await expect(page.getByRole("heading", { name: "Account settings", exact: true })).toBeVisible();
+
   const { csrf } = await (await page.request.get("/api/auth/me")).json() as { csrf: string };
   const settingsPost = (path: string, data: object) => page.request.post(path, {
     data, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": csrf },
