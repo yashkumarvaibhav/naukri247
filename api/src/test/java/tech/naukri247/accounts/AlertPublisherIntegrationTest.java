@@ -1,0 +1,423 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.net.URI;
+import java.net.http.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+
+class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
+  private static final String ORIGIN = "https://naukri247.test";
+  private static final String PATH = "/api/account/email-alerts";
+  private static final String COMPANY = "Synthetic Alert Company";
+  private static final long BASE = 150000;
+  private static final String ON = "{\"enabled\":true}";
+  private static final String OFF = "{\"enabled\":false}";
+  private static final HttpClient HTTP = HttpClient.newHttpClient();
+  private static final List<String> REQUIRED = names("Required", 9);
+  private static final List<String> KNOWN_PREFERRED = names("Preferred", 2);
+  private static final List<String> STRONG = List.of("Required0","Required1","Required2","Unmatched0","Unmatched1");
+
+  @LocalServerPort int port;
+  @Autowired Accounts accounts;
+  @Autowired EmailAlerts alerts;
+  @Autowired Profiles profiles;
+  @Autowired SearchPreferences searches;
+  @Autowired MatchingJobs matchingJobs;
+  @Autowired MatchingJobsRead read;
+  @Autowired Matching matching;
+  @Autowired Settings settings;
+  @Autowired AlertPublisher publisher;
+  @Autowired FakeDigestSender mail;
+  @Autowired JdbcTemplate db;
+  final Map<String, Long> companies = new HashMap<>();
+
+  @BeforeEach
+  void reset() {
+    clock.instant = Instant.parse("2026-12-07T18:20:00Z"); // 23:50 IST
+    resetBudget();
+    mail.messages.clear();
+    mail.next = AlertEmailSender.Outcome.ACCEPTED;
+  }
+
+  @AfterEach
+  void clean() throws Exception {
+    db.update("DELETE FROM app.sessions WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE 'alert-ci-%')");
+    db.update("DELETE FROM app.users WHERE username LIKE 'alert-ci-%'");
+    resetBudget();
+    clock.reset();
+    crawlerSql("DELETE FROM jobs.jobs WHERE id BETWEEN 150000 AND 150299");
+    crawlerSql("DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE domain='syntheticalertcompany.example')");
+    crawlerSql("DELETE FROM jobs.companies WHERE domain='syntheticalertcompany.example'");
+  }
+
+  @Test
+  void settingsArePrivateOffByDefaultAndOptOutSurvivesLostEligibility() throws Exception {
+    var owner = user("owner", false);
+    var other = user("other", true);
+    assertResponse(call(null, "GET", PATH, null, ORIGIN, false), 401);
+    var initial = assertResponse(call(owner, "GET", PATH, null, ORIGIN, true), 200);
+    assertEquals(Profiles.JSON.readTree("""
+        {"enabled":false,"emailVerified":true,"profileComplete":false,"deliveryEnabled":false}
+        """), initial);
+    assertResponse(call(owner, "PUT", PATH, ON, ORIGIN, true), 409);
+    assertResponse(call(other, "PUT", PATH, ON, "https://wrong.example", true), 403);
+    assertResponse(call(other, "PUT", PATH, ON, ORIGIN, false), 403);
+    assertResponse(call(other, "PUT", PATH + "?user=" + owner.id, ON, ORIGIN, true), 400);
+    assertResponse(call(other, "PUT", PATH, "{\"enabled\":true,\"userId\":" + owner.id + "}", ORIGIN, true), 400);
+    assertTrue(assertResponse(call(other, "PUT", PATH, ON, ORIGIN, true), 200).path("enabled").asBoolean());
+    assertFalse(assertResponse(call(owner, "GET", PATH, null, ORIGIN, true), 200).path("enabled").asBoolean());
+
+    db.update("DELETE FROM app.profiles WHERE user_id=?", other.id);
+    var paused = assertResponse(call(other, "GET", PATH, null, ORIGIN, true), 200);
+    assertTrue(paused.path("enabled").asBoolean());
+    assertFalse(paused.path("profileComplete").asBoolean());
+    assertFalse(assertResponse(call(other, "PUT", PATH, OFF, ORIGIN, true), 200).path("enabled").asBoolean());
+    db.update("UPDATE app.users SET status='locked' WHERE id=?", other.id);
+    assertResponse(call(other, "GET", PATH, null, ORIGIN, true), 403);
+    assertResponse(call(other, "PUT", PATH, ON, ORIGIN, true), 403);
+  }
+
+  @Test
+  void defaultSearchBandVisibilityFreshnessAndProfileResetShareTheMatchingContract() throws Exception {
+    var user = user("matching", true);
+    job(0, "Pune", clock.instant().minusSeconds(5), STRONG, List.of());
+    optIn(user);
+    var saved =
+        accounts.transaction(
+            () -> searches.saveDefault(user.id, 0, filters("""
+                {"locations":["Pune"],"includeCompanies":["Synthetic Alert Company"],"minimumMatchPercent":78}
+                """)));
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Pune", clock.instant(), REQUIRED, names("Preferred", 23));
+    job(2, "Pune", clock.instant(), STRONG, List.of());
+    job(3, "Pune", clock.instant(), STRONG, List.of());
+    job(4, "Pune", clock.instant(), STRONG, List.of());
+    job(5, "Pune", clock.instant(), STRONG, List.of());
+    job(6, "Pune", clock.instant(), STRONG, List.of());
+    job(7, "Bengaluru", clock.instant(), STRONG, List.of());
+    crawlerSql("UPDATE jobs.jobs SET updated_at=now() WHERE id=150000");
+    crawlerSql("UPDATE jobs.jobs SET apply_by=DATE '2000-01-01' WHERE id=150005");
+    crawlerSql("UPDATE jobs.jobs SET country_codes='{US}' WHERE id=150006");
+    db.update("INSERT INTO app.job_actions VALUES (?,?,'hidden'),(?,?,'not_interested')",
+        user.id, BASE + 3, user.id, BASE + 4);
+    var page = matchingJobs.search(user.id, saved.filters(), null);
+    assertEquals(79, score(page, 1));
+    assertEquals(80, score(page, 2));
+
+    publisher.tick();
+    assertTrue(mail.messages.isEmpty(), "normal scheduler defaults off");
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 2), mail.ids(0));
+    var sent = mail.messages.getFirst();
+    assertEquals(user.email(), sent.address);
+    assertTrue(sent.text.contains("Synthetic role 2 at " + COMPANY));
+    assertTrue(sent.text.contains(ORIGIN + "/accounts?next=%2Faccounts"));
+    assertFalse(sent.text.contains("Private synthetic profile"));
+    assertFalse(sent.text.contains(user.email()));
+    assertFalse(sent.text.contains("https://example.test"));
+    assertEquals("accepted", outcome(user));
+
+    clock.advance(Duration.ofMinutes(10)); // midnight IST, still the same UTC date
+    accounts.transaction(() -> searches.resetDefault(user.id, saved.version()));
+    job(8, "Pune", clock.instant(), STRONG, List.of());
+    job(9, "Bengaluru", clock.instant(), STRONG, List.of());
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 9), mail.ids(1));
+    assertEquals(2, mail.messages.size());
+    assertNull(publisher.claim());
+
+    clock.advance(Duration.ofDays(1));
+    accounts.transaction(
+        () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":81}")));
+    job(10, "Bengaluru", clock.instant(), STRONG, List.of());
+    assertNull(publisher.claim()); // 80 still fails the saved score floor of 81.
+    assertEquals(2, mail.messages.size());
+  }
+
+  @Test
+  void changesToConsentEligibilityAndVisibilityPreventDispatch() throws Exception {
+    var user = user("recheck", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var optedOut = assertNotNullClaim(publisher);
+    alerts.settings(user.token, false);
+    publisher.dispatch(optedOut);
+    assertEquals("cancelled", outcome(user));
+
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    var locked = assertNotNullClaim(publisher);
+    db.update("UPDATE app.users SET status='locked' WHERE id=?", user.id);
+    publisher.dispatch(locked);
+    assertEquals("cancelled", outcome(user));
+    assertTrue(mail.messages.isEmpty());
+
+    clock.advance(Duration.ofDays(1));
+    db.update("UPDATE app.users SET status='active' WHERE id=?", user.id);
+    var incomplete = assertNotNullClaim(publisher);
+    db.update("DELETE FROM app.profiles WHERE user_id=?", user.id);
+    publisher.dispatch(incomplete);
+    assertEquals("cancelled", outcome(user));
+
+    clock.advance(Duration.ofDays(1));
+    complete(user);
+    var hidden = assertNotNullClaim(publisher);
+    db.update("INSERT INTO app.job_actions VALUES (?,?,'hidden')", user.id, BASE + 2);
+    publisher.dispatch(hidden);
+    assertEquals("cancelled", outcome(user));
+    assertTrue(mail.messages.isEmpty());
+  }
+
+  @Test
+  void dispatcherReadsTheCurrentVerifiedAddressUnderTheOwnerLock() throws Exception {
+    var user = user("address", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var claim = assertNotNullClaim(publisher);
+    // Email changes aren't an account feature yet. Simulate a future atomic verified change.
+    accounts.transaction(() -> {
+      db.execute("ALTER TABLE app.users DISABLE TRIGGER immutable_identity");
+      db.update("UPDATE app.users SET email=?,email_verified_at=? WHERE id=?",
+          "changed-address@example.test", accounts.now(), user.id);
+      db.execute("ALTER TABLE app.users ENABLE TRIGGER immutable_identity");
+      return null;
+    });
+    publisher.dispatch(claim);
+    assertEquals("changed-address@example.test", mail.messages.getFirst().address);
+  }
+
+  @Test
+  void overlappingWorkersAndRestartNeverReplayAnUncertainOrReservedPrefix() throws Exception {
+    var user = user("restart", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var restarted = anotherWorker();
+    AlertPublisher.Claim claim;
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var ready = new CountDownLatch(1);
+      var first = pool.submit(() -> { ready.await(); return publisher.claim(); });
+      var second = pool.submit(() -> { ready.await(); return restarted.claim(); });
+      ready.countDown();
+      var a = first.get(10, TimeUnit.SECONDS);
+      var b = second.get(10, TimeUnit.SECONDS);
+      assertNotEquals(a == null, b == null);
+      claim = a != null ? a : b;
+    }
+    mail.next = AlertEmailSender.Outcome.UNCERTAIN;
+    publisher.dispatch(claim);
+    restarted.dispatch(claim);
+    assertEquals("uncertain", outcome(user));
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+
+    clock.advance(Duration.ofDays(1));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    var abandoned = assertNotNullClaim(restarted); // crash before we can record a transport result
+    assertNotEquals(claim.attempt(), abandoned.attempt());
+    assertEquals("reserved", outcome(user));
+    clock.advance(Duration.ofDays(1));
+    restarted.dispatch(abandoned);
+    job(3, "Bengaluru", clock.instant(), STRONG, List.of());
+    mail.next = AlertEmailSender.Outcome.ACCEPTED;
+    dispatch(restarted);
+    assertEquals(List.of(BASE + 3), mail.ids(1));
+    assertEquals(2, mail.messages.size());
+  }
+
+  @Test
+  void providerRejectionRestoresWorkAndDayLimitUsesIST() throws Exception {
+    clock.instant = Instant.parse("2026-12-07T16:00:00Z");
+    var user = user("rejection", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    mail.next = AlertEmailSender.Outcome.REJECTED;
+    dispatch(publisher);
+    assertEquals("rejected", outcome(user));
+    assertNull(anotherWorker().claim());
+    clock.advance(Duration.ofHours(1));
+    mail.next = AlertEmailSender.Outcome.ACCEPTED;
+    dispatch(anotherWorker());
+    assertEquals(List.of(BASE + 1), mail.ids(1));
+    assertNotEquals(mail.messages.get(0).attempt, mail.messages.get(1).attempt);
+    clock.advance(Duration.ofHours(1));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    assertNull(publisher.claim());
+    clock.instant = Instant.parse("2026-12-07T18:30:00Z");
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 2), mail.ids(2));
+    assertEquals(3, db.queryForObject("SELECT attempts FROM app.email_alert_budget", Integer.class));
+  }
+
+  @Test
+  void quotaExhaustionAndDigestOverflowDeferInsteadOfDroppingWork() throws Exception {
+    var user = user("budget", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 0; i <= AlertPublisher.DIGEST_LIMIT; i++)
+      job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+    db.update("UPDATE app.email_alert_budget SET utc_day=?,attempts=?",
+        LocalDate.of(2026, 12, 7), AlertPublisher.DAILY_ATTEMPTS);
+    assertNull(publisher.claim());
+    assertEquals(0L, db.queryForObject("SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?", Long.class, user.id));
+    clock.instant = Instant.parse("2026-12-08T00:00:00Z");
+    dispatch(publisher);
+    assertEquals(AlertPublisher.DIGEST_LIMIT, mail.ids(0).size());
+    clock.advance(Duration.ofDays(1));
+    dispatch(publisher);
+    assertEquals(List.of(BASE + AlertPublisher.DIGEST_LIMIT), mail.ids(1));
+  }
+
+  private record User(long id, String token, String email) {}
+
+  private User user(String suffix, boolean ready) {
+    String name = "alert-ci-" + suffix, email = name + "@example.test";
+    long id = db.queryForObject(
+        """
+        INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at)
+        VALUES (?,now(),?,'Private synthetic profile',now(),now(),now()) RETURNING id
+        """,
+        Long.class, email, name);
+    var user = new User(id, accounts.transaction(() -> accounts.issueSession(id)).token(), email);
+    if (ready) complete(user);
+    return user;
+  }
+
+  private void complete(User user) {
+    var p = Profiles.JSON.createObjectNode();
+    p.putObject("basics").put("name", "Private synthetic profile").put("headline", "Engineer").put("city", "Bengaluru");
+    p.put("experienceOverride", 10);
+    var pref = p.putObject("preferences");
+    pref.putArray("roles").add("backend");
+    pref.putArray("jobTypes").add("full_time");
+    pref.putArray("workModes").add("hybrid");
+    pref.putArray("locations").add("Bengaluru");
+    var skills = p.putArray("skills");
+    var use = p.putArray("projects").addObject().put("title","Fixture project")
+        .put("oneLiner","Fixture experience").put("start","2026-09").put("end","2026-10").putArray("skills");
+    for (var list : List.of(REQUIRED, KNOWN_PREFERRED))
+      for (String name : list) {
+        skills.addObject().put("name", name).put("custom", true);
+        use.addObject().put("name", name).put("custom", true);
+      }
+    var saved = profiles.save(user.token, Profiles.JSON.createObjectNode().put("version", 0).set("profile", p));
+    assertEquals(true, ((Map<?, ?>) saved.get("computed")).get("complete"));
+  }
+
+  private void optIn(User user) {
+    assertTrue(alerts.settings(user.token, true).enabled());
+  }
+
+  private AlertPublisher anotherWorker() {
+    return new AlertPublisher(accounts, alerts, searches, read, matching, settings, mail);
+  }
+
+  private static AlertPublisher.Claim assertNotNullClaim(AlertPublisher worker) {
+    var claim = worker.claim();
+    assertNotNull(claim);
+    return claim;
+  }
+
+  private static void dispatch(AlertPublisher worker) {
+    worker.dispatch(assertNotNullClaim(worker));
+  }
+
+  private String outcome(User user) {
+    return db.queryForObject(
+        "SELECT outcome FROM app.email_alert_deliveries WHERE user_id=? ORDER BY reserved_at DESC LIMIT 1",
+        String.class, user.id);
+  }
+
+  private void resetBudget() {
+    db.update("UPDATE app.email_alert_budget SET utc_day='-infinity',attempts=0,next_attempt_at='-infinity'");
+  }
+
+  private void job(int number, String location, Instant firstSeen, List<String> required, List<String> preferred)
+      throws Exception {
+    long id = BASE + number;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.insert(c, companies, JobSeed.job(id, "Synthetic role " + number, COMPANY, "software_it",
+          location, "full-time", 4, 6, "2026-11-01T00:00:00Z", "https://example.test/" + id, null));
+      try (var ps = c.prepareStatement("""
+          UPDATE jobs.jobs SET first_seen_at=?,work_mode='hybrid',subdomains='{backend}',seniority='senior',
+            details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"},
+                                  "seniority":{"value":"senior","confidence":"high"}}'::jsonb WHERE id=?
+          """)) {
+        ps.setTimestamp(1, Timestamp.from(firstSeen));
+        ps.setString(2, Profiles.JSON.writeValueAsString(Map.of(
+            "skills_required", Map.of("value", required), "skills_preferred", Map.of("value", preferred))));
+        ps.setLong(3, id);
+        ps.executeUpdate();
+      }
+    }
+  }
+
+  private static void crawlerSql(String sql) throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL")); var s = c.createStatement()) {
+      s.executeUpdate(sql);
+    }
+  }
+
+  private static Object score(MatchingJobs.Page page, int number) {
+    return page.jobs().stream().filter(card -> Long.toString(BASE + number).equals(card.get("slug")))
+        .findFirst().orElseThrow().get("matchPercent");
+  }
+
+  private static List<String> names(String prefix, int count) {
+    return IntStream.range(0, count).mapToObj(i -> prefix + i).toList();
+  }
+
+  private static JsonNode filters(String raw) {
+    return Profiles.JSON.readTree(raw);
+  }
+
+  private HttpResponse<String> call(User user, String method, String path, String body, String origin, boolean csrf)
+      throws Exception {
+    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        .header("Origin", origin).header("Content-Type", "application/json")
+        .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+    if (user != null) {
+      request.header("Cookie", "__Host-naukri247_session=" + user.token);
+      if (csrf) request.header("X-CSRF-Token", accounts.csrf(user.token));
+    }
+    return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static JsonNode assertResponse(HttpResponse<String> response, int expected) {
+    assertEquals(expected, response.statusCode(), response.body());
+    assertEquals("private, no-store", response.headers().firstValue("cache-control").orElseThrow());
+    return Profiles.JSON.readTree(response.body());
+  }
+
+  static final class FakeDigestSender implements AlertEmailSender {
+    record Message(String address, String text, UUID attempt) {}
+    final List<Message> messages = new CopyOnWriteArrayList<>();
+    volatile Outcome next = Outcome.ACCEPTED;
+
+    @Override
+    public Outcome sendDigest(String address, String text, UUID attempt) {
+      assertTrue(address.endsWith("@example.test"));
+      assertFalse(text.contains(address));
+      messages.add(new Message(address, text, attempt));
+      return next;
+    }
+
+    List<Long> ids(int index) {
+      return messages.get(index).text.lines().filter(line -> line.startsWith(ORIGIN + "/jobs/"))
+          .map(line -> Long.parseLong(line.substring((ORIGIN + "/jobs/").length()))).toList();
+    }
+  }
+}

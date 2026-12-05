@@ -28,6 +28,12 @@ abstract class JobsIntegrationSupport {
     EmailSender quietSender() {
       return (email, code) -> {};
     }
+
+    @Bean
+    @Primary
+    AlertPublisherIntegrationTest.FakeDigestSender fakeDigestSender() {
+      return new AlertPublisherIntegrationTest.FakeDigestSender();
+    }
   }
 
   @DynamicPropertySource

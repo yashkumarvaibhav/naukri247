@@ -3,11 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 07 — Email alerts (planned)
+## 07 — Email alerts
 
-- **AL-1…AL-4 / U-20.** Pending implementation. Verify account consent and deletion, default-search
-  Strong matching, new listings, bounded daily delivery, retry/concurrency handling, safe email
-  content and the account settings flow in synthetic CI. Production delivery requires separate activation.
+- **AL-1 / U-20.** `EmailAlertsController`, `EmailAlerts`, `V009` and the Account settings card
+  implement private session-bound consent, prerequisites and opt-out. `AlertPublisherIntegrationTest`
+  covers isolation and eligibility. `AccountIntegrationTest` exercises account erasure, including
+  alert rows. `web/browser/accounts.spec.ts` covers the control and feedback on mobile and desktop.
+- **AL-2 / MA-10.** `AlertPublisher` uses `SearchPreferences`, `MatchingJobsRead`, `Matching` and
+  the published view. `AlertPublisherIntegrationTest` covers 79/80, saved overrides, profile-derived
+  reset, freshness, hidden and not-interested jobs, unpublished and closed jobs, and empty results.
+- **AL-3 / AL-4.** `AlertPublisher`, `V009` and `ResendEmailSender` implement a daily IST guard,
+  provider budget and repeat-safe delivery with canonical links and private state.
+  `AlertPublisherIntegrationTest` exercises overlapping workers, restart, provider outcomes,
+  opt-out, current email, match caps and provider capacity with a synthetic transport.
+  See [the implementation report](reports/07-email-alerts.md) for CI and owner activation.
 
 ## 14g — Refreshable outage catalog
 

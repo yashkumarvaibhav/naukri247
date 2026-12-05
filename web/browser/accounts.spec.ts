@@ -2,6 +2,7 @@ import { isolateFixtures } from "./fixture-control.ts";
 import { expect, test } from "./ci-test.ts";
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
 import { createHmac } from "node:crypto";
+import { PROFILE, saveProfile } from "./profile-fixture.ts";
 const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
 test.skip(!connected, "Connected API job supplies ephemeral providers and Postgres");
 const PASSWORD = "River lanterns in November 2026";
@@ -270,6 +271,29 @@ test("account settings enrolls two-step and permanently deletes a throwaway acco
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await captureSettings(theme);
   }
+  const alerts = page.getByRole("region", { name: "Email alerts" });
+  await expect(alerts.getByText("Email alerts are off.")).toBeVisible();
+  await expect(alerts.getByRole("link", { name: "Complete your profile" })).toHaveAttribute("href", "/profile?edit=1");
+  await expect(alerts.getByRole("button", { name: "Turn on email alerts" })).toBeHidden();
+  await saveProfile(page, { ...PROFILE, preferences: { ...PROFILE.preferences, roles: ["backend"] } });
+  await page.reload();
+  await alerts.getByRole("button", { name: "Turn on email alerts" }).click();
+  await expect(alerts.getByRole("status")).toHaveText("Email alerts turned on.");
+  await expect(alerts.getByText("Email delivery is currently paused.")).toBeVisible();
+  await captureSettings("alerts-on");
+  await page.reload();
+  await expect(alerts.getByText("Email alerts are on.")).toBeVisible();
+  await page.route("**/api/account/email-alerts", async route => {
+    await route.fulfill({ status: 503, json: { code: "alerts_unavailable" } });
+  }, { times: 1 });
+  await alerts.getByRole("button", { name: "Turn off email alerts" }).click();
+  await expect(alerts.getByRole("status")).toHaveText("We couldn't save your email alerts. Try again.");
+  await expect(alerts.getByText("Email alerts are on.")).toBeVisible();
+  await captureSettings("alerts-save-failed");
+  await alerts.getByRole("button", { name: "Turn off email alerts" }).click();
+  await expect(alerts.getByRole("status")).toHaveText("Email alerts turned off.");
+  await page.reload();
+  await expect(alerts.getByText("Email alerts are off.")).toBeVisible();
   await page.getByRole("button", { name: "Turn on two-step verification" }).click();
   await expect(page.getByRole("heading", { name: "Verify it's you" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Authenticator QR code" })).toHaveCount(0);

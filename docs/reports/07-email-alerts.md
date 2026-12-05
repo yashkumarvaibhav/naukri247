@@ -1,0 +1,75 @@
+# 07 Email alerts
+
+## Progress
+
+- 2026-12-06. Started from Release F `13dee53` and spec commit `0fd27b5` on `task/07-email-alerts`.
+- Implemented private consent, matching and reserved delivery. Connected API and browser fixtures use synthetic recipients. CI receipts are pending the branch runs.
+
+## Behavior
+
+Account settings shows Email alerts off by default. A signed-in account with a verified address
+and complete matching profile can turn them on. Opt-out also works when a prerequisite has
+changed. The API guards reads and writes with the account session and protects writes with the
+existing Origin and CSRF rules. Alert delivery has a separate flag, `NAUKRI247_EMAIL_ALERT_DELIVERY`,
+which defaults to false. The settings card can save consent and explains when delivery is paused.
+
+The API uses the saved default search when one exists. A reset returns the account to the same
+profile-derived defaults used in For you. The digest reuses the published matching view, hard
+filters, visibility records and the Strong band, including a stricter saved minimum score. Newness
+uses the immutable canonical ID checkpoint and the crawler's `first_seen_at` opt-in boundary.
+Canonical inserts allocate IDs under the crawler write lock. The scan covers currently published
+IDs in ascending order, so a run can resume at the exact prefix it covered. An employer posting date
+can predate the first crawl. Updating an already covered listing keeps its canonical ID.
+
+The publisher processes one due subscription per 15-second tick, scores up to 256 candidates per
+pass and includes up to 20 public listing titles, companies and canonical links. Work past either
+cap stays eligible for later days. Empty scans advance the covered prefix and send nothing.
+Account or profile pauses preserve the prior checkpoint. The first scan can run on the opt-in day.
+Later scans become due at midnight IST or after a known rejection cooldown. Quota exhaustion keeps
+the oldest untouched subscriptions at the front of the next available window.
+
+## Delivery and failure policy
+
+- A database transaction guards overlapping claims and reserves the IST day and covered prefix.
+  The dispatcher re-reads the current account and verified email, consent, profile, default search and
+  published listing eligibility. It holds the account row lock through the provider call to serialize
+  opt-out and identity changes at dispatch. A provider request has a ten-second deadline, and a
+  reservation is dispatchable for at most 25 seconds and only on the same IST and UTC days.
+- Resend reuses the verified account sender. Digest requests carry an opaque per-attempt idempotency
+  key. The application records provider acceptance and the covered prefix. Definitive request
+  rejection restores the prefix for retry after a one-hour pause. Ambiguous outcomes and crashes
+  after reservation consume the reserved prefix to avoid sending a possibly delivered digest again.
+  The account can receive newly eligible listings on later days. Stale reserved and uncertain
+  attempts can be counted privately for operations. There is no automatic replay of these attempts.
+- Digests spend at most 10 attempts per UTC day across workers, with a minimum minute between
+  reservations and a one-hour cooldown for provider errors. This leaves 90 slots from a
+  100-send UTC daily allocation for account security mail and other usage if that allocation
+  still applies. At the cap, demand can carry into the next day. Use the approved Resend account's
+  current limits before activation. [Resend quotas](https://resend.com/docs/api-reference/rate-limit)
+  · [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
+- All account-linked state lives in `app` on primary PostgreSQL. Account deletion cascades to
+  both alert tables. The anonymous budget survives account erasure. Auth cleanup prunes delivery
+  records after 30 days. Delivery state stores attempt IDs and outcomes, with no addresses,
+  profile data, filters or message body. The provider receives the current verified address and
+  the plaintext digest. Its response body is discarded. Service logs contain generic outcomes.
+
+## Owner activation and rollback
+
+Apply additive Flyway `V009` with the exact audited API build during the separately approved
+release. Leave the delivery flag off through release verification. Before approving activation,
+check the verified sender and shared provider quota, confirm security email headroom, and account
+for the oldest-due backlog at a maximum of 10 attempts per UTC day. No crawler credentials,
+jobs grants, new email domain or alternate provider are needed. During the separate activation,
+set `NAUKRI247_EMAIL_ALERT_DELIVERY=true` in the private API environment and restart the service.
+Observe aggregate attempt counts and outcomes by IST day on the primary database, and check the
+existing security mail path. Keep operational checks to counts and generic outcomes.
+
+To stop dispatch, set the flag to false or remove it and restart the API. The kill switch takes
+effect on startup. An already accepted provider request can still arrive. Existing consent,
+checkpoints and the budget remain available for a later activation. If reverting the release,
+use the prior approved API jar and Worker version per [the release runbook](../RELEASE.md).
+Retain V009 and the dispatch records so a later rollout keeps its duplicate protection.
+
+## CI
+
+Pending. Builds, database checks and browser tests run in GitHub Actions.

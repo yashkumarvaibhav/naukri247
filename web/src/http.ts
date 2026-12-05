@@ -51,6 +51,7 @@ export function safeNext(raw: string | null, fallback: string): string {
 
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
+  if (next === "/accounts") return next;
   const path = new URL(next, BASE).pathname;
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }

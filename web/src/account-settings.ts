@@ -48,6 +48,46 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   if(Number.isNaN(date.valueOf()))return value;
   return sessionDate.format(date)+", "+sessionTime.format(date).toLowerCase().replace(/\s+/g," ");
  }
+ function alertSettings(grid,screen){
+  var section=settingsSection(grid,"Email alerts","settings-wide");
+  var endpoint="/api/account/email-alerts", preference;
+  var current=el("p","Loading your email alerts…");
+  var requirements=el("div","",{class:"muted"});
+  var live=el("p","",{role:"status",class:"account-message"});
+  var control=settingButton("Turn on email alerts",async function(){
+   var enabled=!preference.enabled;
+   var r=await api(endpoint,{enabled:enabled},"PUT");
+   if(screen!==accountScreen)return;
+   if(typeof r.data.enabled==="boolean"){
+    render(r.data);
+    live.textContent=r.ok?(r.data.enabled?"Email alerts turned on.":"Email alerts turned off."):"Email alerts couldn't be turned on. Complete the steps above and try again.";
+   }else if(r.data.code==="signed_out"||r.data.code==="account_unavailable"){settingsError(r,live);}
+   else live.textContent="We couldn't save your email alerts. Try again.";
+  });
+  control.hidden=true;
+  section.append(el("p","Get one daily email with new Strong matches from your default search.",{class:"muted"}),current,requirements,control,live);
+  function render(data){
+   preference=data;
+   current.textContent=data.enabled?"Email alerts are on.":"Email alerts are off.";
+   requirements.replaceChildren();
+   if(!data.deliveryEnabled&&data.enabled)requirements.append(el("p","Email delivery is currently paused."));
+   if(!data.emailVerified)requirements.append(el("p","A verified email is required."),link("Check your account email","#settings-account"));
+   if(!data.profileComplete)requirements.append(el("p","Complete your matching profile to get email alerts."),link("Complete your profile","/profile?edit=1"));
+   control.textContent=data.enabled?"Turn off email alerts":"Turn on email alerts";
+   control.hidden=!data.enabled&&(!data.emailVerified||!data.profileComplete);
+  }
+  var retry=settingButton("Try again",load);
+  retry.hidden=true;section.append(retry);
+  async function load(){
+   var r=await api(endpoint);if(screen!==accountScreen)return;
+   retry.hidden=r.ok||r.data.code==="signed_out";
+   if(r.ok){render(r.data);live.textContent="";return;}
+   current.textContent="";
+   if(r.data.code==="signed_out"||r.data.code==="account_unavailable")settingsError(r,live);
+   else live.textContent="We couldn't load your email alerts. Try again.";
+  }
+  load();
+ }
  function account(note){
   settingsFrame("Account settings");
   var live=el("p",note||"",{role:"status",class:"account-message settings-status"});
@@ -69,6 +109,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
     settingButton("Turn off two-step verification",function(){prove("two_step_off",function(){securityConfirm(true);});},"btn danger"));
   }else twoStep.append(settingButton("Turn on two-step verification",verifyTotpEnrollment));
   security.append(password,twoStep);
+  alertSettings(grid,accountScreen);
 
   var devices=settingsSection(grid,"Signed-in devices","settings-wide");
   var sessionLive=el("p","",{role:"status",class:"account-message"});

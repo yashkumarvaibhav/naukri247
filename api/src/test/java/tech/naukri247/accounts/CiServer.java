@@ -65,6 +65,12 @@ public class CiServer {
     EmailSender recordingSender() {
       return PROVIDERS::send;
     }
+
+    @Bean
+    @Primary
+    AlertEmailSender digestSender() {
+      return new AlertPublisherIntegrationTest.FakeDigestSender();
+    }
   }
 
   static final class AdjustableClock extends java.time.Clock {

@@ -17,6 +17,7 @@ const routes: Record<string, readonly string[]> = {
   "/api/auth/reset/start": ["POST"], "/api/auth/reset/finish": ["POST"],
   "/api/auth/google/start": ["POST"], "/api/auth/google/callback": ["GET"], "/api/auth/google/onboard": ["POST"],
   "/api/account": ["DELETE"],
+  "/api/account/email-alerts": ["GET", "PUT"],
   "/api/account/step-up/email": ["POST"], "/api/account/step-up/verify": ["POST"],
   "/api/account/password": ["POST"], "/api/account/sessions/revoke-others": ["POST"],
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
@@ -157,7 +158,7 @@ export const ACCOUNT_MAIN = `<section class="account-page">
 // Browser state is restored from the API; routes and client fields never authorize a transition.
 export const ACCOUNT_SCRIPT = String.raw`(function(){
  var panel=document.getElementById("account-panel");if(!panel)return;
- var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);if(target.origin!==location.origin||target.hash||!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname))nextPath="/jobs";}catch(e){nextPath="/jobs";}
+ var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);if(target.origin!==location.origin||target.hash||(nextPath!=="/accounts"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";}catch(e){nextPath="/jobs";}
  var csrf="",state={},timer=null,lastUsername="",recoveryCodes=[];
  function el(tag,text,attrs){var node=document.createElement(tag);if(text)node.textContent=text;Object.entries(attrs||{}).forEach(function(p){node.setAttribute(p[0],p[1]);});return node;}
  function button(text,action,cls){var node=el("button",text,{type:"button",class:cls||"btn primary"});node.addEventListener("click",action);return node;}

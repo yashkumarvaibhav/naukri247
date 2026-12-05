@@ -428,6 +428,12 @@ class AccountIntegrationTest {
         application,
         a.now());
     db.update("INSERT INTO app.job_actions VALUES (?,9010,'hidden')", id);
+    db.update(
+        "INSERT INTO app.email_alert_preferences(user_id,opted_in_at,next_check_at) VALUES (?,?,?)",
+        id, a.now(), a.now());
+    db.update(
+        "INSERT INTO app.email_alert_deliveries VALUES (?,?,?,?,'uncertain')",
+        UUID.randomUUID(), id, Jobs.istDay(a.clock.instant()), a.now());
     db.update("INSERT INTO app.resume_limits VALUES (?,?,1)", id, a.now());
     db.update("INSERT INTO app.recovery_codes VALUES (?,?)", id, "synthetic-hash");
     var other = new Browser();
@@ -519,6 +525,8 @@ class AccountIntegrationTest {
               "applications",
               "application_status_history",
               "job_actions",
+              "email_alert_preferences",
+              "email_alert_deliveries",
               "sessions",
               "auth_flows",
               "account_step_up",
