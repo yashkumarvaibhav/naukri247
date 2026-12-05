@@ -7,6 +7,7 @@
 - `4df8915` added the private publisher and the authenticated Worker fallback. [The first web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543255237) exposed older offset-form timestamps in the synthetic runtime fixture. The fixture now uses the publisher's canonical UTC format.
 - `bc0fe7d` passed the web gate and all API and browser behavior checks. The final source-format comparison found differences in two Java files. [First connected API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543731048)
 - `82918f6` applied the formatter output and passed the full API rerun, including the committed-source comparison. All 68 Java files also matched the earlier CI-formatted source artifact byte-for-byte.
+- 2026-12-06. Both audit corrections passed API and web CI on `2bd028f`. See [14g-b audit corrections](#14g-b-audit-corrections).
 - Production activation is pending a separate owner decision.
 
 ## What changes
@@ -57,3 +58,10 @@ Resumed from `36d0b89` on the same task branch. Saved Browse and its side list n
 Hide and Not interested use the existing account-local visibility records. An eligible, validated catalog row can establish the job while the live view is unreadable. The connected browser tests exercise both mutations and confirm the persisted preferences filter saved Browse and the side list.
 
 The publisher trims the same whitespace characters as the Worker, supplies fallback text for blank titles and companies, and omits blank location labels. It validates the full serialized row contract before the atomic rename. In Actions the synthetic database supplies NBSP, narrow NBSP, ideographic space and BOM padding. Both Worker builds render the normalized rows. A subsequent qualifying candidate with a future confirmation timestamp fails validation. CI compares the previous file digest and then renders that prior catalog through the Worker during the jobs-only outage.
+
+The first connected attempt on `34cbd15` encountered a timeout in the existing theme walkthrough. Its rerun passed the Unicode and visibility outage drill with 10 tests per Worker build. The following stopped-API setup failed because the Unicode fixture had changed its expected live card count. The final CI checkpoint resets the synthetic database fixture before the stopped-API setup and waits for the saved theme cookie before changing viewport. [Earlier API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47551040895)
+
+### 14g-b verification
+
+- **Web at `2bd028f19d6be97cc5b1665ddb64a6ea726656bc`.** `npm test` passed 117 tests. Type checking, the 22 browser preview checks, 4 cold-cache production checks, release-policy tests and the sealed Worker build passed. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47554205938)
+- **API at `2bd028f19d6be97cc5b1665ddb64a6ea726656bc`.** Maven verify passed 152 tests. The connected browser suites passed 178 development and 164 production tests. The jobs-only drill ran `npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts` with 10 tests passing per build. The fixture reset, stopped-API drills and committed Java formatting check also passed. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47554205957) · [Browser evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47554205957/artifacts/15948010526)

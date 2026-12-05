@@ -27,7 +27,10 @@ the code is and which tests prove it. Auditors check it against the code._
 - **LJ-13.** `OutageCatalog.inspect` validates every serialized row before the atomic replacement.
   The producer uses the same blank-text rule as the Worker's JavaScript trim. The connected PostgreSQL
   drill checks Unicode labels in rendered saved jobs and verifies the previous file digest when a newer
-  candidate is refused. See [the 14g report](reports/14g-fresh-fallback-snapshot.md#14g-b-audit-corrections).
+  candidate is refused. Both checks passed on `2bd028f`.
+  [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47554205957) ·
+  [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47554205938) ·
+  [14g report](reports/14g-fresh-fallback-snapshot.md#14g-b-audit-corrections)
 
 | ID | Status (todo / partial / done) | Code | Tests | Notes |
 |---|---|---|---|---|
