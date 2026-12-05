@@ -1,32 +1,26 @@
 # naukri24x7 for campus placements
 
-The portal gives IIIT Delhi's placement office one place to invite students, run hiring drives and record offers. Students can find jobs and internships, see whether they can apply and follow their applications.
+The first release is IIIT Delhi's real placement portal at `iiitd.naukri247.tech`. The placement office sets the rules, chooses who can join, and decides how it wants companies and students to use the portal.
 
 ## Who uses it
 
-- **Platform admin** sets up the college portal and appoints the placement head. Student records stay with the college.
-- **Placement head** opens the season, sets placement rules, approves companies and decides what the office team can do.
-- **Placement office members** handle assigned work such as checking records, publishing openings, scheduling interviews and recording offers.
-- **Student coordinators** help with scheduling and attendance. They keep their student access and lose staff access to any drive they apply to.
-- **Students** accept an invitation for their placement year, submit their details and resume, apply when eligible, and follow interviews and offers.
-- **Recruiters** can submit openings and work with their own applicants where the college allows it.
+- **Platform admin** sets up the college and appoints the placement head.
+- **Placement head** opens the season and decides what office members can see, change and approve.
+- **Office members** invite students, verify records, run drives and record offers within their permissions.
+- **Student coordinators** help with work the office assigns, such as scheduling or shortlist uploads. They can apply themselves when eligible, and the office can remove their staff access during a season.
+- **Students** accept a placement-year invitation, submit their academic details and proof, build or upload resumes, apply and follow their results.
+- **Recruiters** submit openings and work with their own applicants to the extent agreed with the college. A company can instead send the office a job description and have the office run everything.
 
-## A season from invitations to offers
+## How a season works
 
-The office opens a placement year and invites students. Staff check details such as program and grades, then approve openings and deadlines.
+1. The office uploads the roster and emails invitations. Students complete their profile and attach the required proof. The office verifies the chosen sections. At the deadline, the chosen fields lock while other sections stay editable.
+2. Staff can reconcile grades, backlogs and completed credits against the academic office's spreadsheet. A corrected CGPA applies to new applications. An existing application keeps the value the student applied with and stays registered.
+3. The office approves opportunities. Students see exactly which checks pass or fail, including marks, backlogs, and how many offers and attempts they have used. Eligible students get an email and an in-app notice. They choose a resume, answer any questions and apply.
+4. Staff release shortlists and tell applicants either way. Students use QR check-in for each stage. Staff can correct attendance or send a corrected result if needed.
+5. The office confirms offers, handles upgrades and closes the season with a count of distinct students placed and offers made.
 
-Students see why they can or cannot apply and get a receipt when they do. The office can record a rule exception for one student or for the whole placement year. The portal tracks shortlists, interviews and results.
+IIIT Delhi uses B, A and A+ tiers. A company can stay tier A even if it gives a student a higher-tier offer. For internship-only hiring, the office can assign a tier from the company's promised full-time offer and keep the amount private. Different types of offers have different effects. An A+ internship-only offer can still leave an A full-time opportunity open.
 
-At IIIT Delhi, a student with an A offer can still try for an A+ opening if eligible. An A+ offer normally ends participation unless the office approves an exception. At season close, the office can count students placed and offers made separately.
+The live portal uses dedicated IIIT Delhi-provided servers before it takes real student data. The separate demonstration site, fictional season and role switcher are later ideas.
 
-## Two ways for companies to recruit
-
-An approved recruiter can send an opening to several colleges. Each college decides whether to publish it and what the recruiter can see and do. A company can also send the office a job description and have the office run the drive, with no recruiter account needed.
-
-## What the demo will show
-
-The proposed demo at `iiitd-demo.naukri247.tech` will show IIIT Delhi's public logo, a campus photo and a made-up season already in progress. The placement head can accept an invitation, sign in with Google and explore on her own. A presenter can switch among six made-up accounts in seconds to show both recruiter routes, a student applying, a coordinator stepping aside and the office issuing an offer. Every workflow also works through normal sign-in.
-
-The demo uses existing hosting. The real portal has its own address, `iiitd.naukri247.tech`, and will run on separate servers provided by IIIT Delhi before any real student records are added.
-
-[Roles and invitations (CP-1–11)](SPEC.md#tenants-access-and-invitations) · [Profiles, opportunities and offers (CP-12–24)](SPEC.md#profiles-opportunities-and-policy) · [Drive operation and recruiter access (CP-25–38)](SPEC.md#drive-operation-and-oversight) · [Demo (CP-39)](SPEC.md#cp-39)
+[Roles and invites (CP-1–11)](SPEC.md#tenants-access-and-invitations) · [Profiles and offer rules (CP-12–24)](SPEC.md#profiles-opportunities-and-policy) · [Operations (CP-25–48)](SPEC.md#drive-operation-and-oversight)

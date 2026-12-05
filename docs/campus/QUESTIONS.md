@@ -1,174 +1,45 @@
-# Questions for the owner
-
-Reply with a question number and a letter, such as **CQ-1 B**. Add a note if your answer needs a detail. Questions about the first real season can wait for input from the placement office.
-
-### CQ-1 · Recruiter access
-
-What should approved recruiters be able to do themselves in IIIT Delhi's first real season?
-
-- A. Send job descriptions. The office runs the rest.
-- B. **Recommended.** Send job descriptions, shortlist their own applicants and arrange interviews. The office releases results and offers.
-- C. Also submit interview results and draft offers for office approval.
-
-**What it changes** — Which applicant details recruiters see and which steps they can run. The office can still run a drive for any company.
-
-### CQ-2 · Student coordinators
-
-What work should student coordinators do for the placement office?
-
-- A. **Recommended.** Schedule assigned drives and mark attendance, with only the student details they need for those tasks.
-- B. Also send office-approved updates for their assigned drives.
-- C. Give no student coordinator access in the first real season.
-
-**What it changes** — What coordinators can see and do. They keep their own student access and step aside from any drive they apply to.
-
-### CQ-3 · Exceptions to placement rules
-
-Who should approve an exception for one student or for a whole placement year?
-
-- A. The placement head approves every exception.
-- B. **Recommended.** A designated staff member can approve an individual exception. The head confirms year-wide changes, with a second reviewer when available.
-- C. The head approves individual exceptions and a second reviewer is always required for year-wide changes.
-
-**What it changes** — Who can act before a deadline. Every exception still records who approved it, why and when it ends.
-
-### CQ-4 · B, A and A+ offer rules
-
-Which set of rules should the first real season use? We need the office's pay cutoffs and what each kind of offer means for a student's next application.
-
-- A. **Recommended.** Ask the head for the current rules, including B, A, A+, internships, full-time offers and offers that combine both.
-- B. Use the published A and A+ examples as a starting point and have the office decide each unlisted case by hand.
-
-**What it changes** — When the portal lets a student apply again, upgrade an offer or stop taking part.
-
-### CQ-5 · First real group
-
-Which students should we invite first when IIIT Delhi is ready to use the real portal?
-
-- A. **Recommended.** Start with the graduating group across programs, including any students the office approves to join after deferring.
-- B. Start with the graduating group and the summer internship group together.
-- C. Begin with one program before opening to the whole graduating group.
-
-**What it changes** — Who gets invited and which deadlines and rules we need ready first.
-
-### CQ-6 · Applications already in progress
-
-What should happen to a student's open applications if an offer or penalty changes their eligibility?
-
-- A. **Recommended.** Show the affected applications to the office and let it decide what to close, with a message to the student.
-- B. Close affected applications automatically when the office has approved an exact rule. Send unclear cases to the office.
-- C. Leave existing applications open and apply the change only to new registrations.
-
-**What it changes** — Whether the portal or the office removes a student from a drive already under way.
-
-### CQ-7 · Invitation and reminder email
-
-How should the first real batch of invitations go out?
-
-- A. **Recommended.** Use IIIT Delhi's approved email service if it can send the whole batch in one day.
-- B. Use a paid campus email service sized to send the batch on the same day.
-- C. Send in smaller batches over several days and give each group enough time to join.
-
-**What it changes** — Sending cost, invitation timing, and how the office handles missed or bounced messages.
-
-### CQ-8 · Office head sign-in recovery
-
-Who should help the placement head regain access if she loses access to her Google account or second sign-in check?
-
-- A. **Recommended.** The platform admin follows a recorded recovery process after confirming the request with the institute.
-- B. A designated deputy asks for recovery and a platform admin confirms it.
-- C. The office uses its institute account recovery process before asking platform staff to act.
-
-**What it changes** — Who can help the head regain access. Normal Google sign-in and invitations remain available without the demo switcher.
-
-### CQ-9 · Demo starting point
-
-What should the placement head see first when she opens the demo?
-
-- A. **Recommended.** An office dashboard midway through a season, with a short route through a new invite, an interview and an offer.
-- B. The start of a season so she can set up the roster and create the first drive herself.
-- C. The end of a season so she can look at results, offers and the final report first.
-
-**What it changes** — The first screen and walkthrough. The rest of the made-up season stays available to explore.
-
-### CQ-10 · Reports for the first real season
-
-Which reports does the placement office need on day one?
-
-- A. **Recommended.** A dashboard and spreadsheet export for applications, offers and students placed.
-- B. Also match the office's current NIRF report format.
-- C. Also match both the NIRF and AICTE formats the office provides.
-
-**What it changes** — Which counts, salary figures and report layouts the office must agree with us before launch.
-
-### CQ-11 · Help during placement deadlines
-
-Who should take the first call if the live portal stops working during a deadline? IIIT Delhi will provide the servers.
-
-- A. **Recommended.** A named institute contact handles server issues, a naukri24x7 contact handles portal issues, and both have a clear handoff.
-- B. The institute team takes the first call for both and contacts naukri24x7 if needed.
-- C. The naukri24x7 team takes the first call for both and contacts the institute if needed.
-
-**What it changes** — Who gets alerts and who leads recovery on placement days.
-
-### CQ-12 · College-owned address
-
-When should we consider using an address such as `placements.iiitd.ac.in`?
-
-- A. **Recommended.** After launch, if the placement office asks for it.
-- B. Before the first real season, if the institute wants it and can set it up.
-- C. Keep using `iiitd.naukri247.tech` for the foreseeable future.
-
-**What it changes** — When the institute needs to set up its web address and when returning users might need to sign in again.
-
-### CQ-13 · Background activity in the demo
-
-Should the demo have a small simulator that plays made-up student and recruiter actions in the background?
-
-- A. **Recommended.** Start with a full, preloaded season. Add a simulator only if the demo feels too static.
-- B. Add a short, repeatable run that the presenter starts and can pause.
-- C. Run a slow background simulation whenever the demo is open, with a pause button.
-
-**What it changes** — How much activity happens on its own and how easy it is to repeat the same walkthrough.
-
-### CQ-14 · Academic records
-
-What should the placement office use to check a student's grades, program and backlogs?
-
-- A. **Recommended.** Start with a roster the placement office has checked. Let students request a correction.
-- B. Have students enter their details and let the office check their evidence.
-- C. Read the records from an approved institute system if it is ready.
-
-**What it changes** — Who enters and checks academic details before the portal decides who can apply.
-
-### CQ-15 · Company rules and exceptions
-
-When a job has a company-set cutoff, should the office ask the company before relaxing it?
-
-- A. **Recommended.** Ask the company for approval when the office agreed to apply its cutoff. The office can decide on its own placement rules.
-- B. Ask the company in every case involving a company rule.
-- C. Let the office decide and tell the company if a cutoff was relaxed.
-
-**What it changes** — When the office needs a company response before a student can apply.
-
-### CQ-16 · Invitation expiry
-
-How long should a student have to accept an invitation after it is sent?
-
-- A. Three days.
-- B. **Recommended.** Seven days.
-- C. Fourteen days.
-
-**What it changes** — How quickly unused links expire and how often the office may need to send a new one.
-
-### CQ-17 · Old resumes and offer letters
-
-Should the portal keep resumes and offer letters after a season closes? The office will need to confirm any exact dates and who can still see them.
-
-- A. **Recommended.** Ask the office to set a separate retention period for each document type before launch.
-- B. Keep both through the next season for follow-up, then remove them on an agreed date.
-- C. Give the office time to save the records it needs, then remove both when the season closes.
-
-**What it changes** — How long files remain available and when the portal removes them.
+# College settings and live-launch items
+
+2026-12-05 · v1. The owner chose a real IIIT Delhi launch. Each college supplies its own policy and can change the defaults below. The settings table replaces the earlier decision questionnaire. Question identifiers are retained for existing references.
+
+| Setting | College can choose | v1 default or IIIT Delhi value |
+|---|---|---|
+| **CS-01 Branding** · CP-2 | Display name, logo, cover, alternative text, pre-sign-in display | College name and standard naukri24x7 visuals until the office supplies files. |
+| **CS-02 Placement year and windows** · CP-10 · CQ-5 | Cohorts, tracks, dates, timezone, deferral and allowed repeat participation | Asia/Kolkata. Draft until the office chooses dates and groups. Start with the approved graduating group. Enable internship groups independently. |
+| **CS-03 Staff and coordinator access** · CP-5–8, CP-38 · CQ-2 | Scope by year, stage, drive, student fields and action. Individual removal and group dissolution. | No staff privileges until granted. Coordinators start with assigned scheduling and attendance. No access to their own staff decisions. Default recusal from a drive on application; the office can add conflict scopes and approved staffing procedures. |
+| **CS-04 Company agreements** · CP-36–37 · CQ-1 | Office-run or recruiter-run by company, allowed actions and applicant fields, authority to release results | Office-run until specifically agreed. Approved self-service can include own applicant shortlisting and scheduling. Office release by default. |
+| **CS-05 Exception authority** · CP-20–22 · CQ-3 | Who can waive each rule, powers for one, up to a set number or all, rolling limits, approvals and effective dates | Head only until delegated. Explicit single/limited-batch/all-student ceilings and time limits. |
+| **CS-06 Company-cutoff changes** · CP-21 · CQ-15 | Agreement-specific consent, notice or office discretion by criterion | Apply what the company and office agreed. Refer missing terms to the office. |
+| **CS-07 Roster and invitation** · CP-9–11, CP-40 · CQ-16 | Excel field mappings, participation deadline, invite expiry, resends | Match scoped roll number. Send once per approved row. Seven days from dispatch capped by the published deadline. |
+| **CS-08 Profile and proofs** · CP-12–13, CP-41 | Applicable school/diploma/college paths, required sections, proof by field or education stage, accepted formats and verification scope | Verify all applicable education. Ask for proof where the office marks it required. Support current education, all education, complete profile, education plus experience, or a custom set. |
+| **CS-09 Freeze and edits** · CP-42 | Which verified fields freeze at the deadline, who can edit, which students and how long to unlock | Freeze the verification set. CGPA remains office-editable only, including during an unlock. Projects and other unfrozen fields remain student-editable. Existing applications keep their snapshots. |
+| **CS-10 Academic workbook** · CP-13, CP-40/42 · CQ-14 | Approved source, columns, grade scales, student-match process, replacement of conflicting values | Approved office workbook and dry-run match by roll number. Fill blanks and require review of conflicts before overwrite. No guessed CGPA/percentage conversion. |
+| **CS-11 Eligibility** · CP-17–19 | Academic and company cutoffs, branch/program/category, credits, backlogs, work experience, prior offers and other criteria per track/profile | Require all applicable gates. Missing required facts go to review. Independently evaluate internship/full-time eligibility. |
+| **CS-12 Offer policy** · CP-15, CP-23–24 · CQ-4 | Tier and type catalogue, offer counts per combination, allowed upgrades, prior-offer revocation event and treatment of reversals | IIIT Delhi B/A/A+ and internship only, full-time only, internship + full-time. Use the [confirmed IIIT Delhi examples](colleges/iiitd.md#offer-upgrade-matrix) and office-published rules for other combinations. Unset transitions go to review. |
+| **CS-13 Same-day offers** · CP-23–24 | Higher tier wins, student picks within a set time, or office records resolution; tie, timeout and day boundary | Office resolves ambiguous ties before publishing an outcome. Use cycle timezone to group the day. Display any choice deadline. |
+| **CS-14 Existing applications** · CP-19/22/25/42 · CQ-6 | Who reviews impacts of policy, academic, penalty or offer changes and what follow-up the office decides | Keep the original receipt and snapshot. Academics changes do not remove registration. Show impacts to the authorized office. |
+| **CS-15 Counters** · CP-44 | Limits, offer and attempt triggers, mapping to categories and levels, first/additional boundaries, adjustments and cycle totals | One confirmed application per scope as attempt. Released or accepted still-held offers count by default. No unspecified numerical cap. All active limits shown to the student. |
+| **CS-16 Company tier, offer tier and PPO** · CP-15/43 | Company tier, profile split, offered tier, commitment evidence and amount visibility | Company/profile tier controls applications. Offer tier controls the student's next decision. Show assigned tier, withhold unreleased amounts. A promise is not a counted offer. |
+| **CS-17 Opportunity intake and forms** · CP-16/45 | Required JD fields, questionnaire, answer formats, audience and review | Office approval before publication. No questions by default. Notify eligible students by email and inbox, including newly eligible students once per opening version. |
+| **CS-18 Resume and filing** · CP-29/31 · CQ-17 | Count, size, total storage, allowed types, file access and retention | Up to 200 resumes per student, 5 MiB/file, 250 MiB library quota. PDF resumes and PDF/image proofs. Private, with term-specific retention approved by the office. |
+| **CS-19 Schedule and attendance** · CP-27/47 | Stages, slots, deadlines, stage QR window, absence, withdrawal and manual attendance rights | PPT, assessment if needed, interview(s), offers. QR check-in per stage. Authorized office can mark or unmark attendance with history. |
+| **CS-20 Shortlists, releases and corrections** · CP-26/28/46 | Import/release rights, previous-stage scope, notices and correction process | Preview, confirm and send both outcomes. Office corrects human mistakes by email and inbox after a normal preview. |
+| **CS-21 Dashboards and exports** · CP-30–32 · CQ-10 | Authorized views, metrics and report templates, pay basis, historic retention and export fields | Internal dashboard and CSV. Separate students placed from offers. NIRF/AICTE formats after office supplies mappings. |
+| **CS-22 College-owned hostname** · CP-33 · CQ-12 | Whether to add a college-owned subdomain later | Platform subdomain for v1. Custom domains later when requested. |
+| **CS-23 Later walkthrough** · CP-39 · CQ-9, CQ-13 | Demo host, fixtures, branding, role switcher, simulator | All off in v1. If a demo is revisited, prefer a repeatable seeded season before deciding on background simulation. |
+
+## Prior questions answered by the owner
+
+- **CQ-1, CQ-2, CQ-3, CQ-15:** answered. College agreements, office-configured coordinator rights and head-set exception limits replace universal permissions.
+- **CQ-4:** IIIT Delhi's published tiers, three offer types and the stated transition examples are confirmed. The office fills the remaining year-specific rules through settings.
+- **CQ-9, CQ-13:** deferred with the demo. **CQ-12:** later and optional. The first release is the real placement portal.
+- **CQ-5, CQ-6, CQ-10, CQ-14, CQ-16, CQ-17:** converted to college settings with defaults. **CQ-7, CQ-8, CQ-11:** wait for live activation as below.
+
+## Waits for live launch
+
+- **CQ-7** Choose the email provider or institute relay, prove batch and deadline capacity, and confirm bounce handling.
+- **CQ-8** Agree the head-account recovery and succession procedure, approval contacts and rehearsed handoff.
+- **CQ-11** Name outage contacts and designate the first responder. Verify the institute-hosted deployment, restore and deadline capacity before permitting real roster intake.
+- Publish IIIT Delhi's operative settings, including the remaining type transitions, thresholds and eligibility counters, before the first affected registration.
 
 Research on the DPDP Act and legal questions about what may be stored is deferred at the owner's direction.
