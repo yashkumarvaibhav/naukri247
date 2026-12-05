@@ -708,16 +708,20 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 - **TR-1 / U-13.** `TrackerController`, `Tracker`, Jobs Browse and matching queries, and the job panel.
   HTTP integration exercises visibility and Undo per account. `tracker.spec.ts` checks optimistic rollback,
   reload persistence and Undo in Browse and For you. The signed-out route returns through sign-in.
-- **TR-2 / TR-3 / U-15.** `V007` and the private tracker editor. `AccountIntegrationTest` verifies creation,
-  read, update, deletion, all editor fields, validation, version conflicts, dated history, and 404 for
-  another user's entry. Web tests verify the live editor and timeline in both themes and widths.
-  **06-c** adds `tracker.test.ts` coverage for backdating, ordering, and the recorded-day fallback.
-  `tracker.spec.ts` verifies immediate updates after backdating and clearing the field, and shared date
-  formatting in a timezone west of UTC. [Task report](reports/06-c-tracker-applied-date.md)
+- **TR-2 / TR-3 / U-15.** `V007` and `V008`, `Tracker`, `TrackerController` and the private editor.
+  `AccountIntegrationTest` verifies migration and legacy-row reads, dated status changes, corrections,
+  unchanged recording timestamps, display order, ISO/date bounds, stale edits and ownership.
+  `tracker.spec.ts` backdates Rejected, corrects Rejected and Applied in place, checks status hints and
+  verifies the Applied fallback and local-day defaults west of UTC. The API workflow tests the production
+  Worker against the fixture API and keeps the tracker screenshots at 360 and 1440 CSS px.
+  [06-c report](reports/06-c-tracker-applied-date.md) · [06-d report](reports/06-d-tracker-status-dates.md)
 - **TR-4.** Crawler migration `024`, the API snapshot at entry creation, and `Tracker.clean`.
   `trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion` deletes the source row with the
   crawler role, reads the snapshot through the API and checks the expiry boundary, history cleanup and
   seven-month marker pruning with a delayed sweep.
+- **TR-5 / U-15 / D-105.** `Tracker` computes eligibility from the newest displayed status date and
+  persists dismissal on the application. The HTTP and connected browser tests cover the 29/30-day
+  boundary, dismissal across reads, resetting after a correction, and recording No reply.
 - **U-14 / D-081.** `panel.ts`, `tracker.ts` and the existing profile slot. Browser tests check panel swaps,
   focus restoration, retry, responsive widths and captures. `tracker.test.ts` covers status grouping,
   link handling and Worker request guards.

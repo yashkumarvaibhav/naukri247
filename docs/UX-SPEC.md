@@ -532,12 +532,21 @@ with “Coverage data is temporarily unavailable” and **Try again**.
   The empty state guides the user to Save or Applied on a posting. A temporary API outage shows the last list available in the open
   panel and offers **Try again**.
 - **U-15.** The entry shows the posting snapshot, status timeline and fields for applied date, link,
-  referral, notes, next step, next step date and resume version. **Save changes** shows a confirmation
-  and refreshes the timeline without closing the editor. Applied uses the saved applied date when present.
-  Other dates in the timeline are the days the changes were recorded. The newest displayed day appears first,
-  with newest recorded changes first on the same day. Tracker text dates (timeline, next step, closure and
-  retention) use a format such as **9 Nov 2026** and a date-only `<time datetime="2026-11-09">` with no timezone shift.
+  referral, notes, next step, next step date and resume version. Selecting a new status shows its date
+  field, prefilled with today's local date. **Save changes** refreshes the timeline in the open editor.
+  Each step has an **Edit date** control with a labelled date input, **Save date**, **Cancel**, and inline
+  feedback. The Applied step and the Applied date field stay in sync. The newest displayed day appears
+  first, with newest recorded changes first on the same day. Tracker text dates use a format such as
+  **9 Nov 2026** and a date-only `<time datetime="2026-11-09">` with no timezone shift.
   Failed saves keep the draft. **Remove application** asks for confirmation.
+  - The Status picker describes the selected status. Saved reads “You saved this job to come back to.”
+    Applied reads “You applied and are waiting to hear back.” Assessment reads “The company asked you
+    to complete an assessment.” Interview reads “The company invited you to interview.” Offer reads
+    “The company offered you the job.” Rejected reads “The company said no.” Withdrawn reads
+    “You pulled out.” No reply reads “You stopped waiting; the company never answered.”
+  - An eligible Applied entry shows **No answer for 30 days — mark as No reply?** with **Mark No reply**
+    and **Still waiting**. Mark No reply adds a No reply step dated today. Still waiting hides the prompt
+    across devices until the entry's status or a step date changes. The prompt appears inside the entry.
   The editor provides **All applications**, and closing the context restores the job or results.
   Fields have visible labels, application and timeline groups have headings, status changes are
   announced to assistive technology, and the panel keeps visible keyboard focus in both themes.

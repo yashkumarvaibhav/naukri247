@@ -767,15 +767,19 @@ Sign up and sign in are separate. The account identity remains the normalized **
   restores it. These visibility actions are independent of application status. Signed-out visitors see a
   sign-in prompt.
 - **TR-2 Entry fields.** The owner may update or remove their own entry. Statuses are Saved, Applied,
-  Assessment, Interview, Offer, Rejected, Withdrawn and No reply. The optional applied and next step dates
-  use `YYYY-MM-DD`. Where applied accepts an absolute HTTP or HTTPS URL with a host and without credentials
+  Assessment, Interview, Offer, Rejected, Withdrawn and No reply. Date fields use `YYYY-MM-DD`.
+  Applied and status dates run from 1 Jan 2000 through today. The browser supplies its time zone for
+  these checks. The next step date can be in the future. Where applied accepts an absolute HTTP or HTTPS URL with a host and without credentials
   (2,000 characters). Referral fields are person (120), contact (254), and Asked, Referred or Declined.
   Notes allow 4,000 characters, next step 240, and resume version 120.
 - **TR-3 Timeline.** Statuses are user-set. Creation and each actual status change append a timestamp in
-  the same transaction. Editing fields leaves the recorded history intact. The editor displays the entry's
-  applied date on Applied steps when set, and the recorded UTC calendar date on all remaining steps.
-  The timeline sorts by the displayed dates, newest first, using newest recording first for ties.
-  A stale edit can reload the current entry before saving again.
+  the same transaction. V008 adds a date to each history row. A new step takes the date the browser sends,
+  which defaults to the user's local day. If the caller omits the date, the API uses the India calendar day.
+  The owner can correct a step's date in place while its recorded timestamp remains available for audit.
+  Applied steps share the entry's applied date. Editing either updates both. Clearing the Applied date
+  restores the latest Applied step's recorded UTC day. Legacy steps without a date use their recorded UTC
+  day. The API returns steps by displayed date, newest first, with newest recording first for ties.
+  Corrections use the entry version. A stale edit can reload the current entry before saving again.
 - **TR-4 Closed jobs.** The API copies the title, company, location, employer link and up to 1,000 characters
   of plain-text description when it starts the entry. Crawler migration `024_published_job_closures` records
   the canonical ID and closing timestamp when a job is deleted. A read-only view lets the API distinguish
@@ -784,6 +788,10 @@ Sign up and sign in are separate. The account identity remains the normalized **
   deletion (UTC), and is removed with its snapshot and history by scheduled API cleanup. The same
   transaction prunes closure markers older than seven calendar months through a jobs-owned function
   with a fixed age cutoff. The API login has no direct write privileges on the underlying jobs tables.
+- **TR-5 No reply suggestion.** An Applied entry is eligible when its newest displayed status date is
+  at least 30 calendar days before today in India. The owner can mark it No reply, dated today in the
+  browser, or choose Still waiting. Dismissal is stored on the application and lasts until the status
+  or a displayed status date changes. Both actions use the entry version.
 - **Ownership and session.** Flyway `V007` stores the tracker and job actions in `app`. API reads and writes
   are scoped to the active account. Another account's entry returns 404. Mutations use the profile's
   Origin and CSRF checks. Responses are private and no-store. Tracker background reads and writes
