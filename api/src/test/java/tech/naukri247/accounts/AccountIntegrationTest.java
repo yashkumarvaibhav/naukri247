@@ -61,6 +61,7 @@ class AccountIntegrationTest {
   @Autowired JdbcTemplate db;
   @Autowired Totp totp;
   @Autowired Resumes resumes;
+  @Autowired Tracker tracker;
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -406,6 +407,22 @@ class AccountIntegrationTest {
             + " (?,NULL,'{}'),(?,'Saved','{}')",
         id,
         id);
+    UUID application = UUID.randomUUID();
+    db.update(
+        """
+        INSERT INTO app.applications
+          (id,user_id,job_id,status,title,company,location,job_link,description,notes,updated_at)
+        VALUES (?, ?, 9010, 'interview', 'Synthetic role', 'Fixture Co', 'Pune',
+          'https://example.test/jobs/role', 'Synthetic snapshot', 'Synthetic note', ?)
+        """,
+        application,
+        id,
+        a.now());
+    db.update(
+        "INSERT INTO app.application_status_history VALUES (?,1,'interview',?)",
+        application,
+        a.now());
+    db.update("INSERT INTO app.job_actions VALUES (?,9010,'hidden')", id);
     db.update("INSERT INTO app.resume_limits VALUES (?,?,1)", id, a.now());
     db.update("INSERT INTO app.recovery_codes VALUES (?,?)", id, "synthetic-hash");
     var other = new Browser();
@@ -494,6 +511,9 @@ class AccountIntegrationTest {
               "resume_uploads",
               "resume_limits",
               "search_preferences",
+              "applications",
+              "application_status_history",
+              "job_actions",
               "sessions",
               "auth_flows",
               "account_step_up",
@@ -546,6 +566,233 @@ class AccountIntegrationTest {
   @AfterAll
   static void close() {
     provider.close();
+  }
+
+  @Test
+  void trackerActionsEntriesAndTimelineArePrivateAndValidated() throws Exception {
+    var owner = new Browser();
+    owner.signup("tracker-owner", "tracker-owner@example.test");
+    owner.post("/api/account/profile-prompt", Map.of());
+    var other = new Browser();
+    other.signup("tracker-other", "tracker-other@example.test");
+    other.post("/api/account/profile-prompt", Map.of());
+    String action = "/api/tracker/jobs/1930001";
+    String browse = "/api/jobs?q=Tracker%20Fixture%20Role";
+    try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = crawler.createStatement()) {
+      try {
+        JobSeed.insert(
+            crawler,
+            new HashMap<>(),
+            JobSeed.job(
+                1930001,
+                "Tracker Fixture Role",
+                "Tracker Fixture Co",
+                JobSeed.SW,
+                "Pune",
+                "full-time",
+                1,
+                3,
+                "2026-11-01T00:00:00Z",
+                "https://example.test/jobs/fixture",
+                "Short description fixture"));
+        assertEquals(401, new Browser().call("GET", "/api/tracker", null).statusCode());
+        assertEquals(
+            403,
+            owner
+                .call(
+                    "PUT",
+                    action,
+                    Map.of("action", "save"),
+                    "https://naukri247.test",
+                    null,
+                    Map.of())
+                .statusCode());
+        assertEquals(
+            403,
+            owner
+                .call(
+                    "PUT",
+                    action,
+                    Map.of("action", "save"),
+                    "https://other.example.test",
+                    owner.csrf,
+                    Map.of())
+                .statusCode());
+        for (String path : List.of("/api/tracker/session", "/api/tracker", action)) {
+          var response = owner.call("GET", path, null);
+          assertEquals(200, response.statusCode());
+          assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+          assertEquals(
+              "private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        }
+        var save = owner.call("PUT", action, Map.of("action", "save"));
+        assertTrue(save.headers().allValues("Set-Cookie").isEmpty());
+        var saved = owner.accept(save);
+        String id = (String) ((Map<?, ?>) saved.get("entry")).get("id");
+        String entry = "/api/tracker/" + id;
+        assertTrue(owner.call("GET", "/api/tracker", null).body().contains(id));
+        assertEquals("[]", other.call("GET", "/api/tracker", null).body());
+        assertEquals(404, other.call("GET", entry, null).statusCode());
+        assertEquals(
+            404, other.call("PUT", entry, Map.of("status", "applied", "version", 1)).statusCode());
+        assertEquals(404, other.call("DELETE", entry, Map.of()).statusCode());
+        assertEquals(
+            "Short description fixture",
+            owner.accept(owner.call("GET", entry, null)).get("description"));
+
+        for (String choice : List.of("hide", "not_interested")) {
+          owner.accept(owner.call("PUT", action, Map.of("action", choice)));
+          assertEquals(
+              0, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
+          assertEquals(
+              1, ((Number) other.accept(other.call("GET", browse, null)).get("total")).intValue());
+          owner.accept(owner.call("PUT", action, Map.of("action", "show")));
+          assertEquals(
+              1, ((Number) owner.accept(owner.call("GET", browse, null)).get("total")).intValue());
+        }
+
+        clock.advance(Duration.ofDays(1));
+        owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
+        owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
+        var edit =
+            Map.<String, Object>ofEntries(
+                Map.entry("status", "interview"),
+                Map.entry("version", 2),
+                Map.entry("appliedOn", "2026-11-02"),
+                Map.entry("appliedAtUrl", "https://example.test/applied"),
+                Map.entry("referralPerson", "Fixture Referrer"),
+                Map.entry("referralContact", "fixture@example.test"),
+                Map.entry("referralStatus", "referred"),
+                Map.entry("notes", "Fixture notes"),
+                Map.entry("nextStep", "Prepare conversation"),
+                Map.entry("nextStepOn", "2026-11-09"),
+                Map.entry("resumeVersion", "Backend v2"));
+        for (var bad :
+            Map.of(
+                    "appliedAtUrl",
+                    "javascript:alert(1)",
+                    "appliedOn",
+                    "2026-02-30",
+                    "notes",
+                    "x".repeat(4001),
+                    "status",
+                    "unknown",
+                    "referralStatus",
+                    "pending")
+                .entrySet()) {
+          var invalid = new HashMap<>(edit);
+          invalid.put(bad.getKey(), bad.getValue());
+          assertEquals(400, owner.call("PUT", entry, invalid).statusCode());
+        }
+        var updated = owner.accept(owner.call("PUT", entry, edit));
+        assertEquals(409, owner.call("PUT", entry, edit).statusCode());
+        edit.forEach(
+            (key, value) -> {
+              if (!key.equals("version")) assertEquals(value, updated.get(key), key);
+            });
+        var history = (List<?>) updated.get("timeline");
+        assertEquals(
+            List.of("saved", "applied", "interview"),
+            history.stream().map(item -> ((Map<?, ?>) item).get("status")).toList());
+        assertNotEquals(
+            ((Map<?, ?>) history.get(0)).get("changedOn"),
+            ((Map<?, ?>) history.get(1)).get("changedOn"));
+        var sameStatus = new HashMap<>(edit);
+        sameStatus.put("version", 3);
+        assertEquals(history, owner.accept(owner.call("PUT", entry, sameStatus)).get("timeline"));
+        owner.accept(owner.call("DELETE", entry, Map.of()));
+        assertEquals(404, owner.call("GET", entry, null).statusCode());
+        assertEquals(
+            0,
+            db.queryForObject(
+                "SELECT count(*) FROM app.application_status_history WHERE application_id=?",
+                Integer.class,
+                UUID.fromString(id)));
+      } finally {
+        sql.execute("DELETE FROM jobs.jobs WHERE id=1930001");
+        sql.execute("DELETE FROM jobs.job_closures WHERE id=1930001");
+      }
+    }
+  }
+
+  @Test
+  void trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion() throws Exception {
+    clock.instant = Instant.parse("2026-02-28T09:00:00Z");
+    var owner = new Browser();
+    owner.signup("tracker-expiry", "tracker-expiry@example.test");
+    String action = "/api/tracker/jobs/1930002";
+    try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = crawler.createStatement()) {
+      try {
+        JobSeed.insert(
+            crawler,
+            new HashMap<>(),
+            JobSeed.job(
+                1930002,
+                "Closing Fixture Role",
+                "Closing Fixture Co",
+                JobSeed.SW,
+                "Pune",
+                "full-time",
+                1,
+                3,
+                "2026-02-27T00:00:00Z",
+                "https://example.test/jobs/closed",
+                "Original job description"));
+        var started = owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
+        String id = (String) ((Map<?, ?>) started.get("entry")).get("id");
+        String entry = "/api/tracker/" + id;
+        sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
+        assertEquals(
+            1,
+            sql.executeUpdate(
+                "UPDATE jobs.job_closures SET closed_at='2026-01-31T10:00:00Z' WHERE id=1930002"));
+        var closed = owner.accept(owner.call("GET", entry, null));
+        assertEquals("Closing Fixture Role", closed.get("title"));
+        assertEquals("Closing Fixture Co", closed.get("company"));
+        assertEquals("Pune", closed.get("location"));
+        assertEquals("https://example.test/jobs/closed", closed.get("jobLink"));
+        assertEquals("Original job description", closed.get("description"));
+        assertEquals("2026-01-31", closed.get("closedOn"));
+        assertEquals("2026-07-31", closed.get("keptUntil"));
+        tracker.clean();
+        assertEquals(200, owner.call("GET", entry, null).statusCode());
+
+        clock.instant = Instant.parse("2026-07-31T10:00:00Z");
+        db.update("UPDATE app.sessions SET expires_at=?", a.after(Duration.ofHours(1)));
+        assertEquals(404, owner.call("GET", entry, null).statusCode());
+
+        // Simulate the cleanup waking after the seven-month boundary with the entry still present.
+        // A marker younger than seven months must survive that same sweep.
+        clock.instant = Instant.parse("2026-09-01T10:00:00Z");
+        sql.execute(
+            "INSERT INTO jobs.job_closures VALUES (1930003,'2026-02-02T10:00:00Z'),"
+                + " (1930004,'2026-02-01T10:00:00Z')");
+        tracker.clean();
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM app.applications", Integer.class));
+        assertEquals(
+            0,
+            db.queryForObject(
+                "SELECT count(*) FROM app.application_status_history", Integer.class));
+        assertEquals(
+            List.of(1930003L, 1930004L),
+            db.queryForList(
+                "SELECT id FROM jobs.published_job_closures"
+                    + " WHERE id BETWEEN 1930002 AND 1930004 ORDER BY id",
+                Long.class));
+        tracker.clean();
+        assertEquals(
+            2,
+            db.queryForObject(
+                "SELECT count(*) FROM jobs.published_job_closures WHERE id BETWEEN 1930002 AND"
+                    + " 1930004",
+                Integer.class));
+      } finally {
+        sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
+        sql.execute("DELETE FROM jobs.job_closures WHERE id BETWEEN 1930002 AND 1930004");
+      }
+    }
   }
 
   static class TestClock extends Clock {
@@ -766,7 +1013,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        6,
+        7,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));

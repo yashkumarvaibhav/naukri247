@@ -3,6 +3,7 @@ import { ACCOUNT_SETTINGS_SCRIPT } from "./account-settings.ts";
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
   "/api/matching/jobs": ["POST"],
+  "/api/tracker": ["GET"], "/api/tracker/suppressed": ["GET"], "/api/tracker/session": ["GET"],
   "/api/search/preferences": ["GET"], "/api/search/default": ["PUT", "DELETE"],
   "/api/search/saved": ["POST", "PUT", "DELETE"],
   "/api/profile/resume": ["GET", "POST"],
@@ -32,7 +33,7 @@ function unavailable(callback = false): Response {
 // from Host/forwarded headers: every served Worker alias must converge before cookies/state.
 export function canonicalOriginResponse(request: Request, env: AccountEnv): Response | null {
   const url = new URL(request.url);
-  if ((url.pathname.startsWith("/api/search/") || url.pathname === "/api/matching/jobs" || /^\/api\/account(?:\/|$)/.test(url.pathname)) &&
+  if ((url.pathname.startsWith("/api/search/") || url.pathname === "/api/matching/jobs" || /^\/api\/tracker(?:\/|$)/.test(url.pathname) || /^\/api\/account(?:\/|$)/.test(url.pathname)) &&
       (url.search || url.href.endsWith("?"))) {
     return Response.json({ code: url.pathname === "/api/matching/jobs" ? "invalid_matching_filters" : url.pathname.startsWith("/api/search/") ? "invalid_search" : "invalid_request" }, {
       status: 400, headers: { "cache-control": "private, no-store", "referrer-policy": "no-referrer" },
@@ -105,9 +106,12 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   if (canonical) return canonical;
   const url = new URL(request.url);
   const callback = url.pathname === "/api/auth/google/callback";
-  const methods = routes[url.pathname] ?? (/^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
+  const tracker = /^\/api\/tracker(?:\/|$)/.test(url.pathname);
+  const trackerMethods = /^\/api\/tracker\/jobs\/[1-9][0-9]{0,17}$/.test(url.pathname) ? ["GET", "PUT"]
+    : /^\/api\/tracker\/[a-f0-9-]{36}$/.test(url.pathname) ? ["GET", "PUT", "DELETE"] : [];
+  const methods = routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
-  if (url.pathname === "/api/matching/jobs" || ((url.pathname.startsWith("/api/search/") || /^\/api\/account(?:\/|$)/.test(url.pathname)) && request.method !== "GET")) {
+  if (url.pathname === "/api/matching/jobs" || ((tracker || url.pathname.startsWith("/api/search/") || /^\/api\/account(?:\/|$)/.test(url.pathname)) && request.method !== "GET")) {
     const headers = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers });
   }
@@ -116,7 +120,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
-    const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : 8192;
+    const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : 8192;
     const reader = request.body.getReader();
     // A fixed buffer bounds memory even when an untrusted stream supplies tiny chunks.
     const buffer = new Uint8Array(limit); let length = 0;

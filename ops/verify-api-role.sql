@@ -17,6 +17,7 @@ BEGIN
   PERFORM count(*) FROM jobs.published_matching_jobs;
   PERFORM refreshed_at FROM jobs.catalog_status;
   PERFORM count(*) FROM jobs.published_coverage_boards;
+  PERFORM closed_at, kept_until FROM jobs.published_job_closures;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
      OR NOT has_table_privilege(current_user, 'jobs.published_jobs', 'SELECT')
@@ -27,14 +28,19 @@ BEGIN
      OR has_table_privilege(current_user, 'jobs.catalog_status', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR NOT has_table_privilege(current_user, 'jobs.published_coverage_boards', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_coverage_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.published_job_closures', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_job_closures', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status', 'published_coverage_boards') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status', 'published_coverage_boards', 'published_job_closures') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN
                   has_sequence_privilege(current_user, c.oid, 'USAGE,SELECT,UPDATE') ELSE false END)
+     OR NOT has_function_privilege(current_user, 'jobs.prune_job_closures(timestamptz)', 'EXECUTE')
      OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                WHERE n.nspname='jobs' AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
+                WHERE n.nspname='jobs'
+                  AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure
+                  AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
      OR has_database_privilege(current_user, current_database(), 'CREATE')
      OR has_database_privilege(current_user, current_database(), 'TEMP')
   THEN RAISE EXCEPTION 'unexpected schema/database privileges'; END IF;

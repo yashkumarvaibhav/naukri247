@@ -332,18 +332,24 @@ own scroll at every width. A full-screen sheet or a standalone job has no divide
 
 ## 5a. Panel management model (D-081, 03g)
 
+**Job actions (TR-1, U-13).** The job panel groups **Save**, **Applied**, **Hide** and **Not interested**
+beside the posting. Save gives a status and a link to the entry. Applied opens the application editor.
+Hide and Not interested remove the job from the current results immediately and provide **Undo**.
+An unsuccessful change restores the previous result state and offers **Try again**. The signed-out
+job preview invites visitors to sign in to save or track the role.
+
 ### Slots (each panel type has exactly one home)
 
 | Slot | Holds | Opened by | Replaced by |
 |---|---|---|---|
 | **L — list** | All jobs has a collapsible filter rail. For you has sort controls, filter chips and the on-demand Your search editor with Saved searches. Both show a results list. | `/jobs` (always the base) | never; it only collapses |
 | **D — detail** | One job | clicking a card, pager ‹ ›, keyboard j/k, a shared `/jobs/<id>` link | another job (same slot, in place) |
-| **C — context** | Profile (later: Tracker, Account) | header Profile, "Edit profile" links, later Tracker | another context panel (Profile ↔ Tracker swap in place) |
+| **C — context** | Profile or Tracker | header Profile or Tracker, or Applied on a job | the other context panel in place |
 
 Rules that follow from slots:
-- Job and Profile live in different slots: side by side at ≥1500 px; at 900–1499 px Profile temporarily takes the side
-  panel with "← Back to job" (the job stays loaded); on phones each is a full-screen view.
-- Opening a job while one is open **replaces** it (no stack of jobs). Opening Profile while Profile is open = focus it.
+- Job and the current context panel live in different slots: side by side at ≥1500 px; at 900–1499 px Profile temporarily takes the side
+  panel with "← Back to job" (the job stays loaded); on phones each is a full-screen view. Tracker uses the same behaviour.
+- Opening a job while one is open replaces it. Opening the current context panel again focuses it. Profile and Tracker swap in place.
 
 ### How many panels are visible (by the browser's CSS width, not the device) — owner chose 2 / 1 / full-screen
 
@@ -379,7 +385,7 @@ Rules that follow from slots:
 
 ### URL and history
 
-- URL reflects layout so reload and share restore it with `/jobs/<id>` (D) and `?pane=profile` (C).
+- URL reflects layout so reload and share restore it with `/jobs/<id>` (D) and `?pane=profile` or `?pane=tracker` (C).
   All jobs filters stay in the query. For you search state stays private to the view and saved account records.
   Opening panels pushes history; × and Esc use replaceState (close is not "back").
 - Browser Back steps through what the user opened (job B → job A → list), as browsers do; it never reopens a closed pane
@@ -512,3 +518,19 @@ The directory and totals show the same public fields for all visitors. Individua
 follow the access rules in §1. During a temporary outage, say “Showing saved coverage” and show its
 retrieval time when a same-day copy is available. Otherwise leave the collection explanation visible
 with “Coverage data is temporarily unavailable” and **Try again**.
+
+
+## 10. Application tracker (U-14 and U-15)
+
+- **U-14.** The header opens **Tracker** in the Jobs context slot. `/tracker` opens the same workspace.
+  Below 900 CSS px, applications appear as a full-screen list grouped by status. From 900 px the side
+  panel uses a wrapping board, with more columns when the panel is expanded. Each card opens its entry.
+  A closed entry shows **Closed on YYYY-MM-DD · kept until YYYY-MM-DD**. The empty state guides the user
+  to Save or Applied on a posting. A temporary API outage shows the last list available in the open
+  panel and offers **Try again**.
+- **U-15.** The entry shows the posting snapshot, status timeline and fields for applied date, link,
+  referral, notes, next step, next step date and resume version. **Save changes** shows a confirmation
+  without closing the editor. Failed saves keep the draft. **Remove application** asks for confirmation.
+  The editor provides **All applications**, and closing the context restores the job or results.
+  Fields have visible labels, application and timeline groups have headings, status changes are
+  announced to assistive technology, and the panel keeps visible keyboard focus in both themes.

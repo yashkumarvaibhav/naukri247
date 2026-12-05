@@ -9,7 +9,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
-const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023"
+const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024"
 
 func TestFreshExtractionMigration(t *testing.T) {
 	s := testStore(t)
@@ -51,6 +51,43 @@ func TestFreshExtractionMigration(t *testing.T) {
 	}
 	if !details {
 		t.Fatal("missing details")
+	}
+
+	// The version write follows the DDL. Simulate an interruption between them.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.schema_migrations WHERE version = '024'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var reapplied bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM jobs.schema_migrations WHERE version = '024')`).Scan(&reapplied); err != nil || !reapplied {
+		t.Fatalf("reapply migration 024: applied=%v err=%v", reapplied, err)
+	}
+}
+
+func TestClosurePruneUsesDatabaseClockAsUpperBound(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO jobs.job_closures (id, closed_at)
+		VALUES (1931001, now() - interval '8 months'), (1931002, now() - interval '6 months')`); err != nil {
+		t.Fatal(err)
+	}
+	var pruned int
+	if err := tx.QueryRow(ctx, `SELECT jobs.prune_job_closures('infinity'::timestamptz)`).Scan(&pruned); err != nil || pruned < 1 {
+		t.Fatalf("prune old closure: rows=%d err=%v", pruned, err)
+	}
+	var old, recent bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT FROM jobs.job_closures WHERE id = 1931001),
+		       EXISTS (SELECT FROM jobs.job_closures WHERE id = 1931002)`).Scan(&old, &recent); err != nil || old || !recent {
+		t.Fatalf("closure markers after future cutoff: old=%v recent=%v err=%v", old, recent, err)
 	}
 }
 

@@ -105,3 +105,11 @@ Cancellation invalidates the abandoned flow/code and releases its claim without 
 code/password/factor/claim admission records or restoring consumed recovery proofs. A stale or
 cross-browser ID cannot cancel a replacement flow. Reselecting an existing signup username
 continues to rotate its ID without extending the original claim expiry.
+
+## Application tracker
+
+In Jobs, **Tracker** opens the context panel. **Save** or **Applied** on a posting creates the application.
+The connected API workflow runs `browser/tracker.spec.ts` against the production Worker and a fresh
+PostgreSQL fixture. The `naukri247-tracker-<sha>` artifact contains the 360 px and 1440 px captures
+in both themes. See [the tracker report](../docs/reports/06-application-tracker.md) for the database
+migration order and retention behavior.

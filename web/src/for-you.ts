@@ -86,6 +86,7 @@ interface Workspace {
   jobHref: (id: string) => string;
   beforeSwitch: () => void;
   changed: (settled: boolean) => void;
+  restoreAll: () => void;
   leave: (path: string) => void;
 }
 
@@ -172,6 +173,7 @@ function forYouClient(
     allJobs = null;
     preferences = null;
     workspace.changed(true);
+    if (focus) workspace.restoreAll();
   }
   function showRanked(): void {
     if (browse || stopped) return;
@@ -518,6 +520,12 @@ function forYouClient(
   enable(root.querySelector(":scope > .browse"));
   return {
     enable, showAll, paintWhy,
+    refreshVisibility() {
+      if (!browse) return false;
+      cancel();
+      void readPage(false);
+      return true;
+    },
     stop() {
       stopped = true;
       channel?.close();

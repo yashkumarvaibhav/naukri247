@@ -701,3 +701,27 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 - **CR-8 / CR-13.** Live probe (`data/research/02f-i/`): 3 robots and 3 full Workday boards over curl, 324 requests,
   all HTTP 200, `challenged=0`, 118 India tech postings, 702 s. The 52 Workday seeds are active again.
   `TestOwnCareerSitesMatchPausedWorkdaySurvey` checks that. [Task report](reports/02f-i-curl-workday.md#02f-i-b-curl-for-workday-claude-implementor-d-100)
+
+
+## 06 — Application tracker (D-093)
+
+- **TR-1 / U-13.** `TrackerController`, `Tracker`, Jobs Browse and matching queries, and the job panel.
+  HTTP integration exercises visibility and Undo per account. `tracker.spec.ts` checks optimistic rollback,
+  reload persistence and Undo in Browse and For you. The signed-out route returns through sign-in.
+- **TR-2 / TR-3 / U-15.** `V007` and the private tracker editor. `AccountIntegrationTest` verifies creation,
+  read, update, deletion, all editor fields, validation, version conflicts, dated history, and 404 for
+  another user's entry. Web tests verify the live editor and timeline in both themes and widths.
+- **TR-4.** Crawler migration `024`, the API snapshot at entry creation, and `Tracker.clean`.
+  `trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion` deletes the source row with the
+  crawler role, reads the snapshot through the API and checks the expiry boundary, history cleanup and
+  seven-month marker pruning with a delayed sweep.
+- **U-14 / D-081.** `panel.ts`, `tracker.ts` and the existing profile slot. Browser tests check panel swaps,
+  focus restoration, retry, responsive widths and captures. `tracker.test.ts` covers status grouping,
+  link handling and Worker request guards.
+- **AU-7 / AU-10.** Session and CSRF checks match profile. The existing 04g deletion test seeds and verifies
+  application rows with snapshots, status history and hidden jobs. The API role check permits only the
+  public closure projection and the seven-month pruning function, and verifies the underlying jobs
+  tables remain isolated. The tracker HTTP integration asserts no browser cookie renewal. The original
+  private-jobs and shared-preview browser scenarios cover expiry, revocation and signed-out navigation.
+
+See [the task report](reports/06-application-tracker.md) for the CI and evidence links.

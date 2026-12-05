@@ -171,6 +171,19 @@ jobs:
       - name: Build production Worker with generated page scripts
         working-directory: web
         run: npm run build
+      - name: Production tracker flow and screenshots at 360px and 1440px
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-tracker
+        run: npx playwright test browser/tracker.spec.ts --output=test-results/production-tracker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-tracker-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-tracker/**/tracker-*-*-*.png
+          if-no-files-found: error
       - name: Connected Worker-to-API account flows at 360px and desktop
         working-directory: web
         env:

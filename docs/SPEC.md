@@ -380,8 +380,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `source`, `ref`, `src` and similar) → another source of the same canonical job. One job in 5 cities = one job.
   Later layers: near-duplicate text (MinHash) and agency reposts.
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
-  no sources left is **deleted right away** after calling the pre-delete hook (the tracker snapshots jobs users
-  applied to, TR-4) and writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept 90 days). Failed crawls never
+  no sources left is **deleted right away** after writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept
+  90 days). Crawler migration 024 records canonical removal times in the same transaction for TR-4.
+  Failed crawls never
   count as missing. A company rename updates matching expiry fingerprints in the same transaction and
   preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
   and contributes no misses. Freshteam also treats an empty list or invalid portal as a failure.
@@ -489,8 +490,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   jobs, matching, catalog and coverage views in LJ-1.
 - **DM-2 Users' data (`app`):** users, sessions, totp_secrets (encrypted), recovery_codes (hashed), profiles and
   their sections (education, experience, projects, skills, achievements, links, preferences), resume_uploads
-  (private-copy metadata only; no extracted text), search_presets, job_actions (saved / hidden / not interested), applications (tracker),
-  application_snapshots (TR-4), audit_log of security events.
+  (private-copy metadata only; no extracted text), search preferences, job actions (hidden / not interested),
+  applications with embedded job snapshots and status history (TR-4), and the security event log.
 - **DM-2a Users table (`app.users`)** — users are identified by an **internal numeric id**; other tables reference
   `users.id`: `id` (bigint identity), `email` (lowercase, unique, **required**), `email_verified_at`, `username`
   (**required**, unique, lowercase; chosen first in email signup), `full_name`, `password_hash` (Argon2id;
@@ -732,7 +733,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
   `https://naukri247.tech/api/auth/google/callback` (the website forwards `/api/*` to the API).
 - **AU-10 Delete account:** after step-up and exact username confirmation, delete the user and their
   account data in one transaction. This includes the profile, resume metadata, default and named searches,
-  tracker rows when available, sessions, sign-in methods (including Google), security records, two-step and
+  tracker entries, snapshots, status history and job actions, sessions, sign-in methods (including Google), security records, two-step and
   recovery data, and pending codes. A schema test enumerates every foreign key referencing `app.users` and
   requires a cascade or a tested explicit delete. Clear the browser session and open the deletion confirmation
   page. The username becomes available again, with no tombstone.
@@ -743,14 +744,32 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 ## 10. Tracker (milestone M6)
 
-- **TR-1 Actions on a job:** Save, Hide, Not interested, Applied. "Applied" opens a tracker entry.
-- **TR-2 Entry fields:** status (Saved → Applied → Assessment → Interview → Offer / Rejected / Withdrawn / No reply),
-  applied date, where applied (link), referral (person, contact, status: asked / referred / declined), notes, next
-  step and date, resume version used (free text).
-- **TR-3 Statuses** are user-set; dates kept per change (timeline).
-- **TR-4 Closed jobs:** when a job expires, the crawler's pre-delete hook copies a snapshot (title, company,
-  location, link, short description) into the user's tracker; the entry stays **until 6 months after the job
-  closed**, with a visible "Closed on … · kept until …" note, then it is deleted.
+- **TR-1 Job actions.** Save starts one private application per account and job. Applied starts an Applied
+  entry or advances a Saved entry to Applied, sets the applied date if needed, and opens the editor.
+  Hide and Not interested exclude the job from both Browse and For you, including ranked cursor reads. Undo
+  restores it. These visibility actions are independent of application status. Signed-out visitors see a
+  sign-in prompt.
+- **TR-2 Entry fields.** The owner may update or remove their own entry. Statuses are Saved, Applied,
+  Assessment, Interview, Offer, Rejected, Withdrawn and No reply. The optional applied and next step dates
+  use `YYYY-MM-DD`. Where applied accepts an absolute HTTP or HTTPS URL with a host and without credentials
+  (2,000 characters). Referral fields are person (120), contact (254), and Asked, Referred or Declined.
+  Notes allow 4,000 characters, next step 240, and resume version 120.
+- **TR-3 Timeline.** Statuses are user-set. Creation and each actual status change append a timestamp in
+  the same transaction. Editing other fields keeps the timeline as it was. The editor shows UTC dates.
+  A stale edit can reload the current entry before saving again.
+- **TR-4 Closed jobs.** The API copies the title, company, location, employer link and up to 1,000 characters
+  of plain-text description when it starts the entry. Crawler migration `024_published_job_closures` records
+  the canonical ID and closing timestamp when a job is deleted. A read-only view lets the API distinguish
+  closure from feed eligibility changes and outages. Both schemas keep their own write privileges.
+  The entry shows “Closed on … · kept until …”, stops being available after six calendar months from
+  deletion (UTC), and is removed with its snapshot and history by scheduled API cleanup. The same
+  transaction prunes closure markers older than seven calendar months through a jobs-owned function
+  with a fixed age cutoff. The API login has no direct write privileges on the underlying jobs tables.
+- **Ownership and session.** Flyway `V007` stores the tracker and job actions in `app`. API reads and writes
+  are scoped to the active account. Another account's entry returns 404. Mutations use the profile's
+  Origin and CSRF checks. Responses are private and no-store. Tracker background reads and writes
+  leave the browser session cookie to the document and account flows. Request logs omit tracker payloads and entry
+  identifiers. Account deletion cascades to application rows, snapshots, timeline and visibility actions.
 
 ## 11. Alerts (later)
 

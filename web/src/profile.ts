@@ -468,7 +468,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       const full=node("a","Open full page",{href:"/profile",class:"btn tiny"});
       const results=button("Results",()=>{},"btn tiny");results.setAttribute("data-results-toggle","");results.setAttribute("aria-controls","job-results");
       const editor=node("a","Full editor",{href:"/profile?edit=1",class:"btn tiny profile-full-editor"});
-      append(bar,node("span","Profile",{class:"panel-label"}),results,full,editor,expand,close,back);
+      const tracker=button("Tracker",()=>{workspace?.dispatchEvent(new CustomEvent("naukri247:open-context",{detail:{pane:"tracker",trigger:document.getElementById("open-tracker")}}));},"btn tiny");
+      append(bar,node("span","Profile",{class:"panel-label"}),tracker,results,full,editor,expand,close,back);
     }
   }
   function profileTile(name:string,cls="identity-tile"):HTMLElement{
@@ -594,19 +595,20 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(newEntry)root.querySelector<HTMLElement>(".profile-form input")?.focus({preventScroll:true});
     else root.querySelector<HTMLElement>("#section-heading")?.focus();
   }
-  function closePanel(historyChange:boolean):void{
+  function closePanel(historyChange:boolean,switching=false):void{
     generation++;dirty=false;draft=null;savedProfile=null;clearImport();copies=[];copiesLoaded=false;copyNote="";csrf="";screen="saved";returnToSaved=false;
     removeEditorDialog();
     panelHost?.remove();panelHost=null;root=null;savedBody=null;surface="page";
     const back=opener;opener=null;
-    workspace?.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:false,history:historyChange}}));
+    if(switching)return;
+    workspace?.dispatchEvent(new CustomEvent("naukri247:context-changed",{detail:{pane:"profile",open:false,history:historyChange}}));
     if(!workspace?.hasAttribute("data-visible-detail")){window.scrollTo(0,panelScroll);back?.focus({preventScroll:true});window.scrollTo(0,panelScroll);}
   }
   function bindSurface(element:HTMLElement):void{if(element.dataset.profileDrag==="1")return;element.dataset.profileDrag="1";element.addEventListener("dragover",event=>{if(screen==="editor"&&event.dataTransfer?.types.includes("Files"))event.preventDefault();});element.addEventListener("drop",event=>{const f=event.dataTransfer?.files[0];if(!f||screen!=="editor")return;event.preventDefault();void readResume(f);});}
   function openPanel(trigger:HTMLElement,historyChange:boolean):void{
     if(!workspace)return;
     if(panelHost){
-      if(historyChange)workspace.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:true,history:true}}));
+      if(historyChange)workspace.dispatchEvent(new CustomEvent("naukri247:context-changed",{detail:{pane:"profile",open:true,history:true}}));
       if(!panelHost.hidden)panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});
       return;
     }
@@ -616,7 +618,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     body.innerHTML=viewFrame;append(panelHost,body);workspace.appendChild(panelHost);
     surface="panel";root=body;savedBody=body;screen="saved";directEdit=false;returnToSaved=false;bindSurface(body);
     syncPanelBar();
-    workspace.dispatchEvent(new CustomEvent("naukri247:profile-changed",{detail:{open:true,history:historyChange}}));
+    workspace.dispatchEvent(new CustomEvent("naukri247:context-changed",{detail:{pane:"profile",open:true,history:historyChange}}));
     if(!panelHost.hidden)panelHost.querySelector<HTMLElement>("#profile-panel-close")?.focus({preventScroll:true});
     void load();
   }
@@ -665,12 +667,12 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       openerLink.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")markScroll();});
       openerLink.addEventListener("click",event=>{
         if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-        event.preventDefault();openPanel(openerLink,true);
+        event.preventDefault();workspace.dispatchEvent(new CustomEvent("naukri247:open-context",{detail:{pane:"profile",trigger:openerLink}}));
       });
       workspace.addEventListener("naukri247:profile-request",event=>{
-        const action=(event as CustomEvent<{open:boolean;history:boolean;trigger?:HTMLElement}>).detail;
+        const action=(event as CustomEvent<{open:boolean;history:boolean;trigger?:HTMLElement;switching?:boolean}>).detail;
         if(action.open)openPanel(action.trigger??openerLink,action.history);
-        else if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel(action.history);
+        else if(allowLeave("Close your profile? Your unsaved profile changes will be lost."))closePanel(action.history,action.switching);
         else event.preventDefault();
       });
       if(new URLSearchParams(location.search).get("pane")==="profile")openPanel(openerLink,false);

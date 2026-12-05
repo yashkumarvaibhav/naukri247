@@ -1,4 +1,5 @@
 import { PROFILE_SCRIPT } from "./profile.ts";
+import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
@@ -230,7 +231,8 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
-  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}</script></body>`);
+  const tracker = jobsPanel ? TRACKER_SCRIPT : "";
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}${tracker}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
 
@@ -355,9 +357,9 @@ function liveView(query: JobQuery, list: LiveList): ListView {
   };
 }
 
-function savedView(query: JobQuery, snapshot: PreviewSnapshot, now: number): ListView {
+function savedView(query: JobQuery, snapshot: PreviewSnapshot, now: number, suppressed: Set<string>): ListView {
   // The packaged snapshot has no job types or cursors: page numbers, and the type filter pauses.
-  const result = queryJobs(visibleSavedJobs(snapshot, now), query);
+  const result = queryJobs(visibleSavedJobs(snapshot, now).filter((job) => !suppressed.has(job.id)), query);
   const at = (page: number) => jobsHref(query, { page, after: null, before: null });
   return {
     live: false,
@@ -589,13 +591,22 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return response;
   };
 
+  if (path === "/tracker") {
+    return new Response(null, { status: 303, headers: { location: "/jobs?pane=tracker", "cache-control": "private, no-store" } });
+  }
+  async function savedSuppressions(): Promise<Set<string>> {
+    const response = await forwardAccount(new Request(new URL("/api/tracker/suppressed", url), { headers: request.headers }), env, accountFetch);
+    if (!response.ok) return new Set();
+    const ids: unknown = await response.json().catch(() => null);
+    return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+  }
   if (path === "/jobs") {
     const query = jobsQuery ?? parseJobQuery(url);
     const fragment = request.headers.get("x-naukri247-results") === "1";
     const listResponse = (view: ListView, nonce?: string) => htmlResponse(renderJobs(query, view, chrome, null, fragment), 200, sessionCookies, fragment, nonce);
     if (query.yearsInvalid || query.orderInvalid) return listResponse(problemView(query));
     const liveRead = listRead ?? fetchLiveList(request, env, accountFetch, query);
-    const complete = (live: Live<LiveList>, nonce?: string) => {
+    const complete = async (live: Live<LiveList>, nonce?: string) => {
       if (live.kind === "ok") return listResponse(liveView(query, live.value), nonce);
       const denied = closed(live);
       if (denied) return denied;
@@ -604,7 +615,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
         const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
         return htmlResponse(body, 503, sessionCookies, false, nonce);
       }
-      return listResponse(savedView(query, loaded.snapshot, now()), nonce);
+      return listResponse(savedView(query, loaded.snapshot, now(), await savedSuppressions()), nonce);
     };
     if (!documentRead || fragment) return complete(await liveRead);
     const ready = await beforeWait(liveRead, WAIT_DELAY_MS - (Date.now() - requestStarted));
@@ -670,7 +681,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (listLive.kind === "limited") {
       return respond(renderJobFrame(panel, chrome, title, "You're searching very quickly. Please wait a minute, then try again."), 200);
     }
-    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot, now()), chrome, open), 200);
+    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot, now(), await savedSuppressions()), chrome, open), 200);
     return respond(renderJobFrame(panel, chrome, title, "We can't reach our servers right now, and there's no saved list to show. Try again in a moment."), 200);
   }
 
