@@ -109,6 +109,10 @@ test("aligned detail stays pinned at the footer and contains its own scroll", as
     expect(await jobPosition(page)).toEqual(scrolled);
     await checkHeadEdge(page);
     await capture(page, info, "05-scrolled-head-light", width);
+    // The next viewport sets a dark cookie. Let the current preference finish persisting first.
+    await expect.poll(async () =>
+      (await page.context().cookies("http://127.0.0.1:4173")).find(cookie => cookie.name === "naukri247_theme")?.value,
+    ).toBe("light");
   }
 });
 
