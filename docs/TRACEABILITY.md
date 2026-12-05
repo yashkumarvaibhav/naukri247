@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 14g — Refreshable outage catalog (planned)
+
+- **LJ-5 / LJ-7 / LJ-11 / LJ-13 / WE-1.** Pending implementation and CI. Verify a minimal dated export from
+  the published jobs projection, atomic refresh, signed-in list and detail fallback, the IST cutoff at read time,
+  and calm empty states. Use synthetic fixtures to prove the auth gate, private delivery boundary, failure recovery
+  and preservation of the owner-only exact-SHA release gate.
+
 | ID | Status (todo / partial / done) | Code | Tests | Notes |
 |---|---|---|---|---|
 | RL-1 | done (source/CI; no rollout) | `HealthController.java`, Maven build-info, `release-candidate.ts`, `release-preview.ts`, `cf-args.ts`, API/web workflows | `GatewaySecurityTest`, `release.test.ts`, `approved-release.test.ts`, `cf-flags.test.ts`, `ops/test_release_policy.py`; web CI `check-cf-flags.ts` against the locked cf 0.15.0 help; SHA-named jar/checksum and sealed Worker artifacts | Same audited SHA; prebuilt upload only after strict live API health. Deploy flags `--prebuilt --mode production --secrets-file` verified against real CLI help (`--no-provision` removed: absent in cf 0.15.0). Worker ID printed after upload; no upload exercised. |

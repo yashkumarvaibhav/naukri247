@@ -225,6 +225,20 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   copy exists, the page shows the methodology and a retry link. The cache stops counting old
   snapshots at IST midnight. Rendered HTML follows the normal private/no-store shell policy.
 
+- **LJ-13 Refreshable outage catalog (14g, planned).** Export a versioned minimal job projection
+  from `jobs.published_jobs` with the actual export time, the qualifying refresh timestamp from
+  LJ-7 and each row's `lastCheckedAt`. Refresh after qualifying scheduled crawls without requiring
+  a new Worker or API release for each export. Publish a complete validated version atomically.
+  A failed, partial, invalid or older export must leave a newer valid version available. Reject
+  unknown schemas, malformed timestamps and invalid payloads. Protect live snapshots with private
+  server-side storage and keep them out of source, public CI artifacts, static assets and logs.
+  Public CI uses authored fixture data. Retain the owner-only exact-SHA release and rollback checks.
+  Read this catalog for signed-in browse/detail only after a current valid session and an eligible
+  jobs-read failure under LJ-5. Reapply LJ-11's saved-list cutoff at read time. Show the dated saved-list
+  notice only when serving eligible rows. Missing or unusable data uses the existing calm empty or
+  unavailable result. Signed-out previews retain the separate LJ-9 response. Public landing statistics
+  and coverage use only their permitted aggregate or directory fields.
+
 ## 4. Crawler (milestone M1)
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
