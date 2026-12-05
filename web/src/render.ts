@@ -180,7 +180,7 @@ function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: num
 const LANDING_STEPS = [
   {
     title: "Collect",
-    description: "We check employer career sites and hiring systems for openings.",
+    description: "We check career sites and hiring systems for openings.",
     art: `<g class="source-pages">
       <rect x="5" y="17" width="34" height="32" rx="4"/>
       <path d="M5 26h34m-25 9h11m-11 6h15"/>
@@ -193,7 +193,7 @@ const LANDING_STEPS = [
   },
   {
     title: "Merge duplicates",
-    description: "When the same job appears in several places, we keep one listing with the employer’s apply link.",
+    description: "Repeat postings become one listing with the employer’s apply link.",
     art: `<g class="merged-pages">
       <rect x="24" y="13" width="40" height="38" rx="5"/>
       <rect x="32" y="9" width="40" height="46" rx="5"/>
@@ -205,7 +205,7 @@ const LANDING_STEPS = [
   },
   {
     title: "Match",
-    description: "After sign-in, your skills and what you’re looking for help rank jobs in For you.",
+    description: "Your skills and search preferences help rank jobs in <strong>For you</strong>.",
     art: `<g class="match-controls">
       <path d="M44 13h55M44 33h55M44 53h55"/>
       <circle cx="58" cy="13" r="5"/>

@@ -1223,6 +1223,7 @@ export const LANDING_CSS = `
 .landing-step-art .landing-signal { stroke: var(--accent); stroke-width: 2; }
 .landing-step h3 { margin-block: 0 4px; line-height: 1.15; }
 .landing-step p { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.4; }
+.landing-step strong { white-space: nowrap; }
 .landing-page footer { border-top: 1px solid var(--line); padding-block: 18px 28px; }
 .landing-page footer .muted a { display: inline-flex; align-items: center; min-height: 32px; }
 @supports (corner-shape: squircle) {
