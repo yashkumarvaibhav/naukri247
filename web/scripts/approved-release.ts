@@ -24,9 +24,8 @@ export async function approvedOperation(env:NodeJS.ProcessEnv,cwd:string,call:In
   if(!env.CLOUDFLARE_API_TOKEN?.trim())throw new Error("Repository Cloudflare token secret missing");
   const sha=env.NAUKRI247_RELEASE_SHA,version=env.NAUKRI247_ROLLBACK_VERSION;
   if((!!sha)===(!!version))throw new Error("Exactly one release SHA or rollback version is required");
-  const childEnv={...env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT};
-  delete childEnv.NAUKRI247_WBA_PRIVATE_KEY;
-  const options={cwd,env:childEnv,encoding:"utf8" as const,maxBuffer:2*1024*1024};
+  const {NAUKRI247_WBA_PRIVATE_KEY:wbaKey,...childEnv}=env;
+  const options={cwd,env:{...childEnv,CLOUDFLARE_ACCOUNT_ID:ACCOUNT},encoding:"utf8" as const,maxBuffer:2*1024*1024};
   const cf=resolve(cwd,"node_modules/.bin/cf");
   if(version){
     if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(version))throw new Error("Rollback requires a version UUID");
@@ -38,7 +37,6 @@ export async function approvedOperation(env:NodeJS.ProcessEnv,cwd:string,call:In
   if(!sha||!/^[a-f0-9]{40}$/.test(sha))throw new Error("Release requires the full audited SHA");
   const requiredBindings={NAUKRI247_PUBLIC_ORIGIN:env.NAUKRI247_PUBLIC_ORIGIN,NAUKRI247_API_ORIGIN:env.NAUKRI247_API_ORIGIN,NAUKRI247_GATEWAY_KEY:env.NAUKRI247_GATEWAY_KEY};
   if(Object.values(requiredBindings).some(value=>!value?.trim()))throw new Error("Three repository Worker binding secrets are required");
-  const wbaKey=env.NAUKRI247_WBA_PRIVATE_KEY;
   const bindings=wbaKey?.trim()?{...requiredBindings,NAUKRI247_WBA_PRIVATE_KEY:wbaKey}:requiredBindings;
   const outputDir=join(cwd,".cloudflare/output/v0");
   // The CLI version pinned in package-lock uses worker.config.json. The artifact remains unmodified.
