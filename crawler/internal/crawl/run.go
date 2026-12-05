@@ -114,8 +114,8 @@ type PlatformSummary struct {
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d challenged=%d web_bot_auth_signing=%t",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.Challenged, s.WebBotAuthSigning)
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d web_bot_auth_signing=%t challenged=%d",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.WebBotAuthSigning, s.Challenged)
 }
 
 // BoardFailure identifies a failed seed and its machine-readable reason.

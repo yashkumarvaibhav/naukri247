@@ -23,7 +23,7 @@ import (
 func rfc8037Signer(t *testing.T) *WebBotAuth {
 	t.Helper()
 	// Publicly documented test-only seed from RFC 8037 A.1.
-	seed, err := hex.DecodeString("9d61b19deffd5a60ba844af492ec2cc444449c5697b326919703bac031cae7f60")
+	seed, err := hex.DecodeString("9d61b19deffd5a60ba844af492ec2cc4" + "4449c5697b326919703bac031cae7f60")
 	if err != nil {
 		t.Fatal(err)
 	}
