@@ -24,7 +24,7 @@ test("manual runner preserves the sealed artifact, probes API, uploads prebuilt 
   let calls=0,probes=0;
   const call:NonNullable<Parameters<typeof approvedOperation>[2]>=(command,args,options)=>{
     calls++;assert.equal(probes,1);assert.ok(command.endsWith("node_modules/.bin/cf"));assert.deepEqual(args.slice(0,5),["deploy","--prebuilt","--mode","production","--secrets-file"]);assert.equal(args.length,6);
-    const file=args[5]!;assert.ok(file.startsWith(temp));assert.equal(statSync(file).mode&0o077,0);
+    const file=args[5]!;assert.ok(file.startsWith(temp));assert.equal(statSync(file).mode&0o777,0o600);
     const values=JSON.parse(readFileSync(file,"utf8"));assert.deepEqual(Object.keys(values).sort(),["NAUKRI247_API_ORIGIN","NAUKRI247_GATEWAY_KEY","NAUKRI247_PUBLIC_ORIGIN","NAUKRI247_WBA_PRIVATE_KEY"]);
     assert.equal(values.NAUKRI247_WBA_PRIVATE_KEY,env.NAUKRI247_WBA_PRIVATE_KEY);
     assert.equal(options.env.NAUKRI247_WBA_PRIVATE_KEY,undefined);
