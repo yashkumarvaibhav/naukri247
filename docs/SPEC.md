@@ -816,9 +816,28 @@ Sign up and sign in are separate. The account identity remains the normalized **
   leave the browser session cookie to the document and account flows. Request logs omit tracker payloads and entry
   identifiers. Account deletion cascades to application rows, snapshots, timeline and visibility actions.
 
-## 11. Alerts (later)
+## 11. Email alerts (milestone M7)
 
-- Email alerts wait for an email service (Q-03). Plan: opt-in daily digest of new Strong matches; web push later.
+- **AL-1 Consent.** Email alerts default off. A signed-in account can opt in or out in Account settings.
+  Use the account's current verified email and a complete matching profile. Pause delivery when a
+  prerequisite is missing or the account is unavailable. Use the existing private account session,
+  origin and CSRF rules. Account deletion removes alert preferences and account-bound delivery records.
+- **AL-2 Matching.** The digest uses the effective default search, including its saved overrides
+  or the profile-derived default after reset. Reuse the existing hard filters, score and Strong band
+  (80% and up), and respect hidden, not-interested, closed and unpublished jobs. Include only jobs newly
+  seen in the eligible catalog since the account's opt-in or last covered delivery window. A change to
+  an old posting is not a new job. A digest with zero matches produces no email. This is MA-10's
+  bounded opt-in exception to MA-6's on-demand scoring.
+- **AL-3 Delivery.** Schedule at most one digest per opted-in account per IST day, with bounded
+  work and a separate delivery guard so digest traffic leaves room for account security email.
+  Record delivery state on the primary database and make runs safe to retry or overlap. Prevent
+  duplicate sends after a confirmed or ambiguous provider result, and keep undelivered eligible
+  work visible to retry under the documented policy. Recheck consent and the current eligible
+  verified address before sending. Keep live delivery disabled by default until approved.
+- **AL-4 Email content.** The digest can show the public listing title and company and link to the
+  canonical site. Link to Account settings for opt-out. Keep addresses, profile details, filters,
+  delivery credentials and email payloads out of logs, public artifacts and URLs. Named-search
+  alert selection and web push are outside this slice.
 
 ## 12. Web app quality
 

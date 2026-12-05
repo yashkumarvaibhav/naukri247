@@ -430,6 +430,14 @@ stacked cards on narrow screens and no horizontal scrolling from 360 to 1920 CSS
   with the signed-out header, a note about encrypted backup retention, and a homepage link.
   Verification and failures stay in the settings layout. For temporary service issues, explain how to retry.
 
+### Email alerts (U-20, AL-1)
+
+Account settings has an **Email alerts** control for one daily digest of new Strong matches from the
+default search. Default off. Show the current state and an inline result for saving or failing to
+save. When an account lacks a verified email or a complete matching profile, explain the missing
+step and link to the existing place to complete it. Keep opt-out reachable. The digest links back
+to Account settings to manage alerts.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |

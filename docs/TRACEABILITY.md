@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 07 — Email alerts (planned)
+
+- **AL-1…AL-4 / U-20.** Pending implementation. Verify account consent and deletion, default-search
+  Strong matching, new listings, bounded daily delivery, retry/concurrency handling, safe email
+  content and the account settings flow in synthetic CI. Production delivery requires separate activation.
+
 ## 14g — Refreshable outage catalog
 
 - **LJ-7 / LJ-13.** `OutageCatalog.java` reads the existing qualifying timestamp and the explicit published
