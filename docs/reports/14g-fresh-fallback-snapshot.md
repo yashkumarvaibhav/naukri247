@@ -4,12 +4,14 @@
 
 - 2026-12-05. Started on `task/14g-fresh-fallback-snapshot` at spec commit `2a172a0`, based on Release E `bec557a`.
 - `15d2d17` replaced the historical build input with the exact empty production input. The [web run for that commit](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47542792544) passed.
-- `4df8915` added the private publisher and the authenticated Worker fallback. Final branch verification is in progress.
+- `4df8915` added the private publisher and the authenticated Worker fallback. [The first web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543255237) exposed older offset-form timestamps in the synthetic runtime fixture. The fixture now uses the publisher's canonical UTC format.
+- `bc0fe7d` passed the web gate and all API and browser behavior checks. The final source-format comparison found differences in two Java files. [First connected API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543731048)
+- `82918f6` applied the formatter output and passed the full API rerun, including the committed-source comparison. All 68 Java files also matched the earlier CI-formatted source artifact byte-for-byte.
 - Production activation is pending a separate owner decision.
 
 ## What changes
 
-The opt-in publisher on the existing API VM checks `jobs.catalog_status.refreshed_at` at startup and every five minutes. It reuses LJ-7's qualifying-crawl marker. A missing or unchanged marker leaves the current copy in place. A new marker and the published jobs are read in one read-only, repeatable-read transaction through the existing API role. It reads only these columns from `jobs.published_jobs`:
+The opt-in publisher on the existing API VM checks `jobs.catalog_status.refreshed_at` at startup and every five minutes. It reuses LJ-7's qualifying-crawl marker. A missing or unchanged marker leaves a valid current copy in place. A new marker and the published jobs are read in one read-only, repeatable-read transaction through the existing API role. It reads only these columns from `jobs.published_jobs`:
 
 `id`, `title`, `company`, `domains`, `apply_url`, `posted_at`, `locations`, `experience_min`, `experience_max`, `last_checked_at`.
 
@@ -23,7 +25,7 @@ Production still uses live jobs when available. A confirmed detail 404 remains c
 
 - The 2026-11-04 input had 3,494 rows and no confirmation timestamps. The historical compressed copy was tracked and its bytes were carried in earlier Worker release artifacts. It is removed from the current tree and import path. Prior commits, prior Actions artifacts and previously uploaded Worker versions have separate lifetimes. This task made no history or provider changes.
 - Release CI accepts and uploads only the empty input and its metadata alongside the hashed Worker build. Test builds may use only the authored fixture. The build verifies the exact input bytes. Public asset inspection checks that there are no generated static assets carrying job data. The ordinary workflows have no live catalog credentials or network path to a production catalog.
-- Connected tests produce only synthetic rows in a mode-0700 directory under Actions runner temporary storage, outside the checkout and artifact paths. Browser tests verify public routes omit the synthetic private marker. CI checks the build output and API log for that marker. The API reports refresh success or failure without payloads, row fields, paths or exception details. Worker request logs omit job IDs.
+- Connected tests produce only synthetic rows in a mode-0700 directory under Actions runner temporary storage, outside the checkout and artifact paths. Browser tests verify public routes omit the synthetic private marker. CI checks the build output and API log for that marker. The API reports refresh success or failure without payloads, row fields, paths or exception details. Worker application request logs omit job IDs.
 - The private response uses `Cache-Control: private, no-store, no-transform` and stays outside the browser API allowlist. Public app responses never read the private catalog.
 
 ## Proposed owner activation
@@ -41,4 +43,9 @@ For a release rollback, use [the owner-only rollback workflow](../RELEASE.md#8-r
 
 ## Verification
 
-Checks run from the laptop were limited to Git inspection, branch pushes, and GitHub Actions evidence retrieval. GitHub Actions runs the tests and builds against synthetic fixtures.
+On the laptop I ran `git diff --check bec557a..HEAD`, checked the tracked and ignored paths, and inspected the Actions release artifact. All builds and suites ran in Actions on authored data.
+
+- **Web at `bc0fe7db8b6527c0b6794a0bd9610b0a681531e0`.** `npm test` passed 113 tests. `npm run typecheck`, the build and asset checks, owner-only policy tests and release-gate probe passed. Playwright passed 22 preview checks and 4 production home/Coverage checks. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543731107)
+- **Uploaded release artifact.** Verified the candidate SHA, all four sealed output-file hashes, zero static assets and zero packaged jobs. Empty-input SHA-256 is `5643095b4e9462cb93f645a473bef06247447d1b18af45a657e54a6514bd420e`. The inspected files contained neither the synthetic private marker nor the historical input digest. [Exact Worker artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543731107/artifacts/15941704503)
+- **API at `82918f671f83213d477f80c30e33b1c8a4dadefe`.** `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` passed 152 tests with zero skips, failures or errors. The connected Worker suites passed 178 development and 164 production tests. The jobs-only drill ran `npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts` with both builds and passed 8 tests per build. The stopped-API checks and committed Java formatting check also passed. This commit changed Java formatting only after the green web run. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47545468024) · [Browser evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47545468024/artifacts/15943976953)
+- **Ops at `4df8915`.** The existing backup, restore and role-isolation checks passed. Later commits did not change the unit. [Ops Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47543255238)
