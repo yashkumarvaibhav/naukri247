@@ -15,7 +15,12 @@
   development and production-mode connected browser suites. Production delivery awaits owner approval.
 
 - 07-b resumed at `8bce653` after the audit identified lost work before dispatch and lock
-  contention during provider I/O. Implementation and synthetic verification are in progress.
+  contention during provider I/O. `5704372` added the lease and handoff. Maven passed 163 tests,
+  including 11 alert scenarios. The later push superseded the connected run.
+  [Initial correction run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47578985058)
+- `019b2ed` applied the CI formatting, added a check for the V009 reservation format and rejected
+  calls to the dispatcher from an enclosing transaction. The full API task workflow passed,
+  including both connected Worker builds. [Correction CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47579227449)
 
 ## Behavior
 
@@ -50,8 +55,9 @@ the oldest untouched subscriptions at the front of the next available window.
 - The handoff locks the owner in a short transaction with a three-second budget. It checks the
   current lease, consent, verified email, profile, effective default search and published listing
   eligibility. It commits the covered prefix, budget charge and daily reservation together.
-  Only the worker that receives the committed handoff can send. The provider call uses the
-  authorized address and content in memory after the transaction and account lock have ended.
+  The resulting `reserved` delivery row marks an authorized attempt. Only the worker that receives
+  the committed handoff can send. The provider call uses the authorized address and content in
+  memory after the transaction and account lock have ended.
 - Opt-out prevents subsequent handoffs. A request already authorized can still reach the
   provider or arrive in the inbox. The worker checks its start time before calling the provider
   and cancels attempts delayed by five seconds or past the daily cutoff. A crash at or after the
@@ -122,3 +128,23 @@ All builds, database checks and browser tests used GitHub Actions at code commit
   The tracker smoke, jobs-only outage and stopped-API drills passed in the same workflow.
   [Connected browser reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070/artifacts/15957366639)
   · [Account settings screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070/artifacts/15957037316)
+
+## 07-b CI
+
+Code SHA `019b2ed4ecc6a6a37139b942e25e1dd717270c8b`. All builds and tests ran in GitHub Actions.
+The standalone web source and workflow match the passing 07 code SHA `4fbc33f`. The new API run
+also passed both Worker builds against the migrated synthetic database.
+[API task run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47579227449)
+
+- Maven verify passed 164 tests with zero failures, errors or skips, including 12 alert tests.
+  The blocked-sender test completed `GET /api/auth/me`, `GET /api/jobs` and
+  `PUT /api/account/email-alerts` under three-second HTTP deadlines while the sender stayed
+  blocked. After opt-out and an IST rollover, the old claim and the new work could not authorize
+  another send. [Surefire reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47579227449/artifacts/15957364452)
+- The CI formatter output matched all 73 committed Java files byte for byte.
+  Local verification used `git diff --check 8bce653..HEAD` and Actions artifact inspection.
+- Fresh schema migration, API-role isolation, the tracker and mobile/desktop connected suites,
+  the jobs-only outage drill and the stopped-API drill passed. The account settings screenshots
+  come from the production-mode Worker with synthetic accounts.
+  [Connected browser evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47579227449/artifacts/15957827461)
+  · [Settings screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47579227449/artifacts/15958825154)
