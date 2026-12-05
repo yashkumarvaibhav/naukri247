@@ -96,7 +96,8 @@ final class MatchingJobsRead {
   long alertHighId() {
     // Canonical inserts allocate IDs under the crawler's serialized job-writes lock.
     // An insert that commits after this read will have a higher ID.
-    return read.queryForObject("SELECT COALESCE(max(id), 0) FROM " + VIEW, Long.class);
+    return read.queryForObject(
+        "SELECT COALESCE((SELECT id FROM " + VIEW + " ORDER BY id DESC LIMIT 1), 0)", Long.class);
   }
 
   record AlertOpening(Matching.JobOpening opening, String title, String company) {}

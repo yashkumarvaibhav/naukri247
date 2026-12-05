@@ -4,6 +4,7 @@
 
 - 2026-12-06. Started from Release F `13dee53` and spec commit `0fd27b5` on `task/07-email-alerts`.
 - Implemented private consent, matching and reserved delivery. Connected API and browser fixtures use synthetic recipients. CI receipts are pending the branch runs.
+- First web run passed on `d62cb96`. The API run exposed a stale migration-count assertion and a synthetic cleanup foreign key. The next branch push corrects both and applies the Java formatter output. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673603) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673596)
 
 ## Behavior
 

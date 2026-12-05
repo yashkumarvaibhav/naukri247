@@ -59,7 +59,8 @@ final class AlertPublisher {
 
   private record Subscription(long user, UUID consent, OffsetDateTime optedIn, long seen) {}
 
-  record Claim(long user, UUID consent, UUID attempt, Instant reservedAt, long after, long through) {}
+  record Claim(
+      long user, UUID consent, UUID attempt, Instant reservedAt, long after, long through) {}
 
   private record Scan(long covered, List<MatchingJobsRead.AlertOpening> matches) {}
 
@@ -68,8 +69,8 @@ final class AlertPublisher {
     return accounts.transaction(
         () -> {
           if (!Boolean.TRUE.equals(
-              accounts.db.queryForObject("SELECT pg_try_advisory_xact_lock(247, 907)", Boolean.class)))
-            return null;
+              accounts.db.queryForObject(
+                  "SELECT pg_try_advisory_xact_lock(247, 907)", Boolean.class))) return null;
           Instant now = accounts.clock.instant();
           if (!canSendNow(now) || !budgetAvailable(now)) return null;
           var due =
@@ -89,14 +90,19 @@ final class AlertPublisher {
                       new Subscription(
                           row.getLong(1), row.getObject(2, UUID.class),
                           row.getObject(3, OffsetDateTime.class), row.getLong(4)),
-                  Timestamp.from(now), Jobs.istDay(now));
+                  Timestamp.from(now),
+                  Jobs.istDay(now));
           if (due.isEmpty()) return null;
           var sub = due.getFirst();
-          // Leave the cursor intact while an account is paused.
-          schedule(sub.user, sub.seen, nextDay(now));
-          if (eligibleAddress(sub.user) == null) return null;
-          var profile = searches.matchingProfile(sub.user, utcDay(now));
-          if (profile == null) return null;
+          var profile =
+              alerts.eligibleAddress(sub.user) == null
+                  ? null
+                  : searches.matchingProfile(sub.user, utcDay(now));
+          if (profile == null) {
+            // Leave the cursor intact while an account is paused.
+            schedule(sub.user, sub.seen, nextDay(now));
+            return null;
+          }
 
           long through = Math.max(sub.seen, read.alertHighId());
           var scan = scan(sub.user, profile, now, sub.optedIn, sub.seen, through);
@@ -105,9 +111,11 @@ final class AlertPublisher {
             return null;
           }
 
-          // Charge even a cancelled/uncertain reservation. The independent counter survives erasure.
+          // Charge even a cancelled/uncertain reservation. The independent counter survives
+          // erasure.
           Instant reservedAt = accounts.clock.instant();
-          if (!Jobs.istDay(now).equals(Jobs.istDay(reservedAt)) || !canSendNow(reservedAt)
+          if (!Jobs.istDay(now).equals(Jobs.istDay(reservedAt))
+              || !canSendNow(reservedAt)
               || !charge(reservedAt)) {
             schedule(sub.user, sub.seen, now.plusSeconds(60));
             return null;
@@ -118,7 +126,10 @@ final class AlertPublisher {
               INSERT INTO app.email_alert_deliveries (id,user_id,ist_day,reserved_at,outcome)
               VALUES (?,?,?,?,'reserved')
               """,
-              attempt, sub.user, Jobs.istDay(reservedAt), Timestamp.from(reservedAt));
+              attempt,
+              sub.user,
+              Jobs.istDay(reservedAt),
+              Timestamp.from(reservedAt));
           schedule(sub.user, scan.covered, nextDay(reservedAt));
           return new Claim(sub.user, sub.consent, attempt, reservedAt, sub.seen, scan.covered);
         });
@@ -130,10 +141,15 @@ final class AlertPublisher {
         () -> {
           accounts.db.execute("SET LOCAL lock_timeout='2s'");
           var users =
-              accounts.db.queryForList("SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
-          if (users.isEmpty() || !fresh(claim, accounts.clock.instant())) return null;
-          String outcome = accounts.db.queryForObject(
-              "SELECT outcome FROM app.email_alert_deliveries WHERE id=?", String.class, claim.attempt);
+              accounts.db.queryForList(
+                  "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
+          Instant now = accounts.clock.instant();
+          if (users.isEmpty() || !Jobs.istDay(now).equals(Jobs.istDay(claim.reservedAt))) return null;
+          String outcome =
+              accounts.db.queryForObject(
+                  "SELECT outcome FROM app.email_alert_deliveries WHERE id=?",
+                  String.class,
+                  claim.attempt);
           if (!"reserved".equals(outcome)) return null;
           var optIns =
               accounts.db.query(
@@ -142,13 +158,19 @@ final class AlertPublisher {
                   WHERE user_id=? AND consent_id=? AND seen_through_id=?
                   """,
                   (row, i) -> row.getObject(1, OffsetDateTime.class),
-                  claim.user, claim.consent, claim.through);
+                  claim.user,
+                  claim.consent,
+                  claim.through);
           if (optIns.isEmpty()) {
             outcome(claim, "cancelled");
             return null;
           }
-          String address = eligibleAddress(claim.user);
-          Instant now = accounts.clock.instant();
+          if (!fresh(claim, now)) {
+            schedule(claim.user, claim.after, now.plusSeconds(60));
+            outcome(claim, "cancelled");
+            return null;
+          }
+          String address = alerts.eligibleAddress(claim.user);
           var profile = searches.matchingProfile(claim.user, utcDay(now));
           if (address == null || profile == null) {
             schedule(claim.user, claim.after, nextDay(now));
@@ -179,8 +201,9 @@ final class AlertPublisher {
               schedule(claim.user, claim.after, pauseProvider());
             }
             case UNCERTAIN -> {
-              // The provider may have accepted the message. Keep the reserved prefix covered.
+              // The provider may have accepted the message. Cover the prefix we tried to send.
               outcome(claim, "uncertain");
+              schedule(claim.user, scan.covered, nextDay(start));
               pauseProvider();
             }
           }
@@ -189,55 +212,64 @@ final class AlertPublisher {
   }
 
   private Scan scan(
-      long user, SearchPreferences.MatchingProfile profile, Instant now,
-      OffsetDateTime optedIn, long after, long through) {
+      long user,
+      SearchPreferences.MatchingProfile profile,
+      Instant now,
+      OffsetDateTime optedIn,
+      long after,
+      long through) {
     if (after == through) return new Scan(through, List.of());
     var query = searches.effectiveDefault(user, profile, utcDay(now)).search();
     var person = Matching.ProfileSignals.fromDocument(profile.document());
     var prepared = matching.prepare(person, query.asOf());
     var rows =
-        read.alertCandidates(read.filters(user, query, person), optedIn, after, through, SCAN_LIMIT + 1);
+        read.alertCandidates(
+            read.filters(user, query, person), optedIn, after, through, SCAN_LIMIT + 1);
     var matches = new ArrayList<MatchingJobsRead.AlertOpening>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     for (int i = 0; i < count; i++) {
       var row = rows.get(i);
       var score = matching.scorePrepared(prepared, query, row.opening());
       if ("Strong match".equals(score.band())
-          && (query.minimumMatchPercent() == null || score.score() >= query.minimumMatchPercent())) {
+          && (query.minimumMatchPercent() == null
+              || score.score() >= query.minimumMatchPercent())) {
         matches.add(row);
         if (matches.size() == DIGEST_LIMIT) return new Scan(row.opening().id(), matches);
       }
     }
-    return new Scan(rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through, matches);
-  }
-
-  private String eligibleAddress(long user) {
-    boolean active = Boolean.TRUE.equals(accounts.db.queryForObject(
-        "SELECT status='active' AND username IS NOT NULL FROM app.users WHERE id=?",
-        Boolean.class, user));
-    return active ? alerts.verifiedEmail(user) : null;
+    return new Scan(
+        rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through, matches);
   }
 
   private void schedule(long user, long through, Instant next) {
     accounts.db.update(
         "UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=? WHERE user_id=?",
-        through, Timestamp.from(next), user);
+        through,
+        Timestamp.from(next),
+        user);
   }
 
   private void outcome(Claim claim, String value) {
-    accounts.db.update("UPDATE app.email_alert_deliveries SET outcome=? WHERE id=?", value, claim.attempt);
+    accounts.db.update(
+        "UPDATE app.email_alert_deliveries SET outcome=? WHERE id=?", value, claim.attempt);
   }
 
   private boolean charge(Instant now) {
     LocalDate utc = utcDay(now);
     return accounts.db.update(
-        """
-        UPDATE app.email_alert_budget
-        SET attempts=CASE WHEN utc_day=? THEN attempts+1 ELSE 1 END,
-            utc_day=?,next_attempt_at=?
-        WHERE next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
-        """,
-        utc, utc, Timestamp.from(now.plusSeconds(60)), Timestamp.from(now), utc, utc, DAILY_ATTEMPTS)
+            """
+            UPDATE app.email_alert_budget
+            SET attempts=CASE WHEN utc_day=? THEN attempts+1 ELSE 1 END,
+                utc_day=?,next_attempt_at=?
+            WHERE next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
+            """,
+            utc,
+            utc,
+            Timestamp.from(now.plusSeconds(60)),
+            Timestamp.from(now),
+            utc,
+            utc,
+            DAILY_ATTEMPTS)
         == 1;
   }
 
@@ -249,7 +281,11 @@ final class AlertPublisher {
             SELECT next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
             FROM app.email_alert_budget
             """,
-            Boolean.class, Timestamp.from(now), utc, utc, DAILY_ATTEMPTS));
+            Boolean.class,
+            Timestamp.from(now),
+            utc,
+            utc,
+            DAILY_ATTEMPTS));
   }
 
   private Instant pauseProvider() {
@@ -285,11 +321,19 @@ final class AlertPublisher {
   private String text(List<MatchingJobsRead.AlertOpening> matches) {
     var text = new StringBuilder("New Strong matches from your default search\n\n");
     for (var row : matches) {
-      text.append(singleLine(row.title())).append(" at ").append(singleLine(row.company()))
-          .append('\n').append(settings.origin).append("/jobs/").append(row.opening().id()).append("\n\n");
+      text.append(singleLine(row.title()))
+          .append(" at ")
+          .append(singleLine(row.company()))
+          .append('\n')
+          .append(settings.origin)
+          .append("/jobs/")
+          .append(row.opening().id())
+          .append("\n\n");
     }
     return text.append("Manage or turn off Email alerts in Account settings\n")
-        .append(settings.origin).append("/accounts?next=%2Faccounts\n").toString();
+        .append(settings.origin)
+        .append("/accounts?next=%2Faccounts\n")
+        .toString();
   }
 
   private static String singleLine(String publicText) {

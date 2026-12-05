@@ -1122,6 +1122,8 @@ test("missing/offline backend and safe return targets fail closed without job HT
     assert.equal(response.status, 303); assert.match(response.headers.get("location")!, /^\/signin\?/); assert.equal(await response.text(), "");
   }
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
+  assert.equal(safeJobNext("/accounts"), "/accounts");
+  assert.equal(safeJobNext("/accounts?next=https://evil.test"), "/jobs");
   assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
   assert.equal(safeJobNext("/jobs/soft-paypal?layout=job&from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?layout=job&from=%2Fjobs%3Fq%3Dpaypal");
   const overlong = "/jobs/" + "a".repeat(64) + "?from=" + encodeURIComponent("/jobs?q=" + "b".repeat(450));

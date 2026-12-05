@@ -124,7 +124,8 @@ final class SearchPreferences {
   }
 
   private MatchingFilters parse(JsonNode filters, MatchingProfile profile, LocalDate today) {
-    return MatchingFilters.parse(filters, profile.document.path("preferences"), profile.years, today, catalog);
+    return MatchingFilters.parse(
+        filters, profile.document.path("preferences"), profile.years, today, catalog);
   }
 
   private Saved defaultSearch(long user) {

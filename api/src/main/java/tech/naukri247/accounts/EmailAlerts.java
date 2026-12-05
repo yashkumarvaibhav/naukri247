@@ -24,7 +24,7 @@ final class EmailAlerts {
         () -> {
           var user = accounts.session(token, true).user();
           long id = user.id();
-          boolean verified = verifiedEmail(id) != null;
+          boolean verified = eligibleAddress(id) != null;
           boolean complete =
               searches.matchingProfile(id, LocalDate.now(accounts.clock.withZone(ZoneOffset.UTC)))
                   != null;
@@ -50,10 +50,13 @@ final class EmailAlerts {
         });
   }
 
-  String verifiedEmail(long user) {
+  String eligibleAddress(long user) {
     return accounts.db.queryForObject(
-        "SELECT CASE WHEN email_verified_at IS NOT NULL THEN nullif(email,'') END"
-            + " FROM app.users WHERE id=?",
+        """
+        SELECT CASE WHEN status='active' AND username IS NOT NULL AND email_verified_at IS NOT NULL
+                    THEN nullif(email,'') END
+        FROM app.users WHERE id=?
+        """,
         String.class,
         user);
   }

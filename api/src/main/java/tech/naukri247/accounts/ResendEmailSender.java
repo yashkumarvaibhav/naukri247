@@ -63,7 +63,14 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
     String body =
         JSONObjectUtils.toJSONString(
             Map.of(
-                "from", settings.from, "to", new String[] {email}, "subject", subject, "text", text));
+                "from",
+                settings.from,
+                "to",
+                new String[] {email},
+                "subject",
+                subject,
+                "text",
+                text));
     var request =
         HttpRequest.newBuilder(URI.create("https://api.resend.com/emails"))
             .timeout(Duration.ofSeconds(10))

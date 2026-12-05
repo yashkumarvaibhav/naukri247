@@ -68,7 +68,8 @@ public class Settings {
     resendKey = env.getProperty("NAUKRI247_RESEND_KEY", "");
     from = env.getProperty("NAUKRI247_EMAIL_FROM", "no-reply@naukri247.tech");
     emailAlertDelivery =
-        env.getProperty("NAUKRI247_EMAIL_ALERT_DELIVERY", Boolean.class, false) && !resendKey.isBlank();
+        env.getProperty("NAUKRI247_EMAIL_ALERT_DELIVERY", Boolean.class, false)
+            && !resendKey.isBlank();
   }
 
   String callback() {

@@ -25,7 +25,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   private static final HttpClient HTTP = HttpClient.newHttpClient();
   private static final List<String> REQUIRED = names("Required", 9);
   private static final List<String> KNOWN_PREFERRED = names("Preferred", 2);
-  private static final List<String> STRONG = List.of("Required0","Required1","Required2","Unmatched0","Unmatched1");
+  private static final List<String> STRONG =
+      List.of("Required0", "Required1", "Required2", "Unmatched0", "Unmatched1");
 
   @LocalServerPort int port;
   @Autowired Accounts accounts;
@@ -51,12 +52,19 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void clean() throws Exception {
-    db.update("DELETE FROM app.sessions WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE 'alert-ci-%')");
+    db.update(
+        "DELETE FROM app.security_log WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE"
+            + " 'alert-ci-%')");
+    db.update(
+        "DELETE FROM app.sessions WHERE user_id IN (SELECT id FROM app.users WHERE username LIKE"
+            + " 'alert-ci-%')");
     db.update("DELETE FROM app.users WHERE username LIKE 'alert-ci-%'");
     resetBudget();
     clock.reset();
     crawlerSql("DELETE FROM jobs.jobs WHERE id BETWEEN 150000 AND 150299");
-    crawlerSql("DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE domain='syntheticalertcompany.example')");
+    crawlerSql(
+        "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE"
+            + " domain='syntheticalertcompany.example')");
     crawlerSql("DELETE FROM jobs.companies WHERE domain='syntheticalertcompany.example'");
   }
 
@@ -64,39 +72,67 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   void settingsArePrivateOffByDefaultAndOptOutSurvivesLostEligibility() throws Exception {
     var owner = user("owner", false);
     var other = user("other", true);
+    for (var relation :
+        List.of("email_alert_preferences", "email_alert_deliveries", "email_alert_budget")) {
+      assertFalse(
+          db.queryForObject(
+              "SELECT has_table_privilege('naukri247_crawler', ?, 'SELECT,INSERT,UPDATE,DELETE')",
+              Boolean.class,
+              "app." + relation));
+    }
     assertResponse(call(null, "GET", PATH, null, ORIGIN, false), 401);
     var initial = assertResponse(call(owner, "GET", PATH, null, ORIGIN, true), 200);
-    assertEquals(Profiles.JSON.readTree("""
-        {"enabled":false,"emailVerified":true,"profileComplete":false,"deliveryEnabled":false}
-        """), initial);
+    assertEquals(
+        Profiles.JSON.readTree(
+            """
+            {"enabled":false,"emailVerified":true,"profileComplete":false,"deliveryEnabled":false}
+            """),
+        initial);
     assertResponse(call(owner, "PUT", PATH, ON, ORIGIN, true), 409);
     assertResponse(call(other, "PUT", PATH, ON, "https://wrong.example", true), 403);
     assertResponse(call(other, "PUT", PATH, ON, ORIGIN, false), 403);
     assertResponse(call(other, "PUT", PATH + "?user=" + owner.id, ON, ORIGIN, true), 400);
-    assertResponse(call(other, "PUT", PATH, "{\"enabled\":true,\"userId\":" + owner.id + "}", ORIGIN, true), 400);
-    assertTrue(assertResponse(call(other, "PUT", PATH, ON, ORIGIN, true), 200).path("enabled").asBoolean());
-    assertFalse(assertResponse(call(owner, "GET", PATH, null, ORIGIN, true), 200).path("enabled").asBoolean());
+    assertResponse(
+        call(other, "PUT", PATH, "{\"enabled\":true,\"userId\":" + owner.id + "}", ORIGIN, true),
+        400);
+    assertTrue(
+        assertResponse(call(other, "PUT", PATH, ON, ORIGIN, true), 200)
+            .path("enabled")
+            .asBoolean());
+    assertFalse(
+        assertResponse(call(owner, "GET", PATH, null, ORIGIN, true), 200)
+            .path("enabled")
+            .asBoolean());
 
     db.update("DELETE FROM app.profiles WHERE user_id=?", other.id);
     var paused = assertResponse(call(other, "GET", PATH, null, ORIGIN, true), 200);
     assertTrue(paused.path("enabled").asBoolean());
     assertFalse(paused.path("profileComplete").asBoolean());
-    assertFalse(assertResponse(call(other, "PUT", PATH, OFF, ORIGIN, true), 200).path("enabled").asBoolean());
+    assertFalse(
+        assertResponse(call(other, "PUT", PATH, OFF, ORIGIN, true), 200)
+            .path("enabled")
+            .asBoolean());
     db.update("UPDATE app.users SET status='locked' WHERE id=?", other.id);
     assertResponse(call(other, "GET", PATH, null, ORIGIN, true), 403);
     assertResponse(call(other, "PUT", PATH, ON, ORIGIN, true), 403);
   }
 
   @Test
-  void defaultSearchBandVisibilityFreshnessAndProfileResetShareTheMatchingContract() throws Exception {
+  void defaultSearchBandVisibilityFreshnessAndProfileResetShareTheMatchingContract()
+      throws Exception {
     var user = user("matching", true);
     job(0, "Pune", clock.instant().minusSeconds(5), STRONG, List.of());
     optIn(user);
     var saved =
         accounts.transaction(
-            () -> searches.saveDefault(user.id, 0, filters("""
-                {"locations":["Pune"],"includeCompanies":["Synthetic Alert Company"],"minimumMatchPercent":78}
-                """)));
+            () ->
+                searches.saveDefault(
+                    user.id,
+                    0,
+                    filters(
+                        """
+                        {"locations":["Pune"],"includeCompanies":["Synthetic Alert Company"],"minimumMatchPercent":78}
+                        """)));
     clock.advance(Duration.ofMinutes(1));
     job(1, "Pune", clock.instant(), REQUIRED, names("Preferred", 23));
     job(2, "Pune", clock.instant(), STRONG, List.of());
@@ -108,8 +144,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     crawlerSql("UPDATE jobs.jobs SET updated_at=now() WHERE id=150000");
     crawlerSql("UPDATE jobs.jobs SET apply_by=DATE '2000-01-01' WHERE id=150005");
     crawlerSql("UPDATE jobs.jobs SET country_codes='{US}' WHERE id=150006");
-    db.update("INSERT INTO app.job_actions VALUES (?,?,'hidden'),(?,?,'not_interested')",
-        user.id, BASE + 3, user.id, BASE + 4);
+    db.update(
+        "INSERT INTO app.job_actions VALUES (?,?,'hidden'),(?,?,'not_interested')",
+        user.id,
+        BASE + 3,
+        user.id,
+        BASE + 4);
     var page = matchingJobs.search(user.id, saved.filters(), null);
     assertEquals(79, score(page, 1));
     assertEquals(80, score(page, 2));
@@ -188,13 +228,17 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     job(1, "Bengaluru", clock.instant(), STRONG, List.of());
     var claim = assertNotNullClaim(publisher);
     // Email changes aren't an account feature yet. Simulate a future atomic verified change.
-    accounts.transaction(() -> {
-      db.execute("ALTER TABLE app.users DISABLE TRIGGER immutable_identity");
-      db.update("UPDATE app.users SET email=?,email_verified_at=? WHERE id=?",
-          "changed-address@example.test", accounts.now(), user.id);
-      db.execute("ALTER TABLE app.users ENABLE TRIGGER immutable_identity");
-      return null;
-    });
+    accounts.transaction(
+        () -> {
+          db.execute("ALTER TABLE app.users DISABLE TRIGGER immutable_identity");
+          db.update(
+              "UPDATE app.users SET email=?,email_verified_at=? WHERE id=?",
+              "changed-address@example.test",
+              accounts.now(),
+              user.id);
+          db.execute("ALTER TABLE app.users ENABLE TRIGGER immutable_identity");
+          return null;
+        });
     publisher.dispatch(claim);
     assertEquals("changed-address@example.test", mail.messages.getFirst().address);
   }
@@ -209,8 +253,18 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     AlertPublisher.Claim claim;
     try (var pool = Executors.newFixedThreadPool(2)) {
       var ready = new CountDownLatch(1);
-      var first = pool.submit(() -> { ready.await(); return publisher.claim(); });
-      var second = pool.submit(() -> { ready.await(); return restarted.claim(); });
+      var first =
+          pool.submit(
+              () -> {
+                ready.await();
+                return publisher.claim();
+              });
+      var second =
+          pool.submit(
+              () -> {
+                ready.await();
+                return restarted.claim();
+              });
       ready.countDown();
       var a = first.get(10, TimeUnit.SECONDS);
       var b = second.get(10, TimeUnit.SECONDS);
@@ -259,7 +313,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     clock.instant = Instant.parse("2026-12-07T18:30:00Z");
     dispatch(publisher);
     assertEquals(List.of(BASE + 2), mail.ids(2));
-    assertEquals(3, db.queryForObject("SELECT attempts FROM app.email_alert_budget", Integer.class));
+    assertEquals(
+        3, db.queryForObject("SELECT attempts FROM app.email_alert_budget", Integer.class));
   }
 
   @Test
@@ -269,10 +324,17 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     clock.advance(Duration.ofMinutes(1));
     for (int i = 0; i <= AlertPublisher.DIGEST_LIMIT; i++)
       job(i, "Bengaluru", clock.instant(), STRONG, List.of());
-    db.update("UPDATE app.email_alert_budget SET utc_day=?,attempts=?",
-        LocalDate.of(2026, 12, 7), AlertPublisher.DAILY_ATTEMPTS);
+    db.update(
+        "UPDATE app.email_alert_budget SET utc_day=?,attempts=?",
+        LocalDate.of(2026, 12, 7),
+        AlertPublisher.DAILY_ATTEMPTS);
     assertNull(publisher.claim());
-    assertEquals(0L, db.queryForObject("SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?", Long.class, user.id));
+    assertEquals(
+        0L,
+        db.queryForObject(
+            "SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?",
+            Long.class,
+            user.id));
     clock.instant = Instant.parse("2026-12-08T00:00:00Z");
     dispatch(publisher);
     assertEquals(AlertPublisher.DIGEST_LIMIT, mail.ids(0).size());
@@ -285,12 +347,15 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private User user(String suffix, boolean ready) {
     String name = "alert-ci-" + suffix, email = name + "@example.test";
-    long id = db.queryForObject(
-        """
-        INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at)
-        VALUES (?,now(),?,'Private synthetic profile',now(),now(),now()) RETURNING id
-        """,
-        Long.class, email, name);
+    long id =
+        db.queryForObject(
+            """
+            INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at)
+            VALUES (?,now(),?,'Private synthetic profile',now(),now(),now()) RETURNING id
+            """,
+            Long.class,
+            email,
+            name);
     var user = new User(id, accounts.transaction(() -> accounts.issueSession(id)).token(), email);
     if (ready) complete(user);
     return user;
@@ -298,7 +363,10 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private void complete(User user) {
     var p = Profiles.JSON.createObjectNode();
-    p.putObject("basics").put("name", "Private synthetic profile").put("headline", "Engineer").put("city", "Bengaluru");
+    p.putObject("basics")
+        .put("name", "Private synthetic profile")
+        .put("headline", "Engineer")
+        .put("city", "Bengaluru");
     p.put("experienceOverride", 10);
     var pref = p.putObject("preferences");
     pref.putArray("roles").add("backend");
@@ -306,14 +374,22 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     pref.putArray("workModes").add("hybrid");
     pref.putArray("locations").add("Bengaluru");
     var skills = p.putArray("skills");
-    var use = p.putArray("projects").addObject().put("title","Fixture project")
-        .put("oneLiner","Fixture experience").put("start","2026-09").put("end","2026-10").putArray("skills");
+    var use =
+        p.putArray("projects")
+            .addObject()
+            .put("title", "Fixture project")
+            .put("oneLiner", "Fixture experience")
+            .put("start", "2026-09")
+            .put("end", "2026-10")
+            .putArray("skills");
     for (var list : List.of(REQUIRED, KNOWN_PREFERRED))
       for (String name : list) {
         skills.addObject().put("name", name).put("custom", true);
         use.addObject().put("name", name).put("custom", true);
       }
-    var saved = profiles.save(user.token, Profiles.JSON.createObjectNode().put("version", 0).set("profile", p));
+    var saved =
+        profiles.save(
+            user.token, Profiles.JSON.createObjectNode().put("version", 0).set("profile", p));
     assertEquals(true, ((Map<?, ?>) saved.get("computed")).get("complete"));
   }
 
@@ -337,28 +413,54 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private String outcome(User user) {
     return db.queryForObject(
-        "SELECT outcome FROM app.email_alert_deliveries WHERE user_id=? ORDER BY reserved_at DESC LIMIT 1",
-        String.class, user.id);
+        "SELECT outcome FROM app.email_alert_deliveries WHERE user_id=? ORDER BY reserved_at DESC"
+            + " LIMIT 1",
+        String.class,
+        user.id);
   }
 
   private void resetBudget() {
-    db.update("UPDATE app.email_alert_budget SET utc_day='-infinity',attempts=0,next_attempt_at='-infinity'");
+    db.update(
+        "UPDATE app.email_alert_budget SET"
+            + " utc_day='-infinity',attempts=0,next_attempt_at='-infinity'");
   }
 
-  private void job(int number, String location, Instant firstSeen, List<String> required, List<String> preferred)
+  private void job(
+      int number, String location, Instant firstSeen, List<String> required, List<String> preferred)
       throws Exception {
     long id = BASE + number;
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
-      JobSeed.insert(c, companies, JobSeed.job(id, "Synthetic role " + number, COMPANY, "software_it",
-          location, "full-time", 4, 6, "2026-11-01T00:00:00Z", "https://example.test/" + id, null));
-      try (var ps = c.prepareStatement("""
-          UPDATE jobs.jobs SET first_seen_at=?,work_mode='hybrid',subdomains='{backend}',seniority='senior',
-            details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"},
-                                  "seniority":{"value":"senior","confidence":"high"}}'::jsonb WHERE id=?
-          """)) {
+      JobSeed.insert(
+          c,
+          companies,
+          JobSeed.job(
+              id,
+              "Synthetic role " + number,
+              COMPANY,
+              "software_it",
+              location,
+              "full-time",
+              4,
+              6,
+              "2026-11-01T00:00:00Z",
+              "https://example.test/" + id,
+              null));
+      try (var ps =
+          c.prepareStatement(
+              """
+              UPDATE jobs.jobs SET first_seen_at=?,work_mode='hybrid',subdomains='{backend}',seniority='senior',
+                details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"},
+                                      "seniority":{"value":"senior","confidence":"high"}}'::jsonb WHERE id=?
+              """)) {
         ps.setTimestamp(1, Timestamp.from(firstSeen));
-        ps.setString(2, Profiles.JSON.writeValueAsString(Map.of(
-            "skills_required", Map.of("value", required), "skills_preferred", Map.of("value", preferred))));
+        ps.setString(
+            2,
+            Profiles.JSON.writeValueAsString(
+                Map.of(
+                    "skills_required",
+                    Map.of("value", required),
+                    "skills_preferred",
+                    Map.of("value", preferred))));
         ps.setLong(3, id);
         ps.executeUpdate();
       }
@@ -366,14 +468,18 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   private static void crawlerSql(String sql) throws Exception {
-    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL")); var s = c.createStatement()) {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
       s.executeUpdate(sql);
     }
   }
 
   private static Object score(MatchingJobs.Page page, int number) {
-    return page.jobs().stream().filter(card -> Long.toString(BASE + number).equals(card.get("slug")))
-        .findFirst().orElseThrow().get("matchPercent");
+    return page.jobs().stream()
+        .filter(card -> Long.toString(BASE + number).equals(card.get("slug")))
+        .findFirst()
+        .orElseThrow()
+        .get("matchPercent");
   }
 
   private static List<String> names(String prefix, int count) {
@@ -384,11 +490,18 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     return Profiles.JSON.readTree(raw);
   }
 
-  private HttpResponse<String> call(User user, String method, String path, String body, String origin, boolean csrf)
+  private HttpResponse<String> call(
+      User user, String method, String path, String body, String origin, boolean csrf)
       throws Exception {
-    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-        .header("Origin", origin).header("Content-Type", "application/json")
-        .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Origin", origin)
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body));
     if (user != null) {
       request.header("Cookie", "__Host-naukri247_session=" + user.token);
       if (csrf) request.header("X-CSRF-Token", accounts.csrf(user.token));
@@ -404,6 +517,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   static final class FakeDigestSender implements AlertEmailSender {
     record Message(String address, String text, UUID attempt) {}
+
     final List<Message> messages = new CopyOnWriteArrayList<>();
     volatile Outcome next = Outcome.ACCEPTED;
 
@@ -416,8 +530,13 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     }
 
     List<Long> ids(int index) {
-      return messages.get(index).text.lines().filter(line -> line.startsWith(ORIGIN + "/jobs/"))
-          .map(line -> Long.parseLong(line.substring((ORIGIN + "/jobs/").length()))).toList();
+      return messages
+          .get(index)
+          .text
+          .lines()
+          .filter(line -> line.startsWith(ORIGIN + "/jobs/"))
+          .map(line -> Long.parseLong(line.substring((ORIGIN + "/jobs/").length())))
+          .toList();
     }
   }
 }
