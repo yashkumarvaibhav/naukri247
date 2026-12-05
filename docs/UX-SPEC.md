@@ -457,7 +457,7 @@ stacked cards on narrow screens and no horizontal scrolling from 360 to 1920 CSS
 | No live jobs with the fresher filter | "No fresher-friendly jobs match these filters right now." + Clear fresher filter |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
 | Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time) |
-| Live jobs unreadable, no confirmed saved jobs (14g, planned) | Use the existing calm jobs-unavailable state. The dated saved-list notice appears when showing saved jobs and uses the actual export time. A detail missing from the eligible saved list uses **Job unavailable right now**. Signed-out and session-unavailable journeys follow their usual account or shared-preview screens. |
+| Live jobs unreadable, no confirmed saved jobs (14g) | Use the existing calm jobs-unavailable state. The dated saved-list notice appears when showing saved jobs and uses the actual export time. A detail missing from the eligible saved list uses **Job unavailable right now**. Signed-out and session-unavailable journeys follow their usual account or shared-preview screens. |
 | Type filter in the saved list | "The saved list doesn't have job types, so that filter is paused until live jobs are back." |
 | Fresher filter in the saved list | "The fresher-friendly filter is paused while you're viewing the saved list." |
 | Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |

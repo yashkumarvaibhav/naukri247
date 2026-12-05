@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { verifyBuildInput } from "../scripts/build-snapshot.ts";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -30,6 +31,8 @@ test("fixture preparation and refused historical import only touch their isolate
   const beforeMeta = readExisting(liveMeta);
   const wrote = run(["--fixture", "--out-dir", outDir], { ...process.env, NAUKRI247_SNAPSHOT: "/tmp/naukri247-missing-snapshot.json" });
   assert.equal(wrote.status, 0, wrote.stderr);
+  assert.doesNotThrow(() => verifyBuildInput(outDir, false));
+  assert.throws(() => verifyBuildInput(outDir, true), /packaged snapshot/);
   const bytes = readFileSync(join(outDir, "preview-snapshot.json"));
   const digest = createHash("sha256").update(bytes).digest("hex");
   const meta = JSON.parse(readFileSync(join(outDir, "snapshot-meta.json"), "utf8")) as {
@@ -47,6 +50,11 @@ test("fixture preparation and refused historical import only touch their isolate
   assert.notEqual(rejected.status, 0);
   assert.deepEqual(readFileSync(join(outDir, "preview-snapshot.json")), sentinel);
   assert.deepEqual(readFileSync(join(outDir, "snapshot-meta.json"), "utf8"), JSON.stringify(meta, null, 2) + "\n");
+  assert.throws(() => verifyBuildInput(outDir, false), (error: unknown) => {
+    return error instanceof Error && /packaged snapshot/.test(error.message) && !error.message.includes("private-snapshot-marker");
+  });
+  assert.equal(run(["--empty", "--out-dir", outDir]).status, 0);
+  assert.doesNotThrow(() => verifyBuildInput(outDir, true));
   assert.deepEqual(readExisting(liveSnapshot), beforeSnapshot);
   assert.deepEqual(readExisting(liveMeta), beforeMeta);
 });
@@ -55,9 +63,10 @@ test("generated snapshot data is not tracked", () => {
   const listed = spawnSync("git", ["ls-files"], { cwd: repoRoot, encoding: "utf8" });
   assert.equal(listed.status, 0, listed.stderr);
   assert.doesNotMatch(listed.stdout, /naukri247-jobs-preview-2026-11-04\.json|web\/release\/approved-snapshot\.json\.gz/);
+  assert.doesNotMatch(listed.stdout, /(?:^|\/)outage-catalog\.v1$/m);
   assert.equal(listed.stdout.includes("web/data/preview-snapshot.json"), false);
   assert.equal(listed.stdout.includes("web/data/snapshot-meta.json"), false);
-  const ignored = spawnSync("git", ["check-ignore", "web/data/preview-snapshot.json", "web/data/snapshot-meta.json"], {
+  const ignored = spawnSync("git", ["check-ignore", "web/data/preview-snapshot.json", "web/data/snapshot-meta.json", "web/data/outage-catalog.v1"], {
     cwd: repoRoot,
     encoding: "utf8",
   });

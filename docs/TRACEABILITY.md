@@ -3,12 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 14g — Refreshable outage catalog (planned)
+## 14g — Refreshable outage catalog
 
-- **LJ-5 / LJ-7 / LJ-11 / LJ-13 / WE-1.** Pending implementation and CI. Verify a minimal dated export from
-  the published jobs projection, atomic refresh, signed-in list and detail fallback, the IST cutoff at read time,
-  and calm empty states. Use synthetic fixtures to prove the auth gate, private delivery boundary, failure recovery
-  and preservation of the owner-only exact-SHA release gate.
+- **LJ-7 / LJ-13.** `OutageCatalog.java` reads the existing qualifying timestamp and the explicit published
+  projection in a repeatable-read transaction. It validates and atomically replaces a private, bounded version.
+  `JobsIntegrationTest.savedCatalogAdvancesOnlyAfterCompleteQualifyingExports` and the connected API workflow
+  exercise the database projection, publication order, invalid and failed candidates, lock contention and corruption.
+- **LJ-5 / LJ-9 / LJ-11 / WE-1.** `JobsController.java`, `web/src/live.ts`, `snapshot.ts` and `http.ts` gate
+  fallback on the current session and a jobs failure. HTTP tests cover corruption, usable and unusable dates,
+  midnight in IST, live precedence, account/session failures and public routes. `jobs-fallback.spec.ts` exercises
+  saved browse and detail in both Worker builds. `account-unavailable.spec.ts` exercises a stopped API.
+- **RL-1 / RL-3 / LJ-13.** `GatewaySecurityTest` covers the new internal route. `build-snapshot.ts`,
+  `snapshot-guard.ts`, the web workflow and their tests check the empty release input, explicit artifact paths
+  and build isolation. Release and rollback use the existing owner-only policy. See
+  [the 14g report](reports/14g-fresh-fallback-snapshot.md) for branch evidence and the proposed activation.
 
 | ID | Status (todo / partial / done) | Code | Tests | Notes |
 |---|---|---|---|---|

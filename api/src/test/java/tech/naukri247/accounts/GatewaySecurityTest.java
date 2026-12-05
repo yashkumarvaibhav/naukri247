@@ -59,6 +59,7 @@ class GatewaySecurityTest {
           "/api/matching/jobs",
           "/api/jobs/9001",
           "/api/jobs/9001/preview",
+          "/api/jobs/outage/catalog",
           "/api/stats",
           "/api/coverage",
           "/api/unknown"
@@ -116,6 +117,7 @@ class GatewaySecurityTest {
           "/api/matching/jobs",
           "/api/jobs/9001",
           "/api/jobs/9001/preview",
+          "/api/jobs/outage/catalog",
           "/api/unknown"
         }) {
       // This MVC slice has only the health controller. Other routes reach routing (404),

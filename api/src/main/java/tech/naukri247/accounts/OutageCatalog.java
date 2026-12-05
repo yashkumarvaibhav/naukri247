@@ -1,13 +1,17 @@
 package tech.naukri247.accounts;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,11 +21,13 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.*;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,14 +38,14 @@ final class OutageCatalog {
   static final int MAX_BYTES = 8 * 1024 * 1024, MAX_JOBS = 20_000;
   static final String FILE = "outage-catalog.v1";
   private static final int HEADER_BYTES = 65; // SHA-256 hex and newline.
-  private static final Set<java.nio.file.attribute.PosixFilePermission> DIRECTORY_MODE =
+  private static final Set<PosixFilePermission> DIRECTORY_MODE =
       PosixFilePermissions.fromString("rwx------");
-  private static final Set<java.nio.file.attribute.PosixFilePermission> FILE_MODE =
+  private static final Set<PosixFilePermission> FILE_MODE =
       PosixFilePermissions.fromString("rw-------");
   private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
   private static final Instant END = Instant.parse("+10000-01-01T00:00:00Z");
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
+  private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
       """
       SELECT id,title,company,domains,apply_url,posted_at,locations,
@@ -51,11 +57,9 @@ final class OutageCatalog {
   private final TransactionTemplate read;
   private final Path directory;
   private final boolean enabled;
-  private Cache cached;
+  private Copy cached;
 
   record Copy(Instant refreshedAt, String digest, byte[] payload) {}
-
-  private record Cache(Object key, java.nio.file.attribute.FileTime modified, long size, Copy copy) {}
 
   private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
 
@@ -66,7 +70,7 @@ final class OutageCatalog {
 
   OutageCatalog(
       DataSource dataSource,
-      org.springframework.transaction.PlatformTransactionManager manager,
+      PlatformTransactionManager manager,
       @Value("${NAUKRI247_OUTAGE_CATALOG_ENABLED:false}") boolean enabled,
       @Value("${STATE_DIRECTORY:/var/lib/naukri247-outage-catalog}") String stateDirectory) {
     this.enabled = enabled;
@@ -195,7 +199,7 @@ final class OutageCatalog {
     inspect(payload, digest);
     Path temp = Files.createTempFile(directory, "outage-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
     try {
-      try (var file = new java.io.FileOutputStream(temp.toFile())) {
+      try (var file = new FileOutputStream(temp.toFile())) {
         file.write((digest + "\n").getBytes(StandardCharsets.US_ASCII));
         file.write(payload);
         file.getFD().sync();
@@ -219,21 +223,30 @@ final class OutageCatalog {
       if (!attrs.isRegularFile() || !attrs.permissions().equals(FILE_MODE)
           || attrs.size() <= HEADER_BYTES || attrs.size() > HEADER_BYTES + MAX_BYTES)
         return null;
-      if (attrs.fileKey() != null && cached != null && attrs.fileKey().equals(cached.key())
-          && attrs.lastModifiedTime().equals(cached.modified()) && attrs.size() == cached.size())
-        return cached.copy();
-      Copy copy;
-      try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+      try (var in = new BufferedInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))) {
         byte[] header = in.readNBytes(HEADER_BYTES);
         if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
-        byte[] payload = in.readNBytes(MAX_BYTES + 1);
-        copy = inspect(payload, new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII));
+        String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
+        if (cached != null && cached.digest().equals(sha))
+          return matches(in, cached.payload()) ? cached : null;
+        cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
+        return cached;
       }
-      cached = new Cache(attrs.fileKey(), attrs.lastModifiedTime(), attrs.size(), copy);
-      return copy;
     } catch (Exception e) {
       return null;
     }
+  }
+
+  // Compare the on-disk bytes even for a warm copy. Reusing the verified response array
+  // avoids keeping a separate multi-megabyte allocation per concurrent request.
+  private static boolean matches(InputStream in, byte[] payload) throws IOException {
+    byte[] chunk = new byte[8192];
+    for (int offset = 0; offset < payload.length; offset += chunk.length) {
+      int length = Math.min(chunk.length, payload.length - offset);
+      if (in.readNBytes(chunk, 0, length) != length
+          || !Arrays.equals(chunk, 0, length, payload, offset, offset + length)) return false;
+    }
+    return in.read() == -1;
   }
 
   private void requirePrivateDirectory() throws IOException {

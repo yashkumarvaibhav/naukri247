@@ -105,7 +105,7 @@ cannot bypass this authentication gate.
 
 ## 3a. Live jobs, lite (LJ-) — D-068, added 2026-11-06
 
-Today's jobs UI, read live from the database instead of the packaged snapshot. The signed-in job panel and
+Today's jobs UI reads live from the database. LJ-13 supplies the private outage catalog. The signed-in job panel and
 share controls are in (U-13, D-052): `/jobs/<id>` still uses the LJ-3 read and LJ-5 fallback, and paints that job
 beside the current list (full screen below 960px). From 960px a labelled divider drags left or right to resize that detail and keeps both sides usable (D-071). Hide results collapses that list and its filters in place; the selection, query, scroll position and divider width stay. The detail toolbar is Show/Hide results, Share, Open job in new tab, and Back to results. The title and company lead, with a compact Apply beside them from 960px and on the next line below that. The description scrolls in its own area inside the panel. Share is a small menu anchored to its button: Copy link, the device share sheet where the browser has one, then WhatsApp, LinkedIn, X, Facebook, Telegram and Email. Every shared link is the canonical origin plus `/jobs/<id>` only. Open job in new tab asks for `layout=job`, which draws the standalone frame and does not read the results list. Choosing a job paints "Loading this job" immediately and keeps the results mounted; a newer choice aborts the previous fragment. An ordinary fragment failure stays on the page with "This job didn't load. Try again." A confirmed closed job says "This job isn't open any more, or the link is out of date." and does not offer Try again. A rate limit says "You're searching very quickly. Please wait a minute, then try again." and Try again repeats the fragment. The session check and the job read run together; a signed-in list read for filters and paging does the same. Private and saved fields are written only after the session and profile checks succeed, and a list read is not started without a session cookie. Filters and paging update the results in place and show "Loading jobs" while the read is pending. Without JavaScript they use the GET form and page links. The theme control paints the other theme immediately and stores `naukri247_theme` with the same-origin preference POST, before any account lookup. If that save fails, the page says "This theme couldn't be saved. It will reset when you leave this page." That POST still redirects when script is off. Rapid theme clicks are saved in click order. The signed-out single-job preview is LJ-9 (D-064), including a `layout=job` visit. Sign-in from that visit, including an expired session, returns to the same job with `layout=job`. Shared links stay the canonical `/jobs/<id>` with no `layout`. Still deferred: facet counts, large synthetic latency test.
 
@@ -156,8 +156,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   list and 120 job-page reads (429 + `Retry-After`); 3 s statement timeout; the existing pool of 4; no query text,
   user or SQL in logs.
 - **LJ-5 Website.** After the usual session check (§3), `/jobs` and `/jobs/<id>` call the API from the Worker
-  (`/api/jobs` is not a browser route). If the jobs read fails or answers badly, the Worker shows the packaged
-  snapshot with "We can't reach our servers right now. You're seeing the saved list, updated X ago." Only rows
+  (`/api/jobs` is not a browser route). If the jobs read fails or answers badly, the Worker can show the private saved
+  catalog (LJ-13) with "We can't reach our servers right now. You're seeing the saved list, updated X ago." Only rows
   that meet LJ-11's confirmation cutoff can be shown. A job missing from the eligible saved list shows a
   calm "Job unavailable right now" page. Session answers (401 / 403 /
   409) fail closed like `/api/auth/me`; 429 shows a calm "Too many searches" page. If the whole API is down the session
@@ -189,7 +189,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cancelled or below-threshold pass leaves the last qualifying time in place. Housekeeping keeps the last
   qualifying row beyond the usual 14-day retention. Rows predating migration 013 stay null.
   The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
-  aggregate job counts and the timestamp. The signed-in saved-list notice uses the packaged export time.
+  aggregate job counts and the timestamp. The signed-in saved-list notice uses the actual export time from LJ-13.
 
 - **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
   `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone
@@ -202,8 +202,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
   same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on
   days four through 14. Only Workday jobs reach days 8–14. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
-  expire at the IST day boundary. The packaged fallback evaluates per-job `lastCheckedAt`, when present, with
-  the seven-day cutoff, because saved jobs do not record their hiring system. Its older format has no eligible rows without that evidence.
+  expire at the IST day boundary. The private fallback evaluates per-job `lastCheckedAt` with the seven-day cutoff because saved jobs do
+  not record their hiring system. Null confirmation is ineligible.
 
 - **LJ-12 Public coverage (D-060, D-093).** The shared footer links to `/coverage`. The Worker reads
   gateway-only `GET /api/coverage` without forwarding session cookies. The JSON contains a unique company
@@ -225,7 +225,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   copy exists, the page shows the methodology and a retry link. The cache stops counting old
   snapshots at IST midnight. Rendered HTML follows the normal private/no-store shell policy.
 
-- **LJ-13 Refreshable outage catalog (14g, planned).** Export a versioned minimal job projection
+- **LJ-13 Refreshable outage catalog (14g).** Export a versioned minimal job projection
   from `jobs.published_jobs` with the actual export time, the qualifying refresh timestamp from
   LJ-7 and each row's `lastCheckedAt`. Refresh after qualifying scheduled crawls without requiring
   a new Worker or API release for each export. Publish a complete validated version atomically.

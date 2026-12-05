@@ -115,6 +115,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state) throws Exception {
     Files.setPosixFilePermissions(state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
     var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
+    assertEquals(401, get("/api/jobs/outage/catalog", "forged").statusCode());
+    assertEquals(409, get("/api/jobs/outage/catalog", user(false)).statusCode());
     String database = System.getenv("NAUKRI247_DATABASE_URL");
     var first = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(180);
     var second = first.plusSeconds(60);
@@ -180,6 +183,12 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertFalse(catalog.refresh());
       assertEquals(newer.digest(), catalog.latest().digest());
       byte[] valid = Files.readAllBytes(path);
+      byte[] corrupt = valid.clone();
+      corrupt[corrupt.length - 2] ^= 1;
+      var changedAt = Files.getLastModifiedTime(path);
+      Files.write(path, corrupt);
+      Files.setLastModifiedTime(path, changedAt);
+      assertNull(catalog.latest());
       Files.writeString(path, "partial");
       assertNull(catalog.latest());
       Files.write(path, valid);

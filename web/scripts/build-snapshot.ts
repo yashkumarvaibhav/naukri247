@@ -35,5 +35,6 @@ export function verifyBuildInput(dataDir: string, releaseOnly: boolean): ReturnT
       if (at && new Date(at).toISOString() === at && matches(fixtureInput(at))) return { bytes, meta };
     } catch { /* report only the generic refusal below */ }
   }
-  throw new Error("Build refused: packaged snapshot must match the approved empty input or the authored CI fixture");
+  const allowed = releaseOnly ? "the approved empty input" : "the approved empty input or the authored CI fixture";
+  throw new Error("Build refused: packaged snapshot must match " + allowed);
 }

@@ -188,8 +188,8 @@ cannot read any jobs table or write anything in `jobs`.
    `GRANT USAGE ON SCHEMA jobs TO naukri247_api; GRANT SELECT ON jobs.published_jobs TO naukri247_api;`.
 4. Only then install the new API jar (section 5) and, after its health check, release the Worker.
 
-If 009 is missing or the grant is absent, nothing breaks for users: signed-in visitors see the packaged snapshot with
-"updated X ago" (WE-1). Rollback of the API or Worker does not need a database rollback: the view and indexes are
+If the jobs read fails and the session check succeeds, the Worker tries the private outage catalog.
+Eligible saved rows show "updated X ago". An empty or unavailable catalog yields the calm unavailable view (WE-1). Rollback of the API or Worker does not need a database rollback: the view and indexes are
 additive and the previous jar never reads them. `ops/api-role.sql` is the first-release template and still expects
 no `jobs` grants at role creation; `ops/verify-api-role.sql` (CI) expects the 009 and 013 grants.
 
@@ -207,7 +207,7 @@ timestamp. Older rows stay null; do not backfill them.
    qualifying pass from this writer), and `SELECT catalog_refreshed_at FROM jobs.crawl_runs;` is denied.
 4. Only then install the API jar that selects the view. Until 013 is applied, `/api/stats` fails and the
    landing page uses its existing fallback (last cached totals, otherwise a temporary totals-unavailable message).
-   Signed-in job reads do not use this view. Rollback of the API does not require dropping 013.
+   The private export also waits for a qualifying timestamp in this view. Live job list and detail reads can operate independently. Rollback of the API does not require dropping 013.
 
 The next uncancelled, unfiltered pass that completes at least 50% of its scheduled boards sets the timestamp.
 A board completes with an untruncated success or a 304. All scheduled boards count toward the total.
@@ -277,6 +277,13 @@ Expected: API hostname matches loopback ingress, apex/other hosts match final 40
 the broader login certificate belongs only in the owner's secure administration location, not the service or repo.
 Use the protected curl config against `https://api.naukri247.tech/api/health`: expect 200/same SHA/true. A public
 request without it must be 403. Do not open port 8788 or add an apex/wildcard tunnel ingress to fix failures.
+
+### Private outage catalog on the API host (14g)
+
+The publisher is opt-in. It uses the existing API role, Tunnel and VM, with the systemd-managed
+`/var/lib/naukri247-outage-catalog` state directory. See the [14g report](reports/14g-fresh-fallback-snapshot.md)
+for activation, verification and rollback. The release input described in §1 stays empty. Scheduled
+refreshes update only the private VM file.
 
 ## 6. Owner-approved manual Worker release (Actions only)
 

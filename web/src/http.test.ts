@@ -65,7 +65,12 @@ async function get(path: string, cookie = "", upstream: typeof fetch = apiFetch)
 }
 
 function outageRows(checked: string | null) {
-  return (raw as { jobs: PreviewJob[] }).jobs.map((job, index) => ({ ...job, id: String(9001 + index), lastCheckedAt: checked }));
+  return (raw as { jobs: PreviewJob[] }).jobs.map((job, index) => ({
+    ...job,
+    id: String(9001 + index),
+    postedAt: job.postedAt === null ? null : new Date(job.postedAt).toISOString(),
+    lastCheckedAt: checked,
+  }));
 }
 
 function outagePayload(exportedAt: string, jobs = outageRows(exportedAt)) {
@@ -821,6 +826,11 @@ test("a corrupt, partial, unknown or future-dated catalog cannot supply a saved 
   const job = payload.jobs[0]!;
   for (const response of [
     () => outageResponse(payload, "a".repeat(64)),
+    () => {
+      const response = outageResponse(payload);
+      response.headers.set("content-length", String(Number(response.headers.get("content-length")) + 1));
+      return response;
+    },
     () => outageResponse({ ...payload, schemaVersion: 2 }),
     () => outageResponse({ ...payload, refreshedAt: new Date(Date.now() + 60_000).toISOString() }),
     () => outageResponse({ ...payload, exportedAt: "2026-11-31T00:00:00Z" }),
