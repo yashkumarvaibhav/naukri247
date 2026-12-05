@@ -256,7 +256,7 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     const themeColor = document.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.toLowerCase();
     if (themeColor !== expected.bg) problems.push(`theme-color ${themeColor} not ${expected.bg}`);
     checkText(document.body, 4.5, "body");
-    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .heading-accent, .text-button, .account-panel, .job-panel, .description, footer")) {
+    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .home-hero h1 span, .landing-step p, .text-button, .account-panel, .job-panel, .description, footer")) {
       if (element.closest("a, button")) continue;
       checkText(element, 4.5, element.className || element.tagName);
     }
@@ -265,7 +265,7 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     if (word) checkText(word, 4.5, "wordmark");
     if (mark) checkText(mark, 4.5, "wordmark accent");
     for (const element of document.querySelectorAll("a:not(.btn)")) checkText(element, 4.5, "link");
-    for (const element of document.querySelectorAll(".btn.primary, .peach, .peach p, .peach .btn")) checkText(element, 4.5, element.className || "control");
+    for (const element of document.querySelectorAll(".btn.primary")) checkText(element, 4.5, element.className || "control");
     for (const element of document.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input[type="email"], input[type="number"], textarea')) {
       if (!shown(element)) continue;
       checkText(element, 4.5, "field");

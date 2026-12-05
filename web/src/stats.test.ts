@@ -120,6 +120,17 @@ test("no API configured: snapshot numbers, no fetch", async () => {
   assert.equal(seen.length, 0);
 });
 
+test("a missing fallback catalog still shows live totals or a calm unavailable state", async () => {
+  for (const answer of [() => Response.json(BODY), down]) {
+    const response = await handleRequest(new Request("https://preview.local/"), { ok: false }, env, api([], answer), memoryStatsStore(), () => T0);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /href="\/signup">Sign up/);
+    assert.match(html, answer === down ? /Live job totals are temporarily unavailable/ : /<strong>12,345<\/strong> open jobs/);
+    assert.doesNotMatch(html, /Job list unavailable/);
+  }
+});
+
 test("parseStats rejects malformed bodies", () => {
   assert.deepEqual(parseStats(BODY), BODY);
   assert.equal(parseStats(null), null);

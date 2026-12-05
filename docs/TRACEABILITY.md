@@ -3,12 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 22b — Public landing page (planned)
+## 22b — Public landing page
 
-- **U-1 / WE-2 / WE-3 / LJ-7 / LJ-8 / D-045.** Pending implementation. Check the public homepage,
-  account navigation, aggregate stats and unavailable states, original illustrations, both themes,
-  narrow layout, keyboard and reduced motion. Verify the homepage remains free of individual
-  job data in every runtime path and public build output.
+- **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the first-screen product explanation,
+  Sign up, Sign in and Coverage, plus the original inline SVG sequence. `landing.spec.ts` checks
+  the 360 px and desktop layouts, both themes, entry paths, keyboard, touch, reduced motion,
+  and native navigation with JavaScript disabled. `theme-palette.spec.ts` checks contrast.
+- **WE-3.** The first view is server-rendered with local fonts and no intro overlay. The decorative
+  accent starts after load on eligible viewports. `landing-performance.spec.ts` records a throttled
+  Chromium LCP sample on the CI production build. Real-phone performance is a separate measurement.
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home still reads through `homeStats` and only renders approved
+  counts and qualifying freshness. `stats.test.ts`, `stats-home.spec.ts` and `http.test.ts` cover
+  live, cached, fallback and unavailable totals, and the session and data boundaries. The existing
+  private job, account, share and public Coverage browser checks still exercise their routes.
+  See [22b verification evidence](reports/22b-landing-page.md).
 
 ## 07 — Email alerts
 

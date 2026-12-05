@@ -199,7 +199,7 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
       - name: Refresh the private catalog twice without a release, then exercise a jobs-only outage
         working-directory: web
         env:
@@ -368,6 +368,12 @@ jobs:
           name: naukri247-coverage-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/coverage-*-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-landing-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/landing-*-*.png
           if-no-files-found: error
       - name: Committed Java source matches CI formatting
         run: git diff --exit-code -- api/src

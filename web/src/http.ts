@@ -145,56 +145,6 @@ const PAGE_SCRIPT = `(function(){
   var signout=document.getElementById("header-signout");
   if(signout)signout.addEventListener("click",async function(){signout.disabled=true;var status=document.getElementById("header-status");try{var me=await fetch("/api/auth/me",{cache:"no-store"});var data=await me.json();if(!me.ok)throw Error();var r=await fetch("/api/auth/signout",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});if(!r.ok)throw Error();if(typeof BroadcastChannel!=="undefined"){var c=new BroadcastChannel("naukri247-account");c.postMessage("signed-out");c.close();}window.dispatchEvent(new Event("naukri247-signout"));location.assign("/signin");}catch(e){signout.disabled=false;if(status)status.textContent="We couldn't sign out right now. Try again.";}});
   document.querySelectorAll(".account-menu").forEach(function(menu){menu.addEventListener("keydown",function(e){if(e.key==="Escape"&&menu.open){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector("summary").focus();}});});
-  var intro=document.querySelector(".intro");
-  var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
-  if(intro && !reduce.matches){
-    document.documentElement.classList.add("intro-on");
-    intro.addEventListener("animationend",function(){document.documentElement.classList.remove("intro-on");intro.remove();});
-  }
-  document.querySelectorAll(".pair").forEach(function(scene){
-    var stage=scene.querySelector(".pair-stage");
-    var copy=scene.querySelector(".pair-copy");
-    var cards=[].slice.call(scene.querySelectorAll(".pair-card"));
-    var steps=[].slice.call(scene.querySelectorAll("[data-phase]"));
-    var bar=scene.querySelector(".pair-progress i");
-    function renderPair(){
-      var still=reduce.matches||window.innerWidth<960||window.innerHeight<740;
-      scene.classList.toggle("is-static", still);
-      if(still){
-        scene.style.removeProperty("--scene-height");
-        cards.forEach(function(card){card.style.opacity="";card.style.transform="";});
-        if(bar)bar.style.transform="";
-        return;
-      }
-      var tall=330;
-      if(copy)tall=Math.max(tall, copy.offsetHeight);
-      cards.forEach(function(card){tall=Math.max(tall, card.offsetHeight);});
-      scene.style.setProperty("--scene-height", Math.ceil(tall+88)+"px");
-      var rect=scene.getBoundingClientRect();
-      var p=Math.min(1, Math.max(0,(88-rect.top)/Math.max(1, scene.offsetHeight-stage.offsetHeight)));
-      stage.style.setProperty("--scene-progress", p.toFixed(4));
-      var mix=Math.min(1, Math.max(0,(p-0.12)/0.72));
-      cards.forEach(function(card,i){
-        card.style.opacity=i===0?"1":String(mix);
-        card.style.transform=i===0?"translateY(-50%)":"translateY(-50%) translateX("+((1-mix)*180).toFixed(1)+"px)";
-      });
-      steps.forEach(function(btn,i){btn.setAttribute("aria-pressed", i===(mix>0.5?1:0)?"true":"false");});
-      if(bar)bar.style.transform="scaleX("+Math.max(0.08,p).toFixed(3)+")";
-    }
-    steps.forEach(function(btn){
-      btn.addEventListener("click", function(){
-        if(scene.classList.contains("is-static"))return;
-        var phase=Number(btn.getAttribute("data-phase"))||0;
-        var top=scene.getBoundingClientRect().top+window.scrollY;
-        var distance=scene.offsetHeight-stage.offsetHeight;
-        window.scrollTo({top:top-88+distance*(phase?0.92:0.06), behavior:"smooth"});
-      });
-    });
-    window.addEventListener("scroll", function(){window.requestAnimationFrame(renderPair);}, {passive:true});
-    window.addEventListener("resize", function(){window.requestAnimationFrame(renderPair);});
-    if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){window.requestAnimationFrame(renderPair);});
-    renderPair();
-  });
   var themeChain=Promise.resolve();
   document.addEventListener("submit",function(event){
     var form=event.target;
@@ -229,12 +179,25 @@ const PAGE_SCRIPT = `(function(){
   });
 })();`;
 
+// Enable the one-shot illustration accent only after the initial frame and page load.
+const LANDING_MOTION = `(function(){
+  var flow=document.querySelector(".landing-flow");
+  var motion=window.matchMedia("(min-width: 960px) and (min-height: 740px) and (prefers-reduced-motion: no-preference)");
+  if(!flow||!motion.matches)return;
+  window.addEventListener("load",function(){
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      if(motion.matches && flow.getBoundingClientRect().top<innerHeight)flow.classList.add("is-animated");
+    });});
+  },{once:true});
+})();`;
+
 function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false, nonce = htmlNonce()): Response {
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const tracker = jobsPanel ? TRACKER_SCRIPT : "";
-  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}${tracker}</script></body>`);
+  const landing = body.includes('class="landing-page"') ? LANDING_MOTION : "";
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}${tracker}${landing}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
 
@@ -544,24 +507,6 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (coverageRead) return respond(renderCoverage(chrome, await coverageRead, url.searchParams.get("q") ?? ""), 200);
   if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
 
-  if (request.method === "POST" && path === "/skip-intro") {
-    if (request.headers.get("origin") !== url.origin) {
-      return respond(renderStatus(null, null, chrome, "Open the page again", "Open the site again before changing preferences.", `<a class="btn" href="/">Home</a>`), 403);
-    }
-    const form = await request.formData();
-    const nextRaw = form.get("next");
-    const next = safeNext(typeof nextRaw === "string" ? nextRaw : null, "/");
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: next,
-        "set-cookie": cookieHeader("naukri247_intro", "1", secure),
-        "cache-control": "no-store",
-        "x-robots-tag": "noindex",
-      },
-    });
-  }
-
   if (request.method !== "GET" && request.method !== "HEAD") {
     const body = renderStatus(
       loaded.ok ? loaded.snapshot : null,
@@ -714,6 +659,12 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     return respond(renderJobFrame(panel, chrome, title, "We can't reach our servers right now, and there's no saved list to show. Try again in a moment."), 200);
   }
 
+  if (path === "/") {
+    const stamp = now();
+    const stats = await homeStats(request, env, accountFetch, statsStore, stamp);
+    return respond(renderHome(loaded.ok ? loaded.snapshot : null, chrome, stats, stamp), 200);
+  }
+
   if (!loaded.ok) {
     const body = renderStatus(
       null,
@@ -727,14 +678,6 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   }
 
   const { snapshot, meta } = loaded;
-  if (path === "/") {
-    const intro = !cookies.has("naukri247_intro");
-    const setCookies = intro ? [cookieHeader("naukri247_intro", "1", secure)] : [];
-    const stamp = now();
-    const stats = await homeStats(request, env, accountFetch, statsStore, stamp);
-    return respond(renderHome(snapshot, meta, chrome, intro, stats, stamp), 200, setCookies);
-  }
-
   const body = renderStatus(
     snapshot,
     meta,

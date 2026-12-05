@@ -184,53 +184,40 @@ test("keyboard-reachable controls and a bad next path stay on this site", async 
   assert.equal(detail.includes("evil.example"), false);
 });
 
-test("intro is first visit only and the how steps play in sequence", async () => {
-  const first = await anonymousHome();
-  const firstBody = await text(first);
-  assert.match(firstBody, /class="intro"/);
-  assert.match(first.headers.get("set-cookie") ?? "", /naukri247_intro=1/);
-  const again = await text(await anonymousHome("naukri247_intro=1"));
-  assert.equal(again.includes('class="intro"'), false);
-  assert.equal(again.includes("Pause motion"), false);
-  assert.equal(again.includes("Play motion"), false);
-  assert.equal(again.includes('action="/motion"'), false);
-  assert.equal(again.includes("170vh"), false);
-  assert.match(again, /id="how"/);
-  assert.match(again, /Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites\./);
-  assert.equal(again.includes("saved snapshot"), false);
-  assert.equal(again.includes("just now"), false);
-  assert.match(again, /prefers-reduced-motion/);
+test("the public home renders its explanation and entry links on the first request", async () => {
+  const response = await anonymousHome();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.has("set-cookie"), false);
+  const html = await response.text();
+  assert.match(html, /<h1 id="landing-title">Tech jobs <span>in India/);
+  assert.match(html, /Sign in to see jobs matched to your profile, then apply on the employer’s site/);
+  assert.match(html, /href="\/signup">Sign up/);
+  assert.match(html, /href="\/signin">Sign in/);
+  assert.match(html, /href="\/coverage">Coverage/);
+  assert.match(html, /<h3>Collect<\/h3>[\s\S]*<h3>Merge duplicates<\/h3>[\s\S]*<h3>Match<\/h3>/);
+  assert.doesNotMatch(html, /class="intro"|Every tech job|Every career page|daily digest/i);
+});
 
-  const paused = await handleRequest(
-    new Request("https://preview.local/motion", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://preview.local" },
-      body: "state=paused&next=/",
-    }),
-    snapshot,
-    publicEnv,
-  );
-  assert.equal(paused.status, 405);
-  assert.match(again, /data-theme="dark"/);
-  assert.match(again, /Light theme/);
-  assert.match(firstBody, /Skip intro/);
-  assert.equal(again.includes("Skip intro"), false);
-  assert.equal(again.includes('id="skills"'), false);
-  assert.equal(again.includes('id="experience"'), false);
-  assert.equal(again.includes('id="sources"'), false);
-  assert.match(again, /id="serve"/);
-  assert.match(again, /id="how"/);
-  assert.match(again, /id="years"/);
-  assert.match(again, /class="pair-card"/);
-  assert.match(again, /scene-art-rings/);
-  assert.match(again, /scene-art-sheets/);
-  assert.match(again, /scene-art-panels/);
-  assert.match(again, /--scene-height/);
-  assert.equal(again.includes("100svh"), false);
-  assert.match(again, /Every career page/);
-  assert.match(again, /No duplicates/);
-  assert.match(again, /Matched to you/);
+test("home with an unverified session stays public and never queries individual jobs", async () => {
+  for (const status of [401, 403, 503]) {
+    const calls: string[] = [];
+    const upstream: typeof fetch = async (input) => {
+      const path = new URL(String(input)).pathname;
+      calls.push(path);
+      if (path === "/api/auth/me") return Response.json({ code: "unavailable" }, { status });
+      return Response.json({ jobs: 7, companies: 5, internships: 2, fullTime: 5, updatedAt: null, privateField: "private-job-marker" });
+    };
+    const request = new Request("https://preview.local/", { headers: { cookie: "__Host-naukri247_session=forged-or-stale" } });
+    const response = await handleRequest(request, snapshot, apiEnv, upstream, { get: async () => null, put: async () => {} });
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, ["/api/auth/me", "/api/stats"]);
+    const html = await response.text();
+    assert.match(html, /<strong>7<\/strong> open jobs/);
+    assert.doesNotMatch(html, /private-job-marker|forged-or-stale|Account settings|data-stats-updated/);
+  }
+});
 
+test("the theme preference keeps safe local return paths", async () => {
   const themed = await handleRequest(
     new Request("https://preview.local/theme", {
       method: "POST",
@@ -1217,10 +1204,9 @@ test("signed-out landing and alternate routes contain no individual job metadata
 
 
 test("cross-origin preference posts cannot change cookies", async () => {
-  for (const path of ["/theme", "/skip-intro"]) {
-    const response = await handleRequest(new Request("https://preview.local" + path, { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot, publicEnv);
-    assert.equal(response.status, 403); assert.equal(response.headers.has("set-cookie"), false);
-  }
+  const response = await handleRequest(new Request("https://preview.local/theme", { method: "POST", headers: { Origin: "https://evil.test", "Content-Type": "application/x-www-form-urlencoded" }, body: "theme=light&next=/jobs" }), snapshot, publicEnv);
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.has("set-cookie"), false);
 });
 
 test("served aliases canonicalize before any browser state or upstream lookup", async () => {
@@ -1282,9 +1268,10 @@ test("D-051 display name stays in every page title and header, including unavail
   }
   assert.ok((await renderFailure().text()).includes(FOOTER_DISCLAIMER));
   const unavailable = await handleRequest(new Request("https://preview.local/"), { ok: false }, publicEnv);
-  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.status, 200);
   assert.match(await renderFailure().text(), /<title>[^<]*naukri24x7[^<]*<\/title>/);
   const html = await unavailable.text();
+  assert.match(html, /Live job totals are temporarily unavailable/);
   assert.match(html, /<title>[^<]*naukri24x7[^<]*<\/title>/);
   assert.match(html, /naukri<span>24x7<\/span>/);
   const icon = await text(await get("/favicon.svg"));
@@ -1294,7 +1281,7 @@ test("D-051 display name stays in every page title and header, including unavail
  test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account settings/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|What we serve|How it works|Experience/);}});
 
 test("D-072 black and orange tokens, theme-color and favicon", async () => {
-  const dark = await text(await anonymousHome("naukri247_intro=1"));
+  const dark = await text(await anonymousHome());
   assert.match(dark, /data-theme="dark"/);
   assert.match(dark, /name="theme-color" content="#101012"/);
   assert.match(dark, /--bg: #101012;/);
@@ -1312,7 +1299,7 @@ test("D-072 black and orange tokens, theme-color and favicon", async () => {
   assert.match(dark, /url\("\/check\.svg"\)/);
   assert.match(dark, /url\("\/check-light\.svg"\)/);
   assert.equal(dark.includes("data:image"), false);
-  const home = await anonymousHome("naukri247_intro=1");
+  const home = await anonymousHome();
   const policy = home.headers.get("content-security-policy") ?? "";
   assert.match(policy, /img-src 'self'/);
   assert.equal(policy.includes("data:"), false);
