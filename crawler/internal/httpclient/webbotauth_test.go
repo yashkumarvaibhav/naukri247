@@ -172,6 +172,40 @@ func TestWebBotAuthResignsRobotsRedirectForBothWires(t *testing.T) {
 	}
 }
 
+func TestWebBotAuthReusesGoConnection(t *testing.T) {
+	type request struct {
+		remoteAddr string
+		signature  string
+	}
+	requests := make(chan request, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if robotsAllowAll(w, r) {
+			return
+		}
+		requests <- request{r.RemoteAddr, r.Header.Get("Signature")}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+
+	client := New(Options{WebBotAuth: rfc8037Signer(t), UserAgent: version.UserAgent, HostRPS: 1000})
+	for _, path := range []string{"/jobs/first", "/jobs/second"} {
+		res, err := client.Get(context.Background(), server.URL+path, nil)
+		if err != nil || res.Status != http.StatusOK || string(res.Body) != "ok" {
+			t.Fatalf("%s: status=%d body=%q err=%v", path, res.Status, res.Body, err)
+		}
+	}
+	if len(requests) != 2 {
+		t.Fatalf("received %d job requests, want 2", len(requests))
+	}
+	first, second := <-requests, <-requests
+	if first.signature == "" || second.signature == "" || first.signature == second.signature {
+		t.Fatal("expected a fresh signature on each job request")
+	}
+	if first.remoteAddr != second.remoteAddr {
+		t.Fatalf("job requests used different TCP connections: %s and %s", first.remoteAddr, second.remoteAddr)
+	}
+}
+
 func TestCurlOmitsSignatureHeadersFromArgs(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "https://example.com/jobs", nil)
 	signer := rfc8037Signer(t)

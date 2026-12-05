@@ -270,8 +270,6 @@ func New(opt Options) *Client {
 		MaxIdleConnsPerHost: opt.HostConcurrency,
 		IdleConnTimeout:     30 * time.Second,
 		DisableCompression:  true, // we count wire bytes and gunzip ourselves
-		// Do not let net/http replay a signed request on a stale pooled connection.
-		DisableKeepAlives: opt.WebBotAuth != nil,
 		// HTTP/1.1 only. HTTP/2 connections from this network sit open until the
 		// client timeout, which stalls a whole host behind two dead sockets.
 		ForceAttemptHTTP2: false,
