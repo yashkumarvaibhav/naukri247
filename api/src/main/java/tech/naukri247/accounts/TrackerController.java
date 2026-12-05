@@ -64,6 +64,26 @@ final class TrackerController {
     return tracker.update(AccountController.session(req), entryId(id), body(req));
   }
 
+  @PutMapping("/{id}/timeline/{version}")
+  Map<String, Object> correctDate(
+      HttpServletRequest req, @PathVariable String id, @PathVariable String version)
+      throws IOException {
+    int step;
+    try {
+      step = Integer.parseInt(version);
+    } catch (NumberFormatException e) {
+      throw new ApiError(404, "not_found");
+    }
+    if (step < 1 || !Integer.toString(step).equals(version)) throw new ApiError(404, "not_found");
+    return tracker.correctDate(AccountController.session(req), entryId(id), step, body(req));
+  }
+
+  @PutMapping("/{id}/no-reply-dismissal")
+  Map<String, Object> dismissNoReply(HttpServletRequest req, @PathVariable String id)
+      throws IOException {
+    return tracker.dismissNoReply(AccountController.session(req), entryId(id), body(req));
+  }
+
   @DeleteMapping("/{id}")
   Map<String, Object> delete(HttpServletRequest req, @PathVariable String id) {
     tracker.delete(AccountController.session(req), entryId(id));
