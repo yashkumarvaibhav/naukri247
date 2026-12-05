@@ -7,7 +7,7 @@
   },
   "scripts": {
     "prepare:fixture": "node --experimental-strip-types scripts/prepare-snapshot.ts --fixture",
-    "prepare:review": "node --experimental-strip-types scripts/prepare-snapshot.ts --review",
+    "prepare:empty": "node --experimental-strip-types scripts/prepare-snapshot.ts --empty",
     "test": "node --experimental-strip-types --test src/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "cf build",

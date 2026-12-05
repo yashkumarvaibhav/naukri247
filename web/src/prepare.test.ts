@@ -20,7 +20,7 @@ function run(args: string[], env: NodeJS.ProcessEnv = process.env): ReturnType<t
   });
 }
 
-test("fixture preparation and failed review only touch their isolated output", (t) => {
+test("fixture preparation and refused historical import only touch their isolated output", (t) => {
   const outDir = mkdtempSync(join(tmpdir(), "naukri247-prepare-"));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
   const liveSnapshot = new URL("../data/preview-snapshot.json", import.meta.url);
@@ -41,7 +41,7 @@ test("fixture preparation and failed review only touch their isolated output", (
   assert.equal(meta.jobCount, 14);
   assert.equal(meta.sourceName, "preview-snapshot.json");
   // Failure must preserve existing output, even when it is not the fixture we just prepared.
-  const sentinel = Buffer.from("previously prepared review bytes\n");
+  const sentinel = Buffer.from("private-snapshot-marker\n");
   writeFileSync(join(outDir, "preview-snapshot.json"), sentinel);
   const rejected = run(["--review", "--out-dir", outDir], { ...process.env, NAUKRI247_SNAPSHOT: fixturePath });
   assert.notEqual(rejected.status, 0);
@@ -54,7 +54,7 @@ test("fixture preparation and failed review only touch their isolated output", (
 test("generated snapshot data is not tracked", () => {
   const listed = spawnSync("git", ["ls-files"], { cwd: repoRoot, encoding: "utf8" });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout.includes("naukri247-jobs-preview-2026-11-04.json"), false);
+  assert.doesNotMatch(listed.stdout, /naukri247-jobs-preview-2026-11-04\.json|web\/release\/approved-snapshot\.json\.gz/);
   assert.equal(listed.stdout.includes("web/data/preview-snapshot.json"), false);
   assert.equal(listed.stdout.includes("web/data/snapshot-meta.json"), false);
   const ignored = spawnSync("git", ["check-ignore", "web/data/preview-snapshot.json", "web/data/snapshot-meta.json"], {

@@ -9,8 +9,8 @@ claim is made here. Résumé import, in-app deletion, R2 backups and search/matc
 
 ## 1. Freeze and obtain one candidate (no provider changes)
 
-Record the audited full 40-character SHA, its three green Actions URLs (api/web/crawler), jar SHA256, approved
-snapshot SHA256, and previous Worker version ID in the release record. Use the **same SHA** for API and Worker.
+Record the audited full 40-character SHA, its three green Actions URLs (api/web/crawler), jar SHA256, empty catalog
+input SHA256, and previous Worker version ID in the release record. Use the **same SHA** for API and Worker.
 Do not rebuild on the laptop. The ordinary push workflows need no provider credentials and never deploy.
 Artifacts expire after 7 days: if expired, rerun the same SHA in Actions; do not silently rebuild another commit.
 
@@ -29,9 +29,8 @@ cat /tmp/naukri247-release/api/release-sha.txt
 Expected: checksum OK; release-sha.txt equals the audited SHA. The manual `release-worker.yml` workflow (§6)
 selects and downloads the exact Worker artifact in Actions; do not install npm tooling on the laptop. It restores `data/` and
 `.cloudflare/output/v0/` relative to `web/` (include hidden files). `data/release-candidate.json` records its
-SHA and every output-file hash. The compressed `web/release/approved-snapshot.json.gz` contains public job
-records only, copied from the accepted 2026-11-04 review snapshot. Actions checks the original digest
-`51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2` and 3,494 jobs before building it.
+SHA and every output-file hash. Production Actions prepares and verifies the exact empty catalog input
+using `npm run prepare:empty`. The candidate includes that input and its metadata for the release guard.
 Connected browsers use synthetic jobs/accounts with fake loopback providers in both dev and production builds.
 Brand fonts are bundled from pinned Fontsource packages and served on Cloudflare; ordinary page views make no
 Google Fonts requests. `/fonts/licenses.txt` preserves the SIL Open Font License notices.
@@ -207,7 +206,7 @@ timestamp. Older rows stay null; do not backfill them.
 3. Check as the API login: `SELECT refreshed_at FROM jobs.catalog_status;` returns one row (null until a
    qualifying pass from this writer), and `SELECT catalog_refreshed_at FROM jobs.crawl_runs;` is denied.
 4. Only then install the API jar that selects the view. Until 013 is applied, `/api/stats` fails and the
-   landing page uses its existing fallback (last cached totals, otherwise the dated packaged snapshot).
+   landing page uses its existing fallback (last cached totals, otherwise a temporary totals-unavailable message).
    Signed-in job reads do not use this view. Rollback of the API does not require dropping 013.
 
 The next uncancelled, unfiltered pass that completes at least 50% of its scheduled boards sets the timestamp.

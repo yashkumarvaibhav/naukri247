@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { releasePreview } from "../scripts/release-preview.ts";
-import { REVIEW_SNAPSHOT_JOBS, REVIEW_SNAPSHOT_SHA256 } from "./review.ts";
+
 
 const fixture = readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url));
 
@@ -12,32 +12,28 @@ for (const scenario of ["missing", "fixture", "tampered", "bad-schema"] as const
   test(`release refuses ${scenario} data before calling the uploader`, (t) => {
     const dataDir = mkdtempSync(join(tmpdir(), "naukri247-release-"));
     t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+    const approved = emptyInput();
     if (scenario !== "missing") {
-      let bytes = fixture;
-      if (scenario === "tampered") bytes = Buffer.concat([fixture, Buffer.from("\n")]);
-      if (scenario === "bad-schema") bytes = Buffer.from(fixture.toString().replace('"schemaVersion": 1', '"schemaVersion": 2'));
+      let bytes = approved.bytes;
+      if (scenario === "fixture") bytes = fixture;
+      if (scenario === "tampered") bytes = Buffer.concat([bytes, Buffer.from("\n")]);
+      if (scenario === "bad-schema") bytes = Buffer.from(bytes.toString().replace('"schemaVersion":1', '"schemaVersion":2'));
       writeFileSync(join(dataDir, "preview-snapshot.json"), bytes);
     }
     // A forged sidecar must not make fixture/tampered bytes eligible for release.
-    writeFileSync(join(dataDir, "snapshot-meta.json"), JSON.stringify({
-      sha256: REVIEW_SNAPSHOT_SHA256,
-      schemaVersion: 1,
-      jobCount: REVIEW_SNAPSHOT_JOBS,
-      sourceName: "review.json",
-    }));
+    writeFileSync(join(dataDir, "snapshot-meta.json"), approved.meta);
     let uploads = 0;
-    const reason = scenario === "missing" ? /ENOENT/ : scenario === "bad-schema" ? /schemaVersion/ : /Release refused: packaged snapshot/;
+    const reason = scenario === "missing" ? /ENOENT/ : /packaged snapshot/;
     assert.throws(() => releasePreview(dataDir, () => { uploads += 1; }), reason);
     assert.equal(uploads, 0);
   });
 }
 
-// Release-level tests use the exact approved public input, fake build files and a stub uploader.
+// Release-level tests use the approved empty input, fake build files and a stub uploader.
 // No Cloudflare/API/provider calls occur in these tests.
 import { mkdirSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
-import { createHash } from "node:crypto";
 import { apiReady, deployedVersion, releaseProduction } from "../scripts/release-preview.ts";
+import { emptyInput } from "../scripts/build-snapshot.ts";
 import { sealCandidate } from "../scripts/release-candidate.ts";
 const SHA="0123456789012345678901234567890123456789";
 const VERSION="01234567-0123-4567-89ab-012345678901";
@@ -50,9 +46,9 @@ const good:typeof fetch=async(_url,init)=>{
 test("approved candidate uploads only after same-SHA health and returns deployed version",async t=>{
   const dir=mkdtempSync(join(tmpdir(),"naukri247-release-positive-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const data=join(dir,"data"),out=join(dir,"output");mkdirSync(data);mkdirSync(join(out,"workers"),{recursive:true});
-  const bytes=gunzipSync(readFileSync(new URL("../release/approved-snapshot.json.gz",import.meta.url)));
+  const {bytes,meta}=emptyInput();
   writeFileSync(join(data,"preview-snapshot.json"),bytes);
-  writeFileSync(join(data,"snapshot-meta.json"),JSON.stringify({sha256:createHash("sha256").update(bytes).digest("hex"),jobCount:3494,schemaVersion:1,sourceName:"approved.json"}));
+  writeFileSync(join(data,"snapshot-meta.json"),meta);
   writeFileSync(join(out,"config.json"),"{}");writeFileSync(join(out,"workers","index.js"),"export default {}");
   sealCandidate(data,out,SHA);
   let uploads=0,probes=0;

@@ -66,12 +66,11 @@ jobs:
             web/playwright-report/
           retention-days: 7
 
-      - name: Package approved release input (never upload)
+      - name: Package the empty production fallback
         run: |
-          gzip -dc release/approved-snapshot.json.gz > "$RUNNER_TEMP/naukri247-approved-snapshot.json"
-          NAUKRI247_SNAPSHOT="$RUNNER_TEMP/naukri247-approved-snapshot.json" npm run prepare:review
+          npm run prepare:empty
           npm run build
-          node --experimental-strip-types scripts/check-private-output.ts
+          node --experimental-strip-types scripts/check-private-output.ts --release
           node --experimental-strip-types scripts/release-candidate.ts
       - name: Save prebuilt Worker release candidate
         uses: actions/upload-artifact@v4
@@ -80,7 +79,9 @@ jobs:
           include-hidden-files: true
           path: |
             web/.cloudflare/output/v0/
-            web/data/
+            web/data/preview-snapshot.json
+            web/data/snapshot-meta.json
+            web/data/release-candidate.json
           retention-days: 7
 
   release-gate-probe:

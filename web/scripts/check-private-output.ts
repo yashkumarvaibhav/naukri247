@@ -1,5 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { verifyBuildInput } from "./build-snapshot.ts";
+
+verifyBuildInput("data", process.argv.includes("--release"));
 
 const root = ".cloudflare/output/v0";
 async function files(path: string): Promise<string[]> {

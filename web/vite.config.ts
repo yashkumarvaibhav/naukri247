@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { SNAPSHOT_FILE, verifyBuildInput } from "./scripts/build-snapshot.ts";
 import { FONT_SOURCES } from "./src/fonts.ts";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
@@ -34,8 +35,10 @@ export default defineConfig({
         const file = Object.hasOwn(privateInputs, id.slice(1)) ? privateInputs[id.slice(1)] : undefined;
         if (!id.startsWith("\0") || !file) return null;
         if (this.environment.name !== "ssr") throw new Error("Snapshot data is private to the Worker");
-        const path = resolve(process.cwd(), file); this.addWatchFile(path);
-        return "export default " + JSON.stringify(JSON.parse(await readFile(path, "utf8"))) + ";";
+        const input = verifyBuildInput(resolve(process.cwd(), "data"), false);
+        for (const path of Object.values(privateInputs)) this.addWatchFile(resolve(process.cwd(), path));
+        const bytes = file.endsWith(SNAPSHOT_FILE) ? input.bytes : input.meta;
+        return "export default " + JSON.stringify(JSON.parse(bytes.toString("utf8"))) + ";";
       },
     },
     cloudflare(),

@@ -1,7 +1,7 @@
 # naukri247 website preview
 
-Authenticated browsing uses one approved snapshot, packaged into the Worker from gitignored `web/data/`. GitHub Actions
-uses the 14-job `fixtures/preview-snapshot.json`; the 3,494-job review snapshot is never committed.
+Authenticated browsing uses the live jobs API. Production builds contain an empty catalog input. GitHub Actions
+uses the authored 14-job fixture for local browser tests.
 
 ## Validation — GitHub Actions only
 
@@ -18,7 +18,7 @@ npm run test:browser
 ```
 
 The workflow hashes `data/preview-snapshot.json` and `data/snapshot-meta.json` before/after unit tests. Snapshot
-preparation tests use their own temporary directories through `--out-dir`; they preserve normal review inputs,
+preparation tests use their own temporary directories through `--out-dir`; they preserve the default build inputs,
 including on a rejected preparation. Browser tests run the actual Worker handler through the local Cloudflare
 Vite environment in CI and save six screenshots plus the Playwright report as a seven-day Actions artifact.
 These cover 360px/1280px layouts, keyboard filtering/apply focus, remembered theme and reduced motion. They do not
@@ -26,30 +26,27 @@ establish full WCAG compliance or a phone LCP measurement.
 
 ## Review and later release
 
-The allowlisted source is `../research/preview/naukri247-jobs-preview-2026-11-04.json` relative to the repo root
-(override the source path with `NAUKRI247_SNAPSHOT`). `npm run prepare:review` accepts only schemaVersion 1,
-3,494 jobs and SHA-256 `51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2`.
+Release CI runs `npm run prepare:empty` and seals the Worker build with its empty input. The build accepts
+only those bytes or the authored CI fixture.
 
 After audit, merge and separate environment/provider rollout approval, use the checked-in manual Actions runner:
 
 ```sh
 gh workflow run release-worker.yml --ref main -f sha=REPLACE_WITH_AUDITED_40_CHARACTER_SHA
-# Approve naukri247-production through the run's Review deployments UI.
+# The owner's manual dispatch from main is the approval.
 ```
 
-It pins that SHA's sealed artifact and requires green API/web/crawler CI, owner-only environment approval,
+It pins that SHA's sealed artifact and requires green API/web/crawler CI, owner-only manual approval,
 snapshot/file hashes and same-SHA live API health. Actions installs the locked CLI and runs `cf deploy --prebuilt`;
-nothing is installed or executed on the laptop. `rollback-worker.yml` accepts only a version UUID under the same
-environment. Full prerequisites, exact secret names, token permissions, GitHub private-plan limits and commands
+nothing is installed or executed on the laptop. `rollback-worker.yml` accepts only a version UUID under the same owner gate. Full prerequisites, exact secret names, token permissions, GitHub private-plan limits and commands
 are in root `docs/RELEASE.md`. No environment or production secret was created by this source task.
 
 The configured Worker is `naukri247-preview` on account `606d0096e033a770d2bf92ce8e4501b4`, already associated with
-`https://naukri247.tech` and `https://www.naukri247.tech`. This task does not deploy or change any route/DNS/email
-record. The recovered public-only Worker stays serving until a later authorized release.
+`https://naukri247.tech` and `https://www.naukri247.tech`. Deployments follow the owner runbook.
 
 The current UI retains cards, mobile filter disclosure, orange controls, reduced motion and a remembered light
 theme. The detailed timestamp/hash panel and pause button remain removed per the user's 2026-11-04 choices.
-Export time and last full crawl remain separate in the snapshot; the list is not a live feed or personalized search.
+
 
 
 ## Separate authentication (04a-r, not deployed)

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { employerApplyUrl } from "./apply.ts";
-import { REVIEW_SNAPSHOT_JOBS, REVIEW_SNAPSHOT_SCHEMA, REVIEW_SNAPSHOT_SHA256 } from "./review.ts";
 import { SnapshotError, loadPreview, parseSnapshot } from "./snapshot.ts";
 import { formatIst } from "./time.ts";
 
@@ -10,12 +9,6 @@ const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json",
   jobs: unknown[];
   schemaVersion: number;
 };
-
-test("the review allowlist is the 2026-11-04 snapshot", () => {
-  assert.equal(REVIEW_SNAPSHOT_SHA256, "51eac8f6f64776b7fabf84f97bcb762045446860707c49a411257006c16e45c2");
-  assert.equal(REVIEW_SNAPSHOT_JOBS, 3494);
-  assert.equal(REVIEW_SNAPSHOT_SCHEMA, 1);
-});
 
 test("snapshot and crawl times stay distinct in IST", () => {
   assert.equal(formatIst("2026-11-04T01:01:53.92181+00:00"), "2026-11-04 06:31 IST");
