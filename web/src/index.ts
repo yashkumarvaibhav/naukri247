@@ -10,7 +10,8 @@ const loaded = loadPreview(snapshotJson, metaJson);
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const logPath = path.startsWith("/api/tracker") ? "/api/tracker"
+    const logPath = path.startsWith("/jobs/") ? "/jobs/:id"
+      : path.startsWith("/api/tracker") ? "/api/tracker"
       : path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path;
     const started = Date.now();
     try {

@@ -388,7 +388,7 @@ test("saved jobs list and panel keep both palettes readable", async ({ page, con
     await expect(page.locator(".cards > .card").first()).toBeVisible();
     await expectPalette(page, `saved jobs ${theme}`);
     await shot(page, info, `theme-saved-jobs-${theme}`);
-    await page.goto("/jobs/soft-paypal");
+    await page.goto("/jobs/9001");
     await expect(page.locator("#job-panel")).toBeVisible();
     await expectPalette(page, `saved panel ${theme}`);
     await shot(page, info, `theme-saved-panel-${theme}`);

@@ -79,8 +79,8 @@ function parseDomains(value: unknown, index: number): Domain[] {
   return domains;
 }
 
-function parseJob(value: unknown, index: number): PreviewJob {
-  if (!isRecord(value) || (!exactKeys(value, JOB_KEYS) && !exactKeys(value, JOB_KEYS_WITH_CHECK))) {
+function parseJob(value: unknown, index: number, privateCatalog = false): PreviewJob {
+  if (!isRecord(value) || !(exactKeys(value, JOB_KEYS_WITH_CHECK) || (!privateCatalog && exactKeys(value, JOB_KEYS)))) {
     throw new SnapshotError(`jobs[${index}] has unexpected or missing fields`);
   }
   if (typeof value.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.id)) {
@@ -111,7 +111,7 @@ function parseJob(value: unknown, index: number): PreviewJob {
   if (!isYear(value.experienceMin) || !isYear(value.experienceMax)) {
     throw new SnapshotError(`jobs[${index}] has an experience bound this preview cannot read`);
   }
-  const checked = value.lastCheckedAt;
+  const checked = privateCatalog && value.lastCheckedAt === null ? undefined : value.lastCheckedAt;
   if (checked !== undefined && !isTimestamp(checked)) {
     throw new SnapshotError(`jobs[${index}] has a last-checked time this preview cannot read`);
   }
@@ -188,6 +188,78 @@ export function loadPreview(snapshot: unknown, meta: unknown): LoadedPreview {
 }
 
 /** Saved jobs carry no hiring system, so they keep the shorter seven-day window. */
-export function visibleSavedJobs(snapshot: PreviewSnapshot, now: number): PreviewJob[] {
+export function visibleSavedJobs(snapshot: { jobs: PreviewJob[] }, now: number): PreviewJob[] {
   return snapshot.jobs.filter((job) => checkedAge(job.lastCheckedAt, now) <= 7);
+}
+
+export interface SavedCatalog {
+  exportedAt: string;
+  jobs: PreviewJob[];
+}
+
+const CATALOG_KEYS = ["schemaVersion", "exportedAt", "refreshedAt", "jobCount", "jobs"];
+const MAX_CATALOG_JOBS = 20_000;
+const MAX_CATALOG_BYTES = 8 * 1024 * 1024;
+
+// Files use UTC and may carry PostgreSQL microseconds or JVM nanoseconds. Normalize to the
+// same sortable form, validating the calendar date before comparing sub-millisecond times.
+function utcOrder(value: unknown): string {
+  if (typeof value !== "string") throw new SnapshotError("invalid catalog timestamp");
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(value);
+  const stamp = Date.parse(value);
+  if (!match || value.startsWith("0000") || !Number.isFinite(stamp) ||
+      new Date(stamp).toISOString().slice(0, 19) !== match[1]) throw new SnapshotError("invalid catalog timestamp");
+  return match[1] + "." + (match[2] ?? "").padEnd(9, "0");
+}
+
+export function parseOutageCatalog(value: unknown, now: number): SavedCatalog {
+  if (!isRecord(value) || !exactKeys(value, CATALOG_KEYS) || value.schemaVersion !== 1 ||
+      !Array.isArray(value.jobs) || value.jobs.length > MAX_CATALOG_JOBS || value.jobCount !== value.jobs.length)
+    throw new SnapshotError("invalid outage catalog envelope");
+  const exportedAt = value.exportedAt;
+  if (typeof exportedAt !== "string") throw new SnapshotError("invalid export timestamp");
+  const exported = utcOrder(exportedAt);
+  if (utcOrder(value.refreshedAt) > exported || exported > utcOrder(new Date(now).toISOString()))
+    throw new SnapshotError("invalid catalog timestamp order");
+  const seen = new Set<string>();
+  const jobs = value.jobs.map((item, index) => {
+    const job = parseJob(item, index, true);
+    if (!/^[1-9]\d{0,18}$/.test(job.id) || seen.has(job.id) ||
+        (job.lastCheckedAt !== undefined && utcOrder(job.lastCheckedAt) > exported))
+      throw new SnapshotError("invalid catalog row");
+    if (job.postedAt !== null) utcOrder(job.postedAt);
+    seen.add(job.id);
+    return job;
+  });
+  return { exportedAt, jobs };
+}
+
+/** Only fully received, bounded and digest-verified bytes are passed to the schema parser. */
+export async function readOutageCatalog(response: Response): Promise<unknown> {
+  const sha = response.headers.get("X-Naukri247-Snapshot-SHA256");
+  if (!sha || !/^[a-f0-9]{64}$/.test(sha) || !response.body ||
+      !(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
+    return undefined;
+  const declared = response.headers.get("content-length");
+  const length = declared === null ? MAX_CATALOG_BYTES : Number(declared);
+  if (!Number.isInteger(length) || length <= 0 || length > MAX_CATALOG_BYTES) return undefined;
+  const bytes = new Uint8Array(length);
+  const reader = response.body.getReader();
+  let received = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      if (received + part.value.byteLength > length) return undefined;
+      bytes.set(part.value, received);
+      received += part.value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  if (declared !== null && received !== length) return undefined;
+  const payload = bytes.subarray(0, received);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", payload));
+  if (Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("") !== sha) return undefined;
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload));
 }

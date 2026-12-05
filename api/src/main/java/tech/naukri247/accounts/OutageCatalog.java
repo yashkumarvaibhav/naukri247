@@ -1,0 +1,271 @@
+package tech.naukri247.accounts;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.*;
+import javax.sql.DataSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Local, private copy of the published projection. The crawler's committed status is the trigger. */
+@Component
+final class OutageCatalog {
+  static final int MAX_BYTES = 8 * 1024 * 1024, MAX_JOBS = 20_000;
+  static final String FILE = "outage-catalog.v1";
+  private static final int HEADER_BYTES = 65; // SHA-256 hex and newline.
+  private static final Set<java.nio.file.attribute.PosixFilePermission> DIRECTORY_MODE =
+      PosixFilePermissions.fromString("rwx------");
+  private static final Set<java.nio.file.attribute.PosixFilePermission> FILE_MODE =
+      PosixFilePermissions.fromString("rw-------");
+  private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
+  private static final Instant END = Instant.parse("+10000-01-01T00:00:00Z");
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
+  private static final String EXPORT_SQL =
+      """
+      SELECT id,title,company,domains,apply_url,posted_at,locations,
+             experience_min,experience_max,last_checked_at
+      FROM jobs.published_jobs ORDER BY id LIMIT ?
+      """;
+
+  private final JdbcTemplate sql;
+  private final TransactionTemplate read;
+  private final Path directory;
+  private final boolean enabled;
+  private Cache cached;
+
+  record Copy(Instant refreshedAt, String digest, byte[] payload) {}
+
+  private record Cache(Object key, java.nio.file.attribute.FileTime modified, long size, Copy copy) {}
+
+  private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
+
+  private record SavedJob(
+      String id, String title, String company, List<String> domains, String applyUrl,
+      String postedAt, List<String> locations, Integer experienceMin, Integer experienceMax,
+      String lastCheckedAt) {}
+
+  OutageCatalog(
+      DataSource dataSource,
+      org.springframework.transaction.PlatformTransactionManager manager,
+      @Value("${NAUKRI247_OUTAGE_CATALOG_ENABLED:false}") boolean enabled,
+      @Value("${STATE_DIRECTORY:/var/lib/naukri247-outage-catalog}") String stateDirectory) {
+    this.enabled = enabled;
+    directory = Path.of(stateDirectory);
+    sql = new JdbcTemplate(dataSource);
+    sql.setFetchSize(64);
+    read = new TransactionTemplate(manager);
+    read.setReadOnly(true);
+    read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    read.setTimeout(10);
+  }
+
+  @Scheduled(initialDelayString = "PT5S", fixedDelayString = "${naukri247.outage-catalog.poll-delay:PT5M}")
+  void refreshScheduled() {
+    if (!enabled) return;
+    try {
+      if (refresh()) LOG.info("Outage catalog refreshed");
+    } catch (Exception e) {
+      // SQL/Jackson/filesystem exception messages can include input or paths.
+      LOG.warn("Outage catalog refresh failed");
+    }
+  }
+
+  boolean refresh() throws IOException {
+    if (!enabled) return false;
+    requirePrivateDirectory();
+    Path lockPath = directory.resolve("refresh.lock");
+    try (var channel = FileChannel.open(
+        lockPath, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+        PosixFilePermissions.asFileAttribute(FILE_MODE))) {
+      try (var lock = channel.tryLock()) {
+        if (lock == null) return false;
+        Copy current = latest();
+        // The timestamp and every job come from the same committed DB snapshot. A failed query,
+        // row validation or transaction ends before a candidate can replace the file.
+        Export export = read.execute(status -> export(current));
+        if (export == null) return false;
+        publish(export);
+        return true;
+      }
+    } catch (OverlappingFileLockException busy) {
+      return false;
+    }
+  }
+
+  private Export export(Copy current) {
+    Instant refreshedAt = sql.queryForObject(
+        Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
+    if (refreshedAt == null || (current != null && !refreshedAt.isAfter(current.refreshedAt())))
+      return null;
+    if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
+
+    var rows = new ByteArrayOutputStream();
+    int count = 0;
+    var ids = new HashSet<String>();
+    try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
+      var found = stream.iterator();
+      while (found.hasNext()) {
+        if (++count > MAX_JOBS) throw new IllegalArgumentException("catalog row limit");
+        SavedJob job = found.next();
+        if (!ids.add(job.id())) throw new IllegalArgumentException("duplicate catalog id");
+        byte[] bytes = JSON.writeValueAsBytes(job);
+        if (rows.size() + bytes.length + 1 > MAX_BYTES - 512)
+          throw new IllegalArgumentException("catalog byte limit");
+        if (count > 1) rows.write(',');
+        rows.writeBytes(bytes);
+      }
+    }
+    return new Export(refreshedAt, count, rows);
+  }
+
+  private static SavedJob savedJob(ResultSet row) throws SQLException {
+    long id = row.getLong("id");
+    List<String> domains = Jobs.domains(row.getArray("domains"));
+    Instant checked = timestamp(row, "last_checked_at");
+    if (id <= 0 || domains.isEmpty() || (checked != null && checked.isAfter(Instant.now())))
+      throw new IllegalArgumentException("invalid published job");
+    Instant posted = timestamp(row, "posted_at");
+    return new SavedJob(
+        Long.toString(id),
+        Jobs.clip(row.getString("title"), 300, "Untitled role"),
+        Jobs.clip(row.getString("company"), 200, "Company not stated"),
+        domains,
+        applyUrl(row.getString("apply_url")),
+        posted == null ? null : posted.toString(),
+        Jobs.locations(row.getArray("locations")),
+        Jobs.year(row.getObject("experience_min", Integer.class)),
+        Jobs.year(row.getObject("experience_max", Integer.class)),
+        checked == null ? null : checked.toString());
+  }
+
+  private static String applyUrl(String raw) {
+    if (raw == null || raw.length() > 2000) return "";
+    try {
+      URI url = URI.create(raw);
+      if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null
+          && url.getRawUserInfo() == null) return raw;
+    } catch (IllegalArgumentException ignored) {
+      // An unreadable destination has no Apply link.
+    }
+    return "";
+  }
+
+  private static Instant timestamp(ResultSet row, String column) throws SQLException {
+    OffsetDateTime time = row.getObject(column, OffsetDateTime.class);
+    return time == null ? null : supported(time.toInstant());
+  }
+
+  private static Instant supported(Instant time) {
+    if (time.isBefore(FIRST) || !time.isBefore(END))
+      throw new IllegalArgumentException("unsupported timestamp");
+    return time;
+  }
+
+  private void publish(Export export) throws IOException {
+    Instant exportedAt = Instant.now();
+    var body = new ByteArrayOutputStream(export.rows().size() + 256);
+    body.writeBytes(("""
+        {"schemaVersion":1,"exportedAt":"%s","refreshedAt":"%s","jobCount":%d,"jobs":[
+        """).formatted(exportedAt, export.refreshedAt(), export.count()).getBytes(StandardCharsets.UTF_8));
+    export.rows().writeTo(body);
+    body.writeBytes("]}\n".getBytes(StandardCharsets.UTF_8));
+    byte[] payload = body.toByteArray();
+    String digest = digest(payload);
+    // Validate the same bytes the reader will consume before changing the visible version.
+    inspect(payload, digest);
+    Path temp = Files.createTempFile(directory, "outage-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
+    try {
+      try (var file = new java.io.FileOutputStream(temp.toFile())) {
+        file.write((digest + "\n").getBytes(StandardCharsets.US_ASCII));
+        file.write(payload);
+        file.getFD().sync();
+      }
+      Files.move(temp, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      // Persist the rename as well as the file contents on the VM filesystem.
+      try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
+        parent.force(true);
+      }
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  synchronized Copy latest() {
+    if (!enabled) return null;
+    try {
+      requirePrivateDirectory();
+      Path file = directory.resolve(FILE);
+      var attrs = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!attrs.isRegularFile() || !attrs.permissions().equals(FILE_MODE)
+          || attrs.size() <= HEADER_BYTES || attrs.size() > HEADER_BYTES + MAX_BYTES)
+        return null;
+      if (attrs.fileKey() != null && cached != null && attrs.fileKey().equals(cached.key())
+          && attrs.lastModifiedTime().equals(cached.modified()) && attrs.size() == cached.size())
+        return cached.copy();
+      Copy copy;
+      try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+        byte[] header = in.readNBytes(HEADER_BYTES);
+        if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
+        byte[] payload = in.readNBytes(MAX_BYTES + 1);
+        copy = inspect(payload, new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII));
+      }
+      cached = new Cache(attrs.fileKey(), attrs.lastModifiedTime(), attrs.size(), copy);
+      return copy;
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private void requirePrivateDirectory() throws IOException {
+    if (!directory.isAbsolute()) throw new IOException("absolute private state directory required");
+    var attrs = Files.readAttributes(directory, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    if (!attrs.isDirectory() || !attrs.permissions().equals(DIRECTORY_MODE))
+      throw new IOException("private state directory required");
+  }
+
+  private static Copy inspect(byte[] bytes, String digest) {
+    if (bytes.length == 0 || bytes.length > MAX_BYTES || !digest(bytes).equals(digest))
+      throw new IllegalArgumentException("invalid catalog digest or size");
+    var root = JSON.readTree(bytes);
+    var rows = root.path("jobs");
+    var count = root.path("jobCount");
+    if (!root.isObject() || root.size() != 5 || !root.path("schemaVersion").isIntegralNumber()
+        || !root.path("schemaVersion").canConvertToInt() || root.path("schemaVersion").asInt() != 1 || !rows.isArray()
+        || rows.size() > MAX_JOBS || !count.isIntegralNumber()
+        || !count.canConvertToInt() || count.asInt() != rows.size())
+      throw new IllegalArgumentException("invalid catalog envelope");
+    Instant exportedAt = supported(Instant.parse(root.path("exportedAt").asText()));
+    Instant refreshedAt = supported(Instant.parse(root.path("refreshedAt").asText()));
+    if (refreshedAt.isAfter(exportedAt) || exportedAt.isAfter(Instant.now()))
+      throw new IllegalArgumentException("invalid catalog time");
+    return new Copy(refreshedAt, digest, bytes);
+  }
+
+  private static String digest(byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+}

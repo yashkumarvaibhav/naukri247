@@ -144,7 +144,9 @@ jobs:
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; CREATE SCHEMA jobs AUTHORIZATION naukri247_crawler; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
           (cd crawler && DATABASE_URL='postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser?sslmode=disable' go run ./cmd/naukri247 migrate)
           NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
-          NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
+          install -d -m 0700 "$RUNNER_TEMP/naukri247-outage-catalog"
+          NAUKRI247_OUTAGE_CATALOG_ENABLED=true STATE_DIRECTORY="$RUNNER_TEMP/naukri247-outage-catalog" \
+          NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer --naukri247.outage-catalog.poll-delay=PT1S > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do
             if curl -fsS --max-time 2 http://127.0.0.1:8799/ready > /dev/null \
@@ -197,15 +199,39 @@ jobs:
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
         run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
-      - name: Jobs read fails after a valid session, so dev and production show the packaged list with "updated X ago"
+      - name: Refresh the private catalog twice without a release, then exercise a jobs-only outage
         working-directory: web
         env:
           CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
         run: |
+          catalog="$RUNNER_TEMP/naukri247-outage-catalog/outage-catalog.v1"
+          test ! -e "$catalog"
+          for version in Initial Current; do
+            before=$(stat -c %i "$catalog" 2>/dev/null || true)
+            psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -v title="Outage CI $version Private Row" <<'SQL'
+            BEGIN;
+            UPDATE jobs.jobs SET title = :'title' WHERE id = 9024;
+            INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+            VALUES (now(), now(), now(), 'browser-outage-fixture');
+            COMMIT;
+          SQL
+            for attempt in $(seq 1 30); do
+              after=$(stat -c %i "$catalog" 2>/dev/null || true)
+              if [[ -n "$after" && "$after" != "$before" ]]; then break; fi
+              sleep 1
+            done
+            test -n "$after" && test "$after" != "$before"
+          done
+          test "$(stat -c %a "$catalog")" = 600
           psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE SELECT ON jobs.published_jobs FROM naukri247_api'
           NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/jobs-down
           NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/production-jobs-down
           psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON jobs.published_jobs TO naukri247_api'
+          if grep -Fq 'Outage CI Current Private Row' "$RUNNER_TEMP/naukri247-ci-api.log" ||
+             grep -RFq 'Outage CI Current Private Row' .cloudflare/output/v0 data; then
+            echo 'Private catalog marker was written to logs or build input/output'
+            exit 1
+          fi
       - name: Save a valid account session, then prove the stopped API fails closed
         working-directory: web
         run: |

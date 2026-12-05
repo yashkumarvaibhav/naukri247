@@ -26,7 +26,7 @@ export function savedNotice(savedAt: string, now: number = Date.now()): string {
   return `We can't reach our servers right now. You're seeing the saved list, updated ${agoLabel(savedAt, now)}.`;
 }
 
-/** One page of the jobs list, live from the API or from the packaged snapshot. */
+/** One page of the jobs list, live from the API or from the private saved catalog. */
 export interface ListView {
   live: boolean;
   jobs: PreviewJob[];
@@ -38,7 +38,7 @@ export interface ListView {
   nextHref: string | null;
   firstHref: string;
   lastHref: string | null;
-  /** Saved list only: when the packaged snapshot was made. */
+  /** Saved list only: when the catalog was exported. */
   savedAt: string | null;
   /** Saved list only: a job-type filter was asked for, but the snapshot has no job types. */
   typePaused: boolean;
@@ -389,7 +389,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const filtersOn = query.text !== "" || query.field !== "all" || query.jobType !== "all" || query.fresher || query.minRaw !== "" || query.maxRaw !== "" || !query.includeUnknown || query.unrecognizedField || query.unrecognizedType;
   const filtersOpen = filtersOn || query.yearsInvalid || query.orderInvalid ? " checked" : "";
   const filtersMark = filtersOn ? " · on" : "";
-  const lede = view.live ? "" : '<p class="lede">Explore the saved jobs.</p>';
+  const lede = view.savedAt === null ? "" : '<p class="lede">Explore the saved jobs.</p>';
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
   const browse = `<div class="browse" id="job-results">

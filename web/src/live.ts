@@ -1,5 +1,6 @@
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
+import { parseOutageCatalog, readOutageCatalog, type SavedCatalog } from "./snapshot.ts";
 import { DOMAIN_IDS, FRESHER_REASONS, JOB_TYPES } from "./types.ts";
 import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, PreviewJob } from "./types.ts";
 
@@ -12,7 +13,7 @@ export interface LiveList {
 }
 
 /**
- * What the Worker does with an API answer. Only "unavailable" falls back to the packaged list;
+ * What the Worker does with an API answer. Only "unavailable" falls back to the saved catalog;
  * session problems fail closed exactly like /api/auth/me (SPEC §3, D-045).
  */
 export type Live<T> =
@@ -216,7 +217,7 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-async function call<T>(request: Request, env: AccountEnv, upstream: typeof fetch, path: string, parse: (value: unknown) => T | null): Promise<Live<T>> {
+async function call<T>(request: Request, env: AccountEnv, upstream: typeof fetch, path: string, parse: (value: unknown) => T | null, decode = readJson): Promise<Live<T>> {
   const response = await readApi(request, env, upstream, path);
   if (response === null) return { kind: "unavailable" };
   try {
@@ -229,7 +230,7 @@ async function call<T>(request: Request, env: AccountEnv, upstream: typeof fetch
       return { kind: "limited", retry: Number.isInteger(retry) && retry > 0 && retry <= 3600 ? retry : 60 };
     }
     if (response.status !== 200) return { kind: "unavailable" };
-    const value = parse(await readJson(response));
+    const value = parse(await decode(response));
     return value === null ? { kind: "unavailable" } : { kind: "ok", value };
   } catch {
     return { kind: "unavailable" };
@@ -250,4 +251,10 @@ export function fetchLiveJob(request: Request, env: AccountEnv, upstream: typeof
 export function fetchSharedPreview(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<SharedPreview>> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug)) return Promise.resolve({ kind: "not_found" });
   return call(request, env, upstream, `/api/jobs/${slug}/preview`, parseSharedPreview);
+}
+
+export const OUTAGE_CATALOG_PATH = "/api/jobs/outage/catalog";
+
+export function fetchOutageCatalog(request: Request, env: AccountEnv, upstream: typeof fetch, now: () => number): Promise<Live<SavedCatalog>> {
+  return call(request, env, upstream, OUTAGE_CATALOG_PATH, (body) => parseOutageCatalog(body, now()), readOutageCatalog);
 }

@@ -98,7 +98,7 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
   const anonymous = anonymousRead(pathAndQuery);
   if (origin === null || !(anonymous || pathAndQuery.startsWith("/api/jobs"))) return null;
   try {
-    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {

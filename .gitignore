@@ -29,7 +29,9 @@ web/data/*.json
 web/test-results/
 web/playwright-report/
 
-# run outputs
+# private outage data and run outputs
+outage-catalog.v1
+naukri247-outage-catalog/
 out/
 logs/
 *.log

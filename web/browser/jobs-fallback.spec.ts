@@ -3,7 +3,7 @@ import { isolatedSession } from "./auth-fixture.ts";
 import type { Page, TestInfo } from "@playwright/test";
 
 // WE-1 / D-068: CI revokes the API login's SELECT on jobs.published_jobs, so sign-in still works but
-// the jobs read fails. The Worker then shows the packaged snapshot (the CI fixture), never an error page.
+// the jobs read fails. The Worker then shows the runtime catalog exported from authored database fixtures, never an error page.
 test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN !== "1", "Runs only while CI has the jobs read switched off");
 
 async function capture(page: Page, info: TestInfo, name: string): Promise<void> {
@@ -28,8 +28,11 @@ test("a failed jobs read after a valid session shows the saved list with updated
   expect(list?.status()).toBe(200);
   await expect(page.locator(".notice")).toHaveText(NOTICE);
   await expect(page.locator(".lede")).toContainText("Explore the saved jobs.");
-  await expect(page.locator(".cards > .card")).toHaveCount(14);
-  await expect(page.locator(".cards")).not.toContainText("Software Engineering Intern");
+  await expect(page.locator(".cards > .card")).toHaveCount(20);
+  await expect(page.locator(".cards")).not.toContainText("Outage CI Initial Private Row");
+  await page.goto("/jobs?q=Outage+CI+Current");
+  await expect(page.locator(".cards")).toContainText("Outage CI Current Private Row");
+  await page.goto("/jobs");
   await expect(page.locator(".chip.type")).toHaveCount(0);
   await capture(page, info, "fallback-01-list");
 
@@ -41,7 +44,7 @@ test("a failed jobs read after a valid session shows the saved list with updated
 
   await page.goto("/jobs?q=paypal");
   await page.getByRole("link", { name: /Sr Software Engineer/ }).click();
-  await expect(page).toHaveURL(/\/jobs\/soft-paypal\?from=/);
+  await expect(page).toHaveURL(/\/jobs\/9001\?from=/);
   await expect(page.locator(".jobs-intro > .notice")).toHaveText(NOTICE);
   await expect(page.locator("#job-panel .notice")).toHaveText(NOTICE);
   if (info.project.name === "mobile-360") await expect(page.getByRole("separator", { name: "Resize job detail" })).toHaveCount(0);
@@ -50,7 +53,7 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
   await capture(page, info, "fallback-03-job");
 
-  const missing = await page.goto("/jobs/9015");
+  const missing = await page.goto("/jobs/99999");
   expect(missing?.status()).toBe(503);
   await expect(page.getByRole("heading", { name: "Job unavailable right now" })).toBeVisible();
   await expect(page.getByText("We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.")).toBeVisible();
@@ -61,7 +64,7 @@ test("a failed jobs read after a valid session shows the saved list with updated
 });
 
 test("a signed-out shared link does not fall back to the saved job when the preview read fails", async ({ page }, info) => {
-  const response = await page.goto("/jobs/soft-paypal");
+  const response = await page.goto("/jobs/9001");
   expect(response?.status()).toBe(503);
   const html = await page.content();
   for (const forbidden of ["Sr Software Engineer", "PayPal", "Bengaluru", "example.com/jobs/paypal", "Apply on the company", "About the job", "Platform Engineer", "saved list"]) {
@@ -71,6 +74,11 @@ test("a signed-out shared link does not fall back to the saved job when the prev
   await expect(page.getByText("We can't reach our servers right now. Try again in a moment.")).toBeVisible();
   await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
   await expect(page.locator("footer .footer-note")).toContainText("naukri24x7 is not affiliated with the companies listed.");
+  for (const path of ["/", "/coverage", "/api/jobs/outage/catalog", "/data/preview-snapshot.json"]) {
+    const surface = await page.request.get(path);
+    expect(await surface.text()).not.toContain("Outage CI Current Private Row");
+    if (path.startsWith("/api/")) expect(surface.status()).toBe(404);
+  }
   const list = await page.request.get("/jobs?q=paypal", { maxRedirects: 0 });
   expect(list.status()).toBe(303);
   expect(list.headers().location).toContain("/signin?");

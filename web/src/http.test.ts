@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import { handleRequest, jobSignInReturn, renderFailure, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
+import { OUTAGE_CATALOG_PATH } from "./live.ts";
 import type { PreviewJob } from "./types.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8"));
@@ -62,10 +64,30 @@ async function get(path: string, cookie = "", upstream: typeof fetch = apiFetch)
   return handleRequest(new Request(`https://preview.local${path}`, { headers: { cookie: unitCookie + (cookie ? "; " + cookie : "") } }), snapshot, apiEnv, upstream);
 }
 
+function outageRows(checked: string | null) {
+  return (raw as { jobs: PreviewJob[] }).jobs.map((job, index) => ({ ...job, id: String(9001 + index), lastCheckedAt: checked }));
+}
+
+function outagePayload(exportedAt: string, jobs = outageRows(exportedAt)) {
+  return { schemaVersion: 1, exportedAt, refreshedAt: new Date(Date.parse(exportedAt) - 60_000).toISOString(), jobCount: jobs.length, jobs };
+}
+
+function outageResponse(payload: unknown, digest?: string) {
+  const bytes = JSON.stringify(payload);
+  return new Response(bytes, { headers: {
+    "content-type": "application/json",
+    "content-length": String(Buffer.byteLength(bytes)),
+    "x-naukri247-snapshot-sha256": digest ?? createHash("sha256").update(bytes).digest("hex"),
+  } });
+}
+
+const fixtureOutage = () => outageResponse(outagePayload(new Date(Date.now() - 2 * 3_600_000).toISOString()));
+
 /** Session checks still pass, but the jobs read answers `jobs` (a status) or throws (offline). */
-function jobsAnswer(jobs: number | "offline" | "garbage"): typeof fetch {
+function jobsAnswer(jobs: number | "offline" | "garbage", saved = true): typeof fetch {
   return async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname === OUTAGE_CATALOG_PATH) return saved ? fixtureOutage() : new Response(null, { status: 503 });
     if (!url.pathname.startsWith("/api/jobs")) return apiFetch(input, init);
     if (jobs === "offline") throw new Error("offline");
     if (jobs === "garbage") return Response.json({ jobs: "nope" });
@@ -258,12 +280,12 @@ test("a missing snapshot is a calm page, not an empty response", async () => {
   const live = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, apiFetch);
   assert.equal(live.status, 200);
   assert.match(await live.text(), /Sr Software Engineer/);
-  const response = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer(503));
+  const response = await handleRequest(new Request("https://preview.local/jobs", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer(503, false));
   assert.equal(response.status, 503);
   const body = await response.text();
   assert.match(body, /there&#39;s no saved list to show/);
   assert.match(body, /<h1>/);
-  const detail = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer("offline"));
+  const detail = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), { ok: false }, apiEnv, jobsAnswer("offline", false));
   assert.equal(detail.status, 503);
   assert.match(await detail.text(), /this job isn&#39;t in the saved list/);
 });
@@ -437,16 +459,17 @@ test("a panel returns only to a jobs list and a saved detail keeps its own times
   assert.match(kept, /href="\/jobs\?q=paypal&amp;type=internship&amp;page=2" data-panel-close/);
   const jobDown: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname === OUTAGE_CATALOG_PATH) return fixtureOutage();
     if (/^\/api\/jobs\/[^/]+$/.test(url.pathname)) return Response.json({ code: "x" }, { status: 503 });
     return apiFetch(input, init);
   };
-  const mixed = await text(await get("/jobs/soft-paypal", "", jobDown));
+  const mixed = await text(await get("/jobs/9001", "", jobDown));
   assert.match(mixed, /Showing 1–14 of 14/);
   const panelAt = mixed.indexOf('id="job-panel"');
   assert.equal(mixed.slice(0, panelAt).includes("saved list, updated"), false);
   assert.match(mixed.slice(panelAt, mixed.indexOf("</aside>", panelAt)), /saved list, updated \d+ (?:day|days|hour|hours) ago/);
   const savedFragment = await handleRequest(
-    new Request("https://preview.local/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal", { headers: { cookie: unitCookie, "x-naukri247-panel": "1" } }),
+    new Request("https://preview.local/jobs/9001?from=%2Fjobs%3Fq%3Dpaypal", { headers: { cookie: unitCookie, "x-naukri247-panel": "1" } }),
     snapshot,
     apiEnv,
     jobDown,
@@ -699,7 +722,7 @@ test("jobs read failure after a valid session shows the saved list with updated 
     assert.match(body, /The saved list doesn&#39;t have job types, so that filter is paused/);
     assert.match(body, /Showing 1–14 of 14/);
     assert.equal(body.includes('class="chip type"'), false);
-    const detail = await get("/jobs/soft-paypal", "", jobsAnswer(answer));
+    const detail = await get("/jobs/9001", "", jobsAnswer(answer));
     assert.equal(detail.status, 200);
     const page = await detail.text();
     assert.match(page, /You&#39;re seeing the saved list, updated/);
@@ -743,6 +766,106 @@ test("job list/detail require a freshly validated complete server session", asyn
   const nudge = await handleRequest(new Request("https://preview.local/jobs?q=paypal"), snapshot, apiEnv, async () => Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true }));
   assert.match(nudge.headers.get("location")!, /^\/accounts\/welcome\?/);
   const authed = await get("/jobs"); assert.equal(authed.status, 200); assert.match(authed.headers.get("set-cookie")!, /Max-Age=2592000/); assert.equal(authed.headers.get("vary"), "Cookie");
+});
+
+test("the private catalog uses export age and reevaluates seven IST days across midnight", async () => {
+  const exported = "2026-12-05T15:30:00Z";
+  const before = Date.parse("2026-12-05T18:29:59.999Z");
+  const rows = outageRows(null).slice(0, 3);
+  rows[0]!.title = "Private marker, day seven";
+  rows[0]!.lastCheckedAt = "2026-11-27T18:30:00Z"; // 2026-11-28, 00:00 IST
+  rows[1]!.title = "Private marker, day eight";
+  rows[1]!.lastCheckedAt = "2026-11-27T18:29:59.999Z";
+  rows[2]!.title = "Private marker, no confirmation";
+  const payload = outagePayload(exported, rows);
+  let reads = 0;
+  const upstream: typeof fetch = async (input, init) => {
+    if (new URL(String(input)).pathname === OUTAGE_CATALOG_PATH) {
+      reads++;
+      assert.equal(new Headers(init?.headers).get("cookie"), unitCookie);
+      assert.equal(init?.cache, "no-store");
+      return outageResponse(payload);
+    }
+    return jobsAnswer(503)(input, init);
+  };
+  const read = (path: string, now: number) => handleRequest(
+    new Request("https://preview.local" + path, { headers: { cookie: unitCookie } }), snapshot, apiEnv, upstream,
+    undefined, () => now,
+  );
+  const list = await read("/jobs", before);
+  assert.equal(list.status, 200);
+  assert.match(list.headers.get("cache-control")!, /private, no-store/);
+  const html = await list.text();
+  assert.match(html, /Private marker, day seven/);
+  assert.doesNotMatch(html, /Private marker, day eight|no confirmation/);
+  assert.match(html, /saved list, updated/);
+  const noResults = await (await read("/jobs?q=missing", before)).text();
+  assert.ok(noResults.includes(EMPTY_FILTERS_MESSAGE));
+  assert.doesNotMatch(noResults, /saved list, updated/);
+  const detail = await read("/jobs/9001", before);
+  assert.equal(detail.status, 200);
+  assert.match(await detail.text(), /Private marker, day seven/);
+  assert.equal(reads, 3); // detail and its side list share one read
+  for (const path of ["/jobs", "/jobs/9001", "/jobs/9002"]) {
+    const next = await read(path, before + 1);
+    assert.equal(next.status, 503);
+    assert.doesNotMatch(await next.text(), /Private marker|saved list, updated/);
+  }
+  const aged = await get("/jobs?type=internship", "", jobsAnswer(503));
+  assert.match(await aged.text(), /saved list, updated 2 hours ago/);
+});
+
+test("a corrupt, partial, unknown or future-dated catalog cannot supply a saved row", async () => {
+  const exported = new Date(Date.now() - 3_600_000).toISOString();
+  const payload = outagePayload(exported);
+  const job = payload.jobs[0]!;
+  for (const response of [
+    () => outageResponse(payload, "a".repeat(64)),
+    () => outageResponse({ ...payload, schemaVersion: 2 }),
+    () => outageResponse({ ...payload, refreshedAt: new Date(Date.now() + 60_000).toISOString() }),
+    () => outageResponse({ ...payload, exportedAt: "2026-11-31T00:00:00Z" }),
+    () => outageResponse({ ...payload, jobs: payload.jobs.slice(1) }),
+    () => outageResponse({ ...payload, jobs: [payload.jobs[1], ...payload.jobs.slice(1)] }),
+    () => outageResponse({ ...payload, jobs: [{ ...job, lastCheckedAt: "garbage" }, ...payload.jobs.slice(1)] }),
+    () => outageResponse({ ...payload, jobs: [{ ...job, lastCheckedAt: new Date(Date.now() + 1000).toISOString() }, ...payload.jobs.slice(1)] }),
+    () => outageResponse({ ...payload, jobs: [{ ...job, description: "Private marker" }, ...payload.jobs.slice(1)] }),
+    () => new Response('{"jobs":[', { headers: { "content-type": "application/json", "x-naukri247-snapshot-sha256": "a".repeat(64) } }),
+    () => new Response(null, { headers: { "content-type": "application/json", "content-length": "8388609", "x-naukri247-snapshot-sha256": "a".repeat(64) } }),
+  ]) {
+    const result = await get("/jobs", "", async (input, init) =>
+      new URL(String(input)).pathname === OUTAGE_CATALOG_PATH ? response() : jobsAnswer(503)(input, init));
+    assert.equal(result.status, 503);
+    assert.doesNotMatch(await result.text(), /Sr Software Engineer|Private marker|saved list, updated/);
+  }
+});
+
+test("the catalog is fetched only after a valid session and a qualifying jobs error", async () => {
+  for (const [path, session, jobsStatus] of [
+    ["/", undefined, 503], ["/coverage", undefined, 503], ["/jobs/9001", undefined, 503],
+    ["/jobs", undefined, 503], ["/jobs", 503, 503], ["/jobs/9001", 503, 503],
+    ["/jobs", 401, 503], ["/jobs/9001", 401, 503], ["/jobs", 403, 503],
+    ["/jobs", 200, 401], ["/jobs", 200, 403], ["/jobs", 200, 409], ["/jobs", 200, 429],
+    ["/jobs", 200, 200], ["/jobs/9001", 200, 404], [OUTAGE_CATALOG_PATH, 200, 200],
+  ] as const) {
+    let reads = 0;
+    const response = await handleRequest(new Request("https://preview.local" + path, {
+      headers: session === undefined ? {} : { cookie: unitCookie },
+    }), snapshot, apiEnv, async (input, init) => {
+      const api = new URL(String(input)).pathname;
+      if (api === OUTAGE_CATALOG_PATH) { reads++; return fixtureOutage(); }
+      if (api === "/api/auth/me" && session !== undefined && session !== 200) return new Response(null, { status: session });
+      return jobsStatus === 200 ? apiFetch(input, init) : jobsAnswer(jobsStatus)(input, init);
+    });
+    assert.equal(reads, 0, path);
+    assert.doesNotMatch(await response.text(), /saved list, updated/);
+    if (path === OUTAGE_CATALOG_PATH) assert.equal(response.status, 404);
+  }
+  for (const status of [401, 403, 409] as const) {
+    const outcome = await get("/jobs/9001", "", async (input, init) =>
+      new URL(String(input)).pathname === OUTAGE_CATALOG_PATH ? new Response(null, { status }) : jobsAnswer(503)(input, init));
+    assert.equal(outcome.status, 303);
+    assert.equal(await outcome.text(), "");
+  }
 });
 
 test("signed-out single job is title and company, then a safe sign-in return", async () => {

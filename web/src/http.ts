@@ -5,12 +5,12 @@ import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
-import { fetchLiveJob, fetchLiveList, fetchSharedPreview } from "./live.ts";
+import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSharedPreview } from "./live.ts";
 import { edgeCoverageStore, publicCoverage, type CoverageStore } from "./coverage.ts";
 import { edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
-import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot } from "./types.ts";
+import type { JobQuery, LiveJob, PreviewJob } from "./types.ts";
 import {
   CHECK_LIGHT_SVG,
   CHECK_SVG,
@@ -33,7 +33,7 @@ import {
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
 import { KEY_DIRECTORY_PATH, webBotKeyDirectory } from "./web-bot-auth.ts";
-import { visibleSavedJobs, type LoadedPreview } from "./snapshot.ts";
+import { visibleSavedJobs, type LoadedPreview, type SavedCatalog } from "./snapshot.ts";
 
 const BASE = "https://preview.local";
 
@@ -358,9 +358,11 @@ function liveView(query: JobQuery, list: LiveList): ListView {
   };
 }
 
-function savedView(query: JobQuery, snapshot: PreviewSnapshot, now: number, suppressed: Set<string>): ListView {
-  // The packaged snapshot has no job types or cursors: page numbers, and the type filter pauses.
-  const result = queryJobs(visibleSavedJobs(snapshot, now).filter((job) => !suppressed.has(job.id)), query);
+function savedView(query: JobQuery, snapshot: SavedCatalog, now: number, suppressed: Set<string>): ListView | null {
+  const eligible = visibleSavedJobs(snapshot, now).filter((job) => !suppressed.has(job.id));
+  if (eligible.length === 0) return null;
+  // The saved catalog uses page numbers and pauses the type and fresher filters.
+  const result = queryJobs(eligible, query);
   const at = (page: number) => jobsHref(query, { page, after: null, before: null });
   return {
     live: false,
@@ -373,7 +375,7 @@ function savedView(query: JobQuery, snapshot: PreviewSnapshot, now: number, supp
     nextHref: result.problem === "none" && query.page < result.pageCount ? at(query.page + 1) : null,
     firstHref: at(1),
     lastHref: at(result.pageCount),
-    savedAt: snapshot.exportedAt,
+    savedAt: result.jobs.length > 0 ? snapshot.exportedAt : null,
     typePaused: query.jobType !== "all",
   };
 }
@@ -600,6 +602,10 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (path === "/tracker") {
     return new Response(null, { status: 303, headers: { location: "/jobs?pane=tracker", "cache-control": "private, no-store" } });
   }
+  // Load at most one private copy per qualifying request. Both the session check above and
+  // the origin's session check must pass before that copy can be rendered.
+  let catalogRead: Promise<Live<SavedCatalog>> | undefined;
+  const savedCatalog = () => catalogRead ??= fetchOutageCatalog(request, env, accountFetch, now);
   async function savedSuppressions(): Promise<Set<string>> {
     const response = await forwardAccount(new Request(new URL("/api/tracker/suppressed", url), { headers: request.headers }), env, accountFetch);
     if (!response.ok) return new Set();
@@ -617,11 +623,17 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       const denied = closed(live);
       if (denied) return denied;
       if (live.kind === "limited") return limited(live.retry, nonce);
-      if (!loaded.ok) {
-        const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
-        return htmlResponse(body, 503, sessionCookies, false, nonce);
+      const catalog = await savedCatalog();
+      const catalogDenied = closed(catalog);
+      if (catalogDenied) return catalogDenied;
+      if (catalog.kind === "limited") return limited(catalog.retry, nonce);
+      if (catalog.kind === "ok") {
+        const suppressed = await savedSuppressions();
+        const view = savedView(query, catalog.value, now(), suppressed);
+        if (view) return listResponse(view, nonce);
       }
-      return listResponse(savedView(query, loaded.snapshot, now(), await savedSuppressions()), nonce);
+      const body = renderStatus(null, null, chrome, "Job list unavailable", "We can't reach our servers right now, and there's no saved list to show. Try again in a moment.", `<a class="btn" href="/">Home</a>`);
+      return htmlResponse(body, 503, sessionCookies, false, nonce);
     };
     if (!documentRead || fragment) return complete(await liveRead);
     const ready = await beforeWait(liveRead, WAIT_DELAY_MS - (Date.now() - requestStarted));
@@ -666,12 +678,16 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     let savedAt: string | null = null;
     const unavailable = () => respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
     if (live.kind === "ok") job = live.value;
-    else if (!loaded.ok) return unavailable();
     else {
-      const saved = visibleSavedJobs(loaded.snapshot, now()).find((item) => item.id === id);
+      const catalog = await savedCatalog();
+      const catalogDenied = closed(catalog);
+      if (catalogDenied) return catalogDenied;
+      if (catalog.kind === "limited") return limited(catalog.retry);
+      if (catalog.kind !== "ok") return unavailable();
+      const saved = visibleSavedJobs(catalog.value, now()).find((item) => item.id === id);
       if (saved === undefined) return unavailable();
       job = saved;
-      savedAt = loaded.snapshot.exportedAt;
+      savedAt = catalog.value.exportedAt;
     }
     const panel = renderJobPanel(job, from, url.origin, savedAt);
     const title = jobDocumentTitle(job);
@@ -687,7 +703,14 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (listLive.kind === "limited") {
       return respond(renderJobFrame(panel, chrome, title, "You're searching very quickly. Please wait a minute, then try again."), 200);
     }
-    if (loaded.ok) return respond(renderJobs(listQuery, savedView(listQuery, loaded.snapshot, now(), await savedSuppressions()), chrome, open), 200);
+    const catalog = await savedCatalog();
+    const catalogDenied = closed(catalog);
+    if (catalogDenied) return catalogDenied;
+    if (catalog.kind === "ok") {
+      const suppressed = await savedSuppressions();
+      const view = savedView(listQuery, catalog.value, now(), suppressed);
+      if (view) return respond(renderJobs(listQuery, view, chrome, open), 200);
+    }
     return respond(renderJobFrame(panel, chrome, title, "We can't reach our servers right now, and there's no saved list to show. Try again in a moment."), 200);
   }
 

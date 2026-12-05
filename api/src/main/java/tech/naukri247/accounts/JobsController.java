@@ -2,6 +2,7 @@ package tech.naukri247.accounts;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,10 +12,12 @@ import org.springframework.web.bind.annotation.*;
 public class JobsController {
   final Jobs jobs;
   final Settings settings;
+  final OutageCatalog outageCatalog;
 
-  JobsController(Jobs jobs, Settings settings) {
+  JobsController(Jobs jobs, Settings settings, OutageCatalog outageCatalog) {
     this.jobs = jobs;
     this.settings = settings;
+    this.outageCatalog = outageCatalog;
   }
 
   /**
@@ -55,6 +58,19 @@ public class JobsController {
   @GetMapping("/{slug}")
   Map<String, Object> job(HttpServletRequest req, @PathVariable String slug) {
     return jobs.job(jobs.user(AccountController.session(req)), slug);
+  }
+
+  @GetMapping("/outage/catalog")
+  ResponseEntity<byte[]> outageCatalog(HttpServletRequest req) {
+    long user = jobs.user(AccountController.session(req));
+    jobs.admit("outage:" + user, Jobs.LIST_PER_MINUTE);
+    var copy = outageCatalog.latest();
+    if (copy == null) throw new ApiError(503, "jobs_unavailable");
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_JSON)
+        .header("X-Naukri247-Snapshot-SHA256", copy.digest())
+        .header("Vary", "Cookie")
+        .body(copy.payload());
   }
 
   @ExceptionHandler(ApiError.class)
