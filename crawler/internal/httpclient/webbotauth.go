@@ -58,7 +58,7 @@ func LoadWebBotAuth(path string) (*WebBotAuth, error) {
 		return nil, nil
 	}
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("Web Bot Auth key must be a readable regular file")
+		return nil, errors.New("configured Web Bot Auth key must be a readable regular file")
 	}
 	file, err := os.Open(path) // #nosec G304 G703 -- explicitly configured local key file.
 	if err != nil {
@@ -67,7 +67,7 @@ func LoadWebBotAuth(path string) (*WebBotAuth, error) {
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("Web Bot Auth key must be a regular file with owner-only permissions (0600 recommended)")
+		return nil, errors.New("configured Web Bot Auth key must be a regular file with owner-only permissions (0600 recommended)")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, 4097))
 	if err != nil || len(data) > 4096 {
@@ -77,12 +77,12 @@ func LoadWebBotAuth(path string) (*WebBotAuth, error) {
 	if block == nil || block.Type != "PRIVATE KEY" || len(block.Headers) != 0 ||
 		!bytes.HasPrefix(bytes.TrimSpace(data), []byte("-----BEGIN "+block.Type+"-----")) ||
 		len(bytes.TrimSpace(rest)) != 0 {
-		return nil, errors.New("Web Bot Auth key must be a PKCS#8 Ed25519 PEM")
+		return nil, errors.New("configured Web Bot Auth key must be a PKCS#8 Ed25519 PEM")
 	}
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	private, ok := key.(ed25519.PrivateKey)
 	if err != nil || !ok {
-		return nil, errors.New("Web Bot Auth key must be a PKCS#8 Ed25519 PEM")
+		return nil, errors.New("configured Web Bot Auth key must be a PKCS#8 Ed25519 PEM")
 	}
 	public := webBotPublicKey(private.Public().(ed25519.PublicKey))
 	return &WebBotAuth{private: private, public: public}, nil

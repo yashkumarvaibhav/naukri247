@@ -11,7 +11,7 @@ import (
 // diagnostic. It has a fixed URL and does not follow redirects or retry.
 func (c *Client) ProbeWebBotAuth(ctx context.Context) (goStatus, curlStatus int, err error) {
 	if !c.WebBotAuthEnabled() {
-		return 0, 0, errors.New("Web Bot Auth probe requires a signing key")
+		return 0, 0, errors.New("a signing key is required for the Web Bot Auth probe")
 	}
 	target := &url.URL{Scheme: "https", Host: "crawltest.com", Path: "/cdn-cgi/web-bot-auth"}
 	wire := c.http.Transport.(politeTransport)
