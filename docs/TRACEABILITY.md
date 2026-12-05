@@ -711,6 +711,9 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 - **TR-2 / TR-3 / U-15.** `V007` and the private tracker editor. `AccountIntegrationTest` verifies creation,
   read, update, deletion, all editor fields, validation, version conflicts, dated history, and 404 for
   another user's entry. Web tests verify the live editor and timeline in both themes and widths.
+  **06-c** adds `tracker.test.ts` coverage for backdating, ordering, and the recorded-day fallback.
+  `tracker.spec.ts` verifies immediate updates after backdating and clearing the field, and shared date
+  formatting in a timezone west of UTC. [Task report](reports/06-c-tracker-applied-date.md)
 - **TR-4.** Crawler migration `024`, the API snapshot at entry creation, and `Tracker.clean`.
   `trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion` deletes the source row with the
   crawler role, reads the snapshot through the API and checks the expiry boundary, history cleanup and

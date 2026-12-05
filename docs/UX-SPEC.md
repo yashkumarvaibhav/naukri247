@@ -528,12 +528,16 @@ with “Coverage data is temporarily unavailable” and **Try again**.
 - **U-14.** The header opens **Tracker** in the Jobs context slot. `/tracker` opens the same workspace.
   Below 900 CSS px, applications appear as a full-screen list grouped by status. From 900 px the side
   panel uses a wrapping board, with more columns when the panel is expanded. Each card opens its entry.
-  A closed entry shows **Closed on YYYY-MM-DD · kept until YYYY-MM-DD**. The empty state guides the user
-  to Save or Applied on a posting. A temporary API outage shows the last list available in the open
+  A closed entry shows its closure and retention dates, for example **Closed on 12 Mar 2027 · kept until 12 Sep 2027**.
+  The empty state guides the user to Save or Applied on a posting. A temporary API outage shows the last list available in the open
   panel and offers **Try again**.
 - **U-15.** The entry shows the posting snapshot, status timeline and fields for applied date, link,
   referral, notes, next step, next step date and resume version. **Save changes** shows a confirmation
-  without closing the editor. Failed saves keep the draft. **Remove application** asks for confirmation.
+  and refreshes the timeline without closing the editor. Applied uses the saved applied date when present.
+  Other dates in the timeline are the days the changes were recorded. The newest displayed day appears first,
+  with newest recorded changes first on the same day. Tracker text dates (timeline, next step, closure and
+  retention) use a format such as **9 Nov 2026** and a date-only `<time datetime="2026-11-09">` with no timezone shift.
+  Failed saves keep the draft. **Remove application** asks for confirmation.
   The editor provides **All applications**, and closing the context restores the job or results.
   Fields have visible labels, application and timeline groups have headings, status changes are
   announced to assistive technology, and the panel keeps visible keyboard focus in both themes.

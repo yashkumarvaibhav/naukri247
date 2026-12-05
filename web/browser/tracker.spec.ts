@@ -34,6 +34,7 @@ test("signed-out tracker opens a sign-in prompt with the intended return", async
 
 test.describe("connected tracker", () => {
   test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Needs the connected API");
+  test.use({ timezoneId: "America/Los_Angeles" });
 
   test("actions, private editor, timeline and context slot at both widths and themes", async ({ page, request }, info) => {
     info.setTimeout(120_000);
@@ -87,7 +88,9 @@ test.describe("connected tracker", () => {
 
       await tracker.getByRole("button", { name: "All applications" }).click();
       await expect(tracker.getByRole("heading", { name: "Application tracker" })).toBeVisible();
-      await expect(tracker.getByRole("region", { name: "Interview" }).getByRole("button", { name: /Sr Software Engineer/ })).toBeVisible();
+      const card = tracker.getByRole("region", { name: "Interview" }).getByRole("button", { name: /Sr Software Engineer/ });
+      await expect(card).toBeVisible();
+      await expect(card.locator('time[datetime="2026-12-12"]')).toHaveText("12 Dec 2026");
       const columns = await tracker.locator(".tracker-board").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
       expect(columns).toBe(width === 360 ? 1 : 2);
       await capture(page, info, width === 360 ? "list" : "board", theme);
@@ -102,6 +105,36 @@ test.describe("connected tracker", () => {
       await expect(tracker).toHaveCount(0);
       await expect(panel(page).getByRole("heading", { name: "Sr Software Engineer" })).toBeFocused();
     }
+  });
+
+  test("backdating an application updates the Applied timeline step without reloading", async ({ page, request }, info) => {
+    await isolatedSession(page, request, "tracker-backdate-" + info.project.name);
+    await page.goto("/jobs/9001");
+    await actions(page).getByRole("button", { name: "Applied", exact: true }).click();
+
+    const tracker = context(page);
+    const appliedDate = tracker.getByLabel("Applied date");
+    const appliedStep = tracker.locator(".tracker-timeline li")
+      .filter({ has: page.getByText("Applied", { exact: true }) }).locator("time");
+    await expect(appliedStep).toBeVisible();
+    const originalDate = await appliedDate.inputValue();
+    await expect(appliedStep).toHaveAttribute("datetime", originalDate);
+    const originalText = await appliedStep.innerText();
+
+    await appliedDate.fill("2026-11-09");
+    await tracker.getByRole("combobox", { name: "Status", exact: true }).selectOption("rejected");
+    const save = tracker.getByRole("button", { name: "Save changes" });
+    await save.click();
+    await expect(tracker.getByText("Changes saved.")).toBeVisible();
+    await expect(appliedDate).toHaveValue("2026-11-09");
+    await expect(appliedStep).toHaveAttribute("datetime", "2026-11-09");
+    await expect(appliedStep).toHaveText("9 Nov 2026");
+
+    await appliedDate.fill("");
+    await save.click();
+    await expect(tracker.getByText("Changes saved.")).toBeVisible();
+    await expect(appliedStep).toHaveAttribute("datetime", originalDate);
+    await expect(appliedStep).toHaveText(originalText);
   });
 
   test("hide rolls back on failure, persists across reads and undoes in Browse and For you", async ({ page, request }, info) => {
@@ -122,6 +155,9 @@ test.describe("connected tracker", () => {
     expect(jobId).toBeTruthy();
     const card = page.locator(`.cards a.card[href^="/jobs/${jobId}?"]`);
     await card.click();
+    const hide = actions(page).getByRole("button", { name: "Hide", exact: true });
+    // The initial job-state read paints aria-pressed. Let it finish before testing rollback.
+    await expect(hide).toHaveAttribute("aria-pressed", "false");
     let release = () => {};
     const hold = new Promise<void>(resolve => { release = resolve; });
     const mutation = "**/api/tracker/jobs/" + jobId;
@@ -130,7 +166,7 @@ test.describe("connected tracker", () => {
       await hold;
       await route.fulfill({ status: 503, json: { code: "unavailable" } });
     });
-    await actions(page).getByRole("button", { name: "Hide", exact: true }).click();
+    await hide.click();
     await expect(card).toHaveAttribute("hidden", "");
     release();
     await expect(actions(page).getByText("That change couldn’t be saved.")).toBeVisible();
@@ -153,7 +189,9 @@ test.describe("connected tracker", () => {
     const rankedId = /^\/jobs\/([^?]+)/.exec(rankedHref ?? "")?.[1];
     const rankedCard = page.locator(`[data-match-cards] .card[href^="/jobs/${rankedId}?"]`);
     await rankedCard.click();
-    await actions(page).getByRole("button", { name: "Not interested", exact: true }).click();
+    const notInterested = actions(page).getByRole("button", { name: "Not interested", exact: true });
+    await expect(notInterested).toHaveAttribute("aria-pressed", "false");
+    await notInterested.click();
     await expect(actions(page).getByText("Marked not interested.")).toBeVisible();
     await expect(rankedCard).toHaveCount(0);
     await actions(page).getByRole("button", { name: "Undo", exact: true }).click();

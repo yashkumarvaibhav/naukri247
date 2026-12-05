@@ -772,7 +772,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   (2,000 characters). Referral fields are person (120), contact (254), and Asked, Referred or Declined.
   Notes allow 4,000 characters, next step 240, and resume version 120.
 - **TR-3 Timeline.** Statuses are user-set. Creation and each actual status change append a timestamp in
-  the same transaction. Editing other fields keeps the timeline as it was. The editor shows UTC dates.
+  the same transaction. Editing fields leaves the recorded history intact. The editor displays the entry's
+  applied date on Applied steps when set, and the recorded UTC calendar date on all remaining steps.
+  The timeline sorts by the displayed dates, newest first, using newest recording first for ties.
   A stale edit can reload the current entry before saving again.
 - **TR-4 Closed jobs.** The API copies the title, company, location, employer link and up to 1,000 characters
   of plain-text description when it starts the entry. Crawler migration `024_published_job_closures` records
