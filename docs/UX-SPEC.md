@@ -65,6 +65,22 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 
+### U-1 landing page redesign (22b, D-082)
+
+The public home page should explain the product and the next action in one screen. Show India
+tech jobs from employer career sites, profile-based matching after sign-in, and applications on the
+employer's site. Use original generic product visuals and one short visual sequence that explains
+collection, deduplication and matching. Keep sign-up and returning sign-in easy to find. Coverage
+links to the existing directory. Counts and freshness come from the approved aggregate stats path
+and its existing unavailable state. Use only claims the site can support.
+
+Keep the signed-in redirect, account entry, share previews and the existing private job-data
+boundary. Concept visuals use authored abstract labels and contain no real listings or private
+account fields. Apply the current black and orange brand, local fonts and a clear mobile layout.
+Use CSS, HTML and inline SVG in the existing Worker app. Motion is optional, homepage-only and
+decorative. Use the same readable content on small screens, without JavaScript and in reduced
+motion. Keyboard, touch, 360 px layouts and the homepage performance budget still apply.
+
 ## 3. Profile flow (PR-1…PR-5)
 
 Account entry order (user, 2026-11-04 / D-044): username → full name/email/password/confirmation →

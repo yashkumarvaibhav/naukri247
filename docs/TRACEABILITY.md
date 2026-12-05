@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 22b — Public landing page (planned)
+
+- **U-1 / WE-2 / WE-3 / LJ-7 / LJ-8 / D-045.** Pending implementation. Check the public homepage,
+  account navigation, aggregate stats and unavailable states, original illustrations, both themes,
+  narrow layout, keyboard and reduced motion. Verify the homepage remains free of individual
+  job data in every runtime path and public build output.
+
 ## 07 — Email alerts
 
 - **AL-1 / U-20.** `EmailAlertsController`, `EmailAlerts`, `V009` and the Account settings card
