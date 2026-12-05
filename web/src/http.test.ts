@@ -966,6 +966,8 @@ test("a corrupt, partial, unknown or future-dated catalog cannot supply a saved 
     () => outageResponse({ ...payload, jobs: [{ ...job, lastCheckedAt: "garbage" }, ...payload.jobs.slice(1)] }),
     () => outageResponse({ ...payload, jobs: [{ ...job, lastCheckedAt: new Date(Date.now() + 1000).toISOString() }, ...payload.jobs.slice(1)] }),
     () => outageResponse({ ...payload, jobs: [{ ...job, description: "Private marker" }, ...payload.jobs.slice(1)] }),
+    () => outageResponse({ ...payload, jobs: [{ ...job, title: "\u00a0\ufeff" }, ...payload.jobs.slice(1)] }),
+    () => outageResponse({ ...payload, jobs: [{ ...job, locations: ["\u202f\u3000"] }, ...payload.jobs.slice(1)] }),
     () => new Response('{"jobs":[', { headers: { "content-type": "application/json", "x-naukri247-snapshot-sha256": "a".repeat(64) } }),
     () => new Response(null, { headers: { "content-type": "application/json", "content-length": "8388609", "x-naukri247-snapshot-sha256": "a".repeat(64) } }),
   ]) {

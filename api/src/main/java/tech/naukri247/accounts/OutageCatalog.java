@@ -52,10 +52,12 @@ final class OutageCatalog {
   private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
   private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
   private static final Pattern UTC =
-      Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?Z");
+      Pattern.compile(
+          "[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?Z");
   // ECMAScript trim() whitespace and line terminators, including NBSP, narrow NBSP and BOM.
-  private static final String SPACE = "[\\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]";
-  private static final Pattern EDGE_SPACE = Pattern.compile("^" + SPACE + "+|" + SPACE + "+$");
+  private static final String SPACE =
+      "[\\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]";
+  private static final Pattern EDGE_SPACE = Pattern.compile("^" + SPACE + "+|" + SPACE + "+\\z");
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
@@ -71,7 +73,8 @@ final class OutageCatalog {
   private final boolean enabled;
   private Copy cached;
 
-  record Copy(Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
+  record Copy(
+      Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
   private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
 
@@ -350,8 +353,7 @@ final class OutageCatalog {
             || !unique.add(domain.asText())) throw invalidRow();
       var locations = row.path("locations");
       if (!locations.isArray() || locations.size() > 20) throw invalidRow();
-      for (JsonNode location : locations)
-        if (!validText(location, 120)) throw invalidRow();
+      for (JsonNode location : locations) if (!validText(location, 120)) throw invalidRow();
       if (!row.path("postedAt").isNull()) wireTime(row.path("postedAt"));
       var checked = row.path("lastCheckedAt");
       Instant confirmed = checked.isNull() ? null : wireTime(checked);
@@ -363,13 +365,17 @@ final class OutageCatalog {
   }
 
   private static boolean validText(JsonNode value, int limit) {
-    return value.isTextual() && value.asText().length() <= limit
+    return value.isTextual()
+        && value.asText().length() <= limit
         && !trimCatalogText(value.asText()).isEmpty();
   }
 
   private static boolean validYear(JsonNode value) {
-    return value.isNull() || (value.isIntegralNumber() && value.canConvertToInt()
-        && value.asInt() >= 0 && value.asInt() <= 60);
+    return value.isNull()
+        || (value.isIntegralNumber()
+            && value.canConvertToInt()
+            && value.asInt() >= 0
+            && value.asInt() <= 60);
   }
 
   private static Instant wireTime(JsonNode value) {
@@ -386,8 +392,12 @@ final class OutageCatalog {
     if (copy == null) return false;
     Instant confirmed = copy.confirmations().get(id);
     Instant now = Instant.now();
-    return confirmed != null && !confirmed.isAfter(now)
-        && !confirmed.atZone(INDIA).toLocalDate().isBefore(now.atZone(INDIA).toLocalDate().minusDays(7));
+    return confirmed != null
+        && !confirmed.isAfter(now)
+        && !confirmed
+            .atZone(INDIA)
+            .toLocalDate()
+            .isBefore(now.atZone(INDIA).toLocalDate().minusDays(7));
   }
 
   private static String digest(byte[] bytes) {

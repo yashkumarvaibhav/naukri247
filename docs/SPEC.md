@@ -236,7 +236,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Read this catalog for signed-in browse/detail only after a current valid session and an eligible
   jobs-read failure under LJ-5. Reapply LJ-11's saved-list cutoff at read time. Show the dated saved-list
   notice only when serving eligible rows. Missing or unusable data uses the existing calm empty or
-  unavailable result. Signed-out previews retain the separate LJ-9 response. Public landing statistics
+  unavailable result. Browse and its side list require a successful read of the account's hidden-job IDs.
+  An unavailable or malformed lookup leaves the list unavailable, and an explicit session denial closes
+  the response. Before publishing, validate the complete Worker row contract. Use a shared Unicode
+  whitespace rule for text, default blank required labels and omit blank locations. Signed-out previews retain the separate LJ-9 response. Public landing statistics
   and coverage use only their permitted aggregate or directory fields.
 
 ## 4. Crawler (milestone M1)
@@ -778,7 +781,8 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **TR-1 Job actions.** Save starts one private application per account and job. Applied starts an Applied
   entry or advances a Saved entry to Applied, sets the applied date if needed, and opens the editor.
   Hide and Not interested exclude the job from both Browse and For you, including ranked cursor reads. Undo
-  restores it. These visibility actions are independent of application status. Signed-out visitors see a
+  restores it. An eligible private catalog row can establish the job for Hide and Not interested when
+  browsing saved jobs. These visibility actions are independent of application status. Signed-out visitors see a
   sign-in prompt.
 - **TR-2 Entry fields.** The owner may update or remove their own entry. Statuses are Saved, Applied,
   Assessment, Interview, Offer, Rejected, Withdrawn and No reply. Date fields use `YYYY-MM-DD`.

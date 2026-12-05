@@ -18,6 +18,17 @@ the code is and which tests prove it. Auditors check it against the code._
   and build isolation. Release and rollback use the existing owner-only policy. See
   [the 14g report](reports/14g-fresh-fallback-snapshot.md) for branch evidence and the proposed activation.
 
+### 14g-b — Audit corrections
+
+- **TR-1 / LJ-5 / WE-1.** Saved Browse and the saved side list require a validated hidden-job array.
+  `fetchSavedSuppressions` preserves session denials and refuses an unavailable or malformed lookup.
+  HTTP regressions cover full documents, results fragments, waiting streams and detail shells. The connected
+  outage flow exercises persisted Hide and Not interested while the published jobs view is unreadable.
+- **LJ-13.** `OutageCatalog.inspect` validates every serialized row before the atomic replacement.
+  The producer uses the same blank-text rule as the Worker's JavaScript trim. The connected PostgreSQL
+  drill checks Unicode labels in rendered saved jobs and verifies the previous file digest when a newer
+  candidate is refused. See [the 14g report](reports/14g-fresh-fallback-snapshot.md#14g-b-audit-corrections).
+
 | ID | Status (todo / partial / done) | Code | Tests | Notes |
 |---|---|---|---|---|
 | RL-1 | done (source/CI; no rollout) | `HealthController.java`, Maven build-info, `release-candidate.ts`, `release-preview.ts`, `cf-args.ts`, API/web workflows | `GatewaySecurityTest`, `release.test.ts`, `approved-release.test.ts`, `cf-flags.test.ts`, `ops/test_release_policy.py`; web CI `check-cf-flags.ts` against the locked cf 0.15.0 help; SHA-named jar/checksum and sealed Worker artifacts | Same audited SHA; prebuilt upload only after strict live API health. Deploy flags `--prebuilt --mode production --secrets-file` verified against real CLI help (`--no-provision` removed: absent in cf 0.15.0). Worker ID printed after upload; no upload exercised. |

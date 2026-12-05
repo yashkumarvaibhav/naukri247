@@ -332,13 +332,14 @@ final class Tracker {
             case "show" ->
                 db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=?", user, job);
             default -> {
-              // An eligible private catalog row also establishes a job for account-local visibility.
+              // An eligible private catalog row also establishes a job for account-local
+              // visibility.
               if (!outageCatalog.containsEligible(job)
                   && !Boolean.TRUE.equals(
-                  jobs.read.queryForObject(
-                      "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=?)",
-                      Boolean.class,
-                      job))) throw new ApiError(404, "not_found");
+                      jobs.read.queryForObject(
+                          "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=?)",
+                          Boolean.class,
+                          job))) throw new ApiError(404, "not_found");
               db.update(
                   """
                   INSERT INTO app.job_actions (user_id,job_id,visibility) VALUES (?,?,?)
