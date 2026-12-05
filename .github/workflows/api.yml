@@ -210,7 +210,15 @@ jobs:
             before=$(stat -c %i "$catalog" 2>/dev/null || true)
             psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -v title="Outage CI $version Private Row" <<'SQL'
             BEGIN;
-            UPDATE jobs.jobs SET title = :'title' WHERE id = 9024;
+            UPDATE jobs.jobs
+               SET title = :'title', locations = ARRAY[chr(160), chr(8239), chr(65279),
+                   chr(160) || 'Bengaluru Unicode Fixture' || chr(12288)]
+             WHERE id = 9024;
+            INSERT INTO jobs.companies (name, domain) VALUES (chr(8239) || chr(65279), 'unicode-outage-fixture.example')
+            ON CONFLICT (domain) DO NOTHING;
+            UPDATE jobs.jobs SET title = chr(160) || chr(12288), locations = ARRAY[chr(160)],
+                   company_id = (SELECT id FROM jobs.companies WHERE domain = 'unicode-outage-fixture.example')
+             WHERE id = 9023;
             INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
             VALUES (now(), now(), now(), 'browser-outage-fixture');
             COMMIT;
@@ -223,6 +231,25 @@ jobs:
             test -n "$after" && test "$after" != "$before"
           done
           test "$(stat -c %a "$catalog")" = 600
+          # A newer qualifying candidate with a future confirmation must reach the publisher's
+          # validation and leave the Worker-readable bytes from the previous refresh in place.
+          sha256sum "$catalog" > "$RUNNER_TEMP/naukri247-outage-valid.sha256"
+          log="$RUNNER_TEMP/naukri247-ci-api.log"
+          failures=$(grep -Fc 'Outage catalog refresh failed' "$log" || true)
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          UPDATE jobs.job_sources SET last_seen_at = now() + interval '2 days' WHERE job_id = 9024;
+          INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+          VALUES (now(), now(), now(), 'browser-outage-invalid-fixture');
+          COMMIT;
+          SQL
+          for attempt in $(seq 1 30); do
+            failed=$(grep -Fc 'Outage catalog refresh failed' "$log" || true)
+            if (( failed > failures )); then break; fi
+            sleep 1
+          done
+          (( failed > failures ))
+          sha256sum --check --status "$RUNNER_TEMP/naukri247-outage-valid.sha256"
           psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE SELECT ON jobs.published_jobs FROM naukri247_api'
           NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/jobs-down
           NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/production-jobs-down

@@ -19,7 +19,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.*;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +32,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -46,6 +49,13 @@ final class OutageCatalog {
       PosixFilePermissions.fromString("rw-------");
   private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
   private static final Instant END = Instant.parse("+10000-01-01T00:00:00Z");
+  private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+  private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
+  private static final Pattern UTC =
+      Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,9})?Z");
+  // ECMAScript trim() whitespace and line terminators, including NBSP, narrow NBSP and BOM.
+  private static final String SPACE = "[\\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]";
+  private static final Pattern EDGE_SPACE = Pattern.compile("^" + SPACE + "+|" + SPACE + "+$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
@@ -61,7 +71,7 @@ final class OutageCatalog {
   private final boolean enabled;
   private Copy cached;
 
-  record Copy(Instant refreshedAt, String digest, byte[] payload) {}
+  record Copy(Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
   private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
 
@@ -138,14 +148,11 @@ final class OutageCatalog {
 
     var rows = new ByteArrayOutputStream();
     int count = 0;
-    var ids = new HashSet<String>();
     try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
       var found = stream.iterator();
       while (found.hasNext()) {
         if (++count > MAX_JOBS) throw new IllegalArgumentException("catalog row limit");
-        SavedJob job = found.next();
-        if (!ids.add(job.id())) throw new IllegalArgumentException("duplicate catalog id");
-        byte[] bytes = JSON.writeValueAsBytes(job);
+        byte[] bytes = JSON.writeValueAsBytes(found.next());
         if (rows.size() + bytes.length + 1 > MAX_BYTES - 512)
           throw new IllegalArgumentException("catalog byte limit");
         if (count > 1) rows.write(',');
@@ -159,20 +166,37 @@ final class OutageCatalog {
     long id = row.getLong("id");
     List<String> domains = Jobs.domains(row.getArray("domains"));
     Instant checked = timestamp(row, "last_checked_at");
-    if (id <= 0 || domains.isEmpty() || (checked != null && checked.isAfter(Instant.now())))
-      throw new IllegalArgumentException("invalid published job");
     Instant posted = timestamp(row, "posted_at");
     return new SavedJob(
         Long.toString(id),
-        Jobs.clip(row.getString("title"), 300, "Untitled role"),
-        Jobs.clip(row.getString("company"), 200, "Company not stated"),
+        catalogText(row.getString("title"), 300, "Untitled role"),
+        catalogText(row.getString("company"), 200, "Company not stated"),
         domains,
         applyUrl(row.getString("apply_url")),
         posted == null ? null : posted.toString(),
-        Jobs.locations(row.getArray("locations")),
+        catalogLocations(row.getArray("locations")),
         Jobs.year(row.getObject("experience_min", Integer.class)),
         Jobs.year(row.getObject("experience_max", Integer.class)),
         checked == null ? null : checked.toString());
+  }
+
+  private static String trimCatalogText(String value) {
+    return EDGE_SPACE.matcher(value).replaceAll("");
+  }
+
+  private static String catalogText(String raw, int limit, String fallback) {
+    String text = raw == null ? "" : trimCatalogText(Jobs.clip(trimCatalogText(raw), limit, ""));
+    return text.isEmpty() ? fallback : text;
+  }
+
+  private static List<String> catalogLocations(java.sql.Array array) throws SQLException {
+    if (array == null) return List.of();
+    return Arrays.stream((String[]) array.getArray())
+        .map(place -> catalogText(place, 120, ""))
+        .filter(place -> !place.isEmpty())
+        .distinct()
+        .limit(20)
+        .toList();
   }
 
   private static String applyUrl(String raw) {
@@ -299,11 +323,71 @@ final class OutageCatalog {
         || !count.canConvertToInt()
         || count.asInt() != rows.size())
       throw new IllegalArgumentException("invalid catalog envelope");
-    Instant exportedAt = supported(Instant.parse(root.path("exportedAt").asText()));
-    Instant refreshedAt = supported(Instant.parse(root.path("refreshedAt").asText()));
+    Instant exportedAt = wireTime(root.path("exportedAt"));
+    Instant refreshedAt = wireTime(root.path("refreshedAt"));
     if (refreshedAt.isAfter(exportedAt) || exportedAt.isAfter(Instant.now()))
       throw new IllegalArgumentException("invalid catalog time");
-    return new Copy(refreshedAt, digest, bytes);
+    var confirmations = new HashMap<Long, Instant>();
+    for (JsonNode row : rows) {
+      if (!row.isObject()
+          || row.size() != 10
+          || !ID.matcher(row.path("id").asText()).matches()
+          || !row.path("id").isTextual()
+          || !validText(row.path("title"), 300)
+          || !validText(row.path("company"), 200)
+          || !row.path("applyUrl").isTextual()
+          || row.path("applyUrl").asText().length() > 2000
+          || !validYear(row.path("experienceMin"))
+          || !validYear(row.path("experienceMax"))) throw invalidRow();
+      long id = Long.parseLong(row.path("id").asText());
+      var domains = row.path("domains");
+      if (!domains.isArray() || domains.isEmpty() || domains.size() > Jobs.DOMAINS.size())
+        throw invalidRow();
+      var unique = new HashSet<String>();
+      for (JsonNode domain : domains)
+        if (!domain.isTextual()
+            || !Jobs.DOMAINS.contains(domain.asText())
+            || !unique.add(domain.asText())) throw invalidRow();
+      var locations = row.path("locations");
+      if (!locations.isArray() || locations.size() > 20) throw invalidRow();
+      for (JsonNode location : locations)
+        if (!validText(location, 120)) throw invalidRow();
+      if (!row.path("postedAt").isNull()) wireTime(row.path("postedAt"));
+      var checked = row.path("lastCheckedAt");
+      Instant confirmed = checked.isNull() ? null : wireTime(checked);
+      if (confirmations.containsKey(id) || (confirmed != null && confirmed.isAfter(exportedAt)))
+        throw invalidRow();
+      confirmations.put(id, confirmed);
+    }
+    return new Copy(refreshedAt, digest, bytes, Collections.unmodifiableMap(confirmations));
+  }
+
+  private static boolean validText(JsonNode value, int limit) {
+    return value.isTextual() && value.asText().length() <= limit
+        && !trimCatalogText(value.asText()).isEmpty();
+  }
+
+  private static boolean validYear(JsonNode value) {
+    return value.isNull() || (value.isIntegralNumber() && value.canConvertToInt()
+        && value.asInt() >= 0 && value.asInt() <= 60);
+  }
+
+  private static Instant wireTime(JsonNode value) {
+    if (!value.isTextual() || !UTC.matcher(value.asText()).matches()) throw invalidRow();
+    return supported(Instant.parse(value.asText()));
+  }
+
+  private static IllegalArgumentException invalidRow() {
+    return new IllegalArgumentException("invalid catalog row");
+  }
+
+  boolean containsEligible(long id) {
+    Copy copy = latest();
+    if (copy == null) return false;
+    Instant confirmed = copy.confirmations().get(id);
+    Instant now = Instant.now();
+    return confirmed != null && !confirmed.isAfter(now)
+        && !confirmed.atZone(INDIA).toLocalDate().isBefore(now.atZone(INDIA).toLocalDate().minusDays(7));
   }
 
   private static String digest(byte[] bytes) {

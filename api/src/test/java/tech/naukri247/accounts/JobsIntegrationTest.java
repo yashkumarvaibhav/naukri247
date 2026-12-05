@@ -136,6 +136,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertTrue(catalog.refresh());
       var original = catalog.latest();
       assertNotNull(original);
+      assertTrue(catalog.containsEligible(9001));
+      assertFalse(catalog.containsEligible(99999));
       var body = JSONObjectUtils.parse(new String(original.payload(), StandardCharsets.UTF_8));
       assertEquals(
           Set.of("schemaVersion", "exportedAt", "refreshedAt", "jobCount", "jobs"), body.keySet());
@@ -186,8 +188,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           "UPDATE jobs.job_sources SET last_seen_at=last_seen_at + interval '2 days' WHERE"
               + " job_id=9024");
       try {
-        assertThrows(RuntimeException.class, catalog::refresh);
-        assertEquals(original.digest(), catalog.latest().digest());
+        assertThrows(IllegalArgumentException.class, catalog::refresh);
+        assertArrayEquals(original.payload(), catalog.latest().payload());
       } finally {
         sql.execute(
             "UPDATE jobs.job_sources SET last_seen_at=last_seen_at - interval '2 days' WHERE"

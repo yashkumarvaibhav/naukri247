@@ -1,6 +1,6 @@
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
-import { parseOutageCatalog, readOutageCatalog, type SavedCatalog } from "./snapshot.ts";
+import { isCatalogId, parseOutageCatalog, readOutageCatalog, type SavedCatalog } from "./snapshot.ts";
 import { DOMAIN_IDS, FRESHER_REASONS, JOB_TYPES } from "./types.ts";
 import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, PreviewJob } from "./types.ts";
 
@@ -257,4 +257,13 @@ export const OUTAGE_CATALOG_PATH = "/api/jobs/outage/catalog";
 
 export function fetchOutageCatalog(request: Request, env: AccountEnv, upstream: typeof fetch, now: () => number): Promise<Live<SavedCatalog>> {
   return call(request, env, upstream, OUTAGE_CATALOG_PATH, (body) => parseOutageCatalog(body, now()), readOutageCatalog);
+}
+
+export async function fetchSavedSuppressions(request: Request, env: AccountEnv, upstream: typeof fetch): Promise<Live<Set<string>>> {
+  const result = await call(request, env, upstream, "/api/tracker/suppressed", (body) =>
+    Array.isArray(body) && body.every(isCatalogId) ? new Set<string>(body) : null,
+    (response) => response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json"
+      ? readJson(response) : Promise.resolve(undefined),
+  );
+  return result.kind === "limited" || result.kind === "not_found" ? { kind: "unavailable" } : result;
 }

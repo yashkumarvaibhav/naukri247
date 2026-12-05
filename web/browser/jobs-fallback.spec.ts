@@ -32,6 +32,12 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page.locator(".cards")).not.toContainText("Outage CI Initial Private Row");
   await page.goto("/jobs?q=Outage+CI+Current");
   await expect(page.locator(".cards")).toContainText("Outage CI Current Private Row");
+  await expect(page.locator(".cards")).toContainText("Bengaluru Unicode Fixture");
+  const normalized = await page.goto("/jobs/9023?layout=job");
+  expect(normalized?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Untitled role" })).toBeVisible();
+  await expect(page.locator("#job-panel .company")).toHaveText("Company not stated");
+  await expect(page.locator("[data-job-location]")).toHaveText("");
   await page.goto("/jobs");
   await expect(page.locator(".chip.type")).toHaveCount(0);
   await capture(page, info, "fallback-01-list");
@@ -83,4 +89,30 @@ test("a signed-out shared link does not fall back to the saved job when the prev
   expect(list.status()).toBe(303);
   expect(list.headers().location).toContain("/signin?");
   await capture(page, info, "fallback-05-signed-out");
+});
+
+test("Hide and Not interested persist in saved Browse and its side list while jobs are down", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "saved-actions-" + info.project.name);
+  for (const [id, name, visibility] of [
+    ["9001", "Hide", "hidden"], ["9002", "Not interested", "not_interested"],
+  ] as const) {
+    await page.goto("/jobs/" + id);
+    const button = page.locator("#job-panel").getByRole("button", { name, exact: true });
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    const mutation = page.waitForResponse(response => response.url().endsWith("/api/tracker/jobs/" + id) &&
+      response.request().method() === "PUT");
+    await button.click();
+    const saved = await mutation;
+    expect(saved.status()).toBe(200);
+    expect((await saved.json()).visibility).toBe(visibility);
+  }
+  const preferences = await page.request.get("/api/tracker/suppressed");
+  expect(preferences.status()).toBe(200);
+  expect((await preferences.json()).sort()).toEqual(["9001", "9002"]);
+  for (const path of ["/jobs", "/jobs/9003"]) {
+    await page.goto(path);
+    const cards = page.locator(".cards");
+    await expect(cards.getByText("Junior Tester", { exact: true })).toHaveCount(1);
+    await expect(cards.locator('a[href^="/jobs/9001?"], a[href^="/jobs/9002?"]')).toHaveCount(0);
+  }
 });

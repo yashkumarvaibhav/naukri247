@@ -212,6 +212,11 @@ function utcOrder(value: unknown): string {
   return match[1] + "." + (match[2] ?? "").padEnd(9, "0");
 }
 
+export function isCatalogId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9]\d{0,18}$/.test(value) &&
+    (value.length < 19 || value <= "9223372036854775807");
+}
+
 export function parseOutageCatalog(value: unknown, now: number): SavedCatalog {
   if (!isRecord(value) || !exactKeys(value, CATALOG_KEYS) || value.schemaVersion !== 1 ||
       !Array.isArray(value.jobs) || value.jobs.length > MAX_CATALOG_JOBS || value.jobCount !== value.jobs.length)
@@ -224,7 +229,7 @@ export function parseOutageCatalog(value: unknown, now: number): SavedCatalog {
   const seen = new Set<string>();
   const jobs = value.jobs.map((item, index) => {
     const job = parseJob(item, index, true);
-    if (!/^[1-9]\d{0,18}$/.test(job.id) || seen.has(job.id) ||
+    if (!isCatalogId(job.id) || seen.has(job.id) ||
         (job.lastCheckedAt !== undefined && utcOrder(job.lastCheckedAt) > exported))
       throw new SnapshotError("invalid catalog row");
     if (job.postedAt !== null) utcOrder(job.postedAt);

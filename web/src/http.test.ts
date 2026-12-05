@@ -54,6 +54,7 @@ const apiFetch: typeof fetch = async (input, init) => {
     if (!job) return Response.json({ code: "not_found" }, { status: 404 });
     return Response.json({ title: job.title, company: job.company });
   }
+  if (url.pathname === "/api/tracker/suppressed" && valid) return Response.json([]);
   if (url.pathname.startsWith("/api/jobs")) return valid ? fakeJobs(url) : Response.json({ code: "signed_out" }, { status: 401 });
   return new Response(JSON.stringify(valid ? { authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false } : { code: "signed_out" }), {
     status: valid ? 200 : 401, headers: { "content-type": "application/json", "set-cookie": valid ? unitCookie + "; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000" : "" },
@@ -822,6 +823,128 @@ test("the private catalog uses export age and reevaluates seven IST days across 
   }
   const aged = await get("/jobs?type=internship", "", jobsAnswer(503));
   assert.match(await aged.text(), /saved list, updated 2 hours ago/);
+});
+
+const SUPPRESSED_PATH = "/api/tracker/suppressed";
+
+function visibilityUpstream(reply: () => Response, liveDetail = false): typeof fetch {
+  return async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    if (path === SUPPRESSED_PATH) return reply();
+    if (liveDetail && path === "/api/jobs/soft-paypal") return apiFetch(input, init);
+    return jobsAnswer(503)(input, init);
+  };
+}
+
+test("valid visibility results filter saved Browse, fragments and the side list", async () => {
+  const upstream = visibilityUpstream(() => Response.json(["9001", "9002"]));
+  for (const [path, headers] of [
+    ["/jobs", {}],
+    ["/jobs", { "x-naukri247-results": "1" }],
+    ["/jobs/9003", {}],
+  ] as const) {
+    const result = await handleRequest(new Request("https://preview.local" + path, {
+      headers: { ...headers, cookie: unitCookie },
+    }), snapshot, apiEnv, upstream);
+    assert.equal(result.status, 200);
+    const body = await result.text();
+    assert.match(body, /saved list, updated/);
+    assert.match(body, /Junior Tester/);
+    assert.doesNotMatch(body, /Sr Software Engineer|Platform Engineer/);
+  }
+  const empty = await get("/jobs", "", visibilityUpstream(() =>
+    Response.json(outageRows(null).map((job) => job.id))));
+  assert.equal(empty.status, 200);
+  assert.match(await empty.text(), /0 jobs/);
+});
+
+test("an unavailable or malformed visibility lookup keeps offline browse cards out of the response", async () => {
+  for (const reply of [
+    () => { throw new Error("tracker offline"); },
+    () => new Response(null, { status: 503 }),
+    () => new Response("[", { headers: { "content-type": "application/json" } }),
+    () => new Response("[]"),
+    () => Response.json({ hidden: [] }),
+    () => Response.json(["9001", 9002]),
+    () => Response.json(["9001", "invalid"]),
+  ]) {
+    const upstream = visibilityUpstream(reply, true);
+    const result = await get("/jobs", "", upstream);
+    assert.equal(result.status, 503);
+    const browse = await result.text();
+    assert.match(browse, /Job list unavailable/);
+    assert.doesNotMatch(browse, /Junior Tester|saved list, updated/);
+    const side = await get("/jobs/soft-paypal", "", upstream);
+    assert.equal(side.status, 200);
+    const shell = await side.text();
+    assert.match(shell, /Sr Software Engineer/);
+    assert.match(shell, /there&#39;s no saved list to show/);
+    assert.doesNotMatch(shell, /Junior Tester|saved list, updated/);
+  }
+});
+
+test("a later visibility denial closes fragments and detail shells after a successful catalog read", async () => {
+  for (const [status, destination] of [[401, "/signin"], [403, "/signin"], [409, "/accounts/welcome"]] as const) {
+    for (const [path, headers] of [
+      ["/jobs", { "x-naukri247-results": "1" }],
+      ["/jobs/9001", {}],
+      ["/jobs/9001", { "x-naukri247-panel": "1" }],
+      ["/jobs/9001?layout=job", {}],
+      ["/jobs/soft-paypal", {}],
+    ] as const) {
+      const seen: string[] = [];
+      const result = await handleRequest(new Request("https://preview.local" + path, {
+        headers: { ...headers, cookie: unitCookie },
+      }), snapshot, apiEnv, async (input, init) => {
+        seen.push(new URL(String(input)).pathname);
+        return visibilityUpstream(() => new Response(null, { status }), true)(input, init);
+      });
+      assert.ok(seen.indexOf(OUTAGE_CATALOG_PATH) >= 0);
+      assert.ok(seen.indexOf(SUPPRESSED_PATH) > seen.indexOf(OUTAGE_CATALOG_PATH));
+      assert.equal(result.status, 303);
+      const location = new URL(result.headers.get("location")!, "https://preview.local");
+      assert.equal(location.pathname, destination);
+      assert.equal(location.searchParams.get("notice"), status === 403 ? "account_unavailable" : null);
+      assert.equal(await result.text(), "");
+    }
+  }
+});
+
+test("the initial waiting stream releases only the visibility-checked result or the closed response", async () => {
+  for (const status of [200, 401, 403, 409, 503]) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const response = await handleRequest(new Request("https://preview.local/jobs", {
+      headers: { cookie: unitCookie, "sec-fetch-mode": "navigate" },
+    }), snapshot, apiEnv, async (input, init) => {
+      if (new URL(String(input)).pathname === "/api/jobs") await held;
+      return visibilityUpstream(() => status === 200 ? Response.json(["9001"]) : new Response(null, { status }))(input, init);
+    });
+    const read = response.body!.getReader();
+    const decoder = new TextDecoder();
+    try {
+      const waiting = decoder.decode((await read.read()).value);
+      assert.match(waiting, /data-initial-jobs/);
+      assert.doesNotMatch(waiting, /Sr Software Engineer|Junior Tester/);
+    } finally {
+      release();
+    }
+    let html = "";
+    for (;;) {
+      const next = await read.read();
+      if (next.done) break;
+      html += decoder.decode(next.value);
+    }
+    assert.doesNotMatch(html, /Sr Software Engineer/);
+    if (status === 200) {
+      assert.match(html, /Junior Tester/);
+    } else {
+      assert.doesNotMatch(html, /Junior Tester|saved list, updated/);
+      assert.match(html, status === 503 ? /Job list unavailable/ : /Continue to sign-in/);
+      if (status === 409) assert.match(html, /accounts\/welcome/);
+      if (status === 403) assert.match(html, /notice=account_unavailable/);
+    }
+  }
 });
 
 test("a corrupt, partial, unknown or future-dated catalog cannot supply a saved row", async () => {

@@ -96,7 +96,7 @@ export function anonymousRead(pathAndQuery: string): boolean {
 export async function readApi(request: Request, env: AccountEnv, upstream: typeof fetch, pathAndQuery: string, timeoutMs = 4000): Promise<Response | null> {
   const origin = apiOrigin(env);
   const anonymous = anonymousRead(pathAndQuery);
-  if (origin === null || !(anonymous || pathAndQuery.startsWith("/api/jobs"))) return null;
+  if (origin === null || !(anonymous || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
   try {
     return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }

@@ -79,11 +79,13 @@ final class Tracker {
 
   private final Accounts accounts;
   private final Jobs jobs;
+  private final OutageCatalog outageCatalog;
   private final JdbcTemplate db;
 
-  Tracker(Accounts accounts, Jobs jobs) {
+  Tracker(Accounts accounts, Jobs jobs, OutageCatalog outageCatalog) {
     this.accounts = accounts;
     this.jobs = jobs;
+    this.outageCatalog = outageCatalog;
     db = accounts.db;
   }
 
@@ -330,7 +332,9 @@ final class Tracker {
             case "show" ->
                 db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=?", user, job);
             default -> {
-              if (!Boolean.TRUE.equals(
+              // An eligible private catalog row also establishes a job for account-local visibility.
+              if (!outageCatalog.containsEligible(job)
+                  && !Boolean.TRUE.equals(
                   jobs.read.queryForObject(
                       "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=?)",
                       Boolean.class,
