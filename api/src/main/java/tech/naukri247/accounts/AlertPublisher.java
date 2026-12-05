@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
@@ -93,8 +94,11 @@ final class AlertPublisher {
                     )
                   ORDER BY p.next_check_at,p.user_id LIMIT 1 FOR UPDATE OF u SKIP LOCKED
                   """,
-                  (row, i) -> new Claim(row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID()),
-                  Timestamp.from(now), Timestamp.from(now), Jobs.istDay(now));
+                  (row, i) ->
+                      new Claim(row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID()),
+                  Timestamp.from(now),
+                  Timestamp.from(now),
+                  Jobs.istDay(now));
           if (due.isEmpty()) return null;
           var claim = due.getFirst();
           int leased =
@@ -104,21 +108,29 @@ final class AlertPublisher {
                   WHERE user_id=? AND consent_id=? AND next_check_at<=?
                     AND (claim_until IS NULL OR claim_until<=?)
                   """,
-                  claim.id, Timestamp.from(earlier(now.plus(CLAIM_LEASE), dayBoundary(now))),
-                  claim.user, claim.consent, Timestamp.from(now), Timestamp.from(now));
+                  claim.id,
+                  Timestamp.from(earlier(now.plus(CLAIM_LEASE), dayBoundary(now))),
+                  claim.user,
+                  claim.consent,
+                  Timestamp.from(now),
+                  Timestamp.from(now));
           return leased == 1 ? claim : null;
         });
   }
 
   /**
-   * Authorize the request under the same owner lock used by consent and authenticated writes.
-   * Only the worker receiving the committed result may call the provider.
+   * Authorize the request under the same owner lock used by consent and authenticated writes. Only
+   * the worker receiving the committed result may call the provider.
    */
   Attempt authorize(Claim claim) {
     return handoff.execute(
         ignored -> {
-          if (accounts.db.queryForList(
-                  "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED", Long.class, claim.user)
+          if (accounts
+              .db
+              .queryForList(
+                  "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED",
+                  Long.class,
+                  claim.user)
               .isEmpty()) return null;
           Instant now = accounts.clock.instant();
           if (!canSendNow(now)) return null;
@@ -129,9 +141,14 @@ final class AlertPublisher {
                   WHERE user_id=? AND consent_id=? AND claim_id=? AND claim_until>?
                   """,
                   (row, i) ->
-                      new Window(row.getObject(1, OffsetDateTime.class), row.getLong(2),
+                      new Window(
+                          row.getObject(1, OffsetDateTime.class),
+                          row.getLong(2),
                           row.getObject(3, OffsetDateTime.class).toInstant()),
-                  claim.user, claim.consent, claim.id, Timestamp.from(now));
+                  claim.user,
+                  claim.consent,
+                  claim.id,
+                  Timestamp.from(now));
           if (windows.isEmpty()) return null;
           var window = windows.getFirst();
           String address = alerts.eligibleAddress(claim.user);
@@ -160,7 +177,10 @@ final class AlertPublisher {
               INSERT INTO app.email_alert_deliveries (id,user_id,ist_day,reserved_at,outcome)
               VALUES (?,?,?,?,'reserved')
               """,
-              claim.id, claim.user, Jobs.istDay(start), Timestamp.from(start));
+              claim.id,
+              claim.user,
+              Jobs.istDay(start),
+              Timestamp.from(start));
           // Allow the original attempt to settle before the next day's scan near midnight.
           Instant next = nextDay(start);
           if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
@@ -170,6 +190,8 @@ final class AlertPublisher {
   }
 
   void dispatch(Claim claim) {
+    if (TransactionSynchronizationManager.isActualTransactionActive())
+      throw new IllegalStateException("Alert dispatch requires no surrounding transaction");
     var attempt = authorize(claim);
     if (attempt == null) return;
 
@@ -196,12 +218,17 @@ final class AlertPublisher {
     accounts.transaction(
         () -> {
           var claim = attempt.claim;
-          var users = accounts.db.queryForList(
-              "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
+          var users =
+              accounts.db.queryForList(
+                  "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
           if (outcome.equals("rejected") || outcome.equals("uncertain")) pauseProvider();
-          if (users.isEmpty() || accounts.db.update(
-                  "UPDATE app.email_alert_deliveries SET outcome=? WHERE id=? AND outcome='reserved'",
-                  outcome, claim.id) != 1) return null;
+          if (users.isEmpty()
+              || accounts.db.update(
+                      "UPDATE app.email_alert_deliveries SET outcome=? WHERE id=? AND"
+                          + " outcome='reserved'",
+                      outcome,
+                      claim.id)
+                  != 1) return null;
           if (outcome.equals("rejected") || outcome.equals("cancelled")) {
             // Fence late results against a newer consent or a checkpoint established by later work.
             accounts.db.update(
@@ -211,8 +238,11 @@ final class AlertPublisher {
                     claim_id=NULL,claim_until=NULL
                 WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?
                 """,
-                attempt.after, accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
-                claim.user, claim.consent, claim.id);
+                attempt.after,
+                accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
+                claim.user,
+                claim.consent,
+                claim.id);
           }
           return null;
         });
@@ -254,7 +284,10 @@ final class AlertPublisher {
         UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,
             claim_id=NULL,claim_until=NULL WHERE user_id=?
         """,
-        through, Timestamp.from(next), attempt, user);
+        through,
+        Timestamp.from(next),
+        attempt,
+        user);
   }
 
   private boolean charge(Instant now) {

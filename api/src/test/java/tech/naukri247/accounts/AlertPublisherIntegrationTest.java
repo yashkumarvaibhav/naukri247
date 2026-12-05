@@ -328,8 +328,20 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     assertTrue(mail.messages.isEmpty());
     try (var pool = Executors.newFixedThreadPool(2)) {
       var start = new CountDownLatch(1);
-      var first = pool.submit(() -> { start.await(); publisher.dispatch(recovered); return null; });
-      var second = pool.submit(() -> { start.await(); restarted.dispatch(recovered); return null; });
+      var first =
+          pool.submit(
+              () -> {
+                start.await();
+                publisher.dispatch(recovered);
+                return null;
+              });
+      var second =
+          pool.submit(
+              () -> {
+                start.await();
+                restarted.dispatch(recovered);
+                return null;
+              });
       start.countDown();
       first.get(10, TimeUnit.SECONDS);
       second.get(10, TimeUnit.SECONDS);
@@ -353,8 +365,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     dispatch(anotherWorker());
     assertEquals(List.of(BASE + 1), mail.ids(0));
     assertEquals(LocalDate.of(2026, 12, 8), Jobs.istDay(clock.instant()));
-    assertEquals("2026-12-08", db.queryForObject(
-        "SELECT ist_day::text FROM app.email_alert_deliveries WHERE user_id=?", String.class, user.id));
+    assertEquals(
+        "2026-12-08",
+        db.queryForObject(
+            "SELECT ist_day::text FROM app.email_alert_deliveries WHERE user_id=?",
+            String.class,
+            user.id));
     assertEquals(1, budgetAttempts());
   }
 
@@ -375,8 +391,10 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         assertEquals(BASE + 1, checkpoint(user));
         assertResponse(call(user, "GET", "/api/auth/me", null, ORIGIN, false), 200);
         assertResponse(call(user, "GET", "/api/jobs", null, ORIGIN, false), 200);
-        assertFalse(assertResponse(call(user, "PUT", PATH, OFF, ORIGIN, true), 200)
-            .path("enabled").asBoolean());
+        assertFalse(
+            assertResponse(call(user, "PUT", PATH, OFF, ORIGIN, true), 200)
+                .path("enabled")
+                .asBoolean());
         clock.advance(Duration.ofDays(1));
         job(2, "Bengaluru", clock.instant(), STRONG, List.of());
         assertNull(anotherWorker().claim());
@@ -410,16 +428,45 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         assertTrue(gate.entered.await(5, TimeUnit.SECONDS));
         clock.advance(Duration.ofDays(1));
         job(2, "Bengaluru", clock.instant(), STRONG, List.of());
-        dispatch(new AlertPublisher(accounts, alerts, searches, read, matching, settings, laterMail));
+        dispatch(
+            new AlertPublisher(accounts, alerts, searches, read, matching, settings, laterMail));
         assertEquals(List.of(BASE + 2), laterMail.ids(0));
       } finally {
         gate.release.countDown();
       }
       delivery.get(5, TimeUnit.SECONDS);
     }
-    assertEquals("rejected", db.queryForObject(
-        "SELECT outcome FROM app.email_alert_deliveries WHERE id=?", String.class, first.id()));
+    assertEquals(
+        "rejected",
+        db.queryForObject(
+            "SELECT outcome FROM app.email_alert_deliveries WHERE id=?", String.class, first.id()));
     assertEquals(BASE + 2, checkpoint(user));
+  }
+
+  @Test
+  void legacyReservationWithoutALeaseKeepsItsDailyGuardAndCheckpoint() throws Exception {
+    var user = user("legacy", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    // V009 could already have called the provider after writing this reservation and prefix.
+    db.update(
+        "UPDATE app.email_alert_preferences SET seen_through_id=? WHERE user_id=?",
+        BASE + 1,
+        user.id);
+    db.update(
+        "INSERT INTO app.email_alert_deliveries VALUES (?,?,?,?,'reserved')",
+        UUID.randomUUID(),
+        user.id,
+        Jobs.istDay(clock.instant()),
+        accounts.now());
+    assertNull(publisher.claim());
+
+    clock.advance(Duration.ofDays(1));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 2), mail.ids(0));
+    assertEquals(2, deliveryCount(user));
   }
 
   @Test
@@ -553,7 +600,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private long checkpoint(User user) {
     return db.queryForObject(
-        "SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?", Long.class, user.id);
+        "SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?",
+        Long.class,
+        user.id);
   }
 
   private String outcome(User user) {
@@ -684,7 +733,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       if (gate != null) {
         gate.entered.countDown();
         try {
-          assertTrue(gate.release.await(15, TimeUnit.SECONDS), "Timed out waiting to release fake sender");
+          assertTrue(
+              gate.release.await(15, TimeUnit.SECONDS), "Timed out waiting to release fake sender");
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           throw new AssertionError("Interrupted fake sender", e);
