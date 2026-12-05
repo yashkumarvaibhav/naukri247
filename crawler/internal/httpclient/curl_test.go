@@ -180,7 +180,7 @@ func TestCurlArgumentsStayHonestAndLiteral(t *testing.T) {
 	req.Header.Set("User-Agent", version.UserAgent)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("If-None-Match", "")
-	args, err := curlArgs(req, 2500*time.Millisecond, true)
+	args, _, err := curlArgs(req, 2500*time.Millisecond, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,11 +213,11 @@ func TestCurlArgumentsStayHonestAndLiteral(t *testing.T) {
 	} {
 		r, _ := http.NewRequest(bad.method, "https://example.com/", nil)
 		r.Header[bad.name] = []string{bad.value}
-		if _, err := curlArgs(r, time.Second, false); err == nil {
+		if _, _, err := curlArgs(r, time.Second, false); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
-	if args, err := curlArgs(httptest.NewRequest(http.MethodGet, "https://example.com/", nil), time.Second, false); err != nil ||
+	if args, _, err := curlArgs(httptest.NewRequest(http.MethodGet, "https://example.com/", nil), time.Second, false); err != nil ||
 		slices.Contains(args, "--data-binary") {
 		t.Fatalf("get args %q: %v", args, err)
 	}

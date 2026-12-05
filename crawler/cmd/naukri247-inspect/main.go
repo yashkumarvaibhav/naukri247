@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
@@ -21,8 +22,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: naukri247-inspect OUTPUT_DIRECTORY HTTPS_URL...")
 		os.Exit(2)
 	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	signer, err := cfg.CrawlerSigner()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	dir := os.Args[1]
-	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, GlobalConcurrency: 2, HostConcurrency: 1, HostRPS: 1, Timeout: 30 * time.Second, MaxRetries: 3})
+	c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, GlobalConcurrency: 2, HostConcurrency: 1, HostRPS: 1, Timeout: 30 * time.Second, MaxRetries: 3, WebBotAuth: signer})
 	for i, raw := range os.Args[2:] {
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.User != nil || blocked(u.Hostname()) {

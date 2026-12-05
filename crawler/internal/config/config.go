@@ -31,6 +31,7 @@ type Config struct {
 	MaxRetries         int
 	HealthchecksURL    string
 	SeedPath           string
+	WebBotAuthKeyFile  string
 }
 
 // Load reads NAUKRI247_ENV_FILE (if set) and then the environment.
@@ -59,6 +60,7 @@ func Load() (Config, error) {
 		MaxRetries:         3,
 		HealthchecksURL:    os.Getenv("HEALTHCHECKS_PING_URL"),
 		SeedPath:           envStr("SEED_PATH", "data/seed_boards.csv"),
+		WebBotAuthKeyFile:  os.Getenv("NAUKRI247_WBA_KEY_FILE"),
 	}
 	if c.GlobalConcurrency < 1 {
 		c.GlobalConcurrency = 1
@@ -90,6 +92,15 @@ func Load() (Config, error) {
 		c.RetryAfterMaxSec = 120
 	}
 	return c, nil
+}
+
+// CrawlerSigner loads the key once before a command sends requests or writes data.
+func (c Config) CrawlerSigner() (*httpclient.WebBotAuth, error) {
+	signer, err := httpclient.LoadWebBotAuth(c.WebBotAuthKeyFile)
+	if err == nil && signer == nil {
+		fmt.Fprintln(os.Stderr, "Web Bot Auth signing off (NAUKRI247_WBA_KEY_FILE is unset)")
+	}
+	return signer, err
 }
 
 // RequireDatabase ensures DATABASE_URL is set and uses TLS except on localhost.

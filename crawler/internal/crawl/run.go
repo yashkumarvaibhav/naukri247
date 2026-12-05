@@ -103,7 +103,8 @@ type Summary struct {
 	HTTP              map[string]httpclient.HostMetrics
 	BoardEffort       []BoardEffort
 	// WorkdayCurl is the curl program's version line when Workday ran (D-100).
-	WorkdayCurl string `json:",omitempty"`
+	WorkdayCurl       string `json:",omitempty"`
+	WebBotAuthSigning bool
 }
 
 type PlatformSummary struct {
@@ -113,8 +114,8 @@ type PlatformSummary struct {
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d challenged=%d",
-		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.Challenged)
+	return fmt.Sprintf("boards_ok=%d boards_304=%d boards_failed=%d boards_truncated=%d seen=%d kept=%d new=%d updated=%d merged=%d expired=%d bytes=%d duration=%s empty_jd_attachment=%d decisions=%d challenged=%d web_bot_auth_signing=%t",
+		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.Challenged, s.WebBotAuthSigning)
 }
 
 // BoardFailure identifies a failed seed and its machine-readable reason.
@@ -310,6 +311,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Robots = opt.Client.Findings()
 		sum.HTTP = opt.Client.Metrics()
 		sum.WorkdayCurl = opt.Client.CurlVersion()
+		sum.WebBotAuthSigning = opt.Client.WebBotAuthEnabled()
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
 	if opt.Applier != nil {

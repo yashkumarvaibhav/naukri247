@@ -108,6 +108,7 @@ type Options struct {
 	WorkdayGap        time.Duration
 	EightfoldGap      time.Duration
 	RobotsCacheDir    string
+	WebBotAuth        *WebBotAuth
 	// CurlPath is the curl program for Workday requests. Empty means "curl"
 	// on PATH. A missing or unusable curl stops Workday requests (fail closed).
 	CurlPath string
@@ -153,6 +154,7 @@ type Client struct {
 	zoho          familyGate
 	cacheDir      string
 	curl          *curlTransport
+	webBotAuth    *WebBotAuth
 
 	mu             sync.Mutex
 	hosts          map[string]*hostCtl
@@ -268,6 +270,8 @@ func New(opt Options) *Client {
 		MaxIdleConnsPerHost: opt.HostConcurrency,
 		IdleConnTimeout:     30 * time.Second,
 		DisableCompression:  true, // we count wire bytes and gunzip ourselves
+		// Do not let net/http replay a signed request on a stale pooled connection.
+		DisableKeepAlives: opt.WebBotAuth != nil,
 		// HTTP/1.1 only. HTTP/2 connections from this network sit open until the
 		// client timeout, which stalls a whole host behind two dead sockets.
 		ForceAttemptHTTP2: false,
@@ -289,6 +293,7 @@ func New(opt Options) *Client {
 		keka:           newFamilyGate("keka", FamilyMinGap),
 		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
 		cacheDir:       opt.RobotsCacheDir,
+		webBotAuth:     opt.WebBotAuth,
 		finding:        map[string]Finding{},
 		metrics:        map[string]HostMetrics{},
 		discoveryPages: map[string]int{},
@@ -371,6 +376,9 @@ func noteRequest(ctx context.Context) {
 		n.Add(1)
 	}
 }
+
+// WebBotAuthEnabled reports whether this run signs its requests.
+func (c *Client) WebBotAuthEnabled() bool { return c.webBotAuth != nil }
 
 // CurlVersion names the curl program that sent this run's Workday requests,
 // or is empty when none ran.
@@ -501,6 +509,10 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 }
 
 func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string) (Response, error) {
+	return c.onceWithClient(ctx, c.http, method, u, body, headers)
+}
+
+func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method string, u *url.URL, body []byte, headers map[string]string) (Response, error) {
 	var rdr io.Reader
 	if body != nil {
 		rdr = bytes.NewReader(body)
@@ -515,7 +527,7 @@ func (c *Client) once(ctx context.Context, method string, u *url.URL, body []byt
 		req.Header.Set(k, v)
 	}
 	req.Header.Set("User-Agent", c.ua)
-	resp, err := c.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return Response{}, err
 	}

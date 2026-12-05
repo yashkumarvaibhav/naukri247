@@ -37,6 +37,8 @@ func main() {
 		os.Exit(runCrawl(os.Args[2:]))
 	case "backfill-last-checked":
 		os.Exit(runBackfillLastChecked(os.Args[2:]))
+	case "web-bot-auth":
+		os.Exit(runWebBotAuth(os.Args[2:]))
 	case "stats":
 		os.Exit(runStats())
 	case "reextract":
@@ -58,6 +60,7 @@ func usage() {
   naukri247 migrate
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
   naukri247 stats
+  naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
@@ -180,6 +183,11 @@ func runCrawl(args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
+	signer, err := cfg.CrawlerSigner()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	path := cfg.SeedPath
 	if *seedPath != "" {
 		path = *seedPath
@@ -225,7 +233,7 @@ func runCrawl(args []string) int {
 			}
 		}
 	}
-	client := newClient(cfg)
+	client := newClient(cfg, signer)
 	var applier crawl.Applier
 	if st != nil {
 		applier = st
@@ -267,7 +275,7 @@ func runCrawl(args []string) int {
 		fmt.Fprintln(os.Stderr, "crawl interrupted:", ctx.Err())
 		return 1
 	}
-	ping(cfg.HealthchecksURL)
+	ping(cfg.HealthchecksURL, signer)
 	return 0
 }
 
@@ -295,6 +303,11 @@ func runSeeds(args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
+	signer, err := cfg.CrawlerSigner()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	path := cfg.SeedPath
 	if *seedPath != "" {
 		path = *seedPath
@@ -317,7 +330,7 @@ func runSeeds(args []string) int {
 		progress = json.NewEncoder(f)
 	}
 	var checkpointErr error
-	client := newClient(cfg)
+	client := newClient(cfg, signer)
 	lines, err := crawl.Verify(ctx, crawl.Options{
 		Client: client, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
@@ -408,7 +421,7 @@ func openDB() (config.Config, *store.Store, error) {
 	return cfg, st, err
 }
 
-func newClient(cfg config.Config) *httpclient.Client {
+func newClient(cfg config.Config, signer *httpclient.WebBotAuth) *httpclient.Client {
 	return httpclient.New(httpclient.Options{
 		UserAgent:         version.UserAgent,
 		GlobalConcurrency: cfg.GlobalConcurrency,
@@ -420,10 +433,11 @@ func newClient(cfg config.Config) *httpclient.Client {
 		WorkdayGap:        time.Duration(cfg.WorkdayGapMillis) * time.Millisecond,
 		EightfoldGap:      time.Duration(cfg.EightfoldGapMillis) * time.Millisecond,
 		RobotsCacheDir:    cfg.RobotsCacheDir,
+		WebBotAuth:        signer,
 	})
 }
 
-func ping(rawURL string) {
+func ping(rawURL string, signer *httpclient.WebBotAuth) {
 	if rawURL == "" {
 		return
 	}
@@ -435,7 +449,13 @@ func ping(rawURL string) {
 		return
 	}
 	req.Header.Set("User-Agent", version.UserAgent)
-	resp, err := http.DefaultClient.Do(req)
+	client := http.DefaultClient
+	if signer != nil {
+		wire := http.DefaultTransport.(*http.Transport).Clone()
+		wire.DisableKeepAlives = true
+		client = &http.Client{Transport: signer.Transport(wire)}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "healthchecks ping failed")
 		return

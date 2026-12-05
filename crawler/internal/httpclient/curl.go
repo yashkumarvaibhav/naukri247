@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/textproto"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -98,14 +99,14 @@ func (t *curlTransport) ready() error {
 // away from curl. "-q" also stops it from reading a .curlrc file.
 func curlEnv() []string { return []string{"LC_ALL=C"} }
 
-func curlArgs(req *http.Request, timeout time.Duration, withBody bool) ([]string, error) {
+func curlArgs(req *http.Request, timeout time.Duration, withBody bool) ([]string, string, error) {
 	switch req.Method {
 	case http.MethodGet, http.MethodPost:
 	default:
-		return nil, fmt.Errorf("curl transport: method %s is not supported", req.Method)
+		return nil, "", fmt.Errorf("curl transport: method %s is not supported", req.Method)
 	}
 	if req.URL.Scheme != "https" && req.URL.Scheme != "http" {
-		return nil, fmt.Errorf("curl transport: scheme %q is not supported", req.URL.Scheme)
+		return nil, "", fmt.Errorf("curl transport: scheme %q is not supported", req.URL.Scheme)
 	}
 	seconds := max(1, int(math.Ceil(timeout.Seconds())))
 	args := []string{
@@ -120,32 +121,43 @@ func curlArgs(req *http.Request, timeout time.Duration, withBody bool) ([]string
 		"--request", req.Method,
 		"--header", "Expect:",
 	}
-	names := make([]string, 0, len(req.Header))
-	for name := range req.Header {
+	headers := req.Header
+	if req.Host != "" && req.Host != req.URL.Host {
+		headers = headers.Clone()
+		headers.Set("Host", req.Host)
+	}
+	var signatureHeaders strings.Builder
+	names := make([]string, 0, len(headers))
+	for name := range headers {
 		names = append(names, name)
 	}
 	// Deterministic argument order makes the command line auditable.
 	slices.Sort(names)
 	for _, name := range names {
 		if !validHeaderName(name) {
-			return nil, fmt.Errorf("curl transport: invalid header name %q", name)
+			return nil, "", fmt.Errorf("curl transport: invalid header name %q", name)
 		}
-		for _, value := range req.Header[name] {
+		for _, value := range headers[name] {
 			if !validHeaderValue(value) {
-				return nil, fmt.Errorf("curl transport: invalid value for header %s", name)
+				return nil, "", fmt.Errorf("curl transport: invalid value for header %s", name)
 			}
+			line := name + ": " + value
 			if value == "" {
 				// "Name;" is curl's syntax for sending an empty header.
-				args = append(args, "--header", name+";")
-				continue
+				line = name + ";"
 			}
-			args = append(args, "--header", name+": "+value)
+			switch strings.ToLower(name) {
+			case "signature", "signature-input", "signature-agent":
+				signatureHeaders.WriteString(line + "\n")
+			default:
+				args = append(args, "--header", line)
+			}
 		}
 	}
 	if withBody {
 		args = append(args, "--data-binary", "@-")
 	}
-	return append(args, "--url", req.URL.String()), nil
+	return append(args, "--url", req.URL.String()), signatureHeaders.String(), nil
 }
 
 func validHeaderName(name string) bool {
@@ -188,9 +200,24 @@ func (t *curlTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		body = data
 	}
-	args, err := curlArgs(req, t.timeout, body != nil)
+	args, signatureHeaders, err := curlArgs(req, t.timeout, body != nil)
 	if err != nil {
 		return nil, err
+	}
+	if signatureHeaders != "" {
+		file, err := os.CreateTemp("", "naukri247-curl-headers-*") // 0600
+		if err != nil {
+			return nil, errors.New("cannot create private curl header file")
+		}
+		defer os.Remove(file.Name())
+		_, writeErr := io.WriteString(file, signatureHeaders)
+		closeErr := file.Close()
+		if writeErr != nil || closeErr != nil {
+			return nil, errors.New("cannot write private curl header file")
+		}
+		// curl reads the file before sending the request. It can be unlinked
+		// when RoundTrip returns, even while the response body is streaming.
+		args = append(args, "--header", "@"+file.Name())
 	}
 	ctx := req.Context()
 	cmd := exec.CommandContext(ctx, t.binary, args...) // #nosec G204 -- no shell; arguments are a list and the URL follows --url.

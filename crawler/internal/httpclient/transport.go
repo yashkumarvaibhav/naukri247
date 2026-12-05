@@ -103,6 +103,11 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	req = req.Clone(wireCtx)
+	if err := c.webBotAuth.sign(req); err != nil {
+		closeRequestBody(req)
+		done()
+		return nil, err
+	}
 	if family != nil {
 		now := time.Now()
 		family.lastStart = now

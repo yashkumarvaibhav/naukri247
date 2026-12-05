@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
@@ -24,9 +25,17 @@ func harvest(register, source, output string) error {
 	if err := requirePermission(register, source, "allow_small_link_sample"); err != nil {
 		return err
 	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	signer, err := cfg.CrawlerSigner()
+	if err != nil {
+		return err
+	}
 	client := httpclient.New(httpclient.Options{
 		UserAgent: version.UserAgent, GlobalConcurrency: 1, HostConcurrency: 1, HostRPS: 0.5,
-		Timeout: 18 * time.Second, MaxRetries: 0, RetryAfterMax: 30 * time.Second,
+		Timeout: 18 * time.Second, MaxRetries: 0, RetryAfterMax: 30 * time.Second, WebBotAuth: signer,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
