@@ -6,9 +6,12 @@
 - 2026-12-05 17:55:46 IST, Mudit’s server. The Go and curl transports each returned HTTP **401**
   from Cloudflare’s diagnostic, as expected for a well-formed request with an unregistered key.
   The only test key was mode 0600 and was deleted.
-- Verification in progress on GitHub Actions. The first Web run hit the existing exact release-secret
-  allowlist in `ops/test_release_workflows.py`, which needs the new name. That file is outside the
-  original checklist scope.
+- Crawler CI passed on `a8d29ddaf92d238e006e80aa94d3a2ea464f64a1`.
+  [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520136999)
+- Web CI on `4fe350d325fdf202bae175497e1a6f4123c80d0f` stopped at the exact release-secret
+  allowlist in `ops/test_release_workflows.py`. The test requires an explicit entry for the new
+  secret and the file is outside the original checklist scope.
+  [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520384141)
 
 ## Implementation
 
@@ -166,7 +169,7 @@ endpoints, or deployed services were used for the probe.
   back to the employer’s posting. [Cloudflare BotBase content-use definitions](https://developers.cloudflare.com/changelog/post/2026-11-09-radar-bots-directory-botbase/)
 - **Identity attestation** — Web Bot Auth (called **Request Signature** in the public instructions).
   Validation URL `https://naukri247.tech/.well-known/http-message-signatures-directory`. Optional UA
-  pattern `naukri247-bot/* (+https://naukri247.tech/bot)`.
+  value `naukri247-bot/0.1 (+https://naukri247.tech/bot)`.
 
 Cloudflare verification gives sites a verified crawler identity to use in their access decisions.
 Each site still controls access. [Cloudflare verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)
