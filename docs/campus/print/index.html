@@ -1,0 +1,1077 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>naukri24x7 Campus Product Spec v1</title>
+  <link rel="stylesheet" href="spec.css">
+</head>
+<body>
+  <header class="cover">
+    <div class="wordmark">naukri<span>24x7</span></div>
+    <div class="cover-kicker">PRODUCT SPECIFICATION / VERSION 1</div>
+    <h1 class="cover-headline">Campus<br><span>placements</span></h1>
+    <p class="cover-summary">One placement season from the first roster to the final offer. IIIT Delhi is the first live college.</p>
+    <div class="cover-meta"><span>IIIT DELHI / FIRST RELEASE</span><span>2026-12-05</span></div>
+  </header>
+  <nav class="chapter contents" aria-label="Contents">
+    <div class="section-kicker">READING GUIDE</div>
+    <h1>Contents</h1>
+    <p class="lede">The placement workflow, the platform requirements and the decisions each college owns.</p>
+    <ol class="toc">
+      <li><a href="#overview"><span class="toc-no">01</span><span class="toc-label">Release at a glance</span><span class="toc-page">03</span></a></li>
+      <li><a href="#season"><span class="toc-no">02</span><span class="toc-label">One placement season</span><span class="toc-page">04</span></a></li>
+      <li><a href="#requirements"><span class="toc-no">03</span><span class="toc-label">Product requirements</span><span class="toc-page">08</span></a></li>
+      <li><a href="#iiit-delhi"><span class="toc-no">04</span><span class="toc-label">IIIT Delhi configuration</span><span class="toc-page">15</span></a></li>
+      <li><a href="#settings"><span class="toc-no">05</span><span class="toc-label">College settings and launch</span><span class="toc-page">18</span></a></li>
+      <li><a href="#edge-cases"><span class="toc-no">06</span><span class="toc-label">Edge cases and remedies</span><span class="toc-page">21</span></a></li>
+      <li><a href="#architecture"><span class="toc-no">07</span><span class="toc-label">Architecture and hosting</span><span class="toc-page">23</span></a></li>
+    </ol>
+    <p class="contents-note">This edition describes the live release. All student grades and counts used as examples are fictional.</p>
+  </nav>
+  <main>
+<section class="chapter" id="overview">
+<div class="section-kicker">CHAPTER 01</div>
+<h1>Release at a glance</h1>
+<p>The first release is IIIT Delhi's real placement portal at <code>iiitd.naukri247.tech</code>. The placement office sets the rules, chooses who can join, and decides how it wants companies and students to use the portal.</p>
+<h2 id="who-uses-it">Who uses it</h2>
+<ul>
+<li><strong>Platform admin</strong> sets up the college and appoints the placement head.</li>
+<li><strong>Placement head</strong> opens the season and decides what office members can see, change and approve.</li>
+<li><strong>Office members</strong> invite students, verify records, run drives and record offers within their permissions.</li>
+<li><strong>Student coordinators</strong> help with work the office assigns, such as scheduling or shortlist uploads. They can apply themselves when eligible, and the office can remove their staff access during a season.</li>
+<li><strong>Students</strong> accept a placement-year invitation, submit their academic details and proof, build or upload resumes, apply and follow their results.</li>
+<li><strong>Recruiters</strong> submit openings and work with their own applicants to the extent agreed with the college. A company can instead send the office a job description and have the office run everything.</li>
+</ul>
+<h2 id="how-a-season-works">How a season works</h2>
+<ol type="1">
+<li>The office uploads the roster and emails invitations. Students complete their profile and attach the required proof. The office verifies the chosen sections. At the deadline, the chosen fields lock while other sections stay editable.</li>
+<li>Staff can reconcile grades, backlogs and completed credits against the academic office's spreadsheet. A corrected CGPA applies to new applications. An existing application keeps the value the student applied with and stays registered.</li>
+<li>The office approves opportunities. Students see exactly which checks pass or fail, including marks, backlogs, and how many offers and attempts they have used. Eligible students get an email and an in-app notice. They choose a resume, answer any questions and apply.</li>
+<li>Staff release shortlists and tell applicants either way. Students use QR check-in for each stage. Staff can correct attendance or send a corrected result if needed.</li>
+<li>The office confirms offers, handles upgrades and closes the season with a count of distinct students placed and offers made.</li>
+</ol>
+<p>IIIT Delhi uses B, A and A+ tiers. A company can stay tier A even if it gives a student a higher-tier offer. For internship-only hiring, the office can assign a tier from the company's promised full-time offer and keep the amount private. Different types of offers have different effects. An A+ internship-only offer can still leave an A full-time opportunity open.</p>
+<p>The live portal uses dedicated IIIT Delhi-provided servers before it takes real student data. The separate demonstration site, fictional season and role switcher are later ideas.</p>
+<p><a href="#tenants-access-and-invitations">Roles and invites (CP-1-11)</a> · <a href="#profiles-opportunities-and-policy">Profiles and offer rules (CP-12-24)</a> · <a href="#drive-operation-and-oversight">Operations (CP-25-48)</a></p>
+
+</section>
+<section class="chapter" id="season">
+<div class="section-kicker">CHAPTER 02</div>
+<h1>One placement season</h1>
+<p>2026-12-05 · The first release serves IIIT Delhi. All college settings below refer to the <a href="#settings">settings table</a>. The office publishes its operative choices before the affected steps open.</p>
+<h2 id="season-diagram">Season diagram</h2>
+<figure class="diagram" aria-label="Placement season, from office setup to offers">
+  <figcaption class="diagram-cap">THE PLACEMENT SEASON</figcaption>
+  <div class="diagram-row">
+    <div class="diagram-node"><b>Set up</b>College, head and office team</div><div class="diagram-arrow">→</div>
+    <div class="diagram-node"><b>Invite and verify</b>Roster, profile and proof</div><div class="diagram-arrow">→</div>
+    <div class="diagram-node"><b>Freeze and check</b>Academic records and eligibility</div>
+  </div>
+  <div class="diagram-down">↓ OPEN AN OPPORTUNITY</div>
+  <div class="diagram-row">
+    <div class="diagram-node"><b>Notify and apply</b>Eligibility, resume and receipt</div><div class="diagram-arrow">→</div>
+    <div class="diagram-node"><b>Run stages</b>Shortlist, notify and record attendance</div><div class="diagram-arrow">→</div>
+    <div class="diagram-node diagram-last"><b>Confirm offers</b>Upgrades, closure and reporting</div>
+  </div>
+  <p class="diagram-loop"><strong>Repeat the stage loop</strong> for the talk, assessments and interviews until final selection.</p>
+</figure>
+
+<div class="flow-step"><h2 id="1-set-up-the-college-and-team">1. Set up the college and team</h2>
+<ul>
+<li><strong>Who and what:</strong> Platform admin sets up the host and invites the placement head. The head assigns office members. Authorized staff invite student coordinators by email and scope their tasks. Coordinators retain student participation when eligible. Office can remove one or dissolve the group mid-cycle or after it.</li>
+<li><strong>Settings/default:</strong> CS-01/02/03. No extra permissions until granted. Default coordinator duties are limited to assigned logistics. Removing roles does not remove student membership.</li>
+<li><strong>Notices and record:</strong> Send role invitations and role-change notices. Record approvals, grant scopes, dependency revocations and handoffs.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="2-upload-the-roster-and-send-invitations">2. Upload the roster and send invitations</h2>
+<ul>
+<li><strong>Who and what:</strong> Office uploads the placement-year Excel roster. Preview good rows, duplicates, missing keys and mismatches. Confirm the accepted rows and send. Student sees the signing-in and registration deadline.</li>
+<li><strong>Settings/default:</strong> CS-02/07. Match by college, year and roll number. Invitation expires after seven days or at the enrollment deadline, whichever comes first.</li>
+<li><strong>Notices and record:</strong> Send invite email. Office sees queued, sent, bounced, accepted, expired or revoked. Store upload revision, mapping, actor, deadlines and reissue history.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="3-complete-registration">3. Complete registration</h2>
+<ul>
+<li><strong>Who and what:</strong> Student accepts the invitation, fills their academic biodata and campus profile, uploads required evidence and submits. Education supports 10th, 12th or diploma, UG, PG and other applicable stages. Campus profile includes the existing basics, summary, experience, projects, skills, awards, certifications, publications, availability and preferences.</li>
+<li><strong>Settings/default:</strong> CS-08. Office picks proof by field or stage. A 10th mark sheet and PG applicants' 12th and UG evidence are examples of selectable requirements.</li>
+<li><strong>Notices and record:</strong> Show submission receipt and missing items in-app. Store each submission version and proof link separately from identity.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="4-verify-before-full-registration">4. Verify before full registration</h2>
+<ul>
+<li><strong>Who and what:</strong> Staff see the review queue and verify, reject or request corrections on configured items. Students see what is pending and why. Full registration happens only when all required items are verified.</li>
+<li><strong>Settings/default:</strong> CS-08. Default verify applicable education. Alternatives include current education, whole profile, education plus experience, or named fields.</li>
+<li><strong>Notices and record:</strong> In-app status/correction notice and required email where configured. Log reviewer, dates, reason, evidence version and resulting registration state.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="5-freeze-the-fields-under-review">5. Freeze the fields under review</h2>
+<ul>
+<li><strong>Who and what:</strong> At the deadline the portal freezes selected fields. Students see what is locked and can edit unfrozen sections any time. Office can lift the freeze for one student or all, or directly edit any student's details under its permissions. Frozen CGPA remains changeable only by the office.</li>
+<li><strong>Settings/default:</strong> CS-09. Freeze the verification set. Keep projects and unselected experience fields editable. An approved unlock is scoped and can expire.</li>
+<li><strong>Notices and record:</strong> Show locked/editable state and applicable reopen deadline. Notify affected students of an unlock or correction. Record field-by-field old/new values, actor, time and reason.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="6-reconcile-the-academic-office-workbook">6. Reconcile the academic-office workbook</h2>
+<ul>
+<li><strong>Who and what:</strong> Authorized office staff map roll number, name, email, program, CGPA, backlog and completed-credit columns. The preview fills blanks where approved and shows student versus academic-office values side by side. Staff confirm proposed replacements.</li>
+<li><strong>Settings/default:</strong> CS-10/14. Check grade scale and mapped source. Current official values govern new applications; prior applications keep their CGPA snapshot and stay registered. Office decides whether follow-up is needed.</li>
+<li><strong>Notices and record:</strong> Notify affected students of confirmed changes under the college's local settings. Record source, import revision, verification and office corrections.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="7-set-academic-and-company-eligibility">7. Set academic and company eligibility</h2>
+<ul>
+<li><strong>Who and what:</strong> Authorized office staff configure and preview rules using program, grades, backlogs, completed credits, work experience and other criteria per track. Staff with delegated authority can grant defined exceptions.</li>
+<li><strong>Settings/default:</strong> CS-05/06/11. All applicable criteria must pass. One, limited-batch and all-student authority depend on the head's grant. Company-cutoff exceptions follow the specific agreement.</li>
+<li><strong>Notices and record:</strong> Show student-safe reasons or “needs review.” Keep ruleset revision, exception scope/approval and evaluated facts.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="8-set-offer-policy-and-upgrades">8. Set offer policy and upgrades</h2>
+<ul>
+<li><strong>Who and what:</strong> Authorized policy owners select tiers, offer types, number a student may hold per combination, upgrades, and the event that revokes a prior offer. They preview every stated IIIT Delhi scenario and select how to resolve two offers on the same day.</li>
+<li><strong>Settings/default:</strong> CS-12/13. Use IIIT Delhi's published categories and the <a href="#offer-upgrade-matrix">confirmed matrix entries</a>. Pending combinations require office review. Same-day policy can choose higher tier or a student's timed choice.</li>
+<li><strong>Notices and record:</strong> Before publishing show effective policy to students where applicable. Record caps, event triggers, version, approval and simulation results.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="9-show-the-student-eligibility-checklist">9. Show the student eligibility checklist</h2>
+<ul>
+<li><strong>Who and what:</strong> Student opens an opportunity and sees offer limits, first-offer attempts and additional-offer attempts for category, level and cycle, plus total cycle attempts. See required versus actual grades per stage and course, student category, backlogs and other restrictions. Failed rows show a cross and text.</li>
+<li><strong>Settings/default:</strong> CS-11/15. Use college limits and matching definitions. A configured limit without a required input shows needs review. A missing optional limit shows unlimited.</li>
+<li><strong>Notices and record:</strong> Display reason and next action immediately. Keep the exact rule, counts, grade scales and data revisions used for the application receipt.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="10-classify-companies-profiles-and-offers">10. Classify companies, profiles and offers</h2>
+<ul>
+<li><strong>Who and what:</strong> Office assigns the company's tier, may split its profiles, and can use a written or recorded PPO commitment for an internship-only company. Students see the tier. Office classifies each actual offer separately.</li>
+<li><strong>Settings/default:</strong> CS-16. Use company/profile tier to decide who may apply. Keep any unreleased PPO amount private. A higher actual offer can have a higher tier than the company. A commitment does not count as an offer.</li>
+<li><strong>Notices and record:</strong> Show approved terms only. Log source, tier assignments, compensation versions, disclosure rights and revised classifications.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="11-add-an-opportunity-and-questionnaire">11. Add an opportunity and questionnaire</h2>
+<ul>
+<li><strong>Who and what:</strong> Approved recruiter submits a job description directly, or the office registers it for the company. An office reviewer checks terms, rules and optional questions and opens the drive. The recruiter can submit separately to other colleges under their rules.</li>
+<li><strong>Settings/default:</strong> CS-04/17. Office-run until approved for self-service. Questionnaire off by default, with required/optional fields configurable.</li>
+<li><strong>Notices and record:</strong> Notify recruiter of review outcome where applicable. Log submitter, terms, questions, criteria, time and who released it.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="12-notify-eligible-students">12. Notify eligible students</h2>
+<ul>
+<li><strong>Who and what:</strong> When the opportunity opens, the portal evaluates the audience and sends eligible students an email and an in-app notification. Office sees delivery status and can reconcile failures.</li>
+<li><strong>Settings/default:</strong> CS-11/17/20. Notify once per student and opening version. Newly eligible students can get a notice before close. Recheck eligibility on apply.</li>
+<li><strong>Notices and record:</strong> Include deadline and opportunity link, with no private proof or hidden amount. Preserve audience, eligibility version, duplicate-prevention key and delivery outcome.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="13-choose-a-resume-and-apply">13. Choose a resume and apply</h2>
+<ul>
+<li><strong>Who and what:</strong> Student builds or uploads resumes, selects one, answers any questionnaire and submits. A successful application shows the receipt and next step.</li>
+<li><strong>Settings/default:</strong> CS-18. Default 200 resumes, 5 MiB per file and 250 MiB across the library. Version the submitted resume. Apply before server-side deadline under the verified criteria and current offer/attempt counts.</li>
+<li><strong>Notices and record:</strong> In-app receipt. Store resume version, answers, time, eligibility and academic snapshot. Repeated clicks recover the original receipt.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="14-run-stages-and-confirm-offers">14. Run stages and confirm offers</h2>
+<ul>
+<li><strong>Who and what:</strong> Company supplies the shortlist. Authorized recruiter, staff member or assigned representative uploads Excel as allowed. Officer previews and releases both outcomes. Students check in by QR at each PPT, assessment and interview stage. Authorized office staff can mark or unmark manually. Repeat the shortlist/attendance loop until final offers. Record each offer, resolve same-day choices and apply any approved upgrade or prior-offer revocation.</li>
+<li><strong>Settings/default:</strong> CS-03/04/12/13/19/20. Office release by default. Regular preview and send, with correction by email and inbox if staff make a mistake. Host all stage attendance within the published window and preserve manual edits.</li>
+<li><strong>Notices and record:</strong> Notify each student if shortlisted or not moving forward, with stage details when relevant. On correction, send updated result via both channels. Store audiences, release revisions, attendance edits, offer decisions and any linked reversals.</li>
+</ul>
+</div>
+<div class="flow-step"><h2 id="15-close-and-report">15. Close and report</h2>
+<ul>
+<li><strong>Who and what:</strong> Head and authorized members review the dashboard, unresolved verification, exception and delivery cases, attendance by stage, and distinct students placed versus total offers. Close the season, dissolve coordinator roles when needed and export approved results.</li>
+<li><strong>Settings/default:</strong> CS-02/03/21. Internal dashboard and CSV. Add college-approved report definitions and formats when supplied.</li>
+<li><strong>Notices and record:</strong> Publish the closure and any student next steps. Record closing time, reporting snapshot, export actor, and retained role and decision history.</li>
+</ul>
+</div>
+
+</section>
+<section class="chapter" id="requirements">
+<div class="section-kicker">CHAPTER 03</div>
+<h1>Product requirements</h1>
+<table>
+<thead>
+<tr class="header">
+<th>Owner requirement</th>
+<th>Requirements</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>One platform with a branded college host beside the jobs site</td>
+<td>CP-1-3, CP-34</td>
+</tr>
+<tr class="even">
+<td>Platform admin, placement head, office members, coordinators, students and recruiters</td>
+<td>CP-4-8, CP-36-38</td>
+</tr>
+<tr class="odd">
+<td>Office invitation for a placement year</td>
+<td>CP-9-13, CP-40-42</td>
+</tr>
+<tr class="even">
+<td>Apply only when eligible for the opportunity</td>
+<td>CP-16-22, CP-25, CP-44-45</td>
+</tr>
+<tr class="odd">
+<td>College-defined tiers, profiles, offer types and upgrades</td>
+<td>CP-14-15, CP-23-24, CP-43</td>
+</tr>
+<tr class="even">
+<td>College-defined exception authority from one student to everyone</td>
+<td>CP-17-22, CP-35</td>
+</tr>
+<tr class="odd">
+<td>Scoped office actions, accountable changes and reports</td>
+<td>CP-5-8, CP-26-32, CP-38, CP-46-48</td>
+</tr>
+</tbody>
+</table>
+<p>2026-12-05 · Product v1 · First release: real IIIT Delhi placement portal at <code>iiitd.naukri247.tech</code>. Each college owns its settings. <strong>CORE</strong> applies to every college. <strong>CONFIG</strong> is a setting with a default. <strong>RULE</strong> is expressed in the rule editor. <strong>EXT</strong> is an optional extension. See the <a href="#season">season flow</a>, <a href="#settings">settings and launch items</a>, <a href="#iiit-delhi">IIIT Delhi configuration</a>, <a href="#edge-cases">edge cases</a> and <a href="#architecture">architecture</a>.</p>
+<h2 id="tenants-access-and-invitations">Tenants, access and invitations</h2>
+<p><strong>CP-1 · CORE - Tenant boundary.</strong> Resolve the college from its approved host, then check tenant, year and resource scope on every action, query, file and background job. A recruiter chooses an independently approved company/college/drive relationship. College accounts, records, sessions and files are isolated from other colleges and public jobs. Never send student data to Mudit's server.</p>
+<p><strong>CP-2 · CONFIG - Branding.</strong> The head can set college name, logo, cover photo, text alternatives and sign-in-page visibility. Default: approved college name and neutral naukri24x7 visuals until the office chooses its assets. Use keyboard-accessible controls and readable contrast in both themes.</p>
+<p><strong>CP-3 · CORE - Sign-in.</strong> Use one exact Google callback for campus. Redeem a short-lived one-time code tied to the initiating browser, host, realm and invite or membership. Set a host-only session and enforce that binding server-side. Campus roles and sessions never follow users automatically between tenants, jobs, recruiter or platform-admin surfaces. Require exact-origin and CSRF checks on writes, step-up on privileged actions and timely revocation.</p>
+<p><strong>CP-4 · CORE - Platform admin.</strong> Set up or suspend the college, approve the host and appoint or recover the head through a dedicated administrator permission. Show status and operational health. The role alone gives no access to placement records. Log onboarding, appointment, suspension and authorized succession.</p>
+<p><strong>CP-5 · CORE - Delegation.</strong> The head sets the office's permission ceiling. A grantor can grant only effective, explicitly delegable rights within the same or narrower scope, duration and quantitative limits. A member cannot extend their own grant, grant head transfer, or use another role to bypass restrictions. Recheck grants at commit, including in queued work. Revocation invalidates affected dependent grants.</p>
+<p><strong>CP-6 · CONFIG - Office grants.</strong> Default: members have no added access until assigned. The head can scope invitations, imports, verification, editing, freezes, policy approval, exceptions, company intake, scheduling and attendance, shortlist release, offer actions, dashboard views, file access and exports separately. Limit by role, year, track, drive, field and action where applicable.</p>
+<p><strong>CP-7 · CORE - Private operations.</strong> Publish an explicit student or recruiter view per release. Office drafts, notes, proofs, unpublished shortlists, exception reasons and unreleased compensation stay limited to authorized staff. Student access is to own records and permitted opportunities. Privileges apply to reads, counts, files, bulk operations and exports.</p>
+<p><strong>CP-8 · CORE - Student coordinators.</strong> Add a coordinator by email or grant the role to an eligible existing account. Email acceptance binds a year-scoped office assignment to a student principal. Student participation still requires an invited student membership. Remove one coordinator mid-cycle, or dissolve a set or the entire coordinator roster during or after a cycle. Preview affected assignments, revoke rights and hand off unfinished work without changing student membership or removing the history.</p>
+<h3 id="roles-and-permission-boundaries">Roles and permission boundaries</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Role</th>
+<th>Typical actions</th>
+<th>Authority and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform admin</td>
+<td>Set up college, route host, appoint or replace head</td>
+<td>Platform permissions only. No placement-record access by default.</td>
+</tr>
+<tr class="even">
+<td>Placement head</td>
+<td>Set rules and freeze fields, approve companies, delegate roles and exception limits, oversee the season</td>
+<td>Tenant scope. Head handoff needs the platform admin path.</td>
+</tr>
+<tr class="odd">
+<td>Office member</td>
+<td>Import rosters, verify, edit, run drives, release results and offers, read reports</td>
+<td>Only granted actions and scopes. Exception authority has a head-set limit.</td>
+</tr>
+<tr class="even">
+<td>Student coordinator</td>
+<td>Do assigned office work, such as scheduling, attendance or uploading a shortlist</td>
+<td>Office chooses rights. Default is logistics. Conflict rules and stage-release privileges apply. Student permissions remain separate.</td>
+</tr>
+<tr class="odd">
+<td>Student</td>
+<td>Accept invite, complete profile, manage resumes, apply, check in and view outcomes</td>
+<td>Own records and released material. Frozen fields need an office edit or an approved unlock.</td>
+</tr>
+<tr class="even">
+<td>Recruiter</td>
+<td>Submit openings and work with own applicants</td>
+<td>What each college and company agree to for an approved relationship. No access in office-only mode.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>CP-9 · CORE - Invitations.</strong> Issue an expiring, revocable single-use invitation for one verified address, college and placement year. Accepting it starts the student's registration. Full registration requires CP-41 verification. Returning/deferred students need a current invitation. Campus-domain email and Google sign-in alone never enroll a student.</p>
+<p><strong>CP-10 · CONFIG - Cycle and deadlines.</strong> Default new cycle is draft, Asia/Kolkata, with no enrollment or opportunity opening until published. Support graduation cohorts and separate opportunity tracks, date and time per window, and audited deferrals. A date-only deadline means the start of the following day in the cycle timezone, exclusive. Show an explicit date, time and timezone before publishing.</p>
+<p><strong>CP-11 · CONFIG - Roster invitations.</strong> Preview, validate and deduplicate the roster workbook before sending. Default expiry is seven days after dispatch or the registration deadline, whichever is earlier. Capture delivery, bounce, redemption and reissue separately. Retries never create another student or repeat a successful send. Reissue revokes the old token. Invitation deadline and roster membership are independent from email delivery status.</p>
+<h2 id="profiles-opportunities-and-policy">Profiles, opportunities and policy</h2>
+<p><strong>CP-12 · CORE - Student profile.</strong> Collect applicable school and higher-education history, plus basics, summary, employment, projects, skills, awards/achievements, certifications, publications, availability and work preferences from the <a href="../../PROFILE.md">existing profile contract</a> and <a href="../../SPEC.md#6-profile-milestone-m4">jobs spec §6</a>. Reuse the field vocabulary, not the public jobs account or profile records. Support 10th, 12th or diploma, UG, PG and additional stages, including equivalent routes. Preserve institution, program, dates, grading basis, and applicable proof and verification status per item. Keep draft content, verified facts and published application snapshots distinguishable.</p>
+<p><strong>CP-13 · CONFIG - Academic and evidence inputs.</strong> The college chooses required education stages, grade scales, programs, branches, credits, active/historical backlogs, category, gap and work-experience fields, evidence requirements and accepted equivalences. Default verifies relevant education, uses source-native grades, asks for proof on office-designated stages, and sends missing required inputs to review. Keep internship and full-time criteria independently configurable.</p>
+<p><strong>CP-14 · CORE - Company directory.</strong> Office-approved college company entries may link to a recruiter account or have no company users. Preserve company identity, aliases and terms history per college. No shared decision, tier or private data follows a company to another tenant.</p>
+<p><strong>CP-15 · CONFIG - Offer types, tiers and levels.</strong> Maintain separate stable values for company tier, job-profile category, profile level, offer type and resulting offer tier. College sets labels and mappings. Company tier, or an approved profile-specific tier, governs who can apply. A resulting offer has its own tier and that tier governs future offer-based eligibility. Default leaves tier and level unclassified until approved and infers no relative rank from names or compensation. Opportunities may inherit a company tier, explicitly use a different tier or be split into distinct profiles. Use fixed currency and pay periods and keep the compensation basis with each version.</p>
+<p><strong>CP-16 · CORE - Opportunity intake.</strong> Recruiter self-service and office entry of a company JD both create a reviewable opportunity with terms, category, level, offer type, criteria, questions, windows and stages. Only authorized college staff release it to students. Version material changes with a preview. Release to eligible students via inbox and email (CP-28/45). Show opportunities with permitted visibility and personalized eligibility to other students when the college allows it.</p>
+<p><strong>CP-17 · CORE - Policy editor.</strong> A guided editor composes typed facts, AND/OR/NOT, comparisons, sets, dates, counters and outcome gates. Draft, validate, preview impacted students and open applications, approve, publish, set an effective time, and roll back as a new version. Store referenced inputs and outcomes. Invalid, conflicting or missing required facts produce needs review and cannot silently allow registration.</p>
+<p><strong>CP-18 · RULE - Eligibility gates.</strong> Express company criteria, academic standing, program/course, college-defined student categories, current credits, backlog counts, current offer state, work experience type/duration, placement track and restrictions. An opportunity may allow internships independently of full-time drives or vice versa. Required eligibility is the intersection of all applicable gates after authorized exceptions. Preserve recorded facts when waiving criteria.</p>
+<p><strong>CP-19 · CORE - Student eligibility checklist.</strong> Show each applicable gate as pass, fail, pending review or waived. Show a cross and text for a failed item. Include required versus actual marks per applicable stage and scale; course, category, backlogs and other restrictions; and CP-44 limits versus usage grouped by category, job-profile level and cycle. Include total cycle attempts. Show safe explanations and next actions without exposing private evidence, confidential compensation or office notes. Recompute on submission against current versions and store the decision. Keep each existing application registered with the facts and policy it was submitted under, including its CGPA snapshot. New applications use the current values. Show impacts of corrections to staff, who decide any follow-up.</p>
+<p><strong>CP-20 · CORE - Exceptions and ceilings.</strong> The head can authorize individual, limited-batch and all-student exceptions. Each grant sets allowed gate types, year/drive scope, approvals, maximum number of distinct students per action and optional cumulative limit, or explicit all-students authority. Validate actual affected population at confirmation, count future entrants only for a permitted all-student scope, and prevent overlapping or split requests from evading a configured cumulative ceiling. Require actor, reason, rule revision, affected scope, start/end, preview and approval. Apply company terms under CP-21.</p>
+<p><strong>CP-21 · CONFIG - Exception policy.</strong> Default: head can approve including all-student changes. Everyone else starts with no exception authority. Head assigns narrower or equal limits explicitly. A company-supplied criterion can be relaxed only as the office and that company agreed; record the agreement or concurrence where required. Default unmatched company terms go to office review. Rules and grants cannot waive tenant boundaries, invite proof, coordinator self-approval restrictions or system integrity.</p>
+<p><strong>CP-22 · CORE - Effective waiver and history.</strong> Apply only approved, active waivers for the matching gate version. Waivers remove specified failures and leave remaining gates intact. Record matching IDs, reason and effective window; use the more specific scope for the student-safe explanation. Reapproval is required when changing scope or referenced rule revision. Revocation changes future decisions and queues existing affected registrations for review.</p>
+<p><strong>CP-23 · CORE - Offer lifecycle.</strong> Track selected, declared, issued, accepted, declined, expired, superseded, withdrawn and reneged as distinct events with effective and recorded timestamps. Record origin (campus, approved external or pre-placement offer), track, type, tier, compensation basis and links to related internship, conversion or prior offers. Verify the candidate, stage and terms before release. Serialize competing offers, revocations, upgrades and registrations per student. Corrections are compensating events and never erase history.</p>
+<p><strong>CP-24 · RULE - Offer transitions.</strong> Set eligibility and offer limits for each held tier/type against proposed tier/type. Specify the counted offer event, attempt event, coexistence limits, upgrade trigger, exact prior-offer revocation and notification. Configure how to decide between offers received on the same day in the cycle timezone (for example, higher tier wins or the student chooses before a fixed deadline), plus PPO/conversion priority, rescission and reinstatement. Default for missing policy is office review rather than auto-approval or automatic revocation. Ordinary admission checks still apply to an allowed transition.</p>
+<h2 id="drive-operation-and-oversight">Drive operation and oversight</h2>
+<p><strong>CP-25 · CORE - Application receipt.</strong> Accept one active application per student per opportunity. Recheck eligibility, questionnaire, exact selected resume version and deadline inside the commit. Use server time, idempotency and per-student serialization. Store timestamp, policy and terms versions, answers, snapshot and initial stage. A retry recovers the result. Student withdrawal follows the configured window and does not erase counters already incurred unless an approved policy correction explicitly reverses them.</p>
+<p><strong>CP-26 · CORE - Stage progression.</strong> Support pre-placement talk (PPT), online assessment (OA), interview rounds, selections and offers. Configure stage audience, schedules and decisions. A shortlist import is staged and previewed, with explicit distinctions between shortlisted, not moving forward and unresolved. Release is atomic for the confirmed audience and version. Send communications only after release. Repeat the attendance and result loop until final offers.</p>
+<p><strong>CP-27 · CONFIG - Scheduling.</strong> Default sequence is PPT, OA or test as needed, interview round(s), then final offer. Office can add, skip or reorder stages and set attendance window, location, modality, slots, capacity, clash warnings, reschedule, absence and withdrawal rules per drive. Preserve history and notify affected students.</p>
+<p><strong>CP-28 · CORE - Communications.</strong> Use a durable in-app inbox and a versioned transactional email outbox for invites, openings, releases, and office-approved changes and corrections. Send both shortlist outcomes, and queue control for bounces, retries, duplicate prevention and suppressed audiences. Provide own application receipts and delivery reconciliation. Never include private proof or hidden compensation in notifications.</p>
+<p><strong>CP-29 · CONFIG - Resumes and documents.</strong> A student can build a resume from selected campus profile fields or upload their own. Default up to 200 stored resumes per student, 5 MiB/upload and 250 MiB across the library. Accept PDF resumes and PDF or supported image proofs. Set explicit count, per-file and aggregate quotas. Scan, quarantine, version and permission private files. Application references the submitted version even if the student replaces their library copy. Keep evidence, resumes, letters and exports separate. No public links.</p>
+<p><strong>CP-30 · CORE - Dashboards.</strong> The head and authorized members see registration and verification gaps, unsettled import rows, eligibility and exception activity, company funnel and attendance, offer outcomes by type/tier, open conflicts, delivery health and stage progress. Show cohort and capture date. Count unique students separately from offer events/upgrades, and distinguish total, accepted and withdrawn offers. Limit dashboards and slices by permission.</p>
+<p><strong>CP-31 · CONFIG - Reporting and files.</strong> Default internal dashboard and scoped CSV exports. Choose salary basis, placement/graduate/higher-study definitions, fields, templates and file retention before live activation. Optional NIRF and AICTE-shaped exports require approved mappings. Documents and exports have typed audiences, explicit access permissions and separately configurable retention. Log exports and corrections. In-app and required email are the default communication channels.</p>
+<p><strong>CP-32 · CORE - Audit.</strong> Record tenant, year, actor and active role, action, target, effective and recorded times, version, request ID and authorized before/after values for office edits, policy/permission changes, imports, holds, releases, exceptions, attendance corrections and offer actions. Restrict audit access and mask records where appropriate. Keep raw files, credentials and private proofs out of general logs. Record changes and pending notifications atomically.</p>
+<p><strong>CP-33 · EXT - Institutional adapters.</strong> Later optional college-specific identity adapters, SIS connectors, advanced calendar/slot scheduling, custom domains and report integrations. Default off. Reuse versioned feeds, standard transport and existing boundaries. The spreadsheet paths in v1 work independently.</p>
+<p><strong>CP-34 · CORE - Side-by-side hosting.</strong> Campus uses separate routing, Worker, API, account records and credentials. Preserve the existing jobs hosts, OAuth, crawler policy and releases. Launch IIIT Delhi on separate institute-provided servers before real student intake. See <a href="#architecture">architecture</a>.</p>
+<p><strong>CP-35 · CORE - Policy independence.</strong> Publish configuration per college and version it per season or applicable scope. An unconfigured policy never borrows another college's defaults or data. Keep compatible versions, snapshots and the college change classification below.</p>
+<p><strong>CP-36 · CONFIG - Company agreements.</strong> Default office-run until the office approves self-service. Record per company and college the modes, actions, scope, student fields, release rights and cutoff-exception terms agreed. A company can work differently with two colleges. A relationship can be revoked instantly without altering another tenant.</p>
+<p><strong>CP-37 · CORE - Recruiter operations.</strong> Recruiters can send separate submissions to multiple approved colleges from one draft. Each college approves independently, with its own rules, terms, audience, applicants and outcomes. Within agreed rights, recruiters can see and move only their own applicants and submit results. Staff can run every step for a company with zero accounts. Attribute office-run actions to the actual office actor and represented company.</p>
+<p><strong>CP-38 · CORE - Coordinator conflicts.</strong> Office chooses coordinator rights and conflict scope. Default recuses a coordinator from staff work on a drive they apply to, have applied to, or declare a conflict in. If they apply after assignment, revoke conflicting access in the application transaction, queue reassignment and review earlier access. Coordinator staff privileges can never be used to approve their own facts, application, eligibility, waiver or outcome, including via bulk operations. Allow ordinary student application and withdrawal. Revocation and dissolution cover open sessions, imports awaiting release and queued work.</p>
+<p><strong>CP-39 · EXT - Later demo.</strong> Off for v1. A future standalone demo may use <code>iiitd-demo.naukri247.tech</code>, fictional season data, a role switcher, public demo branding and an optional simulator. It would use separate accounts, storage and mail. Production invitations, Google sign-in and ordinary workflows are the v1 entry points.</p>
+<p><strong>CP-40 · CORE - Workbook import.</strong> Accept bounded Excel workbooks for roster, academic facts and shortlists using templates, dry-run field mapping, normalized stable IDs and row-level errors. Match by college/year and stable roll number or a separately confirmed mapping. Detect mismatched names/email, duplicates and stale preview. Ignore external workbook links, never evaluate formulas, and reject unsupported content. Commit only explicitly accepted rows. Store uploader, digest, mapping, source timestamp and result without names in general logs. Idempotently resume failed imports.</p>
+<p><strong>CP-41 · CONFIG - Completion verification.</strong> Office chooses current education, all education, whole profile, education plus experience, or an explicit field and proof checklist. Default all applicable education. Mark registration fully registered only when configured requirements are verified. Show submitted, pending, correction requested, verified and rejected states. Profile completion advice from the jobs product does not gate campus registration.</p>
+<p><strong>CP-42 · CORE - Freeze and academic reconciliation.</strong> At the published deadline freeze the configured fields under verification. Keep unfrozen projects and other configured sections student-editable. Permit a time-bounded unlock for one student or all, or authorized direct office correction at any time, with full diff and history. CGPA stays frozen for students and only the office can correct it after the deadline. Preserve proofs and previous values. Academic-office Excel may fill blank fields or show student-entered versus official values, then replace after approved review. Verify the new value and show impacts to the office. Existing applications retain the original CGPA and remain registered. New applications use the new CGPA.</p>
+<p><strong>CP-43 · CONFIG - Commitment and visibility.</strong> An internship-only profile may have an office-verified promised PPO tier even before an exact figure is known. Store the commitment basis, date and source, optional compensation value/range, independent offer tier, and visibility. Default show the tier and safe terms, hide unpublished amounts and proofs, and never count a promise as a made offer. Once an actual offer or revised amount arrives, keep the old facts, classify the offer separately and preview affected rules before release.</p>
+<p><strong>CP-44 · RULE - Offer and attempt counters.</strong> Every category, every job-profile level and the whole cycle can set four distinct limits where applicable: maximum qualifying offers held, attempts toward a first offer, attempts toward additional offers, and total attempts (required in the cycle checklist). One attempt records one confirmed application at the configured event and increments each applicable scope once. It is classified as first or additional using the qualifying-offer milestone in that scope at the event time. An offer counts once in each mapped scope at the configured event/state. A combined offer counts once per applicable scope. Default: confirmed application counts as attempt, released/accepted and still-held offer as active offer, previous first-offer milestone stays in the ledger even after a reversal, and any unused limit is shown as unlimited. Record effective scope, rule version and adjustments. Policy changes do not silently reclassify historic events. Show all required and actual counts.</p>
+<p><strong>CP-45 · CONFIG - Questions and opening audience.</strong> Each opportunity can add required/optional short text, choice, number, date or yes/no questions. Default none. Validate and version the form and its responses. Office approves visibility. At opening notify the eligible audience by email and inbox. When a new verification or approved change makes a student eligible before close, notify once for that opening version. Preview changed audiences and protect against repeat or stale notices.</p>
+<p><strong>CP-46 · CORE - Shortlist workbook and correction.</strong> Authorized company staff, office staff or the assigned coordinator can import a shortlist against a stage and version, within the college's agreement. Default requires separate authorized office release. Validate against the eligible or explicitly excepted prior-stage applicant pool, keep wrong or unclear rows pending, and preview both outcomes before sending. When a release or notification is wrong, the office corrects the result and sends a correction by email and in-app to affected students. Preserve the original and corrected versions and update stage access as needed. After the normal preview and confirmation, sending does not require a delay or undo window.</p>
+<p><strong>CP-47 · CORE - QR attendance.</strong> Provide QR check-in for every stage from PPT through final interview. Default stage QR opens the check-in during its attendance window and records one attendance entry per signed-in student and stage with a receipt. The authorized office can mark or unmark any student's stage attendance by hand, including no-phone and proxy cases. Keep who changed what, when and the reason. Proxy attendance is handled by the office.</p>
+<p><strong>CP-48 · CONFIG - Permission and lifecycle defaults.</strong> All configurable product decisions are listed in the <a href="#settings">college settings table</a>. Staff see and publish effective values per cycle/drive before intake or release. Per-college defaults apply until explicitly changed. Scope retirement and resource access never depend on sending a notification.</p>
+<h2 id="release-v1-and-later">Release v1 and later</h2>
+<ul>
+<li><strong>Release v1</strong> runs the real IIIT Delhi season from office setup, invites and verification to eligibility, applications, attendance, offers, outcomes and reports. Confirm live hosting, intake and operational decisions before activation. No beta/demo host is required.</li>
+<li><strong>Later</strong> may include a separate fictional demo and role switcher, simulator, dedicated demo address, additional institutional integrations, native apps, custom domains and advanced scheduling. Core v1 workflows remain available through ordinary accounts.</li>
+</ul>
+<h2 id="how-a-college-change-is-classified">How a college change is classified</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Change</th>
+<th>Example</th>
+<th>Effect on other colleges</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Configuration only</td>
+<td>Verification checklist, freeze scope, recruiter access, deadline or images</td>
+<td>None. Change this college's settings.</td>
+</tr>
+<tr class="even">
+<td>New rule using existing building blocks</td>
+<td>Allow an A+ intern-only holder to apply for an A full-time opportunity</td>
+<td>None. Preview and publish this college's rule.</td>
+</tr>
+<tr class="odd">
+<td>New generic building block, off by default</td>
+<td>Add a verified cohort-placement rate fact</td>
+<td>None until a college enables it. Version its contract and supply an adoption path.</td>
+</tr>
+<tr class="even">
+<td>Change to core behaviour</td>
+<td>Change which events guarantee a committed application receipt</td>
+<td>Affects every college. Provide compatibility, configuration migration, impact review and rollback.</td>
+</tr>
+</tbody>
+</table>
+
+</section>
+<section class="chapter" id="iiit-delhi">
+<div class="section-kicker">CHAPTER 04</div>
+<h1>IIIT Delhi configuration</h1>
+<p>2026-12-05 · First real v1 tenant · <code>iiitd.naukri247.tech</code> · <a href="#settings">College settings</a> · <a href="#requirements">Generic requirements</a></p>
+<h2 id="tenant-and-office">Tenant and office</h2>
+<ul>
+<li><strong>CP-1-8, CP-34, CP-38:</strong> platform admin onboards IIIT Delhi and its head. The head assigns the office team. The office adds coordinators by email and can remove one or dissolve the coordinator group during or after a cycle. Coordinators can continue to apply as students when eligible. Use college-approved branding and institute-provided servers before real student intake.</li>
+<li><strong>CP-9-13, CP-40-42:</strong> office invites the real roster per placement year. Use the applicable education path and proof checklist. The office publishes verification and freeze settings, including an academic-workbook reconciliation path. CGPA is office-only once frozen. A correction governs new applications, with the original CGPA and registration preserved on existing ones.</li>
+<li><strong>CP-20-22, CP-36-38:</strong> use the authorized office and coordinator permissions, exception ceilings, and company-specific agreements of the active cycle. Enable either recruitment mode by agreement. Report delivery, head recovery and outage ownership before launch.</li>
+</ul>
+<h2 id="tiers-offer-types-and-ppo-commitments">Tiers, offer types and PPO commitments</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Tier</th>
+<th>Published IIIT Delhi range used for classification</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>B</td>
+<td>Below ₹7 lakh annual CTC.</td>
+</tr>
+<tr class="even">
+<td>A</td>
+<td>₹7 lakh up to ₹12 lakh as in the published procedure.</td>
+</tr>
+<tr class="odd">
+<td>A+</td>
+<td>₹12.5 lakh annual CTC and above.</td>
+</tr>
+</tbody>
+</table>
+<p>The public wording gives no rule for the interval above ₹12 lakh and below ₹12.5 lakh. In that interval the office assigns the tier explicitly under its approved policy. Store money and pay basis precisely. The procedure includes compensation components such as joining/retention bonus, relocation, one-year stock and allowances. Confirm how the office counts the components for the season. <a href="https://www.iiitd.ac.in/placement/procedure">IIIT Delhi placement procedure</a> · <a href="https://iiitd.ac.in/placement/stats">2026 batch statistics</a></p>
+<p><strong>CP-15, CP-23-24, CP-43.</strong> Offer types are <strong>Intern only</strong>, <strong>FTE only</strong>, and <strong>Intern + FTE</strong>. A summer internship can be a track under Intern only. Tier of the company (or a separately classified profile) governs applications. The resulting offer has its own tier. A firm advertising ₹10-15 lakh may stay A while a student's actual ₹15 lakh offer is A+. Alternatively, the office may publish distinct A and A+ job profiles. No automatic change to the company's category follows an offer.</p>
+<p>For an internship-only company, the office can use the promised PPO commitment to assign B, A or A+ even when the amount is unknown or kept private. Show the assigned tier to students. Store the basis and any confidential amount separately, and omit hidden amounts from student pages and messages. A commitment alone does not count as an offer. Classify a real internship or later PPO offer separately, link any conversion to the prior internship, and record a later disclosure/change as a new version. Published placement procedure treats a PPO as an offer and describes campus-offer priority in certain sequences. Encode the operative sequence and trigger as a rule approved by the office.</p>
+<h2 id="offer-upgrade-matrix">Offer upgrade matrix</h2>
+<p>Rows are <strong>currently held offers</strong>. Columns use the <strong>company or approved job-profile tier</strong> of the new opportunity, with its advertised offer type. “Allow” means the offer gate passes and all other conditions still apply. “Block” means the offer gate fails. A dash is a combination the office still needs to publish. The two confirmed rows are highlighted by their explicit outcomes. This is a registration matrix. The office separately sets how many offers may coexist and at which confirmed event a previous offer is revoked.</p>
+<table class="offer-matrix">
+<thead>
+<tr class="header">
+<th>Held offer</th>
+<th>B intern</th>
+<th>B FTE</th>
+<th>B intern + FTE</th>
+<th>A intern</th>
+<th>A FTE</th>
+<th>A intern + FTE</th>
+<th>A+ intern</th>
+<th>A+ FTE</th>
+<th>A+ intern + FTE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>B intern only</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="even">
+<td>B FTE only</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="odd">
+<td>B intern + FTE</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="even">
+<td>A intern only</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="odd">
+<td><strong>A FTE only</strong></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td><strong>Allow</strong></td>
+<td><strong>Allow</strong></td>
+<td><strong>Allow</strong></td>
+</tr>
+<tr class="even">
+<td>A intern + FTE</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="odd">
+<td><strong>A+ intern only</strong></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td><strong>Block</strong></td>
+<td><strong>Allow</strong></td>
+<td><strong>Block</strong></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="even">
+<td>A+ FTE only</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr class="odd">
+<td>A+ intern + FTE</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>Keep the published principle that a qualifying A+ offer can end further participation, subject to its offer type and approved exceptions. The A+ intern-only example is an explicit case where an A FTE remains possible. The office must publish B paths, remaining combinations, caps, trigger and revocation timing before affected drives open. Resolve offers on the same day per college setting, such as higher tier wins or the student chooses within a set time.</p>
+<h2 id="counters-in-the-student-view">Counters in the student view</h2>
+<p>Each opportunity shows the category, job-profile level and cycle counter groups. Internship or tier A may be a category. Level 2 or level 4 may be a job-profile level. The office configures mappings and values; the following numbers are fictional examples only.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Scope</th>
+<th>Offers held / max</th>
+<th>First-offer attempts used / allowed</th>
+<th>Additional attempts used / allowed</th>
+<th>Total attempts used / allowed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Category: Internship</td>
+<td>1 / 2</td>
+<td>2 / 4</td>
+<td>1 / 3</td>
+<td>No limit configured</td>
+</tr>
+<tr class="even">
+<td>Job-profile level: 2</td>
+<td>0 / 1</td>
+<td>2 / 2 - <strong>✕ limit reached</strong></td>
+<td>0 / 1</td>
+<td>No limit configured</td>
+</tr>
+<tr class="odd">
+<td>Cycle: example year</td>
+<td>1 / 3</td>
+<td>3 / 5</td>
+<td>2 / 4</td>
+<td>5 / 10</td>
+</tr>
+</tbody>
+</table>
+<p>The same fictional opportunity could show the following checks. Include a clear next action for failures or missing facts. Historical milestone and counter rules are in CP-44. Actual company criteria and verified season policy supply the real values.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Check</th>
+<th>Required</th>
+<th>Recorded</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Class X</td>
+<td>At least 75%</td>
+<td>81%</td>
+<td>Pass</td>
+</tr>
+<tr class="even">
+<td>Class XII</td>
+<td>At least 70%</td>
+<td>78%</td>
+<td>Pass</td>
+</tr>
+<tr class="odd">
+<td>UG</td>
+<td>At least 65%</td>
+<td>71%</td>
+<td>Pass</td>
+</tr>
+<tr class="even">
+<td>PG</td>
+<td>At least 7.0/10 CGPA</td>
+<td>6.8/10 CGPA</td>
+<td><strong>✕ Below minimum</strong></td>
+</tr>
+<tr class="odd">
+<td>Active backlogs</td>
+<td>0</td>
+<td>0</td>
+<td>Pass</td>
+</tr>
+<tr class="even">
+<td>Student category</td>
+<td>One of the listed categories</td>
+<td>Approved example category</td>
+<td>Pass</td>
+</tr>
+<tr class="odd">
+<td>Course</td>
+<td>Approved program and branch</td>
+<td>Example eligible program</td>
+<td>Pass</td>
+</tr>
+<tr class="even">
+<td>Other restriction</td>
+<td>No overlapping confirmed slot</td>
+<td>No overlap recorded</td>
+<td>Pass</td>
+</tr>
+</tbody>
+</table>
+<p>Sources consulted in C1 on 2026-12-05 through indexed official excerpts. <a href="https://www.iiitd.ac.in/placement/procedure">Placement procedure</a> · <a href="https://iiitd.ac.in/sites/default/files/docs/placements/2025/Final%20Placement%20Brochure%202025-26.pdf#page=38">Placement brochure</a> · <a href="https://iiitd.ac.in/placement/stats">Graduating 2026 statistics</a></p>
+
+</section>
+<section class="chapter" id="settings">
+<div class="section-kicker">CHAPTER 05</div>
+<h1>College settings and launch</h1>
+<p>2026-12-05 · v1. The owner chose a real IIIT Delhi launch. Each college supplies its own policy and can change the defaults below. The settings table replaces the earlier decision questionnaire. Question identifiers are retained for existing references.</p>
+<table class="long">
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>College can choose</th>
+<th>v1 default or IIIT Delhi value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>CS-01 Branding</strong> · CP-2</td>
+<td>Display name, logo, cover, alternative text, pre-sign-in display</td>
+<td>College name and standard naukri24x7 visuals until the office supplies files.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-02 Placement year and windows</strong> · CP-10 · CQ-5</td>
+<td>Cohorts, tracks, dates, timezone, deferral and allowed repeat participation</td>
+<td>Asia/Kolkata. Draft until the office chooses dates and groups. Start with the approved graduating group. Enable internship groups independently.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-03 Staff and coordinator access</strong> · CP-5-8, CP-38 · CQ-2</td>
+<td>Scope by year, stage, drive, student fields and action. Individual removal and group dissolution.</td>
+<td>No staff privileges until granted. Coordinators start with assigned scheduling and attendance. No access to their own staff decisions. Default recusal from a drive on application; the office can add conflict scopes and approved staffing procedures.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-04 Company agreements</strong> · CP-36-37 · CQ-1</td>
+<td>Office-run or recruiter-run by company, allowed actions and applicant fields, authority to release results</td>
+<td>Office-run until specifically agreed. Approved self-service can include own applicant shortlisting and scheduling. Office release by default.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-05 Exception authority</strong> · CP-20-22 · CQ-3</td>
+<td>Who can waive each rule, powers for one, up to a set number or all, rolling limits, approvals and effective dates</td>
+<td>Head only until delegated. Explicit single/limited-batch/all-student ceilings and time limits.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-06 Company-cutoff changes</strong> · CP-21 · CQ-15</td>
+<td>Agreement-specific consent, notice or office discretion by criterion</td>
+<td>Apply what the company and office agreed. Refer missing terms to the office.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-07 Roster and invitation</strong> · CP-9-11, CP-40 · CQ-16</td>
+<td>Excel field mappings, participation deadline, invite expiry, resends</td>
+<td>Match scoped roll number. Send once per approved row. Seven days from dispatch capped by the published deadline.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-08 Profile and proofs</strong> · CP-12-13, CP-41</td>
+<td>Applicable school/diploma/college paths, required sections, proof by field or education stage, accepted formats and verification scope</td>
+<td>Verify all applicable education. Ask for proof where the office marks it required. Support current education, all education, complete profile, education plus experience, or a custom set.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-09 Freeze and edits</strong> · CP-42</td>
+<td>Which verified fields freeze at the deadline, who can edit, which students and how long to unlock</td>
+<td>Freeze the verification set. CGPA remains office-editable only, including during an unlock. Projects and other unfrozen fields remain student-editable. Existing applications keep their snapshots.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-10 Academic workbook</strong> · CP-13, CP-40/42 · CQ-14</td>
+<td>Approved source, columns, grade scales, student-match process, replacement of conflicting values</td>
+<td>Approved office workbook and dry-run match by roll number. Fill blanks and require review of conflicts before overwrite. No guessed CGPA/percentage conversion.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-11 Eligibility</strong> · CP-17-19</td>
+<td>Academic and company cutoffs, branch/program/category, credits, backlogs, work experience, prior offers and other criteria per track/profile</td>
+<td>Require all applicable gates. Missing required facts go to review. Independently evaluate internship/full-time eligibility.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-12 Offer policy</strong> · CP-15, CP-23-24 · CQ-4</td>
+<td>Tier and type catalogue, offer counts per combination, allowed upgrades, prior-offer revocation event and treatment of reversals</td>
+<td>IIIT Delhi B/A/A+ and internship only, full-time only, internship + full-time. Use the <a href="#offer-upgrade-matrix">confirmed IIIT Delhi examples</a> and office-published rules for other combinations. Unset transitions go to review.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-13 Same-day offers</strong> · CP-23-24</td>
+<td>Higher tier wins, student picks within a set time, or office records resolution; tie, timeout and day boundary</td>
+<td>Office resolves ambiguous ties before publishing an outcome. Use cycle timezone to group the day. Display any choice deadline.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-14 Existing applications</strong> · CP-19/22/25/42 · CQ-6</td>
+<td>Who reviews impacts of policy, academic, penalty or offer changes and what follow-up the office decides</td>
+<td>Keep the original receipt and snapshot. Academics changes do not remove registration. Show impacts to the authorized office.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-15 Counters</strong> · CP-44</td>
+<td>Limits, offer and attempt triggers, mapping to categories and levels, first/additional boundaries, adjustments and cycle totals</td>
+<td>One confirmed application per scope as attempt. Released or accepted still-held offers count by default. No unspecified numerical cap. All active limits shown to the student.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-16 Company tier, offer tier and PPO</strong> · CP-15/43</td>
+<td>Company tier, profile split, offered tier, commitment evidence and amount visibility</td>
+<td>Company/profile tier controls applications. Offer tier controls the student's next decision. Show assigned tier, withhold unreleased amounts. A promise is not a counted offer.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-17 Opportunity intake and forms</strong> · CP-16/45</td>
+<td>Required JD fields, questionnaire, answer formats, audience and review</td>
+<td>Office approval before publication. No questions by default. Notify eligible students by email and inbox, including newly eligible students once per opening version.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-18 Resume and filing</strong> · CP-29/31 · CQ-17</td>
+<td>Count, size, total storage, allowed types, file access and retention</td>
+<td>Up to 200 resumes per student, 5 MiB/file, 250 MiB library quota. PDF resumes and PDF/image proofs. Private, with term-specific retention approved by the office.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-19 Schedule and attendance</strong> · CP-27/47</td>
+<td>Stages, slots, deadlines, stage QR window, absence, withdrawal and manual attendance rights</td>
+<td>PPT, assessment if needed, interview(s), offers. QR check-in per stage. Authorized office can mark or unmark attendance with history.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-20 Shortlists, releases and corrections</strong> · CP-26/28/46</td>
+<td>Import/release rights, previous-stage scope, notices and correction process</td>
+<td>Preview, confirm and send both outcomes. Office corrects human mistakes by email and inbox after a normal preview.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-21 Dashboards and exports</strong> · CP-30-32 · CQ-10</td>
+<td>Authorized views, metrics and report templates, pay basis, historic retention and export fields</td>
+<td>Internal dashboard and CSV. Separate students placed from offers. NIRF/AICTE formats after office supplies mappings.</td>
+</tr>
+<tr class="even">
+<td><strong>CS-22 College-owned hostname</strong> · CP-33 · CQ-12</td>
+<td>Whether to add a college-owned subdomain later</td>
+<td>Platform subdomain for v1. Custom domains later when requested.</td>
+</tr>
+<tr class="odd">
+<td><strong>CS-23 Later walkthrough</strong> · CP-39 · CQ-9, CQ-13</td>
+<td>Demo host, fixtures, branding, role switcher, simulator</td>
+<td>All off in v1. If a demo is revisited, prefer a repeatable seeded season before deciding on background simulation.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="prior-questions-answered-by-the-owner">Prior questions answered by the owner</h2>
+<ul>
+<li><strong>CQ-1, CQ-2, CQ-3, CQ-15:</strong> answered. College agreements, office-configured coordinator rights and head-set exception limits replace universal permissions.</li>
+<li><strong>CQ-4:</strong> IIIT Delhi's published tiers, three offer types and the stated transition examples are confirmed. The office fills the remaining year-specific rules through settings.</li>
+<li><strong>CQ-9, CQ-13:</strong> deferred with the demo. <strong>CQ-12:</strong> later and optional. The first release is the real placement portal.</li>
+<li><strong>CQ-5, CQ-6, CQ-10, CQ-14, CQ-16, CQ-17:</strong> converted to college settings with defaults. <strong>CQ-7, CQ-8, CQ-11:</strong> wait for live activation as below.</li>
+</ul>
+<h2 id="waits-for-live-launch">Waits for live launch</h2>
+<ul>
+<li><strong>CQ-7</strong> Choose the email provider or institute relay, prove batch and deadline capacity, and confirm bounce handling.</li>
+<li><strong>CQ-8</strong> Agree the head-account recovery and succession procedure, approval contacts and rehearsed handoff.</li>
+<li><strong>CQ-11</strong> Name outage contacts and designate the first responder. Verify the institute-hosted deployment, restore and deadline capacity before permitting real roster intake.</li>
+<li>Publish IIIT Delhi's operative settings, including the remaining type transitions, thresholds and eligibility counters, before the first affected registration.</li>
+</ul>
+<p>Research on the DPDP Act and legal questions about what may be stored is deferred at the owner's direction.</p>
+
+</section>
+<section class="chapter" id="edge-cases">
+<div class="section-kicker">CHAPTER 06</div>
+<h1>Edge cases and remedies</h1>
+<p>2026-12-05 · Use the active college settings and show an actionable status. Keep the original record, decision or message when correcting a mistake.</p>
+<table class="long">
+<thead>
+<tr class="header">
+<th>Situation</th>
+<th>System and office response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Missing or duplicate roll number; mismatched name/email</td>
+<td>Hold affected rows in the import preview. Compare to the roster by stable scoped roll number. Office corrects the workbook or explicitly maps the row with evidence. Never guess from name alone or overwrite a second student. Preview approved unaffected rows before commit.</td>
+</tr>
+<tr class="even">
+<td>Retried, stale or malformed workbook</td>
+<td>Use the import ID and content digest to recover the result of a confirmed upload. On changed underlying rows, re-preview the conflicts. Reject unsupported/encrypted content and formulas in required cells. Preserve the original successful rows.</td>
+</tr>
+<tr class="odd">
+<td>Academic CGPA corrected after application</td>
+<td>Only the office corrects frozen CGPA. Keep the application's original CGPA and registration. Show the new value on the student record and use it for new applications. Give the office a list of affected records for its own decision. No automatic withdrawal.</td>
+</tr>
+<tr class="even">
+<td>Rules changed after an opportunity opened</td>
+<td>Preview which students and new applications are affected. Publish the revised policy with an effective time and visible notice if relevant. Keep earlier receipts and snapshots. Staff decide whether a prior application needs follow-up. Notify newly eligible students before close.</td>
+</tr>
+<tr class="odd">
+<td>Shortlist has wrong, ineligible or duplicate students</td>
+<td>Compare against the prior-stage applicant pool and recorded eligibility snapshot. A newer CGPA does not retroactively disqualify a registered applicant. Flag unknown or unrelated rows and duplicate IDs. Office fixes the file or records the authorized exception before including any disputed row. Confirm both outcome lists.</td>
+</tr>
+<tr class="even">
+<td>A shortlist or not-shortlisted message was wrong</td>
+<td>Treat as a human error. Office corrects the result, restores stage access where needed and sends the affected students a correction by email and in-app. Show a normal preview and send on confirmation. Keep both release versions and delivery status.</td>
+</tr>
+<tr class="odd">
+<td>Two offers on the same day</td>
+<td>Group recorded effective offers under the college's timezone and policy. Depending on settings, the higher tier wins or the student gets a timed choice. Preserve both events. Route unconfigured ties or missed choice to office. Apply revocation only when the configured trigger is reached.</td>
+</tr>
+<tr class="even">
+<td>Company revokes an offer or student reneges</td>
+<td>Record distinct events with time, evidence and actor. Office resolves whether eligibility is restored or a penalty applies. Recompute held counts using the corrected event ledger. Keep the prior offer and application records and send an approved notice.</td>
+</tr>
+<tr class="odd">
+<td>PPO amount arrives later; CTC changes</td>
+<td>Keep the original commitment/release version. Office reviews new terms and sets the actual offer's tier independently. A 15 LPA offer can be A+ from a company that stays A. Reassess future eligibility and show only approved terms. Review existing entries before taking action.</td>
+</tr>
+<tr class="even">
+<td>QR attendance by proxy</td>
+<td>The office handles the human error. Authorized staff can mark or unmark any student's attendance. Keep old and new values, actor, time and reason. No proxy-detection requirement.</td>
+</tr>
+<tr class="odd">
+<td>Student has no phone, QR scan fails, or venue is offline</td>
+<td>Staff use an approved roster or manual attendance view, confirm the person according to office procedure and record the attendance when service is available. Student can check the final entry. Preserve manual correction history.</td>
+</tr>
+<tr class="even">
+<td>Coordinator applies to the drive they run</td>
+<td>Student can apply if eligible. Default removes conflicting staff assignment, alerts office to reassign and review prior access, and retains ordinary student access. Check scope before every upload, release and queued action. No coordinator may approve their own outcome through staff access.</td>
+</tr>
+<tr class="odd">
+<td>Coordinator removed mid-drive or group dissolved</td>
+<td>Revoke effective permissions and reassign open tasks. Require an authorized actor to recheck staged imports/release requests. Retain prior actions and student status. Notify affected coordinators and office owner.</td>
+</tr>
+<tr class="even">
+<td>Placement head leaves</td>
+<td>Platform admin uses verified institute authorization to revoke the old privileged seat, appoint successor, expire sessions and review dependent grants and pending approvals. Preserve audit. Agree the recovery contacts before launch.</td>
+</tr>
+<tr class="odd">
+<td>Deferred, dual-degree, lateral-entry or diploma student</td>
+<td>Invite in the correct approved cycle and record applicable track/education route. Map equivalences and required proofs before eligibility evaluation. Mark legitimately inapplicable stages explicitly. Support deferral without moving or rewriting previous-year history.</td>
+</tr>
+<tr class="even">
+<td>Percentage vs CGPA and grading scales</td>
+<td>Store scale, measured value and source. Use policy-approved equivalence only when configured. If a company compares percentage against CGPA with no accepted conversion, show needs review with the correct source units.</td>
+</tr>
+<tr class="odd">
+<td>Deadline says midnight or the browser clock differs</td>
+<td>Store exclusive instants in cycle timezone. Show explicit local timing such as “Closes at the start of 2026-12-06 IST.” Validate at server commit and recover duplicate receipts. Office can publish an audited extension and notify the affected audience.</td>
+</tr>
+<tr class="even">
+<td>Invite bounces, expires or is forwarded</td>
+<td>Office verifies address against the roster, fixes it, revokes the old invite and sends a new scoped one. Forwarding cannot enroll a different identity. Staff can extend an enrollment window through the authorized path.</td>
+</tr>
+<tr class="odd">
+<td>Duplicate submission, competing offer or attendance check-in</td>
+<td>Use one result per idempotent request and serial ordering for offer/registration changes. Recover the receipt after timeouts. Count each qualified scope once.</td>
+</tr>
+<tr class="even">
+<td>Student replaces or deletes a resume after applying</td>
+<td>Keep the exact submitted version under the approved application retention policy. Changes affect future applications. Show why a submitted snapshot cannot be silently replaced.</td>
+</tr>
+<tr class="odd">
+<td>Upload or email service is unavailable</td>
+<td>Keep application/office transactions truthful and retryable. Hold pending files in quarantine. Keep the in-app record authoritative. Queue bounded mail retries and show delivery failures with a manual office follow-up path.</td>
+</tr>
+<tr class="even">
+<td>Recruiter access changes after a multi-college submission</td>
+<td>Revoke the affected college relationship and related access. Office can finish the drive; other approved college submissions remain independent. Recheck access before viewing applicant data or releasing asynchronous actions.</td>
+</tr>
+</tbody>
+</table>
+
+</section>
+<section class="chapter" id="architecture">
+<div class="section-kicker">CHAPTER 07</div>
+<h1>Architecture and hosting</h1>
+<p>2026-12-05 · D-101 and owner follow-up · Proposed design for the <a href="#requirements">campus specification</a>. The existing public jobs product keeps its hosts and deployment. Campus adds a separate data plane on the same product domain. All capacity figures are planning estimates.</p>
+<h2 id="edge-origin-and-ownership">Edge, origin and ownership</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Host / surface</th>
+<th>Routing and service</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>naukri247.tech</code> and <code>www.naukri247.tech</code></td>
+<td>Preserve the deployed DNS, jobs Worker, API, canonical origin and current alias behavior. Existing <code>/bot</code>, crawler user agent, <code>/coverage</code>, share URLs, OAuth callback, sessions, redirects and indexing continue through their current routes. No app subdomain or cutover. An optional <strong>For colleges</strong> link in a later jobs content change is the only contemplated homepage edit.</td>
+</tr>
+<tr class="even">
+<td><code>&lt;slug&gt;.naukri247.tech</code>, first live host <code>iiitd.naukri247.tech</code></td>
+<td>Provision a proxied DNS record and an exact host Worker route for each activated college. The separate <code>naukri247-campus</code> Worker handles campus assets, pages and same-origin <code>/api/*</code> to a campus Spring origin. Keep the IIIT Delhi live host reserved until the institute deployment is ready. No apex-wide Worker route needed.</td>
+</tr>
+<tr class="odd">
+<td><code>auth.naukri247.tech</code></td>
+<td>Central campus Google callback and identity broker on an exact route to the campus Worker/API, with dedicated client configuration and no campus application session.</td>
+</tr>
+<tr class="even">
+<td><code>recruiters.naukri247.tech</code>, <code>campus-admin.naukri247.tech</code></td>
+<td>Exact routes to campus Worker/API, with separate office-independent recruiter and platform-admin realms. Reserve these slugs plus <code>www</code>, <code>api</code>, <code>app</code> and infrastructure names.</td>
+</tr>
+<tr class="odd">
+<td>Campus Spring origin</td>
+<td>Separate service, deploy workflow, credentials, DB pool, data store, private assets and email quotas. Connect outbound using a separate Cloudflare Tunnel and a dedicated authenticated origin mapping, for example <code>campus-origin.naukri247.tech</code>, reserved and outside campus page routes. Use dedicated institute infrastructure for the first real tenant. There is no dependency on jobs API availability, sessions, identity tables or releases.</td>
+</tr>
+</tbody>
+</table>
+<p>The Cloudflare Free plan supports proxied wildcard DNS and Universal SSL for the apex and one label in a full Cloudflare zone. Worker Routes need matching proxied DNS and can match a wildcard. Worker Custom Domains are exact hostname bindings and do not accept wildcard entries. Start with exact records and routes for active campuses. For example, add a proxied <code>iiitd</code> CNAME to the campus ingress target with <code>iiitd.naukri247.tech/*</code> assigned to <code>naukri247-campus</code>. Use an ingress default that refuses direct or unrecognized host requests. The Worker calls the separately authenticated origin hostname. Use the same pattern for the broker, recruiter and platform-admin hosts, with no changes to the two jobs records. A later wildcard DNS plus <code>*.naukri247.tech/*</code> Worker Route needs an origin and an explicit collision review. Exact routes/exclusions protect reserved hosts, including <code>www</code>. Unprovisioned exact hosts may fail at DNS. Unknown hosts that do reach the Campus Worker receive a generic branded unavailable response and never resolve to a fallback tenant. Specific routing constraints and the certificate are deployment gates. <a href="https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/">Wildcard DNS</a> · <a href="https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/">Universal SSL limits</a> · <a href="https://developers.cloudflare.com/workers/configuration/routing/routes/">Worker Routes</a> · <a href="https://developers.cloudflare.com/workers/configuration/routing/custom-domains/">Worker Custom Domains</a></p>
+<p>Normalize the incoming HTTPS hostname and match the canonical registry. Maintain a stable tenant ID independent of slug, with uniqueness and suspension. Edge strips untrusted origin-routing headers and passes the verified hostname, surface and tenant ID over an authenticated origin path. Spring resolves the same approved host/tenant mapping, rejects mismatches, and fetches tenant-scoped data only after verifying the caller's realm, membership and action. For recruiter routes the tenant comes from the selected, authorized placement submission and company assignment, never a client-provided tenant header. A forwarded host, URL parameter or posted slug alone cannot confer access. Anonymous assets may be shared. Private pages, callbacks, files and API responses use private no-store and do not populate shared caches. Use a safe shell and a clear retry/receipt status on failure. Campus has no sitemap entries and uses authentication and noindex for internal pages.</p>
+<p>Before campus activation, verify routing isolation, prior DNS targets, jobs <code>/bot</code> and share/alias behavior, the jobs OAuth callback and a signed-out preview, reserved hosts, campus sign-in and unknown hosts. Keep independent rollback for each campus route and its Worker. Jobs code, deployment parameters, jobs credentials and the current crawler policy remain in their present release workflow. This document neither adopts nor re-releases unmerged tracker or Workday changes.</p>
+<h2 id="campus-sign-in-and-sessions">Campus sign-in and sessions</h2>
+<ul>
+<li>Register one exact Google redirect URI for campus, proposed <code>https://auth.naukri247.tech/api/campus/auth/google/callback</code>, on a campus-specific OAuth client. Google requires exact matching and wildcard callbacks cannot be used. Existing jobs OAuth configuration, accounts, public profile, tracker, cookies and recovery remain separate. Shared campus identity proves control of a sign-in account across campus surfaces. It does not confer membership. Use Google issuer/subject for account identity and verified invited email for initial binding after proof. No domain-wide enrollment. Do not infer account merges from an email string. <a href="https://developers.google.com/identity/protocols/oauth2/web-server">Google OAuth web-server flow</a> · <a href="https://developers.google.com/identity/openid-connect/openid-connect">Google OpenID Connect</a></li>
+<li>Initiate sign-in on the tenant host, recruiter host or admin host. Save a short-lived local browser flow and a server-side broker flow bound to canonical return host, relative allowlisted return path, realm, nonce, and intended tenant or invite. Broker handles Google authorization code with PKCE, OAuth state/nonce, issuer/audience/expiry and verified email checks. It issues a high-entropy, short-lived, single-use <strong>one-time transfer code</strong> to a fixed completion URL on the initiating host. Store only a hash, bind to the local flow and audience, redeem atomically through the backend and recheck membership or pending invite. No Google token, email or session cookie is put into the handoff. For a code carried in a redirect, suppress query logging, send no-referrer/no-store and redirect immediately to a clean local URL. Missing, replayed, expired and foreign-host codes return to sign-in. No arbitrary redirect targets or persistent broker session needed.</li>
+<li>Each host sets its own opaque <code>__Host-</code> session cookie, <code>Secure; HttpOnly; SameSite=Lax; Path=/</code>, with no Domain attribute. Server rows bind it to the host, realm, principal and current membership/role version. Even a session token copied to another host fails server authorization. Use exact Origin and CSRF validation on mutations, deny credentialed CORS between sibling hosts, and require step-up MFA for privileged grants, overrides and exports. One host's sign-out revokes its server session. A separate authorized “sign out all campus sessions” can revoke campus sessions on the server without relying on cross-host cookies. A late read or in-flight request must not renew a revoked session. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie">Cookie attributes and prefixes</a></li>
+<li>Invitation acceptance proves the exact invited address and creates only the specified year membership. Coordinator privileges are separate grants attached to that principal's tenant/year membership, including an invitation flow for a new email. Employee and recruiter invitations are typed and separate. Staff can invite and deactivate company users or delegate company-admin management within the recorded grant ceiling.</li>
+</ul>
+<h2 id="iiit-delhi-live-launch">IIIT Delhi live launch</h2>
+<p>Run campus Spring, PostgreSQL, student identity/session records, file storage, scanning, background jobs and backups on the separate servers IIIT Delhi supplies before accepting real data. Deploy the same portable service and configure the reserved <code>iiitd.naukri247.tech</code> host to reach it through its own outbound Tunnel. Start with empty live stores. Rehearse access, delivery, restore and deadline load using synthetic test records in an isolated environment. Confirm sized mail capacity, head recovery and outage ownership at the live-launch gate. The existing jobs deployment is independent.</p>
+<h2 id="recruitment-across-colleges">Recruitment across colleges</h2>
+<p>One company organization may exist in the campus control plane, linked to an independently approved college company record. A company may exist only as an office-managed tenant record with no organization users. Each college chooses accepted modes, verifies the company and grants recruiter submission/applicant capabilities per relationship or drive. Example, a company can self-serve at College A and be office-run at College B. Tenant admins control their link, catalogue category and publication. Organization recruitment grants do not confer college permissions.</p>
+<p>A recruiter can create a reusable JD draft and explicitly select approved colleges that accept self-service. Fan-out creates a separate versioned intake submission per college, with per-college outcomes and retry. Only the tenant approves/releases it, sets rules/category and exposes its data. Applicant views use one authorized college/drive scope at a time and office-approved field/transition permissions. Recruiters can see and progress their own drive applicants within the approved scope. College policy and office approval govern student-facing releases and verified offer events. Tenant copy has independent schedule, decisions, audit and lifecycle. Revocation at one college immediately removes corresponding access while other tenant approvals remain effective. Office-run opportunities allow the office to operate all steps on behalf of the company, including approvals, notices and offers, even if the company has zero accounts.</p>
+<p>A coordinator has a student perspective and a separately scoped office perspective, with clear UI context and independent authorization. Reject delegated access on a drive where the coordinator is registered, shortlisted, has an offer, or is in a configured conflict scope. The default when a coordinator applies after operational access is to revoke the conflicting assignment and queue office review of earlier access. The office configures narrower duties and additional conflicts. Student application rights continue under ordinary eligibility. Default coordinator access is limited to assigned scheduling/attendance tasks and necessary roster fields, with no eligibility/offer edits, bulk exports, verification evidence, unrestricted applicant details, or waiver authority. Record role context and recusals in audit.</p>
+<h2 id="persistence-and-tenant-isolation">Persistence and tenant isolation</h2>
+<p>Use a separate <code>naukri247-campus</code> PostgreSQL database and access roles. A small control-plane schema holds campus identities, tenant/host registry, company directory records and grants needed for routing; academic data, applications, offers, files, rosters and decisions live in the campus data plane. Credentials and data planes are separate from jobs, crawlers and public account services. Never give Mudit's server a campus connection, object credential or student data in any format, including logs, queues, backups and exports.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Operational trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Shared campus tables and RLS</td>
+<td>Recommended for shared hosting. Same migrations and indexes for all colleges, explicit durable tenant key, database enforcement on ordinary queries. Requires disciplined scoped transactions, policy coverage and deliberate restoration tooling. Shared cluster has resource and backup blast radius.</td>
+</tr>
+<tr class="even">
+<td>Schema per college</td>
+<td>Namespaces help logical export. Dozens of schema migrations, per-schema role grants, search path pitfalls and pooled-session state make it harder to operate. Same instance still shares resources and administrators.</td>
+</tr>
+<tr class="odd">
+<td>Database or deployment per college</td>
+<td>Stronger credential, restore and resource boundaries. Useful for separately operated hosting and data placement. Costs additional connections, deployment and operational ownership. Use the same schema and release artifact.</td>
+</tr>
+</tbody>
+</table>
+<p>RLS design: every tenant-owned row has <code>tenant_id</code> and relevant <code>placement_year_id</code>. Use tenant-scoped unique keys and composite FKs to prohibit cross-tenant relationships. Every transaction establishes validated scope using transaction-local settings; missing scope fails closed. Enable and force RLS with both read and write policy checks on tenant tables. Runtime and background roles are non-owners with neither superuser nor BYPASSRLS, and cannot switch to migration roles. Validate independent role/drive access in Spring; RLS protects against accidental cross-tenant access and explicit query constraints still apply. Avoid privileged views and security-definer shortcuts. Jobs process one tenant at a time, including reports, notifications, cleanup and fan-out. Keep control-plane auth separate from ad hoc student queries. Apply per-tenant timeout, export and pool/concurrency budgets. Plan isolation checks for wrong host, wrong year, pool reuse, bulk jobs, guessed IDs, recruiter across drives, coordinator conflict, and privileged/reporting code. <a href="https://www.postgresql.org/docs/18/ddl-rowsecurity.html">PostgreSQL 18 row security</a> · <a href="https://www.postgresql.org/docs/18/ddl-schemas.html">Schema privileges and search paths</a></p>
+<h2 id="policy-editor-evaluation-and-audit">Policy editor, evaluation and audit</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Format</th>
+<th>Fit for this product</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Typed JSON condition tree</td>
+<td>Recommended office authoring format. Visual fields/operators with stable IDs, schema validation, typed numbers/dates and automatic explanations, precise support for rule scopes and target gates. Requires a deliberately small, well-defined evaluator/operator catalogue.</td>
+</tr>
+<tr class="even">
+<td>JSONLogic</td>
+<td>JSON-native and embeddable. Must freeze semantics for missing/null values, truthiness, numeric conversion and custom methods across implementations. A raw editor is unsuitable for office use.</td>
+</tr>
+<tr class="odd">
+<td>CEL / CEL-Java</td>
+<td>Typed, checked and side-effect-free with a bounded fact model and restricted extensions. Useful as a future compiler target or reviewed advanced operator implementation. Office can use the guided form without writing CEL.</td>
+</tr>
+</tbody>
+</table>
+<p>Use versioned per-year/cycle policy bundles, stable rule IDs, a published fact dictionary and templates for eligibility and offer rules. Evaluate facts prepared by Spring from authorized, verified rows in a defined snapshot. Engine performs no I/O, implicit coercion, arbitrary code or side effects, and has bounded complexity. Distinguish fail, pass and unknown. Use typed compensation units, exact comparisons, explicit timestamps, and separate chronological ledgers for category, level and cycle. Take the offer or attempt basis from the versioned office policy. The eligibility view shows source scales, required and actual, with a text reason for every failed row. A draft has synthetic fixtures and prospective preview before publication. Save rule/policy version, time basis, fact version and decision reasons at write time. Register within a transaction indexed by student/drive, with serialization around offer edges, rules changes and duplicate submissions. Never infer admission or resume data from a rough parsing result. <a href="https://jsonlogic.com/">JSONLogic</a> · <a href="https://cel.dev/overview/cel-overview">CEL overview</a> · <a href="https://github.com/cel-expr/cel-java">CEL-Java</a></p>
+<p>Apply CP-20-22 waiver records to individual named failures. Validate the effective actor ceiling for individual, limited-batch and all-student action, and keep membership proof and permissions outside the office rule editor. A student-specific and cohort-wide waiver both keep their own lifetime and trace. A cohort waiver is a scoped rule event, so a future entrant is covered only while the scope stays active. Recheck on final registration. Preserve the original academic snapshot and registration for already submitted applications. The office decides whether any follow-up is needed. Maintain an append-only transaction-coupled event describing the actor/role, scope, reason, referenced versions, effective and recorded times and before/after decisions or rules. Log recruiter releases and office-managed actions as their actual actors, with an on-behalf-of company field where applicable. Track office access to restricted exports/documents. Use an outbox for downstream events and alerts; retries cannot duplicate an offer, decision or email job.</p>
+<h2 id="files-communications-and-portability">Files, communications and portability</h2>
+<ul>
+<li>Keep private objects in a dedicated bucket or scoped namespace by data plane and tenant. Use a portable S3 interface with R2 initially or an approved college-operated S3-compatible store. DB metadata records tenant, owner, version, content type, bounded size, digest and upload/scan state. Issue short-lived, operation-specific upload authorization or stream through the authorized campus API. Upload authorization has an object key, expiry, type/size limits and restricted CORS where used. Verify bytes, scan in the campus data plane, quarantine until clean, and authorize each download before issuing a short URL or streaming. Retain independent controls for exports, letters and recruiter-released CV versions. Configure lifecycle, backup/restore and purge per approved cycle policy. Publish validated branding renditions separately.</li>
+<li>Use a DB outbox with tenant fair queues, provider rate limits, bounce/complaint suppression, retries with idempotency, and an office view of pending/sent/failed. Separate campus sending credentials and quota from jobs account recovery. During a campaign, reserve capacity for sign-in and deadline-critical messages. Scope links to tenant and expiry, avoid sending resumes or sensitive eligibility details, and authenticate campus sender domains with SPF/DKIM/DMARC. Hosted and institute relay options use the same interface. Inbox and application receipt are authoritative; email helps alert recipients. <a href="https://resend.com/pricing">Resend pricing</a> · <a href="https://www.brevo.com/products/transactional-email/">Brevo transactional email</a></li>
+<li>Use Spring/JDBC and standard PostgreSQL, versioned storage keys, a provider-neutral mail and S3 adapter, and reproducible arm64/x86_64 service builds. Keep the tenant-to-deployment mapping independent from the host so Cloudflare can route an individual college through its own outbound Tunnel. For IIIT Delhi, the shared Google broker passes the verified handoff to the institute-hosted service. Keep durable student identity and membership there, with routing/config and service health in the shared control plane. Document which edge, mail and operational systems see traffic, and agree on ownership, availability, backup and support with the college. Separate fallbacks and credentials.</li>
+<li>For moving a single college, freeze tenant writes, drain its queue, export only its scoped rows, docs and audit plus a signed manifest, restore into the identical schema, verify counts/checksums, FK/RLS/permissions and restore a sample of documents, switch mapping, reissue sessions, and confirm deadlines/queues. Roll back the routing or restore only with explicit reconciliation of writes made after cutover. Plan point-in-time or logical backups and periodic isolated restores. Proposed production targets for agreement are RPO ≤15 minutes and RTO ≤2 hours during peak weeks; rehearsal and service ownership are launch decisions.</li>
+</ul>
+<p><strong>Custom domains later.</strong> If a college needs <code>placements.iiitd.ac.in</code>, use Cloudflare for SaaS with DNS ownership validation, certificate issuance and a verified fallback/tenant origin mapping. Current Free lists 100 hostnames included and US$0.10/month per additional hostname. Prefer a delegated subdomain. Apex proxying and some advanced origin options have plan restrictions. Reuse the fixed broker callback, choose one canonical campus hostname, and require fresh local sessions when the canonical hostname changes. <a href="https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/">Cloudflare for SaaS plans</a> · <a href="https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/apex-proxying/">Apex proxying</a></p>
+<h2 id="capacity-and-hosting">Capacity and hosting</h2>
+<p>IIIT Delhi's 2026 statistics list 200 visiting companies and 868 offers, including 682 full-time and 186 summer internship offers. Offers are events and may include upgrades, so use those numbers for order of magnitude only. Assume 1,200 students across active final and internship cohorts for the pilot, 20 office/recruiter concurrent operators, 200 drives and 20,000 registrations per season (200 × 100). Count 100,000 stage/audit events (five per registration). Assume three 1 MiB resume versions per student plus ~0.5 GiB other files. Fifty colleges are modeled as 50 identical pilots, with deadline bursts considered separately. <a href="https://iiitd.ac.in/placement/stats">IIIT Delhi batch statistics, indexed disclosure</a></p>
+<table>
+<thead>
+<tr class="header">
+<th>Capacity planning</th>
+<th style="text-align: right;">IIITD assumption</th>
+<th style="text-align: right;">~50 comparable colleges</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Active student cohort / drives / registrations</td>
+<td style="text-align: right;">1,200 / 200 / 20,000</td>
+<td style="text-align: right;">60,000 / 10,000 / 1,000,000</td>
+</tr>
+<tr class="even">
+<td>Stage/audit events per season</td>
+<td style="text-align: right;">100,000</td>
+<td style="text-align: right;">5,000,000</td>
+</tr>
+<tr class="odd">
+<td>Relational data per annual cohort, with index/row overhead reserve, before backup and WAL</td>
+<td style="text-align: right;">0.25-0.5 GiB</td>
+<td style="text-align: right;">12.5-25 GiB. Multi-year retention and restore space quickly exceed 32 GB.</td>
+</tr>
+<tr class="even">
+<td>New file storage per annual cohort, before backups and retention</td>
+<td style="text-align: right;">~4 GiB</td>
+<td style="text-align: right;">~200 GiB</td>
+</tr>
+<tr class="odd">
+<td>Dynamic edge traffic on a busy day</td>
+<td style="text-align: right;">~12,000 (800 active students × 12 + 2,400 staff/recruiter/other)</td>
+<td style="text-align: right;">~600,000/day if all are similarly busy</td>
+</tr>
+<tr class="even">
+<td>Open-deadline bursts</td>
+<td style="text-align: right;">600 visitors × 6 requests / 120 s = 30 rps; 600 submits / 300 s = 2 writes/s</td>
+<td style="text-align: right;">10 simultaneous college deadlines = ~300 rps and ~20 submit writes/s; 50 synchronous deadlines stress case = ~1,500 rps and ~100 submit writes/s</td>
+</tr>
+<tr class="odd">
+<td>Email if invitations and updates cluster in one month</td>
+<td style="text-align: right;">1,200 initial + up to 1,200 reminder/retry + 6,000 essential updates = up to ~8,400</td>
+<td style="text-align: right;">~420,000/month; two simultaneous bulk invite batches already exceed daily free tiers</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr class="header">
+<th>Service</th>
+<th>Current published free reference</th>
+<th>What breaks first / next step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Transactional email</td>
+<td>Resend 100/day and 3,000/month. Brevo 300/day.</td>
+<td>First pilot batch exceeds daily quota: 12 or 4 sending days respectively for 1,200 invitations, before retries and reserved traffic. Use institute relay with measured quota or a paid tier for a same-day send. Resend Pro lists US$20/month for 50,000 and no daily cap; confirm API throughput, overages and deliverability. At 50, quote for ~420,000 peak month and budget burst queues. <a href="https://resend.com/pricing">Resend</a> · <a href="https://www.brevo.com/products/transactional-email/">Brevo</a></td>
+</tr>
+<tr class="even">
+<td>Edge</td>
+<td>Workers Free 100,000 dynamic requests/day per account, 10 ms CPU/invocation. Static asset delivery is billed separately as free/unlimited under the documented conditions.</td>
+<td>Protect jobs from a campus quota spillover. Pilot should fit assuming public traffic headroom and thin Worker paths. ~50 busy colleges exceed free. Workers Paid lists US<span class="math inline">5/<em>m</em><em>o</em><em>n</em><em>t</em><em>h</em>, 10<em>M</em><em>r</em><em>e</em><em>q</em><em>u</em><em>e</em><em>s</em><em>t</em><em>s</em><em>a</em><em>n</em><em>d</em>30<em>M</em><em>C</em><em>P</em><em>U</em> − <em>m</em><em>s</em>/<em>m</em><em>o</em><em>n</em><em>t</em><em>h</em><em>i</em><em>n</em><em>c</em><em>l</em><em>u</em><em>d</em><em>e</em><em>d</em>.<em>S</em><em>t</em><em>r</em><em>e</em><em>s</em><em>s</em> − <em>m</em><em>o</em><em>n</em><em>t</em><em>h</em><em>s</em><em>c</em><em>e</em><em>n</em><em>a</em><em>r</em><em>i</em><em>o</em>18<em>M</em> × 5<em>m</em><em>s</em><em>g</em><em>i</em><em>v</em><em>e</em><em>s</em> <em>U</em><em>S</em></span>8.60/month for campus traffic alone, using current metered rates, excluding jobs and other services. <a href="https://developers.cloudflare.com/workers/platform/limits/">Limits</a> · <a href="https://developers.cloudflare.com/workers/platform/pricing/">Pricing</a></td>
+</tr>
+<tr class="odd">
+<td>Files</td>
+<td>R2 Standard 10 GB-month, 1M Class A and 10M Class B operations per month included, with no R2 egress charge.</td>
+<td>Pilot likely fits on storage with small files, but retention/backups can exceed it. At 200 GB occupied, approximately US<span class="math inline">2.85/<em>m</em><em>o</em><em>n</em><em>t</em><em>h</em><em>a</em><em>f</em><em>t</em><em>e</em><em>r</em>10<em>G</em><em>B</em><em>f</em><em>r</em><em>e</em><em>e</em><em>a</em><em>t</em><em>U</em><em>S</em></span>0.015/GB-month, before extra operations/backups. Keep account-wide usage in the estimate. <a href="https://developers.cloudflare.com/r2/pricing/">R2 pricing</a></td>
+</tr>
+<tr class="even">
+<td>Azure VM and PostgreSQL</td>
+<td>Existing jobs environment reference is a 1 GiB B2pts v2 Arm VM and a 1 vCore/2 GiB B1ms flexible server. Azure lists 750 hours/month each for eligible B2pts v2 Arm and B2ats v2 AMD Linux VMs, and 750 hours/month for PostgreSQL B1ms with 32 GB data and 32 GB backups, each for 12 months. Disk/IP expenses can be separate. Campus receives no assumed additional credit entitlement.</td>
+<td>Shared 1 GiB app memory and burstable DB connections/CPU are early constraints under auth/upload/peak reporting. Put campus on its own runtime. Budget 2 vCPU/4 GiB for first campus API, 2 vCPU/4-8 GiB and 32-64 GiB for dedicated pilot DB when needed. At 50 plan initially two 4 vCPU/8 GiB API replicas, dedicated 4 vCPU/16 GiB database with 128 GiB storage, background scan/export workers and pool limits. The public Azure pricing page shows B2s 2 vCPU/4 GiB and B2ms 2 vCPU/8 GiB as upgrade tiers. Estimates need load and latency measurements before purchasing. <a href="https://azure.microsoft.com/en-in/pricing/free-services">Azure free services</a> · <a href="https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/">PostgreSQL SKUs and pricing</a></td>
+</tr>
+<tr class="odd">
+<td>IIIT Delhi-provided or paid self-managed hosting</td>
+<td>No allocation is assumed.</td>
+<td>Institute pilot starting envelope is 2-4 vCPU, 8 GiB RAM, 100 GiB usable SSD plus independent backup and object capacity, with campus API/DB split where possible. Size the live service only after a capacity and restore rehearsal. Add separate DB and second app node for a season SLA. Standard images, data plane routing and backing service interfaces preserve portability.</td>
+</tr>
+</tbody>
+</table>
+<p>At launch approval measure whole-flow p95, write latency under the deadline burst, pool saturation, lock waits, outbox lag and document quarantine/scan time. The 4 GiB pilot estimate assumes typical use and is below the capacity implied by the configured limits. At 250 MiB per student, 1,200 full resume libraries alone would occupy about 293 GiB before retained application copies, proofs and backups. Track consumption and set tenant storage budgets. Queue exports and target notifications. At 50, split high-load institutions or data planes before any shared noisy tenant can impair others. Check sizes, prices and entitlement again at procurement.</p>
+<h2 id="later">Later</h2>
+<p>A separate demo host, seeded season, role switcher, sample branding and optional simulator are future options. Any such environment would use separate accounts, storage and messages. V1 has no demo surface.</p>
+
+</section>
+  </main>
+</body>
+</html>
