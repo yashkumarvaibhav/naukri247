@@ -66,7 +66,8 @@ final class Tracker {
       """
           .formatted(DISPLAY_DAY);
   private static final String ACTIVE_DETAILS =
-      APPLICATIONS + " LEFT JOIN jobs.published_job_closures closure ON closure.id=entry.job_id"
+      APPLICATIONS
+          + " LEFT JOIN jobs.published_job_closures closure ON closure.id=entry.job_id"
           + " WHERE (closure.kept_until IS NULL OR closure.kept_until>?) AND entry.user_id=?";
   private static final String DETAILS =
       """
@@ -104,7 +105,9 @@ final class Tracker {
         user ->
             db.queryForList(
                 SUMMARY + ACTIVE_DETAILS + " ORDER BY updated_at DESC, entry.id",
-                today(INDIA).minusDays(30), accounts.now(), user));
+                today(INDIA).minusDays(30),
+                accounts.now(),
+                user));
   }
 
   List<String> suppressed(String session) {
@@ -128,10 +131,12 @@ final class Tracker {
         "timeline",
         db.queryForList(
             """
-            SELECT step.version, step.status, to_char(%s, 'YYYY-MM-DD') AS "date"
+            SELECT step.version, step.status, to_char(%s, 'YYYY-MM-DD') AS "date",
+                   to_char(step.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "changedOn"
             %s JOIN app.application_status_history step ON step.application_id=entry.id
             WHERE entry.id=? ORDER BY %s DESC, step.version DESC
-            """.formatted(DISPLAY_DAY, APPLICATIONS, DISPLAY_DAY),
+            """
+                .formatted(DISPLAY_DAY, APPLICATIONS, DISPLAY_DAY),
             id));
     return row;
   }
@@ -139,7 +144,10 @@ final class Tracker {
   private Map<String, Object> owned(long user, UUID id, boolean lock) {
     var rows =
         db.queryForList(
-            SUMMARY + DETAILS + ACTIVE_DETAILS + " AND entry.id=?"
+            SUMMARY
+                + DETAILS
+                + ACTIVE_DETAILS
+                + " AND entry.id=?"
                 + (lock ? " FOR UPDATE OF entry" : " FOR SHARE OF entry"),
             today(INDIA).minusDays(30),
             accounts.now(),
@@ -159,8 +167,8 @@ final class Tracker {
           boolean statusChanged = !status.equals(old.get("status"));
           LocalDate dateLimit = today(clientZone(body));
           String previousApplied = (String) old.get("appliedOn");
-          LocalDate appliedOn = body.has("appliedOn")
-              ? date(body, "appliedOn") : parseDate(previousApplied);
+          LocalDate appliedOn =
+              body.has("appliedOn") ? date(body, "appliedOn") : parseDate(previousApplied);
           LocalDate statusOn = statusDate(body, "statusOn", dateLimit);
           if (statusChanged && status.equals("applied")) {
             if (statusOn == null && body.has("appliedOn")) {
@@ -169,8 +177,8 @@ final class Tracker {
             }
             appliedOn = statusOn == null ? today(INDIA) : statusOn;
           }
-          LocalDate displayedApplied = appliedOn == null
-              ? parseDate((String) old.get("recordedAppliedOn")) : appliedOn;
+          LocalDate displayedApplied =
+              appliedOn == null ? parseDate((String) old.get("recordedAppliedOn")) : appliedOn;
           boolean appliedChanged = !Objects.equals(parseDate(previousApplied), displayedApplied);
           if (appliedChanged && !(statusChanged && status.equals("applied"))) {
             checkDate(appliedOn, "appliedOn", dateLimit);
@@ -223,13 +231,16 @@ final class Tracker {
         user -> {
           var old = owned(user, id, true);
           int version = checkedVersion(old, body);
-          var steps = db.queryForList(
-              """
-              SELECT step.status, to_char(%s, 'YYYY-MM-DD') AS "date"
-              %s JOIN app.application_status_history step ON step.application_id=entry.id
-              WHERE entry.id=? AND step.version=?
-              """.formatted(DISPLAY_DAY, APPLICATIONS),
-              id, stepVersion);
+          var steps =
+              db.queryForList(
+                  """
+                  SELECT step.status, to_char(%s, 'YYYY-MM-DD') AS "date"
+                  %s JOIN app.application_status_history step ON step.application_id=entry.id
+                  WHERE entry.id=? AND step.version=?
+                  """
+                      .formatted(DISPLAY_DAY, APPLICATIONS),
+                  id,
+                  stepVersion);
           if (steps.isEmpty()) throw new ApiError(404, "not_found");
           LocalDate date = statusDate(body, "statusOn", today(clientZone(body)));
           if (date == null) throw invalid("statusOn");
@@ -242,11 +253,16 @@ final class Tracker {
             db.update(
                 "UPDATE app.application_status_history SET happened_on=?"
                     + " WHERE application_id=? AND version=?",
-                date, id, stepVersion);
+                date,
+                id,
+                stepVersion);
           }
           db.update(
-              "UPDATE app.applications SET version=?, updated_at=?, no_reply_dismissed=false WHERE id=?",
-              version + 1, accounts.now(), id);
+              "UPDATE app.applications SET version=?, updated_at=?, no_reply_dismissed=false WHERE"
+                  + " id=?",
+              version + 1,
+              accounts.now(),
+              id);
           return detail(user, id);
         });
   }
@@ -259,8 +275,11 @@ final class Tracker {
           int version = checkedVersion(old, body);
           if (Boolean.TRUE.equals(old.get("suggestNoReply"))) {
             db.update(
-                "UPDATE app.applications SET no_reply_dismissed=true, version=?, updated_at=? WHERE id=?",
-                version + 1, accounts.now(), id);
+                "UPDATE app.applications SET no_reply_dismissed=true, version=?, updated_at=? WHERE"
+                    + " id=?",
+                version + 1,
+                accounts.now(),
+                id);
           }
           return detail(user, id);
         });
@@ -335,7 +354,8 @@ final class Tracker {
     var prior =
         db.queryForList(
             "SELECT entry.id, status, version, to_char(applied_on, 'YYYY-MM-DD') AS \"appliedOn\""
-                + ACTIVE + " AND entry.job_id=? FOR UPDATE OF entry",
+                + ACTIVE
+                + " AND entry.job_id=? FOR UPDATE OF entry",
             accounts.now(),
             user,
             job);
@@ -344,8 +364,8 @@ final class Tracker {
       if (status.equals("applied") && row.get("status").equals("saved")) {
         UUID id = (UUID) row.get("id");
         int version = (int) row.get("version") + 1;
-        LocalDate appliedOn = row.get("appliedOn") == null
-            ? date : parseDate((String) row.get("appliedOn"));
+        LocalDate appliedOn =
+            row.get("appliedOn") == null ? date : parseDate((String) row.get("appliedOn"));
         db.update(
             "UPDATE app.applications SET status=?,version=?,applied_on=?,"
                 + "updated_at=?,no_reply_dismissed=false WHERE user_id=? AND id=?",
@@ -413,7 +433,9 @@ final class Tracker {
     db.update(
         "UPDATE app.application_status_history SET happened_on=?"
             + " WHERE application_id=? AND status='applied' AND happened_on IS DISTINCT FROM ?",
-        date, id, date);
+        date,
+        id,
+        date);
   }
 
   @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT10M")

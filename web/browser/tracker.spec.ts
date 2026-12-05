@@ -61,7 +61,7 @@ test.describe("connected tracker", () => {
       const tracker = context(page);
       await expect(tracker.getByRole("heading", { name: "Status timeline" })).toBeVisible();
       await expect(tracker.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("applied");
-      await expect(tracker.getByLabel("Applied date")).not.toHaveValue("");
+      await expect(tracker.getByLabel("Applied date", { exact: true })).not.toHaveValue("");
       await tracker.getByRole("combobox", { name: "Status", exact: true }).selectOption("interview");
       await tracker.getByLabel("Where applied (link)").fill("https://example.test/applications/platform");
       await tracker.getByLabel("Referral person").fill("Fixture Referrer");
@@ -122,7 +122,7 @@ test.describe("connected tracker", () => {
 
     const tracker = context(page);
     const editor = tracker.getByRole("form", { name: "Edit application" });
-    const appliedDate = editor.getByLabel("Applied date");
+    const appliedDate = editor.getByLabel("Applied date", { exact: true });
     const picker = editor.getByRole("combobox", { name: "Status", exact: true });
     const step = (status: string) => tracker.locator(".tracker-timeline li")
       .filter({ has: page.getByText(status, { exact: true }) });
@@ -136,7 +136,7 @@ test.describe("connected tracker", () => {
     await expect(tracker.getByText("You stopped waiting; the company never answered.")).toBeVisible();
     await picker.selectOption("rejected");
     await expect(tracker.getByText("The company said no.")).toBeVisible();
-    const rejected = editor.getByLabel("Rejected date");
+    const rejected = editor.getByLabel("Rejected date", { exact: true });
     await expect(rejected).toHaveValue(localDay);
     await rejected.fill("2026-11-20");
     await editor.getByRole("button", { name: "Save changes" }).click();
@@ -150,7 +150,7 @@ test.describe("connected tracker", () => {
     const editRejected = step("Rejected").getByRole("button", { name: /^Edit Rejected date/ });
     await editRejected.focus();
     await page.keyboard.press("Enter");
-    const rejectionDate = step("Rejected").getByLabel("Rejected date");
+    const rejectionDate = step("Rejected").getByLabel("Rejected date", { exact: true });
     await expect(rejectionDate).toBeFocused();
     await rejectionDate.fill("2099-01-01");
     await step("Rejected").getByRole("button", { name: "Save date" }).click();
@@ -164,7 +164,7 @@ test.describe("connected tracker", () => {
 
     await editor.getByLabel("Notes", { exact: true }).fill("Keep this draft during a correction.");
     await step("Applied").getByRole("button", { name: /^Edit Applied date/ }).click();
-    await step("Applied").getByLabel("Applied date").fill("2026-11-10");
+    await step("Applied").getByLabel("Applied date", { exact: true }).fill("2026-11-10");
     await step("Applied").getByRole("button", { name: "Save date" }).click();
     await expect(step("Applied").locator("time")).toHaveText("10 Nov 2026");
     await expect(appliedDate).toHaveValue("2026-11-10");
@@ -215,7 +215,7 @@ test.describe("connected tracker", () => {
     await expect(tracker.getByRole("heading", { name: "Status timeline" })).toBeVisible();
     await expect(prompt).toHaveCount(0);
     await tracker.getByRole("button", { name: /^Edit Applied date/ }).click();
-    await tracker.locator(".tracker-date-edit").getByLabel("Applied date").fill(ago(31));
+    await tracker.locator(".tracker-date-edit").getByLabel("Applied date", { exact: true }).fill(ago(31));
     await tracker.getByRole("button", { name: "Save date" }).click();
     await expect(prompt).toBeVisible();
     await tracker.getByRole("button", { name: "Mark No reply" }).click();

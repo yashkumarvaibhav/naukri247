@@ -704,20 +704,25 @@ class AccountIntegrationTest {
               if (!Set.of("version", "statusOn").contains(key))
                 assertEquals(value, updated.get(key), key);
             });
-        var history = List.of(
-            new TrackerStep(1, "saved", "2026-12-06"),
-            new TrackerStep(3, "interview", "2026-11-20"),
-            new TrackerStep(2, "applied", "2026-11-02"));
+        var history =
+            List.of(
+                new TrackerStep(1, "saved", "2026-12-06"),
+                new TrackerStep(3, "interview", "2026-11-20"),
+                new TrackerStep(2, "applied", "2026-11-02"));
         assertEquals(history, trackerSteps(updated));
         UUID application = UUID.fromString(id);
-        var recorded = db.queryForList(
-            "SELECT changed_at FROM app.application_status_history WHERE application_id=? ORDER BY version",
-            application);
+        var recorded =
+            db.queryForList(
+                "SELECT changed_at FROM app.application_status_history WHERE application_id=? ORDER"
+                    + " BY version",
+                application);
         assertEquals(
             "2026-11-20",
             db.queryForObject(
-                "SELECT happened_on::text FROM app.application_status_history WHERE application_id=? AND version=3",
-                String.class, application));
+                "SELECT happened_on::text FROM app.application_status_history WHERE"
+                    + " application_id=? AND version=3",
+                String.class,
+                application));
         var sameStatus = new HashMap<>(edit);
         sameStatus.put("version", 3);
         assertEquals(history, trackerSteps(owner.accept(owner.call("PUT", entry, sameStatus))));
@@ -728,29 +733,36 @@ class AccountIntegrationTest {
         assertEquals(404, owner.call("PUT", entry + "/timeline/99", correctedDate).statusCode());
         for (String bad : List.of("2026-12-08", "1999-12-31", "2026-02-30", "2026-1-01", "")) {
           assertEquals(
-              400, owner.call("PUT", correction, Map.of("version", 4, "statusOn", bad)).statusCode());
+              400,
+              owner.call("PUT", correction, Map.of("version", 4, "statusOn", bad)).statusCode());
         }
         var corrected = owner.accept(owner.call("PUT", correction, correctedDate));
         assertEquals(409, owner.call("PUT", correction, correctedDate).statusCode());
         assertEquals("Fixture notes", corrected.get("notes"));
         assertEquals("interview", corrected.get("status"));
         assertEquals(
-            List.of(
-                new TrackerStep(3, "interview", "2026-12-06"),
-                history.get(0), history.get(2)),
+            List.of(new TrackerStep(3, "interview", "2026-12-06"), history.get(0), history.get(2)),
             trackerSteps(corrected));
-        var appliedCorrected = owner.accept(owner.call(
-            "PUT", entry + "/timeline/2", Map.of("version", 5, "statusOn", "2026-11-03")));
+        var appliedCorrected =
+            owner.accept(
+                owner.call(
+                    "PUT", entry + "/timeline/2", Map.of("version", 5, "statusOn", "2026-11-03")));
         assertEquals("2026-11-03", appliedCorrected.get("appliedOn"));
-        assertTrue(trackerSteps(appliedCorrected).contains(
-            new TrackerStep(2, "applied", "2026-11-03")));
+        assertTrue(
+            trackerSteps(appliedCorrected).contains(new TrackerStep(2, "applied", "2026-11-03")));
         assertEquals(
-            "2026-11-03", db.queryForObject(
-                "SELECT happened_on::text FROM app.application_status_history WHERE application_id=? AND version=2",
-                String.class, application));
-        assertEquals(recorded, db.queryForList(
-            "SELECT changed_at FROM app.application_status_history WHERE application_id=? ORDER BY version",
-            application));
+            "2026-11-03",
+            db.queryForObject(
+                "SELECT happened_on::text FROM app.application_status_history WHERE"
+                    + " application_id=? AND version=2",
+                String.class,
+                application));
+        assertEquals(
+            recorded,
+            db.queryForList(
+                "SELECT changed_at FROM app.application_status_history WHERE application_id=? ORDER"
+                    + " BY version",
+                application));
         owner.accept(owner.call("DELETE", entry, Map.of()));
         assertEquals(404, owner.call("GET", entry, null).statusCode());
         assertEquals(
@@ -775,56 +787,82 @@ class AccountIntegrationTest {
     var other = new Browser();
     other.signup("tracker-check", "tracker-check@example.test");
     other.post("/api/account/profile-prompt", Map.of());
-    long user = db.queryForObject(
-        "SELECT id FROM app.users WHERE username='tracker-wait'", Long.class);
+    long user =
+        db.queryForObject("SELECT id FROM app.users WHERE username='tracker-wait'", Long.class);
     UUID id = UUID.randomUUID();
     String entry = "/api/tracker/" + id;
     String dismissal = entry + "/no-reply-dismissal";
     // Insert rows with the V007 shape. The newest recorded step has the older displayed date.
-    db.update("""
+    db.update(
+        """
         INSERT INTO app.applications
           (id, user_id, job_id, status, version, title, company, location, job_link,
            description, applied_on, updated_at)
         VALUES (?, ?, 1930003, 'applied', 2, 'Fixture role', 'Fixture Co', 'Pune',
           'https://example.test/jobs/role', '', DATE '2026-11-05', ?)
-        """, id, user, a.now());
-    db.update("""
+        """,
+        id,
+        user,
+        a.now());
+    db.update(
+        """
         INSERT INTO app.application_status_history (application_id, version, status, changed_at)
         VALUES (?, 1, 'saved', TIMESTAMPTZ '2026-11-07 20:00:00+00'),
                (?, 2, 'applied', TIMESTAMPTZ '2026-11-20 20:00:00+00')
-        """, id, id);
+        """,
+        id,
+        id);
 
     var at29 = owner.accept(owner.call("GET", entry, null));
     assertEquals(false, at29.get("suggestNoReply"));
-    assertEquals(List.of(
-        new TrackerStep(1, "saved", "2026-11-07"),
-        new TrackerStep(2, "applied", "2026-11-05")), trackerSteps(at29));
+    assertEquals(
+        List.of(
+            new TrackerStep(1, "saved", "2026-11-07"), new TrackerStep(2, "applied", "2026-11-05")),
+        trackerSteps(at29));
     clock.advance(Duration.ofDays(1));
     assertEquals(true, owner.accept(owner.call("GET", entry, null)).get("suggestNoReply"));
     assertEquals(404, other.call("PUT", dismissal, Map.of("version", 2)).statusCode());
-    assertEquals(false, owner.accept(owner.call("PUT", dismissal, Map.of("version", 2))).get("suggestNoReply"));
+    assertEquals(
+        false,
+        owner.accept(owner.call("PUT", dismissal, Map.of("version", 2))).get("suggestNoReply"));
     assertEquals(409, owner.call("PUT", dismissal, Map.of("version", 2)).statusCode());
     assertEquals(false, owner.accept(owner.call("GET", entry, null)).get("suggestNoReply"));
-    assertEquals(false, owner.accept(owner.call("PUT", entry, Map.of(
-        "status", "applied", "version", 3, "notes", "Still interested"))).get("suggestNoReply"));
-    assertEquals(true, owner.accept(owner.call("PUT", entry + "/timeline/1", Map.of(
-        "version", 4, "statusOn", "2026-11-06"))).get("suggestNoReply"));
-    var noReply = owner.accept(owner.call("PUT", entry, Map.of("status", "no_reply", "version", 5)));
+    assertEquals(
+        false,
+        owner
+            .accept(
+                owner.call(
+                    "PUT",
+                    entry,
+                    Map.of("status", "applied", "version", 3, "notes", "Still interested")))
+            .get("suggestNoReply"));
+    assertEquals(
+        true,
+        owner
+            .accept(
+                owner.call(
+                    "PUT", entry + "/timeline/1", Map.of("version", 4, "statusOn", "2026-11-06")))
+            .get("suggestNoReply"));
+    var noReply =
+        owner.accept(owner.call("PUT", entry, Map.of("status", "no_reply", "version", 5)));
     assertEquals(false, noReply.get("suggestNoReply"));
-    assertEquals(new TrackerStep(6, "no_reply", "2026-12-07"),
-        trackerSteps(noReply).getFirst());
+    assertEquals(new TrackerStep(6, "no_reply", "2026-12-07"), trackerSteps(noReply).getFirst());
   }
 
   private record TrackerStep(int version, String status, String date) {}
 
   private static List<TrackerStep> trackerSteps(Map<String, Object> entry) {
-    return ((List<?>) entry.get("timeline")).stream()
-        .map(item -> {
-          var step = (Map<?, ?>) item;
-          return new TrackerStep(((Number) step.get("version")).intValue(),
-              (String) step.get("status"), (String) step.get("date"));
-        })
-        .toList();
+    return ((List<?>) entry.get("timeline"))
+        .stream()
+            .map(
+                item -> {
+                  var step = (Map<?, ?>) item;
+                  return new TrackerStep(
+                      ((Number) step.get("version")).intValue(),
+                      (String) step.get("status"),
+                      (String) step.get("date"));
+                })
+            .toList();
   }
 
   @Test

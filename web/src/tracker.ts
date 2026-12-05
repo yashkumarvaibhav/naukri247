@@ -518,7 +518,7 @@ function trackerClient(
       hint.textContent = hints[status.value as keyof typeof hints] ?? "";
       const changed = status.value !== entry.status;
       statusDateField.hidden = statusDate.disabled = !changed;
-      statusDateTitle.textContent = label(status.value) + " date";
+      statusDateTitle.textContent = changed ? label(status.value) + " date" : "";
       statusDate.value = statusDate.max = localToday();
       // When switching to Applied, the new step uses the single visible Applied date control.
       appliedField.hidden = appliedDate.disabled = changed && status.value === "applied";
@@ -689,16 +689,17 @@ function trackerClient(
     ) {
       if (saving) return null;
       saving = true;
-      const enabled = Array.from(body!.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement | HTMLTextAreaElement>(
+      const focused = document.activeElement;
+      const enabled = Array.from(body!.querySelectorAll(
         "input:enabled, button:enabled, select:enabled, textarea:enabled",
       ));
-      for (const control of enabled) control.disabled = true;
+      for (const control of enabled) control.setAttribute("disabled", "");
       retryArea.replaceChildren();
       message.textContent = busyText;
       const request = turn;
       const result = await api<Detail>(path + "/" + entry.id + suffix, method, payload);
       if (request !== turn) return null;
-      for (const control of enabled) control.disabled = false;
+      for (const control of enabled) control.removeAttribute("disabled");
       saving = false;
       if (authFailure(result.status)) {
         signedOut();
@@ -712,6 +713,7 @@ function trackerClient(
           if (canLeave()) void openEntry(entry.id);
         }));
         else if (result.status !== 404) append(retryArea, button("Try again", retry));
+        if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
       } else entries = null;
       return result.data;
     }
