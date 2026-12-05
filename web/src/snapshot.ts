@@ -240,7 +240,9 @@ export async function readOutageCatalog(response: Response): Promise<unknown> {
   if (!sha || !/^[a-f0-9]{64}$/.test(sha) || !response.body ||
       !(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
     return undefined;
-  const declared = response.headers.get("content-length");
+  // Fetch may decode compression while leaving the wire length in the response headers.
+  const encoding = response.headers.get("content-encoding");
+  const declared = encoding && encoding.toLowerCase() !== "identity" ? null : response.headers.get("content-length");
   const length = declared === null ? MAX_CATALOG_BYTES : Number(declared);
   if (!Number.isInteger(length) || length <= 0 || length > MAX_CATALOG_BYTES) return undefined;
   const bytes = new Uint8Array(length);

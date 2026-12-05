@@ -789,7 +789,11 @@ test("the private catalog uses export age and reevaluates seven IST days across 
       reads++;
       assert.equal(new Headers(init?.headers).get("cookie"), unitCookie);
       assert.equal(init?.cache, "no-store");
-      return outageResponse(payload);
+      const response = outageResponse(payload);
+      // Fetch exposes the decoded body while the headers can still describe the wire encoding.
+      response.headers.set("content-encoding", "gzip");
+      response.headers.set("content-length", "64");
+      return response;
     }
     return jobsAnswer(503)(input, init);
   };

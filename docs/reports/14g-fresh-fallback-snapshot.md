@@ -24,7 +24,7 @@ Production still uses live jobs when available. A confirmed detail 404 remains c
 - The 2026-11-04 input had 3,494 rows and no confirmation timestamps. The historical compressed copy was tracked and its bytes were carried in earlier Worker release artifacts. It is removed from the current tree and import path. Prior commits, prior Actions artifacts and previously uploaded Worker versions have separate lifetimes. This task made no history or provider changes.
 - Release CI accepts and uploads only the empty input and its metadata alongside the hashed Worker build. Test builds may use only the authored fixture. The build verifies the exact input bytes. Public asset inspection checks that there are no generated static assets carrying job data. The ordinary workflows have no live catalog credentials or network path to a production catalog.
 - Connected tests produce only synthetic rows in a mode-0700 directory under Actions runner temporary storage, outside the checkout and artifact paths. Browser tests verify public routes omit the synthetic private marker. CI checks the build output and API log for that marker. The API reports refresh success or failure without payloads, row fields, paths or exception details. Worker request logs omit job IDs.
-- The private response uses `Cache-Control: private, no-store` and stays outside the browser API allowlist. Public app responses never read the private catalog.
+- The private response uses `Cache-Control: private, no-store, no-transform` and stays outside the browser API allowlist. Public app responses never read the private catalog.
 
 ## Proposed owner activation
 

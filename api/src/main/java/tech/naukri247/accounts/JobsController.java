@@ -68,6 +68,7 @@ public class JobsController {
     if (copy == null) throw new ApiError(503, "jobs_unavailable");
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
+        .header("Cache-Control", "private, no-store, no-transform")
         .header("X-Naukri247-Snapshot-SHA256", copy.digest())
         .header("Vary", "Cookie")
         .body(copy.payload());
