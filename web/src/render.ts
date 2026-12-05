@@ -1,3 +1,4 @@
+import { BOT_SIGNATURE_AGENT, KEY_DIRECTORY_URL } from "./web-bot-auth.ts";
 import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
@@ -718,6 +719,7 @@ Disallow: /</code></pre>
       <p>If a site answers one of our requests with a bot challenge, we send it no more requests for the rest of that crawl. We do not solve challenges, imitate a web browser or switch IP addresses.</p>
       <h2>How requests are sent</h2>
       <p>Our crawler sends most requests with its own built-in HTTP client. Some sites, including Workday career sites, are read with the standard curl program instead. Every request carries the same naukri247-bot user agent and follows the same robots.txt, rate and challenge rules.</p>
+      <p>When Web Bot Auth is enabled, we sign every crawler request so sites can verify that it came from us. The <code>Signature-Agent</code> value is <code>${BOT_SIGNATURE_AGENT}</code>. The public key directory is <a href="${KEY_DIRECTORY_URL}"><code>${KEY_DIRECTORY_URL}</code></a>.</p>
       <h2>Schedule and rate</h2>
       <p>Scheduled checks start at 05:30, 13:30 and 21:30 IST. We make at most one request per second per host, and go slower on some hiring systems or when a site asks us to wait.</p>
       <h2>Contact</h2>

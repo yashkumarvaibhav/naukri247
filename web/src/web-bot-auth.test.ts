@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import test from "node:test";
+import { Miniflare } from "miniflare";
+import { handleRequest } from "./http.ts";
+
+const directory = "https://naukri247.tech/.well-known/http-message-signatures-directory";
+const contentType = "application/http-message-signatures-directory+json";
+const snapshot = { ok: false } as const;
+const unixTime = 1735689600;
+// Generated in memory for tests only.
+const testKey = generateKeyPairSync("ed25519");
+const pem = testKey.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+const { x } = testKey.publicKey.export({ format: "jwk" });
+const jwk = { crv: "Ed25519", kty: "OKP", x };
+const keyId = createHash("sha256").update(JSON.stringify(jwk)).digest("base64url");
+
+async function request(method: string, secret?: string) {
+  return handleRequest(new Request(directory, {
+    method,
+    headers: { cookie: "__Host-naukri247_session=fixture" },
+  }), snapshot, { NAUKRI247_WBA_PRIVATE_KEY: secret },
+  async () => { assert.fail("public key directory must not call the API"); }, undefined, () => unixTime * 1000);
+}
+
+function verifyDirectorySignature(headers: Headers) {
+  const params = `("@authority";req);created=${unixTime};expires=${unixTime + 60};keyid="${keyId}";alg="ed25519";tag="http-message-signatures-directory"`;
+  assert.equal(headers.get("Signature-Input"), `sig1=${params}`);
+  const match = /^sig1=:([A-Za-z0-9+/=]+):$/.exec(headers.get("Signature") ?? "");
+  assert.ok(match);
+  const signature = Buffer.from(match[1]!, "base64");
+  const publicKey = createPublicKey({ key: jwk, format: "jwk" });
+  const base = Buffer.from(`"@authority";req: naukri247.tech\n"@signature-params": ${params}`);
+  assert.ok(verify(null, base, publicKey, signature));
+  assert.ok(!verify(null, Buffer.from(base.toString().replace("naukri247.tech", "mirror.example")), publicKey, signature));
+}
+
+test("GET and HEAD serve the signed, publicly cacheable directory without authenticating", async () => {
+  for (const method of ["GET", "HEAD"]) {
+    const response = await request(method, pem);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), contentType);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=30, must-revalidate");
+    assert.equal(response.headers.get("set-cookie"), null);
+    verifyDirectorySignature(response.headers);
+    if (method === "GET") assert.deepEqual(await response.json(), { keys: [jwk] });
+    else assert.equal(await response.text(), "");
+  }
+});
+
+test("missing, malformed or wrong-algorithm keys leave a quiet 404", async () => {
+  const wrongAlgorithm = generateKeyPairSync("x25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  for (const secret of [undefined, "", "invalid test key", wrongAlgorithm]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await request(method, secret);
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("signature"), null);
+      assert.equal(await response.text(), "");
+    }
+  }
+  assert.equal((await request("POST", pem)).status, 404);
+});
+
+test("workerd produces a directory signature an independent Node verifier accepts", async t => {
+  // Use the Vite plugin's locked Miniflare and the real directory handler.
+  const source = readFileSync(new URL("./web-bot-auth.ts", import.meta.url), "utf8");
+  const script = stripTypeScriptTypes(source) + `
+    export default {
+      fetch(request, env) {
+        return webBotKeyDirectory(new URL(request.url), request.method, env.TEST_KEY, () => ${unixTime * 1000});
+      }
+    };`;
+  const worker = new Miniflare({
+    compatibilityDate: "2026-11-04",
+    modules: true,
+    script,
+    bindings: { TEST_KEY: pem },
+  });
+  t.after(() => worker.dispose());
+  const response = await worker.dispatchFetch(directory);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), contentType);
+  assert.deepEqual(await response.json(), { keys: [jwk] });
+  verifyDirectorySignature(new Headers([...response.headers]));
+});

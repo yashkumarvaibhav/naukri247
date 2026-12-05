@@ -70,4 +70,5 @@ jobs:
           NAUKRI247_PUBLIC_ORIGIN: ${{ secrets.NAUKRI247_RELEASE_PUBLIC_ORIGIN }}
           NAUKRI247_API_ORIGIN: ${{ secrets.NAUKRI247_RELEASE_API_ORIGIN }}
           NAUKRI247_GATEWAY_KEY: ${{ secrets.NAUKRI247_RELEASE_GATEWAY_KEY }}
+          NAUKRI247_WBA_PRIVATE_KEY: ${{ secrets.NAUKRI247_RELEASE_WBA_PRIVATE_KEY }}
         run: node --experimental-strip-types ../../runner/web/scripts/approved-release.ts

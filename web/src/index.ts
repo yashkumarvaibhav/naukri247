@@ -2,13 +2,13 @@ import fonts from "virtual:naukri247/fonts";
 import { fontResponse } from "./fonts.ts";
 import metaJson from "virtual:naukri247/meta";
 import snapshotJson from "virtual:naukri247/snapshot";
-import { handleRequest, renderFailure } from "./http.ts";
+import { handleRequest, renderFailure, type WorkerEnv } from "./http.ts";
 import { loadPreview } from "./snapshot.ts";
 
 const loaded = loadPreview(snapshotJson, metaJson);
 
 export default {
-  async fetch(request: Request, env: import("./accounts.ts").AccountEnv): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const path = new URL(request.url).pathname;
     const logPath = path.startsWith("/api/tracker") ? "/api/tracker"
       : path.startsWith("/api/profile/resume") ? "/api/profile/resume" : path;
@@ -33,4 +33,4 @@ export default {
       return renderFailure();
     }
   },
-} satisfies ExportedHandler<import("./accounts.ts").AccountEnv>;
+} satisfies ExportedHandler<WorkerEnv>;

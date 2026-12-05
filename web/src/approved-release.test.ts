@@ -10,7 +10,7 @@ import { sealCandidate } from "../scripts/release-candidate.ts";
 const SHA="a".repeat(40),VERSION="71644a0a-8c91-4663-ac65-3d1c795976fd";
 const context={GITHUB_ACTIONS:"true",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/main",GITHUB_REPOSITORY:"yashkumarvaibhav/naukri247",GITHUB_ACTOR:"yashkumarvaibhav",GITHUB_TRIGGERING_ACTOR:"yashkumarvaibhav",CLOUDFLARE_API_TOKEN:"synthetic-test-token"};
 
-test("manual runner preserves the sealed artifact, probes API, uploads prebuilt with only three private bindings, then scrubs them",async t=>{
+test("manual runner preserves the sealed artifact, probes API, uploads prebuilt with the private bindings, then scrubs them",async t=>{
   const dir=mkdtempSync(join(tmpdir(),"naukri247-approved-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const cwd=join(dir,"checkout","web"),temp=join(dir,"temp"),data=join(cwd,"data"),output=join(cwd,".cloudflare/output/v0");
   mkdirSync(data,{recursive:true});mkdirSync(join(output,"workers/default"),{recursive:true});mkdirSync(temp);
@@ -20,17 +20,26 @@ test("manual runner preserves the sealed artifact, probes API, uploads prebuilt 
   writeFileSync(join(output,"config.json"),JSON.stringify({accountId:"606d0096e033a770d2bf92ce8e4501b4",buildContext:{isPreview:false,mode:"production"}}));
   writeFileSync(join(output,"workers/default/worker.config.json"),JSON.stringify({name:"naukri247-preview"}));
   sealCandidate(data,output,SHA);
-  const env={...context,NAUKRI247_RELEASE_SHA:SHA,NAUKRI247_PUBLIC_ORIGIN:"https://naukri247.tech",NAUKRI247_API_ORIGIN:"https://api.example.test",NAUKRI247_GATEWAY_KEY:"synthetic-gateway-for-tests-000000000",RUNNER_TEMP:temp,GITHUB_WORKSPACE:join(dir,"checkout")};
+  const env={...context,NAUKRI247_RELEASE_SHA:SHA,NAUKRI247_PUBLIC_ORIGIN:"https://naukri247.tech",NAUKRI247_API_ORIGIN:"https://api.example.test",NAUKRI247_GATEWAY_KEY:"synthetic-gateway-for-tests-000000000",NAUKRI247_WBA_PRIVATE_KEY:"synthetic test line one\nsynthetic test line two\n",RUNNER_TEMP:temp,GITHUB_WORKSPACE:join(dir,"checkout")};
   let calls=0,probes=0;
   const call:NonNullable<Parameters<typeof approvedOperation>[2]>=(command,args,options)=>{
     calls++;assert.equal(probes,1);assert.ok(command.endsWith("node_modules/.bin/cf"));assert.deepEqual(args.slice(0,5),["deploy","--prebuilt","--mode","production","--secrets-file"]);assert.equal(args.length,6);
     const file=args[5]!;assert.ok(file.startsWith(temp));assert.equal(statSync(file).mode&0o077,0);
-    const values=JSON.parse(readFileSync(file,"utf8"));assert.deepEqual(Object.keys(values).sort(),["NAUKRI247_API_ORIGIN","NAUKRI247_GATEWAY_KEY","NAUKRI247_PUBLIC_ORIGIN"]);
+    const values=JSON.parse(readFileSync(file,"utf8"));assert.deepEqual(Object.keys(values).sort(),["NAUKRI247_API_ORIGIN","NAUKRI247_GATEWAY_KEY","NAUKRI247_PUBLIC_ORIGIN","NAUKRI247_WBA_PRIVATE_KEY"]);
+    assert.equal(values.NAUKRI247_WBA_PRIVATE_KEY,env.NAUKRI247_WBA_PRIVATE_KEY);
+    assert.equal(options.env.NAUKRI247_WBA_PRIVATE_KEY,undefined);
+    assert.ok(args.every(arg=>!arg.includes(env.NAUKRI247_WBA_PRIVATE_KEY)));
     assert.ok(!readFileSync(file,"utf8").includes(env.CLOUDFLARE_API_TOKEN));assert.equal(options.env.CLOUDFLARE_ACCOUNT_ID,"606d0096e033a770d2bf92ce8e4501b4");
     return {status:0,stdout:"Current Version ID: "+VERSION};
   };
   assert.equal(await approvedOperation(env,cwd,call,async()=>{probes++;return Response.json({sha:SHA,databaseReachable:true});}),VERSION);
   assert.equal(calls,1);assert.deepEqual(readdirSync(temp),[]);
+  assert.equal(await approvedOperation({...env,NAUKRI247_WBA_PRIVATE_KEY:""},cwd,(_command,args)=>{
+    const values=JSON.parse(readFileSync(args[5]!,"utf8"));
+    assert.deepEqual(Object.keys(values).sort(),["NAUKRI247_API_ORIGIN","NAUKRI247_GATEWAY_KEY","NAUKRI247_PUBLIC_ORIGIN"]);
+    return {status:0,stdout:"Current Version ID: "+VERSION};
+  },async()=>Response.json({sha:SHA,databaseReachable:true})),VERSION);
+  assert.deepEqual(readdirSync(temp),[]);
   await assert.rejects(approvedOperation(env,cwd,()=>{throw new Error("must not upload");},async()=>Response.json({sha:"b".repeat(40),databaseReachable:true})),/API unavailable/);
   assert.deepEqual(readdirSync(temp),[]);
   writeFileSync(join(output,"workers/default/worker.config.json"),JSON.stringify({name:"other-worker"}));

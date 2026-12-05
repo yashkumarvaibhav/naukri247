@@ -32,6 +32,7 @@ import {
   renderWaitingFrame,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
+import { KEY_DIRECTORY_PATH, webBotKeyDirectory } from "./web-bot-auth.ts";
 import { visibleSavedJobs, type LoadedPreview } from "./snapshot.ts";
 
 const BASE = "https://preview.local";
@@ -392,11 +393,16 @@ export function renderFailure(): Response {
 const defaultStatsStore: StatsStore = edgeStatsStore();
 const defaultCoverageStore = edgeCoverageStore();
 
-export async function handleRequest(request: Request, loaded: LoadedPreview, env: AccountEnv = {}, accountFetch: typeof fetch = fetch, statsStore: StatsStore = defaultStatsStore, now: () => number = Date.now, coverageStore: CoverageStore = defaultCoverageStore): Promise<Response> {
+export interface WorkerEnv extends AccountEnv {
+  NAUKRI247_WBA_PRIVATE_KEY?: string;
+}
+
+export async function handleRequest(request: Request, loaded: LoadedPreview, env: WorkerEnv = {}, accountFetch: typeof fetch = fetch, statsStore: StatsStore = defaultStatsStore, now: () => number = Date.now, coverageStore: CoverageStore = defaultCoverageStore): Promise<Response> {
   const canonical = canonicalOriginResponse(request, env);
   if (canonical) return canonical;
   const url = new URL(request.url);
   let path = url.pathname;
+  if (path === KEY_DIRECTORY_PATH) return webBotKeyDirectory(url, request.method, env.NAUKRI247_WBA_PRIVATE_KEY, now);
   const requestStarted = Date.now();
   const documentRead = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate";
   if (path === "/api/auth/google/callback" && request.method === "GET") {

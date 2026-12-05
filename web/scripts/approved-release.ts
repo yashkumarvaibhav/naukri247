@@ -1,7 +1,7 @@
 /** Manual Actions entry point only. CI injects fake transport/process functions in its tests. */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { releaseProduction } from "./release-preview.ts";
 import { deployArgs, PRODUCTION_WORKER, rollbackArgs } from "./cf-args.ts";
@@ -24,7 +24,9 @@ export async function approvedOperation(env:NodeJS.ProcessEnv,cwd:string,call:In
   if(!env.CLOUDFLARE_API_TOKEN?.trim())throw new Error("Repository Cloudflare token secret missing");
   const sha=env.NAUKRI247_RELEASE_SHA,version=env.NAUKRI247_ROLLBACK_VERSION;
   if((!!sha)===(!!version))throw new Error("Exactly one release SHA or rollback version is required");
-  const options={cwd,env:{...env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT},encoding:"utf8" as const,maxBuffer:2*1024*1024};
+  const childEnv={...env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT};
+  delete childEnv.NAUKRI247_WBA_PRIVATE_KEY;
+  const options={cwd,env:childEnv,encoding:"utf8" as const,maxBuffer:2*1024*1024};
   const cf=resolve(cwd,"node_modules/.bin/cf");
   if(version){
     if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(version))throw new Error("Rollback requires a version UUID");
@@ -34,8 +36,10 @@ export async function approvedOperation(env:NodeJS.ProcessEnv,cwd:string,call:In
     return version;
   }
   if(!sha||!/^[a-f0-9]{40}$/.test(sha))throw new Error("Release requires the full audited SHA");
-  const bindings={NAUKRI247_PUBLIC_ORIGIN:env.NAUKRI247_PUBLIC_ORIGIN,NAUKRI247_API_ORIGIN:env.NAUKRI247_API_ORIGIN,NAUKRI247_GATEWAY_KEY:env.NAUKRI247_GATEWAY_KEY};
-  if(Object.values(bindings).some(value=>!value?.trim()))throw new Error("Three repository Worker binding secrets are required");
+  const requiredBindings={NAUKRI247_PUBLIC_ORIGIN:env.NAUKRI247_PUBLIC_ORIGIN,NAUKRI247_API_ORIGIN:env.NAUKRI247_API_ORIGIN,NAUKRI247_GATEWAY_KEY:env.NAUKRI247_GATEWAY_KEY};
+  if(Object.values(requiredBindings).some(value=>!value?.trim()))throw new Error("Three repository Worker binding secrets are required");
+  const wbaKey=env.NAUKRI247_WBA_PRIVATE_KEY;
+  const bindings=wbaKey?.trim()?{...requiredBindings,NAUKRI247_WBA_PRIVATE_KEY:wbaKey}:requiredBindings;
   const outputDir=join(cwd,".cloudflare/output/v0");
   // The CLI version pinned in package-lock uses worker.config.json. The artifact remains unmodified.
   const root=JSON.parse(readFileSync(join(outputDir,"config.json"),"utf8")) as {accountId:string;buildContext:{mode:string;isPreview:boolean}};
@@ -48,7 +52,7 @@ export async function approvedOperation(env:NodeJS.ProcessEnv,cwd:string,call:In
   const secrets=join(privateDir,"worker.json");
   try{
     writeFileSync(secrets,JSON.stringify(bindings),{mode:0o600});
-    return await releaseProduction(join(cwd,"data"),outputDir,sha,bindings,()=>{
+    return await releaseProduction(join(cwd,"data"),outputDir,sha,requiredBindings,()=>{
       const result=call(cf,deployArgs(secrets),options);
       if(result.error||result.status!==0)throw new Error("Worker upload failed; inspect deployment state before retrying");
       return (result.stdout||"")+"\n"+(result.stderr||"");

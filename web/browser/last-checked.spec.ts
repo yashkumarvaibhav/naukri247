@@ -34,6 +34,11 @@ test("crawler policy is public, linked, and readable in both themes", async ({ p
   await expect(page.locator("main")).toContainText("We do not solve challenges, imitate a web browser or switch IP addresses.");
   await expect(page.getByRole("heading", { level: 2, name: "How requests are sent" })).toBeVisible();
   await expect(page.locator("main")).toContainText("Some sites, including Workday career sites, are read with the standard curl program instead. Every request carries the same naukri247-bot user agent");
+  await expect(page.locator("main")).toContainText("When Web Bot Auth is enabled, we sign every crawler request");
+  await expect(page.locator("main")).toContainText('"https://naukri247.tech"');
+  await expect(page.getByRole("link", { name: "https://naukri247.tech/.well-known/http-message-signatures-directory" })).toHaveAttribute(
+    "href", "https://naukri247.tech/.well-known/http-message-signatures-directory",
+  );
   await expect(page.locator("main")).not.toContainText("when it challenges the crawler");
   await expect(page.locator("main")).not.toContainText(/site terms/i);
   await expect(page.locator("main").getByRole("link", { name: "privacy@naukri247.tech" })).toHaveAttribute("href", "mailto:privacy@naukri247.tech");
