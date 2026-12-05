@@ -6,26 +6,22 @@
 - 2026-12-05 17:55:46 IST, Mudit’s server. The Go and curl transports each returned HTTP **401**
   from Cloudflare’s diagnostic, as expected for a well-formed request with an unregistered key.
   The only test key was mode 0600 and was deleted.
-- Crawler CI passed on `a8d29ddaf92d238e006e80aa94d3a2ea464f64a1`.
-  [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520136999)
-- Web CI passed on `530f6cbdf9a728bda42b3ec87af16d0ae899ccb9` in an isolated check with the
-  baseline workflow YAML. All 110 unit tests, type checking, builds, Playwright checks and the
-  workerd GET/HEAD signature check passed.
-  [Isolated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520972037)
-- With the binding restored, Web CI on `c0bfdf7b944506075674c52eebe4628af2fd0450` stopped at the
-  exact release-secret allowlist in `ops/test_release_workflows.py`.
-  [Previous integrated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521116749)
-- The owner approved adding `NAUKRI247_RELEASE_WBA_PRIVATE_KEY` to the release-secret allowlist.
-  The rollback allowlist and all other policy assertions have the same source as before.
-  [Task branch Actions](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02f-j-web-bot-auth)
+- Web and Ops CI passed on `b4dd5a8d6714729e775d1550156a472da41a0632` after the owner-approved
+  release-secret allowlist update. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521669359) ·
+  [Ops Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521370385)
+- The audit follow-up restored connection reuse for signed Go crawl requests and added a regression test.
+  The BotBase operator draft now shows the public brand and website.
+- Crawler CI for the audit follow-up passed on `eb3940cde5b103a166a7b8331d1c020a424816c2`.
+  [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521913459)
 
 ## Implementation
 
-- Crawler requests are signed immediately before each send, after politeness waits. Go and Workday
-  curl share the signer, including robots.txt, application retries, and redirects allowed by the
-  existing policy. The crawler uses a fresh Go connection per signed request to prevent net/http from
-  automatically replaying a signature on a stale pooled connection. Workday retains the standard curl
-  binary. Its three signature fields go in a temporary 0600 headers file, and its POST body stays on stdin.
+- The crawler signs requests after politeness waits, just before handing each hop to its transport.
+  Go and Workday curl share the signer for robots.txt, application retries, and allowed redirects.
+  Signed Go requests use the connection pool where existing pacing rules allow it. An immediate
+  retry by Go’s transport on a stale connection can reuse the still-valid signature. The regression
+  test checks that two requests share a TCP connection and each carries a fresh signature. Workday
+  curl reads the three signature fields from a temporary 0600 file and its POST body from stdin.
 - The key file loads once at startup, before crawler network or database work. The key must be an
   owner-only PKCS#8 Ed25519 PEM. There is one startup notice if signing is off and the crawl summary
   reports the mode. Configured invalid keys stop startup with a generic error. The public-key subcommand
@@ -166,7 +162,7 @@ endpoints, or deployed services were used for the probe.
 
 - **Bot name** — `naukri247-bot`
 - **Documentation URL** — `https://naukri247.tech/bot`
-- **Operator** — naukri24x7 (Yash Kumar Vaibhav), `https://naukri247.tech`
+- **Operator** — naukri24x7 (https://naukri247.tech)
 - **Short description** — naukri24x7 indexes public job listings from employer career sites and
   hiring systems for job seekers in India. It links applicants to the employer’s original posting,
   follows robots.txt and per-host rate limits, and stops requests to a site when challenged.

@@ -730,7 +730,7 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 
 - **CR-2 / CR-12.** `crawler/internal/httpclient/webbotauth.go` and the per-hop transport sign accepted requests on both wires.
   `webbotauth_test.go` covers RFC 9421 base bytes, RFC 8037 thumbprint, signature verification, changed authority,
-  private key loading, signed robots redirects and POST bodies, and curl argument isolation. The crawl summary reports
+  private key loading, signed robots redirects and POST bodies, signed Go connection reuse, and curl argument isolation. The crawl summary reports
   signing state. Public-key and fixed-endpoint probe commands are in `crawler/cmd/naukri247/webbotauth.go`.
 - **WE-5 / U-18.** `web/src/web-bot-auth.ts` serves the signed public JWK directory. `web-bot-auth.test.ts` verifies
   the proof and digest using an independent verifier, including a workerd run, and tests quiet 404s.
