@@ -11,13 +11,16 @@
   link opened the profile prompt after authentication on both mobile and desktop. The next commit
   honors the Account settings return so a person can reach opt-out with an incomplete profile.
   [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47575287776) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47575287779)
+- `4fbc33f` corrected the sign-in return. Both task workflows passed at that SHA, including the
+  development and production-mode connected browser suites. Production delivery awaits owner approval.
 
 ## Behavior
 
 Account settings shows Email alerts off by default. A signed-in account with a verified address
 and complete matching profile can turn them on. Opt-out also works when a prerequisite has
-changed. The API guards reads and writes with the account session and protects writes with the
-existing Origin and CSRF rules. Alert delivery has a separate flag, `NAUKRI247_EMAIL_ALERT_DELIVERY`,
+changed. The digest links to Account settings and preserves that destination through sign-in.
+`GET` and `PUT /api/account/email-alerts` require the account session. Writes use the existing
+Origin and CSRF rules. Alert delivery has a separate flag, `NAUKRI247_EMAIL_ALERT_DELIVERY`,
 which defaults to false. The settings card can save consent and explains when delivery is paused.
 
 The API uses the saved default search when one exists. A reset returns the account to the same
@@ -87,5 +90,22 @@ Retain V009 and the dispatch records so a later rollout keeps its duplicate prot
 
 ## CI
 
-All builds, database checks and browser tests used GitHub Actions. The final code gates are pending.
-Local verification used `git diff --check 0fd27b5..HEAD`, Actions status and artifact inspection.
+All builds, database checks and browser tests used GitHub Actions at code commit
+`4fbc33f50094efe5cb8f338e2e020383bddd9989`. Local verification used
+`git diff --check 0fd27b5..HEAD`, Actions status and artifact inspection.
+
+- **Web.** `npm test`, type checking, the build and private-output check, release-policy checks,
+  and the sealed empty Worker build passed. Playwright passed 22 preview tests and four cold-cache
+  production tests. The isolated preview run skipped 178 cases that use a connected or
+  fault-injected API. [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576620928)
+- **API tests.** `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`
+  passed 159 tests with zero failures, errors or skips, including seven alert integration tests.
+  API-role isolation, fake-provider exclusion from the production jar and committed Java formatting
+  also passed. [API Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070)
+  [Surefire reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070/artifacts/15956313910)
+- **Connected browsers.** The development and production-mode Worker runs passed the real settings
+  flow against the synthetic API. The cases check the sign-in return, incomplete profile guidance,
+  opt-in, reload persistence, inline save failure and retry, and opt-out at 360 px and 1440 px.
+  The tracker smoke, jobs-only outage and stopped-API drills passed in the same workflow.
+  [Connected browser reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070/artifacts/15957366639)
+  · [Account settings screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47576621070/artifacts/15957037316)
