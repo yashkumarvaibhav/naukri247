@@ -213,7 +213,7 @@ test("home with an unverified session stays public and never queries individual 
     assert.deepEqual(calls, ["/api/auth/me", "/api/stats"]);
     const html = await response.text();
     assert.match(html, /<strong>7<\/strong> open jobs/);
-    assert.doesNotMatch(html, /private-job-marker|forged-or-stale|Account settings|data-stats-updated/);
+    assert.doesNotMatch(html, /private-job-marker|forged-or-stale|id="header-signout"|data-stats-updated/);
   }
 });
 

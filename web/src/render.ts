@@ -110,7 +110,7 @@ function shell(options: {
   <style>${SITE_CSS}${home ? LANDING_CSS : TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body${home ? ' class="landing-page"' : ""}>
-  ${WAIT_TEMPLATE}
+  ${home ? "" : WAIT_TEMPLATE}
   <a class="skip" href="#content">Skip to content</a>
   <header class="header">
     <div class="header-inner">

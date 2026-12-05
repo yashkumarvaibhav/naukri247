@@ -196,8 +196,10 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const tracker = jobsPanel ? TRACKER_SCRIPT : "";
-  const landing = body.includes('class="landing-page"') ? LANDING_MOTION : "";
-  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${WAIT_SCRIPT}${PAGE_SCRIPT}${jobsPanel}${ACCOUNT_SCRIPT}${profile}${tracker}${landing}</script></body>`);
+  const scripts = body.includes('class="landing-page"')
+    ? PAGE_SCRIPT + LANDING_MOTION
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker;
+  const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
 
