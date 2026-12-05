@@ -4,6 +4,19 @@ const statuses = [
   ["withdrawn", "Withdrawn"], ["no_reply", "No reply"],
 ] as const;
 
+const statusHints = {
+  saved: "You saved this job to come back to.",
+  applied: "You applied and are waiting to hear back.",
+  assessment: "The company asked you to complete an assessment.",
+  interview: "The company invited you to interview.",
+  offer: "The company offered you the job.",
+  rejected: "The company said no.",
+  withdrawn: "You pulled out.",
+  no_reply: "You stopped waiting; the company never answered.",
+};
+
+const earliestDate = "2000-01-01";
+
 const fields = [
   ["appliedOn", "Applied date", "date", 0],
   ["appliedAtUrl", "Where applied (link)", "url", 2000],
@@ -28,13 +41,15 @@ interface Entry {
   appliedOn: string | null;
   nextStep: string | null;
   nextStepOn: string | null;
+  suggestNoReply: boolean;
 }
 
+type Step = { version: number; status: string; date: string };
 type Detail = Entry & Record<typeof fields[number][0], string | null> & {
   version: number;
   description: string;
   jobLink: string;
-  timeline: { status: string; changedOn: string }[];
+  timeline: Step[];
 };
 type Visibility = "visible" | "hidden" | "not_interested";
 type JobState = { visibility: Visibility; entry: { id: string; status: string } | null };
@@ -60,12 +75,10 @@ export function trackerLink(raw: string | null): string | null {
   }
 }
 
-export function trackerTimeline({ appliedOn, timeline }: Pick<Detail, "appliedOn" | "timeline">) {
-  // The API returns recording order. Start newest first so equal display dates keep that order.
-  return [...timeline].reverse().map(({ status, changedOn }) => ({
-    status,
-    date: status === "applied" ? appliedOn ?? changedOn : changedOn,
-  })).sort((a, b) => b.date.localeCompare(a.date));
+export function localTrackerDate(now = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return now.getFullYear() + "-" + month + "-" + day;
 }
 
 export function formatTrackerDate(value: string): string {
@@ -76,10 +89,12 @@ export function formatTrackerDate(value: string): string {
 
 function trackerClient(
   order: typeof statuses,
+  hints: typeof statusHints,
   editorFields: typeof fields,
+  minDate: string,
   group: typeof groupTrackerEntries,
   safeLink: typeof trackerLink,
-  timelineSteps: typeof trackerTimeline,
+  localToday: typeof localTrackerDate,
   formatDate: typeof formatTrackerDate,
 ) {
   const workspace = document.querySelector<HTMLElement>(".jobs-shell");
@@ -95,6 +110,7 @@ function trackerClient(
   let editor: Detail | null = null;
   let lastEntry: string | null = null;
   let dirty = false;
+  let dateDirty = false;
   let saving = false;
   let turn = 0;
   let sessionId = "";
@@ -178,7 +194,7 @@ function trackerClient(
     turn++;
     entries = null;
     editor = null;
-    dirty = saving = false;
+    dirty = dateDirty = saving = false;
     const body = stage("Sign in to open your tracker", true);
     if (body) append(body, link("Sign in", "/signin?next=%2Fjobs%3Fpane%3Dtracker"));
   }
@@ -254,7 +270,7 @@ function trackerClient(
   }
   function canLeave() {
     if (saving) return false;
-    return !dirty || window.confirm("Discard your unsaved application changes?");
+    return !(dirty || dateDirty) || window.confirm("Discard your unsaved application changes?");
   }
   function close(history: boolean, switching = false) {
     turn++;
@@ -262,7 +278,7 @@ function trackerClient(
     host = main = null;
     entries = editor = null;
     lastEntry = null;
-    dirty = saving = false;
+    dirty = dateDirty = saving = false;
     const restore = opener?.isConnected ? opener : trackerNav;
     opener = null;
     if (switching) return;
@@ -318,7 +334,7 @@ function trackerClient(
   function renderList(focus = false) {
     const current = entries ?? [];
     editor = null;
-    dirty = false;
+    dirty = dateDirty = false;
     const body = stage("Application tracker", focus);
     if (!body) return;
     append(body, node("p", current.length === 1 ? "1 application" : current.length + " applications", "tracker-count meta"));
@@ -375,7 +391,7 @@ function trackerClient(
     const body = stage("Application tracker", focus);
     if (!body) return;
     editor = null;
-    dirty = false;
+    dirty = dateDirty = false;
     problem(body, "Loading your applications…");
     body.setAttribute("aria-busy", "true");
     const result = await api<Entry[]>(path);
@@ -397,7 +413,7 @@ function trackerClient(
     const body = stage("Application details", true);
     if (!body) return;
     editor = null;
-    dirty = false;
+    dirty = dateDirty = false;
     lastEntry = id;
     previousStep();
     problem(body, "Loading your application…");
@@ -428,8 +444,8 @@ function trackerClient(
   }
 
   function renderEditor(focus = false) {
-    const entry = editor;
-    if (!entry) return;
+    if (!editor) return;
+    let entry = editor;
     const body = stage(entry.title, focus);
     if (!body) return;
     body.classList.add("tracker-editing");
@@ -450,17 +466,68 @@ function trackerClient(
       append(body, description);
     }
 
+    const nudge = node("section", "", "tracker-nudge");
+    const nudgeFeedback = node("p", "", "meta tracker-feedback");
+    nudgeFeedback.setAttribute("role", "status");
+    const nudgeRetry = node("div", "", "tracker-actions");
+    append(body, nudge, nudgeFeedback, nudgeRetry);
     const layout = node("div", "", "tracker-editor");
     const form = node("form", "", "tracker-fields");
     form.setAttribute("aria-label", "Edit application");
     const status = select(order);
     status.name = "status";
     status.value = entry.status;
-    const controls: (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[] = [status];
     const statusLabel = node("label", "Status", "tracker-field");
+    const hint = node("p", "", "meta tracker-status-hint");
+    hint.id = "tracker-status-hint";
+    status.setAttribute("aria-describedby", hint.id);
     append(statusLabel, status);
-    append(form, statusLabel);
+    const statusField = node("div", "", "tracker-status");
+    append(statusField, statusLabel, hint);
+    append(form, statusField);
+
+    const statusDate = node("input");
+    statusDate.type = "date";
+    statusDate.name = "statusOn";
+    statusDate.min = minDate;
+    statusDate.required = true;
+    const statusDateTitle = node("span");
+    const statusDateField = node("label", "", "tracker-field");
+    append(statusDateField, statusDateTitle, statusDate);
+    append(form, statusDateField);
+
+    const appliedDate = node("input");
+    const appliedField = node("label", "Applied date", "tracker-field");
+    appliedDate.type = "date";
+    appliedDate.name = "appliedOn";
+    appliedDate.value = entry.appliedOn ?? "";
+    append(appliedField, appliedDate);
+    append(form, appliedField);
+
+    function boundAppliedDate(preserveExisting = false) {
+      const today = localToday();
+      const legacyDate = preserveExisting && appliedDate.value &&
+        (appliedDate.value < minDate || appliedDate.value > today);
+      appliedDate.min = legacyDate ? "" : minDate;
+      appliedDate.max = legacyDate ? "" : today;
+    }
+    boundAppliedDate(true);
+    appliedDate.addEventListener("input", () => boundAppliedDate());
+
+    function showStatusFields() {
+      hint.textContent = hints[status.value as keyof typeof hints] ?? "";
+      const changed = status.value !== entry.status;
+      statusDateField.hidden = statusDate.disabled = !changed;
+      statusDateTitle.textContent = label(status.value) + " date";
+      statusDate.value = statusDate.max = localToday();
+      // When switching to Applied, the new step uses the single visible Applied date control.
+      appliedField.hidden = appliedDate.disabled = changed && status.value === "applied";
+    }
+    status.addEventListener("change", showStatusFields);
+    showStatusFields();
+
     for (const [name, title, type, limit] of editorFields) {
+      if (name === "appliedOn") continue;
       const field = node("label", title, "tracker-field");
       const input = type === "select" ? select([["", "No referral status"], ["asked", "Asked"], ["referred", "Referred"], ["declined", "Declined"]])
         : type === "textarea" ? node("textarea") : node("input");
@@ -468,7 +535,6 @@ function trackerClient(
       if (limit && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.maxLength = limit;
       if (input instanceof HTMLTextAreaElement) input.rows = 4;
       input.name = name;
-      controls.push(input);
       input.value = entry[name] ?? "";
       append(field, input);
       append(form, field);
@@ -478,7 +544,7 @@ function trackerClient(
     const save = node("button", "Save changes", "btn primary");
     save.type = "submit";
     const remove = button("Remove application", () => {
-      if (!saving && window.confirm("Remove this application and its status history?")) void change("DELETE");
+      if (!saving && !editing && window.confirm("Remove this application and its status history?")) void change("DELETE");
     });
     append(tools, save, remove);
     const feedback = node("p", "", "meta tracker-feedback");
@@ -488,62 +554,194 @@ function trackerClient(
 
     const timeline = node("section", "", "tracker-timeline");
     const title = node("h2", "Status timeline");
+    title.tabIndex = -1;
     const history = node("ol");
-    for (const item of timelineSteps(entry)) {
-      const step = node("li");
-      append(step, node("strong", label(item.status)), date(item.date));
-      append(history, step);
-    }
     append(timeline, title, history);
     append(layout, timeline, form);
     append(body, layout);
+    let editing: Step | null = null;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    function paintNudge() {
+      nudge.hidden = !entry.suggestNoReply;
+      nudge.replaceChildren();
+      if (!entry.suggestNoReply) return;
+      const options = node("div", "", "tracker-actions");
+      const mark = button("Mark No reply", () => void respondToNudge(true));
+      const wait = button("Still waiting", () => void respondToNudge(false));
+      mark.disabled = wait.disabled = editing !== null;
+      append(options, mark, wait);
+      append(nudge, node("p", "No answer for 30 days — mark as No reply?"), options);
+    }
+
+    function paintTimeline(focusVersion?: number) {
+      history.replaceChildren();
+      for (const item of entry.timeline) {
+        const step = node("li");
+        const edit = button("Edit date", () => openCorrection(step, edit, item));
+        edit.setAttribute("aria-label", "Edit " + label(item.status) + " date, " + formatDate(item.date));
+        edit.disabled = editing !== null;
+        const actions = node("span", "", "tracker-step-actions");
+        append(actions, date(item.date), edit);
+        append(step, node("strong", label(item.status)), actions);
+        append(history, step);
+        if (focusVersion === item.version) edit.focus();
+      }
+    }
+
+    function openCorrection(step: HTMLLIElement, edit: HTMLButtonElement, item: Step) {
+      if (saving || editing) return;
+      editing = item;
+      save.disabled = remove.disabled = true;
+      for (const trigger of Array.from(history.querySelectorAll("button"))) trigger.disabled = true;
+      paintNudge();
+      edit.hidden = true;
+
+      const correction = node("form", "", "tracker-date-edit");
+      correction.noValidate = true;
+      const field = node("label", label(item.status) + " date", "tracker-field");
+      const input = node("input");
+      input.type = "date";
+      input.required = true;
+      input.min = minDate;
+      input.max = localToday();
+      input.value = item.date;
+      input.setAttribute("aria-describedby", "tracker-date-feedback");
+      input.addEventListener("input", () => {
+        dateDirty = input.value !== item.date || input.validity.badInput;
+        input.removeAttribute("aria-invalid");
+        timelineFeedback.textContent = "";
+        retry.replaceChildren();
+      });
+      append(field, input);
+      const actions = node("div", "", "tracker-actions");
+      const confirm = node("button", "Save date", "btn tiny primary");
+      confirm.type = "submit";
+      const cancel = button("Cancel", () => finishCorrection(item));
+      append(actions, confirm, cancel);
+      const timelineFeedback = node("p", "", "meta tracker-feedback");
+      timelineFeedback.id = "tracker-date-feedback";
+      timelineFeedback.setAttribute("role", "status");
+      const retry = node("div", "", "tracker-actions");
+      append(correction, field, actions, timelineFeedback, retry);
+      append(step, correction);
+      input.focus();
+
+      async function correct() {
+        input.max = localToday();
+        if (!input.validity.valid) {
+          input.setAttribute("aria-invalid", "true");
+          timelineFeedback.textContent = "Enter a date from 1 Jan 2000 through today.";
+          input.focus();
+          return;
+        }
+        const saved = await mutate("/timeline/" + item.version, "PUT", {
+          statusOn: input.value, timeZone, version: entry.version,
+        }, timelineFeedback, retry, correct, "Saving date…", "The date couldn’t be saved. Try again.");
+        if (!saved) return;
+        entry = editor = saved;
+        if (item.status === "applied") {
+          appliedDate.value = saved.appliedOn ?? "";
+          boundAppliedDate(true);
+        }
+        finishCorrection(item);
+        nudgeFeedback.textContent = "Date saved.";
+      }
+      correction.addEventListener("submit", event => { event.preventDefault(); void correct(); });
+    }
+
+    function finishCorrection(item: Step) {
+      editing = null;
+      dateDirty = save.disabled = remove.disabled = false;
+      paintNudge();
+      paintTimeline(item.version);
+    }
+
+    async function respondToNudge(mark: boolean) {
+      if (editing) return;
+      const payload = mark ? {
+        ...Object.fromEntries(editorFields.map(([key]) => [key, entry[key]])),
+        status: "no_reply", statusOn: localToday(), timeZone, version: entry.version,
+      } : { version: entry.version };
+      const saved = await mutate(mark ? "" : "/no-reply-dismissal", "PUT", payload,
+        nudgeFeedback, nudgeRetry, () => void respondToNudge(mark), "Saving…", "That change couldn’t be saved. Try again.");
+      if (!saved) return;
+      const statusWasUnchanged = status.value === entry.status;
+      entry = editor = saved;
+      if (statusWasUnchanged) status.value = entry.status;
+      if (statusWasUnchanged || status.value === entry.status) showStatusFields();
+      paintNudge();
+      paintTimeline();
+      nudgeFeedback.textContent = mark ? "Marked as No reply." : "Still waiting.";
+      if (mark) {
+        title.focus();
+        void refreshJob();
+      } else status.focus();
+    }
+
+    paintNudge();
+    paintTimeline();
     form.addEventListener("submit", event => { event.preventDefault(); void change("PUT"); });
 
+    async function mutate(
+      suffix: string, method: "PUT" | "DELETE", payload: unknown,
+      message: HTMLElement, retryArea: HTMLElement, retry: () => void, busyText: string, errorText: string,
+    ) {
+      if (saving) return null;
+      saving = true;
+      const enabled = Array.from(body!.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement | HTMLTextAreaElement>(
+        "input:enabled, button:enabled, select:enabled, textarea:enabled",
+      ));
+      for (const control of enabled) control.disabled = true;
+      retryArea.replaceChildren();
+      message.textContent = busyText;
+      const request = turn;
+      const result = await api<Detail>(path + "/" + entry.id + suffix, method, payload);
+      if (request !== turn) return null;
+      for (const control of enabled) control.disabled = false;
+      saving = false;
+      if (authFailure(result.status)) {
+        signedOut();
+        return null;
+      }
+      if (!result.data) {
+        message.textContent = result.status === 409
+          ? "This entry changed in another tab. Reload it before saving again."
+          : result.status === 404 ? "This application or step is no longer available." : errorText;
+        if (result.status === 409) append(retryArea, button("Reload entry", () => {
+          if (canLeave()) void openEntry(entry.id);
+        }));
+        else if (result.status !== 404) append(retryArea, button("Try again", retry));
+      } else entries = null;
+      return result.data;
+    }
+
     async function change(method: "PUT" | "DELETE") {
-      if (!entry || saving) return;
-      const data: Record<string, string> = {};
-      for (const input of controls) data[input.name] = input.value;
-      if (method === "PUT" && data.appliedAtUrl && !safeLink(String(data.appliedAtUrl).trim())) {
+      if (saving || editing) return;
+      const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
+      if (method === "PUT" && data.appliedAtUrl && !safeLink(data.appliedAtUrl.trim())) {
         feedback.textContent = "Use an HTTP or HTTPS link for where you applied.";
         form.querySelector<HTMLElement>('[name="appliedAtUrl"]')?.focus();
         return;
       }
-      saving = save.disabled = remove.disabled = true;
-      for (const input of controls) input.disabled = true;
-      retryTools.replaceChildren();
-      feedback.textContent = method === "PUT" ? "Saving changes…" : "Removing application…";
-      const request = turn;
-      const result = await api<Detail>(path + "/" + entry.id, method, method === "PUT"
-        ? { ...data, version: entry.version } : {});
-      if (request !== turn) return;
-      saving = save.disabled = remove.disabled = false;
-      for (const input of controls) input.disabled = false;
-      if (authFailure(result.status)) return signedOut();
-      if (!result.data) {
-        feedback.textContent = result.status === 409
-          ? "This entry changed in another tab. Reload it before saving again."
-          : result.status === 404 ? "This application is no longer available."
-            : method === "PUT" ? "Changes couldn’t be saved. Your draft is still here."
-              : "The application couldn’t be removed. Try again.";
-        if (result.status === 409) append(retryTools, button("Reload entry", () => {
-          if (canLeave()) void openEntry(entry.id);
-        }));
-        else if (result.status !== 404) append(retryTools, button("Try again", () => void change(method)));
-        return;
-      }
+      if (data.appliedOn === (entry.appliedOn ?? "")) delete data.appliedOn;
+      const result = await mutate("", method, method === "PUT" ? { ...data, timeZone, version: entry.version } : {},
+        feedback, retryTools, () => void change(method),
+        method === "PUT" ? "Saving changes…" : "Removing application…",
+        method === "PUT" ? "Changes couldn’t be saved. Your draft is still here." : "The application couldn’t be removed. Try again.");
+      if (!result) return;
       dirty = false;
-      entries = null;
       if (method === "DELETE") {
         void loadList(true);
         announce("Application removed.");
       } else {
-        editor = result.data;
+        editor = result;
         renderEditor();
-        const confirmation = main?.querySelector<HTMLElement>(".tracker-feedback");
+        const confirmation = main?.querySelector<HTMLElement>(".tracker-fields .tracker-feedback");
         if (confirmation) confirmation.textContent = "Changes saved.";
-        main?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+        main?.querySelector<HTMLElement>('.tracker-form-actions button[type="submit"]')?.focus();
       }
-      refreshJob();
+      void refreshJob();
     }
   }
 
@@ -619,7 +817,10 @@ function trackerClient(
     item.busy = true;
     if (suppression) visibility(id, next !== "visible");
     if (section) paintJob(section, item, "Updating…");
-    const result = await api<JobState>(path + "/jobs/" + id, "PUT", { action });
+    const payload = action === "save" || action === "applied"
+      ? { action, statusOn: localToday(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+      : { action };
+    const result = await api<JobState>(path + "/jobs/" + id, "PUT", payload);
     item.busy = false;
     if (lifetime.signal.aborted || item.state !== prior) {
       if (section?.isConnected && !lifetime.signal.aborted) showJobSignIn(section);
@@ -700,4 +901,4 @@ function trackerClient(
   window.addEventListener("pagehide", () => { observer.disconnect(); endSession(); });
 }
 
-export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(fields)},${groupTrackerEntries.toString()},${trackerLink.toString()},${trackerTimeline.toString()},${formatTrackerDate.toString()});`;
+export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(statusHints)},${JSON.stringify(fields)},${JSON.stringify(earliestDate)},${groupTrackerEntries.toString()},${trackerLink.toString()},${localTrackerDate.toString()},${formatTrackerDate.toString()});`;

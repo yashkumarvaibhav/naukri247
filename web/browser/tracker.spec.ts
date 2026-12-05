@@ -16,7 +16,7 @@ async function update(page: Page, url: string, data: object) {
 
 async function capture(page: Page, info: TestInfo, surface: string, theme: string) {
   await page.evaluate(() => document.fonts.ready);
-  const overflowing = await page.locator("html,body,.jobs-shell,.job-panel,.job-panel-scroll,.job-tracker,.tracker-panel,.tracker-body,.tracker-board,.tracker-lane,.tracker-fields")
+  const overflowing = await page.locator("html,body,.jobs-shell,.job-panel,.job-panel-scroll,.job-tracker,.tracker-panel,.tracker-body,.tracker-board,.tracker-lane,.tracker-fields,.tracker-timeline,.tracker-date-edit")
     .evaluateAll(elements => elements.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map(el => el.id || el.className || el.tagName));
   expect(overflowing).toEqual([]);
@@ -52,6 +52,7 @@ test.describe("connected tracker", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(panel(page).getByRole("heading", { name: "Sr Software Engineer" })).toBeVisible();
       await expect(actions(page).getByRole("button", { name: "Not interested" })).toBeVisible();
+      await expect(actions(page).getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-pressed", "false");
       await capture(page, info, "job-actions", theme);
       await actions(page).getByRole("button", { name: "Save", exact: true }).click();
       await expect(actions(page).getByText("Saved in your tracker.")).toBeVisible();
@@ -107,34 +108,122 @@ test.describe("connected tracker", () => {
     }
   });
 
-  test("backdating an application updates the Applied timeline step without reloading", async ({ page, request }, info) => {
+  test("backdates Rejected and corrects timeline dates in the open editor west of UTC", async ({ page, request }, info) => {
     await isolatedSession(page, request, "tracker-backdate-" + info.project.name);
+    await page.setViewportSize({ width: info.project.name === "mobile-360" ? 360 : 1440, height: 940 });
+    const utc = new Date();
+    utc.setUTCHours(1, 15, 0, 0);
+    await page.clock.setFixedTime(utc);
+    const localDay = new Date(utc.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.goto("/jobs/9001");
-    await actions(page).getByRole("button", { name: "Applied", exact: true }).click();
+    const applied = actions(page).getByRole("button", { name: "Applied", exact: true });
+    await expect(actions(page).getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await applied.click();
 
     const tracker = context(page);
-    const appliedDate = tracker.getByLabel("Applied date");
-    const appliedStep = tracker.locator(".tracker-timeline li")
-      .filter({ has: page.getByText("Applied", { exact: true }) }).locator("time");
-    await expect(appliedStep).toBeVisible();
-    const originalDate = await appliedDate.inputValue();
-    await expect(appliedStep).toHaveAttribute("datetime", originalDate);
-    const originalText = await appliedStep.innerText();
-
+    const editor = tracker.getByRole("form", { name: "Edit application" });
+    const appliedDate = editor.getByLabel("Applied date");
+    const picker = editor.getByRole("combobox", { name: "Status", exact: true });
+    const step = (status: string) => tracker.locator(".tracker-timeline li")
+      .filter({ has: page.getByText(status, { exact: true }) });
+    await expect(appliedDate).toHaveValue(localDay);
+    await expect(step("Applied").locator("time")).toHaveAttribute("datetime", localDay);
+    await expect(tracker.getByText("You applied and are waiting to hear back.")).toBeVisible();
     await appliedDate.fill("2026-11-09");
-    await tracker.getByRole("combobox", { name: "Status", exact: true }).selectOption("rejected");
-    const save = tracker.getByRole("button", { name: "Save changes" });
-    await save.click();
+    await picker.selectOption("withdrawn");
+    await expect(tracker.getByText("You pulled out.")).toBeVisible();
+    await picker.selectOption("no_reply");
+    await expect(tracker.getByText("You stopped waiting; the company never answered.")).toBeVisible();
+    await picker.selectOption("rejected");
+    await expect(tracker.getByText("The company said no.")).toBeVisible();
+    const rejected = editor.getByLabel("Rejected date");
+    await expect(rejected).toHaveValue(localDay);
+    await rejected.fill("2026-11-20");
+    await editor.getByRole("button", { name: "Save changes" }).click();
     await expect(tracker.getByText("Changes saved.")).toBeVisible();
-    await expect(appliedDate).toHaveValue("2026-11-09");
-    await expect(appliedStep).toHaveAttribute("datetime", "2026-11-09");
-    await expect(appliedStep).toHaveText("9 Nov 2026");
+    await expect(tracker.locator(".tracker-timeline time")).toHaveText(["20 Nov 2026", "9 Nov 2026"]);
+    await expect(step("Rejected").locator("time")).toHaveAttribute("datetime", "2026-11-20");
+    await expect(step("Applied").locator("time")).toHaveAttribute("datetime", "2026-11-09");
+
+    const capturedUtcDay = new Date().toISOString().slice(0, 10);
+    const currentUrl = page.url();
+    const editRejected = step("Rejected").getByRole("button", { name: /^Edit Rejected date/ });
+    await editRejected.focus();
+    await page.keyboard.press("Enter");
+    const rejectionDate = step("Rejected").getByLabel("Rejected date");
+    await expect(rejectionDate).toBeFocused();
+    await rejectionDate.fill("2099-01-01");
+    await step("Rejected").getByRole("button", { name: "Save date" }).click();
+    await expect(step("Rejected").getByText("Enter a date from 1 Jan 2000 through today.")).toBeVisible();
+    await expect(rejectionDate).toBeFocused();
+    await rejectionDate.fill("2026-11-21");
+    await capture(page, info, "date-edit", "dark");
+    await step("Rejected").getByRole("button", { name: "Save date" }).click();
+    await expect(step("Rejected").locator("time")).toHaveText("21 Nov 2026");
+    await expect(editRejected).toBeFocused();
+
+    await editor.getByLabel("Notes", { exact: true }).fill("Keep this draft during a correction.");
+    await step("Applied").getByRole("button", { name: /^Edit Applied date/ }).click();
+    await step("Applied").getByLabel("Applied date").fill("2026-11-10");
+    await step("Applied").getByRole("button", { name: "Save date" }).click();
+    await expect(step("Applied").locator("time")).toHaveText("10 Nov 2026");
+    await expect(appliedDate).toHaveValue("2026-11-10");
+    await expect(editor.getByLabel("Notes", { exact: true })).toHaveValue("Keep this draft during a correction.");
+    expect(page.url()).toBe(currentUrl);
 
     await appliedDate.fill("");
-    await save.click();
+    await editor.getByRole("button", { name: "Save changes" }).click();
     await expect(tracker.getByText("Changes saved.")).toBeVisible();
-    await expect(appliedStep).toHaveAttribute("datetime", originalDate);
-    await expect(appliedStep).toHaveText(originalText);
+    await expect(step("Applied").locator("time")).toHaveAttribute("datetime", capturedUtcDay);
+    await expect(appliedDate).toHaveValue(capturedUtcDay);
+  });
+
+  test("No reply suggestion starts at 30 days, persists dismissal, and can mark No reply", async ({ page, request }, info) => {
+    await isolatedSession(page, request, "tracker-nudge-" + info.project.name);
+    const indiaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts();
+    const part = (name: string) => indiaDay.find(({ type }) => type === name)?.value;
+    const day = Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day")));
+    const ago = (days: number) => new Date(day - days * 86_400_000).toISOString().slice(0, 10);
+    const newer = await update(page, "/api/tracker/jobs/9001", { action: "applied", statusOn: ago(29) });
+    const older = await update(page, "/api/tracker/jobs/9002", { action: "applied", statusOn: ago(30) });
+
+    const localDay = await page.evaluate(() => new Intl.DateTimeFormat("en-CA", {
+      year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date()));
+    await page.goto("/jobs?pane=tracker");
+    const tracker = context(page);
+    const prompt = tracker.getByText("No answer for 30 days — mark as No reply?");
+    const cards = tracker.locator(".tracker-cards").getByRole("button");
+    await expect(cards).toHaveCount(2);
+    const open = (id: string) => tracker.locator('[data-tracker-entry="' + id + '"]').click();
+    const back = () => tracker.getByRole("button", { name: "All applications" }).click();
+
+    await open(newer.entry.id);
+    await expect(tracker.getByRole("heading", { name: "Status timeline" })).toBeVisible();
+    await expect(prompt).toHaveCount(0);
+    await back();
+    await open(older.entry.id);
+    await expect(prompt).toBeVisible();
+    await page.setViewportSize({ width: info.project.name === "mobile-360" ? 360 : 1440, height: 940 });
+    await capture(page, info, "nudge", "dark");
+    await tracker.getByRole("button", { name: "Still waiting" }).click();
+    await expect(tracker.getByText("Still waiting.", { exact: true })).toBeVisible();
+    await expect(prompt).toHaveCount(0);
+
+    await page.reload();
+    await open(older.entry.id);
+    await expect(tracker.getByRole("heading", { name: "Status timeline" })).toBeVisible();
+    await expect(prompt).toHaveCount(0);
+    await tracker.getByRole("button", { name: /^Edit Applied date/ }).click();
+    await tracker.locator(".tracker-date-edit").getByLabel("Applied date").fill(ago(31));
+    await tracker.getByRole("button", { name: "Save date" }).click();
+    await expect(prompt).toBeVisible();
+    await tracker.getByRole("button", { name: "Mark No reply" }).click();
+    await expect(tracker.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("no_reply");
+    await expect(tracker.getByText("You stopped waiting; the company never answered.")).toBeVisible();
+    await expect(tracker.locator(".tracker-timeline li").first()).toContainText("No reply");
+    await expect(tracker.locator(".tracker-timeline li").first().locator("time")).toHaveAttribute("datetime", localDay);
+    await expect(prompt).toHaveCount(0);
   });
 
   test("hide rolls back on failure, persists across reads and undoes in Browse and For you", async ({ page, request }, info) => {

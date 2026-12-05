@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forwardAccount } from "./accounts.ts";
-import { formatTrackerDate, groupTrackerEntries, trackerLink, trackerTimeline } from "./tracker.ts";
+import { formatTrackerDate, groupTrackerEntries, localTrackerDate, trackerLink } from "./tracker.ts";
 
 test("tracker groups applications by workflow status and preserves their within-status order", () => {
   const rows = [
@@ -24,19 +24,11 @@ test("tracker links accept HTTP and HTTPS host URLs without credentials", () => 
   }
 });
 
-test("tracker timeline sorts by display date and preserves recording order for ties", () => {
-  const timeline = [
-    { status: "saved", changedOn: "2026-12-05" },
-    { status: "applied", changedOn: "2026-12-05" },
-    { status: "rejected", changedOn: "2026-12-05" },
-  ];
-  const display = (appliedOn: string | null) => trackerTimeline({ appliedOn, timeline })
-    .map(({ status, date }) => status + " · " + formatTrackerDate(date));
-  assert.deepEqual(display("2026-11-09"), ["rejected · 5 Dec 2026", "saved · 5 Dec 2026", "applied · 9 Nov 2026"]);
-  assert.deepEqual(display(null), ["rejected · 5 Dec 2026", "applied · 5 Dec 2026", "saved · 5 Dec 2026"]);
-  assert.deepEqual(timeline.map(({ status, changedOn }) => [status, changedOn]), [
-    ["saved", "2026-12-05"], ["applied", "2026-12-05"], ["rejected", "2026-12-05"],
-  ]);
+test("tracker formats stored days and reads today from the browser calendar", () => {
+  assert.equal(formatTrackerDate("2026-11-09"), "9 Nov 2026");
+  assert.equal(formatTrackerDate("2026-11-20"), "20 Nov 2026");
+  assert.equal(localTrackerDate(new Date(2026, 10, 9, 23, 45)), "2026-11-09");
+  assert.equal(localTrackerDate(new Date(2026, 11, 1, 0, 5)), "2026-12-01");
 });
 
 test("tracker private routes reject query parameters and cross-origin writes before forwarding", async () => {
@@ -48,4 +40,18 @@ test("tracker private routes reject query parameters and cross-origin writes bef
   assert.equal((await forwardAccount(write, env, upstream)).status, 403);
   assert.equal((await forwardAccount(new Request(endpoint + "?notes=fixture"), env, upstream)).status, 400);
   assert.equal((await forwardAccount(new Request(endpoint, { method: "POST", headers: { origin } }), env, upstream)).status, 404);
+  for (const suffix of ["/timeline/3", "/no-reply-dismissal"]) {
+    const mutation = origin + "/api/tracker/00000000-0000-0000-0000-000000000001" + suffix;
+    assert.equal((await forwardAccount(new Request(mutation), env, upstream)).status, 404);
+    assert.equal((await forwardAccount(new Request(mutation, { method: "PUT" }), env, upstream)).status, 403);
+    const result = await forwardAccount(new Request(mutation, {
+      method: "PUT", headers: { origin, "x-csrf-token": "fixture-csrf" },
+    }), env, async (url, options) => {
+      assert.equal(String(url), "https://api.example.test" + new URL(mutation).pathname);
+      assert.equal(new Headers(options?.headers).get("x-csrf-token"), "fixture-csrf");
+      return Response.json({ version: 4 });
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+  }
 });

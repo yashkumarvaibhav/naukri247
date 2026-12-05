@@ -108,7 +108,8 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const callback = url.pathname === "/api/auth/google/callback";
   const tracker = /^\/api\/tracker(?:\/|$)/.test(url.pathname);
   const trackerMethods = /^\/api\/tracker\/jobs\/[1-9][0-9]{0,17}$/.test(url.pathname) ? ["GET", "PUT"]
-    : /^\/api\/tracker\/[a-f0-9-]{36}$/.test(url.pathname) ? ["GET", "PUT", "DELETE"] : [];
+    : /^\/api\/tracker\/[a-f0-9-]{36}$/.test(url.pathname) ? ["GET", "PUT", "DELETE"]
+    : /^\/api\/tracker\/[a-f0-9-]{36}\/(?:timeline\/[1-9][0-9]{0,9}|no-reply-dismissal)$/.test(url.pathname) ? ["PUT"] : [];
   const methods = routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
   if (url.pathname === "/api/matching/jobs" || ((tracker || url.pathname.startsWith("/api/search/") || /^\/api\/account(?:\/|$)/.test(url.pathname)) && request.method !== "GET")) {
