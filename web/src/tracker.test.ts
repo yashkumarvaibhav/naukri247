@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forwardAccount } from "./accounts.ts";
-import { groupTrackerEntries, trackerLink } from "./tracker.ts";
+import { formatTrackerDate, groupTrackerEntries, trackerLink, trackerTimeline } from "./tracker.ts";
 
 test("tracker groups applications by workflow status and preserves their within-status order", () => {
   const rows = [
@@ -22,6 +22,21 @@ test("tracker links accept HTTP and HTTPS host URLs without credentials", () => 
   for (const value of [null, "", "/role", "//example.test", "javascript:alert(1)", "https://fake@example.test"]) {
     assert.equal(trackerLink(value), null, String(value));
   }
+});
+
+test("tracker timeline sorts by display date and preserves recording order for ties", () => {
+  const timeline = [
+    { status: "saved", changedOn: "2026-12-05" },
+    { status: "applied", changedOn: "2026-12-05" },
+    { status: "rejected", changedOn: "2026-12-05" },
+  ];
+  const display = (appliedOn: string | null) => trackerTimeline({ appliedOn, timeline })
+    .map(({ status, date }) => status + " · " + formatTrackerDate(date));
+  assert.deepEqual(display("2026-11-09"), ["rejected · 5 Dec 2026", "saved · 5 Dec 2026", "applied · 9 Nov 2026"]);
+  assert.deepEqual(display(null), ["rejected · 5 Dec 2026", "applied · 5 Dec 2026", "saved · 5 Dec 2026"]);
+  assert.deepEqual(timeline.map(({ status, changedOn }) => [status, changedOn]), [
+    ["saved", "2026-12-05"], ["applied", "2026-12-05"], ["rejected", "2026-12-05"],
+  ]);
 });
 
 test("tracker private routes reject query parameters and cross-origin writes before forwarding", async () => {

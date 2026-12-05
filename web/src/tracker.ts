@@ -60,11 +60,27 @@ export function trackerLink(raw: string | null): string | null {
   }
 }
 
+export function trackerTimeline({ appliedOn, timeline }: Pick<Detail, "appliedOn" | "timeline">) {
+  // The API returns recording order. Start newest first so equal display dates keep that order.
+  return [...timeline].reverse().map(({ status, changedOn }) => ({
+    status,
+    date: status === "applied" ? appliedOn ?? changedOn : changedOn,
+  })).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function formatTrackerDate(value: string): string {
+  return new Date(value + "T00:00:00Z").toLocaleDateString("en-GB", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+}
+
 function trackerClient(
   order: typeof statuses,
   editorFields: typeof fields,
   group: typeof groupTrackerEntries,
   safeLink: typeof trackerLink,
+  timelineSteps: typeof trackerTimeline,
+  formatDate: typeof formatTrackerDate,
 ) {
   const workspace = document.querySelector<HTMLElement>(".jobs-shell");
   if (!workspace) return;
@@ -118,7 +134,7 @@ function trackerClient(
     return order.find(([key]) => key === status)?.[1] ?? status;
   }
   function date(value: string) {
-    const time = node("time", value);
+    const time = node("time", formatDate(value));
     time.dateTime = value;
     return time;
   }
@@ -473,9 +489,9 @@ function trackerClient(
     const timeline = node("section", "", "tracker-timeline");
     const title = node("h2", "Status timeline");
     const history = node("ol");
-    for (const item of [...entry.timeline].reverse()) {
+    for (const item of timelineSteps(entry)) {
       const step = node("li");
-      append(step, node("strong", label(item.status)), date(item.changedOn));
+      append(step, node("strong", label(item.status)), date(item.date));
       append(history, step);
     }
     append(timeline, title, history);
@@ -684,4 +700,4 @@ function trackerClient(
   window.addEventListener("pagehide", () => { observer.disconnect(); endSession(); });
 }
 
-export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(fields)},${groupTrackerEntries.toString()},${trackerLink.toString()});`;
+export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(fields)},${groupTrackerEntries.toString()},${trackerLink.toString()},${trackerTimeline.toString()},${formatTrackerDate.toString()});`;
