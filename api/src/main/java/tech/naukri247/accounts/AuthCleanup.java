@@ -37,5 +37,8 @@ public class AuthCleanup {
     db.update(
         "DELETE FROM app.security_log WHERE created_at<=?",
         Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(90))));
+    db.update(
+        "DELETE FROM app.email_alert_deliveries WHERE reserved_at<=?",
+        Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(30))));
   }
 }

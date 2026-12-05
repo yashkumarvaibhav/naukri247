@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 public class Settings {
   final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
   final String resendKey, from, totpKey;
-  final boolean production;
+  final boolean production, emailAlertDelivery;
 
   public Settings(Environment env) {
     production = env.matchesProfiles("production");
@@ -67,6 +67,8 @@ public class Settings {
     }
     resendKey = env.getProperty("NAUKRI247_RESEND_KEY", "");
     from = env.getProperty("NAUKRI247_EMAIL_FROM", "no-reply@naukri247.tech");
+    emailAlertDelivery =
+        env.getProperty("NAUKRI247_EMAIL_ALERT_DELIVERY", Boolean.class, false) && !resendKey.isBlank();
   }
 
   String callback() {

@@ -93,6 +93,31 @@ final class MatchingJobsRead {
             args.toArray()));
   }
 
+  long alertHighId() {
+    // Canonical inserts allocate IDs under the crawler's serialized job-writes lock.
+    // An insert that commits after this read will have a higher ID.
+    return read.queryForObject("SELECT COALESCE(max(id), 0) FROM " + VIEW, Long.class);
+  }
+
+  record AlertOpening(Matching.JobOpening opening, String title, String company) {}
+
+  List<AlertOpening> alertCandidates(
+      Where filters, OffsetDateTime optedIn, long afterId, long throughId, int limit) {
+    filters.and("id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
+    var args = new ArrayList<>(filters.args);
+    args.add(limit);
+    return read.query(
+        "SELECT id, left(title,200) AS title, left(company,160) AS company,"
+            + " locations,experience_min,experience_max,"
+            + SCORER_FACTS
+            + " FROM "
+            + VIEW
+            + filters.sql
+            + " ORDER BY id LIMIT ?",
+        (rs, i) -> new AlertOpening(opening(rs), rs.getString("title"), rs.getString("company")),
+        args.toArray());
+  }
+
   /**
    * Seek within the immutable ranked ID list. Only surviving public jobs are returned, including
    * one lookahead to establish whether there is a next page, even if many IDs have disappeared.

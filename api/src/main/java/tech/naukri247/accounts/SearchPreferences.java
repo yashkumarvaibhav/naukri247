@@ -97,24 +97,34 @@ final class SearchPreferences {
   }
 
   private JsonNode normalize(long user, JsonNode filters) {
+    var today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
+    var profile = matchingProfile(user, today);
+    if (profile == null) throw new ApiError(409, "matching_profile_required");
+    return parse(filters, profile, today).document();
+  }
+
+  record MatchingProfile(JsonNode document, double years) {}
+
+  MatchingProfile matchingProfile(long user, LocalDate today) {
     var docs =
         accounts.db.query(
             "SELECT document::text FROM app.profiles WHERE user_id=?",
             (rs, i) -> Profiles.JSON.readTree(rs.getString(1)),
             user);
-    if (docs.isEmpty()) throw new ApiError(409, "matching_profile_required");
+    if (docs.isEmpty()) return null;
     var profile = docs.getFirst();
-    var today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
     var computed = profiles.computed(profile, today);
-    if (!Boolean.TRUE.equals(computed.get("complete")))
-      throw new ApiError(409, "matching_profile_required");
-    return MatchingFilters.parse(
-            filters,
-            profile.path("preferences"),
-            ((Number) computed.get("effectiveYears")).doubleValue(),
-            today,
-            catalog)
-        .document();
+    if (!Boolean.TRUE.equals(computed.get("complete"))) return null;
+    return new MatchingProfile(profile, ((Number) computed.get("effectiveYears")).doubleValue());
+  }
+
+  MatchingFilters effectiveDefault(long user, MatchingProfile profile, LocalDate today) {
+    var saved = defaultSearch(user);
+    return parse(saved == null ? Profiles.JSON.createObjectNode() : saved.filters, profile, today);
+  }
+
+  private MatchingFilters parse(JsonNode filters, MatchingProfile profile, LocalDate today) {
+    return MatchingFilters.parse(filters, profile.document.path("preferences"), profile.years, today, catalog);
   }
 
   private Saved defaultSearch(long user) {
