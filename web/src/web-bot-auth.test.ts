@@ -77,10 +77,18 @@ test("workerd produces a directory signature an independent Node verifier accept
       }
     };`;
   const worker = new Miniflare({
-    compatibilityDate: "2026-11-04",
-    modules: true,
-    script,
-    bindings: { TEST_KEY: pem },
+    cf: false,
+    workers: [{
+      config: {
+        name: "naukri247-wba-test",
+        compatibilityDate: "2026-11-04",
+        manifest: {
+          mainModule: "directory.mjs",
+          modules: { "directory.mjs": { type: "esm", contents: script } },
+        },
+        env: { TEST_KEY: { type: "text", value: pem } },
+      },
+    }],
   });
   t.after(() => worker.dispose());
   for (const method of ["GET", "HEAD"]) {
