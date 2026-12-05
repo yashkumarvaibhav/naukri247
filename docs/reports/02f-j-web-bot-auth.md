@@ -13,10 +13,11 @@
   workerd GET/HEAD signature check passed.
   [Isolated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520972037)
 - With the binding restored, Web CI on `c0bfdf7b944506075674c52eebe4628af2fd0450` stopped at the
-  exact release-secret allowlist in `ops/test_release_workflows.py`. It needs a one-line entry for
-  the new secret. The original checklist excludes `ops/`, so that entry awaits the owner’s
-  approval. The restored release wiring has no green exact-SHA run yet.
-  [Integrated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521116749)
+  exact release-secret allowlist in `ops/test_release_workflows.py`.
+  [Previous integrated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521116749)
+- The owner approved adding `NAUKRI247_RELEASE_WBA_PRIVATE_KEY` to the release-secret allowlist.
+  The rollback allowlist and all other policy assertions have the same source as before.
+  [Task branch Actions](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2F02f-j-web-bot-auth)
 
 ## Implementation
 

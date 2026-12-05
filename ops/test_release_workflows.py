@@ -40,7 +40,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
                 if step.get("uses", "").startswith("actions/checkout@"):
                     self.assertEqual(step["with"]["persist-credentials"], "false")
             secrets = {value for step in job["steps"] for value in step.get("env", {}).values() if "secrets." in value}
-            names = {"CLOUDFLARE_API_TOKEN"} if operation == "rollback" else {"CLOUDFLARE_API_TOKEN", "PUBLIC_ORIGIN", "API_ORIGIN", "GATEWAY_KEY"}
+            names = {"CLOUDFLARE_API_TOKEN"} if operation == "rollback" else {"CLOUDFLARE_API_TOKEN", "PUBLIC_ORIGIN", "API_ORIGIN", "GATEWAY_KEY", "WBA_PRIVATE_KEY"}
             self.assertEqual(secrets, {"${{ secrets.NAUKRI247_RELEASE_" + key + " }}" for key in names})
             self.assertNotIn("upload-artifact", str(job))
             self.assertIn("--ignore-scripts", str(job))
