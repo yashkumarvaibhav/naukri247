@@ -83,10 +83,13 @@ test("workerd produces a directory signature an independent Node verifier accept
     bindings: { TEST_KEY: pem },
   });
   t.after(() => worker.dispose());
-  const response = await worker.dispatchFetch(directory);
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("content-type"), contentType);
-  const body = await response.text();
-  assert.deepEqual(JSON.parse(body), { keys: [jwk] });
-  verifyDirectorySignature(new Headers([...response.headers]), body);
+  for (const method of ["GET", "HEAD"]) {
+    const response = await worker.dispatchFetch(directory, { method });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), contentType);
+    const body = await response.text();
+    if (method === "GET") assert.deepEqual(JSON.parse(body), { keys: [jwk] });
+    else assert.equal(body, "");
+    verifyDirectorySignature(new Headers([...response.headers]), body);
+  }
 });
