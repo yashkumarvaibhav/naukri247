@@ -112,8 +112,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state) throws Exception {
-    Files.setPosixFilePermissions(state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+  void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state)
+      throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
     var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
     assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
     assertEquals(401, get("/api/jobs/outage/catalog", "forged").statusCode());
@@ -123,7 +125,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     var second = first.plusSeconds(60);
     var third = second.plusSeconds(60);
     var path = state.resolve(OutageCatalog.FILE);
-    try (var crawler = JobSeed.crawler(database); var sql = crawler.createStatement()) {
+    try (var crawler = JobSeed.crawler(database);
+        var sql = crawler.createStatement()) {
       sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
       putCatalogRefresh(crawler, first, false);
       assertFalse(catalog.refresh());
@@ -134,21 +137,38 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       var original = catalog.latest();
       assertNotNull(original);
       var body = JSONObjectUtils.parse(new String(original.payload(), StandardCharsets.UTF_8));
-      assertEquals(Set.of("schemaVersion", "exportedAt", "refreshedAt", "jobCount", "jobs"), body.keySet());
+      assertEquals(
+          Set.of("schemaVersion", "exportedAt", "refreshedAt", "jobCount", "jobs"), body.keySet());
       assertEquals(1, ((Number) body.get("schemaVersion")).intValue());
       assertEquals(first, Instant.parse((String) body.get("refreshedAt")));
       Instant exported = Instant.parse((String) body.get("exportedAt"));
       assertFalse(exported.isBefore(before));
       assertFalse(exported.isAfter(Instant.now()));
       assertEquals(24, ((Number) body.get("jobCount")).intValue());
-      var job = jobs(body).stream().filter(row -> "9001".equals(row.get("id"))).findFirst().orElseThrow();
-      assertEquals(Set.of("id", "title", "company", "domains", "applyUrl", "postedAt", "locations",
-          "experienceMin", "experienceMax", "lastCheckedAt"), job.keySet());
+      var job =
+          jobs(body).stream().filter(row -> "9001".equals(row.get("id"))).findFirst().orElseThrow();
+      assertEquals(
+          Set.of(
+              "id",
+              "title",
+              "company",
+              "domains",
+              "applyUrl",
+              "postedAt",
+              "locations",
+              "experienceMin",
+              "experienceMax",
+              "lastCheckedAt"),
+          job.keySet());
       assertEquals("Sr Software Engineer", job.get("title"));
       assertEquals("https://example.com/jobs/paypal", job.get("applyUrl"));
-      assertEquals(2, ChronoUnit.DAYS.between(
-          Instant.parse((String) job.get("lastCheckedAt")).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate(),
-          LocalDate.now(ZoneId.of("Asia/Kolkata"))));
+      assertEquals(
+          2,
+          ChronoUnit.DAYS.between(
+              Instant.parse((String) job.get("lastCheckedAt"))
+                  .atZone(ZoneId.of("Asia/Kolkata"))
+                  .toLocalDate(),
+              LocalDate.now(ZoneId.of("Asia/Kolkata"))));
       assertFalse(catalog.refresh());
       assertEquals(original.digest(), catalog.latest().digest());
       putCatalogRefresh(crawler, second, true);
@@ -162,14 +182,20 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
       }
       // A bad row at the end of the read must never leave the earlier rows in the visible file.
-      sql.execute("UPDATE jobs.job_sources SET last_seen_at=last_seen_at + interval '2 days' WHERE job_id=9024");
+      sql.execute(
+          "UPDATE jobs.job_sources SET last_seen_at=last_seen_at + interval '2 days' WHERE"
+              + " job_id=9024");
       try {
         assertThrows(RuntimeException.class, catalog::refresh);
         assertEquals(original.digest(), catalog.latest().digest());
       } finally {
-        sql.execute("UPDATE jobs.job_sources SET last_seen_at=last_seen_at - interval '2 days' WHERE job_id=9024");
+        sql.execute(
+            "UPDATE jobs.job_sources SET last_seen_at=last_seen_at - interval '2 days' WHERE"
+                + " job_id=9024");
       }
-      try (var lockFile = java.nio.channels.FileChannel.open(state.resolve("refresh.lock"), java.nio.file.StandardOpenOption.WRITE);
+      try (var lockFile =
+              java.nio.channels.FileChannel.open(
+                  state.resolve("refresh.lock"), java.nio.file.StandardOpenOption.WRITE);
           var lock = lockFile.lock()) {
         assertFalse(catalog.refresh());
         assertEquals(original.digest(), catalog.latest().digest());
@@ -196,21 +222,26 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       putCatalogRefresh(crawler, third, true);
       assertTrue(catalog.refresh());
       assertEquals(third, catalog.latest().refreshedAt());
-      assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(path));
+      assertEquals(
+          java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+          Files.getPosixFilePermissions(path));
     } finally {
-      try (var crawler = JobSeed.crawler(database); var sql = crawler.createStatement()) {
+      try (var crawler = JobSeed.crawler(database);
+          var sql = crawler.createStatement()) {
         sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
       }
     }
   }
 
-  private static void putCatalogRefresh(Connection connection, Instant at, boolean qualifies) throws Exception {
+  private static void putCatalogRefresh(Connection connection, Instant at, boolean qualifies)
+      throws Exception {
     var finish = java.sql.Timestamp.from(at);
-    try (var sql = connection.prepareStatement(
-        """
-        INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
-        VALUES (?, ?, ?, 'outage-fixture')
-        """)) {
+    try (var sql =
+        connection.prepareStatement(
+            """
+            INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+            VALUES (?, ?, ?, 'outage-fixture')
+            """)) {
       sql.setTimestamp(1, finish);
       sql.setTimestamp(2, finish);
       sql.setTimestamp(3, qualifies ? finish : null);

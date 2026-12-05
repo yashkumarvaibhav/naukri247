@@ -32,7 +32,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Local, private copy of the published projection. The crawler's committed status is the trigger. */
+/**
+ * Local, private copy of the published projection. The crawler's committed status is the trigger.
+ */
 @Component
 final class OutageCatalog {
   static final int MAX_BYTES = 8 * 1024 * 1024, MAX_JOBS = 20_000;
@@ -64,8 +66,15 @@ final class OutageCatalog {
   private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
 
   private record SavedJob(
-      String id, String title, String company, List<String> domains, String applyUrl,
-      String postedAt, List<String> locations, Integer experienceMin, Integer experienceMax,
+      String id,
+      String title,
+      String company,
+      List<String> domains,
+      String applyUrl,
+      String postedAt,
+      List<String> locations,
+      Integer experienceMin,
+      Integer experienceMax,
       String lastCheckedAt) {}
 
   OutageCatalog(
@@ -83,7 +92,9 @@ final class OutageCatalog {
     read.setTimeout(10);
   }
 
-  @Scheduled(initialDelayString = "PT5S", fixedDelayString = "${naukri247.outage-catalog.poll-delay:PT5M}")
+  @Scheduled(
+      initialDelayString = "PT5S",
+      fixedDelayString = "${naukri247.outage-catalog.poll-delay:PT5M}")
   void refreshScheduled() {
     if (!enabled) return;
     try {
@@ -98,9 +109,11 @@ final class OutageCatalog {
     if (!enabled) return false;
     requirePrivateDirectory();
     Path lockPath = directory.resolve("refresh.lock");
-    try (var channel = FileChannel.open(
-        lockPath, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
-        PosixFilePermissions.asFileAttribute(FILE_MODE))) {
+    try (var channel =
+        FileChannel.open(
+            lockPath,
+            Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+            PosixFilePermissions.asFileAttribute(FILE_MODE))) {
       try (var lock = channel.tryLock()) {
         if (lock == null) return false;
         Copy current = latest();
@@ -117,8 +130,8 @@ final class OutageCatalog {
   }
 
   private Export export(Copy current) {
-    Instant refreshedAt = sql.queryForObject(
-        Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
+    Instant refreshedAt =
+        sql.queryForObject(Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
     if (refreshedAt == null || (current != null && !refreshedAt.isAfter(current.refreshedAt())))
       return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
@@ -166,7 +179,8 @@ final class OutageCatalog {
     if (raw == null || raw.length() > 2000) return "";
     try {
       URI url = URI.create(raw);
-      if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null
+      if ("https".equalsIgnoreCase(url.getScheme())
+          && url.getHost() != null
           && url.getRawUserInfo() == null) return raw;
     } catch (IllegalArgumentException ignored) {
       // An unreadable destination has no Apply link.
@@ -188,23 +202,32 @@ final class OutageCatalog {
   private void publish(Export export) throws IOException {
     Instant exportedAt = Instant.now();
     var body = new ByteArrayOutputStream(export.rows().size() + 256);
-    body.writeBytes(("""
+    body.writeBytes(
+        ("""
         {"schemaVersion":1,"exportedAt":"%s","refreshedAt":"%s","jobCount":%d,"jobs":[
-        """).formatted(exportedAt, export.refreshedAt(), export.count()).getBytes(StandardCharsets.UTF_8));
+        """)
+            .formatted(exportedAt, export.refreshedAt(), export.count())
+            .getBytes(StandardCharsets.UTF_8));
     export.rows().writeTo(body);
     body.writeBytes("]}\n".getBytes(StandardCharsets.UTF_8));
     byte[] payload = body.toByteArray();
     String digest = digest(payload);
     // Validate the same bytes the reader will consume before changing the visible version.
     inspect(payload, digest);
-    Path temp = Files.createTempFile(directory, "outage-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
+    Path temp =
+        Files.createTempFile(
+            directory, "outage-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
     try {
       try (var file = new FileOutputStream(temp.toFile())) {
         file.write((digest + "\n").getBytes(StandardCharsets.US_ASCII));
         file.write(payload);
         file.getFD().sync();
       }
-      Files.move(temp, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      Files.move(
+          temp,
+          directory.resolve(FILE),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING);
       // Persist the rename as well as the file contents on the VM filesystem.
       try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
         parent.force(true);
@@ -220,10 +243,12 @@ final class OutageCatalog {
       requirePrivateDirectory();
       Path file = directory.resolve(FILE);
       var attrs = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-      if (!attrs.isRegularFile() || !attrs.permissions().equals(FILE_MODE)
-          || attrs.size() <= HEADER_BYTES || attrs.size() > HEADER_BYTES + MAX_BYTES)
-        return null;
-      try (var in = new BufferedInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))) {
+      if (!attrs.isRegularFile()
+          || !attrs.permissions().equals(FILE_MODE)
+          || attrs.size() <= HEADER_BYTES
+          || attrs.size() > HEADER_BYTES + MAX_BYTES) return null;
+      try (var in =
+          new BufferedInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))) {
         byte[] header = in.readNBytes(HEADER_BYTES);
         if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
         String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
@@ -251,7 +276,8 @@ final class OutageCatalog {
 
   private void requirePrivateDirectory() throws IOException {
     if (!directory.isAbsolute()) throw new IOException("absolute private state directory required");
-    var attrs = Files.readAttributes(directory, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    var attrs =
+        Files.readAttributes(directory, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
     if (!attrs.isDirectory() || !attrs.permissions().equals(DIRECTORY_MODE))
       throw new IOException("private state directory required");
   }
@@ -262,10 +288,16 @@ final class OutageCatalog {
     var root = JSON.readTree(bytes);
     var rows = root.path("jobs");
     var count = root.path("jobCount");
-    if (!root.isObject() || root.size() != 5 || !root.path("schemaVersion").isIntegralNumber()
-        || !root.path("schemaVersion").canConvertToInt() || root.path("schemaVersion").asInt() != 1 || !rows.isArray()
-        || rows.size() > MAX_JOBS || !count.isIntegralNumber()
-        || !count.canConvertToInt() || count.asInt() != rows.size())
+    if (!root.isObject()
+        || root.size() != 5
+        || !root.path("schemaVersion").isIntegralNumber()
+        || !root.path("schemaVersion").canConvertToInt()
+        || root.path("schemaVersion").asInt() != 1
+        || !rows.isArray()
+        || rows.size() > MAX_JOBS
+        || !count.isIntegralNumber()
+        || !count.canConvertToInt()
+        || count.asInt() != rows.size())
       throw new IllegalArgumentException("invalid catalog envelope");
     Instant exportedAt = supported(Instant.parse(root.path("exportedAt").asText()));
     Instant refreshedAt = supported(Instant.parse(root.path("refreshedAt").asText()));
