@@ -13,6 +13,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 
 class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
@@ -48,6 +49,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     resetBudget();
     mail.messages.clear();
     mail.next = AlertEmailSender.Outcome.ACCEPTED;
+    mail.delay = null;
   }
 
   @AfterEach
@@ -180,7 +182,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     accounts.transaction(
         () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":81}")));
     job(10, "Bengaluru", clock.instant(), STRONG, List.of());
-    assertNull(publisher.claim()); // 80 still fails the saved score floor of 81.
+    assertNull(publisher.authorize(assertNotNullClaim(publisher))); // Saved score floor is 81.
     assertEquals(2, mail.messages.size());
   }
 
@@ -193,7 +195,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     var optedOut = assertNotNullClaim(publisher);
     alerts.settings(user.token, false);
     publisher.dispatch(optedOut);
-    assertEquals("cancelled", outcome(user));
+    assertEquals(0, deliveryCount(user));
 
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
@@ -201,7 +203,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     var locked = assertNotNullClaim(publisher);
     db.update("UPDATE app.users SET status='locked' WHERE id=?", user.id);
     publisher.dispatch(locked);
-    assertEquals("cancelled", outcome(user));
+    assertEquals(0, deliveryCount(user));
     assertTrue(mail.messages.isEmpty());
 
     clock.advance(Duration.ofDays(1));
@@ -209,14 +211,14 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     var incomplete = assertNotNullClaim(publisher);
     db.update("DELETE FROM app.profiles WHERE user_id=?", user.id);
     publisher.dispatch(incomplete);
-    assertEquals("cancelled", outcome(user));
+    assertEquals(0, deliveryCount(user));
 
     clock.advance(Duration.ofDays(1));
     complete(user);
     var hidden = assertNotNullClaim(publisher);
     db.update("INSERT INTO app.job_actions VALUES (?,?,'hidden')", user.id, BASE + 2);
     publisher.dispatch(hidden);
-    assertEquals("cancelled", outcome(user));
+    assertEquals(0, deliveryCount(user));
     assertTrue(mail.messages.isEmpty());
   }
 
@@ -231,7 +233,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     assertFalse(alerts.settings(user.token, null).emailVerified());
     publisher.dispatch(missing);
     assertTrue(mail.messages.isEmpty());
-    assertEquals("cancelled", outcome(user));
+    assertEquals(0, deliveryCount(user));
 
     clock.advance(Duration.ofDays(1));
     fixtureEmail(user, user.email);
@@ -257,7 +259,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void overlappingWorkersAndRestartNeverReplayAnUncertainOrReservedPrefix() throws Exception {
+  void overlappingWorkersAndRestartNeverReplayAnUncertainOrAuthorizedPrefix() throws Exception {
     var user = user("restart", true);
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
@@ -292,16 +294,132 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
     clock.advance(Duration.ofDays(1));
     job(2, "Bengaluru", clock.instant(), STRONG, List.of());
-    var abandoned = assertNotNullClaim(restarted); // crash before we can record a transport result
-    assertNotEquals(claim.attempt(), abandoned.attempt());
+    var abandoned = assertNotNullClaim(restarted);
+    assertNotEquals(claim.id(), abandoned.id());
+    assertNotNull(restarted.authorize(abandoned)); // Process stops after the durable handoff.
     assertEquals("reserved", outcome(user));
+    assertNull(anotherWorker().claim());
     clock.advance(Duration.ofDays(1));
-    restarted.dispatch(abandoned);
+    anotherWorker().dispatch(abandoned);
     job(3, "Bengaluru", clock.instant(), STRONG, List.of());
     mail.next = AlertEmailSender.Outcome.ACCEPTED;
     dispatch(restarted);
     assertEquals(List.of(BASE + 3), mail.ids(1));
     assertEquals(2, mail.messages.size());
+  }
+
+  @Test
+  void expiredLeaseRecoversSameDayAndOnlyOneWorkerCanDispatchIt() throws Exception {
+    var user = user("same-day", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var abandoned = assertNotNullClaim(publisher);
+    var restarted = anotherWorker();
+    assertNull(restarted.claim());
+    assertEquals(0, deliveryCount(user));
+    assertEquals(0, budgetAttempts());
+    assertEquals(0, checkpoint(user));
+
+    clock.advance(Duration.ofSeconds(26));
+    var recovered = assertNotNullClaim(restarted);
+    assertNotEquals(abandoned.id(), recovered.id());
+    publisher.dispatch(abandoned);
+    assertTrue(mail.messages.isEmpty());
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var start = new CountDownLatch(1);
+      var first = pool.submit(() -> { start.await(); publisher.dispatch(recovered); return null; });
+      var second = pool.submit(() -> { start.await(); restarted.dispatch(recovered); return null; });
+      start.countDown();
+      first.get(10, TimeUnit.SECONDS);
+      second.get(10, TimeUnit.SECONDS);
+    }
+    assertEquals(1, deliveryCount(user));
+    assertEquals(1, budgetAttempts());
+    assertEquals(1, mail.messages.size());
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+    assertEquals("accepted", outcome(user));
+  }
+
+  @Test
+  void leaseEndsAtIstRolloverAndTheSameUnsentWindowCanDispatch() throws Exception {
+    var user = user("rollover", true);
+    optIn(user);
+    clock.instant = Instant.parse("2026-12-07T18:29:40Z");
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var claimedBeforeMidnight = assertNotNullClaim(publisher);
+    clock.advance(Duration.ofSeconds(20));
+    assertNull(publisher.authorize(claimedBeforeMidnight));
+    dispatch(anotherWorker());
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+    assertEquals(LocalDate.of(2026, 12, 8), Jobs.istDay(clock.instant()));
+    assertEquals("2026-12-08", db.queryForObject(
+        "SELECT ist_day::text FROM app.email_alert_deliveries WHERE user_id=?", String.class, user.id));
+    assertEquals(1, budgetAttempts());
+  }
+
+  @Test
+  void blockedProviderLeavesAccountAndJobsReadableAndOptOutStopsNewHandOffs() throws Exception {
+    var user = user("slow", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var claimed = assertNotNullClaim(publisher);
+    var gate = new FakeDigestSender.Gate();
+    mail.delay = gate;
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var delivery = executor.submit(() -> publisher.dispatch(claimed));
+      try {
+        assertTrue(gate.entered.await(5, TimeUnit.SECONDS));
+        assertEquals("reserved", outcome(user));
+        assertEquals(BASE + 1, checkpoint(user));
+        assertResponse(call(user, "GET", "/api/auth/me", null, ORIGIN, false), 200);
+        assertResponse(call(user, "GET", "/api/jobs", null, ORIGIN, false), 200);
+        assertFalse(assertResponse(call(user, "PUT", PATH, OFF, ORIGIN, true), 200)
+            .path("enabled").asBoolean());
+        clock.advance(Duration.ofDays(1));
+        job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+        assertNull(anotherWorker().claim());
+        assertNull(anotherWorker().authorize(claimed));
+        assertFalse(delivery.isDone());
+      } finally {
+        gate.release.countDown();
+      }
+      delivery.get(5, TimeUnit.SECONDS);
+    }
+    assertEquals(1, mail.messages.size());
+    assertEquals("accepted", outcome(user));
+    assertEquals(1, deliveryCount(user));
+    assertFalse(alerts.settings(user.token, null).enabled());
+  }
+
+  @Test
+  void lateRejectionCannotRewindALaterCheckpoint() throws Exception {
+    var user = user("late", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    var first = assertNotNullClaim(publisher);
+    var gate = new FakeDigestSender.Gate();
+    mail.delay = gate;
+    mail.next = AlertEmailSender.Outcome.REJECTED;
+    var laterMail = new FakeDigestSender();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var delivery = executor.submit(() -> publisher.dispatch(first));
+      try {
+        assertTrue(gate.entered.await(5, TimeUnit.SECONDS));
+        clock.advance(Duration.ofDays(1));
+        job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+        dispatch(new AlertPublisher(accounts, alerts, searches, read, matching, settings, laterMail));
+        assertEquals(List.of(BASE + 2), laterMail.ids(0));
+      } finally {
+        gate.release.countDown();
+      }
+      delivery.get(5, TimeUnit.SECONDS);
+    }
+    assertEquals("rejected", db.queryForObject(
+        "SELECT outcome FROM app.email_alert_deliveries WHERE id=?", String.class, first.id()));
+    assertEquals(BASE + 2, checkpoint(user));
   }
 
   @Test
@@ -424,6 +542,20 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     worker.dispatch(assertNotNullClaim(worker));
   }
 
+  private int deliveryCount(User user) {
+    return db.queryForObject(
+        "SELECT count(*) FROM app.email_alert_deliveries WHERE user_id=?", Integer.class, user.id);
+  }
+
+  private int budgetAttempts() {
+    return db.queryForObject("SELECT attempts FROM app.email_alert_budget", Integer.class);
+  }
+
+  private long checkpoint(User user) {
+    return db.queryForObject(
+        "SELECT seen_through_id FROM app.email_alert_preferences WHERE user_id=?", Long.class, user.id);
+  }
+
   private String outcome(User user) {
     return db.queryForObject(
         "SELECT outcome FROM app.email_alert_deliveries WHERE user_id=? ORDER BY reserved_at DESC"
@@ -508,6 +640,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(3))
             .header("Origin", origin)
             .header("Content-Type", "application/json")
             .method(
@@ -533,13 +666,31 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
     final List<Message> messages = new CopyOnWriteArrayList<>();
     volatile Outcome next = Outcome.ACCEPTED;
+    volatile Gate delay;
+
+    static final class Gate {
+      final CountDownLatch entered = new CountDownLatch(1);
+      final CountDownLatch release = new CountDownLatch(1);
+    }
 
     @Override
     public Outcome sendDigest(String address, String text, UUID attempt) {
+      assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
       assertTrue(address.endsWith("@example.test"));
       assertFalse(text.contains(address));
       messages.add(new Message(address, text, attempt));
-      return next;
+      var result = next;
+      var gate = delay;
+      if (gate != null) {
+        gate.entered.countDown();
+        try {
+          assertTrue(gate.release.await(15, TimeUnit.SECONDS), "Timed out waiting to release fake sender");
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new AssertionError("Interrupted fake sender", e);
+        }
+      }
+      return result;
     }
 
     List<Long> ids(int index) {

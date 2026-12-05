@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 final class AlertPublisher {
@@ -17,7 +18,9 @@ final class AlertPublisher {
   static final int SCAN_LIMIT = 256;
   static final int DIGEST_LIMIT = 20;
   static final int DAILY_ATTEMPTS = 10;
-  private static final Duration DISPATCH_LIMIT = Duration.ofSeconds(25);
+  private static final Duration CLAIM_LEASE = Duration.ofSeconds(25);
+  private static final Duration ATTEMPT_SPACING = Duration.ofMinutes(1);
+  private static final Duration SEND_START_LIMIT = Duration.ofSeconds(5);
   private static final Duration MIDNIGHT_BUFFER = Duration.ofSeconds(15);
 
   private final Accounts accounts;
@@ -27,6 +30,7 @@ final class AlertPublisher {
   private final Matching matching;
   private final Settings settings;
   private final AlertEmailSender sender;
+  private final TransactionTemplate handoff;
 
   AlertPublisher(
       Accounts accounts,
@@ -43,6 +47,8 @@ final class AlertPublisher {
     this.matching = matching;
     this.settings = settings;
     this.sender = sender;
+    handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
+    handoff.setTimeout(3);
   }
 
   @Scheduled(fixedRateString = "PT15S", initialDelayString = "PT30S")
@@ -57,14 +63,15 @@ final class AlertPublisher {
     }
   }
 
-  private record Subscription(long user, UUID consent, OffsetDateTime optedIn, long seen) {}
+  record Claim(long user, UUID consent, UUID id) {}
 
-  record Claim(
-      long user, UUID consent, UUID attempt, Instant reservedAt, long after, long through) {}
+  private record Window(OffsetDateTime optedIn, long seen, Instant leaseUntil) {}
+
+  /** The recipient and body exist only in the worker that committed authorization. */
+  record Attempt(Claim claim, Instant authorizedAt, long after, String address, String body) {}
 
   private record Scan(long covered, List<MatchingJobsRead.AlertOpening> matches) {}
 
-  /** Persist both the daily send guard and the covered prefix before any provider call. */
   Claim claim() {
     return accounts.transaction(
         () -> {
@@ -76,9 +83,9 @@ final class AlertPublisher {
           var due =
               accounts.db.query(
                   """
-                  SELECT p.user_id,p.consent_id,p.opted_in_at,p.seen_through_id
+                  SELECT p.user_id,p.consent_id
                   FROM app.email_alert_preferences p JOIN app.users u ON u.id=p.user_id
-                  WHERE p.next_check_at <= ?
+                  WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
                     AND NOT EXISTS (
                       SELECT FROM app.email_alert_deliveries d
                       WHERE d.user_id=p.user_id AND d.ist_day=?
@@ -86,127 +93,126 @@ final class AlertPublisher {
                     )
                   ORDER BY p.next_check_at,p.user_id LIMIT 1 FOR UPDATE OF u SKIP LOCKED
                   """,
-                  (row, i) ->
-                      new Subscription(
-                          row.getLong(1), row.getObject(2, UUID.class),
-                          row.getObject(3, OffsetDateTime.class), row.getLong(4)),
-                  Timestamp.from(now),
-                  Jobs.istDay(now));
+                  (row, i) -> new Claim(row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID()),
+                  Timestamp.from(now), Timestamp.from(now), Jobs.istDay(now));
           if (due.isEmpty()) return null;
-          var sub = due.getFirst();
-          var profile =
-              alerts.eligibleAddress(sub.user) == null
-                  ? null
-                  : searches.matchingProfile(sub.user, utcDay(now));
+          var claim = due.getFirst();
+          int leased =
+              accounts.db.update(
+                  """
+                  UPDATE app.email_alert_preferences SET claim_id=?,claim_until=?
+                  WHERE user_id=? AND consent_id=? AND next_check_at<=?
+                    AND (claim_until IS NULL OR claim_until<=?)
+                  """,
+                  claim.id, Timestamp.from(earlier(now.plus(CLAIM_LEASE), dayBoundary(now))),
+                  claim.user, claim.consent, Timestamp.from(now), Timestamp.from(now));
+          return leased == 1 ? claim : null;
+        });
+  }
+
+  /**
+   * Authorize the request under the same owner lock used by consent and authenticated writes.
+   * Only the worker receiving the committed result may call the provider.
+   */
+  Attempt authorize(Claim claim) {
+    return handoff.execute(
+        ignored -> {
+          if (accounts.db.queryForList(
+                  "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED", Long.class, claim.user)
+              .isEmpty()) return null;
+          Instant now = accounts.clock.instant();
+          if (!canSendNow(now)) return null;
+          var windows =
+              accounts.db.query(
+                  """
+                  SELECT opted_in_at,seen_through_id,claim_until FROM app.email_alert_preferences
+                  WHERE user_id=? AND consent_id=? AND claim_id=? AND claim_until>?
+                  """,
+                  (row, i) ->
+                      new Window(row.getObject(1, OffsetDateTime.class), row.getLong(2),
+                          row.getObject(3, OffsetDateTime.class).toInstant()),
+                  claim.user, claim.consent, claim.id, Timestamp.from(now));
+          if (windows.isEmpty()) return null;
+          var window = windows.getFirst();
+          String address = alerts.eligibleAddress(claim.user);
+          var profile = address == null ? null : searches.matchingProfile(claim.user, utcDay(now));
           if (profile == null) {
-            // Leave the cursor intact while an account is paused.
-            schedule(sub.user, sub.seen, nextDay(now));
+            schedule(claim.user, window.seen, nextDay(now), null);
             return null;
           }
 
-          long through = Math.max(sub.seen, read.alertHighId());
-          var scan = scan(sub.user, profile, now, sub.optedIn, sub.seen, through);
+          long through = Math.max(window.seen, read.alertHighId());
+          var scan = scan(claim.user, profile, now, window.optedIn, window.seen, through);
+          Instant start = accounts.clock.instant();
+          if (!start.isBefore(window.leaseUntil) || !canSendNow(start)) return null;
           if (scan.matches.isEmpty()) {
-            schedule(sub.user, scan.covered, nextDay(now));
+            schedule(claim.user, scan.covered, nextDay(start), null);
             return null;
           }
 
-          // Charge even a cancelled/uncertain reservation. The independent counter survives
-          // erasure.
-          Instant reservedAt = accounts.clock.instant();
-          if (!Jobs.istDay(now).equals(Jobs.istDay(reservedAt))
-              || !canSendNow(reservedAt)
-              || !charge(reservedAt)) {
-            schedule(sub.user, sub.seen, now.plusSeconds(60));
+          String body = text(scan.matches);
+          if (!charge(start)) {
+            schedule(claim.user, window.seen, start.plus(ATTEMPT_SPACING), null);
             return null;
           }
-          UUID attempt = UUID.randomUUID();
           accounts.db.update(
               """
               INSERT INTO app.email_alert_deliveries (id,user_id,ist_day,reserved_at,outcome)
               VALUES (?,?,?,?,'reserved')
               """,
-              attempt,
-              sub.user,
-              Jobs.istDay(reservedAt),
-              Timestamp.from(reservedAt));
-          schedule(sub.user, scan.covered, nextDay(reservedAt));
-          return new Claim(sub.user, sub.consent, attempt, reservedAt, sub.seen, scan.covered);
+              claim.id, claim.user, Jobs.istDay(start), Timestamp.from(start));
+          // Allow the original attempt to settle before the next day's scan near midnight.
+          Instant next = nextDay(start);
+          if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
+          schedule(claim.user, scan.covered, next, claim.id);
+          return new Attempt(claim, start, window.seen, address, body);
         });
   }
 
-  /** Serialize dispatch with changes to identity, consent, profile, searches and visibility. */
   void dispatch(Claim claim) {
+    var attempt = authorize(claim);
+    if (attempt == null) return;
+
+    // The commit has released the owner lock and connection. Opt-out cannot revoke this attempt.
+    Instant now = accounts.clock.instant();
+    if (now.isBefore(attempt.authorizedAt)
+        || !now.isBefore(attempt.authorizedAt.plus(SEND_START_LIMIT))
+        || !now.isBefore(dayBoundary(attempt.authorizedAt))
+        || !canSendNow(now)) {
+      finish(attempt, "cancelled");
+      return;
+    }
+    var result = sender.sendDigest(attempt.address, attempt.body, claim.id);
+    finish(
+        attempt,
+        switch (result) {
+          case ACCEPTED -> "accepted";
+          case REJECTED -> "rejected";
+          case UNCERTAIN -> "uncertain";
+        });
+  }
+
+  private void finish(Attempt attempt, String outcome) {
     accounts.transaction(
         () -> {
-          accounts.db.execute("SET LOCAL lock_timeout='2s'");
-          var users =
-              accounts.db.queryForList(
-                  "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
-          Instant now = accounts.clock.instant();
-          if (users.isEmpty() || !Jobs.istDay(now).equals(Jobs.istDay(claim.reservedAt)))
-            return null;
-          String outcome =
-              accounts.db.queryForObject(
-                  "SELECT outcome FROM app.email_alert_deliveries WHERE id=?",
-                  String.class,
-                  claim.attempt);
-          if (!"reserved".equals(outcome)) return null;
-          var optIns =
-              accounts.db.query(
-                  """
-                  SELECT opted_in_at FROM app.email_alert_preferences
-                  WHERE user_id=? AND consent_id=? AND seen_through_id=?
-                  """,
-                  (row, i) -> row.getObject(1, OffsetDateTime.class),
-                  claim.user,
-                  claim.consent,
-                  claim.through);
-          if (optIns.isEmpty()) {
-            outcome(claim, "cancelled");
-            return null;
-          }
-          if (!fresh(claim, now)) {
-            schedule(claim.user, claim.after, now.plusSeconds(60));
-            outcome(claim, "cancelled");
-            return null;
-          }
-          String address = alerts.eligibleAddress(claim.user);
-          var profile = searches.matchingProfile(claim.user, utcDay(now));
-          if (address == null || profile == null) {
-            schedule(claim.user, claim.after, nextDay(now));
-            outcome(claim, "cancelled");
-            return null;
-          }
-          var scan = scan(claim.user, profile, now, optIns.getFirst(), claim.after, claim.through);
-          if (scan.matches.isEmpty()) {
-            schedule(claim.user, scan.covered, nextDay(now));
-            outcome(claim, "cancelled");
-            return null;
-          }
-          Instant start = accounts.clock.instant();
-          if (!fresh(claim, start)) {
-            schedule(claim.user, claim.after, start.plusSeconds(60));
-            outcome(claim, "cancelled");
-            return null;
-          }
-
-          var sent = sender.sendDigest(address, text(scan.matches), claim.attempt);
-          switch (sent) {
-            case ACCEPTED -> {
-              outcome(claim, "accepted");
-              schedule(claim.user, scan.covered, nextDay(start));
-            }
-            case REJECTED -> {
-              outcome(claim, "rejected");
-              schedule(claim.user, claim.after, pauseProvider());
-            }
-            case UNCERTAIN -> {
-              // The provider may have accepted the message. Cover the prefix we tried to send.
-              outcome(claim, "uncertain");
-              schedule(claim.user, scan.covered, nextDay(start));
-              pauseProvider();
-            }
+          var claim = attempt.claim;
+          var users = accounts.db.queryForList(
+              "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
+          if (outcome.equals("rejected") || outcome.equals("uncertain")) pauseProvider();
+          if (users.isEmpty() || accounts.db.update(
+                  "UPDATE app.email_alert_deliveries SET outcome=? WHERE id=? AND outcome='reserved'",
+                  outcome, claim.id) != 1) return null;
+          if (outcome.equals("rejected") || outcome.equals("cancelled")) {
+            // Fence late results against a newer consent or a checkpoint established by later work.
+            accounts.db.update(
+                """
+                UPDATE app.email_alert_preferences
+                SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,
+                    claim_id=NULL,claim_until=NULL
+                WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?
+                """,
+                attempt.after, accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
+                claim.user, claim.consent, claim.id);
           }
           return null;
         });
@@ -242,17 +248,13 @@ final class AlertPublisher {
         rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through, matches);
   }
 
-  private void schedule(long user, long through, Instant next) {
+  private void schedule(long user, long through, Instant next, UUID attempt) {
     accounts.db.update(
-        "UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=? WHERE user_id=?",
-        through,
-        Timestamp.from(next),
-        user);
-  }
-
-  private void outcome(Claim claim, String value) {
-    accounts.db.update(
-        "UPDATE app.email_alert_deliveries SET outcome=? WHERE id=?", value, claim.attempt);
+        """
+        UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,
+            claim_id=NULL,claim_until=NULL WHERE user_id=?
+        """,
+        through, Timestamp.from(next), attempt, user);
   }
 
   private boolean charge(Instant now) {
@@ -266,7 +268,7 @@ final class AlertPublisher {
             """,
             utc,
             utc,
-            Timestamp.from(now.plusSeconds(60)),
+            Timestamp.from(now.plus(ATTEMPT_SPACING)),
             Timestamp.from(now),
             utc,
             utc,
@@ -289,26 +291,22 @@ final class AlertPublisher {
             DAILY_ATTEMPTS));
   }
 
-  private Instant pauseProvider() {
-    Instant next = accounts.clock.instant().plus(Duration.ofHours(1));
+  private void pauseProvider() {
     accounts.db.update(
         "UPDATE app.email_alert_budget SET next_attempt_at=GREATEST(next_attempt_at,?)",
-        Timestamp.from(next));
-    return next;
+        accounts.after(Duration.ofHours(1)));
   }
 
-  private static boolean fresh(Claim claim, Instant now) {
-    return !now.isBefore(claim.reservedAt)
-        && now.isBefore(claim.reservedAt.plus(DISPATCH_LIMIT))
-        && Jobs.istDay(now).equals(Jobs.istDay(claim.reservedAt))
-        && utcDay(now).equals(utcDay(claim.reservedAt))
-        && canSendNow(now);
+  private static Instant earlier(Instant a, Instant b) {
+    return a.isBefore(b) ? a : b;
   }
 
   private static boolean canSendNow(Instant now) {
-    var endUtc = utcDay(now).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-    return now.plus(MIDNIGHT_BUFFER).isBefore(nextDay(now))
-        && now.plus(MIDNIGHT_BUFFER).isBefore(endUtc);
+    return now.plus(MIDNIGHT_BUFFER).isBefore(dayBoundary(now));
+  }
+
+  private static Instant dayBoundary(Instant now) {
+    return earlier(nextDay(now), utcDay(now).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
   }
 
   private static Instant nextDay(Instant now) {

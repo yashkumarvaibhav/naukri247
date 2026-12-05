@@ -14,6 +14,9 @@
 - `4fbc33f` corrected the sign-in return. Both task workflows passed at that SHA, including the
   development and production-mode connected browser suites. Production delivery awaits owner approval.
 
+- 07-b resumed at `8bce653` after the audit identified lost work before dispatch and lock
+  contention during provider I/O. Implementation and synthetic verification are in progress.
+
 ## Behavior
 
 Account settings shows Email alerts off by default. A signed-in account with a verified address
@@ -40,32 +43,39 @@ the oldest untouched subscriptions at the front of the next available window.
 
 ## Delivery and failure policy
 
-- A database transaction guards overlapping claims and reserves the IST day and covered prefix.
-  The dispatcher re-reads the current account and verified email, consent, profile, default search and
-  published listing eligibility. It holds the account row lock through the provider call to serialize
-  opt-out and identity changes at dispatch. A provider request has a ten-second deadline, and a
-  reservation is dispatchable for at most 25 seconds and only on the same IST and UTC days.
-- Resend reuses the verified account sender. Digest requests carry an opaque per-attempt idempotency
-  key. The application records provider acceptance and the covered prefix. Definitive request
-  rejection restores the prefix for retry after a one-hour pause. Ambiguous outcomes and crashes
-  after reservation consume the reserved prefix to avoid sending a possibly delivered digest again.
-  The account can receive newly eligible listings on later days. Stale reserved and uncertain
-  attempts remain closed to replay and can be counted privately for operations.
-- Digests spend at most 10 attempts per UTC day across workers, with a minimum minute between
-  reservations and a one-hour cooldown for provider errors. This leaves 90 slots from a
-  100-send UTC daily allocation for account security mail and other usage if that allocation
-  still applies. At the cap, demand can carry into the next day. Use the approved Resend account's
-  current limits before activation. [Resend quotas](https://resend.com/docs/api-reference/rate-limit)
-  · [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
-- All account-linked state lives in `app` on primary PostgreSQL. Account deletion cascades to
-  both alert tables. The anonymous budget survives account erasure. Auth cleanup prunes delivery
-  records after 30 days. Delivery records contain attempt and account IDs, timestamps and outcomes.
-  The provider receives the current verified address and
-  the plaintext digest. Its response body is discarded. Service logs contain generic outcomes.
+- A worker leases a due subscription for at most 25 seconds. The lease ends at the next IST
+  or UTC day boundary if it comes sooner. It leaves the checkpoint and provider budget intact.
+  A new worker can replace an expired lease and cover the same unsent window. The prior lease
+  token cannot authorize a request after replacement or expiry.
+- The handoff locks the owner in a short transaction with a three-second budget. It checks the
+  current lease, consent, verified email, profile, effective default search and published listing
+  eligibility. It commits the covered prefix, budget charge and daily reservation together.
+  Only the worker that receives the committed handoff can send. The provider call uses the
+  authorized address and content in memory after the transaction and account lock have ended.
+- Opt-out prevents subsequent handoffs. A request already authorized can still reach the
+  provider or arrive in the inbox. The worker checks its start time before calling the provider
+  and cancels attempts delayed by five seconds or past the daily cutoff. A crash at or after the
+  committed handoff leaves a protected reservation because the worker cannot establish whether
+  the provider received it. Future searches continue past that covered prefix.
+- Definite provider rejection restores the same window after a one-hour cooldown if its consent
+  and checkpoint still belong to that attempt. A late result records its outcome without rewinding
+  a newer checkpoint or changing a newer subscription. Ambiguous results and failed settlement keep
+  duplicate protection. Resend requests carry an opaque per-attempt idempotency key.
+- Across workers, budgets allow up to 10 authorized attempts per UTC day and at least one minute
+  between authorizations, with a one-hour shared cooldown after a provider rejection or uncertain
+  result. The send uses a ten-second request timeout. At the cap, unsent work stays eligible for a
+  later day. Check the approved Resend account's current limits before activation.
+  [Resend quotas](https://resend.com/docs/api-reference/rate-limit) ·
+  [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
+- Account-linked state lives in `app` on primary PostgreSQL and cascades on account deletion.
+  The anonymous budget survives erasure. Auth cleanup prunes delivery records after 30 days.
+  Delivery data contains account and attempt identifiers, timestamps and outcomes. The provider
+  receives the current verified address and the plaintext digest. Service logs contain generic
+  outcomes and the provider response body is discarded.
 
 ## Owner activation and rollback
 
-Apply additive Flyway `V009` with the exact audited API build during the separately approved
+Apply additive Flyway `V009` and `V010` with the exact audited API build during the separately approved
 release. Leave the delivery flag off through release verification. Before approving activation,
 check the verified sender and shared provider quota, confirm security email headroom, and account
 for the oldest-due backlog at a maximum of 10 attempts per UTC day. The existing Resend sender
@@ -83,12 +93,15 @@ ORDER BY ist_day DESC, outcome;
 ```
 
 To stop dispatch, set the flag to false or remove it and restart the API. The kill switch takes
-effect on startup. An already accepted provider request can still arrive. Existing consent,
+effect on startup. An already authorized or accepted provider request can still arrive. Existing consent,
 checkpoints and the budget remain available for a later activation. If reverting the release,
 use the prior approved API jar and Worker version per [the release runbook](../RELEASE.md).
-Retain V009 and the dispatch records so a later rollout keeps its duplicate protection.
+Retain V009, V010 and the delivery records. V010 adds nullable private lease and checkpoint
+columns. V009 delivery reservations remain protected on upgrade because their provider status
+may be uncertain. Keep sending disabled on a rollback build and drain the new publisher before
+replacing it. A later approved re-enable can reclaim expired planning leases.
 
-## CI
+## Original 07 CI
 
 All builds, database checks and browser tests used GitHub Actions at code commit
 `4fbc33f50094efe5cb8f338e2e020383bddd9989`. Local verification used

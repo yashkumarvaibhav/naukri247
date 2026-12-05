@@ -12,10 +12,12 @@ the code is and which tests prove it. Auditors check it against the code._
 - **AL-2 / MA-10.** `AlertPublisher` uses `SearchPreferences`, `MatchingJobsRead`, `Matching` and
   the published view. `AlertPublisherIntegrationTest` covers 79/80, saved overrides, profile-derived
   reset, freshness, hidden and not-interested jobs, unpublished and closed jobs, and empty results.
-- **AL-3 / AL-4.** `AlertPublisher`, `V009` and `ResendEmailSender` implement a daily IST guard,
-  provider budget and repeat-safe delivery with canonical links and private state.
-  `AlertPublisherIntegrationTest` exercises overlapping workers, restart, provider outcomes,
-  opt-out, current email, match caps and provider capacity with a synthetic transport.
+- **AL-3 / AL-4.** `AlertPublisher`, `V009`–`V010` and `ResendEmailSender` implement a daily IST
+  guard, provider budget, recoverable planning lease and durable handoff with canonical links
+  and private state. `AlertPublisherIntegrationTest` exercises restart before and after handoff,
+  IST rollover, overlapping workers, provider outcomes, late rejection fencing, current email,
+  match caps and provider capacity. A blocked synthetic send leaves HTTP account reads, job
+  reads and opt-out responsive.
   See [the implementation report](reports/07-email-alerts.md) for CI and owner activation.
 
 ## 14g — Refreshable outage catalog
