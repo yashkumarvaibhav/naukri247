@@ -8,10 +8,15 @@
   The only test key was mode 0600 and was deleted.
 - Crawler CI passed on `a8d29ddaf92d238e006e80aa94d3a2ea464f64a1`.
   [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520136999)
-- Web CI on `4fe350d325fdf202bae175497e1a6f4123c80d0f` stopped at the exact release-secret
-  allowlist in `ops/test_release_workflows.py`. The test requires an explicit entry for the new
-  secret and the file is outside the original checklist scope.
-  [Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520384141)
+- Web CI passed on `530f6cbdf9a728bda42b3ec87af16d0ae899ccb9` in an isolated check with the
+  baseline workflow YAML. All 110 unit tests, type checking, builds, Playwright checks and the
+  workerd GET/HEAD signature check passed.
+  [Isolated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47520972037)
+- With the binding restored, Web CI on `c0bfdf7b944506075674c52eebe4628af2fd0450` stopped at the
+  exact release-secret allowlist in `ops/test_release_workflows.py`. It needs a one-line entry for
+  the new secret. The original checklist excludes `ops/`, so that entry awaits the owner’s
+  approval. The restored release wiring has no green exact-SHA run yet.
+  [Integrated Web Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47521116749)
 
 ## Implementation
 
@@ -80,7 +85,9 @@ With `umask 077`, generated a temporary Ed25519 key using `openssl genpkey -algo
 checked its file mode, and executed `nice -n 19 ./naukri247-probe web-bot-auth probe --key-file "$key"`.
 The command made exactly one request through each wire to `https://crawltest.com/cdn-cgi/web-bot-auth`.
 There were no robots lookups, retries, or followed redirects for this fixed diagnostic. The EXIT trap
-deleted the throwaway key and the probe printed:
+deleted the throwaway key. A later check found no files in the probe temp directory and removed
+the task-local Go build cache with `go clean -cache`. The isolated probe binary remains available
+for the owner’s public-key and release checks. The probe printed the following:
 
 ```text
 Probe time 2026-12-05 17:55:46 IST, throwaway key mode 600
