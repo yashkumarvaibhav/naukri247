@@ -3,8 +3,14 @@
 ## Progress
 
 - 2026-12-06. Started from Release F `13dee53` and spec commit `0fd27b5` on `task/07-email-alerts`.
-- Implemented private consent, matching and reserved delivery. Connected API and browser fixtures use synthetic recipients. CI receipts are pending the branch runs.
-- First web run passed on `d62cb96`. The API run exposed a stale migration-count assertion and a synthetic cleanup foreign key. The next branch push corrects both and applies the Java formatter output. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673603) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673596)
+- `6640a7a` added private consent, matching and reserved delivery. `d62cb96` added Account settings and synthetic integration tests.
+- The first web run passed on `d62cb96`. The API run exposed a stale migration-count assertion and a synthetic cleanup foreign key. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673603) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574673596)
+- `d4ff40c` corrected both fixtures. The web run and all 159 Maven tests passed. Actions cancelled the superseded API run during the connected browser phase on the next push. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574998500) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47574998527)
+- `7eab1e9` applied the remaining CI formatting and checked the manage-alerts sign-in return and missing-address pause.
+  Web and all 159 Maven tests passed. The connected browser trial found that the signed-out manage
+  link opened the profile prompt after authentication on both mobile and desktop. The next commit
+  honors the Account settings return so a person can reach opt-out with an incomplete profile.
+  [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47575287776) · [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47575287779)
 
 ## Behavior
 
@@ -41,7 +47,7 @@ the oldest untouched subscriptions at the front of the next available window.
   rejection restores the prefix for retry after a one-hour pause. Ambiguous outcomes and crashes
   after reservation consume the reserved prefix to avoid sending a possibly delivered digest again.
   The account can receive newly eligible listings on later days. Stale reserved and uncertain
-  attempts can be counted privately for operations. There is no automatic replay of these attempts.
+  attempts remain closed to replay and can be counted privately for operations.
 - Digests spend at most 10 attempts per UTC day across workers, with a minimum minute between
   reservations and a one-hour cooldown for provider errors. This leaves 90 slots from a
   100-send UTC daily allocation for account security mail and other usage if that allocation
@@ -50,8 +56,8 @@ the oldest untouched subscriptions at the front of the next available window.
   · [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
 - All account-linked state lives in `app` on primary PostgreSQL. Account deletion cascades to
   both alert tables. The anonymous budget survives account erasure. Auth cleanup prunes delivery
-  records after 30 days. Delivery state stores attempt IDs and outcomes, with no addresses,
-  profile data, filters or message body. The provider receives the current verified address and
+  records after 30 days. Delivery records contain attempt and account IDs, timestamps and outcomes.
+  The provider receives the current verified address and
   the plaintext digest. Its response body is discarded. Service logs contain generic outcomes.
 
 ## Owner activation and rollback
@@ -59,8 +65,8 @@ the oldest untouched subscriptions at the front of the next available window.
 Apply additive Flyway `V009` with the exact audited API build during the separately approved
 release. Leave the delivery flag off through release verification. Before approving activation,
 check the verified sender and shared provider quota, confirm security email headroom, and account
-for the oldest-due backlog at a maximum of 10 attempts per UTC day. No crawler credentials,
-jobs grants, new email domain or alternate provider are needed. During the separate activation,
+for the oldest-due backlog at a maximum of 10 attempts per UTC day. The existing Resend sender
+and API jobs grants cover activation. During the separate activation,
 set `NAUKRI247_EMAIL_ALERT_DELIVERY=true` in the private API environment and restart the service.
 Observe aggregate attempt counts and outcomes by IST day on the primary database, and check the
 existing security mail path. Keep operational checks to counts and generic outcomes.
@@ -81,4 +87,5 @@ Retain V009 and the dispatch records so a later rollout keeps its duplicate prot
 
 ## CI
 
-Pending. Builds, database checks and browser tests run in GitHub Actions.
+All builds, database checks and browser tests used GitHub Actions. The final code gates are pending.
+Local verification used `git diff --check 0fd27b5..HEAD`, Actions status and artifact inspection.
