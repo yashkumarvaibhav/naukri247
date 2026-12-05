@@ -70,7 +70,8 @@ test("missing, malformed or wrong-algorithm keys leave a quiet 404", async () =>
 test("workerd produces a directory signature an independent Node verifier accepts", async t => {
   // Use the Vite plugin's locked Miniflare and the real directory handler.
   const source = readFileSync(new URL("./web-bot-auth.ts", import.meta.url), "utf8");
-  const script = stripTypeScriptTypes(source) + `
+  const entrypoint = `
+    import { webBotKeyDirectory } from "./directory.mjs";
     export default {
       fetch(request, env) {
         return webBotKeyDirectory(new URL(request.url), request.method, env.TEST_KEY, () => ${unixTime * 1000});
@@ -83,8 +84,11 @@ test("workerd produces a directory signature an independent Node verifier accept
         name: "naukri247-wba-test",
         compatibilityDate: "2026-11-04",
         manifest: {
-          mainModule: "directory.mjs",
-          modules: { "directory.mjs": { type: "esm", contents: script } },
+          mainModule: "entrypoint.mjs",
+          modules: {
+            "entrypoint.mjs": { type: "esm", contents: entrypoint },
+            "directory.mjs": { type: "esm", contents: stripTypeScriptTypes(source) },
+          },
         },
         env: { TEST_KEY: { type: "text", value: pem } },
       },
