@@ -725,3 +725,16 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   private-jobs and shared-preview browser scenarios cover expiry, revocation and signed-out navigation.
 
 See [the task report](reports/06-application-tracker.md) for the CI and evidence links.
+
+## 02f-j — Web Bot Auth (D-104)
+
+- **CR-2 / CR-12.** `crawler/internal/httpclient/webbotauth.go` and the per-hop transport sign accepted requests on both wires.
+  `webbotauth_test.go` covers RFC 9421 base bytes, RFC 8037 thumbprint, signature verification, changed authority,
+  private key loading, signed robots redirects and POST bodies, and curl argument isolation. The crawl summary reports
+  signing state. Public-key and fixed-endpoint probe commands are in `crawler/cmd/naukri247/webbotauth.go`.
+- **WE-5 / U-18.** `web/src/web-bot-auth.ts` serves the signed public JWK directory. `web-bot-auth.test.ts` verifies
+  the proof and digest using an independent verifier, including a workerd run, and tests quiet 404s.
+  `web/browser/last-checked.spec.ts` covers the identity copy and directory link in both themes.
+- **RL / owner-only Worker release.** `release-worker.yml` and `approved-release.ts` pass the optional Web Bot Auth
+  key through the private binding file. `approved-release.test.ts` checks file mode, cleanup, fixture value,
+  and the owner gate. See the [task report](reports/02f-j-web-bot-auth.md) for CI, live probe, and BotBase steps.

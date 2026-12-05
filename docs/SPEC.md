@@ -270,6 +270,23 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `--compressed`, browser headers, a proxy or another address. A missing or unusable curl, or a build that
   reports `impersonate`, fails closed: no Workday request is sent (`curl_unavailable`). There is no fallback to
   the Go client. The JSON report records `HTTP.<host>.Via = "curl"` and `WorkdayCurl` (curl's version line).
+  **Web Bot Auth (D-104).** With `NAUKRI247_WBA_KEY_FILE` set, both transports sign each outgoing
+  request just before sending it, including robots, retries and allowed redirects. Ed25519 signatures
+  use RFC 9421, cover `"@authority" "signature-agent"`, expire after 60 seconds, and use a fresh
+  nonce and the RFC 7638 public JWK thumbprint as `keyid`. The `Signature-Agent` structured string is
+  `"https://naukri247.tech"`. curl reads the signature headers from a temporary 0600 file that is
+  unlinked after use. The key is a PKCS#8 Ed25519 PEM in an owner-only file. A missing setting leaves
+  signing off and logs that once at startup. An unreadable, invalid or group/world-accessible file
+  stops startup. The text summary reports `web_bot_auth_signing` and the JSON report records
+  `WebBotAuthSigning`. `naukri247 web-bot-auth public-key` prints the JWK and thumbprint.
+  The Worker serves a public, signed GET/HEAD directory at
+  `/.well-known/http-message-signatures-directory` and derives its only JWK from the optional
+  `NAUKRI247_WBA_PRIVATE_KEY` secret. An absent or invalid secret returns an empty 404.
+  The directory signs the request's authority (`"@authority";req`) and the response's
+  `Content-Digest`, with tag `http-message-signatures-directory` and a 60-second expiry. The
+  response uses `Cache-Control: public, max-age=0, no-store, no-transform`.
+  [Release and verification](reports/02f-j-web-bot-auth.md)
+
   The defaults are ≤2 parallel requests and
   at most 1 request/second per host, with global concurrency 16. Workday's `myworkdayjobs.com` and its subdomains share
   one in-flight slot through response-body close and a gap of at least 2 s between request starts

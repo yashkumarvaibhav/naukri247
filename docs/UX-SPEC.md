@@ -493,8 +493,11 @@ The footer's **Crawler policy** link opens `/bot` without sign-in. Use the stand
 theme control and footer. The page lists the crawler's user agent, the public listings it reads, the
 robots.txt opt-out example, request rate and crawl times in IST, challenge handling, how requests are sent,
 and the privacy email. Under **How requests are sent**, say that some sites, including Workday career sites,
-are read with the standard curl program under the same naukri247-bot user agent and rules (D-100). Every
-sentence must stay literally true. The user agent wraps on small screens. The opt-out example keeps its two lines.
+are read with the standard curl program under the same naukri247-bot user agent and rules (D-100). Explain
+that when Web Bot Auth is enabled, the crawler signs every request so sites can verify its identity.
+Show the quoted `Signature-Agent` value `"https://naukri247.tech"` and link the displayed
+`https://naukri247.tech/.well-known/http-message-signatures-directory` URL (D-104).
+The user agent and URL wrap on small screens. The opt-out example keeps its two lines.
 
 ## 9. Public coverage (U-19, D-060, D-093)
 

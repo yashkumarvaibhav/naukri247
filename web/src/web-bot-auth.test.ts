@@ -25,28 +25,31 @@ async function request(method: string, secret?: string) {
   async () => { assert.fail("public key directory must not call the API"); }, undefined, () => unixTime * 1000);
 }
 
-function verifyDirectorySignature(headers: Headers) {
-  const params = `("@authority";req);created=${unixTime};expires=${unixTime + 60};keyid="${keyId}";alg="ed25519";tag="http-message-signatures-directory"`;
+function verifyDirectorySignature(headers: Headers, body: string) {
+  const digest = `sha-256=:${createHash("sha256").update(body).digest("base64")}:`;
+  assert.equal(headers.get("Content-Digest"), digest);
+  const params = `("@authority";req "content-digest");created=${unixTime};expires=${unixTime + 60};keyid="${keyId}";alg="ed25519";tag="http-message-signatures-directory"`;
   assert.equal(headers.get("Signature-Input"), `sig1=${params}`);
   const match = /^sig1=:([A-Za-z0-9+/=]+):$/.exec(headers.get("Signature") ?? "");
   assert.ok(match);
   const signature = Buffer.from(match[1]!, "base64");
   const publicKey = createPublicKey({ key: jwk, format: "jwk" });
-  const base = Buffer.from(`"@authority";req: naukri247.tech\n"@signature-params": ${params}`);
+  const base = Buffer.from(`"@authority";req: naukri247.tech\n"content-digest": ${digest}\n"@signature-params": ${params}`);
   assert.ok(verify(null, base, publicKey, signature));
   assert.ok(!verify(null, Buffer.from(base.toString().replace("naukri247.tech", "mirror.example")), publicKey, signature));
 }
 
-test("GET and HEAD serve the signed, publicly cacheable directory without authenticating", async () => {
+test("GET and HEAD serve the signed public directory without authenticating", async () => {
   for (const method of ["GET", "HEAD"]) {
     const response = await request(method, pem);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), contentType);
-    assert.equal(response.headers.get("cache-control"), "public, max-age=30, must-revalidate");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=0, no-store, no-transform");
     assert.equal(response.headers.get("set-cookie"), null);
-    verifyDirectorySignature(response.headers);
-    if (method === "GET") assert.deepEqual(await response.json(), { keys: [jwk] });
-    else assert.equal(await response.text(), "");
+    const body = await response.text();
+    verifyDirectorySignature(response.headers, body);
+    if (method === "GET") assert.deepEqual(JSON.parse(body), { keys: [jwk] });
+    else assert.equal(body, "");
   }
 });
 
@@ -83,6 +86,7 @@ test("workerd produces a directory signature an independent Node verifier accept
   const response = await worker.dispatchFetch(directory);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), contentType);
-  assert.deepEqual(await response.json(), { keys: [jwk] });
-  verifyDirectorySignature(new Headers([...response.headers]));
+  const body = await response.text();
+  assert.deepEqual(JSON.parse(body), { keys: [jwk] });
+  verifyDirectorySignature(new Headers([...response.headers]), body);
 });
