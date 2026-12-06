@@ -532,25 +532,35 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100022, "Pune", 7, null, GO);
       job(c, 100023, "Pune", null, null, SUGGESTION);
     }
-    var filters = Profiles.JSON.readTree(search("\"experienceMin\":0,\"experienceMax\":1", null)).path("filters");
-    var defaults = searchData(200, "PUT", "/default", person,
-        "{\"version\":0,\"filters\":" + filters + "}");
+    var filters =
+        Profiles.JSON
+            .readTree(search("\"experienceMin\":0,\"experienceMax\":1", null))
+            .path("filters");
+    var defaults =
+        searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
     String browse = "/api/jobs?q=Synthetic+engineer";
     var first = browse(person, browse);
     assertEquals(23, ((Number) first.get("total")).intValue());
-    assertEquals(LongStream.iterate(100023, id -> id - 1).limit(20).mapToObj(Long::toString).toList(),
+    assertEquals(
+        LongStream.iterate(100023, id -> id - 1).limit(20).mapToObj(Long::toString).toList(),
         slugs(first));
     for (var job : JobsIntegrationTest.jobs(first)) assertNotNull(job.get("match"));
-    var ranked = page(person, "{\"filters\":" + defaults.path("filters") + "}");
-    for (String id : List.of("100021", "100023")) assertSameScore(first, ranked, id);
+    String rankedFilters = "{\"filters\":" + defaults.path("filters");
+    var ranked = page(person, rankedFilters + "}");
+    assertSameScore(first, ranked, "100021");
+    assertNotNull(ranked.get("next"));
+    var rankedTail = page(person, rankedFilters + ",\"cursor\":\"" + ranked.get("next") + "\"}");
+    assertSameScore(first, rankedTail, "100023");
     assertFalse(slugs(ranked).contains("100022"));
+    assertFalse(slugs(rankedTail).contains("100022"));
 
     var mismatch = browseMatch(first, "100022");
     assertTrue(mismatch.path("percent").asInt() >= 60);
     assertEquals("Possible match", mismatch.path("band").asText());
     assertTrue(mismatch.path("experienceOutsideRange").asBoolean());
     assertFalse(mismatch.path("experienceUnverified").asBoolean());
-    assertEquals("Employer asks for 7+ years, outside your search.", mismatch.path("experience").asText());
+    assertEquals(
+        "Employer asks for 7+ years, outside your search.", mismatch.path("experience").asText());
 
     var tail = browse(person, browse + "&after=" + first.get("next"));
     assertEquals(List.of("100003", "100002", "100001"), slugs(tail));
@@ -558,17 +568,25 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(slugs(first), slugs(browse(person, browse + "&before=" + tail.get("prev"))));
     assertEquals(List.of(), slugs(browse(person, browse + "&type=internship")));
     assertTrue(matchingRead.browseOpenings(new Long[Jobs.PAGE + 1]).isEmpty());
-    assertEquals(List.of(100022L), matchingRead.browseOpenings(new Long[] {100022L}).stream()
-        .map(Matching.JobOpening::id).toList());
+    assertEquals(
+        List.of(100022L),
+        matchingRead.browseOpenings(new Long[] {100022L}).stream()
+            .map(Matching.JobOpening::id)
+            .toList());
 
     // A working copy for For you does not change the saved default used by Browse.
-    assertTrue(slugs(page(person, search("\"experienceMin\":7,\"experienceMax\":7", null))).contains("100022"));
+    assertTrue(
+        slugs(page(person, search("\"experienceMin\":7,\"experienceMax\":7", null)))
+            .contains("100022"));
     assertEquals(mismatch, browseMatch(browse(person, browse), "100022"));
     save(person, 1, "Python", 7);
     var changed = browse(person, browse);
     assertTrue(browseMatch(changed, "100022").path("experienceOutsideRange").asBoolean());
-    assertNotEquals(browseMatch(first, "100021").path("percent"), browseMatch(changed, "100021").path("percent"));
-    assertSameScore(changed, page(person, "{\"filters\":" + defaults.path("filters") + "}"), "100021");
+    assertNotEquals(
+        browseMatch(first, "100021").path("percent"),
+        browseMatch(changed, "100021").path("percent"));
+    assertSameScore(
+        changed, page(person, "{\"filters\":" + defaults.path("filters") + "}"), "100021");
   }
 
   @Test
@@ -583,7 +601,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertFalse(card(plain, "100001").containsKey("match"));
     save(person, 0, "Go");
     assertTrue(card(browse(person, browse), "100001").containsKey("match"));
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       s.execute("REVOKE SELECT ON jobs.published_matching_jobs FROM naukri247_api");
       try {
         assertEquals(plain, browse(person, browse));
@@ -592,7 +611,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         s.execute("GRANT SELECT ON jobs.published_matching_jobs TO naukri247_api");
       }
     }
-    assertEquals(Set.of("title", "company"),
+    assertEquals(
+        Set.of("title", "company"),
         JSONObjectUtils.parse(get(person, "/api/jobs/100001/preview").body()).keySet());
     error(get(null, browse), 401, "signed_out");
     db.update("DELETE FROM app.sessions WHERE user_id=?", person.id);
@@ -603,57 +623,112 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void executiveCompanyReceiptsAgreeInSqlAndScorerWithoutCreatingGlobalBands() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       var cohorts = List.of("vp", "avp", "director", "head");
-      var titles = List.of("VP Engineering", "AVP Engineering", "Director of Engineering", "Head of Engineering");
+      var titles =
+          List.of(
+              "VP Engineering",
+              "AVP Engineering",
+              "Director of Engineering",
+              "Head of Engineering");
       for (int i = 0; i < cohorts.size(); i++) {
         job(c, 100001 + i, "Pune", null, null, companyReceipt(cohorts.get(i)));
-        job(c, 100005 + i, "Pune", null, null, SUGGESTION.replace("\"senior\"", "\"" + cohorts.get(i) + "\""));
-        s.executeUpdate("UPDATE jobs.jobs SET title='" + titles.get(i) + "' WHERE id=" + (100001 + i));
+        job(
+            c,
+            100005 + i,
+            "Pune",
+            null,
+            null,
+            SUGGESTION.replace("\"senior\"", "\"" + cohorts.get(i) + "\""));
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET title='" + titles.get(i) + "' WHERE id=" + (100001 + i));
       }
       job(c, 100009, "Pune", 1, 1, companyReceipt("vp"));
-      job(c, 100010, "Pune", null, null, companyReceipt("vp").replace("\"evidence_posts\":5", "\"evidence_posts\":4"));
-      job(c, 100011, "Pune", null, null, companyReceipt("head").replace("2026-12-02", "2026-02-30"));
-      s.executeUpdate("""
+      job(
+          c,
+          100010,
+          "Pune",
+          null,
+          null,
+          companyReceipt("vp").replace("\"evidence_posts\":5", "\"evidence_posts\":4"));
+      job(
+          c,
+          100011,
+          "Pune",
+          null,
+          null,
+          companyReceipt("head").replace("2026-12-02", "2026-02-30"));
+      s.executeUpdate(
+          """
           UPDATE jobs.jobs SET seniority='director+', details=details ||
             '{"seniority":{"value":"director+","confidence":"high"},"skills_required":{"value":["Go"]}}'
           WHERE id BETWEEN 100001 AND 100011
           """);
     }
 
-    var all = Set.of("100001", "100002", "100003", "100004", "100005", "100006", "100007", "100008", "100009", "100010", "100011");
+    var all =
+        Set.of(
+            "100001", "100002", "100003", "100004", "100005", "100006", "100007", "100008",
+            "100009", "100010", "100011");
     var valid = Set.of("100001", "100002", "100003", "100004");
     var keptAtOne = new HashSet<>(all);
     keptAtOne.removeAll(valid);
-    var openings = matchingRead.browseOpenings(all.stream().map(Long::valueOf).toArray(Long[]::new));
+    var openings =
+        matchingRead.browseOpenings(all.stream().map(Long::valueOf).toArray(Long[]::new));
     assertEquals(all.size(), openings.size());
     var asOf = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
     var profile = searches.matchingProfile(person.id, asOf);
     var signals = Matching.ProfileSignals.fromDocument(profile.document());
-    for (var test : List.of(
-        Map.entry("\"experienceMin\":0,\"experienceMax\":1", all),
-        Map.entry("\"experienceMin\":0,\"experienceMax\":1,\"useEstimatedExperience\":true", keptAtOne),
-        Map.entry("\"experienceMin\":0,\"experienceMax\":1,\"useEstimatedExperience\":true,\"hideUnknownExperience\":true", Set.of("100009")),
-        Map.entry("\"experienceMin\":6,\"experienceMax\":6,\"useEstimatedExperience\":true,\"hideUnknownExperience\":true", valid))) {
+    for (var test :
+        List.of(
+            Map.entry("\"experienceMin\":0,\"experienceMax\":1", all),
+            Map.entry(
+                "\"experienceMin\":0,\"experienceMax\":1,\"useEstimatedExperience\":true",
+                keptAtOne),
+            Map.entry(
+                "\"experienceMin\":0,\"experienceMax\":1,\"useEstimatedExperience\":true,\"hideUnknownExperience\":true",
+                Set.of("100009")),
+            Map.entry(
+                "\"experienceMin\":6,\"experienceMax\":6,\"useEstimatedExperience\":true,\"hideUnknownExperience\":true",
+                valid))) {
       var input = search(test.getKey(), null);
       var ranked = page(person, input);
       var filters = Profiles.JSON.readTree(input).path("filters");
-      var query = MatchingFilters.parse(filters, profile.document().path("preferences"), profile.years(), asOf, catalog).search();
+      var query =
+          MatchingFilters.parse(
+                  filters, profile.document().path("preferences"), profile.years(), asOf, catalog)
+              .search();
       var inScorer = new HashSet<String>();
       for (var opening : openings) {
         String id = Long.toString(opening.id());
         var score = scorer.score(signals, query, opening);
         assertEquals(valid.contains(id), score.suggestedExperience() != null, id);
         if (id.equals("100009")) assertTrue(score.experienceVerified());
-        if (scorer.evaluate(signals, query, opening).passesFilters()) inScorer.add(id);
+        boolean matchesExperience =
+            scorer.prerequisites(signals, query, opening).stream()
+                .noneMatch(
+                    check -> check.id().equals("experience") && check.outcome().equals("fail"));
+        if (matchesExperience) inScorer.add(id);
         assertTrue(score.reasons().role().contains("Title suggests director+."));
       }
       assertEquals(test.getValue(), inScorer);
       assertEquals(inScorer, Set.copyOf(slugs(ranked)));
     }
-    var saved = searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":"
-        + Profiles.JSON.readTree(search("\"experienceMin\":6,\"experienceMax\":6,\"useEstimatedExperience\":true", null)).path("filters")
-        + "}");
+    var saved =
+        searchData(
+            200,
+            "PUT",
+            "/default",
+            person,
+            "{\"version\":0,\"filters\":"
+                + Profiles.JSON
+                    .readTree(
+                        search(
+                            "\"experienceMin\":6,\"experienceMax\":6,\"useEstimatedExperience\":true",
+                            null))
+                    .path("filters")
+                + "}");
     var ranked = page(person, "{\"filters\":" + saved.path("filters") + "}");
     var browse = browse(person, "/api/jobs?q=Synthetic+Matching+Company");
     for (String id : valid) {
@@ -665,7 +740,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private static String companyReceipt(String cohort) {
-    return SUGGESTION.replace("\"senior\"", "\"" + cohort + "\"")
+    return SUGGESTION
+        .replace("\"senior\"", "\"" + cohort + "\"")
         .replace("employer-median", "company ladder")
         .replace("\"evidence_employers\":39", "\"evidence_employers\":1")
         .replace("\"evidence_posts\":100", "\"evidence_posts\":5");
@@ -690,7 +766,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return Profiles.JSON.valueToTree(card(page, slug).get("match"));
   }
 
-  private static void assertSameScore(Map<String, Object> browse, Map<String, Object> ranked, String id) {
+  private static void assertSameScore(
+      Map<String, Object> browse, Map<String, Object> ranked, String id) {
     var left = browseMatch(browse, id);
     var right = Profiles.JSON.valueToTree(card(ranked, id));
     assertEquals(right.path("matchPercent"), left.path("percent"), id);

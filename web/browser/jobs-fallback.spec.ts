@@ -1,5 +1,6 @@
 import { expect, test } from "./ci-test.ts";
 import { isolatedSession } from "./auth-fixture.ts";
+import { PROFILE, saveProfile } from "./profile-fixture.ts";
 import type { Page, TestInfo } from "@playwright/test";
 
 // WE-1 / D-068: CI revokes the API login's SELECT on jobs.published_jobs, so sign-in still works but
@@ -23,6 +24,9 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await isolatedSession(page, request, "fallback-" + info.project.name);
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+  await saveProfile(page, { ...PROFILE, preferences: { ...PROFILE.preferences, roles: ["backend"] } });
+  const profile = await (await page.request.get("/api/profile")).json();
+  expect(profile.computed.complete).toBe(true);
 
   const list = await page.goto("/jobs");
   expect(list?.status()).toBe(200);

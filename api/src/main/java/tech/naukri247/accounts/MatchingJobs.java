@@ -38,8 +38,12 @@ final class MatchingJobs {
     this.searches = searches;
   }
 
-  record BrowseMatch(int percent, String band, boolean experienceUnverified,
-                     boolean experienceOutsideRange, String experience) {}
+  record BrowseMatch(
+      int percent,
+      String band,
+      boolean experienceUnverified,
+      boolean experienceOutsideRange,
+      String experience) {}
 
   void annotateBrowse(long user, List<Jobs.Row> rows) {
     if (rows.isEmpty() || rows.size() > Jobs.PAGE) return;
@@ -49,13 +53,20 @@ final class MatchingJobs {
       var profile = searches.matchingProfile(user, today);
       if (profile == null) return;
       var query = searches.effectiveDefault(user, profile, today).search();
-      var prepared = scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
+      var prepared =
+          scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
       var ids = rows.stream().map(row -> row.cursor().id()).toArray(Long[]::new);
       for (var opening : read.browseOpenings(ids)) {
         var score = scorer.scorePrepared(prepared, query, opening);
-        matches.put(opening.id(), new BrowseMatch(score.score(), score.band(),
-            !score.experienceVerified(), score.experienceOutsideRange(),
-            publicReasons(score.reasons(), query).experience()));
+        boolean outsideRange = score.experienceOutsideRange(query);
+        matches.put(
+            opening.id(),
+            new BrowseMatch(
+                score.score(),
+                outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band(),
+                !score.experienceVerified(),
+                outsideRange,
+                publicReasons(score.reasons(), query).experience()));
       }
     } catch (RuntimeException unavailable) {
       // The private score path is optional. A successful browse read can still be returned.

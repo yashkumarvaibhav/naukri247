@@ -107,8 +107,11 @@ final class MatchingJobsRead {
   List<Matching.JobOpening> browseOpenings(Long[] ids) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        "SELECT id,locations,experience_min,experience_max," + SCORER_FACTS
-            + " FROM " + VIEW + " WHERE id = ANY (?::bigint[])",
+        "SELECT id,locations,experience_min,experience_max,"
+            + SCORER_FACTS
+            + " FROM "
+            + VIEW
+            + " WHERE id = ANY (?::bigint[])",
         (rs, i) -> opening(rs),
         new SqlArrayValue("bigint", (Object[]) ids));
   }

@@ -776,6 +776,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       paintOutsideResults(panel, panel && !cardFor(panel.getAttribute("data-job-id")));
       if (ownsFocus) {
         var replacement = previousFocus.id ? document.getElementById(previousFocus.id) : null;
+        if (!replacement && previousFocus.dataset.jobsView === "all") replacement = next.querySelector('[data-jobs-view="all"]');
         if (!replacement && previousFocus.matches("form.filters input")) {
           replacement = Array.from(next.querySelectorAll("form.filters input")).find(function(input) {
             return input.name === previousFocus.name && input.value === previousFocus.value;

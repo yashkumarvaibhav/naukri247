@@ -651,6 +651,7 @@ test("For you shows the check note and excludes unchecked roles from its match c
 });
 
 test("All jobs scores the same opening as For you and keeps its own page and filters", async ({ page, request }, info) => {
+  info.setTimeout(60_000);
   await isolatedSession(page, request, "browse-score-" + info.project.name);
   await page.goto("/jobs?q=Platform+Engineer");
   const cisco = page.locator(".cards .card").filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
@@ -694,6 +695,16 @@ test("All jobs scores the same opening as For you and keeps its own page and fil
   await expect(badge).toHaveText(allScore);
   await expect(evidence).toHaveText(allEvidence);
   await expect(page).toHaveURL("/jobs?q=BlackRock");
+
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  await page.getByRole("button", { name: "Use profile years", exact: true }).click();
+  await expect(cisco).toBeVisible();
+  await page.getByRole("button", { name: "Edit search", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Your search" });
+  await editor.getByRole("button", { name: "Save as my default" }).click();
+  await expect(editor.locator("[data-search-status]")).toHaveText("Default search saved.");
+  await page.getByRole("button", { name: "All jobs", exact: true }).click();
+  await expect(evidence).toHaveText("Naukri24x7 suggested 5–7 years, inside your search.");
 
   await page.goto("/jobs");
   const browse = page.locator(".cards .card");

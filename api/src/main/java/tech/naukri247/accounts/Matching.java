@@ -130,19 +130,15 @@ public class Matching {
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
     int percentage = percentage(components);
-    boolean outsideRange =
-        experience.stated != null && bounds(query) && !overlaps(experience.stated, query);
     return new Scored(
         percentage,
-        band("employer".equals(experience.provenance) && !outsideRange
-            ? percentage : Math.min(percentage, 59)),
+        band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
         new Reasons(skills.matched, skills.missing, experience.line, location.line, roles.line),
         experience.provenance,
         experience.stated,
-        experience.suggested,
-        outsideRange);
+        experience.suggested);
   }
 
   /** Filters, then the score when they pass, then the minimum-match filter. */
@@ -877,8 +873,7 @@ public class Matching {
         List.of(
             "intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+");
     static final List<String> COMPANY_COHORTS =
-        Stream.concat(TITLE_COHORTS.stream(), Stream.of("vp", "avp", "director", "head"))
-            .toList();
+        Stream.concat(TITLE_COHORTS.stream(), Stream.of("vp", "avp", "director", "head")).toList();
 
     private record Band(int min, int max, int employers, int posts) {}
 
@@ -957,10 +952,16 @@ public class Matching {
       Reasons reasons,
       String experienceProvenance,
       YearRange statedExperience,
-      SuggestedExperience suggestedExperience,
-      boolean experienceOutsideRange) {
+      SuggestedExperience suggestedExperience) {
     boolean experienceVerified() {
       return "employer".equals(experienceProvenance);
+    }
+
+    boolean experienceOutsideRange(SearchQuery search) {
+      return experienceVerified()
+          && statedExperience != null
+          && bounds(search)
+          && !overlaps(statedExperience, search);
     }
   }
 

@@ -54,7 +54,8 @@ public class JobsController {
       @RequestParam(required = false) String after,
       @RequestParam(required = false) String before) {
     long user = jobs.user(AccountController.session(req));
-    var page = jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
+    var page =
+        jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
     matching.annotateBrowse(user, page.rows());
     return ResponseEntity.ok().varyBy("Cookie").body(page.response());
   }
