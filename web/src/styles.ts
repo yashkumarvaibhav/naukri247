@@ -1332,7 +1332,6 @@ export const LANDING_CSS = `
   border-radius: 18px;
 }
 .pair-card h3 { margin: 0 0 7px; font-size: clamp(21px, 2.2vw, 28px); line-height: 1.05; }
-.pair-card > p { font-size: 16px; }
 .pair-card strong { color: var(--text); }
 .pair-progress, .pair-steps { display: none; }
 
