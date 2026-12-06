@@ -279,6 +279,22 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
   exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
   Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
+  **02c-11.** Recruitee boards use the lowercase company host `{label}.recruitee.com` as `token` and read
+  `GET /api/offers.xml` with the shared HTTP client. No Careers API token is sent. The reader keeps stable
+  numeric offer ids, rows whose `status` is `published`, `published-at`, the description, locations,
+  workplace flags and career links on that same host. A remote flag does not make a job India-eligible.
+  An empty offers shell, malformed XML, trailing content, a second root, an unknown offer status,
+  an unauthorized, challenged or rate-limited document fails the board and does not expire stored jobs.
+  `published` stays open. `closed` and `draft` are inactive only because the offer element says so, and
+  those rows can leave after two complete passes. Migration 026 admits `recruitee`. Migration 025 stays
+  reserved and is not created. This change does not enroll a board.
+  **02c-14.** The normal crawler registers both readers. Teamtailor boards use the public feed URL as
+  `token`: `https://{host}/jobs.rss` or `https://{host}/{locale}/jobs.rss`. Tenant, site and Workday
+  fields stay empty. Pages use `offset` and `per_page` on that same path through the shared HTTP client.
+  A channel with a title and no items is a complete list. Trailing content, a second root, more than one
+  channel, or an empty channel without a title fails the board and does not advance absence. Migration
+  027 admits `teamtailor` and leaves 026 and the reserved number 025 unchanged. No live feed is called
+  and no board is enrolled.
   **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
   Qualcomm. A board generally needs a complete, permitted India-tech crawl to qualify. The Phenom
   audit follow-up accepts a rerun that reads at least 95% of the declared India list with HTTP 200
@@ -432,7 +448,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   count as missing. A company rename updates matching expiry fingerprints in the same transaction and
   preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
   and contributes no misses. Freshteam also treats an empty list or invalid portal as a failure.
-  A board failing 3 runs in a row is marked failing and reported.
+  A Recruitee offers shell with no offer elements, trailing content, a second root, or an offer status
+  other than `published`, `closed` or `draft` is a board failure and contributes no misses. A Teamtailor
+  response with trailing content, a second root, more than one channel, or an empty channel without a
+  title is a board failure and contributes no misses. A titled Teamtailor channel with no items is a
+  complete list. A board failing 3 runs in a row is marked failing and reported.
 - **CR-10 No write churn:** unchanged postings cause no row writes (small disk, avoid bloat).
 - **CR-11 Seed list:** `data/seed_boards.csv` (company, domain, platform, token/tenant/site, how found) with ≥100
   boards verified to return 200 and at least one India/India-remote job, across the allowed platforms. Source it
@@ -520,6 +540,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `last_seen_at` together after a complete 200 or 304. A 200 confirms only retained source IDs present
   in that response. A 304 confirms sources that belong to the last complete list and have no pending miss.
   Truncation clears the ETag and leaves the board's confirmation time and unseen sources untouched.
+  A Recruitee or Teamtailor document the reader rejects is a failure: it does not move `last_ok_at`
+  and it does not advance absence.
   A Phenom observation with at least 95% of its declared list can refresh retained postings whose
   details passed validation or whose list signature still matches stored details. Failures leave
   confirmation times untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.

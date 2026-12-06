@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Northwind</title>
+    <link>https://careers.northwind.example/jobs</link>
+    <description>Synthetic root jobs feed</description>
+    <atom:link rel="next" href="https://off-source.invalid/jobs.rss?offset=100"/>
+    <item>
+      <title>Backend Engineer</title>
+      <description><![CDATA[<p>Build internal APIs for the ledger service.</p>]]></description>
+      <pubDate>Wed, 02 Dec 2026 13:12:56 +1100</pubDate>
+      <link>https://careers.northwind.example/jobs/1001-backend-engineer</link>
+      <guid isPermaLink="false">11111111-1111-4111-8111-111111111111</guid>
+      <remoteStatus>hybrid</remoteStatus>
+      <tt:department>Product &amp; Technology</tt:department>
+      <tt:role>Engineer</tt:role>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Sydney</tt:name>
+          <tt:address>1 Martin Place</tt:address>
+          <tt:zip>2000</tt:zip>
+          <tt:city>Sydney</tt:city>
+          <tt:country>Australia</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Bengaluru</tt:name>
+          <tt:address>Helios Business Park</tt:address>
+          <tt:zip>560103</tt:zip>
+          <tt:city>Bengaluru</tt:city>
+          <tt:country>India</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+    <item>
+      <title>Support Analyst</title>
+      <description><![CDATA[<p>Answer questions about the support console.</p>]]></description>
+      <pubDate>Wed, 21 Oct 2026 13:44:28 +1100</pubDate>
+      <link>https://careers.northwind.example/jobs/1002-support-analyst</link>
+      <guid isPermaLink="false">11111111-1111-4111-8111-111111111112</guid>
+      <remoteStatus>none</remoteStatus>
+      <tt:department>Design</tt:department>
+      <tt:division>Studio</tt:division>
+      <tt:role>Senior Consultant</tt:role>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Melbourne</tt:name>
+          <tt:address>9 Collins Street</tt:address>
+          <tt:zip>3000</tt:zip>
+          <tt:city>Melbourne</tt:city>
+          <tt:country>Australia</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+  </channel>
+</rss>

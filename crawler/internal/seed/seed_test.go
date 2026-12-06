@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
@@ -74,6 +76,44 @@ func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
 	}
 	if len(expected) != 0 || got["keka"] != 181 || got["zohorecruit"] != 16 {
 		t.Fatalf("seed counts=%v missing=%d", got, len(expected))
+	}
+}
+
+func TestRecruiteeSeedIdentity(t *testing.T) {
+	ok := Board{Company: "Acme Labs", Domain: "acme.example", Platform: platform.Recruitee, Token: "acme.recruitee.com", HowFound: "fixture"}
+	if err := ok.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"acme", "api.recruitee.com", "www.recruitee.com"} {
+		bad := ok
+		bad.Token = token
+		if err := bad.Valid(); err == nil {
+			t.Fatalf("accepted %s", token)
+		}
+	}
+}
+
+func TestTeamtailorSeedIdentity(t *testing.T) {
+	ok := Board{Company: "Northwind", Domain: "northwind.example", Platform: platform.Teamtailor, Token: "https://careers.northwind.example/jobs.rss", HowFound: "fixture"}
+	if err := ok.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	locale := ok
+	locale.Token = "https://acme.teamtailor.com/en-gb/jobs.rss"
+	if err := locale.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"careers.northwind.example", "https://api.teamtailor.com/jobs.rss", "https://careers.northwind.example/jobs", "https://careers.northwind.example/EN/jobs.rss"} {
+		bad := ok
+		bad.Token = token
+		if err := bad.Valid(); err == nil {
+			t.Fatalf("accepted %s", token)
+		}
+	}
+	withSite := ok
+	withSite.Site = "en"
+	if err := withSite.Valid(); err == nil {
+		t.Fatal("accepted a site")
 	}
 }
 

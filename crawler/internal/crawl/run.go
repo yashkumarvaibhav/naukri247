@@ -29,7 +29,9 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/recruitee"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/teamtailor"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/zohorecruit"
@@ -421,6 +423,10 @@ func connector(name string) (platform.Source, bool) {
 		return phenom.Source{}, true
 	case platform.Freshteam:
 		return freshteam.Source{}, true
+	case platform.Recruitee:
+		return recruitee.Source{}, true
+	case platform.Teamtailor:
+		return teamtailor.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:
@@ -503,7 +509,7 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
-	case platform.JSONLD, platform.Freshteam:
+	case platform.JSONLD, platform.Freshteam, platform.Teamtailor:
 		pb.PageCap = opt.CareerPages
 	}
 	return pb
@@ -549,6 +555,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	// These portals can return an empty shell without confirming the board's
 	// vacancies. Keep the last successful observation in that case.
+	// Recruitee rejects an empty offers shell in the reader. A Teamtailor
+	// channel with a title and no items is a complete list, so it is not here.
 	if len(res.Postings) == 0 && (b.Platform == platform.Keka || b.Platform == platform.ZohoRecruit || b.Platform == platform.Freshteam) {
 		return failBoard(ctx, opt, boardID, b, errEmptyPortal)
 	}
