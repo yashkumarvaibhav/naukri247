@@ -23,6 +23,8 @@ the code is and which tests prove it. Auditors check it against the code._
 - **05g-b / MA-11.** The optional annotation gets 200 ms total after the ordinary page query
   and uses one worker with zero queue capacity. Only the request thread attaches results.
   A PostgreSQL lock test verifies slow and saturated scoring with an available Browse page.
+  Exact API CI at `3aca32a` passed 176 tests, both connected Worker suites and outage checks.
+  [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47603099805) ·
   [05g-b report](reports/05g-b-bounded-score-fallback.md)
 
 ## 05f — For you experience controls
