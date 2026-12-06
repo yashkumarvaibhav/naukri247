@@ -77,7 +77,9 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 `python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
 
-The earlier driver revision `36161e3` passed as crawler (task) run [47645524463](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47645524463). The truncated-witness revision is proved by the next task-branch crawler run on this commit. That run is `crawler (task)`. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. A task-branch run does not authorize an install.
+Crawler Actions on `6c319bca0c46952fd4ce74da7e03da0fb2f95f6d`: success. The enrollment fixtures passed, including a truncated positive Workday witness and a no-witness cap. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47646267174
+
+That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
 
 ## What this does not do
 
