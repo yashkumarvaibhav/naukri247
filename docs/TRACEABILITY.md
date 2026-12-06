@@ -16,7 +16,8 @@ the code is and which tests prove it. Auditors check it against the code._
   counts and qualifying freshness. `stats.test.ts`, `stats-home.spec.ts` and `http.test.ts` cover
   live, cached, fallback and unavailable totals, and the session and data boundaries. The existing
   private job, account, share and public Coverage browser checks still exercise their routes.
-  See [22b verification evidence](reports/22b-landing-page.md).
+  Both exact-revision task workflows passed. See [22b verification evidence](reports/22b-landing-page.md)
+  for the captures, build sizes and CI LCP samples.
 
 ## 07 — Email alerts
 
