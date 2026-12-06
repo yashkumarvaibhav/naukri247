@@ -6,11 +6,11 @@
 - Restored the large desktop hero, the rings / sheets / panels illustrations, and the
   multi-section page. Accurate copy, direct Sign up and Sign in, live totals, Coverage,
   and the no-intro first render stay. Private Browse scoring and profile editing are untouched.
-- The first web preview on `34a004e` passed, including the full-page captures. The
-  compact-page job failed before Playwright started because that checkout had no
-  packaged fixture. The sheets illustration was also hidden behind the three how-it-works
-  cards, so that section now keeps the artwork above the cards.
-- CI evidence follows in the verification section after the task workflows finish.
+- The first web preview on `34a004e` passed. Its compact-page job failed before
+  Playwright started because that checkout had no packaged fixture. The sheets
+  illustration was also hidden behind the how-it-works cards.
+- `74204ba` keeps that illustration above the cards and packages the fixture first.
+  Web and API task workflows passed on that commit. Evidence is below.
 
 ## What changed
 
@@ -71,4 +71,40 @@ Tests run in GitHub Actions only. This branch is not deployed.
 
 ## Verification
 
-CI results are recorded here when the task web and API workflows finish.
+Both task workflows passed on `74204ba2ee7f49f705c2d0f12afac0c35d5560d4`. The laptop
+was used for the edit, git, and inspection of the CI screenshots. Tests ran on GitHub
+Actions. This branch was not deployed.
+
+- **Web (task), passed.** Unit tests, typecheck, both builds, the disconnected browser
+  suite, the cold production home/Coverage fallback, the release-gate probe, and the
+  mobile paint sample passed. The compact-page comparison job passed in the same run.
+  [Run 47613173660](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47613173660)
+- **API (task), passed.** The API suites and the connected Worker browser suite passed,
+  including the homepage cases.
+  [Run 47613173650](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47613173650)
+
+### Captures
+
+The connected production Worker wrote eight full-page PNGs, 1280×3253 on desktop and
+360×4045 on a 360 px phone, in both themes and both motion settings. The hero shows
+the live fixture totals, 24 open jobs and 14 companies. Sign up and Sign in are on
+the first screen. The sections and the rings, sheets, and panels illustrations are
+in the page.
+[Connected captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47613173650/artifacts)
+
+The compact Release H page from `c50e440` is in the same web run, eight PNGs at
+1280×900 and 360×1215. That page fits the hero and the small how-it-works panel in
+one desktop screen.
+[Compact comparison captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47613173660/artifacts)
+
+### Build size and mobile paint
+
+The empty production output totals **685,612** bytes. The homepage HTML in the paint
+sample was 79,944 bytes. Five cold Chromium 156.0.8078.4 navigations measured LCP at
+576, 560, 568, 552, and 564 ms, median **564 ms**. The sample used a 360×800 viewport,
+device pixel ratio 2, 4× CPU slowdown, 150 ms latency, 1.6 Mbit/s down and 0.75 Mbit/s
+up, against the loopback production Worker with the empty fallback and no API.
+[Performance artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47613173660/artifacts)
+
+Dated and cached freshness wording is covered by `stats.test.ts` and `stats-home.spec.ts`
+in these same runs. The connected screenshot's fixture returned counts without an age.
