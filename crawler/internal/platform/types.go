@@ -49,6 +49,7 @@ const (
 	Eightfold       = "eightfold"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
+	Recruitee       = "recruitee"
 )
 
 // Explicit site keys select paginated India readers within the JSON-LD source.
@@ -69,6 +70,9 @@ var (
 	zohoHost      = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.zohorecruit\.(?:com|in)$`)
 	zohoPortal    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	freshteamHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.freshteam\.com$`)
+	// Recruitee boards are the company's own careers host. The label is
+	// lower-case so the XML request host cannot change by case.
+	recruiteeHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.recruitee\.com$`)
 )
 
 // kekaReserved labels are Keka's own sites, not a customer careers tenant.
@@ -78,6 +82,16 @@ var (
 func kekaReserved(label string) bool {
 	switch label {
 	case "www", "cdn", "careers", "keka", "api", "app", "developers", "help":
+		return true
+	default:
+		return false
+	}
+}
+
+// recruiteeReserved labels are Recruitee's own hosts, not an employer board.
+func recruiteeReserved(label string) bool {
+	switch label {
+	case "www", "api", "app", "help", "support", "status", "docs", "blog", "cdn", "static", "assets", "mail", "careers", "jobs", "offers":
 		return true
 	default:
 		return false
@@ -122,6 +136,9 @@ func (b Board) Valid(platform string) bool {
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Freshteam:
 		return freshteamHost.MatchString(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
+	case Recruitee:
+		label := strings.TrimSuffix(b.Token, ".recruitee.com")
+		return recruiteeHost.MatchString(b.Token) && !recruiteeReserved(label) && b.Tenant == "" && b.Site == "" && b.WD == ""
 	case Workday:
 		return safeToken.MatchString(b.Tenant) && safeToken.MatchString(b.Site) && safeWD.MatchString(b.WD)
 	case Keka:

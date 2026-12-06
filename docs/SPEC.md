@@ -279,6 +279,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
   exception to D-092. Remove the affected board promptly if Freshworks or the employer objects.
   Darwinbox stays paused. The survey found a sign-in handoff at `/robots.txt` for every checked origin.
+  **02c-11.** Recruitee boards use the lowercase company host `{label}.recruitee.com` as `token` and read
+  `GET /api/offers.xml` with the shared HTTP client. No Careers API token is sent. The reader keeps stable
+  numeric offer ids, rows whose `status` is `published`, `published-at`, the description, locations,
+  workplace flags and career links on that same host. A remote flag does not make a job India-eligible.
+  An empty, malformed, unauthorized, challenged or rate-limited document fails the board and does not
+  expire stored jobs. Migration 026 admits `recruitee`. Migration 025 stays reserved and is not created.
+  This change does not enroll a board.
   **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
   Qualcomm. A board generally needs a complete, permitted India-tech crawl to qualify. The Phenom
   audit follow-up accepts a rerun that reads at least 95% of the declared India list with HTTP 200

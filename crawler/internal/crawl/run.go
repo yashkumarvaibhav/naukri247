@@ -29,6 +29,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/keka"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/lever"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/recruitee"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workable"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/workday"
@@ -421,6 +422,8 @@ func connector(name string) (platform.Source, bool) {
 		return phenom.Source{}, true
 	case platform.Freshteam:
 		return freshteam.Source{}, true
+	case platform.Recruitee:
+		return recruitee.Source{}, true
 	case platform.Keka:
 		return keka.Source{}, true
 	case platform.ZohoRecruit:

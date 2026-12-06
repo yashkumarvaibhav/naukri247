@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<offers type="array">
+  <offer>
+    <id type="integer">5100670</id>
+    <title>Software Engineer</title>
+    <status>published</status>
+    <published-at type="datetime">2026-10-15 11:29:55 UTC</published-at>
+    <created-at type="datetime">2026-10-01 09:00:00 UTC</created-at>
+    <department>Engineering</department>
+    <company-name>Acme Labs</company-name>
+    <company_name>Acme Labs</company_name>
+    <description><![CDATA[<p>Build Go services for the synthetic Acme board.</p>]]></description>
+    <requirements><![CDATA[<p>Go and PostgreSQL.</p>]]></requirements>
+    <country>India</country>
+    <country-code>IN</country-code>
+    <state-name>Maharashtra</state-name>
+    <city>Mumbai</city>
+    <location>Mumbai, Maharashtra, India</location>
+    <remote type="boolean">false</remote>
+    <hybrid type="boolean">false</hybrid>
+    <on-site type="boolean">true</on-site>
+    <employment-type-code>fulltime</employment-type-code>
+    <slug>software-engineer</slug>
+    <careers-url>https://acme.recruitee.com/o/software-engineer</careers-url>
+    <careers-apply-url>https://acme.recruitee.com/o/software-engineer/c/new</careers-apply-url>
+    <guid>https://acme.recruitee.com/o/software-engineer</guid>
+    <locations type="array">
+      <location>
+        <id type="integer">93007</id>
+        <city>Mumbai</city>
+        <country>India</country>
+        <country-code>IN</country-code>
+        <state-name>Maharashtra</state-name>
+        <state-code>MH</state-code>
+        <postal-code>400063</postal-code>
+      </location>
+    </locations>
+  </offer>
+  <offer>
+    <id type="integer">5849789</id>
+    <title>Backend Engineer</title>
+    <status>published</status>
+    <published-at type="datetime">2026-12-01 22:31:37 UTC</published-at>
+    <department>Engineering</department>
+    <company-name>Acme Labs</company-name>
+    <description><![CDATA[<p>Run the synthetic API.</p>]]></description>
+    <country-code>IN</country-code>
+    <city>Bangalore</city>
+    <location>Remote job</location>
+    <remote type="boolean">true</remote>
+    <hybrid type="boolean">false</hybrid>
+    <on-site type="boolean">false</on-site>
+    <slug>backend-engineer</slug>
+    <careers-url>https://acme.recruitee.com/o/backend-engineer</careers-url>
+    <locations type="array">
+      <location>
+        <city>Bangalore</city>
+        <country>India</country>
+        <country-code>IN</country-code>
+        <state-name>Karnataka</state-name>
+      </location>
+    </locations>
+  </offer>
+  <offer>
+    <id type="integer">5000001</id>
+    <title>Site Reliability Engineer</title>
+    <status>published</status>
+    <published-at type="datetime">2026-11-02 08:00:00 UTC</published-at>
+    <department>Engineering</department>
+    <company-name>Acme Labs</company-name>
+    <description><![CDATA[<p>Keep the synthetic platform available.</p>]]></description>
+    <location>Worldwide</location>
+    <remote type="boolean">true</remote>
+    <hybrid type="boolean">false</hybrid>
+    <on-site type="boolean">false</on-site>
+    <careers-url>https://acme.recruitee.com/o/site-reliability-engineer</careers-url>
+  </offer>
+  <offer>
+    <id type="integer">5000002</id>
+    <title>Software Engineer</title>
+    <status>published</status>
+    <published-at type="datetime">2026-11-03 08:00:00 UTC</published-at>
+    <company-name>Acme Labs</company-name>
+    <description><![CDATA[<p>Remote only, with no country.</p>]]></description>
+    <remote type="boolean">true</remote>
+    <hybrid type="boolean">false</hybrid>
+    <on-site type="boolean">false</on-site>
+    <careers-url>https://acme.recruitee.com/o/remote-only</careers-url>
+  </offer>
+  <offer>
+    <id type="integer">5000003</id>
+    <title>Software Engineer</title>
+    <status>published</status>
+    <published-at type="datetime">2026-11-04 08:00:00 UTC</published-at>
+    <company-name>Acme Labs</company-name>
+    <description><![CDATA[<p>Austin role.</p>]]></description>
+    <city>Austin</city>
+    <country>United States</country>
+    <country-code>US</country-code>
+    <location>Austin, United States</location>
+    <remote type="boolean">true</remote>
+    <careers-url>https://acme.recruitee.com/o/austin</careers-url>
+  </offer>
+  <offer>
+    <id type="integer">5000004</id>
+    <title>Account Executive</title>
+    <status>published</status>
+    <published-at type="datetime">2026-11-05 08:00:00 UTC</published-at>
+    <department>Finance</department>
+    <company-name>Acme Labs</company-name>
+    <description><![CDATA[<p>Close the synthetic books.</p>]]></description>
+    <city>Mumbai</city>
+    <country-code>IN</country-code>
+    <on-site type="boolean">true</on-site>
+    <remote type="boolean">false</remote>
+    <careers-url>https://acme.recruitee.com/o/accountant</careers-url>
+  </offer>
+  <offer>
+    <id type="integer">5000005</id>
+    <title>Software Engineer</title>
+    <status>closed</status>
+    <published-at type="datetime">2026-09-01 08:00:00 UTC</published-at>
+    <company-name>Acme Labs</company-name>
+    <city>Mumbai</city>
+    <country-code>IN</country-code>
+    <careers-url>https://acme.recruitee.com/o/closed-role</careers-url>
+  </offer>
+  <offer>
+    <id type="integer">5000006</id>
+    <title>Software Engineer</title>
+    <status>draft</status>
+    <company-name>Acme Labs</company-name>
+    <careers-url>https://acme.recruitee.com/o/draft-role</careers-url>
+  </offer>
+</offers>
