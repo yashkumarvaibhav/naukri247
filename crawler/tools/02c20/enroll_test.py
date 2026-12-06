@@ -120,6 +120,7 @@ def prepare(root: Path, seed: str, identities: list[dict[str, str]], receipts: l
     stub = {
         "head": prior,
         "origin": prior,
+        "remote_main": prior,
         "parents": {prior: ""},
         "seeds": {prior: __import__("base64").b64encode(seed.encode()).decode()},
         "index": "",
@@ -448,7 +449,10 @@ def test_happy_and_no_republish(tmp: Path) -> None:
     check(completed.returncode == 0, completed.stderr + completed.stdout)
     state = stub_of(tmp)
     check(state["pushes"] == 1 and state["commits"] == 1 and state["installs"] == 1 and state["crawls"] == 1, state)
-    check(state["source_sha"] == PRIOR, "seed-only wave replaced SOURCE_SHA")
+    push_calls = [call for call in state["calls"] if call[:2] == ["git", "push"]]
+    check(push_calls == [["git", "push", "--porcelain", "origin", "%s:refs/heads/main" % state["head"]]], push_calls)
+    check(any(call[1:4] == ["ls-remote", "origin", "refs/heads/main"] for call in state["calls"]), state["calls"])
+    check(state["remote_main"] == state["head"] and state["source_sha"] == PRIOR, "seed-only wave replaced SOURCE_SHA")
     check(state["boards"] == 11 and state["companies"] == 9 and state["jobs"] == 103, state)
     events = (tmp / "driver" / "events.jsonl").read_text()
     check(events.count("seed_pushed") == 1, events)
@@ -483,6 +487,7 @@ def test_mismatch_schedule_lock_and_ambiguity(tmp: Path) -> None:
     state = stub_of(tmp)
     state["head"] = OTHER
     state["origin"] = OTHER
+    state["remote_main"] = OTHER
     state["parents"] = {OTHER: ""}
     state["seeds"] = {OTHER: state["seeds"][PRIOR]}
     (tmp / "stub-state.json").write_text(json.dumps(state))
@@ -497,14 +502,15 @@ def test_mismatch_schedule_lock_and_ambiguity(tmp: Path) -> None:
     env = one_wave(locked, {"lock": "held"})
     result = run_driver(locked, locked, execute_args(), env)
     check(result.returncode == 3 and "crawl lock" in result.stderr, result.stderr)
-    check(stub_of(locked)["pushes"] == 0, "a held lock still pushed")
+    check(stub_of(locked)["pushes"] == 1 and stub_of(locked)["installs"] == 0, "a held lock blocked the seed push or installed anyway: %s" % stub_of(locked))
 
     window = tmp / "window"
     window.mkdir()
     env = one_wave(window)
     result = run_driver(window, window, execute_args(now="2026-12-06T05:16:00+05:30"), env)
     check(result.returncode == 3 and "15 minute" in result.stderr, result.stderr)
-    check(stub_of(window)["calls"] == [], "a closed window still invoked a command: %s" % stub_of(window)["calls"])
+    check(stub_of(window)["pushes"] == 1 and stub_of(window)["installs"] == 0, stub_of(window))
+    check(not any(call[0] == "remote" for call in stub_of(window)["calls"]), "a closed window contacted the VM: %s" % stub_of(window)["calls"])
 
     dirty = tmp / "dirty"
     dirty.mkdir()
@@ -528,6 +534,34 @@ def test_mismatch_schedule_lock_and_ambiguity(tmp: Path) -> None:
     again = run_driver(ambiguous, ambiguous, execute_args(), env)
     check(again.returncode == 6 and "earlier push" in again.stderr, again.stderr)
     check(stub_of(ambiguous)["pushes"] == 1 and stub_of(ambiguous)["installs"] == 0, stub_of(ambiguous))
+    check(stub_of(ambiguous)["remote_main"] == PRIOR, "an ambiguous push moved main")
+
+    moved = tmp / "moved"
+    moved.mkdir()
+    env = one_wave(moved)
+    state = stub_of(moved)
+    state["remote_main"] = OTHER
+    (moved / "stub-state.json").write_text(json.dumps(state))
+    result = run_driver(moved, moved, execute_args(), env)
+    check(result.returncode == 4 and "No push was made" in result.stderr, result.stderr)
+    check(stub_of(moved)["pushes"] == 0 and stub_of(moved)["commits"] == 0, "a moved main was still committed")
+
+    resume = tmp / "resume-push"
+    resume.mkdir()
+    env = one_wave(resume, {"ci": "pending"})
+    first = run_driver(resume, resume, execute_args(), env)
+    check(first.returncode == 5, first.stderr)
+    state = stub_of(resume)
+    check(state["pushes"] == 1 and state["remote_main"] == state["head"], state)
+    state["origin"] = PRIOR
+    (resume / "stub-state.json").write_text(json.dumps(state))
+    driver_state = json.loads((resume / "driver" / "state.json").read_text())
+    driver_state["stage"] = "committed"
+    driver_state["push_ambiguous"] = True
+    (resume / "driver" / "state.json").write_text(json.dumps(driver_state))
+    second = run_driver(resume, resume, execute_args(), env)
+    check(second.returncode == 5 and "earlier push" not in second.stderr, second.stderr)
+    check(stub_of(resume)["pushes"] == 1 and stub_of(resume)["installs"] == 0, stub_of(resume))
 
 
 def test_manifest_immutable_and_losses(tmp: Path) -> None:

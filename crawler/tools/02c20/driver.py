@@ -74,6 +74,19 @@ RECRUITEE_RESERVED = {
 }
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def porcelain_updates(text: str) -> list[tuple[str, str]]:
+    """Machine-readable git push --porcelain ref updates. Human output is ignored."""
+    updates = []
+    for line in text.splitlines():
+        if len(line) < 2 or line[1] != "\t":
+            continue
+        spec = line[2:].split("\t", 1)[0]
+        _src, sep, dst = spec.partition(":")
+        if sep and dst:
+            updates.append((line[0], dst))
+    return updates
 OPEN_STAGES = {
     "planned", "committed", "pushed", "ci_green", "installed", "crawling", "crawled",
 }
@@ -1000,14 +1013,20 @@ class Driver:
 
     def advance(self) -> int:
         if self.state.get("push_ambiguous"):
-            self.fail(
-                6,
-                "Write ambiguity: an earlier push did not name a single main update. "
-                "Inspect origin/main before resuming. This wave was not installed.",
-            )
+            commit = self.state.get("candidate_commit") or ""
+            if SHA40.fullmatch(commit) and self.remote_main() == commit:
+                self.state["push_ambiguous"] = False
+                self.state["stage"] = "pushed"
+                self.save()
+                self.event("seed_pushed", {"commit": commit, "confirmed": "ls-remote"})
+            else:
+                self.fail(
+                    6,
+                    "Write ambiguity: an earlier push did not name a single main update. "
+                    "Inspect origin/main before resuming. This wave was not installed.",
+                )
         stage = self.state.get("stage")
         if stage in {"planned", "committed"}:
-            self.preflight()
             self.commit_and_push()
             stage = self.state["stage"]
         if stage == "pushed":
@@ -1059,45 +1078,64 @@ class Driver:
                 % (live_seed, manifest["wave_id"], manifest["prior_seed_sha256"]),
             )
 
+    def remote_main(self) -> str:
+        result = self.run([self.command("git"), "ls-remote", "origin", "refs/heads/main"])
+        if result.code != 0:
+            detail = (result.err or result.out).decode().strip()
+            self.fail(6, "git ls-remote origin refs/heads/main failed: %s" % detail)
+        lines = [line for line in result.text.splitlines() if line.strip()]
+        if len(lines) != 1 or "\t" not in lines[0]:
+            self.fail(6, "Write ambiguity: git ls-remote did not return exactly one refs/heads/main id.")
+        sha, ref = lines[0].split("\t", 1)
+        if ref.strip() != "refs/heads/main" or not SHA40.fullmatch(sha):
+            self.fail(6, "Write ambiguity: git ls-remote returned %r." % lines[0])
+        return sha
+
+    def confirm_pushed(self, commit: str) -> None:
+        self.state["push_ambiguous"] = False
+        self.state["candidate_commit"] = commit
+        self.state["stage"] = "pushed"
+        self.save()
+        self.event("seed_pushed", {"commit": commit})
+
     def commit_and_push(self) -> None:
         manifest = self.manifest
         head = self.git("rev-parse", "HEAD").text.strip()
         origin = self.git("rev-parse", "origin/main").text.strip()
+        remote = self.remote_main()
         shown = self.git("show", "HEAD:data/seed_boards.csv").out
         shown_hash = sha256_bytes(shown)
         candidate = manifest["candidate_seed_sha256"]
         prior = manifest["prior_commit"]
         if shown_hash == candidate and head != prior:
             parent = self.git("rev-parse", "HEAD^").text.strip()
-            if parent != prior or origin not in {prior, head}:
+            if parent != prior or origin not in {prior, head} or remote not in {prior, head}:
                 self.fail(4, "Drift: candidate commit %s is not a direct child of prior %s." % (head, prior))
             self.state["candidate_commit"] = head
             self.state["stage"] = "committed"
             self.save()
-        elif head != prior or origin != prior or shown_hash != manifest["prior_seed_sha256"]:
+        elif head != prior or origin != prior or remote != prior or shown_hash != manifest["prior_seed_sha256"]:
             self.fail(
                 4,
                 "Drift: HEAD is %s and origin/main is %s; frozen wave %s expected prior %s. No push was made."
-                % (head, origin, manifest["wave_id"], prior),
+                % (head, remote, manifest["wave_id"], prior),
             )
         if self.state.get("stage") != "committed":
             self.write_candidate_and_commit()
         if self.state.get("stage") == "pushed":
             return
         commit = self.state["candidate_commit"]
-        origin = self.git("rev-parse", "origin/main").text.strip()
-        if origin == commit:
-            self.state["stage"] = "pushed"
-            self.save()
+        remote = self.remote_main()
+        if remote == commit:
+            self.confirm_pushed(commit)
             return
-        if origin != prior:
-            self.fail(4, "Drift: origin/main is %s, expected prior %s. No further push was made." % (origin, prior))
+        if remote != prior:
+            self.fail(4, "Drift: origin/main is %s, expected prior %s. No further push was made." % (remote, prior))
         pushed = self.run([
-            self.command("git"), "push", "origin", "%s:refs/heads/main" % commit,
+            self.command("git"), "push", "--porcelain", "origin", "%s:refs/heads/main" % commit,
         ])
-        stdout = pushed.out.decode()
-        arrows = [line for line in stdout.splitlines() if "->" in line]
-        if pushed.code != 0 or len(arrows) != 1 or commit not in arrows[0] or "-> main" not in arrows[0]:
+        updates = porcelain_updates(pushed.out.decode())
+        if pushed.code != 0 or updates not in ([(" ", "refs/heads/main")], [("=", "refs/heads/main")]):
             self.state["push_ambiguous"] = True
             self.save()
             detail = (pushed.err or pushed.out).decode().strip()
@@ -1106,14 +1144,12 @@ class Driver:
                 "Write ambiguity: git push did not report exactly one update of %s to main. %s "
                 "Inspect origin/main before resuming. This wave was not installed." % (commit, detail),
             )
-        origin = self.git("rev-parse", "origin/main").text.strip()
-        if origin != commit:
+        remote = self.remote_main()
+        if remote != commit:
             self.state["push_ambiguous"] = True
             self.save()
-            self.fail(6, "Write ambiguity: origin/main is %s after the push, not %s." % (origin, commit))
-        self.state["stage"] = "pushed"
-        self.save()
-        self.event("seed_pushed", {"commit": commit})
+            self.fail(6, "Write ambiguity: origin/main is %s after the push, not %s." % (remote, commit))
+        self.confirm_pushed(commit)
 
     def write_candidate_and_commit(self) -> None:
         manifest = self.manifest

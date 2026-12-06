@@ -126,24 +126,33 @@ def git(state: dict, argv: list[str]) -> None:
         save(state)
         print(new)
         return
-    if argv[:2] == ["push", "origin"] and len(argv) == 3 and argv[2].endswith(":refs/heads/main"):
-        sha = argv[2].split(":", 1)[0]
+    if argv[:2] == ["ls-remote", "origin"] and argv[2:] == ["refs/heads/main"]:
+        print("%s\trefs/heads/main" % state.get("remote_main", state["origin"]))
+        return
+    if argv[:3] == ["push", "--porcelain", "origin"] and len(argv) == 4 and argv[3].endswith(":refs/heads/main"):
+        sha = argv[3].split(":", 1)[0]
         state["pushes"] = state.get("pushes", 0) + 1
         save(state)
+        parent = state.get("remote_main", state["origin"])
+        # Real git writes the human line to stderr and abbreviates both SHAs.
+        print("To https://github.com/yashkumarvaibhav/naukri247.git", file=sys.stderr)
+        print("   %s..%s  %s -> main" % (parent[:12], sha[:12], sha[:12]), file=sys.stderr)
         if scenario.get("push_ambiguous"):
-            print("To https://github.com/yashkumarvaibhav/naukri247.git")
-            print("   %s..%s  %s -> main" % (state["origin"], sha, sha))
-            print("   %s..%s  %s -> release/x" % (state["origin"], "c" * 40, "c" * 40))
+            print(" \t%s:refs/heads/main\t%s..%s" % (sha, parent[:12], sha[:12]))
+            print(" \t%s:refs/heads/main\t%s..%s" % ("c" * 40, "c" * 12, "d" * 12))
+            print("Done")
             return
         if sha != state["head"]:
             fail(1, "push sha is not HEAD")
-        if state["origin"] not in {state["parents"].get(sha, ""), sha}:
+        if parent not in {state["parents"].get(sha, ""), sha}:
+            print("!\t%s:refs/heads/main\t[rejected] (non-fast-forward)" % sha)
+            print("Done")
             fail(1, "origin/main is not the parent")
-        parent = state["origin"]
         state["origin"] = sha
+        state["remote_main"] = sha
         save(state)
-        print("To https://github.com/yashkumarvaibhav/naukri247.git")
-        print("   %s..%s  %s -> main" % (parent, sha, sha))
+        print(" \t%s:refs/heads/main\t%s..%s" % (sha, parent[:12], sha[:12]))
+        print("Done")
         return
     fail(2, "unexpected git argv: %s" % argv)
 

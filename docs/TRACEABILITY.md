@@ -9,9 +9,10 @@ the code is and which tests prove it. Auditors check it against the code._
   first-witness receipt, an explicitly verified official employer, and a permitted route on the fixed
   twelve-system queue. Status `ok` with a positive tech count stays eligible when the 02c-17 verifier
   marks an intentional stop as truncated. A capped receipt with no witness stays out. It appends those rows to `data/seed_boards.csv`, pushes one main commit, and
-  installs only that checked seed. The shared crawl lock, the 15-minute buffer before 05:30, 13:30 and
-  21:30 IST, and the task directory `app/02c-20-rolling-onboarding` keep the wave off the scheduled crawl
-  and off website or API deploys. `enroll_test.py` covers eligible, duplicate, held, partial, failed,
+  installs only that checked seed. The shared crawl lock and the 15-minute buffer before 05:30, 13:30 and
+  21:30 IST apply at install and crawl, after the seed push. The push is confirmed with `git push --porcelain`
+  and `git ls-remote` for `refs/heads/main`. The task directory `app/02c-20-rolling-onboarding` keeps the
+  wave off website or API deploys. `enroll_test.py` covers eligible, duplicate, held, partial, failed,
   retry, mismatch, resume, and reconciliation with command stubs. No production run in this round.
   [02c-20 report](reports/02c-20-rolling-onboarding-runner.md).
 
