@@ -45,6 +45,7 @@ func TestRepositoryCompanyDisplayNames(t *testing.T) {
 		"jobs.ashbyhq.com/adaption":          "adaption",
 		"jobs.ashbyhq.com/qlub":              "qlub",
 		"jobs.ashbyhq.com/quadric":           "quadric",
+		"project44.com":                     "project44",
 	}
 	byDomain := make(map[string]string)
 	for i, board := range boards {

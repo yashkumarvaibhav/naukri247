@@ -8,3 +8,11 @@
 - Zeta Global, Greenhouse `zetaglobal`. The company careers list and board show matching Bengaluru engineering roles. [Employer careers page](https://www.zetaglobal.com/en-gb/about/join-our-team/) · [Greenhouse board](https://job-boards.greenhouse.io/zetaglobal)
 
 Other candidates remain in the rolling enrollment queue for employer and alias confirmation. Recruitee and Teamtailor readers are part of the release candidate; the first four seed rows use existing readers.
+
+## Three further existing-reader boards
+
+Each has an earlier live India-tech receipt and a link to the Lever board from the employer’s careers page. The read-only production identity check found no existing company domain or board match.
+
+- Hevo Data, Lever `hevodata`. [Hevo careers](https://hevodata.com/careers/)
+- Portcast, Lever `portcast`. [Portcast careers](https://www.portcast.io/careers)
+- Safe Security, Lever `safe`. [Safe Security jobs](https://jobs.safe.security/)
