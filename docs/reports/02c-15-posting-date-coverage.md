@@ -3,7 +3,8 @@
 ## Progress
 
 - Branch `task/02c-15-posting-date-coverage` starts from `2de352578c614cfdb8c60b8e0e25f3250855db05`.
-- Parser, detail, crawl and persistence changes are `76f97365559d00a90676296243edb6b3fe888629`.
+- Parser, detail, crawl and persistence changes started at `76f97365559d00a90676296243edb6b3fe888629`.
+- The recovery-flag fix is `0a8671fa9300b0bb13baaa50163ea2193a2c73dc`.
 - Crawler GitHub Actions passed on that SHA. The run URL is in Verification.
 - A normal crawl no longer adds a detail request for an already-known undated Freshteam or Zoho listing. `--recover-publication-dates` is the bounded pass.
 - Production rows, seeds, schedules, merge and release stay outside this task.
@@ -62,7 +63,9 @@ Tests are synthetic and use the normal crawl path against GitHub Actions Postgre
 - `TestZohoDetailFillsNullPublicationDate` leaves a 304 and a later ordinary full list undated, fills `2024-05-16` from the recovery detail without replacing the list description, and keeps that date when a later list omits it and changes the title.
 - `TestKekaSentinelStaysUnknownAndRealDateFillsNull` leaves the sentinel unknown through a 304, fills only the null row from a later real `publishedOn`, refuses a different later timestamp, keeps the date when a sentinel arrives with a new description, and keeps it through a following 304. The dated peer is unchanged.
 
-The first implementation passed on `76f97365559d00a90676296243edb6b3fe888629` ([run 47637094120](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47637094120)). That run does not include the recovery-flag fix. The crawler run for this fix is recorded below once it finishes. API and web workflows are unchanged. The recovery command block parses with `bash -n`.
+The first implementation passed on `76f97365559d00a90676296243edb6b3fe888629` ([run 47637094120](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47637094120)). That run does not include the recovery-flag fix.
+
+**Crawler passed** for the fix on `0a8671fa9300b0bb13baaa50163ea2193a2c73dc`. `gh run view 47638743108` reports `success` for that SHA. The job `crawler / test` completed in 3m46s: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race` with PostgreSQL 18, the classifier benchmark, extraction sample, company calibration timings, and Linux amd64 and arm64 builds. [Crawler Actions run 47638743108](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47638743108). API and web workflows did not run. The recovery command block parses with `bash -n`. This report's CI paragraph is a later docs-only commit; `crawler/`, `data/` and `.github/` are unchanged since `0a8671f`.
 
 ## Bounded recovery proposal
 
