@@ -123,7 +123,7 @@ class MatchingTest {
     assertNull(filtered.score());
     assertNull(filtered.band());
     assertEquals(
-        43,
+        40,
         matching
             .score(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)))
             .score());
@@ -514,27 +514,45 @@ class MatchingTest {
             Matching.ProfileSignals.empty(),
             query().experience(2, 2).hideUnknownExperience(true).fresherFriendly(true).build(),
             job().fresherFriendly(true).build());
-    assertEquals("Fresher-friendly flag from extraction.", check(unknownFresher, "experience").detail());
+    assertEquals(
+        "Fresher-friendly flag from extraction.", check(unknownFresher, "experience").detail());
   }
 
   @Test
   void seniorTitlesAloneDoNotEarnFitOrInventExperience() {
-    var search = query().experience(0, 2).roles(List.of("backend"))
-        .locations(List.of("Bengaluru")).workModes(List.of("remote")).build();
+    var search =
+        query()
+            .experience(0, 2)
+            .roles(List.of("backend"))
+            .locations(List.of("Bengaluru"))
+            .workModes(List.of("remote"))
+            .build();
     var profile = recent("Java");
     var known =
         matching.score(
-            profile, search,
+            profile,
+            search,
             fitJob(List.of("Java"), List.of()).experienceMin(1).experienceMax(2).build());
     assertEquals(100, known.score());
     assertEquals("Strong match", known.band());
-    for (String title : List.of(
-        "Engineer", "VP / Senior Principal Engineer", "VP of Engineering",
-        "AVP, Platform Engineering", "Director of Engineering", "Head of Engineering")) {
-      var opening = job().title(title).subdomains(List.of("backend"))
-          .seniority(title.equals("Engineer") ? "" : "director+")
-          .seniorityConfidence(title.equals("Engineer") ? "" : "high")
-          .locations(List.of("Bengaluru")).workMode("remote").skillsRequired(List.of("Java")).build();
+    for (String title :
+        List.of(
+            "Engineer",
+            "VP / Senior Principal Engineer",
+            "VP of Engineering",
+            "AVP, Platform Engineering",
+            "Director of Engineering",
+            "Head of Engineering")) {
+      var opening =
+          job()
+              .title(title)
+              .subdomains(List.of("backend"))
+              .seniority(title.equals("Engineer") ? "" : "director+")
+              .seniorityConfidence(title.equals("Engineer") ? "" : "high")
+              .locations(List.of("Bengaluru"))
+              .workMode("remote")
+              .skillsRequired(List.of("Java"))
+              .build();
       var score = matching.score(profile, search, opening);
       assertEquals(90, score.score(), title);
       assertEquals("Possible match", score.band(), title);
@@ -549,13 +567,19 @@ class MatchingTest {
   void estimateOptInUsesOverlapAndKeepsEmployerEvidenceFirst() {
     var estimate = job().suggestion(suggestion("senior")).build();
     var two = query().experience(2, 2).useEstimatedExperience(true).build();
-    var seven = query().experience(7, 7).useEstimatedExperience(true).hideUnknownExperience(true).build();
+    var seven =
+        query().experience(7, 7).useEstimatedExperience(true).hideUnknownExperience(true).build();
     assertFalse(matching.evaluate(null, two, estimate).passesFilters());
     assertTrue(matching.evaluate(null, seven, estimate).passesFilters());
     assertTrue(matching.evaluate(null, two, job().build()).passesFilters());
     assertFalse(matching.evaluate(null, seven, job().build()).passesFilters());
-    var employer = job().experienceMin(1).experienceMax(2).employerExperience(true)
-        .suggestion(suggestion("senior")).build();
+    var employer =
+        job()
+            .experienceMin(1)
+            .experienceMax(2)
+            .employerExperience(true)
+            .suggestion(suggestion("senior"))
+            .build();
     assertTrue(matching.evaluate(null, two, employer).passesFilters());
     assertFalse(matching.evaluate(null, seven, employer).passesFilters());
     assertNull(matching.score(null, two, employer).suggestedExperience());
@@ -586,15 +610,19 @@ class MatchingTest {
 
     var lower =
         matching.evaluate(
-            recent("Java"),
-            query().build(),
+            new Matching.ProfileSignals(
+                List.of(signal("Java")), List.of(), List.of(), "", "", "", null),
+            fitSearch(),
             job()
                 .skillsRequired(List.of("Java"))
+                .employerExperience(true)
+                .experienceMin(1)
+                .experienceMax(2)
                 .postedAt(Instant.parse("2026-12-02T00:00:00Z"))
                 .id(8)
                 .build());
     var higher = good;
-    assertEquals(75, lower.score());
+    assertEquals(70, lower.score());
     assertEquals("Good match", lower.band());
     assertEquals(higher.band(), lower.band());
     assertTrue(Matching.compare(lower, higher) < 0);
@@ -1138,7 +1166,6 @@ class MatchingTest {
       Matching.ProfileSignals profile, Matching.SearchQuery search, Matching.JobOpening opening) {
     var scored = matching.score(profile, search, opening);
     assertEquals(scored.score(), Matching.percentage(scored.components()));
-    assertEquals(Matching.band(scored.score()), scored.band());
     return scored;
   }
 

@@ -272,7 +272,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       const label = workspace.years(min, max, "year");
       add("experience", "fit " + label.toLowerCase() + " of experience", label, null);
     }
-    flag("fresherFriendly", "also include fresher-friendly roles outside your experience range", "Include fresher-friendly");
+    flag("fresherFriendly", "also include fresher-friendly roles without usable experience years", "Include fresher-friendly");
     flag("useEstimatedExperience", "can use estimated years where employers give none", "Use estimated years");
     flag("hideUnknownExperience", "have usable experience years", "Experience years required");
     const option = (key: string, value: string) => form.querySelector<HTMLInputElement>(`[name="${key}"][value="${value}"]`)?.parentElement?.textContent?.trim() ?? value;

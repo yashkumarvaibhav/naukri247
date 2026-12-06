@@ -294,14 +294,17 @@ final class MatchingJobsRead {
       experienceBounds(args, query);
     } else eligibility.append("TRUE");
     if (query.useEstimatedExperience()) {
-      // The published view already checks source, confidence and absence of employer facts.
-      // Match the remaining calibration receipt against the scorer's accepted bands.
+      // The published view checks source, confidence, bounded numeric years and employer absence.
+      // Validate the remaining fields of each calibration receipt.
       eligibility
-          .append(" WHEN suggested_label = ? AND suggested_method = ? AND suggested_evidence_date = ?")
+          .append(" WHEN suggested_label = ? AND ((suggested_method = ? AND suggested_evidence_date = ?")
           .append(" AND (suggested_cohort,suggested_min,suggested_max,suggested_employers,suggested_posts)")
           .append(" IN (")
           .append(String.join(",", Collections.nCopies(CALIBRATED.size(), "(?,?,?,?,?)")))
-          .append(") THEN ");
+          .append(")) OR (suggested_method = ? AND suggested_cohort = ANY (?::text[])")
+          .append(" AND suggested_employers = 1 AND suggested_posts >= ?")
+          .append(" AND suggested_evidence_date ~ ?")
+          .append(" AND pg_input_is_valid(suggested_evidence_date, 'date'))) THEN ");
       Collections.addAll(
           args,
           Matching.SuggestedExperience.LABEL,
@@ -310,6 +313,12 @@ final class MatchingJobsRead {
       for (var band : CALIBRATED)
         Collections.addAll(
             args, band.cohort(), band.minYears(), band.maxYears(), band.evidenceEmployers(), band.evidencePosts());
+      Collections.addAll(
+          args,
+          Matching.SuggestedExperience.COMPANY_METHOD,
+          array(Matching.SuggestedExperience.TITLE_COHORTS),
+          Matching.SuggestedExperience.COMPANY_MIN_POSTS,
+          "^" + Matching.SuggestedExperience.DATE_PATTERN + "$");
       if (bounded) {
         eligibility.append("suggested_min <= ? AND suggested_max >= ?");
         experienceBounds(args, query);

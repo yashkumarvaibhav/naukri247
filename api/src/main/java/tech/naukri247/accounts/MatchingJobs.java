@@ -176,8 +176,7 @@ final class MatchingJobs {
       card.put("stipend", job.stipend());
       card.put("matchPercent", score);
       int band = snapshot.bands[job.position()];
-      if (!current.experienceVerified())
-        band = Math.max(band, Matching.bandRank("Possible match"));
+      if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
       card.put("band", Matching.bandAt(band));
       card.put("experienceUnverified", !current.experienceVerified());
       // A listing can be edited during paging. Only explain a score supported by its current facts.
@@ -265,8 +264,8 @@ final class MatchingJobs {
       boolean hasShowMore) {}
 
   /**
-   * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes. Account,
-   * version, and filter MAC stay internal. No profile documents, cards, or explanations.
+   * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes.
+   * Account, version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {
     private final SequencedMap<String, Snapshot> entries = new LinkedHashMap<>();

@@ -845,7 +845,7 @@ public class Matching {
 
   /**
    * Calibrated title-cohort years from {@code details.suggested_experience}. {@link #accepted()} is
-   * the 2026-12-02 crawler receipt: label, source, confidence, method, evidence, and band.
+   * the crawler receipt: label, source, confidence, method, evidence, and band.
    */
   public record SuggestedExperience(
       int minYears,
@@ -863,6 +863,11 @@ public class Matching {
     static final String CONFIDENCE = "medium";
     static final String METHOD = "employer-median nearest-rank middle half";
     static final String EVIDENCE_DATE = "2026-12-02";
+    static final String COMPANY_METHOD = "company ladder nearest-rank middle half";
+    static final int COMPANY_MIN_POSTS = 5;
+    static final String DATE_PATTERN = "[0-9]{4}-[0-9]{2}-[0-9]{2}";
+    static final List<String> TITLE_COHORTS =
+        List.of("intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+");
 
     private record Band(int min, int max, int employers, int posts) {}
 
@@ -892,13 +897,25 @@ public class Matching {
     }
 
     public boolean accepted() {
+      if (!LABEL.equals(label) || !SOURCE.equals(source) || !CONFIDENCE.equals(confidence)) {
+        return false;
+      }
+      if (COMPANY_METHOD.equals(method)) {
+        return minYears >= 0
+            && minYears <= maxYears
+            && maxYears <= 60
+            && TITLE_COHORTS.contains(cohort)
+            && evidenceEmployers == 1
+            && evidencePosts >= COMPANY_MIN_POSTS
+            && evidenceDate != null
+            && evidenceDate.matches(DATE_PATTERN)
+            && !evidenceDate.startsWith("0000-")
+            && parseDate(evidenceDate) != null;
+      }
       Band band = BANDS.get(cohort);
       return band != null
           && minYears == band.min
           && maxYears == band.max
-          && LABEL.equals(label)
-          && SOURCE.equals(source)
-          && CONFIDENCE.equals(confidence)
           && METHOD.equals(method)
           && EVIDENCE_DATE.equals(evidenceDate)
           && evidenceEmployers == band.employers
@@ -993,7 +1010,8 @@ public class Matching {
           "experience",
           "Employer asks for " + years(stated) + ", outside your " + searchYears(search) + ".");
     }
-    SuggestedExperience estimate = search.useEstimatedExperience() ? usableSuggestion(opening) : null;
+    SuggestedExperience estimate =
+        search.useEstimatedExperience() ? usableSuggestion(opening) : null;
     if (estimate != null) {
       YearRange range = new YearRange(estimate.minYears(), estimate.maxYears());
       String label = estimate.label() + " " + years(range);
@@ -1475,11 +1493,8 @@ public class Matching {
 
   private static String seniorityKey(String raw) {
     if (raw == null) return "";
-    return switch (raw.strip().toLowerCase(Locale.ROOT)) {
-      case "intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+" ->
-          raw.strip().toLowerCase(Locale.ROOT);
-      default -> "";
-    };
+    String key = raw.strip().toLowerCase(Locale.ROOT);
+    return SuggestedExperience.TITLE_COHORTS.contains(key) ? key : "";
   }
 
   private static String seniorityLabel(String key) {

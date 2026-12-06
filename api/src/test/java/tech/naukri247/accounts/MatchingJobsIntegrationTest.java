@@ -278,11 +278,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void followsProfileYearsAcrossSavedDefaultsAndKeepsLegacyBounds() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    var old = searchData(200, "PUT", "/default", person,
-        """
-        {"version":0,"filters":{"experienceMin":null,"experienceMax":2,"locations":["Pune"],"sort":"newest"}}
-        """);
-    db.update("UPDATE app.search_preferences SET filters=filters-'useEstimatedExperience' WHERE user_id=?", person.id);
+    var old =
+        searchData(
+            200,
+            "PUT",
+            "/default",
+            person,
+            """
+            {"version":0,"filters":{"experienceMin":null,"experienceMax":2,"locations":["Pune"],"sort":"newest"}}
+            """);
+    db.update(
+        "UPDATE app.search_preferences SET filters=filters-'useEstimatedExperience' WHERE"
+            + " user_id=?",
+        person.id);
     save(person, 1, "Go", 7);
     var library = searchData(200, "GET", "/preferences", person, null);
     assertEquals(7.0, library.path("profileExperienceYears").asDouble());
@@ -291,20 +299,32 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(2, legacy.path("experienceMax").asInt());
     assertFalse(legacy.has("useEstimatedExperience"));
 
-    var restored = searchData(200, "PUT", "/default", person,
-        """
-        {"version":%d,"filters":{"locations":["Pune"],"sort":"newest","useEstimatedExperience":true}}
-        """.formatted(old.path("version").asLong()));
+    var restored =
+        searchData(
+            200,
+            "PUT",
+            "/default",
+            person,
+            """
+            {"version":%d,"filters":{"locations":["Pune"],"sort":"newest","useEstimatedExperience":true}}
+            """
+                .formatted(old.path("version").asLong()));
     var values = restored.path("filters");
     assertFalse(values.has("experienceMin"));
     assertFalse(values.has("experienceMax"));
     assertEquals("pune", values.path("locations").get(0).asText());
     assertEquals("newest", values.path("sort").asText());
     assertTrue(values.path("useEstimatedExperience").asBoolean());
-    var named = searchData(201, "POST", "/saved", person,
-        """
-        {"name":"Open upper limit","filters":{"experienceMin":5,"useEstimatedExperience":true}}
-        """).path("filters");
+    var named =
+        searchData(
+                201,
+                "POST",
+                "/saved",
+                person,
+                """
+                {"name":"Open upper limit","filters":{"experienceMin":5,"useEstimatedExperience":true}}
+                """)
+            .path("filters");
     assertEquals(5, named.path("experienceMin").asInt());
     assertTrue(named.path("experienceMax").isNull());
     assertTrue(named.path("useEstimatedExperience").asBoolean());
@@ -314,22 +334,52 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100002, "Pune", 1, 2, GO);
       job(c, 100003, "Pune", null, null, GO);
     }
-    assertEquals(Set.of("100001", "100002", "100003"), Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
+    assertEquals(
+        Set.of("100001", "100002", "100003"),
+        Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
     save(person, 2, "Go");
-    assertEquals(Set.of("100002", "100003"), Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
+    assertEquals(
+        Set.of("100002", "100003"),
+        Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
     var today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
     var profile = searches.matchingProfile(person.id, today);
     var digest = searches.effectiveDefault(person.id, profile, today).search();
     assertEquals(2, digest.experienceMax());
     assertTrue(digest.useEstimatedExperience());
-    var where = matchingRead.filters(person.id, digest, Matching.ProfileSignals.fromDocument(profile.document()));
-    var candidates = matchingRead.alertCandidates(where, OffsetDateTime.parse("2000-01-01T00:00:00Z"),
-        100000, 100003, 20);
-    assertEquals(List.of(100002L, 100003L), candidates.stream().map(row -> row.opening().id()).toList());
-    var reset = searchData(200, "DELETE", "/default", person,
-        "{\"version\":" + restored.path("version") + "}");
+    var where =
+        matchingRead.filters(
+            person.id, digest, Matching.ProfileSignals.fromDocument(profile.document()));
+    var candidates =
+        matchingRead.alertCandidates(
+            where, OffsetDateTime.parse("2000-01-01T00:00:00Z"), 100000, 100003, 20);
+    assertEquals(
+        List.of(100002L, 100003L), candidates.stream().map(row -> row.opening().id()).toList());
+    var reset =
+        searchData(
+            200, "DELETE", "/default", person, "{\"version\":" + restored.path("version") + "}");
     assertFalse(reset.path("profileFilters").path("useEstimatedExperience").asBoolean());
     assertEquals(2, reset.path("profileFilters").path("experienceMax").asInt());
+  }
+
+  @Test
+  void acceptsValidCompanyCalibrationAndTreatsBadReceiptsAsUnknown() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    String company = SUGGESTION
+        .replace("employer-median nearest-rank middle half", "company ladder nearest-rank middle half")
+        .replace("2026-12-02", "2026-12-04")
+        .replace("\"evidence_employers\":39", "\"evidence_employers\":1")
+        .replace("\"evidence_posts\":100", "\"evidence_posts\":5");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", null, null, company);
+      job(c, 100002, "Pune", null, null, company.replace("2026-12-04", "2026-02-30"));
+      job(c, 100003, "Pune", null, null, company.replace("\"evidence_posts\":5", "\"evidence_posts\":4"));
+    }
+    String optedIn = "\"useEstimatedExperience\":true,\"hideUnknownExperience\":true,";
+    assertTrue(slugs(page(person, search(optedIn + "\"experienceMax\":2", null))).isEmpty());
+    var fits = page(person, search(optedIn + "\"experienceMin\":5,\"experienceMax\":7", null));
+    assertEquals(List.of("100001"), slugs(fits));
+    assertTrue(card(fits, "100001").get("reasons").toString().contains("Naukri24x7 suggested 5–7 years"));
   }
 
   @Test
@@ -400,35 +450,56 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void optInUsesOnlyCalibratedEstimatesAndEmployerRequirementsTakePriority() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       job(c, 100001, "Pune", null, null, SUGGESTION);
       job(c, 100002, "Pune", 2, 2, SUGGESTION);
       job(c, 100003, "Pune", null, null, GO);
-      job(c, 100004, "Pune", null, null, SUGGESTION.replace("\"evidence_posts\":100", "\"evidence_posts\":123"));
+      job(
+          c,
+          100004,
+          "Pune",
+          null,
+          null,
+          SUGGESTION.replace("\"evidence_posts\":100", "\"evidence_posts\":123"));
       job(c, 100005, "Pune", 7, null, GO);
       job(c, 100006, "Pune", 8, null, GO);
       job(c, 100007, "Pune", 4, 8, GO);
       job(c, 100008, "Pune", 5, null, GO);
       job(c, 100009, "Pune", 14, 20, GO);
       job(c, 100010, "Pune", 15, null, GO);
-      s.executeUpdate("UPDATE jobs.jobs SET fresher_friendly=true WHERE id BETWEEN 100005 AND 100010");
+      s.executeUpdate(
+          "UPDATE jobs.jobs SET fresher_friendly=true WHERE id BETWEEN 100005 AND 100010");
     }
     String two = "\"experienceMin\":2,\"experienceMax\":2";
     String optIn = ",\"useEstimatedExperience\":true";
     String hide = ",\"hideUnknownExperience\":true";
-    assertEquals(Set.of("100001", "100002", "100003", "100004"),
+    assertEquals(
+        Set.of("100001", "100002", "100003", "100004"),
         Set.copyOf(slugs(page(person, search(two, null)))));
-    assertEquals(Set.of("100002", "100003", "100004"),
+    assertEquals(
+        Set.of("100002", "100003", "100004"),
         Set.copyOf(slugs(page(person, search(two + optIn, null)))));
     assertEquals(List.of("100002"), slugs(page(person, search(two + optIn + hide, null))));
-    var atSeven = page(person, search("\"experienceMin\":7,\"experienceMax\":7" + optIn + hide, null));
-    assertTrue(card(atSeven, "100001").get("reasons").toString().contains("Naukri24x7 suggested 5–7 years"));
+    var atSeven =
+        page(person, search("\"experienceMin\":7,\"experienceMax\":7" + optIn + hide, null));
+    assertTrue(
+        card(atSeven, "100001")
+            .get("reasons")
+            .toString()
+            .contains("Naukri24x7 suggested 5–7 years"));
     assertEquals(true, card(atSeven, "100001").get("experienceUnverified"));
     assertFalse(slugs(atSeven).contains("100002"));
     assertFalse(slugs(atSeven).contains("100004"));
-    assertEquals(Set.of("100001", "100003", "100004"),
-        Set.copyOf(slugs(page(person,
-            search("\"experienceMin\":0,\"experienceMax\":1,\"fresherFriendly\":true", null)))));
+    assertEquals(
+        Set.of("100001", "100003", "100004"),
+        Set.copyOf(
+            slugs(
+                page(
+                    person,
+                    search(
+                        "\"experienceMin\":0,\"experienceMax\":1,\"fresherFriendly\":true",
+                        null)))));
   }
 
   @Test

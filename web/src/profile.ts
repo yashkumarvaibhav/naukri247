@@ -542,7 +542,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     const mainStack=node("div","",{class:"profile-saved-stack","data-stack":"main"}),supportStack=node("div","",{class:"profile-saved-stack","data-stack":"support"});
     const add=(key:string,title:string,value:unknown)=>{
       const body=key==="summary"?(txt(value)?node("p",txt(value),{class:"entry-text"}):null):sectionBody(key,value);
-      const totals=key==="experience"&&version?experienceTotals(false):null;
+      const totals=key==="experience"&&(body||typeof p.experienceOverride==="number"||c.percent===100)?experienceTotals(false):null;
       if(!body&&!totals){if(!empty.length)firstEmpty=key==="summary"?"basics":key;empty.push(title);return;}
       const weight=mainIds.has(key)?"main":"support";
       const section=node("section","",{class:"profile-saved-section","data-weight":weight,"aria-label":title});

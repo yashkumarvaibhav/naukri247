@@ -407,8 +407,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction
   details (D-077). Each run builds a company ladder from stored numeric employer minima, grouped by canonical
   company ID and title cohort (D-084). With at least five posts in that cohort, suggestions use the nearest-rank
-  25th–75th percentile band. Otherwise they use the existing global receipt where available. Suggestions stay
-  outside hard experience filters and fresher eligibility. Salary/stipend when stated, posted date,
+  25th–75th percentile band. Otherwise they use the existing global receipt where available. Suggestions
+  never set fresher eligibility. They enter experience filtering only through the For you opt-in in SF-7.
+  Salary/stipend when stated, posted date,
   first seen, apply URL, plain-text description (HTML →
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
