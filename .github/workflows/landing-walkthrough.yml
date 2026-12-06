@@ -1,0 +1,66 @@
+name: landing walkthrough (task)
+
+on:
+  push:
+    branches: ['task/22d-landing-scroll-redesign']
+    paths:
+      - 'web/**'
+      - '.github/workflows/landing-walkthrough.yml'
+
+concurrency:
+  group: landing-walkthrough-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: release-g
+            ref: a049415e78486eb5e016a3629852036e655e4d86
+          - name: release-i
+            ref: 948fe42e3c4dd38ad8d6659150aaaa980ddaf08f
+          - name: candidate
+            ref: ${{ github.sha }}
+    defaults:
+      run:
+        working-directory: target/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: target/web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run prepare:fixture
+      - name: Configure canonical loopback origin
+        run: printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
+      - run: npm run build
+      - name: Capture the Home walkthrough in the built Worker
+        env:
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_LANDING_WALKTHROUGH: ${{ matrix.name }}
+        run: |
+          cp ../../source/web/browser/landing-walkthrough.spec.ts browser/
+          npm run test:browser -- browser/landing-walkthrough.spec.ts --output=test-results/landing-walkthrough
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-home-${{ matrix.name }}-${{ matrix.ref }}
+          retention-days: 30
+          if-no-files-found: error
+          path: target/web/test-results/landing-walkthrough/**/*
