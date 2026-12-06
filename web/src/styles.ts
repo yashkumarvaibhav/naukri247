@@ -1640,7 +1640,6 @@ export const LANDING_CSS = `
   .home-hero .stats div:not(.meta) { flex: 1 1 0; min-width: 0; }
   .domain-ring-software span { transform: translateX(-24%); }
   .domain-ring-hardware span { transform: translateX(24%); }
-  .listing-world { margin-inline: -8px; }
   .listing-source { --fan: 32%; width: 49%; height: 43%; }
   .listing-source-career { padding-left: 14px; padding-right: 16%; }
   .listing-source-ats { padding-left: 16%; padding-right: 14px; text-align: right; }

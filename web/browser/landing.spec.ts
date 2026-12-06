@@ -260,6 +260,8 @@ test("the phone keeps the opening listing through the touch layout and reverses 
     await expect(world).toHaveAttribute("data-phase-state", phase);
     await expect(story.locator("[data-listing-subject]")).toBeInViewport();
     await expect(page.locator("#how-phase-" + index + " p")).toBeInViewport();
-    await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", phase === "match" ? "1" : "0");
+    const reasonOpacity = () => world.locator("[data-listing-reason]").evaluate((element) => Number(getComputedStyle(element).opacity));
+    if (phase === "match") await expect.poll(reasonOpacity).toBeGreaterThan(0.99);
+    else await expect.poll(reasonOpacity).toBeLessThan(0.01);
   }
 });
