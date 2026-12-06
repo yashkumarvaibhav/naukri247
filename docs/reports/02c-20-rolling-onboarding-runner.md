@@ -78,7 +78,9 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 `python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
 
-The truncated-witness revision `6c319bc` passed as crawler (task) run [47646267174](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47646267174). The push-confirmation and install-only lock revision is proved by the next task-branch crawler run on this commit. That run is `crawler (task)`. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. A task-branch run does not authorize an install.
+Crawler Actions on `d2e33269b9232d20c0bf226f275cbb56e7d2f949`: success. Job `crawler / test` finished in 4m31s. The enrollment fixtures passed, including porcelain push confirmation, a resumed push whose remote already names the candidate, a held lock that still allows the seed push, and a closed window that stops before the VM. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47647284289
+
+That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
 
 ## What this does not do
 
