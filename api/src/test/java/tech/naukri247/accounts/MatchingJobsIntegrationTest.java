@@ -362,10 +362,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(2, reset.path("profileFilters").path("experienceMax").asInt());
     assertEquals(
         named,
-        searchData(200, "GET", "/preferences", person, null)
-            .path("saved")
-            .get(0)
-            .path("filters"));
+        searchData(200, "GET", "/preferences", person, null).path("saved").get(0).path("filters"));
     save(person, 3, "Go", 75);
     var upperBound = searchData(200, "GET", "/preferences", person, null);
     assertEquals(75.0, upperBound.path("profileExperienceYears").asDouble());
@@ -635,7 +632,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void keepsUnverifiedHighScoresInThePossibleBandAcrossPages() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    try (var c = crawler(); var s = c.createStatement()) {
+    try (var c = crawler();
+        var s = c.createStatement()) {
       job(c, 100001, "Pune", 1, 2, GO);
       for (long id = 100002; id <= 100023; id++) job(c, id, "Pune", null, null, GO);
       s.executeUpdate(

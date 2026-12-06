@@ -164,6 +164,7 @@ test("shows and restores the years source and opts into labelled experience esti
   await expect(estimated.getByText(/Naukri24x7 suggested 5–7 years/)).toBeVisible();
   await expect(estimated.getByText("Experience fit unverified", { exact: true })).toBeVisible();
   await expect(stated).toBeVisible();
+  await expect(stated.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
   await unknown.click();
   const reasons = page.getByRole("region", { name: "Why this job" });
   await expect(reasons.getByText("Experience fit unverified", { exact: true })).toBeVisible();
