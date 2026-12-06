@@ -5,7 +5,8 @@
 - Branch `task/22d-landing-scroll-redesign` starts at Release I `948fe42` on 2026-12-06.
 - Recorded Release G `a049415` and Release I `948fe42` before the redesign, in the built Workers with the same
   fixture setup, Chromium, and 1280 × 900 and 360 × 900 viewports. [Baseline run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47619551102)
-- The candidate uses three progress-linked scenes and a separate touch layout. Actions verification and visual review are in progress.
+- Candidate code `87c3d23162c734d5d480fa172e084449480439b2` is ready for the review handoff below.
+  The comparison recordings and portable preview were built from this revision.
 
 ## Baseline comparison
 
@@ -28,7 +29,8 @@ after the sweep. The only art transition was a one-time load accent.
   the listing enters For you. The experience panels plot an example employer range and search range on one axis.
 - On roomy desktops, all three sections pin and progress through card reveals, including the third Match
   card. Each phase button scrolls to its card. On narrow and short viewports, artwork responds as it enters
-  view and the cards stay readable in normal document flow. Reduced motion and script-disabled sessions
+  view and the cards stay readable in normal document flow. At 360 px the catalog totals fit beside each other
+  and the primary actions precede the diagram. Reduced motion and script-disabled sessions
   keep every card and diagram in place in the initial HTML.
 - Home continues to use the existing aggregate catalog path and published coverage scope. Sign-in, sign-up,
   Coverage, signed-in routing and the signed-out disclosure rules use their existing routes.
@@ -41,10 +43,63 @@ markup, fonts, styles and motion. Extract the artifact and open `branch-preview/
 `branch-preview/home-light.html`. Account, Coverage and policy links in those files lead to the live site.
 The Actions browser checks exercise those routes on the Worker.
 
-Run only in GitHub Actions. The branch push runs `web (task)` and the comparison runs
-`npm ci --ignore-scripts`, `npx playwright install --with-deps chromium`, `npm run prepare:fixture`,
-`npm run build` and `npm run test:browser -- browser/landing-walkthrough.spec.ts --output=test-results/landing-walkthrough`
-for each exact revision. The regular Web job runs the unit tests, typecheck, build checks, browser suite,
-production fallback and mobile LCP sample. The branch push also triggers the connected API checks.
+Run only in GitHub Actions. For each revision, `landing-walkthrough.yml` installs the locked dependencies
+with `npm ci --ignore-scripts` and Chromium with `npx playwright install --with-deps chromium`. It sets
+`NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"` in the CI-only `.dev.vars`, prepares the fixture with
+`npm run prepare:fixture`, and builds with `npm run build`. It copies in the shared capture spec, sets
+`NAUKRI247_WORKER_BUILD=production` and the per-revision `NAUKRI247_LANDING_WALKTHROUGH` label, then runs
+`npm run test:browser -- browser/landing-walkthrough.spec.ts --output=test-results/landing-walkthrough`.
+The regular Web job runs the unit tests, typecheck, build checks, browser suite, production fallback and
+mobile LCP sample. The branch push also triggers the connected API checks.
 
 The handoff is for independent review and the owner's visual approval.
+
+## Review downloads
+
+- **Candidate `87c3d23`** includes the two recordings, dark and light PNGs, and the interactive
+  offline preview. The desktop recording scrolls to the footer, reverses to How it works,
+  jumps to Match, returns to Collect, then returns to the hero. The video filenames end in
+  `full-scroll-desktop-1280.webm` and `full-scroll-mobile-360.webm`.
+  [Candidate recordings, captures and preview](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320660/artifacts/15976030993)
+- **Release G `a049415`** uses the same recorded viewport sizes. The desktop recording includes the
+  Crawl and No duplicates phase controls. Both mobile recordings use touch input and reach the footer.
+  [Release G recordings and captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320660/artifacts/15976030973)
+- **Release I `948fe42`** is the starting branch behavior.
+  [Release I recordings and captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320660/artifacts/15975063943)
+
+All three candidate desktop stages held
+at 89 px during the sampled scroll. The same 370 px input moved the role and experience scenes from 0.029 to
+0.616, and the collection scene from 0.022 to 0.484. Its second card reached full opacity. The Match control
+revealed the third card and Collect reversed it at 0.025 progress. Mobile used the ordinary document scroll,
+with artwork approaching full progress and cards at full opacity. The media was checked at the matching sizes
+after capture.
+
+## Exact candidate checks
+
+- **Walkthrough, passed.** Three exact source revisions, six recordings, both themes and the offline preview
+  phase and theme interaction. [Run 47621320660](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320660)
+- **Web, passed.** 121 unit tests, typecheck, builds, private-output checks, 34 disconnected browser tests,
+  four production fallback checks, mobile paint sample and release-gate probe. The focused Home checks
+  include forward and reverse progress in all three scenes, a change in visible card opacity and art transform,
+  mouse and keyboard phases, touch-width layout, reduced motion and no JavaScript.
+  [Run 47621320638](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320638)
+- **Connected API, attempt 1.** The 176 API tests, 14 production tracker tests, and every connected
+  Home check passed. The full connected suite had 197 passes and one timeout in the existing standalone
+  Jobs theme switch at `owner-walkthrough.spec.ts:179`. I restarted the workflow on the same SHA
+  without changing Jobs. [Attempt 1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320663/attempts/1)
+- **Connected API, attempt 2 passed.** 176 API tests, 14 production tracker tests, 198 connected
+  browser tests, 184 production-build connected browser tests, both private catalog outage checks
+  and the stopped-API checks. The retry passed the standalone Jobs theme interaction.
+  [Attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320663/attempts/2)
+
+The cold production Worker sample at 360 × 800, 4× CPU slowdown and 150 ms network latency measured
+664–708 ms LCP over five navigations, with a median of **668 ms**. The baseline web run for the Release I
+UI measured 612 ms. Decoded homepage HTML grew from 79,944 to 93,543 bytes. These measurements use
+loopback and the empty catalog fallback. [Candidate performance](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47621320638/artifacts/15975343803)
+[Baseline performance](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47619551123/artifacts/15975226534)
+
+The initial connected run caught a scene typography regression. The final candidate restores the brand's
+18 px card prose. [Initial connected run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47620357410)
+
+The task branch carries the candidate and this evidence report. The evidence commit changes only this
+report. Owner visual approval is pending.
