@@ -15,9 +15,11 @@ the code is and which tests prove it. Auditors check it against the code._
 - The Worker renders scores on private live lists and results fragments. `for-you.spec.ts` covers
   cross-view evidence, mobile layout, updates after a Profile save, session loss and sign-out.
   `jobs-fallback.spec.ts` checks the outage list. [05g report and CI evidence](reports/05g-all-jobs-match-score.md)
-- Verification for `e8b99bbb1b54403d1066a0c082ec06d7732da19e` is recorded in the
-  [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599369130) and
-  [web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599369185).
+- GitHub Actions passed on `2c480630fe9ef525900db4c99fc71ef11235e6c4`. The API ran 175 tests,
+  both connected Worker suites and both jobs-only outage suites. The web workflow passed 121
+  unit tests, typecheck, the Worker build and standalone browser checks.
+  [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429) ·
+  [Web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693456).
 
 ## 05f — For you experience controls
 

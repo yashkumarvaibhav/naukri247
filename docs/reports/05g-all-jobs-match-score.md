@@ -3,10 +3,7 @@
 ## Progress
 
 - Implemented and added regression coverage on `task/05g-all-jobs-match-score` from `ecdd033`.
-- Standalone web and Maven checks passed on `e8b99bbb1b54403d1066a0c082ec06d7732da19e`.
-  The connected development Worker passed. The production Worker run then exposed a sign-out test
-  that assumed one exact sign-in URL. The revised test checks the sign-out response, revoked session,
-  scrubbed history and public preview.
+- API and web workflows passed on `2c480630fe9ef525900db4c99fc71ef11235e6c4`.
 
 ## Behavior
 
@@ -45,10 +42,30 @@
 
 ## GitHub Actions evidence
 
-- `npm test` passed 121 unit tests on `e8b99bbb1b54403d1066a0c082ec06d7732da19e`.
+- `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` passed
+  175 tests with zero failures, errors or skips. All 16 `MatchingJobsIntegrationTest` cases passed,
+  including the Browse score batch, matching-view failure, and four executive receipt cases.
+- `NAUKRI247_ACCOUNT_CI=1 npm run test:browser -- --output=test-results/connected` passed
+  196 cases with 24 skipped. The production Worker connected suite passed 182 with 10 skipped.
+  Both ran the two new All jobs regressions at 360 and 1280 px. The jobs-only outage suites
+  each passed 10 with two skipped, including the new assertion that a ready profile sees
+  unscored saved cards. The stopped-API checks, database role isolation and committed Java
+  formatting check passed. [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429)
+  · [API job log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429/job/145927977757)
+- The `naukri247-for-you` artifact includes `for-you-all-jobs-outside-range-dark-1280.png`,
+  which shows the mismatch explanation and the badge. At 360 px the screenshot starts with
+  the expanded Browse filters. The browser test separately checks that the score and
+  explanation render and that the card has no horizontal overflow at that width.
+  [Connected screenshots](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429/artifacts/15967542147)
+- `npm test` passed 121 unit tests on `2c480630fe9ef525900db4c99fc71ef11235e6c4`.
   `npm run typecheck`, `npm run build` and the private-build inspection passed. The web job
   passed 32 standalone browser cases, four production cold-cache cases and the mobile landing
-  performance check. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599369185)
+  performance check. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693456)
+- On `e8b99bbb1b54403d1066a0c082ec06d7732da19e`, Maven passed 175 tests and the
+  connected development Worker passed 196 browser cases. Two production browser cases assumed
+  a bare `/signin` URL. The production Worker also reaches sign-in with a return URL, so the
+  test now verifies revocation and score scrubbing for the sign-in route.
+  [Previous API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599369130)
 - The first API run surfaced two fixture assertions and a change to the scorer's band contract.
   The next commit corrected the assertions and applied the mismatch badge cap at the Browse
   annotation boundary. [First API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599062278)
@@ -59,4 +76,6 @@
 
 ## Release scope
 
-Verification uses synthetic fixtures in GitHub Actions. The task branch is the publication target.
+Builds and suites ran in GitHub Actions using synthetic fixtures. The evidence commit contains
+only this report and traceability. The separately audited `02e-f-c` integration belongs to the
+orchestrator. There was no deployment, live database access, or email delivery.
