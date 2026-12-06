@@ -29,11 +29,14 @@ test("home explains the product and the entry paths in the first viewport", asyn
   await expect(page.getByRole("main")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(signUp).toBeFocused();
+  const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole("heading", { name: connected ? "Choose your username" : "Sign-in is taking a break", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(connected ? /\/signup\/username\?next=%2Fjobs$/ : /\/signup$/);
   await page.goto("/");
   await signIn.click();
-  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByRole("heading", { name: connected ? "Sign in" : "Sign-in is taking a break", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(connected ? /\/signin\?next=%2Fjobs$/ : /\/signin$/);
   await page.goto("/");
   await coverage.click();
   await expect(page).toHaveURL(/\/coverage$/);
