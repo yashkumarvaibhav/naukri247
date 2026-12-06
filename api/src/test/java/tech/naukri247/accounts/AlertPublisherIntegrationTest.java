@@ -244,7 +244,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         "Employer asks for 4–6 years. Experience range not in this search.", reason.experience());
     var bounded =
         matchingJobs.search(
-            user.id, filters(legacy.replace("\"experienceMax\":null", "\"experienceMax\":2")), null);
+            user.id,
+            filters(legacy.replace("\"experienceMax\":null", "\"experienceMax\":2")),
+            null);
     assertEquals(List.of("150003"), bounded.jobs().stream().map(row -> row.get("slug")).toList());
 
     dispatch(publisher);

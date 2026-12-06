@@ -213,11 +213,19 @@ test("shows employer years without an uncertainty label for a saved Any years se
   const me = await (await page.request.get("/api/auth/me")).json();
   const saved = await page.request.put("/api/search/default", {
     headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
-    data: { version: 0, filters: { experienceMin: null, experienceMax: null, includeCompanies: ["BlackRock", "Safe Co", "Fresh Co"], showMore: true } },
+    data: {
+      version: 0,
+      filters: {
+        experienceMin: null, experienceMax: null,
+        includeCompanies: ["BlackRock", "Safe Co", "Fresh Co"], showMore: true,
+      },
+    },
   });
   expect(saved.status()).toBe(200);
   await page.goto("/jobs");
+  const ranked = page.waitForResponse(response => matching(response.request()));
   await page.getByRole("button", { name: "For you", exact: true }).click();
+  expect((await ranked).request().postDataJSON().filters).toMatchObject({ experienceMin: null, experienceMax: null });
   await expect(page.locator("[data-search-experience]")).toHaveText("Experience: Any years · Saved custom range · Profile total: 2 years");
 
   const cards = page.locator("[data-match-cards] .card");
