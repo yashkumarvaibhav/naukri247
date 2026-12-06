@@ -3,10 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 02c-6 — Recover missing Zoho descriptions (planned)
+## 02c-6 — Recover missing Zoho descriptions
 
-- **CR-1 / CR-2 / CR-7 / LJ-3 / LJ-9.** Verify public detail fallback, listing identity, bounded
-  source controls, preservation of good text and canonical first-seen, and the private JD path.
+- **CR-1 / CR-2 / CR-7 / LJ-3 / LJ-9.** A usable Zoho list description is stored directly.
+  An omitted or empty description sets `NeedsDetail`. `zohorecruit.Source.Detail` reads only
+  `/jobs/{portal}/{id}/{slug}` through the existing robots-checked client, accepts one
+  `var jobs = JSON.parse('...')` payload, and requires the requested numeric id.
+  The stored text is `htmltext` plain text. A challenge, robots denial, HTTP failure,
+  empty payload or identity mismatch returns an error and does not change the posting.
+  A full list response fills an existing empty description without a new canonical id or
+  a new first-seen time. A 304 does not. `TestDetailPayloadBecomesPlainText`,
+  `TestDetailKeepsPostingOnBadPayload`, `TestDetailChallengeAndRobotsStop` and
+  `TestZohoDetailRepairsEmptyDescription` cover the `.com` and `.in` shapes, saved text,
+  the signed-in `published_jobs.description` column and the title/company preview projection.
+  [Report and repair plan](reports/02c-6-zoho-job-descriptions.md)
 
 ## 02c-5 — Ashby posting dates
 

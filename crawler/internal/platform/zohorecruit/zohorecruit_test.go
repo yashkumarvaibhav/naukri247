@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -281,6 +283,188 @@ func TestEmploymentAndSlug(t *testing.T) {
 			t.Errorf("Slug(%q)=%q want %q", in, got, want)
 		}
 	}
+}
+
+func TestOmittedListDescriptionNeedsDetail(t *testing.T) {
+	res, err := Parse(page(`[
+		{"id":"248544000265927930","Posting_Title":"Senior Full Stack Engineer","Country":"India","City":"Bengaluru","Job_Description":""},
+		{"id":"126521000007364873","Posting_Title":"Internship UI/UX Designer","Country":"India","City":"Pune"},
+		{"id":"900000000000009","Posting_Title":"Software Engineer","Country":"India","Job_Description":"<script>alert(1)</script>"}
+	]`), "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil || len(res.Postings) != 3 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	for _, p := range res.Postings {
+		if !p.NeedsDetail || strings.TrimSpace(p.DescriptionPlain) != "" {
+			t.Fatalf("missing text was treated as present: %+v", p)
+		}
+	}
+}
+
+func TestDetailPayloadBecomesPlainText(t *testing.T) {
+	for _, tc := range []struct {
+		host, id, title, sentence string
+	}{
+		{"northwind.zohorecruit.com", "248544000265927930", "Senior Full Stack Engineer", "Build Go & PostgreSQL services for the synthetic Northwind board."},
+		{"harbor.zohorecruit.in", "126521000007364873", "Internship UI/UX Designer", "Design accessible interface flows for the synthetic Harbor board."},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			var hits atomicPath
+			body := detailPage(t, `[{"id":"`+tc.id+`","Posting_Title":"`+tc.title+`","Job_Description":"<p>`+html.EscapeString(tc.sentence)+`</p><script>alert(1)</script>"}]`)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("User-Agent") != version.UserAgent {
+					t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+				}
+				if r.URL.Path == "/robots.txt" {
+					_, _ = w.Write([]byte(accountRobots))
+					return
+				}
+				hits.add(r.URL.Path)
+				if r.URL.RawQuery != "" {
+					t.Errorf("detail query %q", r.URL.RawQuery)
+				}
+				_, _ = w.Write(body)
+			}))
+			defer srv.Close()
+			p := platform.Posting{SourceJobID: tc.id, Title: tc.title, NeedsDetail: true, DescriptionPlain: "must be replaced"}
+			err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: tc.host}, &p)
+			wantPath := "/jobs/Careers/" + tc.id + "/" + Slug(tc.title)
+			if err != nil || p.NeedsDetail || p.DescriptionPlain != tc.sentence || !strings.Contains(p.DescriptionHTML, "<p>") || strings.Contains(p.DescriptionPlain, "alert") {
+				t.Fatalf("detail path %v plain %q html %q err %v", hits.paths(), p.DescriptionPlain, p.DescriptionHTML, err)
+			}
+			if len(hits.paths()) != 1 || hits.paths()[0] != wantPath {
+				t.Fatalf("paths %v want %s", hits.paths(), wantPath)
+			}
+		})
+	}
+}
+
+func TestDetailKeepsPostingOnBadPayload(t *testing.T) {
+	const id = "248544000265927930"
+	original := platform.Posting{SourceJobID: id, Title: "Senior Full Stack Engineer", DescriptionPlain: "Saved description.", DescriptionHTML: "<p>Saved description.</p>", NeedsDetail: true}
+	for name, body := range map[string][]byte{
+		"other listing":     detailPage(t, `[{"id":"999","Job_Description":"<p>Someone else's role.</p>"}]`),
+		"repeated id":       detailPage(t, `[{"id":"`+id+`","Job_Description":"<p>One.</p>"},{"id":"`+id+`","Job_Description":"<p>Two.</p>"}]`),
+		"empty description": detailPage(t, `[{"id":"`+id+`","Job_Description":"<script>alert(1)</script>"}]`),
+		"not a list":        []byte(`<script>var jobs = JSON.parse('{"id":"` + id + `"}');</script>`),
+		"two payloads": []byte(string(detailPage(t, `[{"id":"`+id+`","Job_Description":"<p>First.</p>"}]`)) +
+			string(detailPage(t, `[{"id":"`+id+`","Job_Description":"<p>Second.</p>"}]`))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := serve(t, "/jobs/Careers/"+id+"/Senior-Full-Stack-Engineer", 200, body)
+			p := original
+			err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "northwind.zohorecruit.com"}, &p)
+			if !errors.Is(err, platform.ErrInvalidPortal) || p.DescriptionPlain != original.DescriptionPlain || p.DescriptionHTML != original.DescriptionHTML || !p.NeedsDetail {
+				t.Fatalf("posting changed or wrong error: %+v err=%v", p, err)
+			}
+		})
+	}
+}
+
+func TestDetailChallengeAndRobotsStop(t *testing.T) {
+	t.Run("challenge closes the host", func(t *testing.T) {
+		var jobs atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/robots.txt" {
+				_, _ = w.Write([]byte(accountRobots))
+				return
+			}
+			jobs.Add(1)
+			w.Header().Set("cf-mitigated", "challenge")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`<html><title>Just a moment</title></html>`))
+		}))
+		defer srv.Close()
+		ctx := platform.WithBaseURL(context.Background(), srv.URL)
+		c := client()
+		p := platform.Posting{SourceJobID: "248544000265927930", Title: "Senior Full Stack Engineer", DescriptionPlain: "Saved description."}
+		err := (Source{}).Detail(ctx, c, platform.Board{Token: "northwind.zohorecruit.com"}, &p)
+		var challenge *httpclient.ChallengeError
+		if !errors.As(err, &challenge) || p.DescriptionPlain != "Saved description." {
+			t.Fatalf("err=%v plain=%q", err, p.DescriptionPlain)
+		}
+		err = (Source{}).Detail(ctx, c, platform.Board{Token: "northwind.zohorecruit.com"}, &p)
+		if !errors.As(err, &challenge) || jobs.Load() != 1 {
+			t.Fatalf("second request jobs=%d err=%v", jobs.Load(), err)
+		}
+	})
+	t.Run("disallowed detail is not fetched", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/robots.txt" {
+				_, _ = w.Write([]byte("User-agent: *\nAllow: /jobs/Careers\nDisallow: /jobs/Careers/\nDisallow: /\n"))
+				return
+			}
+			t.Errorf("fetched %s", r.URL.Path)
+		}))
+		defer srv.Close()
+		p := platform.Posting{SourceJobID: "126521000007364873", Title: "Internship UI/UX Designer", DescriptionPlain: "Saved description."}
+		err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "harbor.zohorecruit.in"}, &p)
+		if !errors.Is(err, httpclient.ErrRobotsDisallowed) || p.DescriptionPlain != "Saved description." {
+			t.Fatalf("err=%v plain=%q", err, p.DescriptionPlain)
+		}
+	})
+	t.Run("transient detail status leaves the posting", func(t *testing.T) {
+		srv := serve(t, "/jobs/Careers/126521000007364873/Internship-UI-UX-Designer", http.StatusServiceUnavailable, []byte(`busy`))
+		c := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 10000, MaxRetries: 0})
+		p := platform.Posting{SourceJobID: "126521000007364873", Title: "Internship UI/UX Designer", DescriptionPlain: "Saved description."}
+		err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), c, platform.Board{Token: "harbor.zohorecruit.in"}, &p)
+		if !errors.Is(err, httpclient.ErrRetriesExhausted) || p.DescriptionPlain != "Saved description." {
+			t.Fatalf("err=%v plain=%q", err, p.DescriptionPlain)
+		}
+	})
+}
+
+func TestJavaScriptDetailLiteral(t *testing.T) {
+	// A doubled backslash keeps the JSON unicode escape for the decoder's second pass.
+	body := []byte(`<script>var jobs = JSON.parse('[{\x22id\x22:\x2242\x22,\x22Job_Description\x22:\x22Range \\u2013 five years.\x22}]');</script>`)
+	got, err := detailRecord(body, "42")
+	if err != nil || got.Description != "Range \u2013 five years." {
+		t.Fatalf("got %q err %v", got.Description, err)
+	}
+	if _, err := detailRecord([]byte(`<script>var jobs = JSON.parse('[{"id":"42"');</script>`), "42"); err == nil {
+		t.Fatal("accepted a broken payload")
+	}
+}
+
+func detailPage(t *testing.T, records string) []byte {
+	t.Helper()
+	return []byte(`<!DOCTYPE html><html><body><script>var decoy = "not the payload";</script><script>var jobs = JSON.parse('` + jsEscape(records) + `');</script></body></html>`)
+}
+
+func jsEscape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch c {
+		case '\\', '\'':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		default:
+			if c < 0x20 || c >= 0x7f || c == '"' || c == '<' || c == '>' || c == '&' {
+				fmt.Fprintf(&b, `\x%02X`, c)
+			} else {
+				b.WriteByte(c)
+			}
+		}
+	}
+	return b.String()
+}
+
+type atomicPath struct {
+	mu    sync.Mutex
+	items []string
+}
+
+func (p *atomicPath) add(path string) {
+	p.mu.Lock()
+	p.items = append(p.items, path)
+	p.mu.Unlock()
+}
+
+func (p *atomicPath) paths() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.items...)
 }
 
 func TestBoardIdentity(t *testing.T) {
