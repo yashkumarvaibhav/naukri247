@@ -69,6 +69,14 @@ func TestFreshteamFullReadFillsNullPublicationDate(t *testing.T) {
 			return
 		}
 		details.Add(1)
+		switch mode.Load() {
+		case "detail-down":
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		case "blocked":
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		date := ""
 		switch mode.Load() {
 		case "dated", "stable":
@@ -101,9 +109,35 @@ func TestFreshteamFullReadFillsNullPublicationDate(t *testing.T) {
 	before := readDateRow(t, db, ctx, "FS123")
 
 	mode.Store("dated")
-	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || details.Load() != 2 {
+	for pass := 0; pass < 2; pass++ {
+		if got := run(); got.BoardsOK != 1 || got.Updated != 0 || got.New != 0 || got.BoardsTruncated != 0 || details.Load() != 1 {
+			t.Fatalf("ordinary crawl %d %s details %d", pass, got.String(), details.Load())
+		}
+	}
+	held := readDateRow(t, db, ctx, "FS123")
+	if held.posted != nil || held.id != before.id || !held.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("ordinary crawl filled a known null date: %+v", held)
+	}
+
+	mode.Store("detail-down")
+	opt.RecoverPublicationDates = true
+	beforeOK := boardConfirmedAt(t, db, ctx)
+	if got := run(); got.BoardsOK != 1 || got.BoardsFailed != 0 || got.BoardsTruncated != 0 || got.New != 0 || details.Load() != 2 {
+		t.Fatalf("optional detail failure %s details %d", got.String(), details.Load())
+	}
+	if status, confirmed := boardClosure(t, db, ctx); status != "ok" || !confirmed.After(beforeOK) {
+		t.Fatalf("optional detail failure left closure %s at %s", status, confirmed)
+	}
+	skipped := readDateRow(t, db, ctx, "FS123")
+	if skipped.posted != nil || skipped.id != before.id || !skipped.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("optional detail failure changed the listing: %+v", skipped)
+	}
+
+	mode.Store("dated")
+	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || got.BoardsTruncated != 0 || details.Load() != 3 {
 		t.Fatalf("repair %s details %d", got.String(), details.Load())
 	}
+	opt.RecoverPublicationDates = false
 	repaired := readDateRow(t, db, ctx, "FS123")
 	if repaired.posted == nil || repaired.posted.UTC().Format(time.RFC3339) != publishedUTC ||
 		repaired.listed == nil || !repaired.listed.Equal(*repaired.posted) ||
@@ -116,21 +150,39 @@ func TestFreshteamFullReadFillsNullPublicationDate(t *testing.T) {
 	}
 
 	mode.Store("stable")
-	if got := run(); got.Updated != 0 || got.New != 0 || details.Load() != 2 {
+	if got := run(); got.Updated != 0 || got.New != 0 || got.BoardsTruncated != 0 || details.Load() != 3 {
 		t.Fatalf("repeat crawl reread the detail %s details %d", got.String(), details.Load())
 	}
-	held := readDateRow(t, db, ctx, "FS123")
+	held = readDateRow(t, db, ctx, "FS123")
 	if held.posted == nil || !held.posted.Equal(*repaired.posted) || held.id != before.id || !held.firstSeen.Equal(before.firstSeen) {
 		t.Fatalf("repeat crawl changed the date: %+v", held)
 	}
 
 	mode.Store("resignature")
-	if got := run(); got.New != 0 || got.Expired != 0 || details.Load() != 3 {
+	if got := run(); got.New != 0 || got.Expired != 0 || got.BoardsTruncated != 0 || details.Load() != 4 {
 		t.Fatalf("signature refresh %s details %d", got.String(), details.Load())
 	}
 	kept := readDateRow(t, db, ctx, "FS123")
 	if kept.posted == nil || !kept.posted.Equal(*repaired.posted) || kept.id != before.id || !kept.firstSeen.Equal(before.firstSeen) {
 		t.Fatalf("a later source date replaced the known date: %+v", kept)
+	}
+
+	mode.Store("blocked")
+	opt.RecoverPublicationDates = true
+	opt.Client = dateCrawlOptions(st, srv.URL, platform.Freshteam, seed.Board{
+		Company: "Acme", Domain: "acme.example", Platform: platform.Freshteam, Token: "acme.freshteam.com",
+	}).Client
+	confirmedBeforeBlock := boardConfirmedAt(t, db, ctx)
+	blocked, err := crawl.Run(ctx, opt)
+	if err != nil || blocked.BoardsFailed != 1 || blocked.BoardsOK != 0 || blocked.BoardsTruncated != 0 || blocked.Expired != 0 {
+		t.Fatalf("rate stop %s err %v", blocked.String(), err)
+	}
+	if _, confirmed := boardClosure(t, db, ctx); !confirmed.Equal(confirmedBeforeBlock) {
+		t.Fatalf("rate stop confirmed the board at %s, was %s", confirmed, confirmedBeforeBlock)
+	}
+	final := readDateRow(t, db, ctx, "FS123")
+	if final.posted == nil || !final.posted.Equal(*repaired.posted) || final.id != before.id || !final.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("rate stop changed the stored date: %+v", final)
 	}
 }
 
@@ -162,7 +214,7 @@ func TestZohoDetailFillsNullPublicationDate(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		if r.Header.Get("If-None-Match") == `"zoho-date-v1"` {
+		if mode.Load() != "refresh" && r.Header.Get("If-None-Match") == `"zoho-date-v1"` {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -204,10 +256,21 @@ func TestZohoDetailFillsNullPublicationDate(t *testing.T) {
 		t.Fatalf("304 changed the undated listing: %+v", skipped)
 	}
 
-	opt.Decisions = filepath.Join(t.TempDir(), "repair.csv")
-	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || details.Load() != 1 {
+	mode.Store("refresh")
+	if got := run(); got.BoardsOK != 1 || got.BoardsNotModified != 0 || got.Updated != 0 || got.BoardsTruncated != 0 || details.Load() != 0 {
+		t.Fatalf("ordinary full list %s details %d", got.String(), details.Load())
+	}
+	ordinary := readDateRow(t, db, ctx, id)
+	if ordinary.posted != nil || ordinary.id != before.id || !ordinary.firstSeen.Equal(before.firstSeen) || ordinary.text != before.text {
+		t.Fatalf("ordinary full list filled a known null date: %+v", ordinary)
+	}
+
+	mode.Store("seed")
+	opt.RecoverPublicationDates = true
+	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || got.BoardsTruncated != 0 || details.Load() != 1 {
 		t.Fatalf("repair %s details %d", got.String(), details.Load())
 	}
+	opt.RecoverPublicationDates = false
 	repaired := readDateRow(t, db, ctx, id)
 	if repaired.posted == nil || repaired.posted.UTC().Format("2006-01-02") != "2024-05-16" ||
 		repaired.searchDate == nil || *repaired.searchDate != "2024-05-16" || repaired.text != before.text {
@@ -378,6 +441,22 @@ func readDateRow(t *testing.T, db *pgxpool.Pool, ctx context.Context, sourceID s
 	}
 	row.text = gunzipDescription(t, row.description)
 	return row
+}
+
+func boardClosure(t *testing.T, db *pgxpool.Pool, ctx context.Context) (string, time.Time) {
+	t.Helper()
+	var status string
+	var confirmed time.Time
+	if err := db.QueryRow(ctx, `SELECT last_status, last_ok_at FROM jobs.boards`).Scan(&status, &confirmed); err != nil {
+		t.Fatal(err)
+	}
+	return status, confirmed
+}
+
+func boardConfirmedAt(t *testing.T, db *pgxpool.Pool, ctx context.Context) time.Time {
+	t.Helper()
+	_, confirmed := boardClosure(t, db, ctx)
+	return confirmed
 }
 
 func pinPublication(t *testing.T, db *pgxpool.Pool, ctx context.Context, id int64) {

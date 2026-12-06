@@ -58,7 +58,7 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
   naukri247 migrate
-  naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH]
+  naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
   naukri247 stats
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
@@ -173,6 +173,7 @@ func runCrawl(args []string) int {
 	limit := fs.Int("limit", 0, "max boards")
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
 	decisions := fs.String("decisions", "", "csv of every India posting, kept or dropped")
+	recoverDates := fs.Bool("recover-publication-dates", false, "read detail pages for stored Freshteam and Zoho listings that have no publication date")
 	seedPath := fs.String("seed", "", "seed csv")
 	report := fs.String("report", "", "write crawl summary and HTTP host metrics as JSON")
 	if err := fs.Parse(args); err != nil {
@@ -226,7 +227,7 @@ func runCrawl(args []string) int {
 		seedFile, seedErr := filepath.Abs(path)
 		configuredFile, configErr := filepath.Abs(cfg.SeedPath)
 		if seedErr == nil && configErr == nil && seedFile == configuredFile &&
-			*platformName == "" && *board == "" && *limit <= 0 && *decisions == "" {
+			*platformName == "" && *board == "" && *limit <= 0 && *decisions == "" && !*recoverDates {
 			if err := st.PublishCoverageRoster(ctx, boards); err != nil {
 				fmt.Fprintln(os.Stderr, "coverage roster publish failed")
 				return 1
@@ -241,9 +242,10 @@ func runCrawl(args []string) int {
 	sum, err := crawl.Run(ctx, crawl.Options{
 		Client: client, Applier: applier, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:        *decisions,
-		ScheduledCohorts: *jsonl == "" && *decisions == "" && *platformName == "" && *board == "" && *limit <= 0,
-		WorkdayPages:     cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
+		Decisions:               *decisions,
+		RecoverPublicationDates: *recoverDates,
+		ScheduledCohorts:        *jsonl == "" && *decisions == "" && !*recoverDates && *platformName == "" && *board == "" && *limit <= 0,
+		WorkdayPages:            cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages,
 	})
 	if err != nil {

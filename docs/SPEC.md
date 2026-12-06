@@ -254,10 +254,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `datePosted` is the absolute UTC timestamp `YYYY-MM-DD hh:mm:ss UTC`. Zoho Recruit's publication
   date is `Date_Opened` when the public list or the matching public detail record includes it as a
   calendar date. Keka's publication date is `publishedOn`. A missing value, an unparseable value, and
-  a year-1 sentinel stay unstated. Do not turn a relative age into a publication date. A full read can
-  fill an existing null date without changing canonical IDs, first seen, a date already stored, source
-  confirmation, or alerts' new-listing window. A later response that omits the date or repeats a
-  sentinel does not clear or replace a known date. A 304 remains a source confirmation.
+  a year-1 sentinel stay unstated. Do not turn a relative age into a publication date. A normal crawl
+  fills a null date only from a response it already reads: the list, or a detail page fetched for a
+  new or changed listing. An already-known Freshteam or Zoho listing with no date does not add a
+  detail request on a normal crawl. `naukri247 crawl --recover-publication-dates` is the bounded pass
+  that omits `If-None-Match` and reads those detail pages. An ordinary failure of that optional page
+  does not mark the board truncated. A rate, robots or challenge response still stops the board. A
+  truncated or failed board does not confirm closure. A recovered date fills only a null canonical
+  `posted_at` and the search date, without changing canonical IDs, first seen, a date already stored,
+  source confirmation, or alerts' new-listing window. A later response that omits the date or repeats
+  a sentinel does not clear or replace a known date. A 304 remains a source confirmation.
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
   record when available. Eligible retained listings with missing text may fetch the original
   robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's

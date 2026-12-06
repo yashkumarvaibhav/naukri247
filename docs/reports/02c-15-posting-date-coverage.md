@@ -5,7 +5,7 @@
 - Branch `task/02c-15-posting-date-coverage` starts from `2de352578c614cfdb8c60b8e0e25f3250855db05`.
 - Parser, detail, crawl and persistence changes are `76f97365559d00a90676296243edb6b3fe888629`.
 - Crawler GitHub Actions passed on that SHA. The run URL is in Verification.
-- This report is a later docs-only commit. `crawler/`, `data/` and `.github/` are unchanged since the tested SHA.
+- A normal crawl no longer adds a detail request for an already-known undated Freshteam or Zoho listing. `--recover-publication-dates` is the bounded pass.
 - Production rows, seeds, schedules, merge and release stay outside this task.
 
 ## Verified causes
@@ -42,11 +42,11 @@ Public reads used `naukri247-research/0.1 (+https://naukri247.tech/bot; user-ini
 
 Zoho `Detail` copies `Date_Opened` only when the posting does not already have a date. A list description is left in place. If the detail was required for text and that text is empty, a date filled by the same call is discarded and the existing error is returned, so the stored posting is unchanged.
 
-A full list refetches a Freshteam detail while the canonical `posted_at` is null. It refetches a Zoho detail only when the list record itself has no date and the stored date is null. Keka's date is on the list, so it is not a reason to fetch another page. A 304 still returns before that loop.
+A normal crawl uses the same detail conditions as before this task. An already-known Freshteam or Zoho listing with no publication date does not add a detail request, so a missing date cannot make every later full crawl repeat that request or turn a complete list into a truncated board. `naukri247 crawl --recover-publication-dates` is the bounded pass. It omits `If-None-Match` and reads one detail page for each already stored Freshteam or Zoho listing whose date is null and whose list did not carry one. Keka's date stays on the list. An ordinary failure of that optional page leaves the board complete and the date unknown. A rate limit, robots denial or challenge still stops the board. A truncated or failed board does not confirm closure. A 304 still returns before the posting loop.
 
 The content hash omits `posted_at`. For these three platforms, a full read writes `jobs.posted_at`, `jobs.updated_at` and `job_search.posted_on` only when the stored date is null and the incoming value parses. A known date is kept when a later response omits the field, repeats a sentinel, or carries a different timestamp, including when the title or description changes. Canonical ids and `first_seen_at` are not rewritten. `last_seen_at` still advances through the normal source confirmation. Digest selection still uses `first_seen_at` (`MatchingJobsRead`). Ashby's replace-when-`publishedAt`-changes rule is unchanged. `listed_at` remains `COALESCE(posted_at, first_seen_at)`, so a filled date changes public ordering and does not change alert newness.
 
-If a Zoho or Freshteam detail has no parseable date, that job stays null and a later full crawl reads the detail again. There is no negative-cache column.
+If a recovery detail has no parseable date, that job stays null. A later recovery pass can read it again. A normal crawl does not. There is no negative-cache column.
 
 ## Verification
 
@@ -57,20 +57,20 @@ Tests are synthetic and use the normal crawl path against GitHub Actions Postgre
 - `TestDetailPublicationDate` keeps list text, fills `2024-05-16` from the detail record, leaves a missing or `16 May 2024` value unknown, and does not replace a list date.
 - `TestPublishedOnSentinelStaysUnknown` leaves both year-1 forms unknown and keeps a sibling ISO timestamp.
 - `TestPublicationDateNeedsDetail` asks for a Freshteam detail and for a Zoho detail only when the list has no date.
-- `TestFreshteamFullReadFillsNullPublicationDate` stores an undated detail, pins first seen, fills `2026-03-02T04:52:14Z` on the next full read, leaves the search date `2026-03-02`, and checks the same id, first seen, description and content hash. A repeat crawl does not reread the detail. A later list change may reread it and must keep the known date.
-- `TestZohoDetailFillsNullPublicationDate` leaves a 304 undated, fills `2024-05-16` from the detail record without replacing the list description, and keeps that date when a later list omits it and changes the title.
+- `TestFreshteamFetchesOnlyNewOrChangedIndiaDetails` keeps a known undated Freshteam listing on its list signature through a repeated ordinary crawl. The recovery flag reads the detail once, and the following ordinary crawl does not.
+- `TestFreshteamFullReadFillsNullPublicationDate` stores an undated detail, pins first seen, and leaves that null in place across two ordinary full crawls. An optional detail error during recovery stays a complete observation and does not fill the date. The recovery pass then fills `2026-03-02T04:52:14Z`, leaves the search date `2026-03-02`, and checks the same id, first seen, description and content hash. A later ordinary crawl does not reread the detail. A list-signature change may reread it and must keep the known date. A 429 on the recovery detail stops the board without moving its last confirmation or the stored date.
+- `TestZohoDetailFillsNullPublicationDate` leaves a 304 and a later ordinary full list undated, fills `2024-05-16` from the recovery detail without replacing the list description, and keeps that date when a later list omits it and changes the title.
 - `TestKekaSentinelStaysUnknownAndRealDateFillsNull` leaves the sentinel unknown through a 304, fills only the null row from a later real `publishedOn`, refuses a different later timestamp, keeps the date when a sentinel arrives with a new description, and keeps it through a following 304. The dated peer is unchanged.
 
-**Crawler passed** on `76f97365559d00a90676296243edb6b3fe888629`. `gh run view 47637094120` reports `success` for that SHA. The job `crawler / test` completed in 3m16s: `go vet`, `staticcheck`, `gosec`, `govulncheck`, `go test -race` with PostgreSQL 18, the classifier benchmark, extraction sample, company calibration timings, and Linux amd64 and arm64 builds. [Crawler Actions run 47637094120](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47637094120). API and web workflows did not run: this push does not change those trees. The recovery command block parses with `bash -n`. `git diff --check` is clean for the spec, traceability and this report.
+The first implementation passed on `76f97365559d00a90676296243edb6b3fe888629` ([run 47637094120](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47637094120)). That run does not include the recovery-flag fix. The crawler run for this fix is recorded below once it finishes. API and web workflows are unchanged. The recovery command block parses with `bash -n`.
 
 ## Bounded recovery proposal
 
 Do not run this from the task branch. It needs the fixed crawler on the crawl host, a gap between scheduled passes, and a separate approval. It does not change the seed file, the cron entry, or the approved verification batch.
 
 1. Export a fresh read-only baseline first. The 09:48:34 UTC counts above are the diagnosis, not the before-image of a later run. Record visible and stored undated ids, `first_seen_at`, and board tokens.
-2. **Freshteam.** There is no ETag. After deployment, the next scheduled pass refetches one detail per job that is still undated (137 at this baseline), at the existing one-second host delay, and then stops. An earlier pass, if approved, is an ordinary crawl of the 12 Freshteam boards under `run/crawl.lock`, with no Healthchecks URL. Do not use decisions mode: that would reread details that already have dates.
-3. **Zoho Recruit.** A 304 cannot fill these dates. Use decisions mode, which omits `If-None-Match`, for the 11 boards that are entirely undated. Start with `bcssarl.zohorecruit.in` (one stored job). Then crawl the other ten, at most ten boards at a time. Keep the original seed rows, including company and domain. Dated boards are out of the batch. A detail that also omits `Date_Opened` stays unknown.
-4. **Keka.** Do not run a backfill. The three stored nulls are sentinels and stay unknown. `publishedSinceDays` is not turned into a date. A later full body that contains a real `publishedOn` can fill a null without a special job. A 304 will not.
+2. **Freshteam and Zoho Recruit.** A scheduled crawl will not add these detail requests. Use `--recover-publication-dates` on a seed of the boards that are still undated. The flag omits `If-None-Match`, so a Zoho 304 cannot hide the list, and it requests a detail only for a stored Freshteam or Zoho listing whose date is null. Do not use decisions mode: that rereads every Freshteam detail, including listings that already have dates. Start with one board (`bcssarl.zohorecruit.in` has one stored Zoho job; any one Freshteam host is the same size check). Then at most ten boards at a time, under `run/crawl.lock`, with no Healthchecks URL. Keep the original seed rows, including company and domain. Dated Zoho boards are out of the batch. A detail that also omits the date stays unknown. An ordinary detail failure leaves that board complete and the date null. Stop the campaign on a timeout, a protection or rate response, a robots stop, or a truncated board.
+3. **Keka.** Do not run a backfill. The three stored nulls are sentinels and stay unknown. `publishedSinceDays` is not turned into a date. A later full body that contains a real `publishedOn` can fill a null without a special job. A 304 will not.
 
 ```bash
 cd ~/Crypto_Paper_2/naukri247
@@ -89,12 +89,12 @@ refresh_batch=01
   export GOMAXPROCS=2 GOMEMLIMIT=768MiB GLOBAL_CONCURRENCY=1 HOST_CONCURRENCY=1 HOST_RPS=1
   timeout --kill-after=1m 15m nice -n 19 bin/naukri247-crawler crawl \
     --platform zohorecruit --limit 10 --seed "out/02c-15/seed-${refresh_batch}.csv" \
-    --decisions "out/02c-15/decisions-${refresh_batch}.csv" \
+    --recover-publication-dates \
     --report "out/02c-15/report-${refresh_batch}.json"
 ) 9>run/crawl.lock
 ```
 
-Stop on a timeout, a protection or rate response, a partial board, or unexpected inserts, merges or expirations. Compare the frozen undated ids afterwards: recovered date, still null, no longer visible, and any changed `first_seen_at`. Leave a null where the source still has no defensible date.
+The Freshteam batch is the same command with `--platform freshteam` and a seed of the undated Freshteam boards. Stop on a timeout, a protection or rate response, a partial board, or unexpected inserts, merges or expirations. Compare the frozen undated ids afterwards: recovered date, still null, no longer visible, and any changed `first_seen_at`. Leave a null where the source still has no defensible date.
 
 ## Out of scope
 
