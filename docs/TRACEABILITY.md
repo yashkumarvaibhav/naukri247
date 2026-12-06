@@ -17,11 +17,12 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## 02c-19 Recruitee live envelope
 
-- **CR-1 / CR-9 / CR-17.** No reader, fixture, seed, migration or schedule change. Tether and Framestore still
-  fail closed with `recruitee response is not an offers document`. The 02c-9 pass parsed both official
-  `/api/offers.xml` documents, and the later crawls received HTTP 200 without a challenge flag, but the saved
-  evidence does not include the encoding declaration or root tag. The shared crawl lock was held, so those
-  two responses were not fetched again. [Task report](reports/02c-19-recruitee-live-envelope.md)
+- **CR-1 / CR-9 / CR-17.** `platform/recruitee` `Parse` accepts a root `offers` element or a `hash` whose only
+  element child is one `offers` container. A second container, another hash child, a nested wrapper, or any
+  other root fails the document. Empty shells, unknown status, off-host links, trailing content and a second
+  root still fail, so an incomplete observation does not close stored jobs. Synthetic cases are
+  `TestHashWrapperUsesOneOffersContainer` and the hash rows in `TestIdentityAndIncompleteDocumentsFail`.
+  No seed, migration, schedule or production change. [Task report](reports/02c-19-recruitee-live-envelope.md)
 
 ## 02c-14 Recruitee and Teamtailor integration
 

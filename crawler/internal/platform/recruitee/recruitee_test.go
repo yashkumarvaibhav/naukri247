@@ -141,6 +141,19 @@ func TestIdentityAndIncompleteDocumentsFail(t *testing.T) {
 		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers><offers></offers>`,
 		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers><extra/>`,
 		`<offers><offer><id>12</id><status>archived</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer><offer><id>13</id><status>published</status><title>Software Engineer</title><slug>ok-2</slug><city>Pune</city><country-code>IN</country-code></offer></offers>`,
+		`<hash></hash>`,
+		`<hash><offers></offers></hash>`,
+		`<hash><offers type="array"/><offers type="array"/></hash>`,
+		`<hash><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers><offers><offer><id>13</id><status>published</status><title>Software Engineer</title><slug>ok-2</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash>`,
+		`<hash><extra/><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash>`,
+		`<hash>note<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash>`,
+		`<hash><wrapper><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></wrapper></hash>`,
+		`<hash><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></hash>`,
+		`<jobs><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></jobs>`,
+		`<hash><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash> trailing`,
+		`<hash><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash><hash></hash>`,
+		`<hash><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code><careers-url>https://other.recruitee.com/o/ok</careers-url></offer></offers></hash>`,
+		`<hash><offers><offer><id>12</id><status>archived</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash>`,
 	} {
 		if _, err := Parse([]byte(body), boardHost); !errors.Is(err, platform.ErrInvalidPortal) {
 			t.Fatalf("accepted %s: %v", body, err)
@@ -148,11 +161,48 @@ func TestIdentityAndIncompleteDocumentsFail(t *testing.T) {
 	}
 }
 
-func TestCommentAfterTheRootStillParses(t *testing.T) {
-	body := []byte(`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers>` + "\n<!-- kept -->\n")
+func TestHashWrapperUsesOneOffersContainer(t *testing.T) {
+	body := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<hash>
+  <!-- one container -->
+  <offers type="array">
+    <offer>
+      <id type="integer">12</id>
+      <title>Software Engineer</title>
+      <status>published</status>
+      <slug>ok</slug>
+      <city>Pune</city>
+      <country-code>IN</country-code>
+      <careers-url>https://acme.recruitee.com/o/ok</careers-url>
+    </offer>
+    <offer>
+      <id>13</id>
+      <status>closed</status>
+      <title>Software Engineer</title>
+      <slug>old</slug>
+    </offer>
+  </offers>
+</hash>
+`)
 	res, err := Parse(body, boardHost)
-	if err != nil || len(res.Postings) != 1 || res.Postings[0].SourceJobID != "12" {
+	if err != nil || res.Truncated || len(res.Postings) != 1 {
 		t.Fatalf("%+v %v", res, err)
+	}
+	p := res.Postings[0]
+	if p.SourceJobID != "12" || p.Title != "Software Engineer" || p.ApplyURL != "https://acme.recruitee.com/o/ok" || p.Locations[0].City != "Pune" {
+		t.Fatalf("%+v", p)
+	}
+}
+
+func TestCommentAfterTheRootStillParses(t *testing.T) {
+	for _, body := range []string{
+		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers>` + "\n<!-- kept -->\n",
+		`<hash><offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers></hash>` + "\n<!-- kept -->\n",
+	} {
+		res, err := Parse([]byte(body), boardHost)
+		if err != nil || len(res.Postings) != 1 || res.Postings[0].SourceJobID != "12" {
+			t.Fatalf("%s: %+v %v", body, res, err)
+		}
 	}
 }
 
