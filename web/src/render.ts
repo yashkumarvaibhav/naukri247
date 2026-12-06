@@ -7,7 +7,7 @@ import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { COVERAGE_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
+import { COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { visibleSavedJobs } from "./snapshot.ts";
@@ -68,7 +68,6 @@ function formatCount(value: number): string {
 function shell(options: {
   title: string;
   chrome: Chrome;
-  intro: boolean;
   current: "home" | "jobs" | "accounts" | "coverage" | "other";
   snapshot: PreviewSnapshot | null;
   meta: SnapshotMeta | null;
@@ -79,20 +78,7 @@ function shell(options: {
   signUpHref?: string;
 }): string {
   const current = (name: typeof options.current) => (options.current === name ? ' aria-current="page"' : "");
-  const intro = options.intro
-    ? `<div class="intro">
-        <div class="intro-copy">
-          <p class="kicker">naukri24x7</p>
-          <h2>Tech jobs in India.<span>Without the duplicates.</span></h2>
-          <p>One list, kept from company career sites.</p>
-          <div class="bar" aria-hidden="true"><i></i></div>
-        </div>
-        <form method="post" action="/skip-intro" class="intro-skip">
-          <input type="hidden" name="next" value="/">
-          <button class="btn tiny" type="submit">Skip intro</button>
-        </form>
-      </div>`
-    : "";
+  const home = options.current === "home";
   const themeValue = options.chrome.theme === "dark" ? "light" : "dark";
   const themeLabel = options.chrome.theme === "dark" ? "Light theme" : "Dark theme";
   const theme = `<form method="post" action="/theme">
@@ -121,22 +107,21 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <style>${SITE_CSS}${TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
+  <style>${SITE_CSS}${home ? LANDING_CSS : TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
-<body>
-  ${WAIT_TEMPLATE}
+<body${home ? ' class="landing-page"' : ""}>
+  ${home ? "" : WAIT_TEMPLATE}
   <a class="skip" href="#content">Skip to content</a>
-  ${intro}
   <header class="header">
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : home ? `<a href="/coverage">Coverage</a>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/coverage"${current("coverage")}>Coverage</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
   </header>
-  <main id="content" class="wrap">
+  <main id="content" class="wrap"${home ? ' tabindex="-1"' : ""}>
     ${options.main}
   </main>
   <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a> · <a href="/coverage"${current("coverage")}>Coverage</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
@@ -171,10 +156,10 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
 }
 
 /** The landing-page totals line (D-069): every number comes from the API or from the packaged snapshot itself. */
-function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): string {
+function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: number): string {
   if (stats.kind === "snapshot") {
-    const visible = visibleSavedJobs(snapshot, now);
-    if (visible.length === 0) return '<div>Live job totals are temporarily unavailable.</div>';
+    const visible = snapshot ? visibleSavedJobs(snapshot, now) : [];
+    if (snapshot === null || visible.length === 0) return '<div>Live job totals are temporarily unavailable.</div>';
     const companies = new Set(visible.map((job) => job.company)).size;
     const dated = formatIstDate(snapshot.exportedAt);
     return `<div><strong>${formatCount(visible.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
@@ -192,77 +177,70 @@ function homeTotals(snapshot: PreviewSnapshot, stats: HomeStats, now: number): s
   }`;
 }
 
-export function renderHome(snapshot: PreviewSnapshot, meta: SnapshotMeta, chrome: Chrome, intro: boolean, stats: HomeStats = { kind: "snapshot" }, now: number = Date.now()): string {
-  const samples = `<article class="card"><h2>Company career pages, together.</h2><p class="meta">Sign in to explore the collected jobs.</p></article><article class="card"><h2>Find your field.</h2><p class="meta">Software &amp; IT · Chips &amp; Electronics</p></article><article class="card"><h2>Go straight to the employer.</h2><p class="meta">One account to start your search.</p></article>`;
-  const main = `<section class="grid-2 home-hero">
-      <div>
-        <h1>Every tech job in India. <span class="heading-accent">Matched to you.</span></h1>
-        <p class="lede">Sign in to browse jobs collected from company career sites and see matches for your profile.</p>
-        <div class="actions">
-          <a class="btn primary" href="/jobs">Browse jobs</a>
-          <a class="btn" href="/signup">Sign up</a>
-        </div>
-        <div class="stats">
-          ${homeTotals(snapshot, stats, now)}
-          <div><strong>2</strong> role groups</div>
-        </div>
-      </div>
-      <div class="deck">${samples}</div>
-    </section>
-    ${pairScene("serve", "rings", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
-      ["Software & IT", "CSE and IT roles across company career pages.", ["Software & IT"]],
-      ["Chips & Electronics", "Hardware, silicon, and electronics roles.", ["Chips & Electronics"]],
-    ])}
-    ${pairScene("how", "sheets", "Every career page.", "The same job is kept once, with the employer’s apply link.", [
-      ["Crawl", "Greenhouse, Lever, Ashby, SmartRecruiters, Workday, and company sites.", ["Career sites"]],
-      ["No duplicates", "One listing keeps the employer apply link.", ["One listing"]],
-    ])}
-    ${pairScene("years", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
-      ["A stated range", "Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.", ["4–7 years"]],
-      ["Not stated", "Jobs with no stated range stay in the list unless you untick that box.", ["Not stated"]],
-    ])}
-    <section class="peach">
-      <h2>Software &amp; IT, and Chips &amp; Electronics.</h2>
-      <p>These are role groups, not degree rules. A job in both groups shows up in both lists. Experience that a posting does not state stays visible as “Experience not stated”.</p>
-      <a class="btn" href="/jobs">Sign in and browse jobs</a>
-    </section>`;
-  return shell({ title: "naukri24x7 — tech jobs in India", chrome, intro, current: "home", snapshot, meta, main });
-}
+const LANDING_STEPS = [
+  {
+    title: "Collect",
+    description: "We check career sites and hiring systems for openings.",
+    art: `<g class="source-pages">
+      <rect x="5" y="17" width="34" height="32" rx="4"/>
+      <path d="M5 26h34m-25 9h11m-11 6h15"/>
+      <rect x="73" y="17" width="34" height="32" rx="4"/>
+      <path d="M73 26h34m-23 9h13m-13 6h8"/>
+      <rect x="35" y="8" width="42" height="50" rx="5"/>
+      <path d="M35 20h42m-32 11h22m-22 8h16m-16 8h18"/>
+      <path class="landing-signal" d="M45 14h3m4 0h3"/>
+    </g>`,
+  },
+  {
+    title: "Merge duplicates",
+    description: "Repeat postings become one listing with the employer’s apply link.",
+    art: `<g class="merged-pages">
+      <rect x="24" y="13" width="40" height="38" rx="5"/>
+      <rect x="32" y="9" width="40" height="46" rx="5"/>
+      <rect x="40" y="5" width="42" height="54" rx="5"/>
+      <path d="M50 17h22m-22 8h15m-15 8h20m-20 8h10"/>
+      <circle class="landing-art-fill" cx="82" cy="47" r="12"/>
+      <path class="landing-signal" d="m77 47 4 4 7-8"/>
+    </g>`,
+  },
+  {
+    title: "Match",
+    description: "Your skills and search preferences help rank jobs in <strong>For you</strong>.",
+    art: `<g class="match-controls">
+      <path d="M44 13h55M44 33h55M44 53h55"/>
+      <circle cx="58" cy="13" r="5"/>
+      <circle cx="71" cy="53" r="5"/>
+      <circle class="landing-signal" cx="89" cy="33" r="5"/>
+      <path d="m21 20 3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
+    </g>`,
+  },
+];
 
-function pairScene(
-  id: string,
-  art: "rings" | "sheets" | "panels",
-  title: string,
-  lede: string,
-  cards: readonly (readonly [string, string, readonly string[]])[],
-): string {
-  const steps = cards
-    .map(([label], index) => {
-      const number = String(index + 1).padStart(2, "0");
-      const pressed = index === 0 ? "true" : "false";
-      return `<button type="button" data-phase="${index}" aria-pressed="${pressed}"><span>${number}</span> ${escapeHtml(label)}</button>`;
-    })
-    .join("");
-  const articles = cards
-    .map(([label, body, chips]) => {
-      const chipHtml = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
-      return `<article class="pair-card"><h3>${escapeHtml(label)}</h3><p>${escapeHtml(body)}</p><div class="chips">${chipHtml}</div></article>`;
-    })
-    .join("");
-  return `<section class="pair" id="${id}">
-      <div class="pair-stage">
-        <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
-        <div class="pair-grid">
-          <div class="pair-copy">
-            <h2>${escapeHtml(title)}</h2>
-            <p>${escapeHtml(lede)}</p>
-            <div class="pair-steps">${steps}</div>
+export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, stats: HomeStats, now: number): string {
+  const steps = LANDING_STEPS.map(({ title, description, art }) => `<li class="landing-step">
+          <div class="landing-step-art">
+            <svg viewBox="0 0 112 64" width="112" height="64" aria-hidden="true" focusable="false">${art}</svg>
           </div>
-          <div class="pair-cards">${articles}</div>
-        </div>
-        <div class="pair-progress" aria-hidden="true"><i></i></div>
+          <div><h3>${title}</h3><p>${description}</p></div>
+        </li>`).join("");
+  const main = `<div class="landing">
+    <section class="home-hero" aria-labelledby="landing-title">
+      <h1 id="landing-title">Tech jobs <span>in India.</span></h1>
+      <p class="lede">We bring together listings from employer career sites. Sign in to see jobs matched to your profile, then apply on the employer’s site.</p>
+      <div class="actions">
+        <a class="btn primary" href="/signup">Sign up <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a class="btn" href="/signin">Sign in</a>
       </div>
-    </section>`;
+      <div class="stats" role="group" aria-label="Job catalog totals">
+        ${homeTotals(snapshot, stats, now)}
+      </div>
+    </section>
+    <section class="landing-flow" aria-labelledby="landing-flow-title">
+      <h2 id="landing-flow-title">How it works</h2>
+      <ol role="list">${steps}</ol>
+    </section>
+  </div>`;
+  return shell({ title: "naukri24x7 — tech jobs in India", chrome, current: "home", snapshot: null, meta: null, main });
 }
 
 function checked(on: boolean): string {
@@ -365,7 +343,7 @@ export function renderWaitingFrame(chrome: Chrome, google = false): string {
   const main = google
     ? '<div data-google-callback><noscript><a class="btn" href="/signin">Return to sign-in</a></noscript></div>'
     : "";
-  return shell({ title, chrome, intro: false, current: google ? "accounts" : "jobs", snapshot: null, meta: null, main });
+  return shell({ title, chrome, current: google ? "accounts" : "jobs", snapshot: null, meta: null, main });
 }
 
 export interface OpenJob {
@@ -413,7 +391,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
       </div>`;
   if (fragment) return `<!DOCTYPE html><html lang="en"><body>${browse}</body></html>`;
   const main = `<div class="jobs-shell">${panel}${split}${browse}${forYouTemplate()}<template id="job-panel-shell">${jobPanelHead(null, listHref, "", "")}<div class="job-panel-scroll"><p class="job-pending" role="status">Loading this job</p><p class="meta" data-pending-facts></p><div class="job-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div></template></div>`;
-  return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, intro: false, current: "jobs", snapshot: null, meta: null, main });
+  return shell({ title: open?.documentTitle || "Browse jobs — naukri24x7", chrome, current: "jobs", snapshot: null, meta: null, main });
 }
 
 /** Plain text from the API as escaped paragraphs: never HTML (D-068). */
@@ -504,7 +482,6 @@ export function renderSharedJob(job: { title: string; company: string }, signInH
   return shell({
     title: `${job.title} — ${job.company} — naukri24x7`,
     chrome,
-    intro: false,
     current: "jobs",
     snapshot: null,
     meta: null,
@@ -644,7 +621,6 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
   return shell({
     title: documentTitle,
     chrome,
-    intro: false,
     current: "jobs",
     snapshot: null,
     meta: null,
@@ -653,12 +629,12 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
 }
 
 export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs"): string {
-  return shell({ title: "Account settings — naukri24x7", chrome, intro: false, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
+  return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
 }
 
 export function renderAccountDeleted(chrome: Chrome): string {
   return shell({
-    title: "Your account was deleted — naukri24x7", chrome, intro: false, current: "other",
+    title: "Your account was deleted — naukri24x7", chrome, current: "other",
     snapshot: null, meta: null,
     main: `<div class="settings-page"><article class="settings-step">
       <h1>Your account was deleted</h1>
@@ -678,7 +654,7 @@ export function renderStatus(
   actions: string,
 ): string {
   const main = `<article class="empty"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions">${actions}</div></article>`;
-  return shell({ title: `${title} — naukri24x7`, chrome, intro: false, current: "other", snapshot, meta, main });
+  return shell({ title: `${title} — naukri24x7`, chrome, current: "other", snapshot, meta, main });
 }
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#101012"/><text x="16" y="21" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#ff7438">24x7</text></svg>`;
@@ -687,10 +663,10 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 export const CHECK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#101012" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const CHECK_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.2 4.6 9 10 3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export function renderProfile(chrome: Chrome, editing = false): string { return shell({ title: editing ? "Build your profile — naukri24x7" : "Your profile — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null, main: editing ? PROFILE_MAIN : PROFILE_VIEW_MAIN }); }
+export function renderProfile(chrome: Chrome, editing = false): string { return shell({ title: editing ? "Build your profile — naukri24x7" : "Your profile — naukri24x7", chrome, current: "other", snapshot: null, meta: null, main: editing ? PROFILE_MAIN : PROFILE_VIEW_MAIN }); }
 
 export function renderPrivacy(chrome: Chrome): string {
-  return shell({title:"Privacy notice — naukri24x7",chrome,intro:false,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
+  return shell({title:"Privacy notice — naukri24x7",chrome,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
   <p class="kicker">Open sign-up pilot · Updated 2026-12-06</p><h1>Privacy notice</h1>
   <p>naukri24x7 is the job search service at naukri247.tech. Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
   <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. Your profile is private to your account in this pilot. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
@@ -707,7 +683,7 @@ export function renderPrivacy(chrome: Chrome): string {
 
 export function renderBot(chrome: Chrome): string {
   return shell({
-    title: "Crawler policy — naukri24x7", chrome, intro: false, current: "other", snapshot: null, meta: null,
+    title: "Crawler policy — naukri24x7", chrome, current: "other", snapshot: null, meta: null,
     main: `<article class="profile-page crawler-policy">
       <h1>Crawler policy</h1>
       <p>The naukri24x7 crawler reads public job listings on company career sites and their hiring systems. This user agent identifies our requests.</p>
@@ -804,7 +780,7 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
     </section>`;
   }
   return shell({
-    title: "Coverage — naukri24x7", chrome, intro: false, current: "coverage", snapshot: null, meta: null,
+    title: "Coverage — naukri24x7", chrome, current: "coverage", snapshot: null, meta: null,
     main: `<article class="coverage-page">
       <header class="coverage-intro"><h1>Coverage</h1><p class="lede">Where naukri24x7 finds tech jobs in India and remote roles open to India.</p></header>
       ${main}

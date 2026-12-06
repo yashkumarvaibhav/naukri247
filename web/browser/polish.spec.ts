@@ -9,9 +9,8 @@ const ORIGIN = "http://127.0.0.1:4173";
 
 async function capture(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  // Animated home scenes intentionally move cards outside their grid, within the clipped stage.
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
-    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .pair.is-static .pair-grid, .pair.is-static .pair-cards",
+    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .landing, .landing-flow",
   )).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth).map((el) => el.className || el.tagName));
   expect(overflow, label).toEqual([]);
   const path = info.outputPath(`polish-${label}-${page.viewportSize()!.width}.png`);
@@ -94,7 +93,7 @@ test("Jobs with a panel, saved Profile and home fit in both themes", async ({ pa
         const hero = landing.locator(".home-hero h1");
         expect(await hero.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(72);
         await expect(landing.locator(".home-hero .lede")).toHaveCSS("font-size", "18px");
-        await expect(landing.locator(".pair-card > p").first()).toHaveCSS("font-size", "18px");
+        await expect(landing.locator(".landing-step p").first()).toHaveCSS("font-size", "18px");
         await capture(landing, info, "home-" + theme);
       }
     }

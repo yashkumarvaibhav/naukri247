@@ -72,21 +72,6 @@ test("the theme form still switches theme when script is off", async ({ browser 
   await context.close();
 });
 
-test("reduced motion makes the homepage static and skips the intro", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.locator(".intro")).toBeHidden();
-  await expect(page.locator(".pair.is-static")).toHaveCount(3);
-  const styles = await page.locator(".pair-card").evaluateAll((cards) => cards.map((card) => {
-    const style = getComputedStyle(card);
-    return { opacity: style.opacity, transform: style.transform, animation: style.animationName };
-  }));
-  expect(styles).toHaveLength(6);
-  expect(styles.every((style) => style.opacity === "1" && style.transform === "none" && style.animation === "none")).toBe(true);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe("auto");
-  await expect(page.getByRole("button", { name: /Pause motion/ })).toHaveCount(0);
-});
-
 test("D-051 header fits and uses the theme text and orange accent", async ({ page }, info) => {
   await page.goto("/privacy");
   for (const theme of ["dark", "light"]) {

@@ -72,6 +72,26 @@ jobs:
           npm run build
           node --experimental-strip-types scripts/check-private-output.ts --release
           node --experimental-strip-types scripts/release-candidate.ts
+      - name: Measure the release build and sample mobile homepage paint
+        env:
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_LANDING_PERF: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/landing-performance
+        run: |
+          mkdir -p test-results/landing-build
+          find .cloudflare/output/v0 -type f -printf '%s %P\n' | sort -k2 > test-results/landing-build/build-bytes.txt
+          cat test-results/landing-build/build-bytes.txt
+          awk '{ total += $1 } END { print "Total build bytes:", total }' test-results/landing-build/build-bytes.txt
+          npm run test:browser -- browser/landing-performance.spec.ts --project=mobile-360 --output=test-results/landing-performance
+      - name: Save landing performance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-landing-performance-${{ github.sha }}
+          path: |
+            web/test-results/landing-build/build-bytes.txt
+            web/test-results/landing-performance/**/landing-performance.json
+          retention-days: 30
+          if-no-files-found: error
       - name: Save prebuilt Worker release candidate
         uses: actions/upload-artifact@v4
         with:
