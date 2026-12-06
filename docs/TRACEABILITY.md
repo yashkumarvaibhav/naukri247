@@ -3,6 +3,15 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-16 Fast admission pilot
+
+- **CR-5.** The pilot calls the existing `seeds verify` first-witness path, without `--count-tech`. Reader
+  code is unchanged from `e17d4d7`. `crawler/tools/02c16/runner.py` checkpoints each finished board and
+  skips a platform plus canonical key that this pilot already finished or interrupted.
+  `crawler/tools/02c16/resume_test.py` checks that skip without a live request. No migration, seed
+  enrollment, database write, or schedule change.
+  [Task report](reports/02c-16-fast-admission-pilot.md)
+
 ## 02c-14 Recruitee and Teamtailor integration
 
 - **CR-1 / CR-2 / CR-9 / CR-17.** Both readers use the shared HTTP client. `platform/recruitee` still reads
