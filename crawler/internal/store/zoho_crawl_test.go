@@ -51,7 +51,6 @@ func TestZohoDetailRepairsEmptyDescription(t *testing.T) {
 }
 
 func testZohoDetailRepair(t *testing.T, company, host, id, title, city, jobType, sentence string) {
-	t.Helper()
 	ctx := context.Background()
 	st, db := store.CrawlTestStore(t)
 	if _, err := st.BackfillLastChecked(ctx, nil, false); err != nil {
@@ -161,9 +160,11 @@ func testZohoDetailRepair(t *testing.T, company, host, id, title, city, jobType,
 	pinned := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	emptyGz, emptyHash := emptyDescription()
 	if _, err := db.Exec(ctx, `
-		UPDATE jobs.jobs SET description = $1, description_hash = $2, first_seen_at = $3 WHERE id = $4;
-		UPDATE jobs.job_sources SET first_seen_at = $3 WHERE job_id = $4`,
+		UPDATE jobs.jobs SET description = $1, description_hash = $2, first_seen_at = $3 WHERE id = $4`,
 		emptyGz, emptyHash, pinned, before.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE jobs.job_sources SET first_seen_at = $1 WHERE job_id = $2`, pinned, before.id); err != nil {
 		t.Fatal(err)
 	}
 
