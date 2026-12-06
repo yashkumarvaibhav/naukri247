@@ -5,7 +5,7 @@
 - Branch `task/02c-6-zoho-job-descriptions` starts from audited Ashby `8935ebd` plus Zoho spec `fa36f92`.
 - The connector now reads a public detail payload only when the list has no usable description.
 - JavaScript `\xNN` escapes above U+007F and UTF-16 surrogate pairs in that payload are decoded as Unicode scalars. A malformed escape does not replace stored text.
-- Crawler GitHub Actions passed on `bd2f830` for the first recovery, and again on the Unicode correction below. No live refresh and no deployment were run.
+- Crawler GitHub Actions passed on `bd2f830` for the first recovery, and on `175ff2f` for the Unicode correction. No live refresh and no deployment were run.
 
 ## Implementation
 
@@ -48,7 +48,8 @@ Tests run in GitHub Actions on this branch. Task pushes use `.github/workflows/c
 
 - **Crawler passed** on `bd2f83058cd0739e5d1ec69dc2acb0b5da15c682`.
   [Crawler Actions run 47595720533](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595720533)
-- **Unicode correction:** the Actions run is recorded after this push. The workflow is the same crawler job above.
+- **Unicode correction passed** on `175ff2fe4a6d46b7a51828863d552718d4d001a8`.
+  [Crawler Actions run 47597223421](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47597223421), job `145916950595`, success, about 3m3s. Same crawler job as above: vet, staticcheck, gosec, govulncheck, `go test -race` with PostgreSQL 18, classifier, extraction, calibration, and `linux/amd64` plus `linux/arm64` builds. This report commit does not change `crawler/`.
 
 The first push, `92edf11`, failed in `go test` because pgx cannot prepare two SQL commands at once. `bd2f830` splits those updates. `go vet`, `staticcheck`, `gosec` and `govulncheck` had already passed on the earlier commit. The report commit `727b4d1` does not change `crawler/`.
 
