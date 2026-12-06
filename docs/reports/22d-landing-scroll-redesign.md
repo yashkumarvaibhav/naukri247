@@ -16,7 +16,37 @@ short and no-JavaScript visits retain the opening illustration and the complete 
 The follow-up comparison captures the built Workers at the same 1280 × 900 and 360 × 900 sizes, with
 the same fixture and Playwright input routines. The baseline is the previous 22d branch tip, `7862823`.
 The existing GitHub Actions workflow also packages the rendered candidate as an interactive offline
-preview in both themes. Exact runs and evidence are pending the current Actions runs.
+preview in both themes. Extract the candidate artifact and open `branch-preview/home-dark.html` or
+`branch-preview/home-light.html`. This copy uses fixture statistics. Account, Coverage and policy links
+lead to the live site.
+
+- **Candidate `817e90c62d9fe6363884fe52a4803a5e8863927f`.** The desktop recording scrolls through the
+  opening, Collect, Merge duplicates, Match, the supporting scenes and the footer. It reverses, jumps
+  to Match with the phase control, returns to Collect and then returns to the hero. The mobile recording
+  shows the same story and return with touch input. [Candidate preview and paired captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245378/artifacts/15977766326)
+- **Baseline `7862823`.** Same dimensions, both themes and both recordings. Its hero diagram scrolls
+  away and collection gets its own artwork. [Baseline recordings and captures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245378/artifacts/15977243253)
+- **Exact web checks passed.** 121 unit tests, typecheck, private-output checks, 36 browser checks,
+  four production fallback checks and the mobile paint sample. The Home tests verify the same listing
+  element persists, the sources fade on merge, the match reason appears, reverse scroll returns to
+  the source state, desktop controls work by mouse and keyboard, and static visits keep all of the prose.
+  [Web run 47626245423](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245423)
+- **Exact walkthrough passed.** The built Worker media confirms visible source copies at Collect,
+  zero copy opacity at Merge, and full reason opacity at Match on both sizes. In the desktop recording
+  the control restores Collect at 1.004 progress. Review at native size confirmed both source labels
+  fit in the final desktop Collect pose. The browser check also measures both labels against the stage boundary. [Walkthrough run 47626245378](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245378)
+- **Exact connected API checks passed.** 176 API tests, 200 connected browser tests,
+  186 production-build connected browser tests, plus the tracker and outage checks.
+  [API run 47626245471](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245471)
+
+Five cold loopback Chromium navigations at 360 × 800 and 4× CPU slowdown measured LCP at 624–640 ms,
+with a median of **628 ms**. Decoded HTML was 100,956 bytes, compared with 93,543 bytes for the prior
+22d candidate. The loopback samples use the empty-catalog fallback.
+[Performance artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47626245423/artifacts/15977593100)
+
+
+The final candidate is available on the task branch for owner visual approval. The evidence commit
+changes this report only. The work stopped at the branch preview.
 
 ## Initial 22d progress
 
