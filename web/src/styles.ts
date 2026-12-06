@@ -1312,7 +1312,8 @@ export const LANDING_CSS = `
   font-size: clamp(9px, 1vw, 13px);
 }
 .listing-source {
-  --spread: calc(22% + var(--gather) * 40% - var(--merge) * 62%);
+  --fan: 40%;
+  --spread: calc(22% + var(--gather) * var(--fan) - var(--merge) * (22% + var(--fan)));
   --tilt: calc(13deg - var(--gather) * 6deg - var(--merge) * 7deg);
   position: absolute;
   z-index: 1;
@@ -1640,9 +1641,9 @@ export const LANDING_CSS = `
   .domain-ring-software span { transform: translateX(-24%); }
   .domain-ring-hardware span { transform: translateX(24%); }
   .listing-world { margin-inline: -8px; }
-  .listing-source { width: 49%; height: 43%; }
-  .listing-source-career { padding-right: 22%; }
-  .listing-source-ats { padding-left: 22%; text-align: right; }
+  .listing-source { --fan: 32%; width: 49%; height: 43%; }
+  .listing-source-career { padding-left: 14px; padding-right: 16%; }
+  .listing-source-ats { padding-left: 16%; padding-right: 14px; text-align: right; }
   .listing-source-ats i { justify-self: end; }
   .listing-steps h2 { margin-bottom: 24px; }
 }
