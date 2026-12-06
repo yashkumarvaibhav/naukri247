@@ -72,7 +72,11 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 ## Commands and results
 
-`python3 crawler/tools/02c20/enroll_test.py` passed locally before the push. The proving run is the task-branch crawler workflow, whose first step is that fixture file. The run URL is recorded after that workflow finishes.
+`python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
+
+Crawler Actions on `36161e3390cb77772547e1692345d21ef4b6203a`: success. Job `crawler / test` finished in 4m8s. The enrollment fixtures, vet, staticcheck, gosec, govulncheck, `go test -race`, the classifier benchmark, the extraction sample, company calibration timings, and the linux/amd64 and linux/arm64 builds passed. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47645524463
+
+That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
 
 ## What this does not do
 
