@@ -207,6 +207,34 @@ test("shows and restores the years source and opts into labelled experience esti
   await expect(estimated).toBeVisible();
 });
 
+test("shows employer years without an uncertainty label for a saved Any years search", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "unbounded-experience-" + info.project.name);
+  await saveProfile(page, 0, 2);
+  const me = await (await page.request.get("/api/auth/me")).json();
+  const saved = await page.request.put("/api/search/default", {
+    headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
+    data: { version: 0, filters: { experienceMin: null, experienceMax: null, includeCompanies: ["BlackRock", "Safe Co", "Fresh Co"], showMore: true } },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  await expect(page.locator("[data-search-experience]")).toHaveText("Experience: Any years · Saved custom range · Profile total: 2 years");
+
+  const cards = page.locator("[data-match-cards] .card");
+  const stated = cards.filter({ hasText: "Junior Tester" });
+  const unknown = cards.filter({ hasText: "Safe Co" });
+  const estimate = cards.filter({ hasText: "AI Scientist" });
+  await expect(stated).toBeVisible();
+  await expect(stated.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
+  await expect(unknown.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(estimate.getByText(/Naukri24x7 suggested 5–7 years/)).toBeVisible();
+  await stated.click();
+  const reasons = page.getByRole("region", { name: "Why this job" });
+  await expect(reasons.getByText("Employer asks for up to 2 years. Experience range not in this search.", { exact: true })).toBeVisible();
+  await expect(reasons.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
+});
+
 test("switches sort snapshots, restores each saved sort, and opens the editor on demand", async ({ page, request }, info) => {
   info.setTimeout(100_000);
   const width = info.project.name === "mobile-360" ? 360 : 1440;

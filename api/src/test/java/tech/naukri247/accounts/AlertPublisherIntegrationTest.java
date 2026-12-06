@@ -201,6 +201,59 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void legacyUnboundedSearchesPreserveEmployerBandsAndOnlyStrongJobsEnterDigest() throws Exception {
+    var user = user("unbounded", true);
+    String legacy =
+        """
+        {"experienceMin":null,"experienceMax":null,"includeCompanies":["Synthetic Alert Company"]}
+        """;
+    db.update(
+        """
+        INSERT INTO app.search_preferences (user_id,name,filters)
+        VALUES (?,NULL,?::jsonb),(?,'Any experience',?::jsonb)
+        """,
+        user.id,
+        legacy,
+        user.id,
+        legacy);
+    var saved = searches.load(user.id);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), REQUIRED, List.of());
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    job(3, "Bengaluru", clock.instant(), REQUIRED, List.of());
+    crawlerSql("UPDATE jobs.jobs SET experience_min=NULL,experience_max=NULL WHERE id=150003");
+
+    var page = matchingJobs.search(user.id, saved.defaultSearch().filters(), null);
+    assertEquals(
+        page.jobs(), matchingJobs.search(user.id, saved.saved().getFirst().filters(), null).jobs());
+    assertEquals(
+        List.of("150001", "150002", "150003"),
+        page.jobs().stream().map(row -> row.get("slug")).toList());
+    assertEquals(
+        List.of("Strong match", "Good match", "Possible match"),
+        page.jobs().stream().map(row -> row.get("band")).toList());
+    assertEquals(
+        List.of(false, false, true),
+        page.jobs().stream().map(row -> row.get("experienceUnverified")).toList());
+    assertEquals(90, score(page, 1));
+    assertEquals(70, score(page, 2));
+    assertEquals(90, score(page, 3));
+    var reason = (Matching.Reasons) page.jobs().getFirst().get("reasons");
+    assertEquals(
+        "Employer asks for 4–6 years. Experience range not in this search.", reason.experience());
+    var bounded =
+        matchingJobs.search(
+            user.id, filters(legacy.replace("\"experienceMax\":null", "\"experienceMax\":2")), null);
+    assertEquals(List.of("150003"), bounded.jobs().stream().map(row -> row.get("slug")).toList());
+
+    dispatch(publisher);
+    assertEquals(1, mail.messages.size());
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+    assertEquals("accepted", outcome(user));
+  }
+
+  @Test
   void changesToConsentEligibilityAndVisibilityPreventDispatch() throws Exception {
     var user = user("recheck", true);
     optIn(user);

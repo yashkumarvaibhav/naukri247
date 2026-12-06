@@ -662,7 +662,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   active range, explain the uncertainty and withhold the Good and Strong bands. Do not use title
   confidence itself as a measure of fit. A title may indicate a more senior role without providing
   a defensible years requirement. Inferred fresher friendliness cannot override conflicting
-  employer-wide years.
+  employer-wide years. An unbounded search retains a neutral experience score. Employer years
+  remain verified evidence when the search has no years bounds, and missing or estimated years
+  still limit the band.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
 - **MA-5 Fresher-friendly (D-084):** require an employer-stated minimum of 0–1 years, affirmative

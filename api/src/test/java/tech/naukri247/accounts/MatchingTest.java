@@ -564,6 +564,43 @@ class MatchingTest {
   }
 
   @Test
+  void unboundedExperienceStaysNeutralAndKeepsItsProvenance() {
+    var search =
+        query()
+            .experience(null, null)
+            .roles(List.of("backend"))
+            .locations(List.of("Bengaluru"))
+            .workModes(List.of("remote"))
+            .build();
+    var job = fitJob(List.of("Java"), List.of());
+    var person = recent("Java");
+    var stated = matching.score(person, search, job.build());
+    assertScore(stated, 90, "Strong match", 1000, 1000, 500, 1000);
+    assertTrue(stated.experienceVerified());
+    assertEquals("known", stated.evidence().experience());
+    assertEquals("employer", stated.experienceProvenance());
+    assertEquals(new Matching.YearRange(4, 6), stated.statedExperience());
+    assertEquals(
+        "Employer asks for 4–6 years. Experience range not in this search.",
+        stated.reasons().experience());
+
+    job.experienceMin(null).experienceMax(null).employerExperience(false);
+    var missing = matching.score(person, search, job.build());
+    assertScore(missing, 90, "Possible match", 1000, 1000, 500, 1000);
+    assertFalse(missing.experienceVerified());
+    assertEquals("missing", missing.experienceProvenance());
+    assertEquals("Experience not stated.", missing.reasons().experience());
+
+    var inferred = matching.score(person, search, job.suggestion(suggestion("senior")).build());
+    assertScore(inferred, 90, "Possible match", 1000, 1000, 500, 1000);
+    assertFalse(inferred.experienceVerified());
+    assertEquals("inferred", inferred.experienceProvenance());
+    assertEquals(
+        "Naukri24x7 suggested 5–7 years. Experience range not in this search.",
+        inferred.reasons().experience());
+  }
+
+  @Test
   void estimateOptInUsesOverlapAndKeepsEmployerEvidenceFirst() {
     var estimate = job().suggestion(suggestion("senior")).build();
     var two = query().experience(2, 2).useEstimatedExperience(true).build();

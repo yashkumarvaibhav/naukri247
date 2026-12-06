@@ -14,7 +14,9 @@ the code is and which tests prove it. Auditors check it against the code._
   and the unknown-experience control still applies to openings without usable years.
 - **MA-3a / MA-4 / MA-6.** Role points come from target-role overlap. A title can describe
   seniority. Unverified experience caps the band at Possible match and keeps the weighted
-  percentage. Matching snapshots retain the band across pages.
+  percentage. Matching snapshots retain the band across pages. For a deliberately unbounded
+  range, experience contributes neutral points and credible employer years retain their
+  provenance. [05f-b regression and digest evidence](reports/05f-b-unbounded-experience.md)
 - Cases and CI evidence are in [05f](reports/05f-for-you-experience.md).
 
 ## 02c-5 — Ashby posting dates

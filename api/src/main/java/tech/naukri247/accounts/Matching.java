@@ -1308,20 +1308,16 @@ public class Matching {
       return new ExpPart(
           HALF, "missing", "Experience range isn't usable.", "missing", stated, null);
     }
-    if (!bounds(search)) {
-      String line =
-          stated == null && suggested == null
-              ? "Experience not stated."
-              : suggested == null
-                  ? "Experience range not in this search."
-                  : suggested.label()
-                      + " "
-                      + years(new YearRange(suggested.minYears(), suggested.maxYears()))
-                      + ". Experience range not in this search.";
-      return new ExpPart(
-          HALF, "missing", line, suggested == null ? "missing" : "inferred", stated, suggested);
-    }
     if (stated != null) {
+      if (!bounds(search)) {
+        return new ExpPart(
+            HALF,
+            "known",
+            "Employer asks for " + years(stated) + ". Experience range not in this search.",
+            "employer",
+            stated,
+            null);
+      }
       Fit fit = fit(stated, search);
       return new ExpPart(
           fit.milli,
@@ -1333,6 +1329,15 @@ public class Matching {
     }
     if (suggested != null) {
       YearRange range = new YearRange(suggested.minYears(), suggested.maxYears());
+      if (!bounds(search)) {
+        return new ExpPart(
+            HALF,
+            "missing",
+            suggested.label() + " " + years(range) + ". Experience range not in this search.",
+            "inferred",
+            null,
+            suggested);
+      }
       Fit fit = fit(range, search);
       return new ExpPart(
           fit.milli,
