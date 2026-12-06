@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   static final String PATH = "/api/matching/jobs";
@@ -339,8 +340,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100002, "Pune", 1, 2, GO);
       job(c, 100003, "Pune", null, null, GO);
     }
-    String restoredFilters = values.toString();
-    String companyQuery = search(restoredFilters.substring(1, restoredFilters.length() - 1), null);
+    var filters = ((ObjectNode) values).deepCopy();
+    filters.putArray("includeCompanies").add(COMPANY);
+    String companyQuery = "{\"filters\":" + filters + "}";
     assertEquals(
         Set.of("100001", "100002", "100003"), Set.copyOf(slugs(page(person, companyQuery))));
     save(person, 2, "Go");
