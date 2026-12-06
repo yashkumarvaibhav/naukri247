@@ -250,6 +250,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
   last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
   canonical IDs, first seen, or alerts' new-listing window. A 304 remains a source confirmation.
+  **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
+  record when available. Eligible retained listings with missing text may fetch the original
+  robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's
+  identity and send sanitized plain text through the usual description pipeline. A failed, empty or
+  ambiguous detail response cannot replace known good text or imply a job's removal. Existing
+  canonical IDs and first-seen values remain stable. The signed-out preview keeps its limited
+  title/company projection. An existing-row refresh is a separate production operation.
   **02c-2 (D-082):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
   and Zoho Recruit `GET https://{account}.zohorecruit.{com|in}/jobs/{portal}` (portal defaults to `Careers`).
   Migration `010` widens the platform check and leaves `jobs.published_jobs` intact. The migrator also applies

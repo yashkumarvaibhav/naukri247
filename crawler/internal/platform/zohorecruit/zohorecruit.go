@@ -1,6 +1,8 @@
 // Package zohorecruit reads a Zoho Recruit careers site. The signed-out page
 // /jobs/{portal} embeds the published job list as JSON in a hidden input; the
 // JSON APIs under /recruit/v2 are disallowed by robots.txt and are not used.
+// When that list omits a usable description, Detail reads the same site's
+// public job page, whose payload is a JavaScript string passed to JSON.parse.
 package zohorecruit
 
 import (
@@ -11,8 +13,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 
 	"golang.org/x/net/html"
 
@@ -67,8 +72,43 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	return out, nil
 }
 
-// Detail is not needed: the embedded list carries the description.
-func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
+// Detail reads one public job page when the list did not include a usable
+// description. The requested id has to be the only matching record. A missing,
+// empty, mismatched or unreadable payload returns an error and does not change
+// the posting, so a later crawl can keep the description it already stored.
+func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
+	id := ""
+	if p != nil {
+		id = strings.TrimSpace(p.SourceJobID)
+	}
+	if !b.Valid(platform.ZohoRecruit) || p == nil || !numericZohoID(id) {
+		return fmt.Errorf("%w: invalid zohorecruit detail request", platform.ErrInvalidPortal)
+	}
+	portal := b.Site
+	if portal == "" {
+		portal = DefaultPortal
+	}
+	path := "/jobs/" + url.PathEscape(portal) + "/" + url.PathEscape(id) + "/" + Slug(p.Title)
+	u := platform.BaseURL(ctx, "https://"+b.Token) + path
+	c.MinimumHostDelay(u, time.Second)
+	res, err := c.Get(ctx, u, map[string]string{"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"})
+	if err != nil {
+		return err
+	}
+	if res.Status != http.StatusOK {
+		return &httpclient.StatusError{Status: res.Status, Path: path}
+	}
+	record, err := detailRecord(res.Body, id)
+	if err != nil {
+		return err
+	}
+	plain := htmltext.ToText(record.Description)
+	if strings.TrimSpace(plain) == "" {
+		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
+	}
+	p.DescriptionHTML = record.Description
+	p.DescriptionPlain = plain
+	p.NeedsDetail = false
 	return nil
 }
 
@@ -270,6 +310,7 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 	if req == "" {
 		req = id
 	}
+	plain := htmltext.ToText(j.Description)
 	p := platform.Posting{
 		SourceJobID:      id,
 		RequisitionID:    req,
@@ -277,7 +318,8 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 		ApplyURL:         base + "/jobs/" + url.PathEscape(portal) + "/" + id + "/" + Slug(title) + "?source=CareerSite",
 		PostedAt:         platform.ParseTime(j.DateOpened),
 		DescriptionHTML:  j.Description,
-		DescriptionPlain: htmltext.ToText(j.Description),
+		DescriptionPlain: plain,
+		NeedsDetail:      strings.TrimSpace(plain) == "",
 		Employment:       Employment(j.JobType, title),
 		Experience:       strings.TrimSpace(j.Experience),
 	}
@@ -321,4 +363,229 @@ func Employment(jobType, title string) string {
 		return "Permanent"
 	}
 	return strings.TrimSpace(jobType)
+}
+
+func numericZohoID(id string) bool {
+	id = strings.TrimSpace(id)
+	if id == "" || len(id) > 40 {
+		return false
+	}
+	for _, r := range id {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// detailRecord reads the one careers payload embedded as
+// var jobs = JSON.parse('...'). The quotes inside that string are JavaScript
+// escapes, never evaluated. A second payload, or more than one record with the
+// requested id, is ambiguous and is not used.
+func detailRecord(body []byte, wantID string) (job, error) {
+	s := string(body)
+	var found []job
+	payloads := 0
+	for from := 0; from < len(s); {
+		start, next := detailLiteral(s, from)
+		if start < 0 {
+			if next <= from {
+				break
+			}
+			from = next
+			continue
+		}
+		raw, end, ok := jsSingleQuoted(s[start:])
+		if !ok {
+			from = start + 1
+			continue
+		}
+		from = start + end
+		raw = strings.TrimSpace(raw)
+		if !strings.HasPrefix(raw, "[") {
+			continue
+		}
+		var records []job
+		if err := json.Unmarshal([]byte(raw), &records); err != nil {
+			return job{}, fmt.Errorf("%w: zohorecruit detail payload is not a job list", platform.ErrInvalidPortal)
+		}
+		payloads++
+		if payloads > 1 {
+			return job{}, fmt.Errorf("%w: zohorecruit detail page is ambiguous", platform.ErrInvalidPortal)
+		}
+		found = records
+	}
+	if payloads != 1 {
+		return job{}, fmt.Errorf("%w: zohorecruit detail has no job payload", platform.ErrInvalidPortal)
+	}
+	var match *job
+	for i := range found {
+		if strings.TrimSpace(string(found[i].ID)) != wantID {
+			continue
+		}
+		if match != nil {
+			return job{}, fmt.Errorf("%w: zohorecruit detail repeats the listing id", platform.ErrInvalidPortal)
+		}
+		copied := found[i]
+		match = &copied
+	}
+	if match == nil {
+		return job{}, fmt.Errorf("%w: zohorecruit detail does not match the listing", platform.ErrInvalidPortal)
+	}
+	return *match, nil
+}
+
+// detailLiteral returns the index of the first character inside a
+// var jobs = JSON.parse('...') literal, and where a failed match should resume.
+func detailLiteral(s string, from int) (int, int) {
+	const key = "JSON.parse"
+	i := strings.Index(s[from:], key)
+	if i < 0 {
+		return -1, len(s)
+	}
+	i += from
+	resume := i + len(key)
+	if !jobsAssignment(s[:i]) {
+		return -1, resume
+	}
+	j := skipSpace(s, resume)
+	if j >= len(s) || s[j] != '(' {
+		return -1, resume
+	}
+	j = skipSpace(s, j+1)
+	if j >= len(s) || s[j] != '\'' {
+		return -1, resume
+	}
+	return j + 1, resume
+}
+
+func jobsAssignment(head string) bool {
+	i := trimSpaceEnd(head, len(head))
+	if !strings.HasSuffix(head[:i], "=") {
+		return false
+	}
+	i = trimSpaceEnd(head, i-1)
+	if !hasSuffixWord(head[:i], "jobs") {
+		return false
+	}
+	i = trimSpaceEnd(head, i-len("jobs"))
+	return hasSuffixWord(head[:i], "var")
+}
+
+func hasSuffixWord(s, word string) bool {
+	if !strings.HasSuffix(s, word) {
+		return false
+	}
+	if len(s) == len(word) {
+		return true
+	}
+	return !unicode.IsLetter(rune(s[len(s)-len(word)-1])) && !unicode.IsDigit(rune(s[len(s)-len(word)-1]))
+}
+
+func trimSpaceEnd(s string, i int) int {
+	for i > 0 && (s[i-1] == ' ' || s[i-1] == '\t' || s[i-1] == '\n' || s[i-1] == '\r') {
+		i--
+	}
+	return i
+}
+
+func skipSpace(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+		i++
+	}
+	return i
+}
+
+// jsSingleQuoted decodes one JavaScript single-quoted literal. end is the
+// number of source bytes consumed, including the closing quote. \xNN is the
+// Unicode scalar U+00NN, and a \u surrogate pair is one supplementary
+// character. A lone surrogate or a truncated escape rejects the literal.
+func jsSingleQuoted(s string) (string, int, bool) {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\'' {
+			return b.String(), i + 1, true
+		}
+		if c == '\n' || c == '\r' {
+			return "", 0, false
+		}
+		if c != '\\' {
+			b.WriteByte(c)
+			continue
+		}
+		if i+1 >= len(s) {
+			return "", 0, false
+		}
+		i++
+		switch s[i] {
+		case '\\', '\'', '"', '/':
+			b.WriteByte(s[i])
+		case 'n':
+			b.WriteByte('\n')
+		case 'r':
+			b.WriteByte('\r')
+		case 't':
+			b.WriteByte('\t')
+		case 'b':
+			b.WriteByte('\b')
+		case 'f':
+			b.WriteByte('\f')
+		case '-':
+			b.WriteByte('-')
+		case 'x':
+			if i+2 >= len(s) {
+				return "", 0, false
+			}
+			n, err := strconv.ParseUint(s[i+1:i+3], 16, 8)
+			if err != nil {
+				return "", 0, false
+			}
+			b.WriteRune(rune(n))
+			i += 2
+		case 'u':
+			r, n, ok := jsUnicodeEscape(s[i+1:])
+			if !ok {
+				return "", 0, false
+			}
+			b.WriteRune(r)
+			i += n
+		default:
+			return "", 0, false
+		}
+	}
+	return "", 0, false
+}
+
+// jsUnicodeEscape reads one Unicode scalar from the bytes after a \u.
+// n is how many of those bytes it consumed. A high surrogate must be
+// followed immediately by a low-surrogate \u escape.
+func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
+	if len(s) < 4 {
+		return 0, 0, false
+	}
+	unit, err := strconv.ParseUint(s[:4], 16, 16)
+	if err != nil {
+		return 0, 0, false
+	}
+	r = rune(unit)
+	if !utf16.IsSurrogate(r) {
+		return r, 4, true
+	}
+	if r > 0xDBFF || len(s) < 10 || s[4] != '\\' || s[5] != 'u' {
+		return 0, 0, false
+	}
+	low, err := strconv.ParseUint(s[6:10], 16, 16)
+	if err != nil {
+		return 0, 0, false
+	}
+	lr := rune(low)
+	if lr < 0xDC00 || lr > 0xDFFF {
+		return 0, 0, false
+	}
+	r = utf16.DecodeRune(r, lr)
+	if r == unicode.ReplacementChar {
+		return 0, 0, false
+	}
+	return r, 10, true
 }
