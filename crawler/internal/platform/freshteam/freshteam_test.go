@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -144,6 +145,55 @@ func TestFreshteamRejectsSignInRobots(t *testing.T) {
 			ctx := platform.WithBaseURL(context.Background(), server.URL)
 			if _, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board); !errors.Is(err, httpclient.ErrRobotsUnavailable) {
 				t.Fatalf("robots error %v", err)
+			}
+		})
+	}
+}
+
+func TestFreshteamPublicationDate(t *testing.T) {
+	for _, tc := range []struct {
+		name, date, want string
+	}{
+		{name: "utc timestamp", date: "2026-03-02 04:52:14 UTC", want: "2026-03-02T04:52:14Z"},
+		{name: "calendar day", date: "2026-11-28", want: "2026-11-28T00:00:00Z"},
+		{name: "absent"},
+		{name: "malformed", date: "yesterday"},
+		{name: "sentinel", date: "0001-01-01T00:00:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dateField := ""
+			if tc.date != "" {
+				dateField = `,"datePosted":"` + tc.date + `"`
+			}
+			page := `<!doctype html><script type="application/ld+json">{
+				"@context":"https://schema.org","@type":"JobPosting",
+				"title":"Software Engineer",
+				"url":"https://acme.freshteam.com/jobs/FS123/software-engineer",
+				"description":"<p>Build and operate Go APIs.</p>",
+				"employmentType":"FULL_TIME"` + dateField + `}</script>`
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					_, _ = io.WriteString(w, robots)
+					return
+				}
+				if r.URL.Path != "/jobs/FS123/software-engineer" {
+					t.Errorf("path %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_, _ = io.WriteString(w, page)
+			}))
+			defer server.Close()
+			p := platform.Posting{SourceJobID: "FS123", Title: "Software Engineer", ApplyURL: "https://acme.freshteam.com/jobs/FS123/software-engineer", NeedsDetail: true}
+			err := (Source{}).Detail(platform.WithBaseURL(context.Background(), server.URL), httpclient.New(httpclient.Options{}), board, &p)
+			if err != nil || p.NeedsDetail || p.DescriptionPlain != "Build and operate Go APIs." {
+				t.Fatalf("detail %+v err %v", p, err)
+			}
+			switch {
+			case tc.want == "" && p.PostedAt != nil:
+				t.Fatalf("stored %v for %q", p.PostedAt, tc.date)
+			case tc.want != "" && (p.PostedAt == nil || p.PostedAt.UTC().Format(time.RFC3339) != tc.want):
+				t.Fatalf("posted %v want %s", p.PostedAt, tc.want)
 			}
 		})
 	}

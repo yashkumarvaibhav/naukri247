@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -227,6 +228,23 @@ func TestEmployment(t *testing.T) {
 		if got := Employment(tc.jobType, tc.title, tc.text); got != tc.want {
 			t.Errorf("Employment(%q,%q)=%q want %q", tc.jobType, tc.title, got, tc.want)
 		}
+	}
+}
+
+func TestPublishedOnSentinelStaysUnknown(t *testing.T) {
+	res, err := Parse([]byte(`[
+		{"id":1,"title":"Software Engineer","description":"<p>Build Go APIs.</p>","jobLocations":[{"city":"Pune","countryCode":"IN"}],"publishedOn":"0001-01-01T00:00:00","publishedSinceDays":739955},
+		{"id":2,"title":"Backend Engineer","description":"<p>Build Go APIs.</p>","jobLocations":[{"city":"Pune","countryCode":"IN"}],"publishedOn":"0001-01-01T00:00:00Z"},
+		{"id":3,"title":"Platform Engineer","description":"<p>Build Go APIs.</p>","jobLocations":[{"city":"Pune","countryCode":"IN"}],"publishedOn":"2026-08-27T04:53:28.6Z","publishedSinceDays":101}
+	]`), "https://acme.keka.com")
+	if err != nil || len(res.Postings) != 3 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if res.Postings[0].PostedAt != nil || res.Postings[1].PostedAt != nil {
+		t.Fatalf("sentinel dates %+v %+v", res.Postings[0].PostedAt, res.Postings[1].PostedAt)
+	}
+	if res.Postings[2].PostedAt == nil || res.Postings[2].PostedAt.UTC().Format(time.RFC3339Nano) != "2026-08-27T04:53:28.6Z" {
+		t.Fatalf("real date %v", res.Postings[2].PostedAt)
 	}
 }
 

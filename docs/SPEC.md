@@ -250,6 +250,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
   last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
   canonical IDs, first seen, or alerts' new-listing window. A 304 remains a source confirmation.
+  **02c-15 Freshteam, Zoho Recruit and Keka posting dates:** Freshteam's public JobPosting
+  `datePosted` is the absolute UTC timestamp `YYYY-MM-DD hh:mm:ss UTC`. Zoho Recruit's publication
+  date is `Date_Opened` when the public list or the matching public detail record includes it as a
+  calendar date. Keka's publication date is `publishedOn`. A missing value, an unparseable value, and
+  a year-1 sentinel stay unstated. Do not turn a relative age into a publication date. A full read can
+  fill an existing null date without changing canonical IDs, first seen, a date already stored, source
+  confirmation, or alerts' new-listing window. A later response that omits the date or repeats a
+  sentinel does not clear or replace a known date. A 304 remains a source confirmation.
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
   record when available. Eligible retained listings with missing text may fetch the original
   robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's

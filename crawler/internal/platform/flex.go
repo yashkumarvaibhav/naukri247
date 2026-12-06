@@ -45,14 +45,22 @@ func (f *FlexID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseTime parses RFC3339 and date-only values.
+// ParseTime parses an absolute publication time. Freshteam's public JobPosting
+// datePosted looks like "2006-01-02 15:04:05 UTC". A year-1 sentinel, such as
+// Keka's unpublished publishedOn, is not a publication date.
 func ParseTime(s string) *time.Time {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil
 	}
-	for _, layout := range []string{time.RFC3339, time.RFC3339Nano, "2006-01-02", "2006-01-02T15:04:05.000Z"} {
+	for _, layout := range []string{
+		time.RFC3339, time.RFC3339Nano, "2006-01-02", "2006-01-02T15:04:05.000Z",
+		"2006-01-02 15:04:05 UTC",
+	} {
 		if t, err := time.Parse(layout, s); err == nil {
+			if t.Year() < 2 {
+				return nil
+			}
 			return &t
 		}
 	}

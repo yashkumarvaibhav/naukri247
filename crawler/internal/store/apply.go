@@ -247,7 +247,14 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
-	if platformName == platform.Ashby && p.PostedAt == nil {
+	// A later list can omit the publication date. Keep a date already stored, and
+	// let a newly parsed date fill only a null. Ashby still replaces a changed
+	// publishedAt; that rule is unchanged.
+	if fillNullPublicationDate(platformName) {
+		if ex.PostedAt != nil || p.PostedAt == nil {
+			p.PostedAt = ex.PostedAt
+		}
+	} else if platformName == platform.Ashby && p.PostedAt == nil {
 		p.PostedAt = ex.PostedAt
 	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
@@ -283,17 +290,11 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		}
 		// Publication time is outside the content hash. Write a date-only change
 		// without reapplying this source's other fields to a shared canonical job.
-		if platformName == platform.Ashby && p.PostedAt != nil &&
-			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt)) {
-			_, err := tx.Exec(ctx, `
-				WITH dated AS (
-					UPDATE jobs.jobs SET posted_at = $2, updated_at = now()
-					WHERE id = $1
-					RETURNING id, posted_at
-				)
-				UPDATE jobs.job_search AS s
-				SET posted_on = (dated.posted_at AT TIME ZONE 'UTC')::date
-				FROM dated WHERE s.job_id = dated.id`, ex.JobID, p.PostedAt)
+		ashbyDate := platformName == platform.Ashby && p.PostedAt != nil &&
+			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt))
+		fillNull := fillNullPublicationDate(platformName) && ex.PostedAt == nil && p.PostedAt != nil
+		if ashbyDate || fillNull {
+			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt)
 			return err == nil, err
 		}
 		return ex.Missed != 0, nil
@@ -309,6 +310,28 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		return false, err
 	}
 	return true, nil
+}
+
+func fillNullPublicationDate(platformName string) bool {
+	switch platformName {
+	case platform.Freshteam, platform.ZohoRecruit, platform.Keka:
+		return true
+	default:
+		return false
+	}
+}
+
+func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *time.Time) error {
+	_, err := tx.Exec(ctx, `
+		WITH dated AS (
+			UPDATE jobs.jobs SET posted_at = $2, updated_at = now()
+			WHERE id = $1
+			RETURNING id, posted_at
+		)
+		UPDATE jobs.job_search AS s
+		SET posted_on = (dated.posted_at AT TIME ZONE 'UTC')::date
+		FROM dated WHERE s.job_id = dated.id`, jobID, posted)
+	return err
 }
 
 func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32) {

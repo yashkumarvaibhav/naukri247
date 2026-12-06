@@ -1,0 +1,442 @@
+package store_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"html"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
+)
+
+type publicationRow struct {
+	id                   int64
+	firstSeen            time.Time
+	posted, listed       *time.Time
+	searchDate           *string
+	title, text          string
+	description, content []byte
+}
+
+func TestFreshteamFullReadFillsNullPublicationDate(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	if _, err := st.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		published    = "2026-03-02 04:52:14 UTC"
+		publishedUTC = "2026-03-02T04:52:14Z"
+		otherDate    = "2026-04-01 00:00:00 UTC"
+	)
+	mode := atomic.Value{}
+	mode.Store("undated")
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+		}
+		if r.URL.Path == "/robots.txt" {
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /jobs\nDisallow: /\n")
+			return
+		}
+		teaser := "Build Go APIs."
+		if mode.Load() == "resignature" {
+			teaser = "Build Go services."
+		}
+		if r.URL.Path == "/jobs" {
+			_, _ = io.WriteString(w, freshteamList(teaser))
+			return
+		}
+		if r.URL.Path != "/jobs/FS123/software-engineer" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		details.Add(1)
+		date := ""
+		switch mode.Load() {
+		case "dated", "stable":
+			date = published
+		case "resignature":
+			date = otherDate
+		}
+		_, _ = io.WriteString(w, freshteamDetail(date))
+	}))
+	t.Cleanup(srv.Close)
+	opt := dateCrawlOptions(st, srv.URL, platform.Freshteam, seed.Board{
+		Company: "Acme", Domain: "acme.example", Platform: platform.Freshteam, Token: "acme.freshteam.com",
+	})
+	run := func() crawl.Summary {
+		t.Helper()
+		got, err := crawl.Run(ctx, opt)
+		if err != nil || got.BoardsFailed != 0 || got.Expired != 0 || got.BoardsTruncated != 0 {
+			t.Fatalf("crawl %s err %v", got.String(), err)
+		}
+		return got
+	}
+	if got := run(); got.BoardsOK != 1 || got.New != 1 || details.Load() != 1 {
+		t.Fatalf("seed %s details %d", got.String(), details.Load())
+	}
+	undated := readDateRow(t, db, ctx, "FS123")
+	if undated.posted != nil || undated.searchDate != nil {
+		t.Fatalf("undated detail was stored: %+v", undated)
+	}
+	pinPublication(t, db, ctx, undated.id)
+	before := readDateRow(t, db, ctx, "FS123")
+
+	mode.Store("dated")
+	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || details.Load() != 2 {
+		t.Fatalf("repair %s details %d", got.String(), details.Load())
+	}
+	repaired := readDateRow(t, db, ctx, "FS123")
+	if repaired.posted == nil || repaired.posted.UTC().Format(time.RFC3339) != publishedUTC ||
+		repaired.listed == nil || !repaired.listed.Equal(*repaired.posted) ||
+		repaired.searchDate == nil || *repaired.searchDate != "2026-03-02" {
+		t.Fatalf("publication date did not reach ordering and search: %+v", repaired)
+	}
+	if repaired.id != before.id || !repaired.firstSeen.Equal(before.firstSeen) ||
+		!bytes.Equal(repaired.description, before.description) || !bytes.Equal(repaired.content, before.content) {
+		t.Fatalf("date fill changed identity or content")
+	}
+
+	mode.Store("stable")
+	if got := run(); got.Updated != 0 || got.New != 0 || details.Load() != 2 {
+		t.Fatalf("repeat crawl reread the detail %s details %d", got.String(), details.Load())
+	}
+	held := readDateRow(t, db, ctx, "FS123")
+	if held.posted == nil || !held.posted.Equal(*repaired.posted) || held.id != before.id || !held.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("repeat crawl changed the date: %+v", held)
+	}
+
+	mode.Store("resignature")
+	if got := run(); got.New != 0 || got.Expired != 0 || details.Load() != 3 {
+		t.Fatalf("signature refresh %s details %d", got.String(), details.Load())
+	}
+	kept := readDateRow(t, db, ctx, "FS123")
+	if kept.posted == nil || !kept.posted.Equal(*repaired.posted) || kept.id != before.id || !kept.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("a later source date replaced the known date: %+v", kept)
+	}
+}
+
+func TestZohoDetailFillsNullPublicationDate(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	if _, err := st.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	const id = "7826000000090105"
+	mode := atomic.Value{}
+	mode.Store("seed")
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+		}
+		if r.URL.Path == "/robots.txt" {
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /jobs\nAllow: /jobs/\nAllow: /jobs/*\nDisallow: /\n")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/jobs/Careers/") {
+			details.Add(1)
+			_, _ = w.Write(zohoDetailPage(t, `[{"id":"`+id+`","Date_Opened":"2024-05-16","Job_Description":"<p>Detail text that must not replace the list.</p>"}]`))
+			return
+		}
+		if r.URL.Path != "/jobs/Careers" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("If-None-Match") == `"zoho-date-v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"zoho-date-v1"`)
+		title := "Senior Software Engineer"
+		if mode.Load() == "rename" {
+			title = "Senior Backend Engineer"
+		}
+		_, _ = w.Write(zohoDateList(title))
+	}))
+	t.Cleanup(srv.Close)
+	opt := dateCrawlOptions(st, srv.URL, platform.ZohoRecruit, seed.Board{
+		Company: "Harbor Studio", Domain: "harbor.example", Platform: platform.ZohoRecruit,
+		Token: "harbor.zohorecruit.in", Site: "Careers",
+	})
+	run := func() crawl.Summary {
+		t.Helper()
+		got, err := crawl.Run(ctx, opt)
+		if err != nil || got.BoardsFailed != 0 || got.Expired != 0 || got.BoardsTruncated != 0 {
+			t.Fatalf("crawl %s err %v", got.String(), err)
+		}
+		return got
+	}
+	if got := run(); got.BoardsOK != 1 || got.New != 1 || details.Load() != 0 {
+		t.Fatalf("seed %s details %d", got.String(), details.Load())
+	}
+	undated := readDateRow(t, db, ctx, id)
+	if undated.posted != nil || undated.text != "Build Go and Kafka services." {
+		t.Fatalf("list without Date_Opened: %+v text %q", undated, undated.text)
+	}
+	pinPublication(t, db, ctx, undated.id)
+	before := readDateRow(t, db, ctx, id)
+
+	if got := run(); got.BoardsNotModified != 1 || got.Updated != 0 || details.Load() != 0 {
+		t.Fatalf("304 %s details %d", got.String(), details.Load())
+	}
+	skipped := readDateRow(t, db, ctx, id)
+	if skipped.posted != nil || skipped.id != before.id || !skipped.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("304 changed the undated listing: %+v", skipped)
+	}
+
+	opt.Decisions = filepath.Join(t.TempDir(), "repair.csv")
+	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 || details.Load() != 1 {
+		t.Fatalf("repair %s details %d", got.String(), details.Load())
+	}
+	repaired := readDateRow(t, db, ctx, id)
+	if repaired.posted == nil || repaired.posted.UTC().Format("2006-01-02") != "2024-05-16" ||
+		repaired.searchDate == nil || *repaired.searchDate != "2024-05-16" || repaired.text != before.text {
+		t.Fatalf("detail date was not applied on its own: %+v text %q", repaired, repaired.text)
+	}
+	if repaired.id != before.id || !repaired.firstSeen.Equal(before.firstSeen) ||
+		!bytes.Equal(repaired.description, before.description) || !bytes.Equal(repaired.content, before.content) {
+		t.Fatalf("date fill changed identity or content")
+	}
+
+	mode.Store("rename")
+	opt.Decisions = filepath.Join(t.TempDir(), "rename.csv")
+	if got := run(); got.New != 0 || got.Expired != 0 || details.Load() != 1 {
+		t.Fatalf("rename %s details %d", got.String(), details.Load())
+	}
+	renamed := readDateRow(t, db, ctx, id)
+	if renamed.title != "Senior Backend Engineer" || renamed.posted == nil || !renamed.posted.Equal(*repaired.posted) ||
+		renamed.id != before.id || !renamed.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("a list without a date changed the known publication date: %+v", renamed)
+	}
+}
+
+func TestKekaSentinelStaysUnknownAndRealDateFillsNull(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	if _, err := st.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		undatedID = "145710"
+		peerID    = "139034"
+		realDate  = "2026-08-27T04:53:28.6Z"
+		otherDate = "2026-09-01T00:00:00Z"
+	)
+	mode := atomic.Value{}
+	mode.Store("sentinel")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != version.UserAgent {
+			t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+		}
+		if r.URL.Path == "/robots.txt" {
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /\nAllow: /careers\nAllow: /careers/\n")
+			return
+		}
+		if r.URL.Path != "/careers/api/jobs/default/active" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("If-None-Match") == `"keka-date-v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"keka-date-v1"`)
+		w.Header().Set("Content-Type", "application/json")
+		published, description := "0001-01-01T00:00:00", "<p>Build Go services and REST APIs.</p>"
+		switch mode.Load() {
+		case "dated":
+			published = realDate
+		case "replace":
+			published = otherDate
+		case "retitle":
+			description = "<p>Build Go services, REST APIs and workers.</p>"
+		}
+		_, _ = w.Write(kekaDateList(published, description))
+	}))
+	t.Cleanup(srv.Close)
+	opt := dateCrawlOptions(st, srv.URL, platform.Keka, seed.Board{
+		Company: "Asteria", Domain: "asteria.example", Platform: platform.Keka, Token: "asteria",
+	})
+	run := func() crawl.Summary {
+		t.Helper()
+		got, err := crawl.Run(ctx, opt)
+		if err != nil || got.BoardsFailed != 0 || got.Expired != 0 || got.BoardsTruncated != 0 {
+			t.Fatalf("crawl %s err %v", got.String(), err)
+		}
+		return got
+	}
+	if got := run(); got.BoardsOK != 1 || got.New != 2 {
+		t.Fatalf("seed %s", got.String())
+	}
+	pinPublication(t, db, ctx, readDateRow(t, db, ctx, undatedID).id)
+	pinPublication(t, db, ctx, readDateRow(t, db, ctx, peerID).id)
+	before, peer := readDateRow(t, db, ctx, undatedID), readDateRow(t, db, ctx, peerID)
+	if before.posted != nil || peer.posted == nil || peer.posted.UTC().Format(time.RFC3339) != "2026-08-01T00:00:00Z" {
+		t.Fatalf("sentinel %+v peer %+v", before.posted, peer.posted)
+	}
+
+	if got := run(); got.BoardsNotModified != 1 || got.Updated != 0 {
+		t.Fatalf("304 %s", got.String())
+	}
+	if got := readDateRow(t, db, ctx, undatedID); got.posted != nil || got.id != before.id || !got.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("304 filled a sentinel: %+v", got)
+	}
+
+	mode.Store("dated")
+	opt.Decisions = filepath.Join(t.TempDir(), "dated.csv")
+	if got := run(); got.BoardsOK != 1 || got.Updated != 1 || got.New != 0 {
+		t.Fatalf("fill %s", got.String())
+	}
+	filled := readDateRow(t, db, ctx, undatedID)
+	if filled.posted == nil || filled.posted.UTC().Format(time.RFC3339Nano) != realDate ||
+		filled.searchDate == nil || *filled.searchDate != "2026-08-27" ||
+		filled.id != before.id || !filled.firstSeen.Equal(before.firstSeen) ||
+		!bytes.Equal(filled.description, before.description) || !bytes.Equal(filled.content, before.content) {
+		t.Fatalf("real publishedOn did not fill only the null date: %+v", filled)
+	}
+	if again := readDateRow(t, db, ctx, peerID); again.posted == nil || !again.posted.Equal(*peer.posted) || again.id != peer.id || !again.firstSeen.Equal(peer.firstSeen) {
+		t.Fatalf("peer changed: %+v", again)
+	}
+
+	mode.Store("replace")
+	opt.Decisions = filepath.Join(t.TempDir(), "replace.csv")
+	if got := run(); got.Updated != 0 || got.New != 0 {
+		t.Fatalf("replace %s", got.String())
+	}
+	kept := readDateRow(t, db, ctx, undatedID)
+	if kept.posted == nil || !kept.posted.Equal(*filled.posted) || kept.id != before.id || !kept.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("a later publishedOn replaced the known date: %+v", kept)
+	}
+
+	mode.Store("retitle")
+	opt.Decisions = filepath.Join(t.TempDir(), "retitle.csv")
+	if got := run(); got.Updated != 1 || got.New != 0 {
+		t.Fatalf("description change %s", got.String())
+	}
+	changed := readDateRow(t, db, ctx, undatedID)
+	if changed.posted == nil || !changed.posted.Equal(*filled.posted) || changed.id != before.id ||
+		!changed.firstSeen.Equal(before.firstSeen) || bytes.Equal(changed.description, before.description) {
+		t.Fatalf("sentinel cleared the known date or skipped the description: %+v", changed)
+	}
+
+	opt.Decisions = ""
+	if got := run(); got.BoardsNotModified != 1 || got.Updated != 0 {
+		t.Fatalf("304 after fill %s", got.String())
+	}
+	final := readDateRow(t, db, ctx, undatedID)
+	if final.posted == nil || !final.posted.Equal(*filled.posted) || final.id != before.id || !final.firstSeen.Equal(before.firstSeen) {
+		t.Fatalf("304 dropped the filled date: %+v", final)
+	}
+}
+
+func dateCrawlOptions(st crawl.Applier, base, platformName string, board seed.Board) crawl.Options {
+	return crawl.Options{
+		Client: httpclient.New(httpclient.Options{
+			UserAgent: version.UserAgent, HostRPS: 1000, HostConcurrency: 1, MaxRetries: 0,
+			Sleep: func(context.Context, time.Duration) error { return nil },
+		}),
+		Applier: st, Out: io.Discard, BaseURL: base, Platform: platformName, Seeds: []seed.Board{board},
+	}
+}
+
+func readDateRow(t *testing.T, db *pgxpool.Pool, ctx context.Context, sourceID string) publicationRow {
+	t.Helper()
+	var row publicationRow
+	err := db.QueryRow(ctx, `
+		SELECT p.id, j.first_seen_at, p.posted_at, p.listed_at, jsearch.posted_on::text,
+		       p.title, j.description, s.content_hash
+		FROM jobs.job_sources s
+		JOIN jobs.jobs j ON j.id = s.job_id
+		JOIN jobs.published_jobs p ON p.id = j.id
+		JOIN jobs.job_search jsearch ON jsearch.job_id = j.id
+		WHERE s.source_job_id = $1`, sourceID).Scan(
+		&row.id, &row.firstSeen, &row.posted, &row.listed, &row.searchDate,
+		&row.title, &row.description, &row.content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.text = gunzipDescription(t, row.description)
+	return row
+}
+
+func pinPublication(t *testing.T, db *pgxpool.Pool, ctx context.Context, id int64) {
+	t.Helper()
+	pinned := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	if _, err := db.Exec(ctx, `UPDATE jobs.jobs SET first_seen_at = $1 WHERE id = $2`, pinned, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE jobs.job_sources SET first_seen_at = $1 WHERE job_id = $2`, pinned, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func freshteamList(teaser string) string {
+	return `<title>Acme Careers</title><div class="job-role-list"><div class="job-list">
+		<a href="/jobs/FS123/software-engineer" data-portal-title="Backend Software Engineer">
+			<div class="job-title">Backend Software Engineer</div>
+			<div class="job-desc">` + teaser + `</div>
+			<div class="location-info">Bengaluru, India</div>
+		</a></div></div>`
+}
+
+func freshteamDetail(date string) string {
+	field := ""
+	if date != "" {
+		field = `,"datePosted":"` + date + `"`
+	}
+	return `<!doctype html><script type="application/ld+json">{
+		"@context":"https://schema.org","@type":"JobPosting",
+		"title":"Backend Software Engineer",
+		"url":"https://acme.freshteam.com/jobs/FS123/software-engineer",
+		"description":"<p>Build Go microservices and PostgreSQL APIs.</p>",
+		"employmentType":"FULL_TIME"` + field + `}</script>`
+}
+
+func zohoDateList(title string) []byte {
+	jobs, _ := json.Marshal([]map[string]any{{
+		"id": "7826000000090105", "Posting_Title": title, "Country": "India", "City": "Bengaluru",
+		"Job_Type": "Permanent", "Publish": true,
+		"Job_Description": "<p>Build Go and Kafka services.</p>",
+	}})
+	page := `{"detail":{"advsettings":{"meta":{"title":"Jobs at Harbor Studio"}},"section":{"data":[{"blocktype":"jobs"}]}}}`
+	return []byte(`<html><body><input type="hidden" id="pageJson" value="` + html.EscapeString(page) + `"><input type="hidden" id="jobs" value="` + html.EscapeString(string(jobs)) + `"></body></html>`)
+}
+
+func kekaDateList(published, description string) []byte {
+	body, _ := json.Marshal([]map[string]any{
+		{
+			"id": 145710, "title": "Senior Software Engineer", "description": description,
+			"departmentName": "Engineering", "jobType": 2, "experience": "5 - 7 Years",
+			"jobNumber": "AST-1", "publishedOn": published, "publishedSinceDays": 739955,
+			"jobLocations": []map[string]string{{"city": "Pune", "state": "MH", "countryCode": "IN"}},
+		},
+		{
+			"id": 139034, "title": "Machine Learning Engineer", "description": "<p>Train vision models for document recognition.</p>",
+			"departmentName": "Engineering", "jobType": 2, "experience": "3 - 5 Years",
+			"jobNumber": "AST-2", "publishedOn": "2026-08-01T00:00:00Z", "publishedSinceDays": 10,
+			"jobLocations": []map[string]string{{"city": "Pune", "state": "MH", "countryCode": "IN"}},
+		},
+	})
+	return body
+}

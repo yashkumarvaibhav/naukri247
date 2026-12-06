@@ -516,6 +516,19 @@ type sourceHistory struct {
 	excluded map[string]bool
 }
 
+// publicationDateNeedsDetail reports that this list record cannot carry the
+// publication date, so a stored null has to be read from the detail page.
+func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
+	switch platformName {
+	case platform.Freshteam:
+		return true
+	case platform.ZohoRecruit:
+		return p.PostedAt == nil
+	default:
+		return false
+	}
+}
+
 func usesListSignatures(b seed.Board) bool {
 	switch b.Platform {
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
@@ -629,6 +642,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty)
 		if listSignature != "" {
 			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
+		}
+		// A full list can recover a null publication date from the detail page.
+		// A 304 returns before this loop. Keka's date is on the list itself.
+		if !wantText && seen && info.PostedMissing && publicationDateNeedsDetail(b.Platform, p) {
+			wantText = true
 		}
 		hasPlain := !p.NeedsDetail
 		if wantText {
