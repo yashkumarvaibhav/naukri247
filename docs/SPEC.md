@@ -644,8 +644,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
   skills 50% (weighted overlap of job skills with profile skills; skills used in projects/experience count more,
-  recent use counts more) · role fit 20% (overlap of the job's sub-domains with the search's chosen sub-domains, plus
-  title seniority) · experience fit 20% (inside the search's range = full, falling off
+  recent use counts more) · role fit 20% (overlap of the job's sub-domains with the search's chosen sub-domains.
+  Title seniority describes the opening as in MA-3a) · experience fit 20% (inside the search's range = full, falling off
   outside) · location/work-mode fit 10% (unknown location = half). Freshness is used for ordering inside
   a band and has no weight in the score.
 - **MA-2 Skill dictionary:** a curated list of ~2–3k tech skills with aliases (JS→JavaScript, k8s→Kubernetes,
@@ -653,7 +653,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `profile-catalog.json` from the crawler dictionary and checks that each crawler canonical name resolves
   to the same name in the profile API. The `jobs` schema stores canonical names and aliases.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
-  "Show more". The % is shown on every job card.
+  "Show more". MA-3a limits the band when experience is unverified. The % is shown on every job card.
 - **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred. Qualifications can be
   stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
   required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
