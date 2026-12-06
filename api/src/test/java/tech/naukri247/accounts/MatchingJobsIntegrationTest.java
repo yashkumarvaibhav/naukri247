@@ -6,6 +6,7 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 import java.net.URI;
 import java.net.http.*;
 import java.sql.Connection;
+import java.sql.Statement;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -590,6 +591,62 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void busyBrowseScoringReturnsTheOrdinaryPageBeforeTheOptionalReadFinishes() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (long id = 100001; id <= 100021; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    String path = "/api/jobs?q=Synthetic+engineer";
+    var plain = browse(person, path);
+    assertEquals(Jobs.PAGE, slugs(plain).size());
+    assertNotNull(plain.get("next"));
+    save(person, 0, "Go");
+
+    // Block only optional saved-default reads. Browse can finish while the transaction stays open.
+    try (var lock = Objects.requireNonNull(db.getDataSource()).getConnection();
+        var statement = lock.createStatement()) {
+      lock.setAutoCommit(false);
+      statement.execute("LOCK TABLE app.search_preferences IN ACCESS EXCLUSIVE MODE");
+      try {
+        long before = System.nanoTime();
+        assertEquals(plain, browse(person, path));
+        assertTrue(System.nanoTime() - before < Duration.ofMillis(1250).toNanos());
+        assertEquals(1, waitingDefaultReads(statement));
+
+        assertEquals(plain, browse(person, path));
+        assertEquals(1, waitingDefaultReads(statement));
+        var tail = browse(person, path + "&after=" + plain.get("next"));
+        assertEquals(List.of("100001"), slugs(tail));
+        assertFalse(card(tail, "100001").containsKey("match"));
+      } finally {
+        lock.rollback();
+      }
+    }
+
+    // Cancellation may leave JDBC unwinding briefly. A later request can score normally.
+    for (int attempt = 0; attempt < 20; attempt++) {
+      var recovered = browse(person, path);
+      if (card(recovered, "100021").containsKey("match")) {
+        assertEquals(slugs(plain), slugs(recovered));
+        assertEquals(plain.get("next"), recovered.get("next"));
+        return;
+      }
+      Thread.sleep(Duration.ofMillis(50));
+    }
+    fail("Browse scoring did not recover after the lock was released");
+  }
+
+  private static int waitingDefaultReads(Statement statement) throws Exception {
+    try (var rows =
+        statement.executeQuery(
+            "SELECT count(*) FROM pg_locks WHERE relation='app.search_preferences'::regclass"
+                + " AND NOT granted")) {
+      rows.next();
+      return rows.getInt(1);
+    }
+  }
+
+  @Test
   void browseScoresFailOpenButSessionAndPublicSurfacesFailClosed() throws Exception {
     var person = user(true);
     try (var c = crawler()) {
@@ -748,7 +805,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private HttpResponse<String> get(User user, String path) throws Exception {
-    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(4));
     if (user != null) request.header("Cookie", "__Host-naukri247_session=" + user.token);
     var response = HTTP.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElseThrow());

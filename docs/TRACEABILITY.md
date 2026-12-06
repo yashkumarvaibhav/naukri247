@@ -6,7 +6,7 @@ the code is and which tests prove it. Auditors check it against the code._
 ## 05g — Personal scores in All jobs
 
 - **MA-11 / D-115.** `JobsController` annotates Browse after `Jobs.list` fixes the page and cursors.
-  `MatchingJobs.annotateBrowse` reads the current profile, resolves the effective saved default,
+  `MatchingJobs.browseMatches` reads the current profile, resolves the effective saved default,
   and scores typed facts for at most 20 returned IDs. `MatchingJobsIntegrationTest` covers parity,
   outside-range bands, keyset navigation, incomplete profiles, unavailable scoring and stale sessions.
 - **SF-7 / CR-6.** The SQL experience predicate and Java receipt validation use the same company
@@ -20,6 +20,10 @@ the code is and which tests prove it. Auditors check it against the code._
   unit tests, typecheck, the Worker build and standalone browser checks.
   [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429) ·
   [Web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693456).
+- **05g-b / MA-11.** The optional annotation gets 200 ms total after the ordinary page query
+  and uses one worker with zero queue capacity. Only the request thread attaches results.
+  A PostgreSQL lock test verifies slow and saturated scoring with an available Browse page.
+  [05g-b report](reports/05g-b-bounded-score-fallback.md)
 
 ## 05f — For you experience controls
 

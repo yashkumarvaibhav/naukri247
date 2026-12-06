@@ -56,7 +56,12 @@ public class JobsController {
     long user = jobs.user(AccountController.session(req));
     var page =
         jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
-    matching.annotateBrowse(user, page.rows());
+    var ids = page.rows().stream().map(row -> row.cursor().id()).toArray(Long[]::new);
+    var matches = matching.browseMatches(user, ids);
+    for (var row : page.rows()) {
+      var match = matches.get(row.cursor().id());
+      if (match != null) row.json().put("match", match);
+    }
     return ResponseEntity.ok().varyBy("Cookie").body(page.response());
   }
 

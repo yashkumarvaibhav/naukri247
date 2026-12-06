@@ -1,9 +1,11 @@
 package tech.naukri247.accounts;
 
+import jakarta.annotation.PreDestroy;
 import java.time.*;
 import java.util.*;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** On-demand ranking and private, single-process pagination. */
@@ -13,6 +15,7 @@ final class MatchingJobs {
   static final int MAX_SNAPSHOTS = 64;
   static final int SNAPSHOTS_PER_USER = 4;
   static final Duration TTL = Duration.ofMinutes(30);
+  private static final long BROWSE_WAIT_NANOS = Duration.ofMillis(200).toNanos();
 
   private final Jobs jobs;
   private final Profiles profiles;
@@ -20,8 +23,18 @@ final class MatchingJobs {
   private final Matching scorer;
   private final MatchingJobsRead read;
   private final SearchPreferences searches;
+  private final TransactionTemplate browseRead;
   private final Snapshots snapshots = new Snapshots();
   private final Semaphore active = new Semaphore(2);
+  // One optional reader on the shared pool. The handoff never queues behind a slow JDBC call.
+  private final ExecutorService browseScores =
+      new ThreadPoolExecutor(
+          1,
+          1,
+          0,
+          TimeUnit.SECONDS,
+          new SynchronousQueue<>(),
+          Thread.ofPlatform().daemon().name("naukri247-browse-scores").factory());
 
   MatchingJobs(
       Jobs jobs,
@@ -36,6 +49,10 @@ final class MatchingJobs {
     this.scorer = scorer;
     this.read = read;
     this.searches = searches;
+    browseRead = new TransactionTemplate(jobs.a.tx.getTransactionManager());
+    browseRead.setReadOnly(true);
+    // Bound JDBC statements even when the driver keeps running after the request stops waiting.
+    browseRead.setTimeout(2);
   }
 
   record BrowseMatch(
@@ -45,37 +62,59 @@ final class MatchingJobs {
       boolean experienceOutsideRange,
       String experience) {}
 
-  void annotateBrowse(long user, List<Jobs.Row> rows) {
-    if (rows.isEmpty() || rows.size() > Jobs.PAGE) return;
-    var matches = new HashMap<Long, BrowseMatch>();
+  Map<Long, BrowseMatch> browseMatches(long user, Long[] ids) {
+    if (ids.length == 0 || ids.length > Jobs.PAGE) return Map.of();
+    var pageIds = ids.clone();
+    long deadline = System.nanoTime() + BROWSE_WAIT_NANOS;
+    Future<Map<Long, BrowseMatch>> result;
     try {
-      LocalDate today = LocalDate.ofInstant(jobs.a.clock.instant(), ZoneOffset.UTC);
-      var profile = searches.matchingProfile(user, today);
-      if (profile == null) return;
-      var query = searches.effectiveDefault(user, profile, today).search();
-      var prepared =
-          scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
-      var ids = rows.stream().map(row -> row.cursor().id()).toArray(Long[]::new);
-      for (var opening : read.browseOpenings(ids)) {
-        var score = scorer.scorePrepared(prepared, query, opening);
-        boolean outsideRange = score.experienceOutsideRange(query);
-        matches.put(
-            opening.id(),
-            new BrowseMatch(
-                score.score(),
-                outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band(),
-                !score.experienceVerified(),
-                outsideRange,
-                publicReasons(score.reasons(), query).experience()));
-      }
-    } catch (RuntimeException unavailable) {
-      // The private score path is optional. A successful browse read can still be returned.
-      return;
+      result = browseScores.submit(
+          () -> browseRead.execute(status -> scoreBrowse(user, pageIds, deadline)));
+    } catch (RejectedExecutionException unavailable) {
+      return Map.of();
     }
-    for (var row : rows) {
-      var match = matches.get(row.cursor().id());
-      if (match != null) row.json().put("match", match);
+    try {
+      var matches = result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+      return System.nanoTime() - deadline < 0 ? matches : Map.of();
+    } catch (InterruptedException interrupted) {
+      result.cancel(true);
+      Thread.currentThread().interrupt();
+      return Map.of();
+    } catch (TimeoutException timeout) {
+      result.cancel(true);
+      return Map.of();
+    } catch (ExecutionException | CancellationException unavailable) {
+      return Map.of();
     }
+  }
+
+  private Map<Long, BrowseMatch> scoreBrowse(long user, Long[] ids, long deadline) {
+    if (System.nanoTime() - deadline >= 0) return Map.of();
+    LocalDate today = LocalDate.ofInstant(jobs.a.clock.instant(), ZoneOffset.UTC);
+    var profile = searches.matchingProfile(user, today);
+    if (profile == null || System.nanoTime() - deadline >= 0) return Map.of();
+    var query = searches.effectiveDefault(user, profile, today).search();
+    var prepared = scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
+    if (System.nanoTime() - deadline >= 0) return Map.of();
+    var matches = new HashMap<Long, BrowseMatch>();
+    for (var opening : read.browseOpenings(ids)) {
+      var score = scorer.scorePrepared(prepared, query, opening);
+      boolean outsideRange = score.experienceOutsideRange(query);
+      matches.put(
+          opening.id(),
+          new BrowseMatch(
+              score.score(),
+              outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band(),
+              !score.experienceVerified(),
+              outsideRange,
+              publicReasons(score.reasons(), query).experience()));
+    }
+    return matches;
+  }
+
+  @PreDestroy
+  void stopBrowseScoring() {
+    browseScores.shutdownNow();
   }
 
   Page search(long user, JsonNode filters, String cursor) {
