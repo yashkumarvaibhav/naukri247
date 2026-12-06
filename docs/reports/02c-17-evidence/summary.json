@@ -1,0 +1,141 @@
+{
+  "attempted_boards_per_hour": 551.8072966296326,
+  "binary_sha256": "e0f1f2646c6fc0eba71e4cd1558770df8d515c9ad2021d08bb66a1e7d2ab26aa",
+  "by_platform": {
+    "ashby": {
+      "duration_millis": 36269,
+      "requests": 13,
+      "w4": {
+        "complete_empty": 6
+      },
+      "w8": {
+        "complete_empty": 4,
+        "confirmed_eligible_witness": 2
+      }
+    },
+    "freshteam": {
+      "duration_millis": 5669,
+      "requests": 7,
+      "w4": {
+        "deferred_inconclusive": 1
+      },
+      "w8": {
+        "confirmed_eligible_witness": 1
+      }
+    },
+    "greenhouse": {
+      "duration_millis": 299482,
+      "requests": 61,
+      "w4": {
+        "board_absent": 4,
+        "complete_empty": 25
+      },
+      "w8": {
+        "complete_empty": 26,
+        "confirmed_eligible_witness": 2
+      }
+    },
+    "recruitee": {
+      "duration_millis": 51411,
+      "requests": 32,
+      "w4": {
+        "deferred_inconclusive": 8
+      },
+      "w8": {
+        "deferred_inconclusive": 8
+      }
+    },
+    "teamtailor": {
+      "duration_millis": 27696,
+      "requests": 34,
+      "w4": {
+        "complete_empty": 9
+      },
+      "w8": {
+        "complete_empty": 7,
+        "confirmed_eligible_witness": 1
+      }
+    },
+    "workable": {
+      "duration_millis": 404597,
+      "requests": 76,
+      "w4": {
+        "complete_empty": 38
+      },
+      "w8": {
+        "complete_empty": 37
+      }
+    },
+    "workday": {
+      "duration_millis": 5822064,
+      "requests": 708,
+      "w4": {
+        "complete_empty": 23,
+        "confirmed_eligible_witness": 5,
+        "deferred_capped": 1,
+        "deferred_inconclusive": 1
+      },
+      "w8": {
+        "complete_empty": 28,
+        "confirmed_eligible_witness": 1,
+        "deferred_inconclusive": 1
+      }
+    },
+    "zohorecruit": {
+      "duration_millis": 4225,
+      "requests": 2,
+      "w4": {
+        "complete_empty": 1
+      },
+      "w8": {}
+    }
+  },
+  "conclusive_boards_per_hour": 505.82335524382984,
+  "http_requests": 933,
+  "live_attempted": 240,
+  "live_conclusive": 220,
+  "live_outcomes": {
+    "board_absent": 4,
+    "complete_empty": 204,
+    "confirmed_eligible_witness": 12,
+    "deferred_capped": 1,
+    "deferred_inconclusive": 19,
+    "reused_complete_empty": 16,
+    "reused_confirmed_eligible_witness": 27,
+    "reused_deferred_capped": 1,
+    "reused_deferred_inconclusive": 6,
+    "reused_disallowed_access": 1
+  },
+  "peak_cpu_percent": 7.31,
+  "peak_rss_kb": 44496,
+  "phases": [
+    {
+      "boards": 122,
+      "exit_code": 0,
+      "http_requests": 537,
+      "http_statuses": {
+        "200": 530,
+        "401": 1,
+        "404": 4,
+        "422": 2
+      },
+      "phase": "w4",
+      "wall_seconds": 922.98,
+      "workers": 4
+    },
+    {
+      "boards": 118,
+      "exit_code": 0,
+      "http_requests": 396,
+      "http_statuses": {
+        "200": 394,
+        "422": 2
+      },
+      "phase": "w8",
+      "wall_seconds": 642.784,
+      "workers": 8
+    }
+  ],
+  "reused_not_requested": 51,
+  "wall_seconds": 1565.764
+}

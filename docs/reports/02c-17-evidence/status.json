@@ -1,0 +1,14 @@
+{
+  "binary_sha256": "e0f1f2646c6fc0eba71e4cd1558770df8d515c9ad2021d08bb66a1e7d2ab26aa",
+  "blocker": "",
+  "ended_at": "2026-12-06T17:11:27.418762+05:30",
+  "input_manifest_sha256": "c035265b528e5201a9e699c632f711914abd34a768b3f9b82b3d69f314d0747c",
+  "next_slot": "2026-12-06T21:30:00+05:30",
+  "peak_cpu_percent": 7.31,
+  "peak_rss_kb": 44496,
+  "pid": 3448161,
+  "source_sha": "1d28d10af6de772fb843a70bd2feaa4e42ba3996",
+  "started_at": "2026-12-06T16:45:21.104313+05:30",
+  "state": "completed",
+  "stop_reason": ""
+}

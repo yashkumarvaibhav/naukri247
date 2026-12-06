@@ -1,0 +1,360 @@
+{
+  "1daysooner.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "73strings.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "8advisory.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "aaamidatlantic.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 42,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 42
+    },
+    "TransportErrors": 0
+  },
+  "aah.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "422": 2
+    },
+    "TransportErrors": 0
+  },
+  "aalto.wd3.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 6,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 6
+    },
+    "TransportErrors": 0
+  },
+  "aampower.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 8,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 8
+    },
+    "TransportErrors": 0
+  },
+  "aba.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "abbategastrogmbh.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "abbott.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 4,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 4
+    },
+    "TransportErrors": 0
+  },
+  "abcfinancial.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 6,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 6
+    },
+    "TransportErrors": 0
+  },
+  "abcsupply.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 14,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 14
+    },
+    "TransportErrors": 0
+  },
+  "abeillerush.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "abglobal.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 6,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 6
+    },
+    "TransportErrors": 0
+  },
+  "aboutobjects.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "absa.wd3.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 10,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 10
+    },
+    "TransportErrors": 0
+  },
+  "acaciumgroup.wd3.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "academy.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 86,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 86
+    },
+    "TransportErrors": 0
+  },
+  "accelecom.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "accelentertainment.wd12.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 5,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 5
+    },
+    "TransportErrors": 0
+  },
+  "accenture.wd103.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 4,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 4
+    },
+    "TransportErrors": 0
+  },
+  "accessiway.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "acehardware.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 27,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 27
+    },
+    "TransportErrors": 0
+  },
+  "acelero.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 6,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 6
+    },
+    "TransportErrors": 0
+  },
+  "acrisure.wd1.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 10,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 10
+    },
+    "TransportErrors": 0
+  },
+  "acs.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "acuityinternational.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 4,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 4
+    },
+    "TransportErrors": 0
+  },
+  "acxiomllc.wd5.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 12,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 12
+    },
+    "TransportErrors": 0
+  },
+  "adamsmithinternational1.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "adient.wd3.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 7,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 7
+    },
+    "TransportErrors": 0
+  },
+  "adj.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "advanced.recruitee.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "adventhealth.wd12.myworkdayjobs.com": {
+    "Via": "curl",
+    "Requests": 20,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 20
+    },
+    "TransportErrors": 0
+  },
+  "adventus.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "advisensegermany.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "aenergi.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "affinity-talent.freshteam.com": {
+    "Requests": 5,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 5
+    },
+    "TransportErrors": 0
+  },
+  "aftonbladet.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "agileretail.teamtailor.com": {
+    "Requests": 2,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 2
+    },
+    "TransportErrors": 0
+  },
+  "api.ashbyhq.com": {
+    "Requests": 6,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 6
+    },
+    "TransportErrors": 0
+  },
+  "apply.workable.com": {
+    "Requests": 37,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 37
+    },
+    "TransportErrors": 0
+  },
+  "boards-api.greenhouse.io": {
+    "Requests": 31,
+    "NotModified": 0,
+    "Statuses": {
+      "200": 31
+    },
+    "TransportErrors": 0
+  }
+}

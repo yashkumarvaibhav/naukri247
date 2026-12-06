@@ -11,8 +11,10 @@ the code is and which tests prove it. Auditors check it against the code._
   and the request count and duration on the result. `crawler/tools/02c17/runner.py` runs disjoint
   four-worker and eight-worker phases, skips completed and in-flight identities, and ignores a
   cut-off final checkpoint line. `crawler/tools/02c17/resume_test.py` checks that without an employer
-  request. `crawler/tools/02c17/select_queue.py` freezes the manifest from the saved registries and
-  receipts. No migration, seed enrollment, database write, or schedule change.
+  request.   `crawler/tools/02c17/select_queue.py` freezes the manifest from the saved registries and
+  receipts. The 2026-12-06 live run finished 240 first-witness checks (12 eligible witnesses)
+  under the shared crawl lock; the receipts are in the task report. No migration, seed
+  enrollment, database write, or schedule change.
   [Task report](reports/02c-17-parallel-board-verification.md)
 
 ## 02c-16 Fast admission pilot
