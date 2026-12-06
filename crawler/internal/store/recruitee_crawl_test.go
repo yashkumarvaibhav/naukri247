@@ -72,10 +72,6 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	opt := crawl.Options{
-		Client: httpclient.New(httpclient.Options{
-			UserAgent: version.UserAgent, HostRPS: 1000, MaxRetries: 0,
-			Sleep: func(context.Context, time.Duration) error { return nil },
-		}),
 		Applier: st, Out: io.Discard, BaseURL: srv.URL,
 		Seeds: []seed.Board{{
 			Company: "Acme Labs", Domain: "acme.example", Platform: platform.Recruitee, Token: "acme.recruitee.com",
@@ -83,6 +79,12 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 	}
 	run := func() crawl.Summary {
 		t.Helper()
+		// A refused career response stops that host on the client for the rest
+		// of the process. Each crawl is a new client, as a later scheduled run is.
+		opt.Client = httpclient.New(httpclient.Options{
+			UserAgent: version.UserAgent, HostRPS: 1000, MaxRetries: 0,
+			Sleep: func(context.Context, time.Duration) error { return nil },
+		})
 		summary, err := crawl.Run(ctx, opt)
 		if err != nil {
 			t.Fatal(err)
@@ -152,8 +154,12 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 	} {
 		mode.Store(bad.mode)
 		sum := run()
-		if sum.BoardsFailed != 1 || sum.BoardsOK != 0 || sum.Expired != 0 || sum.New != 0 || sum.Failures[0].Reason != bad.reason {
-			t.Fatalf("%s %+v", bad.mode, sum)
+		reason := ""
+		if len(sum.Failures) > 0 {
+			reason = sum.Failures[0].Reason
+		}
+		if sum.BoardsFailed != 1 || sum.BoardsOK != 0 || sum.Expired != 0 || sum.New != 0 || reason != bad.reason {
+			t.Fatalf("%s reason=%s %+v", bad.mode, reason, sum)
 		}
 		if got := ids(); len(got) != 3 || missed("5100670") != 1 || missed("5849789") != 0 {
 			t.Fatalf("%s stored %v misses=%d", bad.mode, got, missed("5100670"))
