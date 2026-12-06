@@ -128,7 +128,7 @@ test("home is static and keeps native navigation and theme with JavaScript disab
 });
 
 async function expectStaticStory(page: Page): Promise<void> {
-  await expect(page.locator(".pair[data-motion], .pair-steps:visible")).toHaveCount(0);
+  await expect(page.locator(".pair-steps:visible")).toHaveCount(0);
   for (const stage of await page.locator(".pair-stage").all()) {
     await expect(stage).toHaveCSS("position", "relative");
   }
@@ -183,6 +183,10 @@ test("scroll drives the pinned stages and phase controls work with mouse and key
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expectStaticStory(page);
+  const art = how.locator(".sheet-input").first();
+  const still = await art.evaluate((element) => getComputedStyle(element).transform);
+  await page.mouse.wheel(0, 300);
+  await expect(art).toHaveCSS("transform", still);
 });
 
 test("the narrow layout moves its illustration during document scroll and keeps the cards readable", async ({ page }, info) => {

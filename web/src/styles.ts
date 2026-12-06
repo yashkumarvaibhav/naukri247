@@ -1319,7 +1319,7 @@ export const LANDING_CSS = `
 }
 .pair-grid, .pair-visual, .pair-cards { display: grid; min-width: 0; }
 .pair-grid { gap: clamp(22px, 4vw, 52px); }
-.pair-visual { gap: 12px; overflow-x: clip; }
+.pair-visual { gap: 12px; }
 .pair-cards { gap: 10px; }
 .pair-copy h2 { font-size: clamp(36px, 4.65vw, 64px); line-height: 0.98; margin: 0 0 14px; }
 .pair-copy > p, .pair-card > p { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.4; }
@@ -1381,7 +1381,7 @@ export const LANDING_CSS = `
   display: grid;
   align-content: center;
   gap: 4px;
-  width: 38%;
+  width: 35%;
   min-height: clamp(60px, 8vw, 101px);
   padding: clamp(7px, 1.35vw, 17px);
   border: 1px solid var(--diagram-line);
@@ -1425,14 +1425,21 @@ export const LANDING_CSS = `
   background: var(--diagram-wash);
   transform: translateX(calc(12% - var(--scene-progress) * 16%));
 }
-.scene-art-sheets::after {
-  content: "↓";
+.scene-art-sheets::before, .scene-art-sheets::after {
   position: absolute;
-  top: 49%;
-  right: 27%;
   color: var(--accent);
   font-size: clamp(13px, 1.8vw, 20px);
   line-height: 1;
+}
+.scene-art-sheets::before {
+  content: "→";
+  left: 47.5%;
+  top: 36%;
+}
+.scene-art-sheets::after {
+  content: "↓";
+  top: 49%;
+  right: 25.5%;
 }
 
 .scene-art-panels { display: grid; align-content: center; justify-items: center; gap: clamp(8px, 1.2vw, 16px); padding: 12px; }
@@ -1543,7 +1550,7 @@ export const LANDING_CSS = `
   .pair-steps button[aria-pressed="true"]::before { background: var(--accent); }
   .pair[data-motion="pinned"] .pair-card {
     opacity: var(--card-reveal, 1);
-    transform: translateX(calc((1 - var(--card-reveal, 1)) * 24px));
+    transform: translateY(calc((1 - var(--card-reveal, 1)) * 22px));
   }
   .pair[data-motion="pinned"] .pair-progress {
     display: block;
@@ -1565,14 +1572,22 @@ export const LANDING_CSS = `
 @media (prefers-reduced-motion: no-preference) {
   .pair[data-motion="flow"] .pair-card { transform: translateY(calc((1 - var(--card-reveal, 1)) * 10px)); }
 }
+@media (prefers-reduced-motion: reduce) {
+  .scene-art { --scene-progress: 0.65; }
+}
+@media (width < 960px) {
+  .landing-page { --home-header: 138px; }
+}
 @media (width < 720px) {
-  .landing-page { --landing-width: calc(100% - 32px); --home-header: 138px; }
+  .landing-page { --landing-width: calc(100% - 32px); }
   .landing-page .header-inner { gap: 1px 10px; padding-block: 6px; }
   .landing-page .nav { justify-content: flex-start; gap: 0 10px; font-size: 13px; }
   .landing-page .nav button { font-size: 12px; }
   .home-hero h1 { margin-bottom: 12px; }
   .home-hero .lede { margin-bottom: 16px; }
   .home-hero .stats { margin-top: 18px; padding-top: 12px; }
-  .pair-card > p { font-size: 16px; }
+  .home-hero .stats div:not(.meta) { flex: 1 1 0; min-width: 0; }
+  .domain-ring-software span { transform: translateX(-24%); }
+  .domain-ring-hardware span { transform: translateX(24%); }
 }
 `;

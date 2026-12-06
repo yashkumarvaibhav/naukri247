@@ -284,7 +284,7 @@ const LANDING_MOTION = `(function(){
   reduce.addEventListener("change",resize);
   desktop.addEventListener("change",resize);
   if("ResizeObserver" in window)new ResizeObserver(resize).observe(header);
-  document.fonts.ready.then(resize);
+  document.fonts?.ready.then(resize);
   requestAnimationFrame(schedule);
 })();`;
 
