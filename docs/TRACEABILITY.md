@@ -3,6 +3,17 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-20 — Rolling seed-only enrollment
+
+- **CR-11 / CR-13 / CR-14.** `crawler/tools/02c20/driver.py` admits a board only from a successful
+  first-witness receipt, an explicitly verified official employer, and a permitted route on the fixed
+  twelve-system queue. It appends those rows to `data/seed_boards.csv`, pushes one main commit, and
+  installs only that checked seed. The shared crawl lock, the 15-minute buffer before 05:30, 13:30 and
+  21:30 IST, and the task directory `app/02c-20-rolling-onboarding` keep the wave off the scheduled crawl
+  and off website or API deploys. `enroll_test.py` covers eligible, duplicate, held, partial, failed,
+  retry, mismatch, resume, and reconciliation with command stubs. No production run in this round.
+  [02c-20 report](reports/02c-20-rolling-onboarding-runner.md).
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.

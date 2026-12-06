@@ -33,6 +33,8 @@ jobs:
         working-directory: crawler
     steps:
       - uses: actions/checkout@v4
+      - name: enrollment driver fixtures
+        run: python3 tools/02c20/enroll_test.py
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"

@@ -1,0 +1,79 @@
+# 02c-20 — Rolling onboarding runner
+
+2026-12-06. Branch `task/02c-20-rolling-onboarding-runner`.
+
+## Progress
+
+- The enrollment driver is `crawler/tools/02c20/driver.py`. It plans one seed-only wave from 02c-17 checkpoint receipts and an explicit employer-identity file. Dry-run is the default.
+- Fixture stubs in `crawler/tools/02c20/fixture_cmd.py` stand in for git, the crawler CI query, the Mudit remote, and coverage counts. `enroll_test.py` is the crawler workflow's first step.
+- This round did not push a seed, install a seed, crawl, or call GitHub, Azure, or Mudit's server.
+
+## What this accepts
+
+A board enters a wave only when all of these are true:
+
+- The latest 02c-17 checkpoint line for that board is a successful first witness: status `ok`, a positive tech count, not truncated, and outcome `confirmed_eligible_witness`. A raw `Board` / `Status` / `Tech` line is read the same way. A cut-off final line is ignored.
+- The identity file has one `verified` row for that canonical key, with the employer's own name, domain, and https careers page. The careers host has to be that domain, not an ATS host.
+- The route is one of the fixed twelve: Greenhouse, Lever, Ashby, Workable, Workday, Keka, Freshteam, Zoho Recruit, Eightfold, Phenom, Recruitee, Teamtailor.
+- The board, employer name, and domain are not already on the current seed, and no other candidate shares them.
+
+Duplicate, held, partial, failed, and ambiguous rows stay in `review.csv`. They are not enrolled. A wave uses the default bounds of 25 to 75 boards. Fewer than 25 eligible boards does not publish a wave. More than 75 waits for the next wave.
+
+## What a wave does
+
+Dry-run freezes `manifest.json` and writes `review.csv`. It does not commit, push, install, or crawl.
+
+`--execute` resumes any open wave before planning another. The stages are seed push, exact crawler CI, live seed install, scoped crawl, and reconciliation:
+
+1. `HEAD` and `origin/main` must be the expected prior commit, and the seed bytes must be the expected prior seed. The commit adds only `data/seed_boards.csv` and is pushed only to `refs/heads/main`.
+2. The crawler workflow for that exact commit must be a completed successful push run. A missing, running, or failed run stops the wave. The seed is not installed.
+3. On Mudit's server the driver holds `run/crawl.lock`, checks `SOURCE_SHA`, and copies the checked seed into `app/02c-20-rolling-onboarding` before replacing `app/main/data/seed_boards.csv`. It writes `app/main/SEED_SHA` and does not replace the crawler binary.
+4. The crawl is only the new rows, with healthcheck URLs removed, `nice -n 19`, and a 20 minute cap. It starts only when the next 05:30, 13:30, or 21:30 IST slot is farther away than that cap plus 15 minutes.
+5. Reconciliation records board, company, and visible job counts before install and after the crawl. The wave stops if boards or companies do not rise by the admitted count, if visible jobs do not rise, or if the crawl merges or expires existing jobs.
+
+Running the same command again continues an unfinished wave. A reconciled wave is not pushed a second time. A changed receipt, identity, seed, or manifest is refused instead of being overwritten.
+
+Website deploy, API deploy, migrations, cron, and crawler binary updates are outside this driver.
+
+## Safe activation
+
+This is a dry-run. It does not publish.
+
+```bash
+python3 crawler/tools/02c20/driver.py \
+  --receipts <02c-17-checkpoint.jsonl> \
+  --identities <identities.csv> \
+  --seed data/seed_boards.csv \
+  --repo . \
+  --prior-commit <40-hex commit of the installed seed> \
+  --source-sha <deployed SOURCE_SHA> \
+  --state <local-state-directory>
+```
+
+The identity CSV header is:
+
+```text
+canonical_key,employer,domain,careers_url,identity_status,platform,token,tenant,site,wd,route
+```
+
+After review, the live command is the same one with `--execute` and `--counts-command 'bash ../tools/coverage-count.sh'`. Resume is that same command. Do not add it to cron from this round.
+
+## Expected errors
+
+| Exit | When it stops | What to do |
+|---|---|---|
+| 0 | Dry-run finished, the queue is below 25, or the wave reconciled | Read `review.csv` and the manifest. A reconciled wave is not repeated. |
+| 2 | The arguments are not usable | Fix the paths, bounds, or commit shape. |
+| 3 | Inside the schedule buffer, the shared crawl lock is held, or the commit is not seed-only | Resume after the slot or the crawl. Do not add a second file to the commit. |
+| 4 | `HEAD`, `origin/main`, the seed hash, `SOURCE_SHA`, or the frozen manifest drifted | The checked seed was not installed. Do not overwrite the manifest. |
+| 5 | Crawler CI is missing, still running, or failed for the seed commit | Resume after that exact workflow is green. Do not create a second commit. |
+| 6 | The push, worktree, or crawl report is ambiguous | Inspect `origin/main` and the live seed before resuming. |
+| 7 | Boards, companies, or visible jobs moved unexpectedly, or the crawl merged or expired jobs | Leave the wave stopped. Do not start another wave. |
+
+## Commands and results
+
+`python3 crawler/tools/02c20/enroll_test.py` passed locally before the push. The proving run is the task-branch crawler workflow, whose first step is that fixture file. The run URL is recorded after that workflow finishes.
+
+## What this does not do
+
+It does not verify boards, contact employers, change the production seed, or dispatch a crawl. A Recruitee or Teamtailor board is eligible only when its identity row is explicitly verified and its route matches the permitted shape; this round does not approve any live row.
