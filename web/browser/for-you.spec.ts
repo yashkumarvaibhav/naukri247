@@ -649,3 +649,99 @@ test("For you shows the check note and excludes unchecked roles from its match c
   await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
   await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
 });
+
+test("All jobs scores the same opening as For you and keeps its own page and filters", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "browse-score-" + info.project.name);
+  await page.goto("/jobs?q=Platform+Engineer");
+  const cisco = page.locator(".cards .card").filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
+  await expect(cisco).toBeVisible();
+  await expect(cisco.locator(".match-score")).toHaveCount(0);
+
+  await saveProfile(page, 0, 15);
+  const me = await (await page.request.get("/api/auth/me")).json();
+  const saved = await page.request.put("/api/search/default", {
+    headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
+    data: {
+      version: 0,
+      filters: { includeCompanies: ["Cisco", "BlackRock", "Fresh Co"], experienceMin: 0, experienceMax: 1, showMore: true },
+    },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  const document = await page.goto("/jobs?q=Platform+Engineer");
+  expect(document?.headers()["cache-control"]).toBe("private, no-store");
+  expect(document?.headers().vary).toContain("Cookie");
+  await expect(cisco.locator(".match-score")).toHaveText(/^\d+% · (?:Possible match|Other matches)$/);
+  await expect(cisco.getByText("Employer asks for 7+ years, outside your search.", { exact: true })).toBeVisible();
+  await layout(page, info, "outside-range", (await page.locator("html").getAttribute("data-theme")) ?? "dark", true, "for-you-all-jobs");
+
+  await page.goto("/jobs?q=BlackRock");
+  const estimate = page.locator(".cards .card").filter({ hasText: "AI Scientist" });
+  const badge = estimate.locator(".match-score");
+  await expect(badge).toBeVisible();
+  const allScore = await badge.innerText();
+  const evidence = estimate.getByText(/^Naukri24x7 suggested 5–7 years/);
+  const allEvidence = await evidence.innerText();
+  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  await expect(badge).toHaveText(allScore);
+  await expect(evidence).toHaveText(allEvidence);
+  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(cisco).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Use profile years", exact: true }).click();
+  await expect(cisco).toBeVisible();
+  await page.getByRole("button", { name: "All jobs", exact: true }).click();
+  await expect(badge).toHaveText(allScore);
+  await expect(evidence).toHaveText(allEvidence);
+  await expect(page).toHaveURL("/jobs?q=BlackRock");
+
+  await page.goto("/jobs");
+  const browse = page.locator(".cards .card");
+  await expect(browse).toHaveCount(20);
+  await expect(browse.locator(".match-score")).toHaveCount(20);
+  const first = await browse.first().getAttribute("href");
+  await page.getByRole("link", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/after=[0-9]+_\d+&page=2$/);
+  await expect(browse.first()).not.toHaveAttribute("href", first!);
+  await expect(browse.first().locator(".match-score")).toBeVisible();
+  await page.getByRole("link", { name: "Previous", exact: true }).click();
+  await expect(browse.first()).toHaveAttribute("href", first!);
+  const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(storage).not.toMatch(/Experience fit unverified|matchPercent|Naukri24x7 suggested/);
+});
+
+test("All jobs updates visible scores after a Profile save and clears them on session loss and sign-out", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "browse-session-" + info.project.name);
+  await saveProfile(page, 0, 1);
+  await page.goto("/jobs?q=Platform+Engineer");
+  const card = page.locator(".cards .card").filter({ hasText: "Platform Engineer" });
+  const mismatch = card.getByText(/outside your search/);
+  await expect(mismatch).toBeVisible();
+  await page.locator("#open-profile").click();
+  const panel = page.locator("#profile-panel");
+  await panel.getByRole("button", { name: "Edit experience", exact: true }).click();
+  await panel.getByLabel("Override full-time years (optional)").fill("7");
+  await panel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(panel.getByText("Saved ✓", { exact: true })).toBeVisible();
+  await panel.locator("#profile-panel-close").click();
+  await expect(card.locator(".match-score")).toBeVisible();
+  await expect(mismatch).toHaveCount(0);
+
+  await page.context().clearCookies({ name: "__Host-naukri247_session" });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(/\/signin\?next=/);
+  await expect(page.locator("[data-browse-match]")).toHaveCount(0);
+
+  await isolatedSession(page, request, "browse-signout-" + info.project.name);
+  await saveProfile(page, 0, 1);
+  await page.goto("/jobs?q=Platform+Engineer");
+  await expect(card.locator(".match-score")).toBeVisible();
+  await page.locator(".account-menu summary").click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL("/signin");
+  await page.goBack();
+  await expect(page.locator("[data-browse-match]")).toHaveCount(0);
+  const preview = await page.request.get("/jobs/9002");
+  expect(preview.ok()).toBe(true);
+  expect(await preview.text()).not.toMatch(/data-browse-match|data-jobs-session|outside your search/);
+});

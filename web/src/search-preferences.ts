@@ -119,6 +119,7 @@ interface Library {
 interface SearchWorkspace {
   request: (route: string, method: string, signal: AbortSignal, body?: object) => Promise<Response | null>;
   changed: () => void;
+  defaultChanged: () => void;
   years: (min: number | null, max: number | null, unit: "year") => string;
   fail: (response: Response, code: string) => boolean;
 }
@@ -523,6 +524,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       if (response.ok) {
         const wasOpen = dialog.open;
         dialog.close();
+        if (route === "/default") workspace.defaultChanged();
         saved(data);
         if (wasOpen && !document.activeElement?.isConnected) picker.querySelector("summary")!.focus();
       } else if (data.code === "search_conflict") {

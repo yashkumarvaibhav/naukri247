@@ -3,12 +3,18 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 05g — Personal scores in All jobs (planned)
+## 05g — Personal scores in All jobs
 
-- **MA-11 / SF-7 / D-115.** Verify same-input score parity, outside-range and unverified labels,
-  bounded page scoring, ordinary Browse behavior when unavailable, and session privacy.
-- Validate company-only executive estimate cohorts added by 02e-f in the shared Java and SQL
-  receipt checks. Keep fixed global calibration and displayed seniority independent.
+- **MA-11 / D-115.** `JobsController` annotates Browse after `Jobs.list` fixes the page and cursors.
+  `MatchingJobs.annotateBrowse` reads the current profile, resolves the effective saved default,
+  and scores typed facts for at most 20 returned IDs. `MatchingJobsIntegrationTest` covers parity,
+  outside-range bands, keyset navigation, incomplete profiles, unavailable scoring and stale sessions.
+- **SF-7 / CR-6.** The SQL experience predicate and Java receipt validation use the same company
+  cohorts, including VP, AVP, director and head. The executive receipt integration test covers
+  opt-in filtering, invalid and global lookalike receipts, employer precedence and display seniority.
+- The Worker renders scores on private live lists and results fragments. `for-you.spec.ts` covers
+  cross-view evidence, mobile layout, updates after a Profile save, session loss and sign-out.
+  `jobs-fallback.spec.ts` checks the outage list. [05g report and CI evidence](reports/05g-all-jobs-match-score.md)
 
 ## 05f — For you experience controls
 

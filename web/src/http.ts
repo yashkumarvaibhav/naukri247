@@ -311,6 +311,7 @@ function liveView(query: JobQuery, list: LiveList): ListView {
   return {
     live: true,
     jobs: list.jobs,
+    matches: list.matches,
     total: list.total,
     page,
     pageCount: Math.max(1, Math.ceil(list.total / PAGE_SIZE)),
@@ -482,7 +483,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
-    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean } = {};
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean; sessionId?: string } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
@@ -501,6 +502,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return new Response(null, { status: 303, headers });
     }
     chrome.account = valid;
+    if (sessionGate && valid && identity.profilePrompt === false && typeof identity.sessionId === "string"
+      && /^[a-f0-9-]{36}$/.test(identity.sessionId)) chrome.jobsSession = identity.sessionId;
     if (!speculative) sessionCookies.push(...check.headers.getSetCookie());
   }
 

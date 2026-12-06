@@ -761,6 +761,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       if (controller.signal.aborted) return false;
       var next = new DOMParser().parseFromString(html, "text/html").getElementById("job-results");
       if (!next) throw Error("Jobs didn’t refresh. Try again.");
+      if (matching && !matching.acceptSession(next)) return false;
       var panel = document.getElementById("job-panel");
       var ownsFocus = browse.contains(document.activeElement);
       next.querySelector(".filters-toggle").checked = mobileOpen;
@@ -1049,8 +1050,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
         if (settled) paintOutsideResults(panel, !cardFor(panel.dataset.jobId));
       }
     },
-    restoreAll: function() {
-      if (!refreshAllOnRestore) return;
+    restoreAll: function(scoresChanged) {
+      if (!scoresChanged && !refreshAllOnRestore) return;
       refreshAllOnRestore = false;
       updateResults(listHref, false, false);
     },

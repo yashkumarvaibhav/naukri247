@@ -29,6 +29,7 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page.locator(".notice")).toHaveText(NOTICE);
   await expect(page.locator(".lede")).toContainText("Explore the saved jobs.");
   await expect(page.locator(".cards > .card")).toHaveCount(20);
+  await expect(page.locator(".cards .match-score")).toHaveCount(0);
   await expect(page.locator(".cards")).not.toContainText("Outage CI Initial Private Row");
   await page.goto("/jobs?q=Outage+CI+Current");
   await expect(page.locator(".cards")).toContainText("Outage CI Current Private Row");

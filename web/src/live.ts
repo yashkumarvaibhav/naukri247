@@ -1,5 +1,6 @@
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
+import { BANDS, type Band } from "./for-you.ts";
 import { isCatalogId, parseOutageCatalog, readOutageCatalog, type SavedCatalog } from "./snapshot.ts";
 import { DOMAIN_IDS, FRESHER_REASONS, JOB_TYPES } from "./types.ts";
 import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, PreviewJob } from "./types.ts";
@@ -7,9 +8,18 @@ import type { Domain, JobFacts, JobQuery, JobType, LiveJob, PayBasis, PayUnit, P
 /** One page of the live list (D-068): newest first, 20 per page, opaque keyset cursors. */
 export interface LiveList {
   jobs: PreviewJob[];
+  matches: ReadonlyMap<string, BrowseMatch>;
   total: number;
   next: string | null;
   prev: string | null;
+}
+
+export interface BrowseMatch {
+  percent: number;
+  band: Band;
+  experience: string;
+  experienceUnverified: boolean;
+  experienceOutsideRange: boolean;
 }
 
 /**
@@ -135,8 +145,26 @@ export function parseLiveList(value: unknown): LiveList | null {
   const total = value.total;
   if (typeof total !== "number" || !Number.isInteger(total) || total < 0 || total > 10_000_000) return null;
   const cursor = (raw: unknown) => (typeof raw === "string" && CURSOR.test(raw) ? raw : null);
-  const jobs = value.jobs.map(parseLiveCard).filter((job): job is PreviewJob => job !== null);
-  return { jobs, total, next: cursor(value.next), prev: cursor(value.prev) };
+  const jobs: PreviewJob[] = [];
+  const matches = new Map<string, BrowseMatch>();
+  for (const row of value.jobs) {
+    const job = parseLiveCard(row);
+    if (job === null || !isRecord(row)) continue;
+    jobs.push(job);
+    const match = parseBrowseMatch(row.match);
+    if (match) matches.set(job.id, match);
+  }
+  return { jobs, matches, total, next: cursor(value.next), prev: cursor(value.prev) };
+}
+
+function parseBrowseMatch(value: unknown): BrowseMatch | null {
+  if (!isRecord(value)) return null;
+  const { percent, experienceUnverified, experienceOutsideRange } = value;
+  const band = value.band === "Show more" ? BANDS[3] : BANDS.find(label => label === value.band);
+  const experience = text(value.experience, 180);
+  if (typeof percent !== "number" || !Number.isInteger(percent) || percent < 0 || percent > 100
+    || !band || !experience || typeof experienceUnverified !== "boolean" || typeof experienceOutsideRange !== "boolean") return null;
+  return { percent, band, experience, experienceUnverified, experienceOutsideRange };
 }
 
 /** Title and company only (D-064). Any other key is refused so it cannot be rendered. */

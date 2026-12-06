@@ -5,8 +5,9 @@ import { WAIT_DELAY_MS } from "./waiting.ts";
 import type { FresherReason, JobType } from "./types.ts";
 
 const PATH = "/api/matching/jobs";
-const BANDS = ["Strong match", "Good match", "Possible match", "Other matches"] as const;
-type Band = (typeof BANDS)[number];
+export const BANDS = ["Strong match", "Good match", "Possible match", "Other matches"] as const;
+export const EXPERIENCE_UNVERIFIED = "Experience fit unverified";
+export type Band = (typeof BANDS)[number];
 const VIEW_LABELS = ["All jobs", "For you"] as const;
 
 export function jobsViewSwitch(forYou = false): string {
@@ -87,7 +88,7 @@ interface Workspace {
   jobHref: (id: string) => string;
   beforeSwitch: () => void;
   changed: (settled: boolean) => void;
-  restoreAll: () => void;
+  restoreAll: (scoresChanged?: boolean) => void;
   leave: (path: string) => void;
 }
 
@@ -106,6 +107,7 @@ function forYouClient(
   searchLimit: number,
   age: typeof checkedAge,
   checked: typeof checkedLabel,
+  unverified: string,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -113,7 +115,7 @@ function forYouClient(
   const mountedBands = new Map<Band, HTMLElement>();
   let browse: HTMLElement | null = null;
   let allJobs: HTMLElement | null = null;
-  let sessionId = "";
+  let sessionId = root.querySelector<HTMLElement>(":scope > .browse")?.dataset.jobsSession ?? "";
   let next: string | null = null;
   let preferences: ReturnType<SearchPreferencesClient> | null = null;
   let flight: AbortController | null = null;
@@ -121,6 +123,7 @@ function forYouClient(
   let retryTimer = 0;
   let checking: AbortController | null = null;
   let stopped = false;
+  let scoresChanged = false;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("naukri247-profile");
   const dates = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", dateStyle: "short" });
 
@@ -174,7 +177,8 @@ function forYouClient(
     allJobs = null;
     preferences = null;
     workspace.changed(true);
-    if (focus) workspace.restoreAll();
+    if (focus || scoresChanged) workspace.restoreAll(scoresChanged);
+    scoresChanged = false;
   }
   function showRanked(): void {
     if (browse || stopped) return;
@@ -185,6 +189,10 @@ function forYouClient(
     enable(browse);
     preferences = searchClient(browse, {
       changed: () => resetAndRead(),
+      defaultChanged() {
+        invalidateBrowseScores();
+        channel?.postMessage("default-saved");
+      },
       years,
       fail: sessionFailure,
       async request(route, method, signal, body) {
@@ -247,7 +255,7 @@ function forYouClient(
     if (pay) append(link, element("p", "meta", pay));
     if (stipend) append(link, element("p", "meta", stipend + " stipend"));
     if (suggestion) append(link, element("p", "meta fact-note", suggestion));
-    if (job.experienceUnverified) append(link, element("p", "meta fact-note", "Experience fit unverified"));
+    if (job.experienceUnverified) append(link, element("p", "meta fact-note", unverified));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(link, element("p", "meta match-skills", "Matches " + matched.join(", ")));
@@ -307,7 +315,7 @@ function forYouClient(
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(list, element("li", "", "Matched skills · " + matched.join(", ")));
     if (missing.length) append(list, element("li", "", "Also asks for · " + missing.join(", ")));
-    if (job.experienceUnverified) append(list, element("li", "", "Experience fit unverified"));
+    if (job.experienceUnverified) append(list, element("li", "", unverified));
     if (job.reasons?.experience) append(list, element("li", "", job.reasons.experience));
     if (job.reasons?.location) append(list, element("li", "", job.reasons.location));
     if (list.childElementCount) append(section, list);
@@ -350,7 +358,7 @@ function forYouClient(
   }
   async function session(signal: AbortSignal): Promise<string | null> {
     const response = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin", signal });
-    if (!currentRequest(signal)) return null;
+    if (stopped || signal.aborted) return null;
     if (response.status === 401 || response.status === 403) {
       workspace.leave(response.status === 401 ? "/signin?next=%2Fjobs" : "/signin?notice=account_unavailable&next=%2Fjobs");
       return null;
@@ -359,7 +367,7 @@ function forYouClient(
     const me = await response.json() as {
       authenticated?: boolean; onboarding?: boolean; profilePrompt?: boolean; sessionId?: string; csrf?: string;
     };
-    if (!currentRequest(signal)) return null;
+    if (stopped || signal.aborted) return null;
     if (sessionId && me.sessionId !== sessionId) {
       workspace.leave("/jobs");
       return null;
@@ -500,15 +508,26 @@ function forYouClient(
     if (event.target.closest("[data-match-next]")) void readPage(true);
     if (event.target.closest("[data-match-more]")) preferences?.showMore();
   });
+  function invalidateBrowseScores(): void {
+    if (stopped) return;
+    const target = allJobs ?? root.querySelector(":scope > .browse");
+    target?.querySelectorAll("[data-browse-match]").forEach(node => node.remove());
+    if (browse) scoresChanged = true;
+    else workspace.restoreAll(true);
+  }
   function profileChanged(): void {
+    invalidateBrowseScores();
     preferences?.refreshProfile();
     resetAndRead();
   }
   window.addEventListener("naukri247:profile-saved", profileChanged);
-  channel?.addEventListener("message", event => { if (event.data === "saved") profileChanged(); });
+  channel?.addEventListener("message", event => {
+    if (event.data === "saved") profileChanged();
+    if (event.data === "default-saved") invalidateBrowseScores();
+  });
 
   async function revalidate(): Promise<void> {
-    if (!browse || stopped || !sessionId || flight || checking) return;
+    if (stopped || !sessionId || flight || checking) return;
     const controller = new AbortController();
     checking = controller;
     try {
@@ -524,6 +543,15 @@ function forYouClient(
   enable(root.querySelector(":scope > .browse"));
   return {
     enable, showAll, paintWhy,
+    acceptSession(next: HTMLElement) {
+      const incoming = next.dataset.jobsSession;
+      if (incoming && sessionId && incoming !== sessionId) {
+        workspace.leave("/jobs");
+        return false;
+      }
+      if (incoming) sessionId = incoming;
+      return true;
+    },
     refreshVisibility() {
       if (!browse) return false;
       cancel();
@@ -549,4 +577,5 @@ export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
+  JSON.stringify(EXPERIENCE_UNVERIFIED),
 ].join(",");

@@ -4,7 +4,8 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import type { CoverageView } from "./coverage.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
-import { forYouTemplate, jobsViewSwitch } from "./for-you.ts";
+import { BANDS, EXPERIENCE_UNVERIFIED, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
+import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
@@ -30,6 +31,7 @@ export function savedNotice(savedAt: string, now: number = Date.now()): string {
 export interface ListView {
   live: boolean;
   jobs: PreviewJob[];
+  matches?: ReadonlyMap<string, BrowseMatch>;
   total: number;
   page: number;
   pageCount: number;
@@ -50,6 +52,7 @@ export type Chrome = {
   theme: "dark" | "light";
   returnTo: string;
   account?: boolean;
+  jobsSession?: string;
 };
 
 export function escapeHtml(value: string): string {
@@ -134,7 +137,7 @@ function lastCheckedNote(job: PreviewJob): string {
   return text ? `<p class="meta last-checked">${text}</p>` : "";
 }
 
-function jobCard(job: PreviewJob, href: string, selected = false): string {
+function jobCard(job: PreviewJob, href: string, selected: boolean, match?: BrowseMatch): string {
   const type = job.jobType !== undefined && job.jobType !== "not-stated" ? jobTypeLabel(job.jobType) : null;
   const fresher = fresherLabel(job);
   const sharedChip = fresher !== null && fresher === type;
@@ -146,12 +149,18 @@ function jobCard(job: PreviewJob, href: string, selected = false): string {
   const chips = typeChip + fresherChip + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
+  const score = match ? `<span class="chip match-score" data-browse-match data-band="${BANDS.indexOf(match.band)}">${match.percent}% · ${match.band}</span>` : "";
+  const notes = match ? [
+    match.experienceOutsideRange || match.experience.startsWith("Naukri24x7 suggested") ? match.experience : "",
+    match.experienceUnverified ? EXPERIENCE_UNVERIFIED : "",
+  ].filter(Boolean).map(note => `<p class="meta fact-note" data-browse-match>${escapeHtml(note)}</p>`).join("") : "";
   return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
     ${lastCheckedNote(job)}
-    <div class="chips">${chips}</div>
+    <div class="chips">${score}${chips}</div>
+    ${notes}
   </a>`;
 }
 
@@ -355,8 +364,9 @@ export interface OpenJob {
 export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open: OpenJob | null = null, fragment = false): string {
   const listHref = jobsHref(query, { page: view.page });
   const panel = open?.panel ?? "";
+  const session = view.live && chrome.account ? chrome.jobsSession : undefined;
   const cards = view.jobs
-    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`, job.id === open?.selectedId))
+    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`, job.id === open?.selectedId, session ? view.matches?.get(job.id) : undefined))
     .join("");
   const notes = [
     query.unrecognizedField ? "That field isn't in this list. Showing all jobs." : "",
@@ -370,7 +380,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const lede = view.savedAt === null ? "" : '<p class="lede">Explore the saved jobs.</p>';
   const heading = panel === "" ? `<h1 class="page-title">Browse jobs</h1>` : `<p class="page-title">Browse jobs</p>`;
   const split = panel === "" ? "" : `<div class="job-split" role="separator" aria-orientation="vertical" aria-label="Resize job detail" aria-valuemin="280" aria-valuenow="400" aria-valuemax="668" tabindex="0"></div>`;
-  const browse = `<div class="browse" id="job-results">
+  const browse = `<div class="browse" id="job-results"${session ? ` data-jobs-session="${escapeHtml(session)}"` : ""}>
         <div class="jobs-intro">
           ${heading}
           ${jobsViewSwitch()}
