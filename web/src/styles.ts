@@ -1312,7 +1312,7 @@ export const LANDING_CSS = `
   font-size: clamp(9px, 1vw, 13px);
 }
 .listing-source {
-  --fan: 40%;
+  --fan: 18%;
   --spread: calc(22% + var(--gather) * var(--fan) - var(--merge) * (22% + var(--fan)));
   --tilt: calc(13deg - var(--gather) * 6deg - var(--merge) * 7deg);
   position: absolute;

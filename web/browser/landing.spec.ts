@@ -216,6 +216,14 @@ test("one desktop listing travels from the opening through Collect, Merge and Ma
   await controls.getByRole("button", { name: "Collect", exact: true }).click();
   await expect(world).toHaveAttribute("data-phase-state", "collect");
   await expect(world.locator(".listing-source").first()).toHaveCSS("opacity", "1");
+  // At the settled Collect pose the illustration must keep both source labels inside its clip.
+  expect(await world.evaluate((stage) => {
+    const bounds = stage.getBoundingClientRect();
+    return Array.from(stage.querySelectorAll(".listing-source > span, .listing-source > strong")).every((label) => {
+      const rect = label.getBoundingClientRect();
+      return rect.left >= bounds.left && rect.right <= bounds.right;
+    });
+  })).toBe(true);
   expect(await sameSheet.evaluate((element) => element === document.querySelector("[data-listing-subject]"))).toBe(true);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
