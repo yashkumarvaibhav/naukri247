@@ -6,6 +6,12 @@
   through `c929b2a`. The correction is scoped to the API and its integration tests.
 - The deadline and regression were pushed at `884b4a1`. The integrated crawler passed there.
   The final API workflow passed on `3aca32a`, which applied the CI Java formatting artifact.
+- Exact-main API run `47604918838` on `e68db74` failed
+  `followsProfileYearsAcrossSavedDefaultsAndKeepsLegacyBounds` because JobSeed rows 9007 and
+  9017 can match Pune. The exact identifier queries now set `includeCompanies` to this test's
+  Synthetic Matching Company on a copy of the restored filters. Legacy bounds, saved-search
+  persistence, profile years, reset and digest assertions are unchanged. Production code,
+  shared fixtures and `main` were not edited.
 
 ## Behavior
 
@@ -33,6 +39,12 @@
 
 ## GitHub Actions evidence
 
+- API run `47606140172` passed on `ec7119803d13aadb95bbcb8ff709cfe01f7e29a1`.
+  `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` passed 176
+  tests with zero failures, errors or skips, including all 17 `MatchingJobsIntegrationTest`
+  cases. The committed Java formatting check passed.
+  [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47606140172)
+  · [API job log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47606140172/job/145945028867)
 - API run `47603099805` passed on `3aca32ae035fde0398494d699e1428ebf440fcbe`.
   `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` passed 176
   tests with zero failures, errors or skips, including all 17 matching HTTP integration cases.
