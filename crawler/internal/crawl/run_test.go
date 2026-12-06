@@ -667,6 +667,56 @@ func TestVerifyRequiresTechWitnessAndReportsFailures(t *testing.T) {
 	}
 }
 
+func TestVerifySharesClientAndRecordsEachBoard(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		_, _ = w.Write([]byte(`[{"id":"1","text":"Software Engineer","categories":{"location":"India"}}]`))
+	}))
+	defer srv.Close()
+	client := testClient()
+	var mu sync.Mutex
+	var order []string
+	lines, err := Verify(context.Background(), Options{
+		Client: client, BaseURL: srv.URL, VerifyWorkers: 2,
+		Seeds: []seed.Board{
+			{Company: "Acme", Domain: "acme.test", Platform: "lever", Token: "acme", HowFound: "02c-17|lever:acme"},
+			{Company: "Beta", Domain: "beta.test", Platform: "lever", Token: "beta", HowFound: "02c-17|lever:beta"},
+		},
+		OnStart: func(b seed.Board) {
+			mu.Lock()
+			order = append(order, "start:"+b.Token)
+			mu.Unlock()
+		},
+		OnVerify: func(line VerifyLine) {
+			mu.Lock()
+			order = append(order, "finish:"+line.Board.Token)
+			mu.Unlock()
+		},
+	})
+	if err != nil || len(lines) != 2 {
+		t.Fatalf("lines=%d err=%v", len(lines), err)
+	}
+	requests := 0
+	for _, metrics := range client.Metrics() {
+		requests += metrics.Requests
+	}
+	if requests < 2 {
+		t.Fatalf("shared client recorded %d requests", requests)
+	}
+	for _, line := range lines {
+		if line.Status != "ok" || line.Tech != 1 || line.Requests < 1 {
+			t.Fatalf("line=%+v", line)
+		}
+		start := slices.Index(order, "start:"+line.Board.Token)
+		finish := slices.Index(order, "finish:"+line.Board.Token)
+		if start < 0 || finish < 0 || start > finish {
+			t.Fatalf("order %v", order)
+		}
+	}
+}
+
 func TestProtectedDetailStopsBoardWithoutApplying(t *testing.T) {
 	var calls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

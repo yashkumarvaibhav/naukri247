@@ -319,7 +319,7 @@ func runSeeds(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	var progress *json.Encoder
+	var checkpointFile *os.File
 	if *checkpoint != "" {
 		f, openErr := os.OpenFile(*checkpoint, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600) // #nosec G304 G703 -- explicit operator checkpoint filename.
 		if openErr != nil {
@@ -327,26 +327,43 @@ func runSeeds(args []string) int {
 			return 1
 		}
 		defer f.Close()
-		progress = json.NewEncoder(f)
+		checkpointFile = f
 	}
 	var checkpointErr error
+	writeCheckpoint := func(v any) bool {
+		if checkpointFile == nil || checkpointErr != nil {
+			return checkpointErr == nil
+		}
+		checkpointErr = writeCheckpointLine(checkpointFile, v)
+		if checkpointErr != nil {
+			stop()
+			return false
+		}
+		return true
+	}
 	client := newClient(cfg, signer)
 	lines, err := crawl.Verify(ctx, crawl.Options{
 		Client: client, Seeds: boards,
 		Platform: strings.ToLower(*platformName), Limit: *limit,
 		WorkdayPages: cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
 		CareerPages: *careerPages, CountTech: *countTech, VerifyWorkers: *workers,
+		OnStart: func(b seed.Board) {
+			verifyMu.Lock()
+			defer verifyMu.Unlock()
+			if checkpointFile == nil {
+				return
+			}
+			writeCheckpoint(map[string]string{
+				"event":    "start",
+				"platform": b.Platform,
+				"HowFound": b.HowFound,
+			})
+		},
 		OnVerify: func(line crawl.VerifyLine) {
 			verifyMu.Lock()
 			defer verifyMu.Unlock()
-			if ctx.Err() != nil {
+			if !writeCheckpoint(line) {
 				return
-			}
-			if progress != nil {
-				if checkpointErr = progress.Encode(line); checkpointErr != nil {
-					stop()
-					return
-				}
 			}
 			techField := "tech_witness"
 			if *countTech {
@@ -419,6 +436,17 @@ func openDB() (config.Config, *store.Store, error) {
 	}
 	st, err := store.Open(context.Background(), cfg.DatabaseURL)
 	return cfg, st, err
+}
+
+func writeCheckpointLine(f *os.File, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(append(data, '\n')); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 func newClient(cfg config.Config, signer *httpclient.WebBotAuth) *httpclient.Client {

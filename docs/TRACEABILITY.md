@@ -3,6 +3,18 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-17 Parallel board verification
+
+- **CR-5.** The batch calls the existing `seeds verify` first-witness path, without `--count-tech`.
+  One verification process passes its single HTTP client to every board worker, so host and
+  provider-family pacing stay shared. `Verify` records a durable start line before the first request
+  and the request count and duration on the result. `crawler/tools/02c17/runner.py` runs disjoint
+  four-worker and eight-worker phases, skips completed and in-flight identities, and ignores a
+  cut-off final checkpoint line. `crawler/tools/02c17/resume_test.py` checks that without an employer
+  request. `crawler/tools/02c17/select_queue.py` freezes the manifest from the saved registries and
+  receipts. No migration, seed enrollment, database write, or schedule change.
+  [Task report](reports/02c-17-parallel-board-verification.md)
+
 ## 02c-16 Fast admission pilot
 
 - **CR-5.** The pilot calls the existing `seeds verify` first-witness path, without `--count-tech`. Reader

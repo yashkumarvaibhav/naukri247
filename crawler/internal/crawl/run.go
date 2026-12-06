@@ -67,6 +67,10 @@ type Options struct {
 	SRPages      int
 	CareerPages  int
 	Out          io.Writer
+	// OnStart, when set, is called after the board is accepted and before its
+	// first request. Verify uses one Client for every worker, so host and
+	// provider-family pacing stay shared.
+	OnStart func(seed.Board)
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	// CountTech reports every confirmed India tech posting and its job type.
@@ -919,19 +923,30 @@ send:
 
 func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine) {
 	line.Board = b
-	if opt.CountTech {
-		start := time.Now()
-		var requests atomic.Int64
-		ctx = httpclient.WithRequestCount(ctx, &requests)
-		defer func() {
-			line.Requests = int(requests.Load())
-			line.DurationMillis = time.Since(start).Milliseconds()
-		}()
+	started := time.Now()
+	var requests atomic.Int64
+	ctx = httpclient.WithRequestCount(ctx, &requests)
+	defer func() {
+		line.Requests = int(requests.Load())
+		line.DurationMillis = time.Since(started).Milliseconds()
+	}()
+	if ctx.Err() != nil {
+		line.Status = "cancelled"
+		line.Detail = "cancelled"
+		return line
 	}
 	src, ok := connector(b.Platform)
 	if !ok {
 		line.Status = "dead"
 		line.Detail = "unknown platform"
+		return line
+	}
+	if opt.OnStart != nil {
+		opt.OnStart(b)
+	}
+	if ctx.Err() != nil {
+		line.Status = "cancelled"
+		line.Detail = "cancelled"
 		return line
 	}
 	pb := boardOf(b, opt)

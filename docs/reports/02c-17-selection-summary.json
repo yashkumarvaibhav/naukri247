@@ -1,0 +1,57 @@
+{
+  "by_class": {
+    "carried_deferred": 7,
+    "excluded_hold": 18,
+    "excluded_settled": 665,
+    "excluded_uncertain": 18,
+    "live_batch": 240,
+    "queued": 14221,
+    "reused_receipt": 2625
+  },
+  "identities": 17794,
+  "inputs": {
+    "batch_checkpoint_sha256": "567d5fc7239598a29f4c5c4e8c70ad16d6f14d79eaecafb87134e8d3f3efe1ec",
+    "pilot_checkpoint_sha256": "28b886a1e5e2d0c460784fa78354044b5059c1d2b52d732592b49ec958ebb7ce",
+    "registry_sha256": "8f0fe6185ff2bf3a38f8292c2f71525a6dd2588f53332fcb4011b6fc4927933f",
+    "roster_sha256": "9f6ff16dc80ec3291b8c756fb47e4b177f2e9bcd10b5300c54fcad98a70ac2bd",
+    "seed_sha256": "f7835eef45070a6f9b43c2df396c7592fe8e33fc3b9f2b87f858b77c9efc967a"
+  },
+  "live_by_phase": {
+    "w4": 122,
+    "w8": 118
+  },
+  "live_by_platform": {
+    "ashby": 12,
+    "freshteam": 2,
+    "greenhouse": 57,
+    "recruitee": 16,
+    "teamtailor": 17,
+    "workable": 75,
+    "workday": 60,
+    "zohorecruit": 1
+  },
+  "live_cap": 240,
+  "permitted_by_platform": {
+    "ashby": 704,
+    "freshteam": 104,
+    "greenhouse": 3429,
+    "lever": 1,
+    "recruitee": 986,
+    "teamtailor": 1034,
+    "workable": 4482,
+    "workday": 3682,
+    "zohorecruit": 39
+  },
+  "queue_by_platform": {
+    "ashby": 692,
+    "freshteam": 102,
+    "greenhouse": 3372,
+    "lever": 1,
+    "recruitee": 970,
+    "teamtailor": 1017,
+    "workable": 4407,
+    "workday": 3622,
+    "zohorecruit": 38
+  },
+  "workday_cap": 60
+}
