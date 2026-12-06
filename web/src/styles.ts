@@ -1289,6 +1289,15 @@ export const LANDING_CSS = `
   .scene-art-panels span { width: 340px; height: 190px; border-radius: 18px; }
   .pair-grid { grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: 48px; align-items: center; min-height: 420px; }
   .pair-cards:not(.stack) { grid-template-columns: 1fr 1fr; }
+  #how .pair-grid { align-items: start; }
+  #how .pair-cards { margin-top: 132px; }
+  #how .scene-art {
+    top: 28px;
+    right: 20px;
+    width: 460px;
+    height: 250px;
+    overflow: visible;
+  }
 }
 @media (width >= 960px) and (min-height: 740px) {
   .home-hero { min-height: calc(100svh - 150px); }

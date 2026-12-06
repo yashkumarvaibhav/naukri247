@@ -6,6 +6,10 @@
 - Restored the large desktop hero, the rings / sheets / panels illustrations, and the
   multi-section page. Accurate copy, direct Sign up and Sign in, live totals, Coverage,
   and the no-intro first render stay. Private Browse scoring and profile editing are untouched.
+- The first web preview on `34a004e` passed, including the full-page captures. The
+  compact-page job failed before Playwright started because that checkout had no
+  packaged fixture. The sheets illustration was also hidden behind the three how-it-works
+  cards, so that section now keeps the artwork above the cards.
 - CI evidence follows in the verification section after the task workflows finish.
 
 ## What changed
@@ -49,6 +53,7 @@ from `web/`:
 npm ci --ignore-scripts
 npx playwright install --with-deps chromium
 printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
+npm run prepare:fixture
 npm run test:browser -- browser/landing.spec.ts --output=test-results/landing-before
 ```
 

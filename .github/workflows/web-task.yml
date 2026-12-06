@@ -38,6 +38,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Configure canonical loopback origin
         run: printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
+      - name: package the CI fixture
+        run: npm run prepare:fixture
       - name: Capture the compact Release H homepage
         run: npm run test:browser -- browser/landing.spec.ts --output=test-results/landing-before
       - name: Save compact homepage captures
