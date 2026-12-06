@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -866,8 +867,10 @@ public class Matching {
     static final String COMPANY_METHOD = "company ladder nearest-rank middle half";
     static final int COMPANY_MIN_POSTS = 5;
     static final String DATE_PATTERN = "[0-9]{4}-[0-9]{2}-[0-9]{2}";
+    private static final Pattern ISO_DATE = Pattern.compile(DATE_PATTERN);
     static final List<String> TITLE_COHORTS =
-        List.of("intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+");
+        List.of(
+            "intern", "entry", "mid", "senior", "lead/staff", "principal", "manager", "director+");
 
     private record Band(int min, int max, int employers, int posts) {}
 
@@ -897,7 +900,10 @@ public class Matching {
     }
 
     public boolean accepted() {
-      if (!LABEL.equals(label) || !SOURCE.equals(source) || !CONFIDENCE.equals(confidence)) {
+      if (cohort == null
+          || !LABEL.equals(label)
+          || !SOURCE.equals(source)
+          || !CONFIDENCE.equals(confidence)) {
         return false;
       }
       if (COMPANY_METHOD.equals(method)) {
@@ -908,7 +914,7 @@ public class Matching {
             && evidenceEmployers == 1
             && evidencePosts >= COMPANY_MIN_POSTS
             && evidenceDate != null
-            && evidenceDate.matches(DATE_PATTERN)
+            && ISO_DATE.matcher(evidenceDate).matches()
             && !evidenceDate.startsWith("0000-")
             && parseDate(evidenceDate) != null;
       }

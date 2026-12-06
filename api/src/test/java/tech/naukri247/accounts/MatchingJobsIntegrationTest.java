@@ -88,6 +88,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "{\"filters\":{\"sort\":1}}",
             "{\"filters\":{\"useEstimatedExperience\":\"true\"}}",
             "{\"filters\":{\"useEstimatedExperience\":null}}",
+            "{\"filters\":{\"experienceMax\":61}}",
             "{\"filters\":{},\"filters\":{}}",
             "{} {}")) {
       error(post(person, input), 400, "invalid_matching_filters");
@@ -359,27 +360,47 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             200, "DELETE", "/default", person, "{\"version\":" + restored.path("version") + "}");
     assertFalse(reset.path("profileFilters").path("useEstimatedExperience").asBoolean());
     assertEquals(2, reset.path("profileFilters").path("experienceMax").asInt());
+    assertEquals(
+        named,
+        searchData(200, "GET", "/preferences", person, null)
+            .path("saved")
+            .get(0)
+            .path("filters"));
+    save(person, 3, "Go", 75);
+    var upperBound = searchData(200, "GET", "/preferences", person, null);
+    assertEquals(75.0, upperBound.path("profileExperienceYears").asDouble());
+    assertEquals(60, upperBound.path("profileFilters").path("experienceMax").asInt());
   }
 
   @Test
   void acceptsValidCompanyCalibrationAndTreatsBadReceiptsAsUnknown() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
-    String company = SUGGESTION
-        .replace("employer-median nearest-rank middle half", "company ladder nearest-rank middle half")
-        .replace("2026-12-02", "2026-12-04")
-        .replace("\"evidence_employers\":39", "\"evidence_employers\":1")
-        .replace("\"evidence_posts\":100", "\"evidence_posts\":5");
+    String company =
+        SUGGESTION
+            .replace(
+                "employer-median nearest-rank middle half",
+                "company ladder nearest-rank middle half")
+            .replace("2026-12-02", "2026-12-04")
+            .replace("\"evidence_employers\":39", "\"evidence_employers\":1")
+            .replace("\"evidence_posts\":100", "\"evidence_posts\":5");
     try (var c = crawler()) {
       job(c, 100001, "Pune", null, null, company);
       job(c, 100002, "Pune", null, null, company.replace("2026-12-04", "2026-02-30"));
-      job(c, 100003, "Pune", null, null, company.replace("\"evidence_posts\":5", "\"evidence_posts\":4"));
+      job(
+          c,
+          100003,
+          "Pune",
+          null,
+          null,
+          company.replace("\"evidence_posts\":5", "\"evidence_posts\":4"));
     }
     String optedIn = "\"useEstimatedExperience\":true,\"hideUnknownExperience\":true,";
     assertTrue(slugs(page(person, search(optedIn + "\"experienceMax\":2", null))).isEmpty());
     var fits = page(person, search(optedIn + "\"experienceMin\":5,\"experienceMax\":7", null));
     assertEquals(List.of("100001"), slugs(fits));
-    assertTrue(card(fits, "100001").get("reasons").toString().contains("Naukri24x7 suggested 5–7 years"));
+    assertTrue(
+        card(fits, "100001").get("reasons").toString().contains("Naukri24x7 suggested 5–7 years"));
   }
 
   @Test
@@ -608,6 +629,35 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     error(post(alice, search(filters, next)), 409, "matching_profile_changed");
     clock.advance(Duration.ofMinutes(30));
     error(post(bob, search(filters, (String) other.get("next"))), 410, "matching_snapshot_expired");
+  }
+
+  @Test
+  void keepsUnverifiedHighScoresInThePossibleBandAcrossPages() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler(); var s = c.createStatement()) {
+      job(c, 100001, "Pune", 1, 2, GO);
+      for (long id = 100002; id <= 100023; id++) job(c, id, "Pune", null, null, GO);
+      s.executeUpdate(
+          """
+          UPDATE jobs.jobs SET title='VP / Senior Principal Engineer', seniority='director+',
+            details=jsonb_set(details, '{seniority,value}', '"director+"')
+          WHERE id=100002
+          """);
+    }
+    String filters = "\"useEstimatedExperience\":true";
+    var first = page(person, search(filters, null));
+    assertEquals("100001", slugs(first).getFirst());
+    assertEquals("Strong match", card(first, "100001").get("band"));
+    assertEquals("Possible match", card(first, "100023").get("band"));
+    var second = page(person, search(filters, (String) first.get("next")));
+    var mixed = card(second, "100002");
+    assertEquals("Possible match", mixed.get("band"));
+    assertEquals(card(first, "100023").get("matchPercent"), mixed.get("matchPercent"));
+    assertTrue(((Number) mixed.get("matchPercent")).intValue() >= 60);
+    assertEquals(true, mixed.get("experienceUnverified"));
+    assertTrue(mixed.get("reasons").toString().contains("Experience not stated"));
+    assertFalse(mixed.get("reasons").toString().contains("Naukri24x7 suggested"));
   }
 
   @Test

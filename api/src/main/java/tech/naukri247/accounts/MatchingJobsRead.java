@@ -297,8 +297,11 @@ final class MatchingJobsRead {
       // The published view checks source, confidence, bounded numeric years and employer absence.
       // Validate the remaining fields of each calibration receipt.
       eligibility
-          .append(" WHEN suggested_label = ? AND ((suggested_method = ? AND suggested_evidence_date = ?")
-          .append(" AND (suggested_cohort,suggested_min,suggested_max,suggested_employers,suggested_posts)")
+          .append(
+              " WHEN suggested_label = ? AND ((suggested_method = ? AND suggested_evidence_date ="
+                  + " ?")
+          .append(
+              " AND (suggested_cohort,suggested_min,suggested_max,suggested_employers,suggested_posts)")
           .append(" IN (")
           .append(String.join(",", Collections.nCopies(CALIBRATED.size(), "(?,?,?,?,?)")))
           .append(")) OR (suggested_method = ? AND suggested_cohort = ANY (?::text[])")
@@ -312,7 +315,12 @@ final class MatchingJobsRead {
           Matching.SuggestedExperience.EVIDENCE_DATE);
       for (var band : CALIBRATED)
         Collections.addAll(
-            args, band.cohort(), band.minYears(), band.maxYears(), band.evidenceEmployers(), band.evidencePosts());
+            args,
+            band.cohort(),
+            band.minYears(),
+            band.maxYears(),
+            band.evidenceEmployers(),
+            band.evidencePosts());
       Collections.addAll(
           args,
           Matching.SuggestedExperience.COMPANY_METHOD,

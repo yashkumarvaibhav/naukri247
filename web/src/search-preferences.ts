@@ -31,7 +31,7 @@ const SEARCH_FILTERS = `
         <label>Max<input name="experienceMax" data-filter="experience" type="number" min="0" max="60"></label></div>
         ${check("Use estimated experience in filters", "useEstimatedExperience")}
         <p class="meta">Use labelled Naukri24x7 estimates when the employer gives no years.</p>
-        ${check("Hide jobs without usable experience years", "hideUnknownExperience")}
+        ${check("Hide jobs with unknown experience", "hideUnknownExperience")}
       </fieldset>
       ${check("Include fresher-friendly jobs", "fresherFriendly")}
       ${check("Open to relocation", "relocate")}
