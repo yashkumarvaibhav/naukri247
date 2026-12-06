@@ -3,6 +3,11 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-6 — Recover missing Zoho descriptions (planned)
+
+- **CR-1 / CR-2 / CR-7 / LJ-3 / LJ-9.** Verify public detail fallback, listing identity, bounded
+  source controls, preservation of good text and canonical first-seen, and the private JD path.
+
 ## 02c-5 — Ashby posting dates
 
 - **CR-1 / LJ-1 / LJ-11.** The Ashby connector reads `publishedAt` and accepts the compatible
