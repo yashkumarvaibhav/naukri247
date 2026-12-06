@@ -67,6 +67,10 @@ FRESHTEAM = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.freshteam\.com$"
 RECRUITEE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.recruitee\.com$")
 PHENON_PATH = re.compile(r"^/(?:[a-z]{2}|global)/[a-z]{2}/[a-zA-Z0-9-]+/?$")
 TEAMTAILOR_PATH = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs\.rss$")
+TEAMTAILOR_SUFFIX = ".teamtailor.com"
+TEAMTAILOR_API = frozenset({
+    "api.teamtailor.com", "api.na.teamtailor.com", "api.au.teamtailor.com",
+})
 KEKA_RESERVED = {"www", "cdn", "careers", "keka", "api", "app", "developers", "help"}
 RECRUITEE_RESERVED = {
     "www", "api", "app", "help", "support", "status", "docs", "blog", "cdn",
@@ -475,6 +479,16 @@ def matches_domain(host: str, domain: str) -> bool:
     return bool(domain) and (host == domain or host.endswith("." + domain))
 
 
+def teamtailor_label(host: str) -> str:
+    """Registry label: drop a literal .teamtailor.com suffix and keep a regional label.
+
+    A host that is not on teamtailor.com stays unchanged. That is the exact custom host.
+    """
+    if host.endswith(TEAMTAILOR_SUFFIX) and len(host) > len(TEAMTAILOR_SUFFIX):
+        return host[: -len(TEAMTAILOR_SUFFIX)]
+    return host
+
+
 def platform_host(host: str) -> bool:
     host = host.lower().rstrip(".")
     return any(host == banned or host.endswith("." + banned) for banned in PLATFORM_HOSTS)
@@ -548,9 +562,10 @@ def permitted_route(row: dict[str, str]) -> str:
         if token != row["route"] or tenant or site or wd or not valid_career(token):
             return "teamtailor feed is not a public jobs.rss route"
         parsed = urlparse(token)
-        if parsed.query or not TEAMTAILOR_PATH.fullmatch(parsed.path or ""):
+        host = host_of(token)
+        if parsed.query or host in TEAMTAILOR_API or not TEAMTAILOR_PATH.fullmatch(parsed.path or ""):
             return "teamtailor feed is not a public jobs.rss route"
-        if board_id != host_of(token):
+        if board_id != teamtailor_label(host):
             return "teamtailor identity does not match its canonical key"
         route = token
     if route != row["route"]:

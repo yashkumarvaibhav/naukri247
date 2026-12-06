@@ -16,7 +16,7 @@ A board enters a wave only when all of these are true:
 - The latest 02c-17 checkpoint line for that board is a successful first witness: status `ok`, a positive tech count, and outcome `confirmed_eligible_witness`. An intentional early stop may set `Truncated` on that positive witness, as the 02c-17 Workday receipts do, and the board stays eligible for the later production crawl. A raw `Board` / `Status` / `Tech` line is read the same way. A cut-off final line is ignored.
 - A capped or truncated receipt with no positive tech witness, an ambiguous identity, and a policy stop stay in `review.csv`.
 - The identity file has one `verified` row for that canonical key, with the employer's own name, domain, and https careers page. The careers host has to be that domain, not an ATS host.
-- The route is one of the fixed twelve: Greenhouse, Lever, Ashby, Workable, Workday, Keka, Freshteam, Zoho Recruit, Eightfold, Phenom, Recruitee, Teamtailor.
+- The route is one of the fixed twelve: Greenhouse, Lever, Ashby, Workable, Workday, Keka, Freshteam, Zoho Recruit, Eightfold, Phenom, Recruitee, Teamtailor. A Teamtailor key is the registry tenant label: the feed host with the literal suffix `.teamtailor.com` removed, so an existing regional label stays. A verified custom host uses that exact host. The route and the token must be the same `jobs.rss` URL. The Teamtailor API hosts stay out, as do a full host used as the key, a shorter label, or a different host.
 - The board, employer name, and domain are not already on the current seed, and no other candidate shares them.
 
 Duplicate, held, partial, failed, and ambiguous rows stay in `review.csv`. They are not enrolled. The default wave is 25 to 75 boards once that many are ready. A smaller ready cohort uses the existing `--min-boards` and `--max-boards` flags. The maximum stays 75. More than 75 waits for the next wave.
@@ -78,9 +78,7 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 `python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
 
-Crawler Actions on `d2e33269b9232d20c0bf226f275cbb56e7d2f949`: success. Job `crawler / test` finished in 4m31s. The enrollment fixtures passed, including porcelain push confirmation, a resumed push whose remote already names the candidate, a held lock that still allows the seed push, and a closed window that stops before the VM. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47647284289
-
-That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
+The push-confirmation revision `d2e3326` passed as crawler (task) run [47647284289](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47647284289). The Teamtailor label revision is proved by the next task-branch crawler run on this commit. That run is `crawler (task)`. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. A task-branch run does not authorize an install.
 
 ## What this does not do
 

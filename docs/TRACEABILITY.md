@@ -7,7 +7,8 @@ the code is and which tests prove it. Auditors check it against the code._
 
 - **CR-11 / CR-13 / CR-14.** `crawler/tools/02c20/driver.py` admits a board only from a successful
   first-witness receipt, an explicitly verified official employer, and a permitted route on the fixed
-  twelve-system queue. Status `ok` with a positive tech count stays eligible when the 02c-17 verifier
+  twelve-system queue. A Teamtailor key is the registry tenant label, or the exact custom host.
+  Status `ok` with a positive tech count stays eligible when the 02c-17 verifier
   marks an intentional stop as truncated. A capped receipt with no witness stays out. It appends those rows to `data/seed_boards.csv`, pushes one main commit, and
   installs only that checked seed. The shared crawl lock and the 15-minute buffer before 05:30, 13:30 and
   21:30 IST apply at install and crawl, after the seed push. The push is confirmed with `git push --porcelain`

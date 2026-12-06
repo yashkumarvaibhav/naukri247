@@ -178,6 +178,48 @@ def test_parse_counts() -> None:
     check(parsed == {"boards": 604, "companies": 587, "visible_jobs": 7900}, "coverage sample parsed as %s" % parsed)
 
 
+def teamtailor_identity(key: str, route: str) -> dict[str, str]:
+    return identity(
+        canonical_key="teamtailor:" + key,
+        employer="Registry",
+        domain="registry.example",
+        careers_url="https://www.registry.example/careers",
+        identity_status="verified",
+        platform="teamtailor",
+        token=route,
+        route=route,
+    )
+
+
+def test_teamtailor_registry_labels() -> None:
+    # Real 02c-13 / 02c-17 keys. The suffix is the tenant label, not the full host.
+    accepted = {
+        "73strings": "https://73strings.teamtailor.com/jobs.rss",
+        "bearingpointindia": "https://bearingpointindia.teamtailor.com/jobs.rss",
+        "carcutter": "https://carcutter.teamtailor.com/jobs.rss",
+        "iteriaus.na": "https://iteriaus.na.teamtailor.com/en/jobs.rss",
+        "careers.northwind.example": "https://careers.northwind.example/jobs.rss",
+    }
+    for key, route in accepted.items():
+        check(driver.permitted_route(teamtailor_identity(key, route)) == "", "%s should match %s" % (key, route))
+    rejected = (
+        ("73strings.teamtailor.com", "https://73strings.teamtailor.com/jobs.rss"),
+        ("73strings", "https://73strings.teamtailor.com.evil.example/jobs.rss"),
+        ("73strings", "https://not73strings.teamtailor.com/jobs.rss"),
+        ("iteriaus", "https://iteriaus.na.teamtailor.com/jobs.rss"),
+        ("northwind.example", "https://careers.northwind.example/jobs.rss"),
+        ("api", "https://api.teamtailor.com/jobs.rss"),
+        ("api.na", "https://api.na.teamtailor.com/jobs.rss"),
+        ("api.au", "https://api.au.teamtailor.com/jobs.rss"),
+        ("73strings", "https://73strings.teamtailor.com/jobs"),
+    )
+    for key, route in rejected:
+        check(driver.permitted_route(teamtailor_identity(key, route)) != "", "%s should reject %s" % (key, route))
+    mismatched = teamtailor_identity("73strings", "https://73strings.teamtailor.com/jobs.rss")
+    mismatched["route"] = "https://73strings.teamtailor.com/en/jobs.rss"
+    check(driver.permitted_route(mismatched) != "", "token and route must be the same jobs.rss URL")
+
+
 def test_schedule_buffer() -> None:
     blocked = driver.schedule_block_reason(epoch(5, 16), 1200)
     check("15 minute" in blocked, blocked)
@@ -286,6 +328,16 @@ def sample_inputs() -> tuple[list[dict[str, str]], list[dict]]:
             token="outside",
             route="https://outside.example/jobs",
         ),
+        identity(
+            canonical_key="teamtailor:73strings",
+            employer="73 Strings",
+            domain="73strings.com",
+            careers_url="https://www.73strings.com/company/",
+            identity_status="verified",
+            platform="teamtailor",
+            token="https://73strings.teamtailor.com/jobs.rss",
+            route="https://73strings.teamtailor.com/jobs.rss",
+        ),
         greenhouse("partial", "Partial Co", "partial.example"),
         greenhouse("nocount", "No Count", "nocount.example"),
         greenhouse("missing", "Missing Board", "missing.example"),
@@ -303,6 +355,7 @@ def sample_inputs() -> tuple[list[dict[str, str]], list[dict]]:
         witness("greenhouse:twin"),
         witness("lever:portcast"),
         witness("workday:acme|External|wd5"),
+        witness("teamtailor:73strings", tech=1),
         {
             "Board": {
                 "Company": "accenture",
@@ -358,6 +411,7 @@ def test_classification(tmp: Path) -> None:
         "lever:portcast": "eligible",
         "workday:acme|External|wd5": "eligible",
         "workday:accenture|avanadecareers|wd103": "eligible",
+        "teamtailor:73strings": "eligible",
         "recruitee:northwind": "eligible",
         "eightfold:jobs.northwind.example": "ambiguous",
         "greenhouse:oldco-jobs": "duplicate",
@@ -375,7 +429,7 @@ def test_classification(tmp: Path) -> None:
     for key, disposition in expect.items():
         check(found.get(key) == disposition, "%s is %s, expected %s" % (key, found.get(key), disposition))
     manifest = json.loads((tmp / "driver" / "manifest.json").read_text())
-    check(manifest["admitted"] == 4, "expected the four unambiguous witnesses, got %s" % manifest["admitted"])
+    check(manifest["admitted"] == 5, "expected the five unambiguous witnesses, got %s" % manifest["admitted"])
     check(stub_of(tmp)["pushes"] == 0 and stub_of(tmp)["installs"] == 0, "dry-run published a wave")
 
 
@@ -598,6 +652,7 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             test_parse_counts()
+            test_teamtailor_registry_labels()
             test_schedule_buffer()
             test_remote_script_scope()
             test_append_preserves_seed()
