@@ -20,6 +20,10 @@ the code is and which tests prove it. Auditors check it against the code._
   Teamtailor channel is that complete observation. Package tests cover the same document shapes, and
   `TestRecruiteeXMLPassesThroughTheCrawler` and `TestTeamtailorRSSPassesThroughTheCrawler` use the
   existing location and tech filters. No live feed, enrollment, merge or production migration.
+  Crawler checks passed on `9852878693502621debfd65cb66c4bb05168c4f1`,
+  [run 47634557082](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557082).
+  API checks, including migration 027: same commit,
+  [run 47634557262](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557262).
   [Task report](reports/02c-14-connector-integration.md)
 
 ## 02c-11 Recruitee company XML

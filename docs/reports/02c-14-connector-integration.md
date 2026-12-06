@@ -5,7 +5,9 @@
 - Branch `task/02c-14-connector-integration` starts at audited Recruitee `d4e8c89`.
 - The Teamtailor package, fixture tests and `docs/reports/02c-12-teamtailor-rss.md` come from audited `330ef0d`.
 - This change fixes complete-feed validation in both readers and registers Teamtailor in dispatch, the CLI, board validation, seed validation and migration 027.
-- Crawler and schema checks run in GitHub Actions. The run URLs are filled in after the push of the implementation commit.
+- Implementation commit `9852878693502621debfd65cb66c4bb05168c4f1`.
+- Crawler Actions passed on that commit. Job `crawler / test` finished in 3m43s. [Run 47634557082](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557082).
+- API Actions passed on the same commit, including the jobs migrations. Job `api / accounts` finished in 15m49s. [Run 47634557262](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557262).
 - No live feed, board enrollment, production write, merge or deployment.
 
 ## What changed
@@ -30,7 +32,11 @@ This round does not call a live Recruitee or Teamtailor host.
 
 ## Commands and results
 
-`gofmt -w` on the edited Go files. The crawler and API workflows are the test runs. Their URLs are added here when the implementation push finishes.
+`gofmt -w` on the edited Go files. The proving runs are the two Actions workflows on `9852878693502621debfd65cb66c4bb05168c4f1`.
+
+Crawler Actions: success. Vet, staticcheck, gosec, govulncheck, `go test -race`, the classifier benchmark, the extraction sample, company calibration timings, and linux/amd64 and linux/arm64 builds passed. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557082
+
+API Actions: success. The schema steps `Crawler login applies jobs migrations and published views`, `API suites and fresh schema migrations`, and `Prove app migrations and jobs isolation as API login` passed, and the rest of the workflow passed with them. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47634557262
 
 ## Remaining validation
 
