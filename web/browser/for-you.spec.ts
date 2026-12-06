@@ -24,11 +24,11 @@ function matching(request: Request): boolean {
   return request.url() === ORIGIN + MATCH && request.method() === "POST";
 }
 
-async function saveProfile(page: Page, version = 0): Promise<void> {
+async function saveProfile(page: Page, version = 0, experienceOverride = CLIENT_PROFILE.experienceOverride): Promise<void> {
   const me = await (await page.request.get("/api/auth/me")).json();
   const save = await page.request.put("/api/profile", {
     headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
-    data: { version, profile: CLIENT_PROFILE },
+    data: { version, profile: { ...CLIENT_PROFILE, experienceOverride } },
   });
   expect(save.status(), await save.text()).toBe(200);
   const { computed } = await save.json();
@@ -87,7 +87,6 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     const intern = cards.filter({ has: page.getByRole("heading", { name: "Software Engineering Intern" }) });
     await expect(intern.locator(".fresher-badge")).toHaveText("Internship");
     await expect(intern.locator(".match-score")).toHaveText(/^\d+% · (?:Strong|Good|Possible) match$/);
-    await expect(cards.getByText(/Naukri24x7 suggested 5–7 years/)).toHaveCount(1);
     await layout(page, info, "list", theme);
 
     await intern.click();
@@ -132,6 +131,79 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     await page.goto("about:blank");
     await page.context().clearCookies({ name: "__Host-naukri247_session" });
   }
+});
+
+test("shows and restores the years source and opts into labelled experience estimates", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "experience-" + info.project.name);
+  await saveProfile(page, 0, 2);
+  await page.goto("/profile");
+  const experience = page.getByRole("region", { name: "Experience", exact: true });
+  await expect(experience.getByText("Years used for matching: 2 years (manual override)")).toBeVisible();
+  await experience.getByRole("button", { name: "Edit experience", exact: true }).click();
+  const override = page.getByLabel("Override full-time years (optional)");
+  await expect(override).toHaveValue("2");
+  await expect(page.getByText("Last saved for matching: 2 years (manual override)")).toBeVisible();
+  await override.fill("");
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
+  await expect(experience.getByText("Years used for matching: 0 years (calculated full-time)")).toBeVisible();
+
+  const me = await (await page.request.get("/api/auth/me")).json();
+  const saved = await page.request.put("/api/search/default", {
+    headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
+    data: { version: 0, filters: { experienceMin: 2, experienceMax: 2, includeCompanies: ["BlackRock", "Safe Co", "Fresh Co"], sort: "newest", showMore: true } },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  const source = page.locator("[data-search-experience]");
+  await expect(source).toHaveText("Experience: 2 years · Saved custom range · Profile total: 0 years");
+  const cards = page.locator("[data-match-cards] .card");
+  const estimated = cards.filter({ hasText: "AI Scientist" });
+  const unknown = cards.filter({ hasText: "Safe Co" });
+  const stated = cards.filter({ hasText: "Junior Tester" });
+  await expect(estimated.getByText(/Naukri24x7 suggested 5–7 years/)).toBeVisible();
+  await expect(estimated.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(stated).toBeVisible();
+  await unknown.click();
+  const reasons = page.getByRole("region", { name: "Why this job" });
+  await expect(reasons.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(reasons.locator(".match-score")).not.toHaveText(/Good match|Strong match/);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Edit search", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Your search" });
+  const editExperience = editor.getByRole("button", { name: "Edit 2 years", exact: true });
+  await editExperience.focus();
+  await page.keyboard.press("Enter");
+  await expect(editor.getByLabel("Min", { exact: true })).toBeFocused();
+  const estimate = editor.getByLabel("Use estimated experience in filters", { exact: true });
+  await expect(estimate).not.toBeChecked();
+  await estimate.focus();
+  await page.keyboard.press("Space");
+  await expect(estimate).toBeChecked();
+  const theme = (await page.locator("html").getAttribute("data-theme")) ?? "dark";
+  await layout(page, info, "experience-controls", theme);
+  await editor.getByRole("button", { name: "Apply filters" }).click();
+  await expect(estimated).toHaveCount(0);
+  await expect(stated).toBeVisible();
+  await expect(unknown).toBeVisible();
+
+  const follow = page.getByRole("button", { name: "Use profile years", exact: true });
+  const restored = page.waitForResponse(response => matching(response.request()) && !response.request().postDataJSON().cursor);
+  await follow.focus();
+  await page.keyboard.press("Enter");
+  const filters = (await restored).request().postDataJSON().filters;
+  expect(filters).toMatchObject({ includeCompanies: ["blackrock", "fresh co", "safe co"], sort: "newest", useEstimatedExperience: true });
+  expect(filters).not.toHaveProperty("experienceMin");
+  expect(filters).not.toHaveProperty("experienceMax");
+  await expect(source).toHaveText("Experience: 0 years · Follows Profile · Profile total: 0 years");
+  await editor.getByRole("button", { name: "Save as my default" }).click();
+  await expect(editor.locator("[data-search-status]")).toHaveText("Default search saved.");
+  await saveProfile(page, 2, 7);
+  await page.reload();
+  await page.getByRole("button", { name: "For you", exact: true }).click();
+  await expect(source).toHaveText("Experience: 0–7 years · Follows Profile · Profile total: 7 years");
+  await expect(estimated).toBeVisible();
 });
 
 test("switches sort snapshots, restores each saved sort, and opens the editor on demand", async ({ page, request }, info) => {

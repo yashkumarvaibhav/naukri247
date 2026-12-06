@@ -33,8 +33,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>Employer years count only when {@code employerExperience} is set. A numeric estimate is used
  * only when those years are absent and {@code details.suggested_experience} validates as the
- * crawler's calibrated fact. The hard experience filter never reads that fact. Title seniority can
- * still affect role fit, without turning the title into a year range.
+ * crawler's calibrated fact. A search can opt into using that estimate in the experience filter.
+ * Role fit uses target-role overlap. Title seniority is descriptive.
  */
 @Component
 public class Matching {
@@ -130,7 +130,7 @@ public class Matching {
     int percentage = percentage(components);
     return new Scored(
         percentage,
-        band(percentage),
+        band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
         new Reasons(skills.matched, skills.missing, experience.line, location.line, roles.line),
@@ -304,6 +304,7 @@ public class Matching {
       Integer experienceMax,
       boolean fresherFriendly,
       boolean hideUnknownExperience,
+      boolean useEstimatedExperience,
       List<String> jobTypes,
       List<String> workModes,
       List<String> locations,
@@ -362,6 +363,7 @@ public class Matching {
       private Integer experienceMax;
       private boolean fresherFriendly;
       private boolean hideUnknownExperience;
+      private boolean useEstimatedExperience;
       private List<String> jobTypes = List.of();
       private List<String> workModes = List.of();
       private List<String> locations = List.of();
@@ -401,6 +403,11 @@ public class Matching {
 
       public Builder hideUnknownExperience(boolean value) {
         hideUnknownExperience = value;
+        return this;
+      }
+
+      public Builder useEstimatedExperience(boolean value) {
+        useEstimatedExperience = value;
         return this;
       }
 
@@ -487,6 +494,7 @@ public class Matching {
             experienceMax,
             fresherFriendly,
             hideUnknownExperience,
+            useEstimatedExperience,
             jobTypes,
             workModes,
             locations,
@@ -864,6 +872,25 @@ public class Matching {
             "lead/staff", new Band(6, 9, 33, 101),
             "principal", new Band(10, 14, 29, 97));
 
+    static List<SuggestedExperience> calibrated() {
+      return BANDS.entrySet().stream()
+          .sorted(Map.Entry.comparingByKey())
+          .map(
+              entry ->
+                  new SuggestedExperience(
+                      entry.getValue().min,
+                      entry.getValue().max,
+                      entry.getKey(),
+                      LABEL,
+                      SOURCE,
+                      CONFIDENCE,
+                      METHOD,
+                      EVIDENCE_DATE,
+                      entry.getValue().employers,
+                      entry.getValue().posts))
+          .toList();
+    }
+
     public boolean accepted() {
       Band band = BANDS.get(cohort);
       return band != null
@@ -899,7 +926,11 @@ public class Matching {
       Reasons reasons,
       String experienceProvenance,
       YearRange statedExperience,
-      SuggestedExperience suggestedExperience) {}
+      SuggestedExperience suggestedExperience) {
+    boolean experienceVerified() {
+      return "employer".equals(experienceProvenance);
+    }
+  }
 
   public record Prerequisite(String id, String outcome, String detail) {}
 
@@ -954,19 +985,23 @@ public class Matching {
             && opening.experienceMin() > opening.experienceMax();
     if (corrupt) return fail("experience", "Experience range isn't usable.");
     YearRange stated = statedRange(opening);
-    if (bounded && stated != null && overlaps(stated, search)) {
-      return pass("experience", "Employer-stated experience overlaps your search.");
-    }
-    if (bounded && search.fresherFriendly() && opening.fresherFriendly()) {
-      return pass("experience", "Fresher-friendly flag from extraction.");
-    }
-    if (bounded && stated != null) {
+    if (stated != null) {
+      if (!bounded) return pass("experience", "Employer-stated experience is present.");
+      if (overlaps(stated, search))
+        return pass("experience", "Employer-stated experience overlaps your search.");
       return fail(
           "experience",
           "Employer asks for " + years(stated) + ", outside your " + searchYears(search) + ".");
     }
-    if (!bounded && stated != null) {
-      return pass("experience", "Employer-stated experience is present.");
+    SuggestedExperience estimate = search.useEstimatedExperience() ? usableSuggestion(opening) : null;
+    if (estimate != null) {
+      YearRange range = new YearRange(estimate.minYears(), estimate.maxYears());
+      String label = estimate.label() + " " + years(range);
+      if (!bounded || overlaps(range, search)) return pass("experience", label + ".");
+      return fail("experience", label + ", outside your " + searchYears(search) + ".");
+    }
+    if (bounded && search.fresherFriendly() && opening.fresherFriendly()) {
+      return pass("experience", "Fresher-friendly flag from extraction.");
     }
     if (search.hideUnknownExperience()) return fail("experience", "Experience not stated.");
     return unknown("experience", "Experience not stated.");
@@ -1233,9 +1268,8 @@ public class Matching {
     }
     String level = seniorityKey(opening.seniority());
     boolean titled = "high".equalsIgnoreCase(opening.seniorityConfidence()) && !level.isEmpty();
-    int seniority = titled ? 1000 : HALF;
     String extra = titled ? " Title suggests " + seniorityLabel(level) + "." : "";
-    return new RolePart((overlap * 3 + seniority) / 4, evidence, base + extra);
+    return new RolePart(overlap, evidence, base + extra);
   }
 
   private ExpPart experiencePart(SearchQuery search, JobOpening opening) {
@@ -1717,6 +1751,15 @@ public class Matching {
       case "Possible match" -> 2;
       case "Show more" -> 3;
       default -> 4;
+    };
+  }
+
+  static String bandAt(int rank) {
+    return switch (rank) {
+      case 0 -> "Strong match";
+      case 1 -> "Good match";
+      case 2 -> "Possible match";
+      default -> "Show more";
     };
   }
 

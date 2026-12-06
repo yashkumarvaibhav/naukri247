@@ -22,6 +22,8 @@ final class MatchingJobsRead {
           + "skills_required,skills_preferred,"
           + "suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,"
           + "suggested_evidence_date,suggested_employers,suggested_posts";
+  private static final List<Matching.SuggestedExperience> CALIBRATED =
+      Matching.SuggestedExperience.calibrated();
   // Mirror ProfileCatalog.norm for public job strings. Always parameterize user input.
   private static final String NORMALIZE =
       "btrim(regexp_replace(lower(%s), '[^[:alnum:]+#./]+', ' ', 'g'))";
@@ -285,21 +287,44 @@ final class MatchingJobsRead {
     where.and(
         "(experience_min IS NULL OR experience_max IS NULL OR experience_min <= experience_max)");
     String stated = "(experience_min IS NOT NULL OR experience_max IS NOT NULL)";
-    if (!bounded) {
-      where.and(stated);
-      return;
+    var args = new ArrayList<>();
+    var eligibility = new StringBuilder("CASE WHEN ").append(stated).append(" THEN ");
+    if (bounded) {
+      eligibility.append("COALESCE(experience_min, 0) <= ? AND COALESCE(experience_max, 60) >= ?");
+      experienceBounds(args, query);
+    } else eligibility.append("TRUE");
+    if (query.useEstimatedExperience()) {
+      // The published view already checks source, confidence and absence of employer facts.
+      // Match the remaining calibration receipt against the scorer's accepted bands.
+      eligibility
+          .append(" WHEN suggested_label = ? AND suggested_method = ? AND suggested_evidence_date = ?")
+          .append(" AND (suggested_cohort,suggested_min,suggested_max,suggested_employers,suggested_posts)")
+          .append(" IN (")
+          .append(String.join(",", Collections.nCopies(CALIBRATED.size(), "(?,?,?,?,?)")))
+          .append(") THEN ");
+      Collections.addAll(
+          args,
+          Matching.SuggestedExperience.LABEL,
+          Matching.SuggestedExperience.METHOD,
+          Matching.SuggestedExperience.EVIDENCE_DATE);
+      for (var band : CALIBRATED)
+        Collections.addAll(
+            args, band.cohort(), band.minYears(), band.maxYears(), band.evidenceEmployers(), band.evidencePosts());
+      if (bounded) {
+        eligibility.append("suggested_min <= ? AND suggested_max >= ?");
+        experienceBounds(args, query);
+      } else eligibility.append("TRUE");
     }
-    String pass =
-        "("
-            + stated
-            + " AND COALESCE(experience_min, 0) <= ?"
-            + " AND COALESCE(experience_max, 60) >= ?)";
-    if (!query.hideUnknownExperience()) pass += " OR NOT " + stated;
-    if (query.fresherFriendly()) pass += " OR fresher_friendly";
-    where.and(
-        "(" + pass + ")",
-        Objects.requireNonNullElse(query.experienceMax(), 60),
-        Objects.requireNonNullElse(query.experienceMin(), 0));
+    eligibility.append(" ELSE ");
+    if (!query.hideUnknownExperience()) eligibility.append("TRUE");
+    else if (bounded && query.fresherFriendly()) eligibility.append("fresher_friendly");
+    else eligibility.append("FALSE");
+    where.and("(" + eligibility + " END)", args.toArray());
+  }
+
+  private static void experienceBounds(List<Object> args, Matching.SearchQuery query) {
+    args.add(Objects.requireNonNullElse(query.experienceMax(), 60));
+    args.add(Objects.requireNonNullElse(query.experienceMin(), 0));
   }
 
   private static void location(Where where, Matching.SearchQuery query) {

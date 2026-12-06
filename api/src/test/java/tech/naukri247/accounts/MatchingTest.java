@@ -75,18 +75,18 @@ class MatchingTest {
 
     var possibleFloor =
         score(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)));
-    assertScore(possibleFloor, 43, "Possible match", 800, 125, 0, 0);
+    assertScore(possibleFloor, 40, "Possible match", 800, 0, 0, 0);
 
     var hidden =
         score(
             profile(names("Matchskill", 13), List.of()),
             zeroSearch(),
             zeroJob(names("Matchskill", 13), names("Prefskill", 11)));
-    assertScore(hidden, 42, "Possible match", 780, 125, 0, 0);
+    assertScore(hidden, 39, "Show more", 780, 0, 0, 0);
 
     var none =
         score(Matching.ProfileSignals.empty(), zeroSearch(), zeroJob(List.of("Matchskill0")));
-    assertScore(none, 3, "Show more", 0, 125, 0, 0);
+    assertScore(none, 0, "Show more", 0, 0, 0, 0);
 
     var neutral = matching.score(null, null, null);
     assertScore(neutral, 50, "Possible match", 500, 500, 500, 500);
@@ -426,7 +426,7 @@ class MatchingTest {
     var open =
         matching.score(Matching.ProfileSignals.empty(), query().experience(0, 10).build(), title);
     assertEquals("inferred", open.experienceProvenance());
-    assertEquals(625, open.components().role());
+    assertEquals(500, open.components().role());
     assertTrue(open.reasons().role().contains("Title suggests senior."));
     assertFalse(open.reasons().role().contains("counted under experience"));
 
@@ -475,7 +475,7 @@ class MatchingTest {
   }
 
   @Test
-  void fresherFlagPassesWithoutChangingTheEmployerScore() {
+  void fresherFlagCannotOverrideEmployerYears() {
     var opening =
         job()
             .employerExperience(true)
@@ -487,15 +487,13 @@ class MatchingTest {
         matching.evaluate(
             Matching.ProfileSignals.empty(), query().experience(0, 2).build(), opening);
     assertFalse(blocked.passesFilters());
-    var included =
+    var stillBlocked =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
             query().experience(0, 2).fresherFriendly(true).build(),
             opening);
-    assertTrue(included.passesFilters());
-    assertEquals(200, included.components().experience());
-    assertEquals("employer", included.experienceProvenance());
-    assertEquals("Fresher-friendly flag from extraction.", check(included, "experience").detail());
+    assertFalse(stillBlocked.passesFilters());
+    assertTrue(check(stillBlocked, "experience").detail().contains("Employer asks for 5–7 years"));
 
     var intern =
         job()
@@ -510,8 +508,57 @@ class MatchingTest {
             intern);
     assertEquals("unknown", check(titled, "experience").outcome());
     assertTrue(titled.passesFilters());
-    assertEquals("Fresher-friendly flag from extraction.", check(included, "experience").detail());
     assertFalse(check(titled, "experience").detail().contains("Naukri24x7"));
+    var unknownFresher =
+        matching.evaluate(
+            Matching.ProfileSignals.empty(),
+            query().experience(2, 2).hideUnknownExperience(true).fresherFriendly(true).build(),
+            job().fresherFriendly(true).build());
+    assertEquals("Fresher-friendly flag from extraction.", check(unknownFresher, "experience").detail());
+  }
+
+  @Test
+  void seniorTitlesAloneDoNotEarnFitOrInventExperience() {
+    var search = query().experience(0, 2).roles(List.of("backend"))
+        .locations(List.of("Bengaluru")).workModes(List.of("remote")).build();
+    var profile = recent("Java");
+    var known =
+        matching.score(
+            profile, search,
+            fitJob(List.of("Java"), List.of()).experienceMin(1).experienceMax(2).build());
+    assertEquals(100, known.score());
+    assertEquals("Strong match", known.band());
+    for (String title : List.of(
+        "Engineer", "VP / Senior Principal Engineer", "VP of Engineering",
+        "AVP, Platform Engineering", "Director of Engineering", "Head of Engineering")) {
+      var opening = job().title(title).subdomains(List.of("backend"))
+          .seniority(title.equals("Engineer") ? "" : "director+")
+          .seniorityConfidence(title.equals("Engineer") ? "" : "high")
+          .locations(List.of("Bengaluru")).workMode("remote").skillsRequired(List.of("Java")).build();
+      var score = matching.score(profile, search, opening);
+      assertEquals(90, score.score(), title);
+      assertEquals("Possible match", score.band(), title);
+      assertFalse(score.experienceVerified(), title);
+      assertNull(score.statedExperience(), title);
+      assertNull(score.suggestedExperience(), title);
+      assertEquals("Experience not stated.", score.reasons().experience(), title);
+    }
+  }
+
+  @Test
+  void estimateOptInUsesOverlapAndKeepsEmployerEvidenceFirst() {
+    var estimate = job().suggestion(suggestion("senior")).build();
+    var two = query().experience(2, 2).useEstimatedExperience(true).build();
+    var seven = query().experience(7, 7).useEstimatedExperience(true).hideUnknownExperience(true).build();
+    assertFalse(matching.evaluate(null, two, estimate).passesFilters());
+    assertTrue(matching.evaluate(null, seven, estimate).passesFilters());
+    assertTrue(matching.evaluate(null, two, job().build()).passesFilters());
+    assertFalse(matching.evaluate(null, seven, job().build()).passesFilters());
+    var employer = job().experienceMin(1).experienceMax(2).employerExperience(true)
+        .suggestion(suggestion("senior")).build();
+    assertTrue(matching.evaluate(null, two, employer).passesFilters());
+    assertFalse(matching.evaluate(null, seven, employer).passesFilters());
+    assertNull(matching.score(null, two, employer).suggestedExperience());
   }
 
   @Test

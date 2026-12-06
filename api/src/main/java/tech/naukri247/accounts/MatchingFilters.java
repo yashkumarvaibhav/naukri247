@@ -8,7 +8,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Validates and canonicalizes the private search inputs before SQL or cursor binding. */
-record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sort) {
+record MatchingFilters(
+    Matching.SearchQuery search, boolean showMore, String sort, boolean followsProfileYears) {
   static final String BEST_MATCH = "best_match";
   private static final String NEWEST = "newest";
   private static final Set<String> FIELDS =
@@ -19,6 +20,7 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sor
           "experienceMax",
           "fresherFriendly",
           "hideUnknownExperience",
+          "useEstimatedExperience",
           "jobTypes",
           "workModes",
           "locations",
@@ -70,6 +72,7 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sor
             .experience(min, max)
             .fresherFriendly(flag(filters, "fresherFriendly", false))
             .hideUnknownExperience(flag(filters, "hideUnknownExperience", false))
+            .useEstimatedExperience(flag(filters, "useEstimatedExperience", false))
             .jobTypes(preference(filters, preferences, "jobTypes", Matching::jobType))
             .workModes(preference(filters, preferences, "workModes", Matching::mode))
             .locations(preference(filters, preferences, "locations", ProfileCatalog::norm))
@@ -95,7 +98,7 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sor
             .hideUnstatedSalary(flag(filters, "hideUnstatedSalary", false))
             .asOf(asOf)
             .build();
-    return new MatchingFilters(search, flag(filters, "showMore", false), sort);
+    return new MatchingFilters(search, flag(filters, "showMore", false), sort, !explicitYears);
   }
 
   static void requireFields(JsonNode object, Set<String> allowed) {
@@ -103,12 +106,18 @@ record MatchingFilters(Matching.SearchQuery search, boolean showMore, String sor
     for (String name : object.propertyNames()) if (!allowed.contains(name)) throw invalid();
   }
 
-  /** A portable snapshot of the controls, with explicit values for profile-derived defaults. */
+  /** The effective controls, including the current profile-derived range when applicable. */
   ObjectNode document() {
     ObjectNode out = Profiles.JSON.valueToTree(search);
     out.remove("asOf");
     if (search.field() == null) out.remove("field");
     return out.put("showMore", showMore).put("sort", sort);
+  }
+
+  ObjectNode savedDocument() {
+    ObjectNode out = document();
+    if (followsProfileYears) out.remove(List.of("experienceMin", "experienceMax"));
+    return out;
   }
 
   private static List<String> preference(

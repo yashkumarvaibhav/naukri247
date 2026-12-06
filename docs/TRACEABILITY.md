@@ -3,11 +3,19 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 05f — For you experience controls (planned)
+## 05f — For you experience controls
 
-- **SF-2 / SF-7 / MA-3a / AL-2.** Verify Profile total and override, old search compatibility,
-  follow-profile and custom range transitions, optional estimated eligibility, unverified evidence,
-  title fit, employer precedence, and matching/digest parity in synthetic CI.
+- **PR-2 / SF-2 / SF-7.** The Profile Experience section shows the saved matching total and
+  puts the existing override before the work entries. For you shows the total and active
+  filter range. `MatchingFilters.savedDocument` omits both year bounds when following Profile.
+  Explicit values, including null bounds in old saved searches, remain custom.
+- **SF-5 / SF-7 / AL-2.** `MatchingJobsRead` uses the same experience predicate for the ranked
+  list and digest candidates. Employer years take precedence, calibrated estimates are opt-in,
+  and the unknown-experience control still applies to openings without usable years.
+- **MA-3a / MA-4 / MA-6.** Role points come from target-role overlap. A title can describe
+  seniority. Unverified experience caps the band at Possible match and keeps the weighted
+  percentage. Matching snapshots retain the band across pages.
+- Cases and CI evidence are in [05f](reports/05f-for-you-experience.md).
 
 ## 02c-5 — Ashby posting dates
 

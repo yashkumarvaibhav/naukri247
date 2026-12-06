@@ -134,9 +134,11 @@ final class MatchingJobs {
     ranked.sort(order);
     long[] ids = new long[ranked.size()];
     byte[] scores = new byte[ranked.size()];
+    byte[] bands = new byte[ranked.size()];
     for (int i = 0; i < ranked.size(); i++) {
       ids[i] = ranked.get(i).id;
       scores[i] = ranked.get(i).score;
+      bands[i] = (byte) ranked.get(i).band;
     }
     return new Snapshot(
         user,
@@ -147,6 +149,7 @@ final class MatchingJobs {
         now,
         ids,
         scores,
+        bands,
         batch.narrowed(),
         showMore[0]);
   }
@@ -172,7 +175,11 @@ final class MatchingJobs {
       card.put("pay", job.pay());
       card.put("stipend", job.stipend());
       card.put("matchPercent", score);
-      card.put("band", Matching.band(score));
+      int band = snapshot.bands[job.position()];
+      if (!current.experienceVerified())
+        band = Math.max(band, Matching.bandRank("Possible match"));
+      card.put("band", Matching.bandAt(band));
+      card.put("experienceUnverified", !current.experienceVerified());
       // A listing can be edited during paging. Only explain a score supported by its current facts.
       card.put(
           "reasons", current.score() == score ? publicReasons(current.reasons(), query) : null);
@@ -253,11 +260,12 @@ final class MatchingJobs {
       Instant createdAt,
       long[] ids,
       byte[] scores,
+      byte[] bands,
       boolean narrowed,
       boolean hasShowMore) {}
 
   /**
-   * Private process memory. Payload is at most 64 × 20,000 pairs of one long and one byte. Account,
+   * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes. Account,
    * version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {

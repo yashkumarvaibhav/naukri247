@@ -29,9 +29,11 @@ const SEARCH_FILTERS = `
       <fieldset><legend>Experience in years</legend>
         <div class="matching-years"><label>Min<input name="experienceMin" data-filter="experience" type="number" min="0" max="60"></label>
         <label>Max<input name="experienceMax" data-filter="experience" type="number" min="0" max="60"></label></div>
+        ${check("Use estimated experience in filters", "useEstimatedExperience")}
+        <p class="meta">Use labelled Naukri24x7 estimates when the employer gives no years.</p>
+        ${check("Hide jobs without usable experience years", "hideUnknownExperience")}
       </fieldset>
       ${check("Include fresher-friendly jobs", "fresherFriendly")}
-      ${check("Hide jobs without stated years", "hideUnknownExperience")}
       ${check("Open to relocation", "relocate")}
       ${check("Hide jobs without a location", "hideUnknownLocation")}
       ${lines("Must-have skills", "mustHaveSkills")}
@@ -59,6 +61,10 @@ export const SEARCH_CONTROLS = `
       <button type="button" class="btn tiny" data-search-toggle aria-expanded="false" aria-controls="matching-editor">Edit search</button>
     </div>
     <div class="search-chips" role="group" aria-label="Active search filters" data-search-chips hidden></div>
+    <div class="search-actions">
+      <p class="meta" data-search-experience role="status"></p>
+      <button type="button" class="btn tiny" data-search-profile-years hidden>Use profile years</button>
+    </div>
     <section class="matching-summary" id="matching-editor" aria-labelledby="matching-summary-title" hidden>
       <h2 id="matching-summary-title">Your search</h2>
       <div class="search-overview">
@@ -105,6 +111,7 @@ export type Filters = Record<string, string | number | boolean | string[] | null
 interface SavedSearch { id: string; name: string | null; version: number; filters: Filters }
 interface Library {
   profileFilters: Filters;
+  profileExperienceYears: number;
   defaultSearch: SavedSearch | null;
   saved: SavedSearch[];
   roles: { id: string; name: string }[];
@@ -124,6 +131,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   const overview = get(".search-overview");
   const toggle = get<HTMLButtonElement>("[data-search-toggle]");
   const editAll = get<HTMLButtonElement>("[data-search-edit-filters]");
+  const useProfileYears = get<HTMLButtonElement>("[data-search-profile-years]");
   const sortButtons = browse.querySelectorAll<HTMLButtonElement>("[data-match-sort]");
   const picker = get<HTMLDetailsElement>("[data-search-picker]");
   const dialog = get<HTMLDialogElement>(".search-dialog");
@@ -135,8 +143,9 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   const submit = get<HTMLButtonElement>("[data-search-dialog-submit]");
   const choices = ["roles", "jobTypes", "workModes"];
   const lines = ["locations", "mustHaveSkills", "includeCompanies", "excludeCompanies"];
-  const number = ["experienceMin", "experienceMax", "postedWithinDays", "minimumSalaryInr", "minimumMatchPercent"];
-  const flags = ["remoteIndia", "fresherFriendly", "hideUnknownExperience", "relocate", "hideUnknownLocation", "educationEligibility", "hideUnstatedSalary", "showMore"];
+  const yearKeys = ["experienceMin", "experienceMax"];
+  const number = [...yearKeys, "postedWithinDays", "minimumSalaryInr", "minimumMatchPercent"];
+  const flags = ["remoteIndia", "fresherFriendly", "hideUnknownExperience", "useEstimatedExperience", "relocate", "hideUnknownLocation", "educationEligibility", "hideUnstatedSalary", "showMore"];
   const keys = ["field", ...choices, ...lines, ...number, ...flags];
   const locationAcronyms = new Set(["apac", "asean", "emea", "eu", "latam", "mena", "mmr", "ncr", "nct", "uae", "uk", "us", "usa"]);
   let library: Library | null = null;
@@ -176,6 +185,18 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   function same(a: Filters[string] | undefined, b: Filters[string] | undefined): boolean {
     return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   }
+  function hasCustomYears(values: Filters): boolean {
+    return yearKeys.some(key => Object.hasOwn(values, key));
+  }
+  function searchYears(values: Filters): Filters {
+    const source = hasCustomYears(values) ? values : library!.profileFilters;
+    return { experienceMin: source.experienceMin ?? null, experienceMax: source.experienceMax ?? null };
+  }
+  function profileSearch(): Filters {
+    const defaults = { ...library!.profileFilters };
+    for (const key of yearKeys) delete defaults[key];
+    return defaults;
+  }
   function readField(key: string): Filters[string] {
     if (choices.includes(key)) return [...form.querySelectorAll<HTMLInputElement>(`[name="${key}"]:checked`)].map(input => input.value).sort();
     const input = control(key);
@@ -185,17 +206,22 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     return input.value || null;
   }
   function writeField(key: string): void {
-    const value = filters[key];
+    const value = yearKeys.includes(key) ? searchYears(filters)[key] : filters[key];
     if (choices.includes(key)) {
       for (const control of form.querySelectorAll<HTMLInputElement>(`[name="${key}"]`)) control.checked = list(value).includes(control.value);
     } else if (flags.includes(key)) (control(key) as HTMLInputElement).checked = value === true;
     else control(key).value = Array.isArray(value) ? value.join("\n") : String(value ?? "");
   }
   function readForm(): Filters {
-    return Object.fromEntries(keys.map(key => [key, readField(key)]));
+    const draft = Object.fromEntries(keys.map(key => [key, readField(key)]));
+    if (!hasCustomYears(filters) && yearKeys.every(key => same(draft[key], library!.profileFilters[key]))) {
+      for (const key of yearKeys) delete draft[key];
+    }
+    return draft;
   }
   function different(a: Filters, b: Filters): boolean {
-    return keys.some(key => !same(a[key], b[key]));
+    return hasCustomYears(a) !== hasCustomYears(b)
+      || keys.some(key => flags.includes(key) ? (a[key] === true) !== (b[key] === true) : !same(a[key], b[key]));
   }
   function formDirty(): boolean {
     return different(readForm(), filters);
@@ -204,23 +230,24 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     return values.sort === "newest" ? "newest" : "best_match";
   }
   function unsaved(): boolean {
-    const applied = selected()?.filters ?? library!.profileFilters;
+    const applied = selected()?.filters ?? profileSearch();
     return formDirty() || different(filters, applied) || sortOf(filters) !== sortOf(applied);
   }
   function requestFilters(): Filters {
     if (activeId || library?.defaultSearch) return filters;
     // Only override profile-derived controls that differ from the live default.
-    return Object.fromEntries(keys.filter(key => !same(filters[key], library?.profileFilters[key]))
+    return Object.fromEntries(keys.filter(key => yearKeys.includes(key)
+      ? hasCustomYears(filters)
+      : flags.includes(key)
+        ? (filters[key] === true) !== (library?.profileFilters[key] === true)
+        : !same(filters[key], library?.profileFilters[key]))
       .map(key => [key, filters[key] ?? null]));
   }
   function rankFilters(): Filters {
     const values: Filters = { ...requestFilters(), sort: sortOf(filters) };
     // Matching expects an omitted field for "All fields"; changing either year replaces the pair.
     if (values.field === null) values.field = "";
-    if ("experienceMin" in values || "experienceMax" in values) {
-      values.experienceMin = filters.experienceMin ?? null;
-      values.experienceMax = filters.experienceMax ?? null;
-    }
+    if (hasCustomYears(values)) Object.assign(values, searchYears(values));
     return values;
   }
 
@@ -238,14 +265,16 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       add("field", "are in " + label, label, null);
     }
     array("roles", labels => "are in these target roles · " + labels, value => library!.roles.find(role => role.id === value)?.name ?? value);
-    const min = numberValue(filters.experienceMin);
-    const max = numberValue(filters.experienceMax);
+    const effective = searchYears(filters);
+    const min = numberValue(effective.experienceMin);
+    const max = numberValue(effective.experienceMax);
     if (min !== null || max !== null) {
       const label = workspace.years(min, max, "year");
       add("experience", "fit " + label.toLowerCase() + " of experience", label, null);
     }
     flag("fresherFriendly", "also include fresher-friendly roles outside your experience range", "Include fresher-friendly");
-    flag("hideUnknownExperience", "state their experience requirement", "Stated experience");
+    flag("useEstimatedExperience", "can use estimated years where employers give none", "Use estimated years");
+    flag("hideUnknownExperience", "have usable experience years", "Experience years required");
     const option = (key: string, value: string) => form.querySelector<HTMLInputElement>(`[name="${key}"][value="${value}"]`)?.parentElement?.textContent?.trim() ?? value;
     array("jobTypes", labels => "offer these job types · " + labels, value => option("jobTypes", value));
     array("workModes", labels => "offer these work modes · " + labels, value => option("workModes", value));
@@ -288,6 +317,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     }
     for (const control of browse.querySelectorAll<HTMLButtonElement>("[data-search-options] button, [data-search-chips] button")) control.disabled = busy;
     for (const control of sortButtons) control.disabled = busy;
+    useProfileYears.disabled = busy;
     for (const control of form.querySelectorAll<HTMLInputElement>("input, select, textarea, button")) control.disabled = busy;
     get("[data-search-limit]").hidden = !atLimit;
     cancel.disabled = busy;
@@ -322,6 +352,18 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     const chipBar = get("[data-search-chips]");
     descriptions.replaceChildren();
     chipBar.replaceChildren();
+    const effective = searchYears(filters);
+    const min = numberValue(effective.experienceMin);
+    const max = numberValue(effective.experienceMax);
+    const range = min === null && max === null ? "Any years" : workspace.years(min, max, "year");
+    const custom = hasCustomYears(filters);
+    const stored = selected()?.filters;
+    const savedRange = stored && hasCustomYears(stored) && yearKeys.every(key => same(stored[key], filters[key]));
+    const source = custom ? savedRange ? "Saved custom range" : "Custom range" : "Follows Profile";
+    const total = library!.profileExperienceYears;
+    const profile = Number.isFinite(total) ? " · Profile total: " + workspace.years(total, total, "year") : "";
+    get("[data-search-experience]").textContent = "Experience: " + range + " · " + source + profile;
+    useProfileYears.hidden = !custom;
     for (const row of activeRows()) {
       const description = node("li");
       const edit = button("Edit", () => editFilters(row.key));
@@ -381,7 +423,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   }
   function selectSearch(id: string): void {
     activeId = id;
-    filters = { ...(selected()?.filters ?? library!.profileFilters) };
+    filters = { ...(selected()?.filters ?? profileSearch()) };
     for (const key of keys) writeField(key);
     status.textContent = "";
     paintPicker();
@@ -391,6 +433,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   }
   function install(value: Library, preserve: boolean): void {
     const hadDraft = preserve && library && unsaved();
+    const refreshYears = hadDraft && !hasCustomYears(filters)
+      && yearKeys.every(key => same(readField(key), library!.profileFilters[key]));
     const previous = selected();
     library = value;
     staleProfile = false;
@@ -411,6 +455,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     if (hadDraft) {
       // Preserve the draft and its optimistic version after a background refresh.
       if (previous?.version !== selected()?.version) conflicted = true;
+      if (refreshYears) for (const key of yearKeys) writeField(key);
       paintPicker();
       paintFilters();
       setBusy();
@@ -532,6 +577,16 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     workspace.changed();
   });
   form.addEventListener("input", () => { if (library) setBusy(); });
+  useProfileYears.addEventListener("click", () => {
+    if (!library || writing) return;
+    for (const key of yearKeys) delete filters[key];
+    for (const key of yearKeys) writeField(key);
+    status.textContent = "";
+    paintFilters();
+    setBusy();
+    toggle.focus({ preventScroll: true });
+    workspace.changed();
+  });
   toggle.addEventListener("click", () => setEditor(editor.hasAttribute("hidden")));
   editAll.addEventListener("click", () => editFilters());
   get("[data-search-back]").addEventListener("click", showOverview);
@@ -570,7 +625,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       }
       case "reset": {
         const reset = () => { void mutate("/default", "DELETE", { version: library!.defaultSearch?.version ?? 0 }, data => {
-          library!.profileFilters = (data as { profileFilters: Filters }).profileFilters;
+          Object.assign(library!, data as Pick<Library, "profileFilters" | "profileExperienceYears">);
           library!.defaultSearch = null;
           selectSearch("");
           status.textContent = "Search reset to your profile.";

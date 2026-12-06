@@ -269,7 +269,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     const labelNode=node("label",label,{for:id});append(wrap,labelNode);
     const input=kind==="textarea"||kind==="lines"?node("textarea"):kind==="select"?node("select"):node("input");input.id=id;input.name=id;input.setAttribute("autocomplete","off");
     if(input instanceof HTMLSelectElement){append(input,node("option","Not specified",{value:""}));for(const o of options.split("|")){const [v,t]=o.split(":");append(input,node("option",t!,{value:v!}));}}
-    else if(input instanceof HTMLInputElement){input.type=kind; if(kind==="checkbox"){input.checked=!!obj[key];wrap.classList.add("profile-check");}if(kind==="number"){input.min="0";input.step=key==="experienceOverride"||key==="years"?"0.1":"1";}if(kind==="url")input.placeholder="https://";}
+    else if(input instanceof HTMLInputElement){input.type=kind; if(kind==="checkbox"){input.checked=!!obj[key];wrap.classList.add("profile-check");}if(kind==="number"){input.min="0";input.step=key==="experienceOverride"||key==="years"?"0.1":"1";if(key==="experienceOverride")input.max="80";}if(kind==="url")input.placeholder="https://";}
     if(!(input instanceof HTMLInputElement&&kind==="checkbox"))input.value=kind==="lines"?(obj[key]||[]).join("\n"):obj[key]??"";
     if(input instanceof HTMLTextAreaElement)input.rows=kind==="lines"?4:5;
     const max=key==="summary"?5000:kind==="url"?2048:kind==="textarea"?3000:kind==="lines"?30000:254;if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)input.maxLength=max;
@@ -403,6 +403,16 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(!offline){notice?.remove();return;}if(notice)return;
     notice=node("div","",{id:"profile-connection",class:"profile-notice"});append(notice,node("p","We can't reach our servers right now. Your draft is still here.",{role:"status"}),button("Check again",()=>{void revalidate(true);}));host.insertBefore(notice,host.firstChild);
   }
+  function experienceTotals(editing:boolean):HTMLElement|null{
+    if(!stats||typeof stats.effectiveYears!=="number")return null;
+    const years=(value:number)=>value+" "+(value===1?"year":"years");
+    const totals=node("div","",{class:"profile-experience-totals"});
+    append(totals,node("p",(editing?"Last saved for matching: ":"Years used for matching: ")+years(stats.effectiveYears)+(stats.overridden?" (manual override)":" (calculated full-time)")),
+      node("p","Calculated full-time: "+years(stats.fullTimeYears)+" · Internships: "+years(stats.internshipYears),{class:"meta"}));
+    if(stats.unknownFullTimePeriods||stats.unknownInternshipPeriods)
+      append(totals,node("p",stats.unknownFullTimePeriods+" full-time and "+stats.unknownInternshipPeriods+" internship periods have unknown duration.",{class:"meta"}));
+    return totals;
+  }
   function mainColumn():HTMLElement{
     const main=node("div","",{class:"profile-main"});
     if(reading)append(main,node("p","Reading your resume…",{role:"status",class:"profile-notice"}));
@@ -416,9 +426,16 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       for(const spec of schema[active]!)field(content,entries[index]!,spec,"main-"+active+"-"+index);
     }else if(active==="skills")skillEditor(content,draft!,"skills","Your grouped skills","main");
     else if(["basics","availability","preferences"].includes(active)){const obj=draft![active] as Row;for(const spec of schema[active]!)field(content,obj,spec,active);if(active==="basics"){field(content,draft!,["summary","Summary","textarea"],"main");append(content,node("p","Contact details here do not change your verified account email or username.",{class:"muted"}));}}
-    else{repeat(content,draft!,active,active==="experience"?"Experience":active==="education"?"Education":active==="projects"?"Project":active==="achievements"?"Achievement":active==="certifications"?"Certification":"Publication",schema[active]!,active==="education"?30:40,"main");
-      if(active==="experience"){field(content,draft!,["experienceOverride","Override full-time years (optional)","number"],"main");append(content,node("p","Leave blank to use the calculated total. Contract and freelance time are not counted.",{class:"muted"}));
-        if(stats){append(content,node("p","Last saved: full-time "+stats.fullTimeYears+" years · internships "+stats.internshipYears+" years · counted "+stats.effectiveYears+" years"+(stats.overridden?" (your override)":""),{class:"meta"}));if(stats.unknownFullTimePeriods||stats.unknownInternshipPeriods)append(content,node("p",stats.unknownFullTimePeriods+" full-time and "+stats.unknownInternshipPeriods+" internship periods have unknown duration.",{class:"meta"}));}}}
+    else{
+      if(active==="experience"){
+        append(content,experienceTotals(true));
+        field(content,draft!,["experienceOverride","Override full-time years (optional)","number"],"main");
+        const hint="profile-experience-override-hint";
+        append(content,node("p","Leave blank to use the calculated full-time total. Internships, contract and freelance work are tracked separately.",{id:hint,class:"meta"}));
+        content.querySelector("#profile-main-experienceOverride")?.setAttribute("aria-describedby",hint);
+      }
+      repeat(content,draft!,active,active==="experience"?"Experience":active==="education"?"Education":active==="projects"?"Project":active==="achievements"?"Achievement":active==="certifications"?"Certification":"Publication",schema[active]!,active==="education"?30:40,"main");
+    }
     append(form,content);const actions=node("div","",{class:"profile-actions"});const save=node("button",imported?"Looks good — save profile":"Save profile",{type:"submit",class:"btn primary"});save.disabled=busy||conflicted;
     const cancel=button("Cancel",()=>{cancelEdit();},"btn");append(actions,save,cancel);if(surface==="page")append(actions,node("a","Browse jobs",{href:"/jobs",class:"btn"}));else if(editorDialog)append(actions,node("a","Open full editor",{href:"/profile?edit=1",class:"btn"}));append(actions,node("p","",{id:"profile-message",role:"status"}));append(form,actions);form.addEventListener("submit",event=>{event.preventDefault();void saveProfile(save);});append(main,form);
     return main;
@@ -451,7 +468,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
       channel.postMessage("saved");channel.close();
     }
   }
-  async function saveProfile(save:HTMLButtonElement):Promise<void>{if(busy||!draft||conflicted)return;const problem=linkProblem();if(problem){message(problem);return;}busy=true;save.disabled=true;const body=payload(),sent=JSON.stringify(body),turn=generation;message("Saving…");const status=root?.querySelector("#profile-save-state");if(status)status.textContent="Saving…";const r=await api("/api/profile",{version,profile:body},"PUT");busy=false;if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){version=r.data.version;notifyProfileSaved();const retain=!!(imported&&keepCopy&&resumeFile);if(!retain)clearImport();if(JSON.stringify(payload())===sent){savedProfile=structuredClone(r.data.profile);draft=prepare(r.data.profile);dirty=false;if(returnToSaved&&!retain)showSaved();else{render(r.data.computed);if(retain)await keepResumeCopy(version);}}else{dirty=true;message("Saved the submitted version. Your newer edits are still unsaved.");save.disabled=false;}return;}save.disabled=false;if(status)status.textContent=saveState();if(r.status===409){conflicted=true;save.disabled=true;conflict();return;}message(r.status===400?"Check "+(r.data.field||"the profile fields")+" and try saving again. Your draft is still here.":r.status===413?"This profile is too large. Shorten long descriptions and try again. Your draft is still here.":"We couldn't save right now. Your draft is still here. Try Save profile again when connected.");}
+  async function saveProfile(save:HTMLButtonElement):Promise<void>{if(busy||!draft||conflicted)return;const problem=linkProblem();if(problem){message(problem);return;}busy=true;save.disabled=true;const body=payload(),sent=JSON.stringify(body),turn=generation;message("Saving…");const status=root?.querySelector("#profile-save-state");if(status)status.textContent="Saving…";const r=await api("/api/profile",{version,profile:body},"PUT");busy=false;if(turn!==generation)return;if(r.status===401||r.status===403){ended();return;}if(r.status===200){version=r.data.version;stats=r.data.computed;notifyProfileSaved();const retain=!!(imported&&keepCopy&&resumeFile);if(!retain)clearImport();if(JSON.stringify(payload())===sent){savedProfile=structuredClone(r.data.profile);draft=prepare(r.data.profile);dirty=false;if(returnToSaved&&!retain)showSaved();else{render(r.data.computed);if(retain)await keepResumeCopy(version);}}else{dirty=true;message("Saved the submitted version. Your newer edits are still unsaved.");save.disabled=false;}return;}save.disabled=false;if(status)status.textContent=saveState();if(r.status===409){conflicted=true;save.disabled=true;conflict();return;}message(r.status===400?"Check "+(r.data.field||"the profile fields")+" and try saving again. Your draft is still here.":r.status===413?"This profile is too large. Shorten long descriptions and try again. Your draft is still here.":"We couldn't save right now. Your draft is still here. Try Save profile again when connected.");}
   function hasDetail(p:Row):boolean{const b=p.basics||{};if(txt(b.headline)||txt(b.city)||txt(b.phone)||txt(p.summary)||h.cleanLinks(b.links).length)return true;for(const key of ["education","experience","projects","skills","achievements","certifications","publications","availability","preferences"])if(filled(p[key]))return true;return false;}
   function dialogName(text:string):void{panelHost?.setAttribute("aria-label",text);}
   function leaveBlocked():boolean{if(!busy||!root)return false;if(reading){message("Still reading your resume. It stays here until that finishes.");return true;}message("Still saving your profile. It stays here until that finishes.");const status=root.querySelector("#profile-save-state");if(status)status.textContent="Saving…";return true;}
@@ -525,7 +542,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     const mainStack=node("div","",{class:"profile-saved-stack","data-stack":"main"}),supportStack=node("div","",{class:"profile-saved-stack","data-stack":"support"});
     const add=(key:string,title:string,value:unknown)=>{
       const body=key==="summary"?(txt(value)?node("p",txt(value),{class:"entry-text"}):null):sectionBody(key,value);
-      if(!body){if(!empty.length)firstEmpty=key==="summary"?"basics":key;empty.push(title);return;}
+      const totals=key==="experience"&&version?experienceTotals(false):null;
+      if(!body&&!totals){if(!empty.length)firstEmpty=key==="summary"?"basics":key;empty.push(title);return;}
       const weight=mainIds.has(key)?"main":"support";
       const section=node("section","",{class:"profile-saved-section","data-weight":weight,"aria-label":title});
       if(surface==="panel"){
@@ -534,15 +552,15 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
         append(bar,node("h2",title),count?node("span",String(count),{class:"section-count meta"}):null);
         const edit=cardEdit("Edit "+title.toLowerCase(),key);append(bar,edit);
         if(count)append(bar,cardEdit("Add "+title.toLowerCase(),key,true,true));
-        for(const item of body.querySelectorAll<HTMLElement>(".entry")){
+        for(const item of body?.querySelectorAll<HTMLElement>(".entry")??[]){
           const label=item.querySelector(".entry-title")?.textContent||title;
           item.insertBefore(profileTile(label,"identity-tile entry-tile"),item.firstChild);
           addReadMore(item);
         }
-        append(section,bar,body);append(saved,section);
+        append(section,bar,totals,body);append(saved,section);
         return;
       }
-      append(section,node("h2",title),body);append(weight==="main"?mainStack:supportStack,section);if(weight==="main")mainCount++;else supportCount++;
+      append(section,node("h2",title),totals,totals?cardEdit("Edit experience",key):null,body);append(weight==="main"?mainStack:supportStack,section);if(weight==="main")mainCount++;else supportCount++;
     };
     if(surface==="page")add("summary","Summary",p.summary);
     for(const [id,title]of sections)if(id!=="basics")add(id,title,p[id]);
@@ -637,7 +655,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     csrf=boot.data.csrf;sessionId=boot.data.sessionId;lastCheck=Date.now();
     if(cat&&cat.status===200){catalog=cat.data as typeof catalog;catalogReady=true;}
     if(stored&&stored.status===200){storageEnabled=!!stored.data.storageEnabled;copies=stored.data.copies||[];copiesLoaded=true;}
-    savedProfile=structuredClone(r.data.profile);draft=prepare(structuredClone(r.data.profile));version=r.data.version;dirty=false;conflicted=false;stats=null;
+    savedProfile=structuredClone(r.data.profile);draft=prepare(structuredClone(r.data.profile));version=r.data.version;dirty=false;conflicted=false;stats=r.data.computed;
     if(editing)render(r.data.computed);else renderSaved();
   }
   // Silent, throttled session check: never hides the page; scrubs only when the session ended or changed.

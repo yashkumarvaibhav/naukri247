@@ -65,6 +65,7 @@ interface RankedCard {
   fresherFriendly: boolean;
   fresherReason?: FresherReason;
   matchPercent: number;
+  experienceUnverified?: boolean;
   band: Band | "Show more";
   reasons: Reasons | null;
 }
@@ -236,7 +237,8 @@ function forYouClient(
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
     const posted = job.postedAt && Number.isFinite(Date.parse(job.postedAt)) ? "Posted " + dates.format(new Date(job.postedAt)) : "";
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
-    const metadata = [locations, mode, suggestion ? "" : experience, posted].filter(Boolean).join(" · ");
+    const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
+    const metadata = [locations, mode, hasEmployerYears ? experience : "", posted].filter(Boolean).join(" · ");
     append(link, headline, element("p", "meta", metadata));
     const lastChecked = checked(age(job.lastCheckedAt));
     if (lastChecked) append(link, element("p", "meta last-checked", lastChecked));
@@ -245,6 +247,7 @@ function forYouClient(
     if (pay) append(link, element("p", "meta", pay));
     if (stipend) append(link, element("p", "meta", stipend + " stipend"));
     if (suggestion) append(link, element("p", "meta fact-note", suggestion));
+    if (job.experienceUnverified) append(link, element("p", "meta fact-note", "Experience fit unverified"));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(link, element("p", "meta match-skills", "Matches " + matched.join(", ")));
@@ -304,6 +307,7 @@ function forYouClient(
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(list, element("li", "", "Matched skills · " + matched.join(", ")));
     if (missing.length) append(list, element("li", "", "Also asks for · " + missing.join(", ")));
+    if (job.experienceUnverified) append(list, element("li", "", "Experience fit unverified"));
     if (job.reasons?.experience) append(list, element("li", "", job.reasons.experience));
     if (job.reasons?.location) append(list, element("li", "", job.reasons.location));
     if (list.childElementCount) append(section, list);

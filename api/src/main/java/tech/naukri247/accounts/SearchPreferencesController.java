@@ -35,11 +35,8 @@ final class SearchPreferencesController {
   }
 
   @DeleteMapping("/default")
-  Map<String, JsonNode> resetDefault(HttpServletRequest request) {
-    return write(
-        request,
-        (user, body) -> Map.of("profileFilters", searches.resetDefault(user, version(body))),
-        "version");
+  SearchPreferences.ProfileDefaults resetDefault(HttpServletRequest request) {
+    return write(request, (user, body) -> searches.resetDefault(user, version(body)), "version");
   }
 
   @PostMapping("/saved")

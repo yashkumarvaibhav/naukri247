@@ -35,10 +35,17 @@ final class SearchPreferences {
 
   record Saved(UUID id, String name, long version, JsonNode filters) {}
 
-  record Library(JsonNode profileFilters, Saved defaultSearch, List<Saved> saved, JsonNode roles) {}
+  record ProfileDefaults(JsonNode profileFilters, double profileExperienceYears) {}
+
+  record Library(
+      JsonNode profileFilters,
+      double profileExperienceYears,
+      Saved defaultSearch,
+      List<Saved> saved,
+      JsonNode roles) {}
 
   Library load(long user) {
-    var profileFilters = normalize(user, Profiles.JSON.createObjectNode());
+    var defaults = profileDefaults(user);
     var rows =
         accounts.db.query(
             "SELECT "
@@ -47,7 +54,8 @@ final class SearchPreferences {
             RECORD,
             user);
     return new Library(
-        profileFilters,
+        defaults.profileFilters(),
+        defaults.profileExperienceYears(),
         rows.stream().filter(row -> row.name == null).findFirst().orElse(null),
         rows.stream().filter(row -> row.name != null).toList(),
         catalog.document.path("roles"));
@@ -61,12 +69,12 @@ final class SearchPreferences {
     return update(user, current.id, null, normalized);
   }
 
-  JsonNode resetDefault(long user, long version) {
+  ProfileDefaults resetDefault(long user, long version) {
     var current = defaultSearch(user);
     checkVersion(current, version);
-    var profileFilters = normalize(user, Profiles.JSON.createObjectNode());
+    var defaults = profileDefaults(user);
     if (current != null) delete(user, current.id);
-    return profileFilters;
+    return defaults;
   }
 
   Saved create(long user, String name, JsonNode filters) {
@@ -98,9 +106,20 @@ final class SearchPreferences {
 
   private JsonNode normalize(long user, JsonNode filters) {
     var today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
+    return parse(filters, requireProfile(user, today), today).savedDocument();
+  }
+
+  private ProfileDefaults profileDefaults(long user) {
+    var today = LocalDate.ofInstant(accounts.clock.instant(), ZoneOffset.UTC);
+    var profile = requireProfile(user, today);
+    return new ProfileDefaults(
+        parse(Profiles.JSON.createObjectNode(), profile, today).document(), profile.years);
+  }
+
+  private MatchingProfile requireProfile(long user, LocalDate today) {
     var profile = matchingProfile(user, today);
     if (profile == null) throw new ApiError(409, "matching_profile_required");
-    return parse(filters, profile, today).document();
+    return profile;
   }
 
   record MatchingProfile(JsonNode document, double years) {}
