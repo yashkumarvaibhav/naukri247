@@ -3,7 +3,8 @@
 ## Progress
 
 - Branch `task/02c-5-ashby-posting-dates` starts from Release G `a049415` plus spec `ad5be41`.
-- Implementation and regression tests are ready for GitHub Actions.
+- Implementation and regression tests were pushed at `013fde20457eb9e39ffc36e1dfe66113fb583629`.
+- Crawler, web and API GitHub Actions passed. The final API run used `96a7c74`.
 - Deployment and the production refresh each await separate approval.
 
 ## Implementation
@@ -25,17 +26,43 @@ and digest candidates still use canonical ID and first-seen time.
 
 ## Verification
 
-Run the task-branch crawler, API and web workflows in GitHub Actions. The crawler
-uses a loopback Ashby fixture and the Actions PostgreSQL service. The API test
-covers the actual digest candidate query with an older listing whose recovered
+Tests ran in GitHub Actions. The crawler uses a loopback Ashby fixture and the
+Actions PostgreSQL service. The two visible fixture jobs go from one dated and
+one undated to two dated after a full response. The test confirms the initially
+undated row via 304, recovers the date from the same source with an unchanged
+description, and verifies public ordering, canonical ID, first-seen and the search
+date. After the row ages out in the fixture, a second 304 restores visibility
+and retains the recovered date. The API test
+uses the actual digest candidate query with an older listing whose recovered
 date falls after opt-in. The web test covers the IST date and absent-date copy.
+
+- **Crawler passed.** `go vet ./...`, `staticcheck ./...`, `gosec ./...`,
+  `govulncheck ./...`, `go test -race ./...` with PostgreSQL 18, the
+  classifier/extraction/calibration checks, and Linux amd64 and arm64 builds.
+  [Crawler Actions run 47589732159](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47589732159)
+- **Web passed.** `npm test`, type check, production build, browser checks
+  and release-gate probe. [Web Actions run 47589732220](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47589732220)
+- **API passed.** `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`,
+  role and migration checks, Java formatting, and connected Worker browser checks
+  ran on `96a7c7499a0de44319d175d655db31de6a3ca9df`. The Surefire report for
+  `AlertPublisherIntegrationTest` recorded 12 tests, zero failures, zero errors
+  and zero skips. The prior API run was superseded after the formatting correction.
+  [API Actions run 47590227043](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47590227043)
+
+The task branch was pushed with `git push -u origin task/02c-5-ashby-posting-dates`.
+`gh run list -R yashkumarvaibhav/naukri247 -c <tested-sha>` and `gh run view`
+confirmed the exact run commits. `96a7c74` applies the CI formatter's line wrap
+to the API test. `git diff --exit-code 013fde2 96a7c74 -- crawler web data .github`
+confirmed the crawler and web runs still cover these trees. Local checks included
+Go formatting, `git diff --check` and parsing the refresh command block with `bash -n`.
 
 ## Bounded production refresh plan
 
 The read-only triage on 2026-12-06 at 05:37 IST found **638 visible Ashby-linked
 jobs, 0 dated and 638 undated**. All 638 had source confirmations. This is the
-historical baseline. The release operator must collect a fresh baseline and
-compare it with the post-run counts once separately authorized.
+historical baseline. The production after count is pending. The release operator
+must collect a fresh baseline and compare it with the post-run counts once
+separately authorized.
 
 1. After the fixed crawler is deployed and the refresh is approved, export the
    visible public cohort with the read-only query below. Select distinct Ashby
@@ -49,17 +76,25 @@ compare it with the post-run counts once separately authorized.
    scheduled crawler's `run/crawl.lock` between scheduled passes. For each batch,
    use the existing decisions mode, which intentionally omits `If-None-Match`
    so a board can supply a full body. Set a 15-minute wall-clock limit and use
-   the configured robots rules, honest user agent, and retry/backoff. The commands
-   below assume the operator has created the approved batch CSV in `out/02c-5/`.
+   the configured robots rules, honest user agent, and retry/backoff. Use a
+   temporary mode-600 copy of the crawler config without the scheduled
+   Healthchecks URL. The commands below assume the operator has created the
+   approved batch CSV in `out/02c-5/`.
 
    ```bash
    cd ~/Crypto_Paper_2/naukri247
    source env.sh
    refresh_batch=01
    (
+     set -eu
      flock -n 9 || exit 3
      umask 077
-     export NAUKRI247_ENV_FILE="$PWD/config/crawler.env"
+     refresh_env=$(mktemp "$PWD/out/02c-5/crawler-env.XXXXXXXX")
+     trap 'rm -f "$refresh_env"' EXIT
+     sed -E '/^[[:space:]]*(export[[:space:]]+)?HEALTHCHECKS_PING_URL[[:space:]]*=/d' \
+       config/crawler.env > "$refresh_env"
+     unset HEALTHCHECKS_PING_URL
+     export NAUKRI247_ENV_FILE="$refresh_env"
      export GOMAXPROCS=2 GOMEMLIMIT=768MiB GLOBAL_CONCURRENCY=1 HOST_CONCURRENCY=1 HOST_RPS=1
      timeout --kill-after=1m 15m nice -n 19 bin/naukri247-crawler crawl \
        --platform ashby --limit 10 --seed "out/02c-5/seed-${refresh_batch}.csv" \
@@ -103,9 +138,20 @@ GROUP BY p.id, p.posted_at, p.last_checked_at, m.first_seen_at
 ORDER BY p.id;
 ```
 
-For each export, report total visible IDs, dated, undated and last-checked
-counts. Join the before and after exports on ID. For each initially undated
-ID, count a non-null after date as recovered, a null date on a surviving row
-as still undated, and an absent after row as no longer visible Ashby-linked.
-Compare `first_seen_at` for matching IDs. New visible IDs appear only in the
-after export and are outside the recovery count.
+Compare the exported CSVs by ID, or use the query below with `ashby_before`
+and `ashby_after` in an existing scratch database on an approved host.
+For each export, report total visible IDs, dated, undated and confirmed.
+Record new visible IDs separately. These are the
+cohort reconciliation counts for the original undated IDs.
+
+```sql
+SELECT count(*) AS baseline_undated,
+       count(a.posted_at) AS recovered,
+       count(*) FILTER (WHERE a.id IS NOT NULL AND a.posted_at IS NULL) AS still_undated,
+       count(*) FILTER (WHERE a.id IS NULL) AS no_longer_visible_ashby_linked,
+       count(*) FILTER (
+         WHERE a.id IS NOT NULL AND a.first_seen_at IS DISTINCT FROM b.first_seen_at
+       ) AS changed_first_seen
+FROM ashby_before b LEFT JOIN ashby_after a ON a.id = b.id
+WHERE b.posted_at IS NULL;
+```
