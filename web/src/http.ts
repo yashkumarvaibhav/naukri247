@@ -179,16 +179,113 @@ const PAGE_SCRIPT = `(function(){
   });
 })();`;
 
-// Decorative section motion starts after the first frame. It never gates the content.
+// Home is readable in flow before enhancement. One frame callback updates all scenes.
 const LANDING_MOTION = `(function(){
-  var root=document.querySelector(".landing-page");
-  var motion=window.matchMedia("(min-width: 960px) and (min-height: 740px) and (prefers-reduced-motion: no-preference)");
-  if(!root||!root.querySelector(".scene-art")||!motion.matches)return;
-  window.addEventListener("load",function(){
-    requestAnimationFrame(function(){requestAnimationFrame(function(){
-      if(motion.matches)root.classList.add("is-illustrated");
-    });});
-  },{once:true});
+  const home=document.querySelector(".landing-page");
+  const header=home.querySelector(".header");
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+  const desktop=matchMedia("(min-width: 1051px) and (min-height: 760px)");
+  const clamp=value=>Math.min(1,Math.max(0,value));
+  const scenes=Array.from(home.querySelectorAll(".pair"),element=>({
+    element,
+    stage:element.querySelector(".pair-stage"),
+    copy:element.querySelector(".pair-copy"),
+    visual:element.querySelector(".pair-visual"),
+    art:element.querySelector(".scene-art"),
+    controls:element.querySelector(".pair-steps"),
+    buttons:Array.from(element.querySelectorAll("[data-phase]")),
+    cards:Array.from(element.querySelectorAll(".pair-card")),
+    progress:null,
+    phase:-1
+  }));
+  let top=0;
+  let frame=0;
+  let needsLayout=true;
+  let firstLayout=true;
+  function configure(){
+    top=header.offsetHeight;
+    home.style.setProperty("--home-header",top+"px");
+    const anchor=location.hash.slice(1);
+    const anchored=firstLayout&&scenes.find(scene=>
+      scene.element.id===anchor&&Math.abs(scene.element.getBoundingClientRect().top-top)<90);
+    firstLayout=false;
+    const modes=scenes.map(scene=>{
+      if(reduce.matches)return "";
+      if(!desktop.matches)return "flow";
+      const stageStyle=getComputedStyle(scene.stage);
+      const padding=parseFloat(stageStyle.paddingTop)+parseFloat(stageStyle.paddingBottom);
+      const controlsHeight=scene.controls.hidden?scene.buttons.length*48+20:0;
+      const height=Math.max(scene.copy.offsetHeight+controlsHeight,scene.visual.offsetHeight)+padding+1;
+      return height<=innerHeight-top?"pinned":"flow";
+    });
+    scenes.forEach((scene,index)=>{
+      const mode=modes[index];
+      if(mode)scene.element.dataset.motion=mode;
+      else delete scene.element.dataset.motion;
+      scene.controls.hidden=mode!=="pinned";
+      if(!mode){
+        scene.progress=null;
+        scene.stage.style.removeProperty("--scene-progress");
+        scene.cards.forEach(card=>card.style.removeProperty("--card-reveal"));
+      }
+    });
+    if(anchored)anchored.element.scrollIntoView({behavior:"instant"});
+  }
+  function update(){
+    frame=0;
+    if(needsLayout){
+      needsLayout=false;
+      configure();
+    }
+    if(reduce.matches)return;
+    const progress=scenes.map(scene=>{
+      if(scene.element.dataset.motion==="pinned"){
+        const bounds=scene.element.getBoundingClientRect();
+        return clamp((top-bounds.top)/Math.max(1,bounds.height-scene.stage.offsetHeight));
+      }
+      const art=scene.art.getBoundingClientRect();
+      return clamp((innerHeight-art.top)/Math.max(1,innerHeight-top+art.height*0.24));
+    });
+    scenes.forEach((scene,index)=>{
+      const value=progress[index];
+      const p=Number(value.toFixed(3));
+      if(p===scene.progress)return;
+      scene.progress=p;
+      scene.stage.style.setProperty("--scene-progress",String(p));
+      const intervals=scene.cards.length-1;
+      scene.cards.forEach((card,phase)=>{
+        const reveal=phase===0?1:clamp((p*intervals-phase+0.88)/0.76);
+        card.style.setProperty("--card-reveal",String(reveal));
+      });
+      const phase=Math.min(intervals,Math.floor(p*intervals+0.18));
+      if(phase===scene.phase)return;
+      scene.phase=phase;
+      scene.buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(phase===i)));
+    });
+  }
+  function schedule(){
+    if(!frame)frame=requestAnimationFrame(update);
+  }
+  function resize(){
+    needsLayout=true;
+    schedule();
+  }
+  scenes.forEach(scene=>scene.buttons.forEach((button,index)=>{
+    button.addEventListener("click",()=>{
+      if(scene.element.dataset.motion!=="pinned")return;
+      const bounds=scene.element.getBoundingClientRect();
+      const travel=bounds.height-scene.stage.offsetHeight;
+      const progress=0.025+0.945*index/(scene.buttons.length-1);
+      window.scrollTo({top:scrollY+bounds.top-top+travel*progress,behavior:"smooth"});
+    });
+  }));
+  window.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("resize",resize,{passive:true});
+  reduce.addEventListener("change",resize);
+  desktop.addEventListener("change",resize);
+  if("ResizeObserver" in window)new ResizeObserver(resize).observe(header);
+  document.fonts.ready.then(resize);
+  requestAnimationFrame(schedule);
 })();`;
 
 function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false, nonce = htmlNonce()): Response {

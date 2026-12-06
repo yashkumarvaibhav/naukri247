@@ -1,4 +1,5 @@
-import { rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
 import type { Page } from "@playwright/test";
 
@@ -8,11 +9,12 @@ const revision = process.env.NAUKRI247_LANDING_WALKTHROUGH;
 async function sceneState(page: Page, id: string) {
   return page.locator(id).evaluate((scene) => {
     const stage = scene.querySelector(".pair-stage")!;
+    const art = scene.querySelector(".scene-art")!;
     return {
       position: getComputedStyle(stage).position,
       top: Math.round(stage.getBoundingClientRect().top),
       progress: getComputedStyle(stage).getPropertyValue("--scene-progress").trim(),
-      art: getComputedStyle(scene.querySelector(".scene-art span, .scene-art svg, .scene-art")!).transform,
+      art: [getComputedStyle(art).transform, getComputedStyle(art.firstElementChild!).transform],
       cardOpacity: Array.from(scene.querySelectorAll(".pair-card"), (el) => getComputedStyle(el).opacity),
     };
   });
@@ -123,5 +125,44 @@ test("capture the light hero and representative scene in both themes", async ({ 
     });
     await page.waitForTimeout(250);
     await page.screenshot({ path: info.outputPath(`${revision}-${theme}-scene.png`) });
+  }
+});
+
+test("package an interactive copy of candidate Home for branch review", async ({ browser, request }, info) => {
+  test.skip(revision !== "candidate" || info.project.name !== "desktop-1280", "Candidate preview is packaged once.");
+  const output = info.outputPath("branch-preview");
+  await mkdir(output + "/fonts", { recursive: true });
+  for (const asset of ["/favicon.svg", "/check.svg", "/check-light.svg", "/fonts/bricolage-grotesque.woff2",
+    "/fonts/dm-sans.woff2", "/fonts/dm-mono-400.woff2", "/fonts/dm-mono-500.woff2", "/fonts/licenses.txt"]) {
+    const response = await request.get(origin + asset);
+    expect(response.ok(), asset).toBe(true);
+    await writeFile(output + asset, await response.body());
+  }
+  for (const theme of ["dark", "light"]) {
+    const response = await request.get(origin, { headers: { cookie: `naukri247_theme=${theme}` } });
+    expect(response.ok()).toBe(true);
+    const other = theme === "dark" ? "light" : "dark";
+    const html = (await response.text())
+      .replace(/(href|url\()=?("\/(?:fonts\/|favicon\.svg|check(?:-light)?\.svg))/g, (prefix) => prefix.replace('"/', '"./'))
+      .replaceAll('href="/#', 'href="#')
+      .replaceAll('href="/"', `href="home-${theme}.html"`)
+      .replace(/href="\/(signin|signup|coverage|privacy|bot)"/g, 'href="https://naukri247.tech/$1"')
+      .replace(/<form method="post" action="\/theme">[\s\S]*?<\/form>/, `<a class="btn tiny" href="home-${other}.html">${other === "light" ? "Light" : "Dark"} theme</a>`);
+    await writeFile(`${output}/home-${theme}.html`, html);
+  }
+  await writeFile(output + "/README.txt", "Open home-dark.html or home-light.html in a browser. This copy uses the Actions fixture's aggregate totals. Theme links switch the local file. Account, Coverage and policy links lead to the live site. The recordings and checks exercise the actual branch Worker in Actions.
+");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(output + "/home-dark.html").href);
+    await expect(page.locator(".home-hero h1")).toBeInViewport();
+    await expect(page.locator("#how [data-phase]").last()).toBeEnabled();
+    await page.locator("#how [data-phase]").last().click();
+    await expect(page.locator("#how [data-phase]").last()).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("link", { name: "Light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  } finally {
+    await context.close();
   }
 });

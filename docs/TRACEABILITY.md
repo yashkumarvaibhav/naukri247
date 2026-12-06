@@ -3,6 +3,19 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 22d — Scroll-led public homepage
+
+- **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and three explanatory diagrams
+  before JavaScript runs. Home's scroll controller pins stages, advances artwork and card reveals, and
+  connects keyboard- and mouse-operated phase buttons. `landing.spec.ts` checks reversible progress,
+  displayed cards, phase navigation, 360 px layouts, both themes, reduced motion and no JavaScript.
+- **WE-3.** The walkthrough workflow records the built Release G, Release I and candidate Workers
+  at 1280 × 900 and 360 × 900 and packages a portable branch preview. The existing production
+  mobile LCP probe exercises the first render.
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home uses the existing totals and freshness path. The signed-out
+  HTTP and browser contracts cover aggregate-only disclosure and direct account and Coverage entry.
+  [22d review and CI evidence](reports/22d-landing-scroll-redesign.md).
+
 ## 05g — Personal scores in All jobs
 
 - **MA-11 / D-115.** `JobsController` annotates Browse after `Jobs.list` fixes the page and cursors.

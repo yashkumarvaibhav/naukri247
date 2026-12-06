@@ -186,57 +186,68 @@ function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: num
   }`;
 }
 
-function concept(title: string, body: string): string {
-  return `<article class="concept"><p class="concept-title">${escapeHtml(title)}</p><p>${escapeHtml(body)}</p></article>`;
-}
+const HOME_ART = {
+  rings: `<div class="domain-ring domain-ring-software"><i></i><span>Software<br>&amp; IT</span></div>
+    <div class="domain-ring domain-ring-hardware"><i></i><span>Chips &amp;<br>Electronics</span></div>
+    <span class="ring-overlap">Both</span>`,
+  sheets: `<div class="sheet-input"><span>Career site</span><i></i><i></i></div>
+    <div class="sheet-input"><span>Hiring system</span><i></i><i></i></div>
+    <div class="sheet-result"><span>One listing</span><small>Employer apply link</small></div>
+    <div class="sheet-match"><span>For you</span><small>Profile &amp; preferences</small></div>`,
+  panels: `<div class="range-board">
+      <div class="range-scale"><span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span></div>
+      <div class="range-row"><span>Employer</span><div class="range-track"><i>4–7</i></div></div>
+      <div class="range-row"><span>Your search</span><div class="range-track"><i>5–6</i></div></div>
+    </div>
+    <span class="range-unknown">Experience not stated</span>`,
+} as const;
 
-function pairCard(index: number, title: string, bodyHtml: string): string {
-  const number = String(index).padStart(2, "0");
-  return `<article class="pair-card"><p class="pair-index" aria-hidden="true">${number}</p><h3>${escapeHtml(title)}</h3><p>${bodyHtml}</p></article>`;
-}
-
-function homeScene(
+function pairScene(
   id: string,
   label: string,
-  art: "rings" | "sheets" | "panels",
+  art: keyof typeof HOME_ART,
   title: string,
   lede: string,
-  cards: string,
-  stacked = false,
+  cards: readonly (readonly [title: string, bodyHtml: string])[],
 ): string {
+  const steps = cards.map(([name], index) =>
+    `<button type="button" data-phase="${index}" aria-pressed="${index === 0}" aria-controls="${id}-phase-${index}">${escapeHtml(name)}</button>`
+  ).join("");
+  const articles = cards.map(([name, bodyHtml], index) =>
+    `<article class="pair-card" id="${id}-phase-${index}"><h3>${escapeHtml(name)}</h3><p>${bodyHtml}</p></article>`
+  ).join("");
   return `<section class="pair" id="${id}" aria-label="${label}">
       <div class="pair-stage">
-        <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
         <div class="pair-grid">
           <div class="pair-copy">
             <h2 id="${id}-title">${escapeHtml(title)}</h2>
             <p>${escapeHtml(lede)}</p>
+            <div class="pair-steps" role="group" aria-label="${label} phases" hidden>${steps}</div>
           </div>
-          <div class="pair-cards${stacked ? " stack" : ""}">${cards}</div>
+          <div class="pair-visual">
+            <div class="scene-art scene-art-${art}" aria-hidden="true">${HOME_ART[art]}</div>
+            <div class="pair-cards" style="--phase-count:${cards.length}">${articles}</div>
+          </div>
         </div>
+        <div class="pair-progress" aria-hidden="true"><i></i></div>
       </div>
     </section>`;
 }
 
 export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, stats: HomeStats, now: number): string {
-  const deck = [
-    concept("Company career pages, together.", "Sign in to explore the jobs we have collected."),
-    concept("Two role groups.", "Software & IT, and Chips & Electronics."),
-    concept("Apply with the employer.", "Each listing keeps the employer’s own apply link."),
-  ].join("");
-  const serve = homeScene("serve", "What we serve", "rings", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
-    pairCard(1, "Software & IT", escapeHtml("CSE and IT roles across company career pages.")),
-    pairCard(2, "Chips & Electronics", escapeHtml("Hardware, silicon, and electronics roles.")),
-  ].join(""));
-  const how = homeScene("how", "How it works", "sheets", "Collected, then kept once.", "Career sites and hiring systems, checked for openings. The same posting is kept once.", [
-    pairCard(1, "Collect", escapeHtml("We check career sites and hiring systems for openings.")),
-    pairCard(2, "Merge duplicates", escapeHtml("Repeat postings become one listing with the employer’s apply link.")),
-    pairCard(3, "Match", "Your skills and search preferences help rank jobs in <strong>For you</strong>."),
-  ].join(""), true);
-  const years = homeScene("years", "Experience", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
-    pairCard(1, "A stated range", escapeHtml("Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.")),
-    pairCard(2, "Not stated", escapeHtml("Jobs with no stated range stay in the list unless you untick that box.")),
-  ].join(""));
+  const serve = pairScene("serve", "What we serve", "rings", "Software and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
+    ["Software & IT", "CSE and IT roles across company career pages."],
+    ["Chips & Electronics", "Hardware, silicon, and electronics roles."],
+  ]);
+  const how = pairScene("how", "How it works", "sheets", "Collected, then kept once.", "Career sites and hiring systems, checked for openings. The same posting is kept once.", [
+    ["Collect", "We check career sites and hiring systems for openings."],
+    ["Merge duplicates", "Repeat postings become one listing with the employer’s apply link."],
+    ["Match", "Your skills and search preferences help rank jobs in <strong>For you</strong>."],
+  ]);
+  const years = pairScene("years", "Experience", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
+    ["A stated range", "The endpoints count. A listing of 4–7 years matches a search from 5 to 6."],
+    ["Not stated", "Jobs with no stated range stay in the list unless you untick that box."],
+  ]);
   const main = `<section class="home-hero" aria-labelledby="landing-title">
       <div class="home-copy">
         <h1 id="landing-title">Tech jobs in India. <span>Matched to you.</span></h1>
@@ -249,14 +260,20 @@ export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, sta
           ${homeTotals(snapshot, stats, now)}
         </div>
       </div>
-      <div class="deck">${deck}</div>
+      <div class="home-graphic" aria-hidden="true">
+        <div class="home-sources"><span>Career sites</span><span>Hiring systems</span></div>
+        <div class="home-merge"></div>
+        <div class="home-index"><span class="wordmark">naukri<span>24x7</span></span><small>One listing per opening</small></div>
+        <div class="home-route"></div>
+        <div class="home-result"><div><strong>For you</strong><small>Ranked for your profile</small></div><span>Employer<br>apply link&nbsp;↗</span></div>
+      </div>
     </section>
     ${serve}
     ${how}
     ${years}
     <section class="peach" aria-labelledby="landing-close">
-      <h2 id="landing-close">Software &amp; IT, and Chips &amp; Electronics.</h2>
-      <p>These are role groups, not degree rules. Sign in to see the jobs we have collected and the matches for your profile. You apply on the employer’s site.</p>
+      <h2 id="landing-close">Find the roles that fit.</h2>
+      <p>Browse the openings we’ve collected or see how they match your profile in For you.</p>
       <div class="actions">
         <a class="btn primary" href="/signup">Sign up</a>
         <a class="btn" href="/signin">Sign in</a>

@@ -65,25 +65,17 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 
-### U-1 public home (22c)
+### U-1 public home (22d)
 
-The public home uses a large desktop hero and several full sections: what we serve, how listings
-are collected and kept once, how stated years overlap, and a closing band. The original section
-illustrations are the rings, sheets and panels. Mobile is the same page in a normal vertical
-flow, with those illustrations scaled into each section. The first screen shows the product
-explanation, Sign up and Sign in. Coverage stays in the header and the footer.
+The first screen explains where the jobs come from and how users apply. It presents catalog totals,
+qualifying freshness, direct account entry and Coverage. The role-group, collection and experience
+scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
 
-Say what the catalog actually does. India tech jobs come from employer career sites and hiring
-systems the site has collected. Profile matching and For you come after sign-in. Applications
-stay on the employer's site. Counts and freshness come from the approved aggregate stats path
-and its existing unavailable state.
-
-Keep the signed-in redirect, account entry, share previews and the existing private job-data
-boundary. Concept panels use authored labels and contain no real listings or private account
-fields. Apply the current black and orange brand and local fonts. There is no intro overlay.
-Motion is a short decorative illustration accent after load, only on a large desktop that allows
-motion. Small screens, reduced motion and no JavaScript show the same content in place.
-Keyboard, touch, 360 px layouts and the homepage performance budget still apply.
+On large desktop viewports the scene pins under the header while ordinary page scroll advances the
+illustration and card reveals in either direction. Phase buttons scroll to the corresponding cards.
+On small or short viewports, every card stays readable along the ordinary scroll path and light artwork
+motion follows its position in the viewport. Reduced motion and JavaScript-disabled visits show all
+content in place. The initial HTML includes the hero, links and story.
 
 ## 3. Profile flow (PR-1…PR-5)
 
