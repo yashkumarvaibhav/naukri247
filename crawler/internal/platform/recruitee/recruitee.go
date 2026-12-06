@@ -70,7 +70,8 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 // rows are returned. closed and draft are inactive because the offer element
 // says so. Any other status, a second root, trailing markup, a document with
 // no offer elements, or a career link on another host is rejected so the
-// caller cannot expire jobs.
+// caller cannot expire jobs. The root is either offers or a hash whose only
+// element child is one offers container.
 func Parse(body []byte, host string) (platform.Result, error) {
 	body = bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(body) == 0 || body[0] != '<' {
@@ -114,33 +115,113 @@ func Parse(body []byte, host string) (platform.Result, error) {
 	return out, nil
 }
 
-// readOffers decodes exactly one offers root. xml.Unmarshal stops after the
-// first element, so a valid prefix with trailing junk or a second root would
-// otherwise look complete.
+// readOffers decodes one complete document. The root is offers, or hash with
+// exactly one direct offers child. xml.Unmarshal stops after the first element,
+// so the decoder keeps reading: a second root, a second offers container, any
+// other hash child, or trailing markup fails the document.
 func readOffers(body []byte) (offersDoc, error) {
 	dec := xml.NewDecoder(bytes.NewReader(body))
-	var doc offersDoc
-	if err := dec.Decode(&doc); err != nil || doc.XMLName.Local != "offers" {
-		return offersDoc{}, fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
+	start, err := nextStart(dec)
+	if err != nil {
+		return offersDoc{}, notOffers()
 	}
+	var doc offersDoc
+	switch start.Name.Local {
+	case "offers":
+		if err := dec.DecodeElement(&doc, &start); err != nil || doc.XMLName.Local != "offers" {
+			return offersDoc{}, notOffers()
+		}
+	case "hash":
+		doc, err = readHash(dec)
+		if err != nil {
+			return offersDoc{}, err
+		}
+	default:
+		return offersDoc{}, notOffers()
+	}
+	if err := consumeRest(dec); err != nil {
+		return offersDoc{}, err
+	}
+	return doc, nil
+}
+
+// readHash accepts one offers element and nothing else as a direct child.
+func readHash(dec *xml.Decoder) (offersDoc, error) {
+	var doc offersDoc
+	var saw bool
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return offersDoc{}, notOffers()
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local != "offers" || saw {
+				return offersDoc{}, notOffers()
+			}
+			saw = true
+			if err := dec.DecodeElement(&doc, &t); err != nil || doc.XMLName.Local != "offers" {
+				return offersDoc{}, notOffers()
+			}
+		case xml.EndElement:
+			if !saw {
+				return offersDoc{}, notOffers()
+			}
+			return doc, nil
+		case xml.CharData:
+			if strings.TrimSpace(string(t)) != "" {
+				return offersDoc{}, notOffers()
+			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+		default:
+			return offersDoc{}, notOffers()
+		}
+	}
+}
+
+func nextStart(dec *xml.Decoder) (xml.StartElement, error) {
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return xml.StartElement{}, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			return t, nil
+		case xml.CharData:
+			if strings.TrimSpace(string(t)) != "" {
+				return xml.StartElement{}, io.ErrUnexpectedEOF
+			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+		default:
+			return xml.StartElement{}, io.ErrUnexpectedEOF
+		}
+	}
+}
+
+func consumeRest(dec *xml.Decoder) error {
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
-			return doc, nil
+			return nil
 		}
 		if err != nil {
-			return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+			return fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
 			if strings.TrimSpace(string(t)) != "" {
-				return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+				return fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
 			}
 		case xml.Comment, xml.ProcInst, xml.Directive:
 		default:
-			return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+			return fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
 		}
 	}
+}
+
+func notOffers() error {
+	return fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
 }
 
 type offersDoc struct {

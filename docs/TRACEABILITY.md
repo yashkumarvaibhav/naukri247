@@ -15,6 +15,15 @@ the code is and which tests prove it. Auditors check it against the code._
   HTTP and browser contracts cover aggregate-only disclosure and direct account and Coverage entry.
   [22d review and CI evidence](reports/22d-landing-scroll-redesign.md).
 
+## 02c-19 Recruitee live envelope
+
+- **CR-1 / CR-9 / CR-17.** `platform/recruitee` `Parse` accepts a root `offers` element or a `hash` whose only
+  element child is one `offers` container. A second container, another hash child, a nested wrapper, or any
+  other root fails the document. Empty shells, unknown status, off-host links, trailing content and a second
+  root still fail, so an incomplete observation does not close stored jobs. Synthetic cases are
+  `TestHashWrapperUsesOneOffersContainer` and the hash rows in `TestIdentityAndIncompleteDocumentsFail`.
+  No seed, migration, schedule or production change. [Task report](reports/02c-19-recruitee-live-envelope.md)
+
 ## 02c-14 Recruitee and Teamtailor integration
 
 - **CR-1 / CR-2 / CR-9 / CR-17.** Both readers use the shared HTTP client. `platform/recruitee` still reads
