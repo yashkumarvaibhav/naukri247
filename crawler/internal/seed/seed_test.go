@@ -61,10 +61,12 @@ func TestVerifiedKekaAndZohoSeedsMatchCheckpoint(t *testing.T) {
 		if b.Platform != "keka" && b.Platform != "zohorecruit" {
 			continue
 		}
-		if strings.HasPrefix(b.HowFound, "02b-lite ") {
+		r, found := expected[b.Domain]
+		// Check the historical promotion cohort against its immutable receipts.
+		// Later enrollment waves carry their own verification provenance.
+		if !found && b.HowFound != "verified 2026-12-02" {
 			continue
 		}
-		r, found := expected[b.Domain]
 		token := b.Platform + "/" + b.Token
 		if tokens[token] || !found || b.Platform != r.Platform || b.Token != r.Token || b.Site != r.Site ||
 			b.InactiveReason != "" || b.IndiaBased || b.HowFound != "verified 2026-12-02" {
@@ -172,27 +174,22 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paused := make(map[string]string)
+	activeWorkday := make(map[string]string)
 	replacements := make(map[string]Board)
 	for _, board := range boards {
 		switch board.Platform {
 		case "workday":
-			// The 52 surveyed Workday boards were paused on 2026-12-04 and are active
-			// again through the curl transport after the clean 02f-i probe (D-100).
-			if board.InactiveReason != "" {
-				t.Fatalf("Workday board %s changed activation status", board.ReportBoard().Key)
+			// Check continued activation of the 52 historical surveyed boards below.
+			// Later enrollment can add other Workday boards.
+			if board.InactiveReason == "" {
+				activeWorkday[board.Domain] = board.Company
 			}
-			paused[board.Domain] = board.Company
 		case "eightfold":
 			if board.InactiveReason == "" && strings.HasPrefix(board.HowFound, "02f-e ") {
 				replacements[board.Domain] = board
 			}
 		}
 	}
-	if len(paused) != 52 {
-		t.Fatalf("paused companies=%d", len(paused))
-	}
-
 	for _, inventory := range []string{"survey.csv", "supplemental.csv"} {
 		t.Run(inventory, func(t *testing.T) {
 			file, err := os.Open(data + "research/02f-e/" + inventory)
@@ -205,8 +202,8 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 				t.Fatalf("inventory rows=%d err=%v", len(rows), err)
 			}
 			mainSurvey := inventory == "survey.csv"
-			if mainSurvey && len(rows)-1 != len(paused) {
-				t.Fatalf("survey rows=%d paused companies=%d", len(rows)-1, len(paused))
+			if mainSurvey && len(rows)-1 != 52 {
+				t.Fatalf("historical Workday survey rows=%d, want 52", len(rows)-1)
 			}
 			col := map[string]int{}
 			for i, name := range rows[0] {
@@ -220,10 +217,9 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 			for _, row := range rows[1:] {
 				company, domain := row[col["company"]], row[col["domain"]]
 				if mainSurvey {
-					if expected := paused[domain]; expected == "" || expected != company {
-						t.Fatalf("unexpected paused company %s (%s)", company, domain)
+					if expected := activeWorkday[domain]; expected == "" || expected != company {
+						t.Fatalf("surveyed Workday company is missing, inactive, or renamed: %s (%s)", company, domain)
 					}
-					delete(paused, domain)
 				}
 				if row[col["decision"]] != "promoted" {
 					continue
