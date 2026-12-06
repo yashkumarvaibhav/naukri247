@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, yearInterval } from "./labels.ts";
+import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { parseJobFacts, parseLiveCard, parseLiveJob, parseSharedPreview } from "./live.ts";
 import { renderJobPanel, renderSharedJob } from "./render.ts";
 import type { LiveJob, PreviewJob } from "./types.ts";
@@ -62,6 +62,18 @@ test("fresher labels require both the true flag and a recognized reason", () => 
 function panel(job: LiveJob | PreviewJob): string {
   return renderJobPanel(job, "/jobs", "https://preview.local");
 }
+
+test("a recovered Ashby publication instant uses the IST day, and an absent date stays unstated", () => {
+  const postedAt = "2026-12-05T19:00:00.393Z";
+  const dated = parseLiveJob({ ...base, postedAt });
+  assert.ok(dated);
+  assert.equal(postedLabel(dated.postedAt), "Posted 2026-12-06");
+  assert.match(panel(dated), /<dt>Posted<\/dt><dd>2026-12-06<\/dd>/);
+  const undated = parseLiveJob({ ...base, postedAt: null, lastCheckedAt: postedAt });
+  assert.ok(undated);
+  assert.equal(postedLabel(undated.postedAt), "Posted date not stated");
+  assert.doesNotMatch(panel(undated), /<dt>Posted<\/dt>/);
+});
 
 test("money intervals keep the unit on every bound", () => {
   assert.equal(groupInr(2400000), "24,00,000");

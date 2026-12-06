@@ -3,10 +3,15 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 02c-5 — Ashby posting dates (planned)
+## 02c-5 — Ashby posting dates
 
-- **CR-1 / LJ-1 / LJ-11 / AL-2.** Verify public `publishedAt`, already-known rows with a null date,
-  unchanged conditional reads, and preserved canonical, first-seen and confirmation semantics.
+- **CR-1 / LJ-1 / LJ-11.** The Ashby connector reads `publishedAt` and accepts the compatible
+  `publishedDate` fallback. `TestFetch` and `TestPostedAt` cover parsing and missing values.
+  `TestAshbyFullRefreshRepairsExistingPublicationDate` exercises the crawler against PostgreSQL,
+  including date-only repairs, public sorting, canonical identity, first-seen and 304 confirmation.
+  `web/src/facts.test.ts` covers IST date display and missing-date copy.
+- **AL-2.** `AlertPublisherIntegrationTest` checks that a repaired posting date after opt-in
+  leaves the old job out of the actual digest candidate window. [Report and refresh plan](reports/02c-5-ashby-posting-dates.md)
 
 ## 07 — Email alerts
 

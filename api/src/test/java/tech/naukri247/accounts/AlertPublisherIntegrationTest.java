@@ -124,6 +124,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       throws Exception {
     var user = user("matching", true);
     job(0, "Pune", clock.instant().minusSeconds(5), STRONG, List.of());
+    crawlerSql("UPDATE jobs.jobs SET posted_at=NULL WHERE id=150000");
     optIn(user);
     var saved =
         accounts.transaction(
@@ -143,7 +144,19 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     job(5, "Pune", clock.instant(), STRONG, List.of());
     job(6, "Pune", clock.instant(), STRONG, List.of());
     job(7, "Bengaluru", clock.instant(), STRONG, List.of());
-    crawlerSql("UPDATE jobs.jobs SET updated_at=now() WHERE id=150000");
+    crawlerSql(
+        "UPDATE jobs.jobs SET posted_at='2026-12-07T18:21:00Z', updated_at=now() WHERE id=150000");
+    assertEquals(
+        List.of(BASE + 1),
+        read.alertCandidates(
+                new MatchingJobsRead.Where(),
+                clock.instant().minusSeconds(60).atOffset(ZoneOffset.UTC),
+                BASE - 1,
+                BASE + 1,
+                10)
+            .stream()
+            .map(candidate -> candidate.opening().id())
+            .toList());
     crawlerSql("UPDATE jobs.jobs SET apply_by=DATE '2000-01-01' WHERE id=150005");
     crawlerSql("UPDATE jobs.jobs SET country_codes='{US}' WHERE id=150006");
     db.update(

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -64,19 +65,20 @@ type postal struct {
 }
 
 type ashJob struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	Department     string `json:"department"`
-	Team           string `json:"team"`
-	EmploymentType string `json:"employmentType"`
-	Location       string `json:"location"`
-	IsRemote       bool   `json:"isRemote"`
-	WorkplaceType  string `json:"workplaceType"`
-	JobURL         string `json:"jobUrl"`
-	ApplyURL       string `json:"applyUrl"`
-	HTML           string `json:"descriptionHtml"`
-	Plain          string `json:"descriptionPlain"`
-	Published      string `json:"publishedDate"`
+	ID             string          `json:"id"`
+	Title          string          `json:"title"`
+	Department     string          `json:"department"`
+	Team           string          `json:"team"`
+	EmploymentType string          `json:"employmentType"`
+	Location       string          `json:"location"`
+	IsRemote       bool            `json:"isRemote"`
+	WorkplaceType  string          `json:"workplaceType"`
+	JobURL         string          `json:"jobUrl"`
+	ApplyURL       string          `json:"applyUrl"`
+	HTML           string          `json:"descriptionHtml"`
+	Plain          string          `json:"descriptionPlain"`
+	PublishedAt    json.RawMessage `json:"publishedAt"`
+	PublishedDate  json.RawMessage `json:"publishedDate"`
 	Address        struct {
 		Postal postal `json:"postalAddress"`
 	} `json:"address"`
@@ -90,6 +92,19 @@ type ashJob struct {
 		Summary string `json:"compensationTierSummary"`
 		Salary  string `json:"scrapeableCompensationSalarySummary"`
 	} `json:"compensation"`
+}
+
+func (j ashJob) postedAt() *time.Time {
+	var publishedAt string
+	if json.Unmarshal(j.PublishedAt, &publishedAt) == nil {
+		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(publishedAt)); err == nil {
+			return &t
+		}
+	}
+	// Keep accepting the legacy field, including date-only values.
+	var publishedDate string
+	_ = json.Unmarshal(j.PublishedDate, &publishedDate)
+	return platform.ParseTime(publishedDate)
 }
 
 func (j ashJob) posting() platform.Posting {
@@ -112,7 +127,7 @@ func (j ashJob) posting() platform.Posting {
 		Department:       strings.TrimSpace(j.Department),
 		Team:             strings.TrimSpace(j.Team),
 		ApplyURL:         apply,
-		PostedAt:         platform.ParseTime(j.Published),
+		PostedAt:         j.postedAt(),
 		DescriptionHTML:  j.HTML,
 		DescriptionPlain: plain,
 		Employment:       j.EmploymentType,

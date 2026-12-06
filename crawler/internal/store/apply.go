@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 type existingSource struct {
@@ -120,7 +121,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		seen[p.SourceJobID] = struct{}{}
 		if ex, ok := existing[p.SourceJobID]; ok {
-			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
+			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder, in.Platform)
 			if err != nil {
 				return ApplyResult{}, err
 			}
@@ -242,9 +243,12 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, platformName string) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
+	}
+	if platformName == platform.Ashby && p.PostedAt == nil {
+		p.PostedAt = ex.PostedAt
 	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.PostedAt == nil {
@@ -271,12 +275,28 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	if p.ListSignature == "" {
 		p.ListSignature = ex.ListSignature
 	}
-	if unchanged && ex.Missed == 0 && p.ListSignature == ex.ListSignature {
-		return false, nil
-	}
 	if unchanged {
-		_, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature)
-		return ex.Missed != 0, err
+		if ex.Missed != 0 || p.ListSignature != ex.ListSignature {
+			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature); err != nil {
+				return false, err
+			}
+		}
+		// Publication time is outside the content hash. Write a date-only change
+		// without reapplying this source's other fields to a shared canonical job.
+		if platformName == platform.Ashby && p.PostedAt != nil &&
+			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt)) {
+			_, err := tx.Exec(ctx, `
+				WITH dated AS (
+					UPDATE jobs.jobs SET posted_at = $2, updated_at = now()
+					WHERE id = $1
+					RETURNING id, posted_at
+				)
+				UPDATE jobs.job_search AS s
+				SET posted_on = (dated.posted_at AT TIME ZONE 'UTC')::date
+				FROM dated WHERE s.job_id = dated.id`, ex.JobID, p.PostedAt)
+			return err == nil, err
+		}
+		return ex.Missed != 0, nil
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.job_sources SET

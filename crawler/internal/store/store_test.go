@@ -8,8 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 )
+
+// CrawlTestStore shares the database fixture with external tests that import crawl.
+func CrawlTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
+	s := testStore(t)
+	return s, s.pool
+}
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
