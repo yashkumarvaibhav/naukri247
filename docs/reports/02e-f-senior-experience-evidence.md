@@ -9,7 +9,7 @@ Date 2026-12-06. Branch `task/02e-f-senior-experience-evidence`, based on `8ea95
 - Local check: `gofmt`, `go vet`, and `go test` for `crawler/internal/parse` and `crawler/internal/extract`.
 - Crawler CI for the first evidence pass passed on `a10b7d4`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595754555).
 - The audit fix passed crawler CI on `056a52f`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47596702046) (2m57s): vet, staticcheck, gosec, govulncheck, `go test -race`, the extraction sample, company-calibration timings, and linux/amd64 and linux/arm64 builds. The laptop did not run that test suite. API and web workflows did not run. Java and SQL receipt consumers stay for the combined branch. The live re-extraction below is a proposal, not a run.
-- Executive aliases: Associate and Assistant Vice President, with a space or hyphen, are the AVP calibration cohort. Senior and Executive Vice President stay VP. VP / Director and AVP / VP are in no cohort. Display seniority stays `director+`. The All jobs scorer is unchanged on this branch.
+- Executive aliases passed crawler CI on `423306d`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600380915) (2m36s): vet, staticcheck, gosec, govulncheck, `go test -race`, the extraction sample, company-calibration timings, and linux/amd64 and linux/arm64 builds. The laptop did not run that test suite. Associate and Assistant Vice President, with a space or hyphen, are the AVP calibration cohort. Senior and Executive Vice President stay VP. VP / Director and AVP / VP are in no cohort. Display seniority stays `director+`. The All jobs scorer is unchanged on this branch.
 
 ## Evidence inspected
 
