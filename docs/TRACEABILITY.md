@@ -5,13 +5,12 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## 22d — Scroll-led public homepage
 
-- **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and three explanatory diagrams
-  before JavaScript runs. Home's scroll controller pins stages, advances artwork and card reveals, and
-  connects keyboard- and mouse-operated phase buttons. `landing.spec.ts` checks reversible progress,
-  displayed cards, phase navigation, 360 px layouts, both themes, reduced motion and no JavaScript.
-- **WE-3.** The walkthrough workflow records the built Release G, Release I and candidate Workers
-  at 1280 × 900 and 360 × 900 and packages a portable branch preview. The existing production
-  mobile LCP probe exercises the first render.
+- **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.
+  One sheet moves from the opening through source collection, duplicate collapse and ranking with an example
+  reason. `landing.spec.ts` checks continuity of the same element, all phase states, mouse and keyboard,
+  360 px composition, reversal, reduced motion and no JavaScript.
+- **WE-3.** The walkthrough records the built 22d baseline and candidate Workers at 1280 × 900 and 360 × 900,
+  packages a portable preview and captures both themes. The production mobile LCP probe covers first render.
 - **LJ-7 / LJ-8 / D-045 / D-064.** Home uses the existing totals and freshness path. The signed-out
   HTTP and browser contracts cover aggregate-only disclosure and direct account and Coverage entry.
   [22d review and CI evidence](reports/22d-landing-scroll-redesign.md).

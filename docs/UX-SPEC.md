@@ -77,11 +77,15 @@ approved aggregate path with its existing unavailable state. The illustrations u
 Real listings and account fields stay private, subject to the shared-job exception above.
 Coverage stays in the header and footer. The first render uses the local brand fonts and has no intro.
 
-On large desktop viewports the scene pins under the header while ordinary page scroll advances the
-illustration and card reveals in either direction. Phase buttons scroll to the corresponding cards.
-On small or short viewports, every card stays readable along the ordinary scroll path and light artwork
-motion follows its position in the viewport. Reduced motion and JavaScript-disabled visits show all
-content in place. The initial HTML includes the hero, links and story.
+One example listing is the focal point from the opening through Collect, Merge duplicates and Match.
+In the source view, two employer-source sheets carry the same role. They converge into the listing
+that keeps the employer apply link. The ranked view shows an example reason tied to the profile.
+On large desktop viewports the artwork pins alongside the story while copy scrolls. Phase buttons
+move the document to the equivalent scroll position and the same illustration changes in reverse.
+At 360 px, the actions precede the illustration, which sits below the header during the phases while
+copy stays in ordinary touch scroll. Short viewports, reduced motion and JavaScript-disabled visits
+show the full copy with the opening illustration in flow. The initial HTML includes the hero, links
+and story.
 
 ## 3. Profile flow (PR-1…PR-5)
 

@@ -1,6 +1,24 @@
 # 22d — Scroll-led homepage redesign
 
-## Progress
+## Nisa-reference follow-up
+
+The visual review in the [22d audit](../../../audits/22d-landing-scroll-redesign.md) identified that the
+hero illustration left before Collect. This revision starts from `7862823` and uses the continuity
+described in the [owner's motion reference](../../../research/design/2026-12-06-nisa-reference/README.md).
+
+One authored sample listing persists from the opening. At Collect two source sheets spread out and show
+that they carry the same firmware role. They fold into one sheet at Merge duplicates. At Match, that sheet
+rises above other results and shows an example rank and a C++ skill reason. The controls and normal scroll
+both drive the same progress value. On the phone the actions come first, the illustration briefly holds
+below the navigation as the story advances, and the copy stays in normal document flow. Reduced-motion,
+short and no-JavaScript visits retain the opening illustration and the complete written sequence.
+
+The follow-up comparison captures the built Workers at the same 1280 × 900 and 360 × 900 sizes, with
+the same fixture and Playwright input routines. The baseline is the previous 22d branch tip, `7862823`.
+The existing GitHub Actions workflow also packages the rendered candidate as an interactive offline
+preview in both themes. Exact runs and evidence are pending the current Actions runs.
+
+## Initial 22d progress
 
 - Branch `task/22d-landing-scroll-redesign` starts at Release I `948fe42` on 2026-12-06.
 - Recorded Release G `a049415` and Release I `948fe42` before the redesign, in the built Workers with the same

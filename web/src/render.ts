@@ -231,7 +231,7 @@ function pairScene(
 }
 
 const HOME_PHASES = [
-  ["Collect", "We check employer career sites and hiring systems for openings. Here, two sources carry the same example firmware role."],
+  ["Collect", "We check employer career sites and hiring systems for openings. Here, two sources carry the same example embedded software role."],
   ["Merge duplicates", "The two copies become one listing. We keep the employer’s own apply link."],
   ["Match", "For you ranks jobs using your profile and search preferences. This example ranks first and gives a reason: C++ matches a skill on your profile."],
 ] as const;
@@ -240,10 +240,10 @@ const LISTING_SUBJECT = `<div class="listing-world" aria-hidden="true">
   <div class="listing-orbit"></div>
   <div class="listing-rank-stack"></div>
   <div class="listing-source listing-source-career">
-    <span>Career site</span><strong>Firmware Engineer</strong><i></i>
+    <span>Career site</span><strong>Firmware Developer</strong><i></i>
   </div>
   <div class="listing-source listing-source-ats">
-    <span>Hiring system</span><strong>Firmware Engineer</strong><i></i>
+    <span>Hiring system</span><strong>Firmware Developer</strong><i></i>
   </div>
   <div class="listing-front" data-listing-subject>
     <div class="listing-masthead">
@@ -255,9 +255,9 @@ const LISTING_SUBJECT = `<div class="listing-world" aria-hidden="true">
         <span data-listing-label="opening">Employer listing</span>
         <span data-listing-label="collect">Same opening</span>
         <span data-listing-label="merge">One listing</span>
-        <span data-listing-label="match">01 / For you</span>
+        <span data-listing-label="match">#1 in For you</span>
       </div>
-      <strong class="listing-title">Firmware<br>Engineer</strong>
+      <strong class="listing-title">Firmware<br>Developer</strong>
       <div class="listing-skills"><span>C++</span><span>Embedded systems</span></div>
       <div class="listing-reason" data-listing-reason><strong>Why this job</strong><br>C++ matches a skill on your profile.</div>
       <span class="listing-apply">Employer apply link&nbsp; ↗</span>
