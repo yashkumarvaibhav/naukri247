@@ -32,10 +32,9 @@ test("record Home from the first screen through the footer and back", async ({ b
   const page = await context.newPage();
   const video = page.video()!;
   try {
+    await context.addCookies([{ name: "naukri247_intro", value: "1", url: origin }]);
     await page.goto(origin);
     await page.evaluate(() => document.fonts.ready);
-    const skip = page.getByRole("button", { name: /skip/i });
-    if (await skip.isVisible()) await skip.click();
     await expect(page.locator(".home-hero h1")).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`${revision}-dark-hero.png`) });
     await page.waitForTimeout(900);
@@ -43,10 +42,20 @@ test("record Home from the first screen through the footer and back", async ({ b
     const cdp = mobile ? await context.newCDPSession(page) : null;
     async function scroll(distance: number) {
       if (cdp) {
-        await cdp.send("Input.synthesizeScrollGesture", {
-          x: 170, y: 660, yDistance: -distance, speed: 1000,
-          gestureSourceType: "touch", preventFling: true,
-        });
+        for (let remaining = distance; remaining > 0;) {
+          const step = Math.min(460, remaining);
+          const start = 740;
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 180, y: start }] });
+          for (let frame = 1; frame <= 12; frame++) {
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: "touchMove", touchPoints: [{ x: 180, y: start - (step + 16) * frame / 12 }],
+            });
+            await page.waitForTimeout(22);
+          }
+          await page.waitForTimeout(140);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          remaining -= step;
+        }
       } else {
         await page.mouse.move(viewport.width - 54, 780);
         for (let remaining = distance; Math.abs(remaining) > 0;) {
@@ -72,6 +81,7 @@ test("record Home from the first screen through the footer and back", async ({ b
       await page.waitForTimeout(380);
     }
     await scroll(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY + 16));
+    if (mobile) await scroll(190);
     await expect(page.locator("footer")).toBeInViewport();
     await page.waitForTimeout(750);
     if (!mobile) {
@@ -102,7 +112,7 @@ test("record Home from the first screen through the footer and back", async ({ b
 test("capture the light hero and representative scene in both themes", async ({ page, context }, info) => {
   test.skip(!revision, "Comparison and recording run only in the walkthrough workflow.");
   for (const theme of ["light", "dark"]) {
-    await context.addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
+    await context.addCookies([{ name: "naukri247_theme", value: theme, url: origin }, { name: "naukri247_intro", value: "1", url: origin }]);
     await page.goto("/");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".home-hero h1")).toBeInViewport();
