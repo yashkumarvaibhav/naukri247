@@ -7,7 +7,7 @@ Date 2026-12-06. Branch `task/02e-f-senior-experience-evidence`, based on `8ea95
 - Parser and calibration changes are on this branch only. Zoho connector and For you matching are untouched.
 - Synthetic fixtures cover the inspected employer phrases. No production job body is in git.
 - Local check: `gofmt`, `go vet`, and `go test` for `crawler/internal/parse` and `crawler/internal/extract`.
-- Full crawler CI is GitHub Actions on this branch. The live re-extraction below is a proposal, not a run.
+- Crawler CI passed on `a10b7d4`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595754555) (2m49s): vet, staticcheck, gosec, govulncheck, `go test -race`, the extraction sample, company-calibration timings, and linux/amd64 and linux/arm64 builds. API and web workflows did not run because those paths were not changed. The live re-extraction below is a proposal, not a run.
 
 ## Evidence inspected
 
