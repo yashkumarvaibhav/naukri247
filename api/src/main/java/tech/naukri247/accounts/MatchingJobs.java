@@ -68,8 +68,9 @@ final class MatchingJobs {
     long deadline = System.nanoTime() + BROWSE_WAIT_NANOS;
     Future<Map<Long, BrowseMatch>> result;
     try {
-      result = browseScores.submit(
-          () -> browseRead.execute(status -> scoreBrowse(user, pageIds, deadline)));
+      result =
+          browseScores.submit(
+              () -> browseRead.execute(status -> scoreBrowse(user, pageIds, deadline)));
     } catch (RejectedExecutionException unavailable) {
       return Map.of();
     }
