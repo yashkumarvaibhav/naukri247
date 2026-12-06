@@ -148,7 +148,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         "UPDATE jobs.jobs SET posted_at='2026-12-07T18:21:00Z', updated_at=now() WHERE id=150000");
     assertEquals(
         List.of(BASE + 1),
-        read.alertCandidates(
+        read
+            .alertCandidates(
                 new MatchingJobsRead.Where(),
                 clock.instant().minusSeconds(60).atOffset(ZoneOffset.UTC),
                 BASE - 1,
