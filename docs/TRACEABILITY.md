@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02e-f — Employer experience evidence (planned)
+
+- **EX-10 / D-077 / D-084 / LJ-3 / SF-5.** Verify employer numeric years from titles and descriptions,
+  overall versus narrower requirements, retained provenance, measured estimate cohorts, legacy rows,
+  and the existing signed-in job fact and matching projections.
+
 ## 02c-5 — Ashby posting dates
 
 - **CR-1 / LJ-1 / LJ-11.** The Ashby connector reads `publishedAt` and accepts the compatible

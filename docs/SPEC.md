@@ -520,6 +520,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   estimate from the board's last success when the row was already present at run start and has no pending
   miss. With no evidence, use the Unix epoch. See [release commands](reports/02f-d-last-checked.md).
 
+### Employer-stated experience from title and description (02e-f)
+
+Recognize clear overall experience requirements in the employer's title and description, including
+open-ended and abbreviated years. Keep evidence separate for an overall minimum and for skill-specific,
+preferred or leadership requirements. When credible overall title and description values differ,
+keep their provenance and apply a documented conservative selection rule. Leave uncertain text
+unstated. Numeric employer evidence takes precedence over a title-level estimate. Any new estimate
+cohort must meet the existing evidence gates and keep the estimate label. Test legacy data and
+provide a bounded re-extraction plan for previously stored listings.
+
 ## 5. Data model
 
 - **DM-1 Schemas:** `jobs` (owned by login `naukri247_crawler`: companies, boards, jobs, job_sources,
