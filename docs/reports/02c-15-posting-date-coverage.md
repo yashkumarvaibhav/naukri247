@@ -4,7 +4,8 @@
 
 - Branch `task/02c-15-posting-date-coverage` starts from `2de352578c614cfdb8c60b8e0e25f3250855db05`.
 - Parser, detail, crawl and persistence changes are `76f97365559d00a90676296243edb6b3fe888629`.
-- Crawler GitHub Actions is the relevant check. The run URL and result are in Verification.
+- Crawler GitHub Actions passed on that SHA. The run URL is in Verification.
+- This report is a later docs-only commit. `crawler/`, `data/` and `.github/` are unchanged since the tested SHA.
 - Production rows, seeds, schedules, merge and release stay outside this task.
 
 ## Verified causes
