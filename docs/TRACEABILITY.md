@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 05f — For you experience controls (planned)
+
+- **SF-2 / SF-7 / MA-3a / AL-2.** Verify Profile total and override, old search compatibility,
+  follow-profile and custom range transitions, optional estimated eligibility, unverified evidence,
+  title fit, employer precedence, and matching/digest parity in synthetic CI.
+
 ## 02c-5 — Ashby posting dates
 
 - **CR-1 / LJ-1 / LJ-11.** The Ashby connector reads `publishedAt` and accepts the compatible

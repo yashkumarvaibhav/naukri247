@@ -199,6 +199,14 @@ listeners.
 >
 > _Changing these doesn't change your profile._
 
+### For you experience controls (05f)
+
+Show the effective years and their source alongside the current experience range. Provide a
+**Use profile years** control and a separately labelled **Use estimated experience in filters**
+control. Unverified experience has a short explanation in the ranked result and job detail.
+In Profile, place the current matching total and the existing override near the start of the
+Experience section. Distinguish calculated years from a manual override in both edit and saved views.
+
 ## 5. Job card (U-11) and job page (U-13)
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,

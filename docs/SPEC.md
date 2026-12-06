@@ -620,6 +620,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   05d exposes the existing matching API controls. Qualification eligibility uses the profile. Standalone seniority,
   shift, education level, batch year, notice period, no bond and stipend controls are future work.
 - **SF-5 Hard filters:** jobs that fail an active filter are never shown.
+- **SF-7 Experience source and estimate filter (05f, D-112/D-115).** Show the profile's effective
+  full-time years and make the existing override directly editable from Experience. In For you,
+  make it clear whether the active range follows the current profile or is a custom search range.
+  A follow-profile control restores profile years without clearing other saved settings. Preserve
+  old saved ranges, including deliberately open ends, and keep records without the new option compatible.
+  The **Use estimated experience in filters** option defaults off. When on, use a validated numeric
+  suggestion as an alternate range only for listings without employer-stated years, and apply
+  the active overlap rule. Preserve the estimate label and the separate truly unknown-experience
+  control. Effective default search applies the same eligibility for browsing and digests.
 - **SF-6 Unknown location:** jobs without a location are shown by default with a "Location not stated" tag; a
   filter "Hide jobs without a location" removes them.
 - **05d API:** `GET /api/search/preferences` loads the profile-derived filters and saved records for the session.
@@ -648,6 +657,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
   required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
   Education/batch eligibility (EX-11…EX-14) can be switched on as a hard filter.
+- **MA-3a Experience evidence and bands (05f, D-115).** When experience is unverified for the
+  active range, explain the uncertainty and withhold the Good and Strong bands. Do not use title
+  confidence itself as a measure of fit. A title may indicate a more senior role without providing
+  a defensible years requirement. Inferred fresher friendliness cannot override conflicting
+  employer-wide years.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
 - **MA-5 Fresher-friendly (D-084):** require an employer-stated minimum of 0–1 years, affirmative
