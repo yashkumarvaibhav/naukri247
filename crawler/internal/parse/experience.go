@@ -79,6 +79,9 @@ var (
 	expAbbreviation      = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
 	expClause            = regexp.MustCompile(`[;•·▪\n]|[.!?]\s+|\s+\*\s+`)
 	expBarePreferred     = regexp.MustCompile(`(?i)^(?:preferred|optional|benefits|perks|what we offer)\s*(?::|$)`)
+	titleOptionalBefore  = regexp.MustCompile(`(?i)\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
+	titleOptionalAfter   = regexp.MustCompile(`(?i)^[\s,;:()/-]{0,12}(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus|not (?:required|necessary))\b`)
+	titleUnrelated       = regexp.MustCompile(`(?i)\b(?:celebrating|anniversary)\b`)
 	expBareRequired      = regexp.MustCompile(`(?i)^(?:qualifications|requirements|responsibilities|your (?:role|responsibilities))\s*(?::|$)`)
 	expStandalone        = regexp.MustCompile(`^\s*(?:\d+[.)]\s*)?[-*–—(:]*\s*$`)
 	expDegree            = regexp.MustCompile(`(?i)\b(?:doctorate|ph\.?d\.?|master(?:['’]?s| of (?:science|engineering|technology))|bachelor(?:['’]?s| of (?:science|engineering|technology))|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech)\b`)
@@ -216,7 +219,7 @@ func ParseExperience(title, text string) Experience {
 	if months, stated := titleExp.MinimumMonths(); stated && months >= 24 {
 		twoYearMinimum = true
 	}
-	out := combineExperience(best.exp, titleExp)
+	out := combineExperience(best.exp, best.rank, titleExp)
 	out.HasTwoYearMinimum = twoYearMinimum
 	return out
 }
@@ -238,13 +241,14 @@ func normalizeDurations(s string) string {
 
 // parseTitleYears treats a years amount written in the employer title as
 // employer evidence. Months are left to the description so a contract length
-// in the title is not copied into the experience filter.
+// in the title is not copied into the experience filter. A duration the title
+// itself marks preferred or optional, and a company-age or contract span, is
+// not a job requirement.
 func parseTitleYears(title string) Experience {
 	var choice experienceChoice
 	for _, m := range experienceNumber.FindAllStringSubmatchIndex(title, -1) {
 		before, after := title[:m[0]], title[m[1]:]
-		if invalidNumericPrefix(before) || notExp.MatchString(before) || expOther.MatchString(after) ||
-			companyTenure.MatchString(before) {
+		if titleYearsRejected(before, after) {
 			continue
 		}
 		e := numericExperience(title, m)
@@ -256,14 +260,31 @@ func parseTitleYears(title string) Experience {
 	return choice.exp
 }
 
-// combineExperience keeps the overlap when the title and the description each
-// state an overall range. An empty overlap, or an unresolved description
-// conflict, stays unstated. The original bounds remain on the result.
-func combineExperience(desc, title Experience) Experience {
+func titleYearsRejected(before, after string) bool {
+	nearBefore, nearAfter := before, after
+	if runes := []rune(before); len(runes) > 48 {
+		nearBefore = string(runes[len(runes)-48:])
+	}
+	if runes := []rune(after); len(runes) > 48 {
+		nearAfter = string(runes[:48])
+	}
+	return invalidNumericPrefix(before) || notExp.MatchString(nearBefore) || expOther.MatchString(nearAfter) ||
+		companyTenure.MatchString(nearBefore) || titleUnrelated.MatchString(nearBefore) ||
+		titleOptionalBefore.MatchString(nearBefore) || expOptional.MatchString(nearAfter) ||
+		titleOptionalAfter.MatchString(nearAfter)
+}
+
+// combineExperience overlaps a title range only with a description statement
+// that already won at role or overall rank. A skill, leadership, or other
+// narrower description keeps the title intact. An empty overlap, or an
+// unresolved role-level description conflict, stays unstated.
+func combineExperience(desc Experience, descRank int, title Experience) Experience {
 	switch {
-	case desc.Conflict || !title.Known:
+	case !title.Known:
 		return desc
-	case !desc.Known:
+	case desc.Conflict && descRank >= roleExperience:
+		return desc
+	case !desc.Known || descRank < roleExperience:
 		title.Selected = "title"
 		title.TitleBound = boundOf(title)
 		return title

@@ -163,6 +163,21 @@ func TestCoverageExperienceProvenance(t *testing.T) {
 	}
 }
 
+func TestTitleSkillDoesNotNarrowOverall(t *testing.T) {
+	got := ExtractCoverage("Software Engineer | 4–8 years", "6+ years with Python.", "full-time")
+	facts := got.details()
+	if !got.Exp.Known || got.Exp.Min != 4 || got.Exp.Max != 8 || got.Exp.MaxNil || got.Suggested != nil ||
+		got.Exp.Selected != "title" || got.Exp.DescBound.Present || got.ExpSource != "title" ||
+		facts.ExpMin == nil || facts.ExpMin.Value != 4 || facts.ExpMax == nil || facts.ExpMax.Value != 8 ||
+		!facts.EmployerNumericExperience {
+		t.Fatalf("skill narrowed filter %+v source %s facts %+v %+v", got.Exp, got.ExpSource, facts.ExpMin, facts.ExpMax)
+	}
+	crossed := ExtractCoverage("Software Engineer | 4 to 8 Years", "6+ years of experience.", "full-time")
+	if !crossed.Exp.Known || crossed.Exp.Min != 6 || crossed.Exp.Max != 8 || crossed.Exp.Selected != "intersection" || crossed.Suggested != nil {
+		t.Fatalf("role intersection %+v", crossed.Exp)
+	}
+}
+
 func TestTitleAndDescriptionProvenance(t *testing.T) {
 	got := ExtractCoverage(
 		"Software Engineer | 4 to 8 Years",

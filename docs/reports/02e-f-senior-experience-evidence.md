@@ -7,7 +7,8 @@ Date 2026-12-06. Branch `task/02e-f-senior-experience-evidence`, based on `8ea95
 - Parser and calibration changes are on this branch only. Zoho connector and For you matching are untouched.
 - Synthetic fixtures cover the inspected employer phrases. No production job body is in git.
 - Local check: `gofmt`, `go vet`, and `go test` for `crawler/internal/parse` and `crawler/internal/extract`.
-- Crawler CI passed on `a10b7d4`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595754555) (2m49s): vet, staticcheck, gosec, govulncheck, `go test -race`, the extraction sample, company-calibration timings, and linux/amd64 and linux/arm64 builds. API and web workflows did not run because those paths were not changed. The live re-extraction below is a proposal, not a run.
+- Crawler CI for the first evidence pass passed on `a10b7d4`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595754555). The audit fix below is covered by the later crawler run recorded in this section.
+- The laptop did not run the test suite for the audit fix. API and web workflows are unchanged. Java and SQL receipt consumers stay for the combined branch. The live re-extraction below is a proposal, not a run.
 
 ## Evidence inspected
 
@@ -37,7 +38,7 @@ Overall work, industry, total, and "Total/Overall Experience Required" outrank a
 
 A year amount in the title is employer evidence, including `yrs` and a span whose unit is written on both ends. Word forms through twenty are read. Months in a title are ignored.
 
-When the title and the description each state a range, the filter is their overlap. The selected value is `title`, `description`, or `intersection`. An empty overlap stays unstated. A conflict already present in the description is not replaced by the title. `details.experience_provenance` is stored when the title contributed a bound.
+A title range overlaps the description only when that description statement won at role or overall rank. A skill, leadership, or preferred description leaves the title range as stated: "4–8 years" in the title stays 4–8 beside "6+ years with Python". The selected value is `title`, `description`, or `intersection`. An empty overlap stays unstated. A role-level conflict already present in the description is not replaced by the title. A title duration marked preferred, optional, or not required is not a requirement, and neither is a contract length or a company-age span. `details.experience_provenance` is stored when the title contributed a bound.
 
 Display seniority is unchanged (`director+` for these executive titles). Calibration uses separate cohorts: `vp`, `avp`, `director`, and `head`. A title that mixes one of those with senior, lead/staff, principal, manager, or another executive rank is in no cohort. "VP / Senior Principal" and "Lead Java Developer - Vice President" are mixed. "Senior Vice President" is `vp`. "Director of Engineering" is `director`.
 
@@ -63,6 +64,9 @@ Synthetic fixtures, previously empty under those phrases, now return:
 | Title "3 - 5 yrs. experiance" | unstated | 3–5, source `title` |
 | 14–20 total, plus people management and development | unstated | 14–20 |
 | "four to eight" / "fourteen to twenty", with a preferred higher figure | unstated | 4–8 / 14–20 |
+| Title 4–8 beside only "6+ years with Python" | would become 6–8 | 4–8, source `title` |
+| Title 4–8 beside "6+ years of experience" | — | 6–8, `intersection` |
+| Title marked preferred, optional, or a contract / company-age span | would be required | unstated |
 | "VP / Senior Principal" with no number | unstated | unstated |
 
 The archived 30-description sample stayed at precision 1.000, with the same 7 experience hits before and after. Company-ladder cost still sees six cohorts from its fixed title list. "Director of" is the `director` cohort, not a mixed title.

@@ -142,10 +142,11 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   percentiles of those minima. This also permits entry, mid and other recognised cohorts with sufficient company
   evidence. Below five, the 2026-12-02 global receipt applies where one exists. VP, AVP, director, and head/chief
   have no global receipt, so they stay unstated until that company's own sample qualifies.
-- An overall title range and an overall description range that both exist become the overlap of the two.
-  The filter stays empty when the overlap is empty. `details.experience_provenance` keeps `selected`
-  (`title`, `description`, or `intersection`) and the original bounds. Skill-specific, leadership, and
-  preferred durations do not replace that overall figure. Employer numbers still outrank a suggestion.
+- A title range overlaps the description only when the description's winning statement is role-level
+  or overall. The filter stays empty when that overlap is empty. A skill-specific, leadership, or
+  preferred description leaves the title range unchanged. `details.experience_provenance` keeps `selected`
+  (`title`, `description`, or `intersection`) and the original bounds. A title duration marked
+  preferred or optional is not stored as the requirement. Employer numbers still outrank a suggestion.
 - Company receipts use method `company ladder nearest-rank middle half`, one evidence employer, the number of
   contributing posts and the UTC run date when written. An identical receipt retains its date. Suggestions are
   separate from employer experience, `experience_min` / `experience_max` and `fresher_friendly`.

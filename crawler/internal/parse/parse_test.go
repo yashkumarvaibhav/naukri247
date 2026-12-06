@@ -172,6 +172,21 @@ func TestSeniorExperienceEvidence(t *testing.T) {
 			min:   5, max: 8, selected: "intersection", titleMin: 4, descMin: 5, descOpen: true,
 		},
 		{
+			title: "Software Engineer | 4 to 8 Years",
+			text:  "6+ years of experience.",
+			min:   6, max: 8, selected: "intersection", titleMin: 4, descMin: 6, descOpen: true,
+		},
+		{
+			title: "Software Engineer | 4–8 years",
+			text:  "6+ years with Python.",
+			min:   4, max: 8, selected: "title", titleMin: 4,
+		},
+		{
+			title: "Engineering Manager | 12-18 years",
+			text:  "15+ years of industry experience. 8+ years of experience with Python.",
+			min:   15, max: 18, selected: "intersection", titleMin: 12, descMin: 15, descOpen: true,
+		},
+		{
 			title: "ASIC Design Verification Engineer - 5 years to 13Years - Bangalore",
 			min:   5, max: 13, selected: "title", titleMin: 5,
 		},
@@ -214,6 +229,52 @@ func TestSeniorExperienceEvidence(t *testing.T) {
 	}
 	if got := ParseExperience("Senior Engineer", "Requirements: 2-4 years of experience. 5+ years of relevant experience."); !got.Conflict || got.Known {
 		t.Fatalf("different overall ranges stay unresolved %+v", got)
+	}
+	if got := ParseExperience("Engineer | 4-8 years", "Requirements: 2-4 years of experience. 5+ years of relevant experience."); !got.Conflict || got.Known || got.Selected != "" {
+		t.Fatalf("title range must not paper over a role conflict %+v", got)
+	}
+}
+
+func TestTitleScopeAndOptionalDurations(t *testing.T) {
+	skill := ParseExperience("Software Engineer | 4–8 years", "6+ years with Python.")
+	if !skill.Known || skill.Conflict || skill.Min != 4 || skill.Max != 8 || skill.MaxNil ||
+		skill.Selected != "title" || skill.DescBound.Present || !skill.TitleBound.Present || skill.TitleBound.Min != 4 || skill.TitleBound.Max != 8 {
+		t.Fatalf("skill duration narrowed the title %+v", skill)
+	}
+	leadership := ParseExperience("Software Engineer | 4-8 years", "6+ years of people management.")
+	if !leadership.Known || leadership.Min != 4 || leadership.Max != 8 || leadership.Selected != "title" || leadership.DescBound.Present {
+		t.Fatalf("leadership duration narrowed the title %+v", leadership)
+	}
+	pythonPhrase := ParseExperience("Software Engineer | 4-8 years", "6+ years of experience with Python.")
+	if !pythonPhrase.Known || pythonPhrase.Min != 4 || pythonPhrase.Max != 8 || pythonPhrase.Selected != "title" {
+		t.Fatalf("experience-with-Python narrowed the title %+v", pythonPhrase)
+	}
+	required := ParseExperience("Software Engineer | 4 to 8 Years", "")
+	if !required.Known || required.Min != 4 || required.Max != 8 || required.Selected != "title" || required.DescBound.Present {
+		t.Fatalf("required title suffix %+v", required)
+	}
+	emptyOverlap := ParseExperience("Engineer | 2-4 years", "10+ years of experience.")
+	if emptyOverlap.Known || !emptyOverlap.Conflict || emptyOverlap.Selected != "conflict" ||
+		!emptyOverlap.TitleBound.Present || emptyOverlap.TitleBound.Min != 2 || emptyOverlap.TitleBound.Max != 4 ||
+		!emptyOverlap.DescBound.Present || emptyOverlap.DescBound.Min != 10 || !emptyOverlap.DescBound.Open {
+		t.Fatalf("overall ranges that do not overlap %+v", emptyOverlap)
+	}
+	for _, title := range []string{
+		"Backend Engineer (4-8 years preferred)",
+		"Platform Engineer, 6+ years, preferred",
+		"Data Engineer - 6+ years optional",
+		"Nice to have: 4-8 years",
+		"Site Reliability Engineer (5+ years, not required)",
+		"Data Engineer - 2 year contract",
+		"Celebrating 40 years of innovation",
+	} {
+		if got := ParseExperience(title, ""); got.Known || got.Selected != "" || got.TitleBound.Present {
+			t.Errorf("%q became a requirement %+v", title, got)
+		}
+	}
+	kept := ParseExperience("Backend Engineer (8+ years preferred)", "5-7 years of experience.")
+	if !kept.Known || kept.Min != 5 || kept.Max != 7 || kept.Selected != "" || kept.TitleBound.Present {
+		t.Fatalf("preferred title replaced the description %+v", kept)
 	}
 	if ParseSalary("3+ years of experience", "").Known {
 		t.Fatal("years are not salary")
