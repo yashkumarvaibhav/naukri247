@@ -163,6 +163,46 @@ func TestCoverageExperienceProvenance(t *testing.T) {
 	}
 }
 
+func TestTitleSkillDoesNotNarrowOverall(t *testing.T) {
+	got := ExtractCoverage("Software Engineer | 4–8 years", "6+ years with Python.", "full-time")
+	facts := got.details()
+	if !got.Exp.Known || got.Exp.Min != 4 || got.Exp.Max != 8 || got.Exp.MaxNil || got.Suggested != nil ||
+		got.Exp.Selected != "title" || got.Exp.DescBound.Present || got.ExpSource != "title" ||
+		facts.ExpMin == nil || facts.ExpMin.Value != 4 || facts.ExpMax == nil || facts.ExpMax.Value != 8 ||
+		!facts.EmployerNumericExperience {
+		t.Fatalf("skill narrowed filter %+v source %s facts %+v %+v", got.Exp, got.ExpSource, facts.ExpMin, facts.ExpMax)
+	}
+	crossed := ExtractCoverage("Software Engineer | 4 to 8 Years", "6+ years of experience.", "full-time")
+	if !crossed.Exp.Known || crossed.Exp.Min != 6 || crossed.Exp.Max != 8 || crossed.Exp.Selected != "intersection" || crossed.Suggested != nil {
+		t.Fatalf("role intersection %+v", crossed.Exp)
+	}
+}
+
+func TestTitleAndDescriptionProvenance(t *testing.T) {
+	got := ExtractCoverage(
+		"Software Engineer | 4 to 8 Years",
+		"5+ years of experience in Software Development, 3+ years of experience in C++.",
+		"full-time",
+	)
+	facts := got.details()
+	if !got.Exp.Known || got.Exp.Min != 5 || got.Exp.Max != 8 || got.Suggested != nil ||
+		!facts.EmployerNumericExperience || facts.ExperienceProvenance == nil ||
+		facts.ExperienceProvenance.Selected != "intersection" ||
+		facts.ExperienceProvenance.Title == nil || facts.ExperienceProvenance.Title.MinYears != 4 ||
+		facts.ExperienceProvenance.Title.MaxYears == nil || *facts.ExperienceProvenance.Title.MaxYears != 8 ||
+		facts.ExperienceProvenance.Description == nil || facts.ExperienceProvenance.Description.MinYears != 5 ||
+		facts.ExperienceProvenance.Description.MaxYears != nil {
+		t.Fatalf("provenance exp %+v fact %+v", got.Exp, facts.ExperienceProvenance)
+	}
+	titleOnly := ExtractCoverage("ASIC Design Verification Engineer - 5 years to 13Years", "", "full-time")
+	titleFacts := titleOnly.details()
+	if titleOnly.ExpSource != "title" || !titleFacts.EmployerNumericExperience ||
+		titleFacts.ExpMin == nil || titleFacts.ExpMin.Value != 5 || titleFacts.ExpMin.Source != "title" ||
+		titleFacts.ExpMax == nil || titleFacts.ExpMax.Value != 13 {
+		t.Fatalf("title evidence %+v source %s facts %+v %+v", titleOnly.Exp, titleOnly.ExpSource, titleFacts.ExpMin, titleFacts.ExpMax)
+	}
+}
+
 func TestCoverageSeparatesSkillEvidence(t *testing.T) {
 	text := `About us
 We use Redis and we go through Python reports.

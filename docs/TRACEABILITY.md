@@ -38,6 +38,18 @@ the code is and which tests prove it. Auditors check it against the code._
   the signed-in `published_jobs.description` column and the title/company preview projection.
   [Report and repair plan](reports/02c-6-zoho-job-descriptions.md)
 
+## 02e-f — Employer experience evidence
+
+- **EX-10 / D-077 / D-084 / LJ-3 / SF-5.** `parse.ParseExperience` recovers overall title and description
+  years, does not let a skill, leadership, or preferred duration narrow a title range, and records
+  `details.experience_provenance` when the title contributes. `estimateCohort` separates VP, AVP,
+  director, and head/chief; mixed technical titles and cohorts below the existing sample gates stay
+  unstated. Employer years still precede `suggested_experience`. Extraction version 4 refreshes stored
+  rows. `TestSeniorExperienceEvidence`, `TestTitleScopeAndOptionalDurations`,
+  `TestTitleSkillDoesNotNarrowOverall`, `TestTitleAndDescriptionProvenance`,
+  `TestExecutiveCohortsNeedTheirOwnEvidence`, and the existing re-extract and matching projections
+  cover it. [Report](reports/02e-f-senior-experience-evidence.md)
+
 ## 02c-5 — Ashby posting dates
 
 - **CR-1 / LJ-1 / LJ-11.** The Ashby connector reads `publishedAt` and accepts the compatible

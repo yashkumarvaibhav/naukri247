@@ -528,6 +528,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   estimate from the board's last success when the row was already present at run start and has no pending
   miss. With no evidence, use the Unix epoch. See [release commands](reports/02f-d-last-checked.md).
 
+### Employer-stated experience from title and description (02e-f)
+
+Recognize clear overall experience requirements in the employer's title and description, including
+open-ended and abbreviated years. Keep evidence separate for an overall minimum and for skill-specific,
+preferred or leadership requirements. When a title range and a description statement of role or overall rank both exist, keep their
+provenance and apply the overlap of the two ranges. A skill-specific, leadership, or preferred
+description does not narrow that title range. An empty overlap, or an unresolved role-level conflict
+inside the description, stays unstated, and the original bounds stay in `details.experience_provenance`.
+A duration the title marks preferred or optional is not a requirement. Leave uncertain text
+unstated. Numeric employer evidence takes precedence over a title-level estimate. Any new estimate
+cohort must meet the existing evidence gates and keep the estimate label. Test legacy data and
+provide a bounded re-extraction plan for previously stored listings.
+
 ## 5. Data model
 
 - **DM-1 Schemas:** `jobs` (owned by login `naukri247_crawler`: companies, boards, jobs, job_sources,

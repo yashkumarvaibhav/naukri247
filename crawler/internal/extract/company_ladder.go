@@ -37,7 +37,7 @@ func NewCompanyLadder(started time.Time) *CompanyLadder {
 }
 
 func (l *CompanyLadder) Observe(companyID int64, title, jobType string, years int) {
-	cohort, ok := titleSeniority(title, jobType)
+	cohort, ok := estimateCohort(title, jobType)
 	if !ok || conflictingTitle(title) || years < 0 || years > maxYears {
 		return
 	}
@@ -175,8 +175,11 @@ func (l *CompanyLadder) RefreshSuggestion(companyID int64, title, jobType string
 	}
 	var candidate *SuggestedExperience
 	if !hasYears && !stored.Numeric && stored.EarlyCue == nil {
-		cohort, _ := titleSeniority(title, jobType)
-		if offered := l.suggestion(companyID, cohort); offered != nil {
+		cohort, ok := estimateCohort(title, jobType)
+		if !ok || conflictingTitle(title) {
+			cohort = ""
+		}
+		if offered := l.suggestion(companyID, cohort); cohort != "" && offered != nil {
 			text, err := readText()
 			if err != nil {
 				return nil, false, err

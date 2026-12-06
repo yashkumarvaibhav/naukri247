@@ -134,11 +134,19 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
 - `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`.
-- **Company calibration (D-084).** At the start of each database-backed crawl and re-extraction, the crawler reads
+- **Company calibration (D-084, 02e-f).** At the start of each database-backed crawl and re-extraction, the crawler reads
   canonical open jobs with `employer_numeric_experience: true` and a stored minimum year. It groups them by
-  company ID and unambiguous title cohort. A cohort with five or more posts uses the nearest-rank 25th and 75th
+  company ID and unambiguous title cohort. VP, AVP, director, and head/chief are separate cohorts. A title that
+  mixes one of those with a different technical rank, including "VP / Senior Principal", is not in any cohort.
+  A cohort with five or more posts uses the nearest-rank 25th and 75th
   percentiles of those minima. This also permits entry, mid and other recognised cohorts with sufficient company
-  evidence. Below five, the 2026-12-02 global receipt applies where one exists.
+  evidence. Below five, the 2026-12-02 global receipt applies where one exists. VP, AVP, director, and head/chief
+  have no global receipt, so they stay unstated until that company's own sample qualifies.
+- A title range overlaps the description only when the description's winning statement is role-level
+  or overall. The filter stays empty when that overlap is empty. A skill-specific, leadership, or
+  preferred description leaves the title range unchanged. `details.experience_provenance` keeps `selected`
+  (`title`, `description`, or `intersection`) and the original bounds. A title duration marked
+  preferred or optional is not stored as the requirement. Employer numbers still outrank a suggestion.
 - Company receipts use method `company ladder nearest-rank middle half`, one evidence employer, the number of
   contributing posts and the UTC run date when written. An identical receipt retains its date. Suggestions are
   separate from employer experience, `experience_min` / `experience_max` and `fresher_friendly`.

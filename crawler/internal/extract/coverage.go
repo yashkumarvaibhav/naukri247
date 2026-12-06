@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted experience or skill rules change.
-const Version = 3
+const Version = 4
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -71,6 +71,9 @@ func extractExperience(title, text, jobType, structured string, secs jd.Sections
 		r.EarlyCareerCue = parse.StructuredExperienceCue(r.structuredExp)
 	} else {
 		r.Exp = parse.ParseExperience(title, text)
+		if r.Exp.Selected == "title" && !r.Exp.DescBound.Present {
+			r.ExpSource = "title"
+		}
 	}
 	r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
 	// Derive eligibility from the employer statement before creating any
@@ -89,8 +92,9 @@ func extractExperience(title, text, jobType, structured string, secs jd.Sections
 		r.Seniority, r.SeniorityConfidence = seniority(title, jobType, r.Exp)
 	}
 	if !r.Exp.Known && !r.Exp.Conflict && cue == "" && !contradicts && !conflictingTitle(title) {
-		cohort, _ := titleSeniority(title, jobType)
-		return r, cohort
+		if cohort, ok := estimateCohort(title, jobType); ok {
+			return r, cohort
+		}
 	}
 	return r, ""
 }
@@ -226,7 +230,26 @@ func (r Coverage) details() Details {
 	if r.structuredExp != "" {
 		d.StructuredExperience = &strFact{Value: r.structuredExp, Source: "api", Confidence: "high"}
 	}
+	if r.Exp.TitleBound.Present {
+		d.ExperienceProvenance = &experienceProvenance{
+			Selected:    r.Exp.Selected,
+			Title:       provenanceBound(r.Exp.TitleBound),
+			Description: provenanceBound(r.Exp.DescBound),
+		}
+	}
 	return d
+}
+
+func provenanceBound(bound parse.YearBound) *provenanceSpan {
+	if !bound.Present {
+		return nil
+	}
+	span := &provenanceSpan{MinYears: bound.Min}
+	if !bound.Open {
+		maxYears := bound.Max
+		span.MaxYears = &maxYears
+	}
+	return span
 }
 
 // CoverageDetails replaces only versioned facts and retains other archived
@@ -256,7 +279,7 @@ func (r Coverage) CoverageDetails(previous []byte) ([]byte, error) {
 
 var coverageKeys = []string{
 	"seniority", "exp_min", "exp_max", "exp_months_min", "exp_months_max",
-	"employer_numeric_experience", "employer_early_career_cue", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
+	"employer_numeric_experience", "employer_early_career_cue", "experience_provenance", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
 	"skills_required", "skills_preferred", "skill_years",
 }
 
