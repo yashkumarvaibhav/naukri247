@@ -1,0 +1,2 @@
+{"boards": 122, "exit_code": 0, "http_requests": 537, "http_statuses": {"200": 530, "401": 1, "404": 4, "422": 2}, "phase": "w4", "wall_seconds": 922.98, "workers": 4}
+{"boards": 118, "exit_code": 0, "http_requests": 396, "http_statuses": {"200": 394, "422": 2}, "phase": "w8", "wall_seconds": 642.784, "workers": 8}
