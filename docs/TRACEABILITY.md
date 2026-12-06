@@ -61,11 +61,12 @@ the code is and which tests prove it. Auditors check it against the code._
 - **EX-10 / D-077 / D-084 / LJ-3 / SF-5.** `parse.ParseExperience` recovers overall title and description
   years, does not let a skill, leadership, or preferred duration narrow a title range, and records
   `details.experience_provenance` when the title contributes. `estimateCohort` separates VP, AVP,
-  director, and head/chief; mixed technical titles and cohorts below the existing sample gates stay
+  director, and head/chief. Associate and Assistant Vice President are AVP. Mixed executive grades
+  such as VP / Director and AVP / VP are in no cohort. Mixed technical titles and cohorts below the existing sample gates stay
   unstated. Employer years still precede `suggested_experience`. Extraction version 4 refreshes stored
   rows. `TestSeniorExperienceEvidence`, `TestTitleScopeAndOptionalDurations`,
   `TestTitleSkillDoesNotNarrowOverall`, `TestTitleAndDescriptionProvenance`,
-  `TestExecutiveCohortsNeedTheirOwnEvidence`, and the existing re-extract and matching projections
+  `TestExecutiveCohortsNeedTheirOwnEvidence`, `TestExecutiveGradeAliases`, and the existing re-extract and matching projections
   cover it. [Report](reports/02e-f-senior-experience-evidence.md)
 
 ## 02c-5 — Ashby posting dates

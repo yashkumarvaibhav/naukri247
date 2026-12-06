@@ -136,7 +136,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`.
 - **Company calibration (D-084, 02e-f).** At the start of each database-backed crawl and re-extraction, the crawler reads
   canonical open jobs with `employer_numeric_experience: true` and a stored minimum year. It groups them by
-  company ID and unambiguous title cohort. VP, AVP, director, and head/chief are separate cohorts. A title that
+  company ID and unambiguous title cohort. VP, AVP, director, and head/chief are separate cohorts.
+  Associate Vice President and Assistant Vice President, including a hyphen between the words, are AVP.
+  Senior and Executive Vice President are VP. A title that mixes executive grades, such as "VP / Director"
+  or "AVP / VP", is not in any cohort. Repeated labels of one grade stay together. A title that
   mixes one of those with a different technical rank, including "VP / Senior Principal", is not in any cohort.
   A cohort with five or more posts uses the nearest-rank 25th and 75th
   percentiles of those minima. This also permits entry, mid and other recognised cohorts with sufficient company
