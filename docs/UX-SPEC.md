@@ -71,6 +71,12 @@ The first screen explains where the jobs come from and how users apply. It prese
 qualifying freshness, direct account entry and Coverage. The role-group, collection and experience
 scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
 
+India tech jobs come from the career sites and hiring systems the catalog tracks. Personal matching
+and For you follow sign-in. Applications stay on employer sites. Counts and freshness come from the
+approved aggregate path with its existing unavailable state. The illustrations use authored labels.
+Real listings and account fields stay private, subject to the shared-job exception above.
+Coverage stays in the header and footer. The first render uses the local brand fonts and has no intro.
+
 On large desktop viewports the scene pins under the header while ordinary page scroll advances the
 illustration and card reveals in either direction. Phase buttons scroll to the corresponding cards.
 On small or short viewports, every card stays readable along the ordinary scroll path and light artwork

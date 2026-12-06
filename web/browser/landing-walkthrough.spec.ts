@@ -61,10 +61,10 @@ test("record Home from the first screen through the footer and back", async ({ b
       } else {
         await page.mouse.move(viewport.width - 54, 780);
         for (let remaining = distance; Math.abs(remaining) > 0;) {
-          const step = Math.sign(remaining) * Math.min(110, Math.abs(remaining));
+          const step = Math.sign(remaining) * Math.min(78, Math.abs(remaining));
           await page.mouse.wheel(0, step);
           remaining -= step;
-          await page.waitForTimeout(45);
+          await page.waitForTimeout(68);
         }
       }
       await page.waitForTimeout(250);
@@ -119,10 +119,10 @@ test("capture the light hero and representative scene in both themes", async ({ 
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".home-hero h1")).toBeInViewport();
     if (theme === "light") await page.screenshot({ path: info.outputPath(`${revision}-light-hero.png`) });
-    await page.locator("#how").evaluate((el) => {
+    await page.locator("#how").evaluate((el, extra) => {
       const header = document.querySelector(".header")!.getBoundingClientRect().height;
-      window.scrollBy({ top: el.getBoundingClientRect().top - header + 465, behavior: "instant" });
-    });
+      window.scrollBy({ top: el.getBoundingClientRect().top - header + extra, behavior: "instant" });
+    }, info.project.name === "mobile-360" ? 0 : 465);
     await page.waitForTimeout(250);
     await page.screenshot({ path: info.outputPath(`${revision}-${theme}-scene.png`) });
   }
@@ -150,8 +150,12 @@ test("package an interactive copy of candidate Home for branch review", async ({
       .replace(/<form method="post" action="\/theme">[\s\S]*?<\/form>/, `<a class="btn tiny" href="home-${other}.html">${other === "light" ? "Light" : "Dark"} theme</a>`);
     await writeFile(`${output}/home-${theme}.html`, html);
   }
-  await writeFile(output + "/README.txt", "Open home-dark.html or home-light.html in a browser. This copy uses the Actions fixture's aggregate totals. Theme links switch the local file. Account, Coverage and policy links lead to the live site. The recordings and checks exercise the actual branch Worker in Actions.
-");
+  await writeFile(output + "/README.txt", [
+    "Open home-dark.html or home-light.html in a browser.",
+    "This copy uses the Actions fixture's aggregate totals. Theme links switch the local file.",
+    "Account, Coverage and policy links lead to the live site.",
+    "The recordings and checks exercise the actual branch Worker in Actions.",
+  ].join("\n"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
     const page = await context.newPage();
