@@ -3,7 +3,10 @@
 ## Progress
 
 - Implemented and added regression coverage on `task/05g-all-jobs-match-score` from `ecdd033`.
-- GitHub Actions verification pending.
+- Standalone web and Maven checks passed on `e8b99bbb1b54403d1066a0c082ec06d7732da19e`.
+  The connected development Worker passed. The production Worker run then exposed a sign-out test
+  that assumed one exact sign-in URL. The revised test checks the sign-out response, revoked session,
+  scrubbed history and public preview.
 
 ## Behavior
 
@@ -23,20 +26,36 @@
   Share previews, job links and the saved catalog use the existing public facts.
 - The company receipt validator accepts `vp`, `avp`, `director`, and `head` with the company-ladder
   method, one employer, at least five posts and valid date and bounds. SQL uses the same cohort
-  list. Display seniority and the fixed global receipts are independent of those cohorts.
+  list. The previously accepted company cohorts remain supported. Display seniority and the fixed
+  global receipts are independent of the company receipt cohorts.
 
 ## Verification
 
 - Push the task branch to run `api (task)` and `web (task)`. The API workflow runs Maven with
   isolated PostgreSQL, including the published views, and runs the connected Playwright suites.
   The web workflow runs the unit suite, typecheck, Worker build and standalone browser checks.
-- `MatchingJobsIntegrationTest` covers same-input scores and evidence, reactive profile input,
+- `MatchingJobsIntegrationTest` covers same-input scores and evidence, scores after a profile change,
   known mismatches, first and second Browse pages, query filtering, scoring-only failure and
   session boundaries. Its executive fixtures check SQL eligibility against Java evaluation for
   all four company-only cohorts and verify score parity through both HTTP list endpoints.
-- `for-you.spec.ts` exercises both views, saved and working-copy filters, paging, a Profile save,
+- `for-you.spec.ts` exercises both views, saving and editing default filters, paging, a Profile save,
   session loss, sign-out history and the anonymous preview at 360 and 1280 px.
-- `jobs-fallback.spec.ts` checks that the saved catalog renders unscored cards during a jobs outage.
+- `jobs-fallback.spec.ts` checks that the saved catalog renders unscored cards for a ready profile
+  during a jobs outage.
+
+## GitHub Actions evidence
+
+- `npm test` passed 121 unit tests on `e8b99bbb1b54403d1066a0c082ec06d7732da19e`.
+  `npm run typecheck`, `npm run build` and the private-build inspection passed. The web job
+  passed 32 standalone browser cases, four production cold-cache cases and the mobile landing
+  performance check. [Web run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599369185)
+- The first API run surfaced two fixture assertions and a change to the scorer's band contract.
+  The next commit corrected the assertions and applied the mismatch badge cap at the Browse
+  annotation boundary. [First API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599062278)
+- The integrated crawler passed vet, staticcheck, gosec, govulncheck, the race suite, the extraction
+  sample, company calibration checks, and Linux `amd64` and `arm64` builds on
+  `1eb4b967e51bdaacd89ff741dfaf925ebbc648f2`. The crawler and data tree are identical at the later
+  05g commits. [Crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47599062270)
 
 ## Release scope
 

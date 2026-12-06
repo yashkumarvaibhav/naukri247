@@ -748,8 +748,11 @@ test("All jobs updates visible scores after a Profile save and clears them on se
   await page.goto("/jobs?q=Platform+Engineer");
   await expect(card.locator(".match-score")).toBeVisible();
   await page.locator(".account-menu summary").click();
+  const signout = page.waitForResponse(response => response.url() === ORIGIN + "/api/auth/signout" && response.request().method() === "POST");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL("/signin");
+  expect((await signout).status()).toBe(200);
+  await expect(page).toHaveURL(/\/signin(?:\?|$)/);
+  expect((await page.request.get("/api/auth/me")).status()).toBe(401);
   await page.goBack();
   await expect(page.locator("[data-browse-match]")).toHaveCount(0);
   const preview = await page.request.get("/jobs/9002");
