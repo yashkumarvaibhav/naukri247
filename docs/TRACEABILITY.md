@@ -3,6 +3,11 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-22 Recruitee queue verifier
+
+- **CR-1 / CR-9.** The 02c-17 verifier at `1d28d10` now carries the audited Recruitee reader. `platform/recruitee` still reads `GET https://{company}.recruitee.com/api/offers.xml`. The root may be `offers`, or `hash` with exactly one direct `offers` child. Any other root, a second offers container, or trailing content still fails the document, so an incomplete observation does not close stored jobs. The reader and `recruitee_test.go` are byte-identical to audited `3417739` and release `d8b76c7`. The 02c-17 runner is unchanged. No migration, seed edit, queue edit, or new runner.
+  [Task report](reports/02c-22-recruitee-queue-verifier.md)
+
 ## 02c-17 Parallel board verification
 
 - **CR-5.** The batch calls the existing `seeds verify` first-witness path, without `--count-tech`.
