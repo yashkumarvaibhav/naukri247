@@ -21,10 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: release-g
-            ref: a049415e78486eb5e016a3629852036e655e4d86
-          - name: release-i
-            ref: 948fe42e3c4dd38ad8d6659150aaaa980ddaf08f
+          - name: baseline-22d
+            ref: 786282308826cae0a954337375bd5c5f3f5fbdc8
           - name: candidate
             ref: ${{ github.sha }}
     defaults:

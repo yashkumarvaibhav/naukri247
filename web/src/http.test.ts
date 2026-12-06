@@ -197,9 +197,9 @@ test("the public home renders its explanation and entry links on the first reque
   assert.match(html, /href="\/#how">How it works/);
   assert.match(html, /href="\/#years">Experience/);
   assert.match(html, /href="\/coverage">Coverage/);
-  assert.match(html, /scene-art-rings[\s\S]*scene-art-sheets[\s\S]*scene-art-panels/);
+  assert.match(html, /data-listing-subject[\s\S]*scene-art-rings[\s\S]*scene-art-panels/);
   assert.match(html, /<h2 id="serve-title">Software and chips\.<\/h2>/);
-  assert.match(html, /<h2 id="how-title">Collected, then kept once\.<\/h2>/);
+  assert.match(html, /<h2 id="how-title">From employer sites to For you\.<\/h2>/);
   assert.match(html, /<h2 id="years-title">Years that overlap\.<\/h2>/);
   assert.match(html, /<h3>Collect<\/h3>[\s\S]*<h3>Merge duplicates<\/h3>[\s\S]*<h3>Match<\/h3>/);
   assert.doesNotMatch(html, /class="intro"|class="card"|Every tech job|Every career page|all tech jobs|daily digest/i);

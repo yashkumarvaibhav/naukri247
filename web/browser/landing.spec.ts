@@ -10,12 +10,12 @@ async function expectStory(page: Page): Promise<void> {
   await expect(serve.getByRole("heading", { level: 2 })).toHaveText("Software and chips.");
   await expect(serve.getByRole("heading", { level: 3 })).toHaveText(["Software & IT", "Chips & Electronics"]);
   const flow = page.getByRole("region", { name: "How it works" });
-  await expect(flow.getByRole("heading", { level: 2 })).toHaveText("Collected, then kept once.");
+  await expect(flow.getByRole("heading", { level: 2 })).toHaveText("From employer sites to For you.");
   await expect(flow.getByRole("heading", { level: 3 })).toHaveText(["Collect", "Merge duplicates", "Match"]);
   const years = page.getByRole("region", { name: "Experience" });
   await expect(years.getByRole("heading", { level: 2 })).toHaveText("Years that overlap.");
   await expect(years.getByRole("heading", { level: 3 })).toHaveText(["A stated range", "Not stated"]);
-  await expect(page.locator(".scene-art")).toHaveCount(3);
+  await expect(page.locator(".scene-art")).toHaveCount(2);
   await expect(page.locator(".intro, main a.card, main .cards")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText(/every tech job|every career page|all tech jobs|daily digest/i);
 }
@@ -71,7 +71,7 @@ for (const theme of ["dark", "light"] as const) {
       expect(await page.evaluate(() => ({
         headline: document.fonts.check('500 44px "Bricolage Grotesque"'),
         body: document.fonts.check('400 18px "DM Sans"'),
-        overflow: Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .home-hero, .pair, .pair-visual, .pair-card, .home-graphic, .peach"))
+        overflow: Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .home-hero, .pair, .pair-visual, .pair-card, .listing-story, .listing-steps, .peach"))
           .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.tagName),
       }))).toEqual({ headline: true, body: true, overflow: [] });
       const heroSize = await page.locator(".home-hero h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -88,7 +88,8 @@ for (const theme of ["dark", "light"] as const) {
       if (motion === "reduce") {
         await expectStaticStory(page);
       } else {
-        await expect(page.locator(".pair[data-motion]")).toHaveCount(3);
+        await expect(page.locator(".pair[data-motion]")).toHaveCount(2);
+        await expect(page.locator(".listing-story")).toHaveAttribute("data-listing-motion", desktop ? "desktop" : "touch");
         await expect(page.locator(".pair-stage").first()).toHaveCSS("position", desktop ? "sticky" : "relative");
       }
       expect(external).toEqual([]);
@@ -128,7 +129,11 @@ test("home is static and keeps native navigation and theme with JavaScript disab
 });
 
 async function expectStaticStory(page: Page): Promise<void> {
-  await expect(page.locator(".pair-steps:visible")).toHaveCount(0);
+  await expect(page.locator(".pair-steps:visible, .listing-controls:visible")).toHaveCount(0);
+  await expect(page.locator(".listing-stage, .listing-track").filter({ visible: true })).toHaveCount(2);
+  await expect(page.locator(".listing-step")).toHaveCount(3);
+  for (const step of await page.locator(".listing-step").all()) await expect(step).toBeVisible();
+  await expect(page.locator(".listing-steps")).toContainText("C++ matches a skill on your profile");
   for (const stage of await page.locator(".pair-stage").all()) {
     await expect(stage).toHaveCSS("position", "relative");
   }
@@ -142,10 +147,10 @@ async function expectStaticStory(page: Page): Promise<void> {
 test("scroll drives the pinned stages and phase controls work with mouse and keyboard", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "Pinned scenes use the roomy desktop viewport.");
   await page.goto("/");
-  await expect(page.locator(".pair[data-motion=pinned]")).toHaveCount(3);
+  await expect(page.locator(".pair[data-motion=pinned]")).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
   const header = await page.locator(".header").evaluate((element) => element.getBoundingClientRect().height);
-  for (const [id, art] of [["serve", ".domain-ring i"], ["how", ".sheet-input"], ["years", ".range-board"]] as const) {
+  for (const [id, art] of [["serve", ".domain-ring i"], ["years", ".range-board"]] as const) {
     const scene = page.locator("#" + id);
     const stage = scene.locator(".pair-stage");
     const changedArt = scene.locator(art).first();
@@ -168,25 +173,54 @@ test("scroll drives the pinned stages and phase controls work with mouse and key
     await expect.poll(progress).toBeLessThan(0.03);
     await expect(firstReveal).toHaveCSS("opacity", "0");
   }
+});
+
+test("one desktop listing travels from the opening through Collect, Merge and Match", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "Desktop presentation and phase controls.");
+  await page.goto("/");
+  await expect(page.locator(".listing-story")).toHaveAttribute("data-listing-motion", "desktop");
+  await page.evaluate(() => document.fonts.ready);
+  const world = page.locator(".listing-world");
+  const sheet = world.locator("[data-listing-subject]");
+  const transform = () => sheet.evaluate((element) => getComputedStyle(element).transform);
+  const atOpening = await transform();
+  const sameSheet = await sheet.elementHandle();
+  await expect(sheet).toBeInViewport();
+  await expect(world).toHaveAttribute("data-phase-state", "opening");
   await page.locator('nav a[href="/#how"]').click();
-  const how = page.locator("#how");
-  const last = how.getByRole("button", { name: "Match" });
-  const first = how.getByRole("button", { name: "Collect", exact: true });
-  await last.click();
-  await expect(last).toHaveAttribute("aria-pressed", "true");
-  await expect(how.locator(".pair-card").last()).toHaveCSS("opacity", "1");
-  await first.focus();
+  await expect(world).toHaveAttribute("data-phase-state", "collect");
+  await expect.poll(transform).not.toBe(atOpening);
+  await expect(sheet).toBeInViewport();
+  await expect(world.locator('[data-listing-label="collect"]')).toBeVisible();
+  await expect(world.locator(".listing-source").first()).toHaveCSS("opacity", "1");
+
+  const controls = page.getByRole("group", { name: "How it works phases" });
+  const merge = controls.getByRole("button", { name: "Merge duplicates" });
+  await merge.click();
+  await expect(merge).toHaveAttribute("aria-pressed", "true");
+  await expect(world.locator(".listing-source").last()).toHaveCSS("opacity", "0");
+  await expect(world.locator('[data-listing-label="merge"]')).toBeVisible();
+  const match = controls.getByRole("button", { name: "Match" });
+  await match.focus();
   await page.keyboard.press("Enter");
-  await expect(first).toHaveAttribute("aria-pressed", "true");
-  await expect(first).toBeFocused();
-  await expect(how.locator(".pair-card").last()).toHaveCSS("opacity", "0");
+  await expect(match).toHaveAttribute("aria-pressed", "true");
+  await expect(match).toBeFocused();
+  await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", "1");
+  await expect(world.locator("[data-listing-reason]")).toBeInViewport();
+  await expect(world.locator("[data-listing-reason]")).toContainText("C++ matches a skill on your profile");
+
+  await page.mouse.move(1150, 620);
+  await page.mouse.wheel(0, -500);
+  await expect(world).toHaveAttribute("data-phase-state", "merge");
+  await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", "0");
+  await controls.getByRole("button", { name: "Collect", exact: true }).click();
+  await expect(world).toHaveAttribute("data-phase-state", "collect");
+  await expect(world.locator(".listing-source").first()).toHaveCSS("opacity", "1");
+  expect(await sameSheet.evaluate((element) => element === document.querySelector("[data-listing-subject]"))).toBe(true);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expectStaticStory(page);
-  const art = how.locator(".sheet-input").first();
-  const still = await art.evaluate((element) => getComputedStyle(element).transform);
-  await page.mouse.wheel(0, 300);
-  await expect(art).toHaveCSS("transform", still);
+  await expect.poll(transform).toBe(atOpening);
 });
 
 test("the narrow layout moves its illustration during document scroll and keeps the cards readable", async ({ page }, info) => {
@@ -205,4 +239,27 @@ test("the narrow layout moves its illustration during document scroll and keeps 
   await expect.poll(() => stage.evaluate((el) => Number(el.style.getPropertyValue("--scene-progress")))).toBeGreaterThan(0.15);
   await expect(ring).not.toHaveCSS("transform", start);
   await expect(serve.locator(".pair-card").last()).toHaveCSS("opacity", "1");
+});
+
+test("the phone keeps the opening listing through the touch layout and reverses its states", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-360", "360 px composition.");
+  await page.goto("/");
+  const story = page.locator(".listing-story");
+  await expect(story).toHaveAttribute("data-listing-motion", "touch");
+  await expect(story.locator(".listing-track")).toHaveCSS("position", "sticky");
+  await expect(story.locator(".listing-controls")).toBeHidden();
+  const world = story.locator(".listing-world");
+  await expect(world).toHaveAttribute("data-phase-state", "opening");
+  await expect(story.locator("[data-listing-subject]")).toBeInViewport();
+  for (const [index, phase] of [[0, "collect"], [1, "merge"], [2, "match"], [1, "merge"], [0, "collect"]] as const) {
+    await page.locator("#how-phase-" + index).evaluate((step) => {
+      const world = document.querySelector(".listing-world")!.getBoundingClientRect();
+      const header = document.querySelector(".header")!.getBoundingClientRect().height;
+      window.scrollBy({ top: step.getBoundingClientRect().top - world.height - header - 44, behavior: "instant" });
+    });
+    await expect(world).toHaveAttribute("data-phase-state", phase);
+    await expect(story.locator("[data-listing-subject]")).toBeInViewport();
+    await expect(page.locator("#how-phase-" + index + " p")).toBeInViewport();
+    await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", phase === "match" ? "1" : "0");
+  }
 });

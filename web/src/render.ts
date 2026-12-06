@@ -190,10 +190,6 @@ const HOME_ART = {
   rings: `<div class="domain-ring domain-ring-software"><i></i><span>Software<br>&amp; IT</span></div>
     <div class="domain-ring domain-ring-hardware"><i></i><span>Chips &amp;<br>Electronics</span></div>
     <span class="ring-overlap">Both</span>`,
-  sheets: `<div class="sheet-input"><span>Career site</span><i></i><i></i></div>
-    <div class="sheet-input"><span>Hiring system</span><i></i><i></i></div>
-    <div class="sheet-result"><span>One listing</span><small>Employer apply link</small></div>
-    <div class="sheet-match"><span>For you</span><small>Profile &amp; preferences</small></div>`,
   panels: `<div class="range-board">
       <div class="range-scale"><span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span></div>
       <div class="range-row"><span>Employer</span><div class="range-track"><i>4–7</i></div></div>
@@ -234,21 +230,52 @@ function pairScene(
     </section>`;
 }
 
+const HOME_PHASES = [
+  ["Collect", "We check employer career sites and hiring systems for openings. Here, two sources carry the same example firmware role."],
+  ["Merge duplicates", "The two copies become one listing. We keep the employer’s own apply link."],
+  ["Match", "For you ranks jobs using your profile and search preferences. This example ranks first and gives a reason: C++ matches a skill on your profile."],
+] as const;
+
+const LISTING_SUBJECT = `<div class="listing-world" aria-hidden="true">
+  <div class="listing-orbit"></div>
+  <div class="listing-rank-stack"></div>
+  <div class="listing-source listing-source-career">
+    <span>Career site</span><strong>Firmware Engineer</strong><i></i>
+  </div>
+  <div class="listing-source listing-source-ats">
+    <span>Hiring system</span><strong>Firmware Engineer</strong><i></i>
+  </div>
+  <div class="listing-front" data-listing-subject>
+    <div class="listing-masthead">
+      <span class="listing-wordmark">naukri<b>24x7</b></span>
+      <span>Example listing</span>
+    </div>
+    <div class="listing-body">
+      <div class="listing-status">
+        <span data-listing-label="opening">Employer listing</span>
+        <span data-listing-label="collect">Same opening</span>
+        <span data-listing-label="merge">One listing</span>
+        <span data-listing-label="match">01 / For you</span>
+      </div>
+      <strong class="listing-title">Firmware<br>Engineer</strong>
+      <div class="listing-skills"><span>C++</span><span>Embedded systems</span></div>
+      <div class="listing-reason" data-listing-reason><strong>Why this job</strong><br>C++ matches a skill on your profile.</div>
+      <span class="listing-apply">Employer apply link&nbsp; ↗</span>
+    </div>
+  </div>
+</div>`;
+
 export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, stats: HomeStats, now: number): string {
   const serve = pairScene("serve", "What we serve", "rings", "Software and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
     ["Software & IT", "CSE and IT roles across company career pages."],
     ["Chips & Electronics", "Hardware, silicon, and electronics roles."],
   ]);
-  const how = pairScene("how", "How it works", "sheets", "Collected, then kept once.", "Career sites and hiring systems, checked for openings. The same posting is kept once.", [
-    ["Collect", "We check career sites and hiring systems for openings."],
-    ["Merge duplicates", "Repeat postings become one listing with the employer’s apply link."],
-    ["Match", "Your skills and search preferences help rank jobs in <strong>For you</strong>."],
-  ]);
   const years = pairScene("years", "Experience", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
     ["A stated range", "The endpoints count. A listing of 4–7 years matches a search from 5 to 6."],
     ["Not stated", "Jobs with no stated range stay in the list unless you untick that box."],
   ]);
-  const main = `<section class="home-hero" aria-labelledby="landing-title">
+  const main = `<div class="listing-story">
+    <section class="home-hero" aria-labelledby="landing-title">
       <div class="home-copy">
         <h1 id="landing-title">Tech jobs in India. <span>Matched to you.</span></h1>
         <p class="lede">We bring together listings from employer career sites. Sign in to see jobs matched to your profile, then apply on the employer’s site.</p>
@@ -260,16 +287,21 @@ export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, sta
           ${homeTotals(snapshot, stats, now)}
         </div>
       </div>
-      <div class="home-graphic" aria-hidden="true">
-        <div class="home-sources"><span>Career sites</span><span>Hiring systems</span></div>
-        <div class="home-merge"></div>
-        <div class="home-index"><span class="wordmark">naukri<span>24x7</span></span><small>One listing per opening</small></div>
-        <div class="home-route"></div>
-        <div class="home-result"><div><strong>For you</strong><small>Ranked for your profile</small></div><span>Employer<br>apply link&nbsp;↗</span></div>
-      </div>
     </section>
+    <div class="listing-track">
+      <div class="listing-stage">
+        ${LISTING_SUBJECT}
+        <div class="listing-controls" role="group" aria-label="How it works phases" hidden>
+          ${HOME_PHASES.map(([name], index) => `<button type="button" data-phase="${index}" aria-pressed="false" aria-controls="how-phase-${index}">${name}</button>`).join("")}
+        </div>
+      </div>
+    </div>
+    <section class="pair listing-steps" id="how" aria-label="How it works">
+      <h2 id="how-title">From employer sites to For you.</h2>
+      ${HOME_PHASES.map(([name, body], index) => `<article class="listing-step" id="how-phase-${index}"><h3>${name}</h3><p>${body}</p></article>`).join("")}
+    </section>
+    </div>
     ${serve}
-    ${how}
     ${years}
     <section class="peach" aria-labelledby="landing-close">
       <h2 id="landing-close">Find the roles that fit.</h2>

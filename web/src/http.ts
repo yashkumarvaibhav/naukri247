@@ -185,19 +185,30 @@ const LANDING_MOTION = `(function(){
   const header=home.querySelector(".header");
   const reduce=matchMedia("(prefers-reduced-motion: reduce)");
   const desktop=matchMedia("(min-width: 1051px) and (min-height: 760px)");
+  const touch=matchMedia("(min-height: 650px)");
   const clamp=value=>Math.min(1,Math.max(0,value));
-  const scenes=Array.from(home.querySelectorAll(".pair"),element=>({
-    element,
-    stage:element.querySelector(".pair-stage"),
-    copy:element.querySelector(".pair-copy"),
-    visual:element.querySelector(".pair-visual"),
-    art:element.querySelector(".scene-art"),
-    controls:element.querySelector(".pair-steps"),
-    buttons:Array.from(element.querySelectorAll("[data-phase]")),
-    cards:Array.from(element.querySelectorAll(".pair-card")),
-    progress:null,
-    phase:-1
-  }));
+  const story=home.querySelector(".listing-story");
+  const world=story.querySelector(".listing-world");
+  const controls=story.querySelector(".listing-controls");
+  const steps=Array.from(story.querySelectorAll(".listing-step"));
+  const buttons=Array.from(controls.querySelectorAll("button"));
+  const labels=["opening","collect","merge","match"];
+  let listingProgress=-1;
+  const scenes=Array.from(home.querySelectorAll(".pair-stage"),stage=>{
+    const element=stage.closest(".pair");
+    return {
+      element,
+      stage,
+      copy:element.querySelector(".pair-copy"),
+      visual:element.querySelector(".pair-visual"),
+      art:element.querySelector(".scene-art"),
+      controls:element.querySelector(".pair-steps"),
+      buttons:Array.from(element.querySelectorAll("[data-phase]")),
+      cards:Array.from(element.querySelectorAll(".pair-card")),
+      progress:null,
+      phase:-1
+    };
+  });
   let top=0;
   let frame=0;
   let needsLayout=true;
@@ -205,6 +216,15 @@ const LANDING_MOTION = `(function(){
   function configure(){
     top=header.offsetHeight;
     home.style.setProperty("--home-header",top+"px");
+    const mode=reduce.matches?"":desktop.matches?"desktop":touch.matches?"touch":"";
+    if(mode)story.dataset.listingMotion=mode;
+    else {
+      delete story.dataset.listingMotion;
+      delete world.dataset.phaseState;
+      world.removeAttribute("style");
+      listingProgress=-1;
+    }
+    controls.hidden=mode!=="desktop";
     const anchor=location.hash.slice(1);
     const anchored=firstLayout&&scenes.find(scene=>
       scene.element.id===anchor&&Math.abs(scene.element.getBoundingClientRect().top-top)<90);
@@ -231,6 +251,41 @@ const LANDING_MOTION = `(function(){
     });
     if(anchored)anchored.element.scrollIntoView({behavior:"instant"});
   }
+  function readingLine(){
+    const available=innerHeight-top;
+    return story.dataset.listingMotion==="desktop"
+      ? top+available*0.36
+      : top+Math.min(available*0.78,world.offsetHeight+48);
+  }
+  function readListing(){
+    if(!story.dataset.listingMotion)return -1;
+    const line=readingLine();
+    const positions=steps.map(step=>step.getBoundingClientRect().top);
+    // Arrive at each pose when its copy meets the reading line; use the
+    // preceding part of the scroll for the transformation in either direction.
+    return positions.reduce((progress,position,index)=>{
+      const distance=index===0?Math.min(410,innerHeight*0.46):positions[index]-positions[index-1];
+      return progress+clamp((line-position)/Math.max(1,distance)+1);
+    },0);
+  }
+  function drawListing(value){
+    const progress=Number(value.toFixed(3));
+    if(progress<0||progress===listingProgress)return;
+    listingProgress=progress;
+    const ease=x=>x*x*(3-2*x);
+    const gather=ease(clamp(progress));
+    const merge=ease(clamp(progress-1));
+    const rank=ease(clamp(progress-2));
+    world.style.setProperty("--listing-progress",String(progress));
+    world.style.setProperty("--gather",String(gather));
+    world.style.setProperty("--merge",String(merge));
+    world.style.setProperty("--rank",String(rank));
+    world.style.setProperty("--copies",String((0.83+gather*0.17)*(1-clamp((merge-0.58)/0.42))));
+    const phase=Math.min(3,Math.floor(progress+0.2));
+    if(world.dataset.phaseState===labels[phase])return;
+    world.dataset.phaseState=labels[phase];
+    buttons.forEach((button,index)=>button.setAttribute("aria-pressed",String(index+1===phase)));
+  }
   function update(){
     frame=0;
     if(needsLayout){
@@ -238,6 +293,7 @@ const LANDING_MOTION = `(function(){
       configure();
     }
     if(reduce.matches)return;
+    const listing=readListing();
     const progress=scenes.map(scene=>{
       if(scene.element.dataset.motion==="pinned"){
         const bounds=scene.element.getBoundingClientRect();
@@ -246,6 +302,7 @@ const LANDING_MOTION = `(function(){
       const art=scene.art.getBoundingClientRect();
       return clamp((innerHeight-art.top)/Math.max(1,innerHeight-top+art.height*0.24));
     });
+    drawListing(listing);
     scenes.forEach((scene,index)=>{
       const value=progress[index];
       const p=Number(value.toFixed(3));
@@ -270,6 +327,22 @@ const LANDING_MOTION = `(function(){
     needsLayout=true;
     schedule();
   }
+  buttons.forEach((button,index)=>{
+    button.addEventListener("click",()=>{
+      if(story.dataset.listingMotion!=="desktop")return;
+      const target=steps[index].getBoundingClientRect().top;
+      window.scrollTo({top:scrollY+target-readingLine()+2,behavior:"smooth"});
+    });
+  });
+  scenes.forEach(scene=>scene.buttons.forEach((button,index)=>{
+    button.addEventListener("click",()=>{
+      if(scene.element.dataset.motion!=="pinned")return;
+      const bounds=scene.element.getBoundingClientRect();
+      const travel=bounds.height-scene.stage.offsetHeight;
+      const progress=0.025+0.945*index/(scene.buttons.length-1);
+      window.scrollTo({top:scrollY+bounds.top-top+travel*progress,behavior:"smooth"});
+    });
+  }));
   scenes.forEach(scene=>scene.buttons.forEach((button,index)=>{
     button.addEventListener("click",()=>{
       if(scene.element.dataset.motion!=="pinned")return;
@@ -283,6 +356,7 @@ const LANDING_MOTION = `(function(){
   window.addEventListener("resize",resize,{passive:true});
   reduce.addEventListener("change",resize);
   desktop.addEventListener("change",resize);
+  touch.addEventListener("change",resize);
   if("ResizeObserver" in window)new ResizeObserver(resize).observe(header);
   document.fonts?.ready.then(resize);
   requestAnimationFrame(schedule);
