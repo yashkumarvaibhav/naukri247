@@ -78,7 +78,9 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 `python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
 
-The push-confirmation revision `d2e3326` passed as crawler (task) run [47647284289](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47647284289). The Teamtailor label revision is proved by the next task-branch crawler run on this commit. That run is `crawler (task)`. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. A task-branch run does not authorize an install.
+Crawler Actions on `5b711e7830d703db3772a2d4d6dab5fb6498cbe7`: success. The enrollment fixtures passed, including the registry keys `teamtailor:73strings`, `teamtailor:bearingpointindia`, and `teamtailor:carcutter`, a kept regional label, an exact custom host, and rejection of API, decoy, and conflicting hosts. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47648073110
+
+That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
 
 ## What this does not do
 
