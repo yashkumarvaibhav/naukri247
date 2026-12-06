@@ -15,6 +15,14 @@ the code is and which tests prove it. Auditors check it against the code._
   HTTP and browser contracts cover aggregate-only disclosure and direct account and Coverage entry.
   [22d review and CI evidence](reports/22d-landing-scroll-redesign.md).
 
+## 02c-19 Recruitee live envelope
+
+- **CR-1 / CR-9 / CR-17.** No reader, fixture, seed, migration or schedule change. Tether and Framestore still
+  fail closed with `recruitee response is not an offers document`. The 02c-9 pass parsed both official
+  `/api/offers.xml` documents, and the later crawls received HTTP 200 without a challenge flag, but the saved
+  evidence does not include the encoding declaration or root tag. The shared crawl lock was held, so those
+  two responses were not fetched again. [Task report](reports/02c-19-recruitee-live-envelope.md)
+
 ## 02c-14 Recruitee and Teamtailor integration
 
 - **CR-1 / CR-2 / CR-9 / CR-17.** Both readers use the shared HTTP client. `platform/recruitee` still reads
