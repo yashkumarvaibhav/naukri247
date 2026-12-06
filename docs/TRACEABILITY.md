@@ -136,6 +136,30 @@ the code is and which tests prove it. Auditors check it against the code._
 - **AL-2.** `AlertPublisherIntegrationTest` checks that a repaired posting date after opt-in
   leaves the old job out of the actual digest candidate window. [Report and refresh plan](reports/02c-5-ashby-posting-dates.md)
 
+## 02c-15 — Freshteam, Zoho Recruit and Keka posting dates
+
+- **CR-1 / CR-7 / CR-8 / CR-10 / LJ-1 / AL-2.** Freshteam `datePosted` accepts the public
+  `YYYY-MM-DD hh:mm:ss UTC` timestamp. Zoho `Detail` copies `Date_Opened` from the matching
+  public record without replacing list text or a date the list already supplied. Keka
+  `publishedOn` still uses the absolute timestamp, and a year-1 sentinel stays unknown.
+  A normal crawl fills a null date only from a list or from a detail page it already
+  fetches for a new or changed listing. `--recover-publication-dates` is the bounded pass
+  that omits `If-None-Match` and reads a detail for an already-known Freshteam or Zoho
+  listing with no date. An ordinary failure of that optional page does not truncate the
+  board. A rate, robots or challenge response still stops the board, and a truncated or
+  failed board does not confirm closure. The date-only write fills only a null canonical
+  `posted_at` and the search date. Known dates, canonical IDs and `first_seen_at` stay put,
+  including when a later response omits the date or repeats the sentinel. A 304 does not
+  invent a date. Digest selection still uses `first_seen_at` (`MatchingJobsRead`).
+  `TestParsePublicationTime`, `TestFreshteamPublicationDate`, `TestDetailPublicationDate`,
+  `TestPublishedOnSentinelStaysUnknown`, `TestPublicationDateNeedsDetail`,
+  `TestFreshteamFetchesOnlyNewOrChangedIndiaDetails`,
+  `TestFreshteamFullReadFillsNullPublicationDate`, `TestZohoDetailFillsNullPublicationDate`
+  and `TestKekaSentinelStaysUnknownAndRealDateFillsNull` cover valid, absent, malformed and
+  sentinel inputs, repeated ordinary crawls of a known undated listing, the explicit
+  recovery path, and the null-date repair.
+  [Report and recovery proposal](reports/02c-15-posting-date-coverage.md)
+
 ## 22b — Public landing page
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the first-screen product explanation,

@@ -73,9 +73,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 }
 
 // Detail reads one public job page when the list did not include a usable
-// description. The requested id has to be the only matching record. A missing,
+// description, and when a stored null publication date has to be read from
+// Date_Opened. The requested id has to be the only matching record. A missing,
 // empty, mismatched or unreadable payload returns an error and does not change
 // the posting, so a later crawl can keep the description it already stored.
+// A list that already has description text keeps that text. A list date is not
+// replaced. A missing or unparseable Date_Opened stays unknown.
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
 	id := ""
 	if p != nil {
@@ -102,8 +105,24 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
+	// Date_Opened is the publication date when this record includes it. A list
+	// that already has a date keeps that date. An unusable value stays unknown.
+	filledDate := false
+	if p.PostedAt == nil {
+		if posted := platform.ParseTime(record.DateOpened); posted != nil {
+			p.PostedAt = posted
+			filledDate = true
+		}
+	}
+	if !p.NeedsDetail {
+		// The list already supplied the description. Do not replace it.
+		return nil
+	}
 	plain := htmltext.ToText(record.Description)
 	if strings.TrimSpace(plain) == "" {
+		if filledDate {
+			p.PostedAt = nil
+		}
 		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
 	}
 	p.DescriptionHTML = record.Description

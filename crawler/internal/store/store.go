@@ -216,6 +216,8 @@ type SourceInfo struct {
 	ViaAgency         bool
 	ApplyBy           *time.Time
 	Details           []byte
+	// PostedMissing is true when the canonical job has no publication date.
+	PostedMissing bool
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -239,7 +241,8 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       s.requisition_id, s.apply_url, s.apply_url_norm,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
-		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version
+		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version,
+		       j.posted_at IS NULL
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -262,6 +265,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
 			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
 			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details, &info.ExtractionVersion,
+			&info.PostedMissing,
 		); err != nil {
 			return nil, err
 		}

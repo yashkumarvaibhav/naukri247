@@ -54,19 +54,24 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	Client       *httpclient.Client
-	Applier      Applier
-	Seeds        []seed.Board
-	Platform     string
-	Board        string
-	Limit        int
-	JSONL        string
-	Decisions    string
-	BaseURL      string
-	WorkdayPages int
-	SRPages      int
-	CareerPages  int
-	Out          io.Writer
+	Client    *httpclient.Client
+	Applier   Applier
+	Seeds     []seed.Board
+	Platform  string
+	Board     string
+	Limit     int
+	JSONL     string
+	Decisions string
+	// RecoverPublicationDates is an explicit bounded pass. It omits
+	// If-None-Match and may read one detail page for an already stored
+	// Freshteam or Zoho listing whose publication date is null. A normal
+	// crawl does not add that request.
+	RecoverPublicationDates bool
+	BaseURL                 string
+	WorkdayPages            int
+	SRPages                 int
+	CareerPages             int
+	Out                     io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
 	// CountTech reports every confirmed India tech posting and its job type.
@@ -492,9 +497,10 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 			}
 		}
 		pb := boardOf(b, opt)
-		// A decisions file has to see every current posting, so this run does not
-		// send If-None-Match. A 304 board would contribute no rows.
-		if opt.Decisions == "" {
+		// A decisions file has to see every current posting, and a publication-date
+		// recovery has to see a full list, so those runs do not send If-None-Match.
+		// A 304 board would contribute no rows.
+		if opt.Decisions == "" && !opt.RecoverPublicationDates {
 			pb.ETag = etag
 		}
 		return finish(ctx, opt, b, src, pb, companyID, boardID, history, enc)
@@ -520,6 +526,20 @@ var errEmptyPortal = errors.New("empty careers portal")
 type sourceHistory struct {
 	sources  map[string]store.SourceInfo
 	excluded map[string]bool
+}
+
+// publicationDateNeedsDetail reports that this list record cannot carry the
+// publication date. Only an explicit recovery pass may fetch the detail for
+// that reason. A normal crawl keeps the pre-02c-15 detail conditions.
+func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
+	switch platformName {
+	case platform.Freshteam:
+		return true
+	case platform.ZohoRecruit:
+		return p.PostedAt == nil
+	default:
+		return false
+	}
 }
 
 func usesListSignatures(b seed.Board) bool {
@@ -638,6 +658,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if listSignature != "" {
 			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
 		}
+		// Date-only detail reads are not part of a normal crawl. A stored null
+		// stays null until the explicit recovery pass, including when the detail
+		// would succeed. Keka's date is on the list. A 304 returns before this loop.
+		recoverDate := !wantText && opt.RecoverPublicationDates && seen && info.PostedMissing &&
+			publicationDateNeedsDetail(b.Platform, p)
+		if recoverDate {
+			wantText = true
+		}
 		hasPlain := !p.NeedsDetail
 		if wantText {
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
@@ -646,7 +674,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				if ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
 				}
-				res.Truncated = true
+				// An optional date read can fail without discarding a complete
+				// list. A required description read still leaves the board truncated,
+				// so closure does not treat that observation as complete.
+				if !recoverDate {
+					res.Truncated = true
+				}
 				if !seen {
 					if d.NeedsJD {
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}

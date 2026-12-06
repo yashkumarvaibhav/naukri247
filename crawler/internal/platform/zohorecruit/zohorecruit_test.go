@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -335,6 +336,60 @@ func TestDetailPayloadBecomesPlainText(t *testing.T) {
 			}
 			if len(hits.paths()) != 1 || hits.paths()[0] != wantPath {
 				t.Fatalf("paths %v want %s", hits.paths(), wantPath)
+			}
+		})
+	}
+}
+
+func TestDetailPublicationDate(t *testing.T) {
+	const id = "7826000000090105"
+	known := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, records, listPlain, wantPlain, wantDate string
+		needs                                         bool
+		keepKnown                                     bool
+	}{
+		{
+			name:      "list text keeps description and takes the detail date",
+			records:   `[{"id":"7826000000090105","Date_Opened":"2024-05-16","Job_Description":"<p>Detail text that must not replace the list.</p>"}]`,
+			listPlain: "List description stays.", wantPlain: "List description stays.", wantDate: "2024-05-16",
+		},
+		{
+			name:      "missing date stays unknown",
+			records:   `[{"id":"7826000000090105","Job_Description":"<p>Detail text that must not replace the list.</p>"}]`,
+			listPlain: "List description stays.", wantPlain: "List description stays.",
+		},
+		{
+			name:      "malformed date stays unknown",
+			records:   `[{"id":"7826000000090105","Date_Opened":"16 May 2024","Job_Description":"<p>Detail text.</p>"}]`,
+			listPlain: "List description stays.", wantPlain: "List description stays.",
+		},
+		{
+			name: "known list date is not replaced", keepKnown: true,
+			records:   `[{"id":"7826000000090105","Date_Opened":"2024-05-16","Job_Description":"<p>Detail text.</p>"}]`,
+			listPlain: "List description stays.", wantPlain: "List description stays.", wantDate: "2026-01-02",
+		},
+		{
+			name: "empty list description copies both", needs: true,
+			records:   `[{"id":"7826000000090105","Date_Opened":"2024-05-16","Job_Description":"<p>Recovered detail.</p>"}]`,
+			wantPlain: "Recovered detail.", wantDate: "2024-05-16",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := serve(t, "/jobs/Careers/"+id+"/"+Slug("Senior Full Stack Engineer"), 200, detailPage(t, tc.records))
+			p := platform.Posting{SourceJobID: id, Title: "Senior Full Stack Engineer", DescriptionPlain: tc.listPlain, NeedsDetail: tc.needs}
+			if tc.keepKnown {
+				p.PostedAt = &known
+			}
+			err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: "bcssarl.zohorecruit.in"}, &p)
+			if err != nil || p.DescriptionPlain != tc.wantPlain || p.NeedsDetail {
+				t.Fatalf("plain %q needs %v err %v", p.DescriptionPlain, p.NeedsDetail, err)
+			}
+			switch {
+			case tc.wantDate == "" && p.PostedAt != nil:
+				t.Fatalf("stored %v", p.PostedAt)
+			case tc.wantDate != "" && (p.PostedAt == nil || p.PostedAt.UTC().Format("2006-01-02") != tc.wantDate):
+				t.Fatalf("posted %v want %s", p.PostedAt, tc.wantDate)
 			}
 		})
 	}

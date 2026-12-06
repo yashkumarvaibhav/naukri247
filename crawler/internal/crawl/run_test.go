@@ -1319,10 +1319,26 @@ func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 			if signature == "" || signature == history["IND123"].ListSignature {
 				t.Fatalf("pass %d must persist a new signature", run)
 			}
-			history["IND123"] = store.SourceInfo{Stored: true, JobType: "full-time", ListSignature: signature}
+			history["IND123"] = store.SourceInfo{Stored: true, JobType: "full-time", ListSignature: signature, PostedMissing: true}
 		}
 	}
 	if details.Load() != 2 {
 		t.Fatalf("detail requests=%d", details.Load())
+	}
+	// A stored null date does not add a detail on a normal crawl. The explicit
+	// recovery pass reads it once, and the next normal crawl does not repeat it.
+	summary, err := Run(context.Background(), Options{
+		Client: client, Applier: &fakeApply{known: history}, BaseURL: server.URL, Out: io.Discard,
+		Seeds: boards, RecoverPublicationDates: true,
+	})
+	if err != nil || summary.BoardsTruncated != 0 || summary.BoardsFailed != 0 ||
+		len(summary.BoardEffort) != 1 || summary.BoardEffort[0].Requests != 2 || details.Load() != 3 {
+		t.Fatalf("recovery summary=%+v details=%d err=%v", summary, details.Load(), err)
+	}
+	summary, err = Run(context.Background(), Options{
+		Client: client, Applier: &fakeApply{known: history}, BaseURL: server.URL, Out: io.Discard, Seeds: boards,
+	})
+	if err != nil || summary.BoardsTruncated != 0 || summary.BoardEffort[0].Requests != 1 || details.Load() != 3 {
+		t.Fatalf("ordinary crawl after recovery summary=%+v details=%d err=%v", summary, details.Load(), err)
 	}
 }
