@@ -339,13 +339,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100002, "Pune", 1, 2, GO);
       job(c, 100003, "Pune", null, null, GO);
     }
+    String restoredFilters = values.toString();
+    String companyQuery = search(restoredFilters.substring(1, restoredFilters.length() - 1), null);
     assertEquals(
-        Set.of("100001", "100002", "100003"),
-        Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
+        Set.of("100001", "100002", "100003"), Set.copyOf(slugs(page(person, companyQuery))));
     save(person, 2, "Go");
-    assertEquals(
-        Set.of("100002", "100003"),
-        Set.copyOf(slugs(page(person, "{\"filters\":" + values + "}"))));
+    assertEquals(Set.of("100002", "100003"), Set.copyOf(slugs(page(person, companyQuery))));
     var today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
     var profile = searches.matchingProfile(person.id, today);
     var digest = searches.effectiveDefault(person.id, profile, today).search();
