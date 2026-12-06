@@ -223,6 +223,11 @@ control. Unverified experience has a short explanation in the ranked result and 
 In Profile, place the current matching total and the existing override near the start of the
 Experience section. Distinguish calculated years from a manual override in both edit and saved views.
 
+**All jobs personal score (05g).** Show the signed-in user's score using the default search.
+Keep the normal Browse order. A role outside the years range can remain visible with an
+outside-range explanation. If the profile or a score is unavailable, keep the original card
+and browse controls usable.
+
 ## 5. Job card (U-11) and job page (U-13)
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,

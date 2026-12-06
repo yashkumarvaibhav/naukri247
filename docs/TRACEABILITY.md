@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 05g — Personal scores in All jobs (planned)
+
+- **MA-11 / SF-7 / D-115.** Verify same-input score parity, outside-range and unverified labels,
+  bounded page scoring, ordinary Browse behavior when unavailable, and session privacy.
+- Validate company-only executive estimate cohorts added by 02e-f in the shared Java and SQL
+  receipt checks. Keep fixed global calibration and displayed seniority independent.
+
 ## 05f — For you experience controls
 
 - **PR-2 / SF-2 / SF-7.** The Profile Experience section shows the saved matching total and

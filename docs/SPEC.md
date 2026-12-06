@@ -724,6 +724,13 @@ provide a bounded re-extraction plan for previously stored listings.
   ordinary job URL. All jobs remains available during incomplete-profile, empty and unavailable states.
   The latency target remains to be measured in a release environment.
   [API contract and web handoff](reports/05b-private-matching-api.md)
+- **MA-11 Personal scores in All jobs (05g, D-115).** A signed-in account with a ready matching profile
+  sees its score on the current page of All jobs. Use the effective saved default and the current
+  profile with the same scorer as For you. Fetch typed facts in a bounded batch for returned IDs
+  only. Keep All jobs order, filtering and pagination. Show an outside-range explanation for a
+  disjoint employer requirement, without a Good or Strong badge. Show unverified experience
+  consistently. An incomplete profile or an unavailable score path leaves Browse usable. Never
+  put personal score fields in signed-out previews, metadata, shared caches or logs.
 - **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
   only users who opted in, once a day.
 
