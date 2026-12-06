@@ -4,7 +4,7 @@
 
 - Branch `task/02c-6-zoho-job-descriptions` starts from audited Ashby `8935ebd` plus Zoho spec `fa36f92`.
 - The connector now reads a public detail payload only when the list has no usable description.
-- Crawler GitHub Actions is the verification for this branch. No live refresh and no deployment were run.
+- Crawler GitHub Actions passed on `bd2f830`. No live refresh and no deployment were run.
 
 ## Implementation
 
@@ -41,7 +41,10 @@ Tests run in GitHub Actions on this branch. Task pushes use `.github/workflows/c
 
 `TestZohoDetailRepairsEmptyDescription` is the database proof. For each host it stores two listings from list text, clears one description without changing its id, shows that a 304 leaves it empty, shows that a 503 leaves it empty, then reads a full list and stores the detail sentence. A later mismatched payload and a later 503 keep that sentence. Canonical id, both first-seen columns and the peer listing stay put. The local connector package passed `go test -count=1 ./internal/platform/zohorecruit/`. The database test compiles here and skips without `DATABASE_URL`; Actions runs it.
 
-The Actions run for the pushed commit is recorded below once it finishes.
+- **Crawler passed** on `bd2f83058cd0739e5d1ec69dc2acb0b5da15c682`.
+  [Crawler Actions run 47595720533](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595720533)
+
+The first push, `92edf11`, failed in `go test` because pgx cannot prepare two SQL commands at once. `bd2f830` splits those updates. `go vet`, `staticcheck`, `gosec` and `govulncheck` had already passed on the earlier commit. This report commit does not change `crawler/`.
 
 ## Bounded repair plan
 
