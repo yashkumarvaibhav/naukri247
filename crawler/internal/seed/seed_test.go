@@ -93,6 +93,30 @@ func TestRecruiteeSeedIdentity(t *testing.T) {
 	}
 }
 
+func TestTeamtailorSeedIdentity(t *testing.T) {
+	ok := Board{Company: "Northwind", Domain: "northwind.example", Platform: platform.Teamtailor, Token: "https://careers.northwind.example/jobs.rss", HowFound: "fixture"}
+	if err := ok.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	locale := ok
+	locale.Token = "https://acme.teamtailor.com/en-gb/jobs.rss"
+	if err := locale.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"careers.northwind.example", "https://api.teamtailor.com/jobs.rss", "https://careers.northwind.example/jobs", "https://careers.northwind.example/EN/jobs.rss"} {
+		bad := ok
+		bad.Token = token
+		if err := bad.Valid(); err == nil {
+			t.Fatalf("accepted %s", token)
+		}
+	}
+	withSite := ok
+	withSite.Site = "en"
+	if err := withSite.Valid(); err == nil {
+		t.Fatal("accepted a site")
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "boards.csv")

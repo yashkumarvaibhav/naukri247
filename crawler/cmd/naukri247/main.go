@@ -167,8 +167,8 @@ func runReclassify() int {
 
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
-	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, eightfold, phenom, freshteam, or recruitee")
-	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40)")
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, eightfold, phenom, freshteam, recruitee, or teamtailor")
+	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40, Teamtailor cap 50)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
 	jsonl := fs.String("jsonl", "", "write kept postings to this file and skip the database")
@@ -287,7 +287,7 @@ func runSeeds(args []string) int {
 	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
 	seedPath := fs.String("seed", "", "seed csv")
 	keep := fs.String("keep", "", "write boards that returned an India job")
-	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40)")
+	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40, Teamtailor cap 50)")
 	report := fs.String("report", "", "write every verification result as JSON")
 	httpReport := fs.String("http-report", "", "write verification HTTP status counts by host as JSON")
 	countTech := fs.Bool("count-tech", false, "count all confirmed India tech jobs by employment type")

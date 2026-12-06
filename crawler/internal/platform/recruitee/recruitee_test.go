@@ -137,9 +137,42 @@ func TestIdentityAndIncompleteDocumentsFail(t *testing.T) {
 		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><company-name>Acme</company-name><company_name>Other</company_name></offer></offers>`,
 		`<offers><offer><id>12</id><status>published</status><title>A</title><slug>a</slug></offer><offer><id>12</id><status>published</status><title>B</title><slug>b</slug></offer></offers>`,
 		`<offers><offer><id>12</id><status>closed</status><careers-url>https://other.recruitee.com/o/x</careers-url></offer><offer><id>13</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers>`,
+		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers> trailing`,
+		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers><offers></offers>`,
+		`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers><extra/>`,
+		`<offers><offer><id>12</id><status>archived</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer><offer><id>13</id><status>published</status><title>Software Engineer</title><slug>ok-2</slug><city>Pune</city><country-code>IN</country-code></offer></offers>`,
 	} {
 		if _, err := Parse([]byte(body), boardHost); !errors.Is(err, platform.ErrInvalidPortal) {
 			t.Fatalf("accepted %s: %v", body, err)
+		}
+	}
+}
+
+func TestCommentAfterTheRootStillParses(t *testing.T) {
+	body := []byte(`<offers><offer><id>12</id><status>published</status><title>Software Engineer</title><slug>ok</slug><city>Pune</city><country-code>IN</country-code></offer></offers>` + "\n<!-- kept -->\n")
+	res, err := Parse(body, boardHost)
+	if err != nil || len(res.Postings) != 1 || res.Postings[0].SourceJobID != "12" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestKnownInactiveStatusesStayOutOfTheOpenSet(t *testing.T) {
+	body := []byte(`<offers>
+		<offer><id>12</id><status>Closed</status><title>Software Engineer</title><slug>closed-role</slug><city>Pune</city><country-code>IN</country-code></offer>
+		<offer><id>13</id><status>draft</status><title>Software Engineer</title><slug>draft-role</slug></offer>
+	</offers>`)
+	res, err := Parse(body, boardHost)
+	if err != nil || res.Truncated || len(res.Postings) != 0 {
+		t.Fatalf("inactive document %+v %v", res, err)
+	}
+}
+
+func TestUnknownStatusIsNotClosureEvidence(t *testing.T) {
+	published := `<offer><id>13</id><status>published</status><title>Software Engineer</title><slug>kept</slug><city>Pune</city><country-code>IN</country-code></offer>`
+	for _, status := range []string{"archived", "internal", "pending", "open"} {
+		body := `<offers><offer><id>12</id><status>` + status + `</status><title>Software Engineer</title><slug>old</slug><city>Pune</city><country-code>IN</country-code></offer>` + published + `</offers>`
+		if _, err := Parse([]byte(body), boardHost); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Fatalf("status %s: %v", status, err)
 		}
 	}
 }

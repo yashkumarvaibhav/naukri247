@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -66,16 +67,18 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 }
 
 // Parse turns a company offers document into postings. Only status=published
-// rows are returned. A document with no offer elements, a broken document, or
-// a career link on another host is rejected so the caller cannot expire jobs.
+// rows are returned. closed and draft are inactive because the offer element
+// says so. Any other status, a second root, trailing markup, a document with
+// no offer elements, or a career link on another host is rejected so the
+// caller cannot expire jobs.
 func Parse(body []byte, host string) (platform.Result, error) {
 	body = bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(body) == 0 || body[0] != '<' {
 		return platform.Result{}, fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
 	}
-	var doc offersDoc
-	if err := xml.Unmarshal(body, &doc); err != nil || doc.XMLName.Local != "offers" {
-		return platform.Result{}, fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
+	doc, err := readOffers(body)
+	if err != nil {
+		return platform.Result{}, err
 	}
 	if len(doc.Offers) == 0 {
 		return platform.Result{}, fmt.Errorf("%w: recruitee offers document has no offers", platform.ErrInvalidPortal)
@@ -109,6 +112,35 @@ func Parse(body []byte, host string) (platform.Result, error) {
 		out.Postings = append(out.Postings, posting)
 	}
 	return out, nil
+}
+
+// readOffers decodes exactly one offers root. xml.Unmarshal stops after the
+// first element, so a valid prefix with trailing junk or a second root would
+// otherwise look complete.
+func readOffers(body []byte) (offersDoc, error) {
+	dec := xml.NewDecoder(bytes.NewReader(body))
+	var doc offersDoc
+	if err := dec.Decode(&doc); err != nil || doc.XMLName.Local != "offers" {
+		return offersDoc{}, fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
+	}
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return doc, nil
+		}
+		if err != nil {
+			return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+		}
+		switch t := tok.(type) {
+		case xml.CharData:
+			if strings.TrimSpace(string(t)) != "" {
+				return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+		default:
+			return offersDoc{}, fmt.Errorf("%w: recruitee response has trailing content", platform.ErrInvalidPortal)
+		}
+	}
 }
 
 type offersDoc struct {
@@ -186,8 +218,13 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	if err := validateLinks(host, o); err != nil {
 		return platform.Posting{}, "", false, err
 	}
-	if status != "published" {
+	switch status {
+	case "published":
+	case "closed", "draft":
+		// The offer element itself names a known inactive status.
 		return platform.Posting{SourceJobID: id}, name, false, nil
+	default:
+		return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer %s status %q is not evidence for closing jobs", platform.ErrInvalidPortal, id, status)
 	}
 	title := strings.TrimSpace(o.Title)
 	if title == "" {

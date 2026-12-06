@@ -20,8 +20,10 @@ import (
 )
 
 // A complete company document publishes India and worldwide tech roles and can
-// close a role that leaves the published set. An incomplete, unauthorized,
-// challenged, or rate-limited document leaves the stored rows in place.
+// close a role that the document itself marks closed or draft. An incomplete
+// document, including trailing markup, a second root, an unknown offer status,
+// an empty shell, an unauthorized response, a challenge, or a rate limit,
+// leaves the stored rows and their absence counts in place.
 func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 	body, err := os.ReadFile("../platform/recruitee/testdata/offers.xml")
 	if err != nil {
@@ -64,6 +66,14 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 			_, _ = io.WriteString(w, `<offers><offer><id>5100670</id>`)
 		case "empty":
 			_, _ = io.WriteString(w, `<offers type="array"></offers>`)
+		case "draft":
+			_, _ = w.Write([]byte(strings.Replace(string(body), "<status>published</status>", "<status>draft</status>", 1)))
+		case "unknown":
+			_, _ = w.Write([]byte(strings.Replace(string(body), "<status>published</status>", "<status>archived</status>", 1)))
+		case "trailing":
+			_, _ = w.Write(append(append([]byte(nil), body...), []byte(" trailing")...))
+		case "second-root":
+			_, _ = w.Write(append(append([]byte(nil), body...), []byte("<offers></offers>")...))
 		case "foreign":
 			_, _ = w.Write([]byte(strings.ReplaceAll(string(body), "https://acme.recruitee.com/", "https://other.recruitee.com/")))
 		default:
@@ -143,6 +153,10 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 	if closed.BoardsOK != 1 || closed.Expired != 0 || closed.New != 0 || missed("5100670") != 1 || missed("5849789") != 0 {
 		t.Fatalf("first absence %+v missed closed=%d kept=%d", closed, missed("5100670"), missed("5849789"))
 	}
+	var confirmed time.Time
+	if err := db.QueryRow(ctx, `SELECT last_ok_at FROM jobs.boards`).Scan(&confirmed); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, bad := range []struct{ mode, reason string }{
 		{"unauthorized", "http_401"},
@@ -150,6 +164,9 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 		{"challenge", "challenged"},
 		{"truncated", "invalid_portal"},
 		{"empty", "invalid_portal"},
+		{"unknown", "invalid_portal"},
+		{"trailing", "invalid_portal"},
+		{"second-root", "invalid_portal"},
 		{"foreign", "invalid_portal"},
 	} {
 		mode.Store(bad.mode)
@@ -164,8 +181,15 @@ func TestRecruiteeCrawlClosesOnlyACompleteDocument(t *testing.T) {
 		if got := ids(); len(got) != 3 || missed("5100670") != 1 || missed("5849789") != 0 {
 			t.Fatalf("%s stored %v misses=%d", bad.mode, got, missed("5100670"))
 		}
+		var still time.Time
+		if err := db.QueryRow(ctx, `SELECT last_ok_at FROM jobs.boards`).Scan(&still); err != nil {
+			t.Fatal(err)
+		}
+		if !still.Equal(confirmed) {
+			t.Fatalf("%s moved last_ok_at from %s to %s", bad.mode, confirmed, still)
+		}
 	}
-	mode.Store("closed")
+	mode.Store("draft")
 	second := run()
 	if second.BoardsOK != 1 || second.Expired != 1 || second.New != 0 {
 		t.Fatalf("second absence %+v", second)
