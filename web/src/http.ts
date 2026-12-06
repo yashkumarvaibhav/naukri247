@@ -179,14 +179,14 @@ const PAGE_SCRIPT = `(function(){
   });
 })();`;
 
-// Enable the one-shot illustration accent only after the initial frame and page load.
+// Decorative section motion starts after the first frame. It never gates the content.
 const LANDING_MOTION = `(function(){
-  var flow=document.querySelector(".landing-flow");
+  var root=document.querySelector(".landing-page");
   var motion=window.matchMedia("(min-width: 960px) and (min-height: 740px) and (prefers-reduced-motion: no-preference)");
-  if(!flow||!motion.matches)return;
+  if(!root||!root.querySelector(".scene-art")||!motion.matches)return;
   window.addEventListener("load",function(){
     requestAnimationFrame(function(){requestAnimationFrame(function(){
-      if(motion.matches && flow.getBoundingClientRect().top<innerHeight)flow.classList.add("is-animated");
+      if(motion.matches)root.classList.add("is-illustrated");
     });});
   },{once:true});
 })();`;

@@ -101,6 +101,20 @@ the code is and which tests prove it. Auditors check it against the code._
   Both exact-revision task workflows passed. See [22b verification evidence](reports/22b-landing-page.md)
   for the captures, build sizes and CI LCP samples.
 
+## 22c — Restore the public homepage scale
+
+- **U-1 / WE-2.** `renderHome` and `LANDING_CSS` restore the large desktop hero, the rings, sheets
+  and panels illustrations, and the multi-section page. Copy stays within the live catalog.
+  Sign up, Sign in and Coverage stay direct. `landing.spec.ts` checks both viewports, both themes,
+  keyboard entry, reduced motion, no JavaScript, and full-page captures. `theme-palette.spec.ts`
+  and `polish.spec.ts` cover the restored type and contrast.
+- **WE-3.** The first view is server-rendered. There is no intro overlay. Illustration motion
+  starts after load only on a large desktop that allows motion. `landing-performance.spec.ts`
+  still samples the production build. The compact Release H page is captured from `c50e440` by
+  the `landing-before` job for comparison.
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home still uses `homeStats` only. Private Browse scoring,
+  profile editing and job detail are unchanged. See [22c verification](reports/22c-landing-restore.md).
+
 ## 07 — Email alerts
 
 - **AL-1 / U-20.** `EmailAlertsController`, `EmailAlerts`, `V009` and the Account settings card

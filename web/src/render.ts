@@ -119,7 +119,7 @@ function shell(options: {
     <div class="header-inner">
       <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : home ? `<a href="/coverage">Coverage</a>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/coverage"${current("coverage")}>Coverage</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : home ? `<a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="/coverage">Coverage</a><a href="${escapeHtml(signInHref)}">Sign in</a><a href="${escapeHtml(signUpHref)}">Sign up</a>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/coverage"${current("coverage")}>Coverage</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>
@@ -186,69 +186,82 @@ function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: num
   }`;
 }
 
-const LANDING_STEPS = [
-  {
-    title: "Collect",
-    description: "We check career sites and hiring systems for openings.",
-    art: `<g class="source-pages">
-      <rect x="5" y="17" width="34" height="32" rx="4"/>
-      <path d="M5 26h34m-25 9h11m-11 6h15"/>
-      <rect x="73" y="17" width="34" height="32" rx="4"/>
-      <path d="M73 26h34m-23 9h13m-13 6h8"/>
-      <rect x="35" y="8" width="42" height="50" rx="5"/>
-      <path d="M35 20h42m-32 11h22m-22 8h16m-16 8h18"/>
-      <path class="landing-signal" d="M45 14h3m4 0h3"/>
-    </g>`,
-  },
-  {
-    title: "Merge duplicates",
-    description: "Repeat postings become one listing with the employer’s apply link.",
-    art: `<g class="merged-pages">
-      <rect x="24" y="13" width="40" height="38" rx="5"/>
-      <rect x="32" y="9" width="40" height="46" rx="5"/>
-      <rect x="40" y="5" width="42" height="54" rx="5"/>
-      <path d="M50 17h22m-22 8h15m-15 8h20m-20 8h10"/>
-      <circle class="landing-art-fill" cx="82" cy="47" r="12"/>
-      <path class="landing-signal" d="m77 47 4 4 7-8"/>
-    </g>`,
-  },
-  {
-    title: "Match",
-    description: "Your skills and search preferences help rank jobs in <strong>For you</strong>.",
-    art: `<g class="match-controls">
-      <path d="M44 13h55M44 33h55M44 53h55"/>
-      <circle cx="58" cy="13" r="5"/>
-      <circle cx="71" cy="53" r="5"/>
-      <circle class="landing-signal" cx="89" cy="33" r="5"/>
-      <path d="m21 20 3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
-    </g>`,
-  },
-];
+function concept(title: string, body: string): string {
+  return `<article class="concept"><p class="concept-title">${escapeHtml(title)}</p><p>${escapeHtml(body)}</p></article>`;
+}
+
+function pairCard(index: number, title: string, bodyHtml: string): string {
+  const number = String(index).padStart(2, "0");
+  return `<article class="pair-card"><p class="pair-index" aria-hidden="true">${number}</p><h3>${escapeHtml(title)}</h3><p>${bodyHtml}</p></article>`;
+}
+
+function homeScene(
+  id: string,
+  label: string,
+  art: "rings" | "sheets" | "panels",
+  title: string,
+  lede: string,
+  cards: string,
+  stacked = false,
+): string {
+  return `<section class="pair" id="${id}" aria-label="${label}">
+      <div class="pair-stage">
+        <div class="scene-art scene-art-${art}" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span></div>
+        <div class="pair-grid">
+          <div class="pair-copy">
+            <h2 id="${id}-title">${escapeHtml(title)}</h2>
+            <p>${escapeHtml(lede)}</p>
+          </div>
+          <div class="pair-cards${stacked ? " stack" : ""}">${cards}</div>
+        </div>
+      </div>
+    </section>`;
+}
 
 export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, stats: HomeStats, now: number): string {
-  const steps = LANDING_STEPS.map(({ title, description, art }) => `<li class="landing-step">
-          <div class="landing-step-art">
-            <svg viewBox="0 0 112 64" width="112" height="64" aria-hidden="true" focusable="false">${art}</svg>
-          </div>
-          <div><h3>${title}</h3><p>${description}</p></div>
-        </li>`).join("");
-  const main = `<div class="landing">
-    <section class="home-hero" aria-labelledby="landing-title">
-      <h1 id="landing-title">Tech jobs <span>in India.</span></h1>
-      <p class="lede">We bring together listings from employer career sites. Sign in to see jobs matched to your profile, then apply on the employer’s site.</p>
+  const deck = [
+    concept("Company career pages, together.", "Sign in to explore the jobs we have collected."),
+    concept("Two role groups.", "Software & IT, and Chips & Electronics."),
+    concept("Apply with the employer.", "Each listing keeps the employer’s own apply link."),
+  ].join("");
+  const serve = homeScene("serve", "What we serve", "rings", "Software, and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
+    pairCard(1, "Software & IT", escapeHtml("CSE and IT roles across company career pages.")),
+    pairCard(2, "Chips & Electronics", escapeHtml("Hardware, silicon, and electronics roles.")),
+  ].join(""));
+  const how = homeScene("how", "How it works", "sheets", "Collected, then kept once.", "Career sites and hiring systems, checked for openings. The same posting is kept once.", [
+    pairCard(1, "Collect", escapeHtml("We check career sites and hiring systems for openings.")),
+    pairCard(2, "Merge duplicates", escapeHtml("Repeat postings become one listing with the employer’s apply link.")),
+    pairCard(3, "Match", "Your skills and search preferences help rank jobs in <strong>For you</strong>."),
+  ].join(""), true);
+  const years = homeScene("years", "Experience", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
+    pairCard(1, "A stated range", escapeHtml("Minimum and maximum are inclusive. A listing of 4–7 years matches a search from 5 to 6.")),
+    pairCard(2, "Not stated", escapeHtml("Jobs with no stated range stay in the list unless you untick that box.")),
+  ].join(""));
+  const main = `<section class="home-hero" aria-labelledby="landing-title">
+      <div class="home-copy">
+        <h1 id="landing-title">Tech jobs in India. <span>Matched to you.</span></h1>
+        <p class="lede">We bring together listings from employer career sites. Sign in to see jobs matched to your profile, then apply on the employer’s site.</p>
+        <div class="actions">
+          <a class="btn primary" href="/signup">Sign up</a>
+          <a class="btn" href="/signin">Sign in</a>
+        </div>
+        <div class="stats" role="group" aria-label="Job catalog totals">
+          ${homeTotals(snapshot, stats, now)}
+        </div>
+      </div>
+      <div class="deck">${deck}</div>
+    </section>
+    ${serve}
+    ${how}
+    ${years}
+    <section class="peach" aria-labelledby="landing-close">
+      <h2 id="landing-close">Software &amp; IT, and Chips &amp; Electronics.</h2>
+      <p>These are role groups, not degree rules. Sign in to see the jobs we have collected and the matches for your profile. You apply on the employer’s site.</p>
       <div class="actions">
-        <a class="btn primary" href="/signup">Sign up <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a class="btn primary" href="/signup">Sign up</a>
         <a class="btn" href="/signin">Sign in</a>
       </div>
-      <div class="stats" role="group" aria-label="Job catalog totals">
-        ${homeTotals(snapshot, stats, now)}
-      </div>
-    </section>
-    <section class="landing-flow" aria-labelledby="landing-flow-title">
-      <h2 id="landing-flow-title">How it works</h2>
-      <ol role="list">${steps}</ol>
-    </section>
-  </div>`;
+    </section>`;
   return shell({ title: "naukri24x7 — tech jobs in India", chrome, current: "home", snapshot: null, meta: null, main });
 }
 

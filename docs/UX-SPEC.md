@@ -65,21 +65,25 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 
-### U-1 landing page redesign (22b, D-082)
+### U-1 public home (22c)
 
-The public home page should explain the product and the next action in one screen. Show India
-tech jobs from employer career sites, profile-based matching after sign-in, and applications on the
-employer's site. Use original generic product visuals and one short visual sequence that explains
-collection, deduplication and matching. Keep sign-up and returning sign-in easy to find. Coverage
-links to the existing directory. Counts and freshness come from the approved aggregate stats path
-and its existing unavailable state. Use only claims the site can support.
+The public home uses a large desktop hero and several full sections: what we serve, how listings
+are collected and kept once, how stated years overlap, and a closing band. The original section
+illustrations are the rings, sheets and panels. Mobile is the same page in a normal vertical
+flow, with those illustrations scaled into each section. The first screen shows the product
+explanation, Sign up and Sign in. Coverage stays in the header and the footer.
+
+Say what the catalog actually does. India tech jobs come from employer career sites and hiring
+systems the site has collected. Profile matching and For you come after sign-in. Applications
+stay on the employer's site. Counts and freshness come from the approved aggregate stats path
+and its existing unavailable state.
 
 Keep the signed-in redirect, account entry, share previews and the existing private job-data
-boundary. Concept visuals use authored abstract labels and contain no real listings or private
-account fields. Apply the current black and orange brand, local fonts and a clear mobile layout.
-Use CSS, HTML and inline SVG in the existing Worker app. Motion is optional, homepage-only and
-decorative. Use the same readable content on small screens, without JavaScript and in reduced
-motion. Keyboard, touch, 360 px layouts and the homepage performance budget still apply.
+boundary. Concept panels use authored labels and contain no real listings or private account
+fields. Apply the current black and orange brand and local fonts. There is no intro overlay.
+Motion is a short decorative illustration accent after load, only on a large desktop that allows
+motion. Small screens, reduced motion and no JavaScript show the same content in place.
+Keyboard, touch, 360 px layouts and the homepage performance budget still apply.
 
 ## 3. Profile flow (PR-1…PR-5)
 

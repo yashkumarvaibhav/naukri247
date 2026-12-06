@@ -189,13 +189,21 @@ test("the public home renders its explanation and entry links on the first reque
   assert.equal(response.status, 200);
   assert.equal(response.headers.has("set-cookie"), false);
   const html = await response.text();
-  assert.match(html, /<h1 id="landing-title">Tech jobs <span>in India/);
+  assert.match(html, /<h1 id="landing-title">Tech jobs in India\. <span>Matched to you\.<\/span><\/h1>/);
   assert.match(html, /Sign in to see jobs matched to your profile, then apply on the employer’s site/);
   assert.match(html, /href="\/signup">Sign up/);
   assert.match(html, /href="\/signin">Sign in/);
+  assert.match(html, /href="\/#serve">What we serve/);
+  assert.match(html, /href="\/#how">How it works/);
+  assert.match(html, /href="\/#years">Experience/);
   assert.match(html, /href="\/coverage">Coverage/);
+  assert.match(html, /scene-art-rings[\s\S]*scene-art-sheets[\s\S]*scene-art-panels/);
+  assert.match(html, /<h2 id="serve-title">Software, and chips\.<\/h2>/);
+  assert.match(html, /<h2 id="how-title">Collected, then kept once\.<\/h2>/);
+  assert.match(html, /<h2 id="years-title">Years that overlap\.<\/h2>/);
   assert.match(html, /<h3>Collect<\/h3>[\s\S]*<h3>Merge duplicates<\/h3>[\s\S]*<h3>Match<\/h3>/);
-  assert.doesNotMatch(html, /class="intro"|Every tech job|Every career page|daily digest/i);
+  assert.doesNotMatch(html, /class="intro"|class="card"|Every tech job|Every career page|all tech jobs|daily digest/i);
+  assert.doesNotMatch(html, /Platform Engineer|Sr Software Engineer|Bengaluru|Hyderabad|Cisco/);
 });
 
 test("home with an unverified session stays public and never queries individual jobs", async () => {

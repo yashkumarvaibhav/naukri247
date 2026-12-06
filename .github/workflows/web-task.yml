@@ -15,3 +15,36 @@ concurrency:
 jobs:
   web:
     uses: ./.github/workflows/web.yml
+  landing-before:
+    # Reproducible captures of the compact homepage this branch replaces. This job is limited to
+    # the 22c branch so later task branches do not rebuild Release H.
+    if: github.ref == 'refs/heads/task/22c-landing-restore'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c50e440f784da08448af860e4534e70fad393269
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: install
+        run: npm ci --ignore-scripts
+      - name: install CI browser
+        run: npx playwright install --with-deps chromium
+      - name: Configure canonical loopback origin
+        run: printf 'NAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
+      - name: Capture the compact Release H homepage
+        run: npm run test:browser -- browser/landing.spec.ts --output=test-results/landing-before
+      - name: Save compact homepage captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-landing-before-c50e440
+          retention-days: 30
+          if-no-files-found: error
+          path: web/test-results/landing-before/**/landing-*-*.png
