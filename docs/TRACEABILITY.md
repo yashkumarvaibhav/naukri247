@@ -3,6 +3,11 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-5 — Ashby posting dates (planned)
+
+- **CR-1 / LJ-1 / LJ-11 / AL-2.** Verify public `publishedAt`, already-known rows with a null date,
+  unchanged conditional reads, and preserved canonical, first-seen and confirmation semantics.
+
 ## 07 — Email alerts
 
 - **AL-1 / U-20.** `EmailAlertsController`, `EmailAlerts`, `V009` and the Account settings card

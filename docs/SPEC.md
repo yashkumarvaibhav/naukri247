@@ -246,6 +246,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+  **02c-5 Ashby posting date (D-112):** Use the public Ashby board's `publishedAt` as the source's
+  last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
+  last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
+  canonical IDs, first seen, or alerts' new-listing window. A 304 remains a source confirmation.
   **02c-2 (D-082):** Keka `GET https://{tenant}.keka.com/careers/api/jobs/default/active`
   and Zoho Recruit `GET https://{account}.zohorecruit.{com|in}/jobs/{portal}` (portal defaults to `Careers`).
   Migration `010` widens the platform check and leaves `jobs.published_jobs` intact. The migrator also applies
