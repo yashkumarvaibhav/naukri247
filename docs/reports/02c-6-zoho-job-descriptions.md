@@ -4,7 +4,8 @@
 
 - Branch `task/02c-6-zoho-job-descriptions` starts from audited Ashby `8935ebd` plus Zoho spec `fa36f92`.
 - The connector now reads a public detail payload only when the list has no usable description.
-- Crawler GitHub Actions passed on `bd2f830`. No live refresh and no deployment were run.
+- JavaScript `\xNN` escapes above U+007F and UTF-16 surrogate pairs in that payload are decoded as Unicode scalars. A malformed escape does not replace stored text.
+- Crawler GitHub Actions passed on `bd2f830` for the first recovery, and again on the Unicode correction below. No live refresh and no deployment were run.
 
 ## Implementation
 
@@ -15,6 +16,8 @@ Zoho's public list page stays the source of membership. When `Job_Description` a
 A challenge response closes that host for the run and fails the board before any write. A robots denial, 403, 429 or exhausted retry does the same. An empty, mismatched, repeated or unreadable payload is not a removal: the board is truncated, the previous description is kept, and first-seen stays. A 304 confirms the board and does not open detail pages, so an unchanged list etag cannot fill old empty descriptions.
 
 The signed-in job projection reads `jobs.published_jobs.description`. The shared preview remains `SELECT title, company FROM jobs.published_jobs`. This branch does not change either query.
+
+The single-quoted detail argument is a JavaScript string. `\xNN` is the Unicode scalar U+00NN, so `\xE9` is é and `\xA0` is a non-breaking space, not a raw byte. A `\u` escape is one UTF-16 code unit. A high surrogate and the immediately following low surrogate become one supplementary character. A lone surrogate, a surrogate that is not paired, or a truncated escape rejects the literal. The posting is left unchanged, the same as any other unreadable detail page. Plain text still goes through `htmltext`, which turns the non-breaking space into a normal space and drops script. A doubled backslash still leaves a JSON `\u` escape for the JSON decoder, including a supplementary pair.
 
 ## Evidence matrix
 
@@ -39,12 +42,15 @@ Tests run in GitHub Actions on this branch. Task pushes use `.github/workflows/c
 - classifier benchmark, extraction sample and company-calibration checks
 - `CGO_ENABLED=0` Linux builds for `amd64` and `arm64`
 
-`TestZohoDetailRepairsEmptyDescription` is the database proof. For each host it stores two listings from list text, clears one description without changing its id, shows that a 304 leaves it empty, shows that a 503 leaves it empty, then reads a full list and stores the detail sentence. A later mismatched payload and a later 503 keep that sentence. Canonical id, both first-seen columns and the peer listing stay put. The local connector package passed `go test -count=1 ./internal/platform/zohorecruit/`. The database test compiles here and skips without `DATABASE_URL`; Actions runs it.
+`TestZohoDetailRepairsEmptyDescription` is the database proof. For each host it stores two listings from list text, clears one description without changing its id, shows that a 304 leaves it empty, shows that a 503 leaves it empty, then reads a full list and stores the detail sentence. A later mismatched payload and a later 503 keep that sentence. Canonical id, both first-seen columns and the peer listing stay put.
+
+`TestDetailUnicodeEscapes` is the non-ASCII proof. Its fixture is a single-quoted JSON payload, not live job text. `\xE9` becomes é, `\xA0` becomes a non-breaking space that plain text stores as a normal space, `\u2013` becomes an en dash, and `\uD83D\uDE00` becomes one supplementary character. The script tag is absent from the plain text. The same page is read for the synthetic `.com` and `.in` hosts. `TestDetailKeepsPostingOnBadPayload` refuses a lone surrogate, a low surrogate, a split pair and a truncated `\x` escape, and leaves the saved description in place. This correction was not exercised with a local test suite.
 
 - **Crawler passed** on `bd2f83058cd0739e5d1ec69dc2acb0b5da15c682`.
   [Crawler Actions run 47595720533](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595720533)
+- **Unicode correction:** the Actions run is recorded after this push. The workflow is the same crawler job above.
 
-The first push, `92edf11`, failed in `go test` because pgx cannot prepare two SQL commands at once. `bd2f830` splits those updates. `go vet`, `staticcheck`, `gosec` and `govulncheck` had already passed on the earlier commit. This report commit does not change `crawler/`.
+The first push, `92edf11`, failed in `go test` because pgx cannot prepare two SQL commands at once. `bd2f830` splits those updates. `go vet`, `staticcheck`, `gosec` and `govulncheck` had already passed on the earlier commit. The report commit `727b4d1` does not change `crawler/`.
 
 ## Bounded repair plan
 

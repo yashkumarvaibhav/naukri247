@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
 
 	"golang.org/x/net/html"
 
@@ -496,7 +497,9 @@ func skipSpace(s string, i int) int {
 }
 
 // jsSingleQuoted decodes one JavaScript single-quoted literal. end is the
-// number of source bytes consumed, including the closing quote.
+// number of source bytes consumed, including the closing quote. \xNN is the
+// Unicode scalar U+00NN, and a \u surrogate pair is one supplementary
+// character. A lone surrogate or a truncated escape rejects the literal.
 func jsSingleQuoted(s string) (string, int, bool) {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
@@ -538,21 +541,51 @@ func jsSingleQuoted(s string) (string, int, bool) {
 			if err != nil {
 				return "", 0, false
 			}
-			b.WriteByte(byte(n))
+			b.WriteRune(rune(n))
 			i += 2
 		case 'u':
-			if i+4 >= len(s) {
+			r, n, ok := jsUnicodeEscape(s[i+1:])
+			if !ok {
 				return "", 0, false
 			}
-			n, err := strconv.ParseUint(s[i+1:i+5], 16, 16)
-			if err != nil {
-				return "", 0, false
-			}
-			b.WriteRune(rune(n))
-			i += 4
+			b.WriteRune(r)
+			i += n
 		default:
 			return "", 0, false
 		}
 	}
 	return "", 0, false
+}
+
+// jsUnicodeEscape reads one Unicode scalar from the bytes after a \u.
+// n is how many of those bytes it consumed. A high surrogate must be
+// followed immediately by a low-surrogate \u escape.
+func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
+	if len(s) < 4 {
+		return 0, 0, false
+	}
+	unit, err := strconv.ParseUint(s[:4], 16, 16)
+	if err != nil {
+		return 0, 0, false
+	}
+	r = rune(unit)
+	if !utf16.IsSurrogate(r) {
+		return r, 4, true
+	}
+	if r > 0xDBFF || len(s) < 10 || s[4] != '\\' || s[5] != 'u' {
+		return 0, 0, false
+	}
+	low, err := strconv.ParseUint(s[6:10], 16, 16)
+	if err != nil {
+		return 0, 0, false
+	}
+	lr := rune(low)
+	if lr < 0xDC00 || lr > 0xDFFF {
+		return 0, 0, false
+	}
+	r = utf16.DecodeRune(r, lr)
+	if r == unicode.ReplacementChar {
+		return 0, 0, false
+	}
+	return r, 10, true
 }

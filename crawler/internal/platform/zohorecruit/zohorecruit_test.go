@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -349,6 +350,10 @@ func TestDetailKeepsPostingOnBadPayload(t *testing.T) {
 		"not a list":        []byte(`<script>var jobs = JSON.parse('{"id":"` + id + `"}');</script>`),
 		"two payloads": []byte(string(detailPage(t, `[{"id":"`+id+`","Job_Description":"<p>First.</p>"}]`)) +
 			string(detailPage(t, `[{"id":"`+id+`","Job_Description":"<p>Second.</p>"}]`))),
+		"lone surrogate":  []byte(`<script>var jobs = JSON.parse('[{"id":"` + id + `","Job_Description":"<p>Caf\uD800</p>"}]');</script>`),
+		"low surrogate":   []byte(`<script>var jobs = JSON.parse('[{"id":"` + id + `","Job_Description":"<p>\uDE00</p>"}]');</script>`),
+		"split surrogate": []byte(`<script>var jobs = JSON.parse('[{"id":"` + id + `","Job_Description":"<p>\uD83D\u0041</p>"}]');</script>`),
+		"truncated hex":   []byte(`<script>var jobs = JSON.parse('[{"id":"` + id + `","Job_Description":"<p>Caf\xE</p>"}]');</script>`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := serve(t, "/jobs/Careers/"+id+"/Senior-Full-Stack-Engineer", 200, body)
@@ -421,9 +426,47 @@ func TestJavaScriptDetailLiteral(t *testing.T) {
 	if err != nil || got.Description != "Range \u2013 five years." {
 		t.Fatalf("got %q err %v", got.Description, err)
 	}
+	pair := []byte(`<script>var jobs = JSON.parse('[{\x22id\x22:\x2242\x22,\x22Job_Description\x22:\x22Smile \\uD83D\\uDE00.\x22}]');</script>`)
+	got, err = detailRecord(pair, "42")
+	if err != nil || got.Description != "Smile \U0001F600." {
+		t.Fatalf("json surrogate %q err %v", got.Description, err)
+	}
 	if _, err := detailRecord([]byte(`<script>var jobs = JSON.parse('[{"id":"42"');</script>`), "42"); err == nil {
 		t.Fatal("accepted a broken payload")
 	}
+}
+
+func TestDetailUnicodeEscapes(t *testing.T) {
+	const wantPlain = "Caf\u00e9 \u2013 team \U0001F600"
+	const wantHTML = "<p>Caf\u00e9\u00a0\u2013 team \U0001F600</p><script>alert(1)</script>"
+	for _, tc := range []struct{ host, id, title string }{
+		{"northwind.zohorecruit.com", "248544000265927930", "Senior Full Stack Engineer"},
+		{"harbor.zohorecruit.in", "126521000007364873", "Internship UI/UX Designer"},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			body := unicodeDetailPage(tc.id, tc.title)
+			srv := serve(t, "/jobs/Careers/"+tc.id+"/"+Slug(tc.title), http.StatusOK, body)
+			p := platform.Posting{SourceJobID: tc.id, Title: tc.title, NeedsDetail: true, DescriptionPlain: "must be replaced", DescriptionHTML: "<p>must be replaced</p>"}
+			err := (Source{}).Detail(platform.WithBaseURL(context.Background(), srv.URL), client(), platform.Board{Token: tc.host}, &p)
+			if err != nil || p.NeedsDetail || p.DescriptionPlain != wantPlain || p.DescriptionHTML != wantHTML {
+				t.Fatalf("plain %q html %q err %v", p.DescriptionPlain, p.DescriptionHTML, err)
+			}
+			if strings.Contains(p.DescriptionPlain, "alert") || strings.Contains(p.DescriptionPlain, "<") || strings.Contains(p.DescriptionPlain, "\u00a0") {
+				t.Fatalf("plain text kept markup or a raw NBSP: %q", p.DescriptionPlain)
+			}
+			if !utf8.ValidString(p.DescriptionPlain) || !utf8.ValidString(p.DescriptionHTML) {
+				t.Fatal("description is not valid Unicode")
+			}
+		})
+	}
+}
+
+// unicodeDetailPage is a public job page whose single-quoted JSON uses
+// JavaScript escapes: \xE9 is é, \xA0 is a non-breaking space, \u2013 is an
+// en dash, and \uD83D\uDE00 is one supplementary character.
+func unicodeDetailPage(id, title string) []byte {
+	raw := `[{"id":"` + id + `","Posting_Title":"` + title + `","Job_Description":"<p>Caf\xE9\xA0\u2013 team \uD83D\uDE00</p><script>alert(1)<\/script>"}]`
+	return []byte("<!DOCTYPE html><html><body><script>var decoy = \"not the payload\";</script><script>var jobs = JSON.parse('" + raw + `');</script></body></html>`)
 }
 
 func detailPage(t *testing.T, records string) []byte {
