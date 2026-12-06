@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Acme Labs</title>
+    <link>https://acme.teamtailor.com/en/jobs</link>
+    <description>Synthetic locale jobs feed</description>
+    <item>
+      <title>Backend Engineer</title>
+      <description><![CDATA[<p>Build the India payments service.</p>]]></description>
+      <pubDate>Fri, 12 Dec 2025 16:19:34 +0100</pubDate>
+      <link>https://acme.teamtailor.com/en/jobs/2001-backend-engineer</link>
+      <guid isPermaLink="false">22222222-2222-4222-8222-222222222221</guid>
+      <remoteStatus>none</remoteStatus>
+      <tt:department>Product &amp; Technology</tt:department>
+      <tt:role>Engineer</tt:role>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Bangalore</tt:name>
+          <tt:address>Helios Business Park</tt:address>
+          <tt:zip>560103</tt:zip>
+          <tt:city>Bengaluru</tt:city>
+          <tt:country>India</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+    <item>
+      <title>Support Engineer</title>
+      <description><![CDATA[<p>Support the Stockholm office network.</p>]]></description>
+      <pubDate>Mon, 02 Mar 2026 09:00:00 +0000</pubDate>
+      <link>https://acme.teamtailor.com/en/jobs/2002-support-engineer</link>
+      <guid isPermaLink="false">22222222-2222-4222-8222-222222222222</guid>
+      <remoteStatus>fully</remoteStatus>
+      <tt:department>Engineering</tt:department>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Stockholm</tt:name>
+          <tt:city>Stockholm</tt:city>
+          <tt:country>Sweden</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+    <item>
+      <title>Writer</title>
+      <description><![CDATA[<p>Write the product notes.</p>]]></description>
+      <pubDate>Tue, 03 Mar 2026 09:00:00 +0000</pubDate>
+      <link>https://acme.teamtailor.com/en/jobs/2003-writer</link>
+      <guid isPermaLink="false">22222222-2222-4222-8222-222222222223</guid>
+      <remoteStatus>fully</remoteStatus>
+    </item>
+    <item>
+      <title>Editor</title>
+      <description><![CDATA[<p>Edit notes for a worldwide audience.</p>]]></description>
+      <pubDate>Wed, 04 Mar 2026 09:00:00 +0000</pubDate>
+      <link>https://acme.teamtailor.com/en/jobs/2004-editor</link>
+      <guid isPermaLink="false">22222222-2222-4222-8222-222222222224</guid>
+      <remoteStatus>fully</remoteStatus>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Worldwide</tt:name>
+        </tt:location>
+      </tt:locations>
+    </item>
+    <item>
+      <title>Contractor</title>
+      <description><![CDATA[<p>Cover a short project.</p>]]></description>
+      <pubDate>Thu, 05 Mar 2026 09:00:00 +0000</pubDate>
+      <link>https://acme.teamtailor.com/en/jobs/2005-contractor</link>
+      <guid isPermaLink="false">22222222-2222-4222-8222-222222222225</guid>
+      <remoteStatus>temporary</remoteStatus>
+    </item>
+  </channel>
+</rss>

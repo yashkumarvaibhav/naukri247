@@ -3,6 +3,10 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-12 — Teamtailor RSS reader
+
+- **CR-1 / CR-2.** `platform/teamtailor` reads a supplied public `{jobs page}.rss` URL with `offset` and `per_page` through the shared HTTP client. The package is not registered in the crawl switch, seed validation, or platform check constraint. `TestRootFeedMapsFields`, `TestLocaleFeedMapsFieldsAndRemoteFlag`, `TestPaginationStaysOnTheSameFeed`, `TestRepeatedFullPageIsNotComplete`, `TestPageCapAndEarlyStopMarkTruncated`, `TestMalformedAndIncompleteResponsesFail`, `TestLongPageIsIncomplete`, `TestEmptyChannelIsComplete`, `TestCountryCodeAndOnsite`, `TestAccessRateAndRobotsStops`, `TestFeedIdentity`, `TestDetailDoesNotFetch`, and `TestBrokenSecondPageIsNotComplete` cover the fixtures and stops. A remote flag does not set an India country. [Report](reports/02c-12-teamtailor-rss.md)
+
 ## 05g — Personal scores in All jobs
 
 - **MA-11 / D-115.** `JobsController` annotates Browse after `Jobs.list` fixes the page and cursors.
