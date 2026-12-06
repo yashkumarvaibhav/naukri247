@@ -7,7 +7,7 @@
 - Added `crawler/internal/platform/teamtailor` and synthetic RSS fixtures for `/jobs.rss` and `/{locale}/jobs.rss`.
 - Package tests go through the shared HTTP client. They are not wired into crawl dispatch, seed validation, or a schema migration.
 - No employer credential, live feed request, board enrollment, production change, merge, or deployment.
-- GitHub Actions crawler run: recorded below after the push.
+- GitHub Actions crawler run on `a7f24bc` passed. Vet, staticcheck, gosec, govulncheck, `go test -race`, the sample checks, and linux/amd64 and linux/arm64 builds completed in 3m 9s.
 
 ## Board identity
 
@@ -92,4 +92,6 @@ go test -race ./internal/platform/teamtailor/
 
 ## Checks
 
-The crawler workflow result is filled in after the push of this commit.
+Crawler workflow on `a7f24bc1f21aa94365977096663c697f906cc3ce` succeeded. The job `crawler / test` finished in 3m 9s. [Run 47624786936](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47624786936)
+
+Passed steps: vet, staticcheck, gosec, govulncheck, `go test -race`, the classifier benchmark, the extraction sample, company calibration timings, and linux/amd64 and linux/arm64 builds. The run also reported the existing Node.js 20 deprecation notice for `actions/checkout` and `actions/setup-go`. That notice is not a test failure.
