@@ -19,6 +19,7 @@ final class MatchingJobs {
   private final ProfileCatalog catalog;
   private final Matching scorer;
   private final MatchingJobsRead read;
+  private final SearchPreferences searches;
   private final Snapshots snapshots = new Snapshots();
   private final Semaphore active = new Semaphore(2);
 
@@ -27,12 +28,43 @@ final class MatchingJobs {
       Profiles profiles,
       ProfileCatalog catalog,
       Matching scorer,
-      MatchingJobsRead read) {
+      MatchingJobsRead read,
+      SearchPreferences searches) {
     this.jobs = jobs;
     this.profiles = profiles;
     this.catalog = catalog;
     this.scorer = scorer;
     this.read = read;
+    this.searches = searches;
+  }
+
+  record BrowseMatch(int percent, String band, boolean experienceUnverified,
+                     boolean experienceOutsideRange, String experience) {}
+
+  void annotateBrowse(long user, List<Jobs.Row> rows) {
+    if (rows.isEmpty() || rows.size() > Jobs.PAGE) return;
+    var matches = new HashMap<Long, BrowseMatch>();
+    try {
+      LocalDate today = LocalDate.ofInstant(jobs.a.clock.instant(), ZoneOffset.UTC);
+      var profile = searches.matchingProfile(user, today);
+      if (profile == null) return;
+      var query = searches.effectiveDefault(user, profile, today).search();
+      var prepared = scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
+      var ids = rows.stream().map(row -> row.cursor().id()).toArray(Long[]::new);
+      for (var opening : read.browseOpenings(ids)) {
+        var score = scorer.scorePrepared(prepared, query, opening);
+        matches.put(opening.id(), new BrowseMatch(score.score(), score.band(),
+            !score.experienceVerified(), score.experienceOutsideRange(),
+            publicReasons(score.reasons(), query).experience()));
+      }
+    } catch (RuntimeException unavailable) {
+      // The private score path is optional. A successful browse read can still be returned.
+      return;
+    }
+    for (var row : rows) {
+      var match = matches.get(row.cursor().id());
+      if (match != null) row.json().put("match", match);
+    }
   }
 
   Page search(long user, JsonNode filters, String cursor) {

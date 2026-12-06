@@ -303,7 +303,18 @@ public class Jobs {
         Cursor.parse(before));
   }
 
-  Map<String, Object> list(long user, Query q) {
+  record ListPage(List<Row> rows, long total, String next, String prev) {
+    Map<String, Object> response() {
+      var out = new LinkedHashMap<String, Object>();
+      out.put("jobs", rows.stream().map(Row::json).toList());
+      out.put("total", total);
+      out.put("next", next);
+      out.put("prev", prev);
+      return out;
+    }
+  }
+
+  ListPage list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
     var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
     var args = new ArrayList<Object>();
@@ -387,12 +398,7 @@ public class Jobs {
         prev = q.after() != null ? rows.getFirst().cursor().text() : null;
       }
     }
-    var out = new LinkedHashMap<String, Object>();
-    out.put("jobs", rows.stream().map(Row::json).toList());
-    out.put("total", total == null ? 0 : total);
-    out.put("next", next);
-    out.put("prev", prev);
-    return out;
+    return new ListPage(rows, total == null ? 0 : total, next, prev);
   }
 
   /**

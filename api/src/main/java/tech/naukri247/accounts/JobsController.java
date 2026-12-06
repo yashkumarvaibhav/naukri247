@@ -13,11 +13,13 @@ public class JobsController {
   final Jobs jobs;
   final Settings settings;
   final OutageCatalog outageCatalog;
+  final MatchingJobs matching;
 
-  JobsController(Jobs jobs, Settings settings, OutageCatalog outageCatalog) {
+  JobsController(Jobs jobs, Settings settings, OutageCatalog outageCatalog, MatchingJobs matching) {
     this.jobs = jobs;
     this.settings = settings;
     this.outageCatalog = outageCatalog;
+    this.matching = matching;
   }
 
   /**
@@ -40,7 +42,7 @@ public class JobsController {
   }
 
   @GetMapping
-  Map<String, Object> list(
+  ResponseEntity<Map<String, Object>> list(
       HttpServletRequest req,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String field,
@@ -52,7 +54,9 @@ public class JobsController {
       @RequestParam(required = false) String after,
       @RequestParam(required = false) String before) {
     long user = jobs.user(AccountController.session(req));
-    return jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
+    var page = jobs.list(user, Jobs.query(q, field, ymin, ymax, unknown, fresher, type, after, before));
+    matching.annotateBrowse(user, page.rows());
+    return ResponseEntity.ok().varyBy("Cookie").body(page.response());
   }
 
   @GetMapping("/{slug}")

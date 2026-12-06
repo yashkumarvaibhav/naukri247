@@ -104,6 +104,15 @@ final class MatchingJobsRead {
 
   record AlertOpening(Matching.JobOpening opening, String title, String company) {}
 
+  List<Matching.JobOpening> browseOpenings(Long[] ids) {
+    if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
+    return read.query(
+        "SELECT id,locations,experience_min,experience_max," + SCORER_FACTS
+            + " FROM " + VIEW + " WHERE id = ANY (?::bigint[])",
+        (rs, i) -> opening(rs),
+        new SqlArrayValue("bigint", (Object[]) ids));
+  }
+
   List<AlertOpening> alertCandidates(
       Where filters, OffsetDateTime optedIn, long afterId, long throughId, int limit) {
     filters.and("id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
@@ -324,7 +333,7 @@ final class MatchingJobsRead {
       Collections.addAll(
           args,
           Matching.SuggestedExperience.COMPANY_METHOD,
-          array(Matching.SuggestedExperience.TITLE_COHORTS),
+          array(Matching.SuggestedExperience.COMPANY_COHORTS),
           Matching.SuggestedExperience.COMPANY_MIN_POSTS,
           "^" + Matching.SuggestedExperience.DATE_PATTERN + "$");
       if (bounded) {
