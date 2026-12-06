@@ -183,8 +183,10 @@ func conflictingTitle(title string) bool {
 }
 
 // estimateCohort is the title group used for suggested-year calibration.
-// VP, AVP, director, and head/chief are measured separately. A title that
-// mixes one of those with a different technical rank stays out of every group.
+// VP, AVP, director, and head/chief are measured separately. Associate and
+// Assistant Vice President are AVP. Senior and Executive Vice President are VP.
+// A title that mixes executive grades, or mixes one of them with a different
+// technical rank, stays out of every group. Display seniority is unchanged.
 func estimateCohort(title, jobType string) (string, bool) {
 	if mixedEstimateTitle(title) {
 		return "", false
@@ -211,6 +213,9 @@ func executiveCohort(title string) (string, bool) {
 }
 
 func mixedEstimateTitle(title string) bool {
+	if mixedExecutiveGrades(title) {
+		return true
+	}
 	if _, ok := executiveCohort(title); !ok {
 		return false
 	}
@@ -222,10 +227,31 @@ func mixedEstimateTitle(title string) bool {
 	return ok && (rank == "senior" || rank == "lead/staff" || rank == "principal" || rank == "manager" || rank == "director+")
 }
 
+// mixedExecutiveGrades catches VP / Director and AVP / VP. Both parts display
+// as director+, so the display-rank comparison does not see the difference.
+// Repeated labels of one grade, such as AVP / Assistant Vice President, stay together.
+func mixedExecutiveGrades(title string) bool {
+	grade := ""
+	for _, part := range titleAlternatives.Split(title, -1) {
+		cohort, ok := executiveCohort(part)
+		if !ok {
+			continue
+		}
+		if grade == "" {
+			grade = cohort
+			continue
+		}
+		if cohort != grade {
+			return true
+		}
+	}
+	return false
+}
+
 var (
-	avpEstimate      = regexp.MustCompile(`(?i)\b(?:avp|assistant\s+vice[\s-]+president)\b`)
+	avpEstimate      = regexp.MustCompile(`(?i)\b(?:avp|(?:assistant|associate)[\s-]+vice[\s-]+president)\b`)
 	vpEstimate       = regexp.MustCompile(`(?i)\b(?:[se]vp|vice[\s-]+president|\bvp\b)\b`)
 	directorEstimate = regexp.MustCompile(`(?i)\bdirectors?\b`)
 	headEstimate     = regexp.MustCompile(`(?i)\b(?:head\s+of|heads?\b|chief)\b`)
-	executivePhrase  = regexp.MustCompile(`(?i)\b(?:assistant\s+vice[\s-]+president|avp|senior\s+vice[\s-]+president|executive\s+vice[\s-]+president|group\s+vice[\s-]+president|[se]vp|vice[\s-]+president|vp|senior\s+director|directors?|head\s+of|heads?\b|chief)\b`)
+	executivePhrase  = regexp.MustCompile(`(?i)\b(?:(?:assistant|associate)[\s-]+vice[\s-]+president|avp|senior[\s-]+vice[\s-]+president|executive[\s-]+vice[\s-]+president|group[\s-]+vice[\s-]+president|[se]vp|vice[\s-]+president|vp|senior\s+director|directors?|head\s+of|heads?\b|chief)\b`)
 )

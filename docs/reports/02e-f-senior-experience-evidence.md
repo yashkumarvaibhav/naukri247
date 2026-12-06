@@ -9,6 +9,7 @@ Date 2026-12-06. Branch `task/02e-f-senior-experience-evidence`, based on `8ea95
 - Local check: `gofmt`, `go vet`, and `go test` for `crawler/internal/parse` and `crawler/internal/extract`.
 - Crawler CI for the first evidence pass passed on `a10b7d4`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47595754555).
 - The audit fix passed crawler CI on `056a52f`. [Crawler Actions run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47596702046) (2m57s): vet, staticcheck, gosec, govulncheck, `go test -race`, the extraction sample, company-calibration timings, and linux/amd64 and linux/arm64 builds. The laptop did not run that test suite. API and web workflows did not run. Java and SQL receipt consumers stay for the combined branch. The live re-extraction below is a proposal, not a run.
+- Executive aliases: Associate and Assistant Vice President, with a space or hyphen, are the AVP calibration cohort. Senior and Executive Vice President stay VP. VP / Director and AVP / VP are in no cohort. Display seniority stays `director+`. The All jobs scorer is unchanged on this branch.
 
 ## Evidence inspected
 
@@ -77,7 +78,7 @@ Live after-coverage is unknown until the dry run below. This branch did not quer
 
 - Supported global receipts: senior, lead/staff, principal. Unchanged.
 - Supported company receipts: any unambiguous cohort with five posts at one company, including `vp`, `avp`, `director`, and `head`.
-- Unsupported: mixed executive and technical titles; VP, AVP, director, and head samples below five posts at that company; a new global executive band. Job 55 stays unspecified.
+- Unsupported: mixed executive grades such as VP / Director and AVP / VP; mixed executive and technical titles; VP, AVP, director, and head samples below five posts at that company; a new global executive band. Job 55 stays unspecified. Repeated labels of one grade, such as AVP / Assistant Vice President, share that cohort.
 - Applied Materials 12430 and 9786 bodies were not read. Cisco 2577 and Thermo Fisher 3483 bodies were not read. Those fixtures follow the public title or the triage wording only.
 - "Recommended Qualifications" is not treated as preferred, because the Citi SVP overall minimum sits under that heading. A heading that already says preferred is still skipped.
 

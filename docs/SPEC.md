@@ -529,7 +529,10 @@ provenance and apply the overlap of the two ranges. A skill-specific, leadership
 description does not narrow that title range. An empty overlap, or an unresolved role-level conflict
 inside the description, stays unstated, and the original bounds stay in `details.experience_provenance`.
 A duration the title marks preferred or optional is not a requirement. Leave uncertain text
-unstated. Numeric employer evidence takes precedence over a title-level estimate. Any new estimate
+unstated. Numeric employer evidence takes precedence over a title-level estimate. Associate and
+Assistant Vice President share the AVP calibration cohort; Senior and Executive Vice President stay VP.
+A title that names two different executive grades is not in a calibration cohort. Display seniority is
+unchanged. Any new estimate
 cohort must meet the existing evidence gates and keep the estimate label. Test legacy data and
 provide a bounded re-extraction plan for previously stored listings.
 
