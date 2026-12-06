@@ -231,6 +231,18 @@ def sample_inputs() -> tuple[list[dict[str, str]], list[dict]]:
             route="https://api.lever.co/v0/postings/portcast?mode=json",
         ),
         identity(
+            canonical_key="workday:accenture|avanadecareers|wd103",
+            employer="Accenture",
+            domain="accenture.example",
+            careers_url="https://www.accenture.example/careers",
+            identity_status="verified",
+            platform="workday",
+            tenant="accenture",
+            site="avanadecareers",
+            wd="wd103",
+            route="https://accenture.wd103.myworkdayjobs.com/wday/cxs/accenture/avanadecareers/jobs",
+        ),
+        identity(
             canonical_key="workday:acme|External|wd5",
             employer="Acme Works",
             domain="acme.example",
@@ -290,10 +302,34 @@ def sample_inputs() -> tuple[list[dict[str, str]], list[dict]]:
         witness("greenhouse:twin"),
         witness("lever:portcast"),
         witness("workday:acme|External|wd5"),
+        {
+            "Board": {
+                "Company": "accenture",
+                "Domain": "accenture.wd103.myworkdayjobs.com",
+                "Platform": "workday",
+                "Token": "",
+                "Tenant": "accenture",
+                "Site": "avanadecareers",
+                "WD": "wd103",
+                "HowFound": "02c-17|workday:accenture|avanadecareers|wd103",
+            },
+            "Status": "ok",
+            "Tech": 1,
+            "India": 16,
+            "Total": 20,
+            "Detail": "",
+            "Truncated": True,
+        },
         witness("recruitee:northwind"),
         witness("eightfold:jobs.northwind.example", platform="eightfold", token="https://jobs.northwind.example"),
         witness("smartrecruiters:outside", platform="smartrecruiters"),
-        {"canonical_key": "greenhouse:partial", "Status": "ok", "Tech": 4, "Truncated": True, "Detail": "capped"},
+        {
+            "canonical_key": "greenhouse:partial",
+            "Status": "empty",
+            "Tech": 0,
+            "Truncated": True,
+            "Detail": "capped_without_india_tech_witness",
+        },
         {"canonical_key": "greenhouse:nocount", "pilot_outcome": "confirmed_eligible_witness", "conclusive": True},
         {"canonical_key": "greenhouse:missing", "Status": "http_404", "Tech": 0, "Truncated": False, "Detail": "http_404"},
         {"canonical_key": "greenhouse:challenged", "Status": "challenged", "Tech": 0, "Truncated": False, "Detail": "challenge"},
@@ -320,6 +356,7 @@ def test_classification(tmp: Path) -> None:
         "greenhouse:endorlabs": "eligible",
         "lever:portcast": "eligible",
         "workday:acme|External|wd5": "eligible",
+        "workday:accenture|avanadecareers|wd103": "eligible",
         "recruitee:northwind": "eligible",
         "eightfold:jobs.northwind.example": "ambiguous",
         "greenhouse:oldco-jobs": "duplicate",
@@ -337,7 +374,7 @@ def test_classification(tmp: Path) -> None:
     for key, disposition in expect.items():
         check(found.get(key) == disposition, "%s is %s, expected %s" % (key, found.get(key), disposition))
     manifest = json.loads((tmp / "driver" / "manifest.json").read_text())
-    check(manifest["admitted"] == 3, "expected the three unambiguous witnesses, got %s" % manifest["admitted"])
+    check(manifest["admitted"] == 4, "expected the four unambiguous witnesses, got %s" % manifest["admitted"])
     check(stub_of(tmp)["pushes"] == 0 and stub_of(tmp)["installs"] == 0, "dry-run published a wave")
 
 

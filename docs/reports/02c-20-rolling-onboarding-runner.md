@@ -12,12 +12,13 @@
 
 A board enters a wave only when all of these are true:
 
-- The latest 02c-17 checkpoint line for that board is a successful first witness: status `ok`, a positive tech count, not truncated, and outcome `confirmed_eligible_witness`. A raw `Board` / `Status` / `Tech` line is read the same way. A cut-off final line is ignored.
+- The latest 02c-17 checkpoint line for that board is a successful first witness: status `ok`, a positive tech count, and outcome `confirmed_eligible_witness`. An intentional early stop may set `Truncated` on that positive witness, as the 02c-17 Workday receipts do, and the board stays eligible for the later production crawl. A raw `Board` / `Status` / `Tech` line is read the same way. A cut-off final line is ignored.
+- A capped or truncated receipt with no positive tech witness, an ambiguous identity, and a policy stop stay in `review.csv`.
 - The identity file has one `verified` row for that canonical key, with the employer's own name, domain, and https careers page. The careers host has to be that domain, not an ATS host.
 - The route is one of the fixed twelve: Greenhouse, Lever, Ashby, Workable, Workday, Keka, Freshteam, Zoho Recruit, Eightfold, Phenom, Recruitee, Teamtailor.
 - The board, employer name, and domain are not already on the current seed, and no other candidate shares them.
 
-Duplicate, held, partial, failed, and ambiguous rows stay in `review.csv`. They are not enrolled. A wave uses the default bounds of 25 to 75 boards. Fewer than 25 eligible boards does not publish a wave. More than 75 waits for the next wave.
+Duplicate, held, partial, failed, and ambiguous rows stay in `review.csv`. They are not enrolled. The default wave is 25 to 75 boards once that many are ready. A smaller ready cohort uses the existing `--min-boards` and `--max-boards` flags. The maximum stays 75. More than 75 waits for the next wave.
 
 ## What a wave does
 
@@ -31,7 +32,9 @@ Dry-run freezes `manifest.json` and writes `review.csv`. It does not commit, pus
 4. The crawl is only the new rows, with healthcheck URLs removed, `nice -n 19`, and a 20 minute cap. It starts only when the next 05:30, 13:30, or 21:30 IST slot is farther away than that cap plus 15 minutes.
 5. Reconciliation records board, company, and visible job counts before install and after the crawl. The wave stops if boards or companies do not rise by the admitted count, if visible jobs do not rise, or if the crawl merges or expires existing jobs.
 
-Running the same command again continues an unfinished wave. A reconciled wave is not pushed a second time. A changed receipt, identity, seed, or manifest is refused instead of being overwritten.
+Running the same command again continues an unfinished wave. A reconciled wave is not pushed a second time.
+
+Copy the completed receipt file and the identity file into the wave state directory before the first plan, and pass those copies. The manifest stores their hashes. Verification can keep appending to the live checkpoint; that live file is not an input of an open wave. Replacing the copied inputs, the seed, or the manifest under an open wave is drift. Do not point `--receipts` at a checkpoint that is still being written.
 
 Website deploy, API deploy, migrations, cron, and crawler binary updates are outside this driver.
 
@@ -64,9 +67,9 @@ After review, the live command is the same one with `--execute` and `--counts-co
 |---|---|---|
 | 0 | Dry-run finished, the queue is below 25, or the wave reconciled | Read `review.csv` and the manifest. A reconciled wave is not repeated. |
 | 2 | The arguments are not usable | Fix the paths, bounds, or commit shape. |
-| 3 | Inside the schedule buffer, the shared crawl lock is held, or the commit is not seed-only | Resume after the slot or the crawl. Do not add a second file to the commit. |
-| 4 | `HEAD`, `origin/main`, the seed hash, `SOURCE_SHA`, or the frozen manifest drifted | The checked seed was not installed. Do not overwrite the manifest. |
-| 5 | Crawler CI is missing, still running, or failed for the seed commit | Resume after that exact workflow is green. Do not create a second commit. |
+| 3 | Inside the schedule buffer, the shared crawl lock is held, or the commit is not seed-only | A held lock or the schedule buffer is a wait: the same command is the next action after the crawl or the slot. A commit that is not seed-only is an exception. Do not add a second file. |
+| 4 | `HEAD`, `origin/main`, the seed hash, `SOURCE_SHA`, or the frozen manifest drifted | Exception. The checked seed was not installed. Do not overwrite the manifest or the copied inputs. |
+| 5 | Crawler CI is missing, still running, or failed for the seed commit | In progress is a wait: resume with the same command after that push run is green. A failure is an exception. Do not create a second commit. |
 | 6 | The push, worktree, or crawl report is ambiguous | Inspect `origin/main` and the live seed before resuming. |
 | 7 | Boards, companies, or visible jobs moved unexpectedly, or the crawl merged or expired jobs | Leave the wave stopped. Do not start another wave. |
 
@@ -74,9 +77,7 @@ After review, the live command is the same one with `--execute` and `--counts-co
 
 `python3 crawler/tools/02c20/enroll_test.py` passed locally, then again as the first step of the task-branch crawler workflow.
 
-Crawler Actions on `36161e3390cb77772547e1692345d21ef4b6203a`: success. Job `crawler / test` finished in 4m8s. The enrollment fixtures, vet, staticcheck, gosec, govulncheck, `go test -race`, the classifier benchmark, the extraction sample, company calibration timings, and the linux/amd64 and linux/arm64 builds passed. https://github.com/yashkumarvaibhav/naukri247/actions/runs/47645524463
-
-That run is `crawler (task)`, because this commit is on a task branch. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. This task-branch run does not authorize an install.
+The earlier driver revision `36161e3` passed as crawler (task) run [47645524463](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47645524463). The truncated-witness revision is proved by the next task-branch crawler run on this commit. That run is `crawler (task)`. A later `--execute` push to main is gated on workflow `crawler.yml` for that seed commit. A task-branch run does not authorize an install.
 
 ## What this does not do
 

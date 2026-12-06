@@ -346,7 +346,8 @@ def classify_verify(line: dict) -> dict:
     tech = int(line.get("Tech") or 0)
     truncated = bool(line.get("Truncated"))
     hard = is_hard_stop(line)
-    if status == "ok" and tech > 0 and not truncated:
+    # 02c-17: an intentional early stop may set Truncated after a positive witness.
+    if status == "ok" and tech > 0:
         outcome, conclusive = "confirmed_eligible_witness", True
     elif status == "empty" and not truncated and "capped" not in detail:
         outcome, conclusive = "complete_empty", True
@@ -360,8 +361,6 @@ def classify_verify(line: dict) -> dict:
         outcome, conclusive = "board_absent", True
     elif hard:
         outcome, conclusive = "disallowed_access", True
-    elif truncated or "capped" in detail:
-        outcome, conclusive = "deferred_capped", False
     else:
         outcome, conclusive = "deferred_inconclusive", False
     return {
@@ -570,12 +569,12 @@ def receipt_disposition(receipt: dict | None) -> tuple[str, str]:
     outcome = receipt["pilot_outcome"]
     if receipt["hard"] or outcome == "disallowed_access":
         return "held", "receipt is a policy stop (%s)" % (outcome or receipt["status"])
-    if receipt["truncated"] or outcome in {"deferred_capped", "deferred_inconclusive", "interrupted", "dry_run"}:
-        return "partial", "receipt is partial (%s)" % (outcome or "truncated")
-    if outcome == "confirmed_eligible_witness" and receipt["conclusive"] and receipt["tech"] > 0 and not receipt["truncated"]:
+    if outcome == "confirmed_eligible_witness" and receipt["conclusive"] and receipt["tech"] > 0:
         return "eligible", "successful first-witness receipt"
     if outcome == "confirmed_eligible_witness":
         return "partial", "receipt is named eligible but has no positive first-witness count"
+    if receipt["truncated"] or outcome in {"deferred_capped", "deferred_inconclusive", "interrupted", "dry_run"}:
+        return "partial", "receipt is partial (%s)" % (outcome or "truncated")
     if outcome in {"complete_empty", "board_absent"} or receipt["status"]:
         return "failed", "receipt is not a successful first witness (%s)" % (outcome or receipt["status"])
     return "partial", "receipt has no conclusive first witness"
