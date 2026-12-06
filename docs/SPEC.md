@@ -524,8 +524,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 Recognize clear overall experience requirements in the employer's title and description, including
 open-ended and abbreviated years. Keep evidence separate for an overall minimum and for skill-specific,
-preferred or leadership requirements. When credible overall title and description values differ,
-keep their provenance and apply a documented conservative selection rule. Leave uncertain text
+preferred or leadership requirements. When credible overall title and description values differ, keep their provenance and apply the
+overlap of the two ranges. An empty overlap, or an unresolved conflict inside the description, stays
+unstated, and the original bounds stay in `details.experience_provenance`. Leave uncertain text
 unstated. Numeric employer evidence takes precedence over a title-level estimate. Any new estimate
 cohort must meet the existing evidence gates and keep the estimate label. Test legacy data and
 provide a bounded re-extraction plan for previously stored listings.

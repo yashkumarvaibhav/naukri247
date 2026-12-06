@@ -132,6 +132,89 @@ func TestSalary(t *testing.T) {
 	if e.Known {
 		t.Fatalf("bond years are not experience %+v", e)
 	}
+}
+
+func TestSeniorExperienceEvidence(t *testing.T) {
+	cases := []struct {
+		title, text      string
+		min, max         int
+		open             bool
+		selected         string
+		titleMin         int
+		titleOpen        bool
+		descMin, descMax int
+		descOpen         bool
+	}{
+		{
+			text: "Has 12+ years of work experience in a Product Manager role. Atleast 7+ years experience in Fintech Space.",
+			min:  12, open: true,
+		},
+		{
+			text: "Total Experience Required: 8-10 years Technical Skills: Hadoop (5+ years of hands-on experience) Unix (7+ years of hands-on experience). Recommended Qualifications: 8-10 years of relevant experience.",
+			min:  8, max: 10,
+		},
+		{
+			text: "The ideal candidate blends 10+ years of robust full-stack and distributed backend engineering leadership. Recommended Qualifications: 13+ years of relevant experience.",
+			min:  13, open: true,
+		},
+		{
+			text: "Bachelor’s degree in Engineering or Master’s degree in Computer Science with 15+ years of proven industry experience. Python Backend Development: 8+ years of experience building scalable backend systems using Python. Ways of Working: 5+ years of experience working in Agile/Scrum.",
+			min:  15, open: true,
+		},
+		{
+			title: "Software Engineer - SDK Developer (7+ yrs)",
+			text:  "8+ years of experience in Software Development, 5+ years of experience in C++ or Embedded Development. We’ve been innovating fearlessly for 40 years.",
+			min:   8, open: true, selected: "description", titleMin: 7, titleOpen: true, descMin: 8, descOpen: true,
+		},
+		{
+			title: "Software Engineer | 4 to 8 Years",
+			text:  "5+ years of experience in Software Development, 3+ years of experience in C++.",
+			min:   5, max: 8, selected: "intersection", titleMin: 4, descMin: 5, descOpen: true,
+		},
+		{
+			title: "ASIC Design Verification Engineer - 5 years to 13Years - Bangalore",
+			min:   5, max: 13, selected: "title", titleMin: 5,
+		},
+		{
+			title: "SAP FICO Consultant with 3 - 5 yrs. experiance",
+			min:   3, max: 5, selected: "title", titleMin: 3,
+		},
+		{
+			text: "14-20 years of total experience. 6+ years of people management. 8+ years of development experience.",
+			min:  14, max: 20,
+		},
+		{
+			text: "Preferred qualifications: 20+ years of experience. Requirements: four to eight years of professional experience.",
+			min:  4, max: 8,
+		},
+		{
+			text: "Candidates should bring fourteen to twenty years of industry experience. Python is preferred: 8+ years of experience with Python.",
+			min:  14, max: 20,
+		},
+	}
+	for _, tc := range cases {
+		got := ParseExperience(tc.title, tc.text)
+		if !got.Known || got.Conflict || got.Min != tc.min || got.Max != tc.max || got.MaxNil != tc.open {
+			t.Errorf("%q / %q got %+v", tc.title, tc.text, got)
+		}
+		if tc.selected != "" && (got.Selected != tc.selected || !got.TitleBound.Present || got.TitleBound.Min != tc.titleMin || got.TitleBound.Open != tc.titleOpen) {
+			t.Errorf("%q provenance %+v", tc.title, got)
+		}
+		if tc.descMin != 0 || tc.descOpen || tc.descMax != 0 {
+			if !got.DescBound.Present || got.DescBound.Min != tc.descMin || got.DescBound.Max != tc.descMax || got.DescBound.Open != tc.descOpen {
+				t.Errorf("%q description bound %+v", tc.title, got.DescBound)
+			}
+		}
+		if months, ok := got.MinimumMonths(); !ok || months < 24 || !got.HasTwoYearMinimum {
+			t.Errorf("%q should veto early-career eligibility %+v", tc.title, got)
+		}
+	}
+	if got := ParseExperience("VP / Senior Principal Engineer", "No numeric duration is stated."); got.Known || got.Selected != "" {
+		t.Fatalf("mixed title invented years %+v", got)
+	}
+	if got := ParseExperience("Senior Engineer", "Requirements: 2-4 years of experience. 5+ years of relevant experience."); !got.Conflict || got.Known {
+		t.Fatalf("different overall ranges stay unresolved %+v", got)
+	}
 	if ParseSalary("3+ years of experience", "").Known {
 		t.Fatal("years are not salary")
 	}

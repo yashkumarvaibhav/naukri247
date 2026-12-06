@@ -181,3 +181,51 @@ func conflictingTitle(title string) bool {
 	}
 	return false
 }
+
+// estimateCohort is the title group used for suggested-year calibration.
+// VP, AVP, director, and head/chief are measured separately. A title that
+// mixes one of those with a different technical rank stays out of every group.
+func estimateCohort(title, jobType string) (string, bool) {
+	if mixedEstimateTitle(title) {
+		return "", false
+	}
+	if cohort, ok := executiveCohort(title); ok {
+		return cohort, true
+	}
+	return titleSeniority(title, jobType)
+}
+
+func executiveCohort(title string) (string, bool) {
+	switch {
+	case avpEstimate.MatchString(title):
+		return "avp", true
+	case vpEstimate.MatchString(title):
+		return "vp", true
+	case directorEstimate.MatchString(title):
+		return "director", true
+	case headEstimate.MatchString(title):
+		return "head", true
+	default:
+		return "", false
+	}
+}
+
+func mixedEstimateTitle(title string) bool {
+	if _, ok := executiveCohort(title); !ok {
+		return false
+	}
+	if conflictingTitle(title) {
+		return true
+	}
+	rest := executivePhrase.ReplaceAllString(title, " ")
+	rank, ok := titleSeniority(rest, "unknown")
+	return ok && (rank == "senior" || rank == "lead/staff" || rank == "principal" || rank == "manager" || rank == "director+")
+}
+
+var (
+	avpEstimate      = regexp.MustCompile(`(?i)\b(?:avp|assistant\s+vice[\s-]+president)\b`)
+	vpEstimate       = regexp.MustCompile(`(?i)\b(?:[se]vp|vice[\s-]+president|\bvp\b)\b`)
+	directorEstimate = regexp.MustCompile(`(?i)\bdirectors?\b`)
+	headEstimate     = regexp.MustCompile(`(?i)\b(?:head\s+of|heads?\b|chief)\b`)
+	executivePhrase  = regexp.MustCompile(`(?i)\b(?:assistant\s+vice[\s-]+president|avp|senior\s+vice[\s-]+president|executive\s+vice[\s-]+president|group\s+vice[\s-]+president|[se]vp|vice[\s-]+president|vp|senior\s+director|directors?|head\s+of|heads?\b|chief)\b`)
+)

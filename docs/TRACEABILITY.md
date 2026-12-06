@@ -3,11 +3,16 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 02e-f — Employer experience evidence (planned)
+## 02e-f — Employer experience evidence
 
-- **EX-10 / D-077 / D-084 / LJ-3 / SF-5.** Verify employer numeric years from titles and descriptions,
-  overall versus narrower requirements, retained provenance, measured estimate cohorts, legacy rows,
-  and the existing signed-in job fact and matching projections.
+- **EX-10 / D-077 / D-084 / LJ-3 / SF-5.** `parse.ParseExperience` recovers overall title and description
+  years, does not let skill, leadership, or preferred durations replace them, and records
+  `details.experience_provenance` when the title contributes. `estimateCohort` separates VP, AVP,
+  director, and head/chief; mixed technical titles and cohorts below the existing sample gates stay
+  unstated. Employer years still precede `suggested_experience`. Extraction version 4 refreshes stored
+  rows. `TestSeniorExperienceEvidence`, `TestTitleAndDescriptionProvenance`,
+  `TestExecutiveCohortsNeedTheirOwnEvidence`, and the existing re-extract and matching projections
+  cover it. [Report](reports/02e-f-senior-experience-evidence.md)
 
 ## 02c-5 — Ashby posting dates
 

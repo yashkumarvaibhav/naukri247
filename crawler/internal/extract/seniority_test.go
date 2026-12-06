@@ -19,7 +19,7 @@ func TestTitleSeniorityAndSuggestions(t *testing.T) {
 	if senior.employers != 39 || senior.posts != 100 || lead.employers != 33 || lead.posts != 101 || principal.employers != 29 || principal.posts != 97 {
 		t.Fatalf("receipts %+v %+v %+v", senior, lead, principal)
 	}
-	for _, cohort := range []string{"entry", "intern", "mid", "manager", "director+"} {
+	for _, cohort := range []string{"entry", "intern", "mid", "manager", "director+", "vp", "avp", "director", "head"} {
 		if _, found := bandFor(cohort); found {
 			t.Fatalf("%s has a numeric guess", cohort)
 		}

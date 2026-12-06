@@ -37,7 +37,9 @@ type SuggestedExperience struct {
 // two central values when the employer has an even count). Rows whose title
 // classifies to a higher rank, or to no supported signal, are not in these
 // slices. Entry, intern, mid, manager, and director+ are absent: that review
-// had no usable distinct-employer sample for them.
+// had no usable distinct-employer sample for them. VP, AVP, director, and
+// head/chief also have no global receipt. A company ladder can suggest one
+// of those only after five comparable posts at that company.
 var cohortReceipts = map[string]cohortReceipt{
 	"senior": {
 		posts: 100,
