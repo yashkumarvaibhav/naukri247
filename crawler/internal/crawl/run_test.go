@@ -688,6 +688,32 @@ func TestProtectedDetailStopsBoardWithoutApplying(t *testing.T) {
 	}
 }
 
+func TestVerifyContinuesPastAClosedJobDetail(t *testing.T) {
+	for _, code := range []int{http.StatusNotFound, http.StatusGone} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					return
+				case "/v1/boards/acme/jobs/1":
+					w.WriteHeader(code)
+				case "/v1/boards/acme/jobs/2":
+					_, _ = w.Write([]byte(`{"id":2,"title":"Software Engineer","location":{"name":"Bengaluru"},"content":"Build Go services and APIs."}`))
+				default:
+					_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","location":{"name":"Gurugram"}},{"id":2,"title":"Software Engineer","location":{"name":"Bengaluru"}}]}`))
+				}
+			}))
+			defer srv.Close()
+			lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL,
+				Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+			})
+			if err != nil || len(lines) != 1 || lines[0].Status != "ok" || lines[0].Tech != 1 {
+				t.Fatalf("expected another job to qualify after the closed detail: %+v, %v", lines, err)
+			}
+		})
+	}
+}
+
 func TestCoverageSourcesUseExistingIndiaTechFilters(t *testing.T) {
 	for _, name := range []string{"workable", "jsonld"} {
 		t.Run(name, func(t *testing.T) {

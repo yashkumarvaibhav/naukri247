@@ -22,6 +22,16 @@ const robots = "User-agent: *\nAllow: /jobs\nDisallow: /\n"
 
 var board = platform.Board{Token: "acme.freshteam.com"}
 
+func TestVerificationDistinguishesUnclaimedFreshteamTenant(t *testing.T) {
+	body := []byte(`<html><head><title>Freshteam</title></head><body><h1>We couldn't find</h1><p>May be this is still fresh! You can claim it now at http://www.freshteam.com</p></body></html>`)
+	if !unclaimedPortal(body) {
+		t.Fatal("unclaimed tenant placeholder was not recognized")
+	}
+	if unclaimedPortal([]byte(`<title>Freshteam</title><p>We couldn't find any open jobs for this filter</p>`)) {
+		t.Fatal("an ordinary empty search was classified as an unclaimed tenant")
+	}
+}
+
 func TestFreshteamDepartmentCanContainSeveralJobs(t *testing.T) {
 	page, err := url.Parse("https://acme.freshteam.com/jobs")
 	if err != nil {

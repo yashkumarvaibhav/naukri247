@@ -987,3 +987,8 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 - **RL / owner-only Worker release.** `release-worker.yml` and `approved-release.ts` pass the optional Web Bot Auth
   key through the private binding file. `approved-release.test.ts` checks file mode, cleanup, fixture value,
   and the owner gate. See the [task report](reports/02f-j-web-bot-auth.md) for CI, live probe, and BotBase steps.
+
+### 02c-25 — Verification coverage
+
+- **CR-2 and CR-12.** The verifier preserves robots and access stops. A 404 or 410 from an individual job detail no longer terminates the board check. See `TestVerifyContinuesPastAClosedJobDetail`.
+- **CR-6 and CR-13.** Admission-only observations can use canonical source paths from a verified feed when a Recruitee or Teamtailor listing links to a branded host. Empty Recruitee documents and Freshteam's explicit unclaimed placeholder receive distinct verification treatment. The production source guards remain in the sync path. See `TestVerifyOnlyHandlesBrandedLinksAndEmptyFeed`, `TestVerifyOnlyUsesTenantPathForBrandedCareersLink`, and `TestVerificationDistinguishesUnclaimedFreshteamTenant`.

@@ -848,6 +848,8 @@ func classify(err error) (string, string) {
 		return cooldown.Family + "_cooldown", cooldown.Error()
 	case errors.Is(err, errEmptyPortal):
 		return "empty_portal", err.Error()
+	case errors.Is(err, platform.ErrBoardAbsent):
+		return "board_absent", err.Error()
 	case errors.Is(err, platform.ErrInvalidPortal):
 		return "invalid_portal", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsUnavailable):
@@ -968,6 +970,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		return line
 	}
 	pb := boardOf(b, opt)
+	pb.VerifyOnly = true
 	// Stop pagination only after a confirmed tech witness, including its JD.
 	checked := map[string]bool{}
 	var witnessErr error
@@ -1002,7 +1005,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		}
 		status, msg := classify(err)
 		line.Status = status
-		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "challenged" && status != "workday_challenge_stop" && status != "curl_unavailable" && !strings.HasSuffix(status, "_cooldown") {
+		if !strings.HasPrefix(status, "robots") && status != "forbidden" && status != "challenged" && status != "workday_challenge_stop" && status != "curl_unavailable" && status != "board_absent" && !strings.HasSuffix(status, "_cooldown") {
 			line.Status = "dead"
 		}
 		line.Detail = status + ": " + msg
@@ -1065,6 +1068,12 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	}
 	if p.NeedsDetail {
 		if err := src.Detail(ctx, c, pb, &p); err != nil {
+			var status *httpclient.StatusError
+			// A posting can close between the list and detail requests.
+			// Keep checking the other postings on the board.
+			if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) {
+				return "", nil
+			}
 			return "", err
 		}
 	}

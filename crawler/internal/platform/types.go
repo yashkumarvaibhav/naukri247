@@ -16,6 +16,9 @@ import (
 // ErrInvalidPortal marks a careers response that cannot be trusted for expiry.
 var ErrInvalidPortal = errors.New("invalid careers portal")
 
+// ErrBoardAbsent marks a publisher's explicit statement that a board is unavailable.
+var ErrBoardAbsent = errors.New("careers board absent")
+
 // ValidCareerURL restricts seeded career pages to public HTTPS company hosts.
 // Discovered URLs are additionally confined to this exact origin by the connector.
 func ValidCareerURL(raw string) bool {
@@ -111,6 +114,8 @@ type Board struct {
 	ETag       string
 	PageCap    int
 	ShouldStop func([]Posting) bool
+	// VerifyOnly permits admission evidence that is insufficient for syncing a live board.
+	VerifyOnly bool
 }
 
 // JoinFields concatenates the department and team values a board sent.

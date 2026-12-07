@@ -52,6 +52,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		}
 		postings, next, name, err := parseList(body, pageURL, page)
 		if err != nil {
+			if b.VerifyOnly && page == 1 && unclaimedPortal(body) {
+				return platform.Result{}, fmt.Errorf("%w: Freshteam returned its unclaimed tenant page", platform.ErrBoardAbsent)
+			}
 			return platform.Result{}, err
 		}
 		if page == 1 {
@@ -76,6 +79,15 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		pageURL = next
 	}
 	return out, nil
+}
+
+// An explicit vendor placeholder is a missing board, not an empty employer list.
+func unclaimedPortal(body []byte) bool {
+	plain := strings.ToLower(htmltext.ToText(string(body)))
+	return strings.Contains(plain, "we couldn't find") &&
+		strings.Contains(plain, "may be this is still fresh") &&
+		strings.Contains(plain, "you can claim it now") &&
+		strings.Contains(plain, "freshteam.com")
 }
 
 func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *url.URL, string, error) {

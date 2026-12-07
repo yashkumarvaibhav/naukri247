@@ -35,6 +35,38 @@ func robots() string {
 	return "User-agent: *\nAllow: /api/offers.xml\nDisallow: /\n"
 }
 
+func TestVerifyOnlyHandlesBrandedLinksAndEmptyFeed(t *testing.T) {
+	empty := []byte(`<hash><offers type="array"/></hash>`)
+	if _, err := Parse(empty, boardHost); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("production accepted an empty feed: %v", err)
+	}
+	if result, err := parseOffers(empty, boardHost, true); err != nil || result.Truncated || len(result.Postings) != 0 {
+		t.Fatalf("verification of an empty feed: %+v, %v", result, err)
+	}
+
+	body := []byte(`<offers>
+		<offer><id>1</id><title>Software Engineer</title><status>published</status>
+		  <company-name>Acme</company-name><slug>software-engineer</slug><city>Bengaluru</city>
+		  <careers-url>https://careers.acme.test/o/software-engineer</careers-url>
+		</offer>
+		<offer><id>2</id><title>Hardware Engineer</title><status>published</status>
+		  <company-name>Acme</company-name><slug>hardware-engineer</slug><city>Gurugram</city>
+		  <careers-url>https://external.test/jobs/unrelated</careers-url>
+		</offer>
+	</offers>`)
+	if _, err := Parse(body, boardHost); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("production accepted an unverified alias: %v", err)
+	}
+	result, err := parseOffers(body, boardHost, true)
+	if err != nil || !result.Truncated || len(result.Postings) != 1 {
+		t.Fatalf("verification result: %+v, %v", result, err)
+	}
+	if result.Postings[0].ApplyURL != "https://acme.recruitee.com/o/software-engineer" {
+		t.Fatalf("verification links to the wrong host: %+v", result.Postings[0])
+	}
+	assertEligibility(t, result.Postings[0], true, "india")
+}
+
 func TestParseFixtureMapsHyphenatedFields(t *testing.T) {
 	res, err := Parse(fixture(t), boardHost)
 	if err != nil || res.Truncated || len(res.Postings) != 6 {

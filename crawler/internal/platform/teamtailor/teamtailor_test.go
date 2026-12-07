@@ -26,6 +26,20 @@ var (
 	localeBoard = platform.Board{Token: "https://acme.teamtailor.com/en/jobs.rss"}
 )
 
+func TestVerifyOnlyUsesTenantPathForBrandedCareersLink(t *testing.T) {
+	raw := "https://jobs.acme.test/jobs/123-software-engineer"
+	if _, _, err := careerLink("acme.teamtailor.com", raw, false); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("production accepted an unverified branded host: %v", err)
+	}
+	link, req, err := careerLink("acme.teamtailor.com", raw, true)
+	if err != nil || req != "123" || link != "https://acme.teamtailor.com/jobs/123-software-engineer" {
+		t.Fatalf("verification link=%q req=%q err=%v", link, req, err)
+	}
+	if _, _, err := careerLink("acme.teamtailor.com", "https://jobs.acme.test/jobs/123-role/other", true); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("verification accepted a noncanonical branded path: %v", err)
+	}
+}
+
 func TestRootFeedMapsFields(t *testing.T) {
 	t.Parallel()
 	body := readFixture(t, "root-jobs.rss")

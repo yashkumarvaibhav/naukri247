@@ -33,9 +33,10 @@ const (
 )
 
 var (
-	feedPath       = regexp.MustCompile(`^/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs\.rss$`)
-	guidPattern    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	jobRequisition = regexp.MustCompile(`/jobs/(\d+)-`)
+	feedPath            = regexp.MustCompile(`^/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs\.rss$`)
+	guidPattern         = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	jobRequisition      = regexp.MustCompile(`/jobs/(\d+)-`)
+	verificationJobPath = regexp.MustCompile(`^/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs/[0-9]+-[A-Za-z0-9%_-]+/?$`)
 )
 
 // Source reads one employer's public jobs RSS feed.
@@ -72,7 +73,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if res.Status != http.StatusOK {
 			return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: feed.Path}
 		}
-		title, posts, err := parseFeed(res.Body, feed.Host)
+		title, posts, err := parseFeed(res.Body, feed.Host, b.VerifyOnly)
 		if err != nil {
 			return platform.Result{}, err
 		}
@@ -169,7 +170,7 @@ type element struct {
 	kids []element
 }
 
-func parseFeed(body []byte, feedHost string) (string, []platform.Posting, error) {
+func parseFeed(body []byte, feedHost string, verifyOnly bool) (string, []platform.Posting, error) {
 	root, err := decode(body)
 	if err != nil {
 		return "", nil, err
@@ -186,7 +187,7 @@ func parseFeed(body []byte, feedHost string) (string, []platform.Posting, error)
 		if kid.name != "item" {
 			continue
 		}
-		p, err := parseItem(kid, feedHost)
+		p, err := parseItem(kid, feedHost, verifyOnly)
 		if err != nil {
 			return "", nil, err
 		}
@@ -201,7 +202,7 @@ func parseFeed(body []byte, feedHost string) (string, []platform.Posting, error)
 	return title, posts, nil
 }
 
-func parseItem(item element, feedHost string) (platform.Posting, error) {
+func parseItem(item element, feedHost string, verifyOnly bool) (platform.Posting, error) {
 	id := strings.ToLower(strings.TrimSpace(child(item, "guid")))
 	if !guidPattern.MatchString(id) {
 		return platform.Posting{}, feedError("teamtailor item is missing a global id")
@@ -210,7 +211,7 @@ func parseItem(item element, feedHost string) (platform.Posting, error) {
 	if title == "" {
 		return platform.Posting{}, feedError("teamtailor item is missing a title")
 	}
-	href, requisition, err := careerLink(feedHost, child(item, "link"))
+	href, requisition, err := careerLink(feedHost, child(item, "link"), verifyOnly)
 	if err != nil {
 		return platform.Posting{}, err
 	}
@@ -341,12 +342,13 @@ func readLocation(n element, remote *bool) (platform.Location, bool) {
 	}, true
 }
 
-func careerLink(feedHost, raw string) (string, string, error) {
+func careerLink(feedHost, raw string, verifyOnly bool) (string, string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" {
 		return "", "", feedError("teamtailor career link is outside the feed")
 	}
-	if !strings.EqualFold(u.Hostname(), feedHost) {
+	offHost := !strings.EqualFold(u.Hostname(), feedHost)
+	if u.Hostname() == "" || (offHost && !verifyOnly) {
 		return "", "", feedError("teamtailor career link is outside the feed")
 	}
 	path := u.EscapedPath()
@@ -357,6 +359,14 @@ func careerLink(feedHost, raw string) (string, string, error) {
 	requisition := ""
 	if m := jobRequisition.FindStringSubmatch(path); m != nil {
 		requisition = m[1]
+	}
+	if offHost {
+		if requisition == "" || !verificationJobPath.MatchString(path) || !platform.ValidCareerURL(raw) {
+			return "", "", feedError("teamtailor career link is outside the feed")
+		}
+		// The feed owns the numbered vacancy. Verification can use that path
+		// without visiting the employer's branded domain.
+		return "https://" + feedHost + path, requisition, nil
 	}
 	return "https://" + strings.ToLower(u.Hostname()) + path, requisition, nil
 }

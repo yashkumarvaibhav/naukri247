@@ -7,10 +7,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -53,7 +55,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if res.Status != http.StatusOK {
 		return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: offerPath}
 	}
-	out, err := Parse(res.Body, b.Token)
+	out, err := parseOffers(res.Body, b.Token, b.VerifyOnly)
 	if err != nil {
 		return platform.Result{}, err
 	}
@@ -73,6 +75,10 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 // caller cannot expire jobs. The root is either offers or a hash whose only
 // element child is one offers container.
 func Parse(body []byte, host string) (platform.Result, error) {
+	return parseOffers(body, host, false)
+}
+
+func parseOffers(body []byte, host string, verifyOnly bool) (platform.Result, error) {
 	body = bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(body) == 0 || body[0] != '<' {
 		return platform.Result{}, fmt.Errorf("%w: recruitee response is not an offers document", platform.ErrInvalidPortal)
@@ -81,7 +87,7 @@ func Parse(body []byte, host string) (platform.Result, error) {
 	if err != nil {
 		return platform.Result{}, err
 	}
-	if len(doc.Offers) == 0 {
+	if len(doc.Offers) == 0 && !verifyOnly {
 		return platform.Result{}, fmt.Errorf("%w: recruitee offers document has no offers", platform.ErrInvalidPortal)
 	}
 	var out platform.Result
@@ -92,8 +98,13 @@ func Parse(body []byte, host string) (platform.Result, error) {
 	seen := map[string]bool{}
 	var company string
 	for _, offer := range doc.Offers {
-		posting, name, ok, err := offer.posting(host)
+		posting, name, ok, err := offer.posting(host, verifyOnly)
 		if err != nil {
+			if verifyOnly && errors.Is(err, errOffBoardLink) {
+				// Another offer on the board can still supply positive evidence.
+				out.Truncated = true
+				continue
+			}
 			return platform.Result{}, err
 		}
 		if name != "" {
@@ -278,12 +289,13 @@ type place struct {
 }
 
 var (
-	offerID   = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
-	offerSlug = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,180}$`)
+	offerID         = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
+	offerSlug       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,180}$`)
+	errOffBoardLink = fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
 )
 
 // posting reports ok=false for a well-formed offer that is not published.
-func (o offer) posting(host string) (platform.Posting, string, bool, error) {
+func (o offer) posting(host string, verifyOnly bool) (platform.Posting, string, bool, error) {
 	id := strings.TrimSpace(o.ID)
 	if !offerID.MatchString(id) {
 		return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer is missing a stable id", platform.ErrInvalidPortal)
@@ -296,8 +308,14 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	if err != nil {
 		return platform.Posting{}, "", false, err
 	}
+	var link string
 	if err := validateLinks(host, o); err != nil {
-		return platform.Posting{}, "", false, err
+		if verifyOnly && name != "" {
+			link = verificationLink(host, o)
+		}
+		if link == "" {
+			return platform.Posting{}, "", false, err
+		}
 	}
 	switch status {
 	case "published":
@@ -311,9 +329,11 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	if title == "" {
 		return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer %s is missing a title", platform.ErrInvalidPortal, id)
 	}
-	link, err := officialLink(host, o)
-	if err != nil {
-		return platform.Posting{}, "", false, err
+	if link == "" {
+		link, err = officialLink(host, o)
+		if err != nil {
+			return platform.Posting{}, "", false, err
+		}
 	}
 	remote, hybrid, onsite := flag(o.Remote), flag(o.Hybrid), flag(pick(o.OnSite, o.OnSiteUnder))
 	html, plain := description(o.Description.Raw, o.Requirements.Raw)
@@ -386,6 +406,22 @@ func validateLinks(host string, o offer) error {
 	return nil
 }
 
+// A published offer can use the employer's branded careers hostname. For
+// verification, use its matching slug on the source tenant and never follow
+// the foreign URL. Catalog sync still requires the original host check.
+func verificationLink(host string, o offer) string {
+	slug := strings.TrimSpace(o.Slug)
+	if !offerSlug.MatchString(slug) {
+		return ""
+	}
+	u, err := url.Parse(strings.TrimSpace(pick(o.CareersURL, o.CareersUnder)))
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" ||
+		path.Base(u.EscapedPath()) != slug {
+		return ""
+	}
+	return "https://" + host + "/o/" + slug
+}
+
 func officialLink(host string, o offer) (string, error) {
 	candidates := []string{
 		pick(o.CareersURL, o.CareersUnder),
@@ -421,14 +457,14 @@ func officialLink(host string, o offer) (string, error) {
 func boardURL(host, raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.User != nil {
-		return "", fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
+		return "", errOffBoardLink
 	}
 	if u.Host == "" {
 		base, _ := url.Parse("https://" + host + "/")
 		u = base.ResolveReference(u)
 	}
 	if u.Scheme != "https" || !strings.EqualFold(u.Hostname(), host) || u.Port() != "" || u.User != nil {
-		return "", fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
+		return "", errOffBoardLink
 	}
 	u.Host = host
 	u.Fragment = ""
