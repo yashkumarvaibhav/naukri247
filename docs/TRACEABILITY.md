@@ -9,16 +9,23 @@ the code is and which tests prove it. Auditors check it against the code._
   IST day per opted-in account that opens `/jobs` or a signed-in job page. Collection stays off
   until `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true. The server owns the account id and the day.
   Withdrawal and account deletion remove the days. Rows older than 45 IST days expire.
-  `naukri247-backup` omits the day, observation and heartbeat data and keeps the tables and the
-  consent row. `GET /api/admin/overview` adds owner-only `usageActivity`. Missing coverage is not
-  zero. `/admin` renders that section outside the account KPI grid. Privacy and Account settings
-  describe the choice. No analytics cookie, search text or profile field is stored.
+  `naukri247-backup` omits the day, observation, intake-gap, heartbeat and recording-generation
+  data on every dump and keeps the tables, the consent row and the collection-start marker.
+  `GET /api/admin/overview` adds owner-only `usageActivity` when the Worker sends
+  `X-Naukri247-Overview: 2`, and omits it otherwise. Missing coverage is not zero. `/admin` renders
+  that section outside the account KPI grid and stays readable when the field is absent. Privacy
+  and Account settings describe the choice. No analytics cookie, search text or profile field is
+  stored.
 - **Tests.** `UsageActivityIntegrationTest` covers default-off, opt-in, one row across devices and
   retries, prefetch, CSRF, IST boundaries, the audited 5/7/9 window, withdrawal during an open
-  write, account deletion, 45-day expiry, a gap versus a measured zero, and owner versus ordinary
-  access. `ops/tests/test-backup-roundtrip.sh` covers excluded rows, retained consent and an empty
-  restore. `admin.test.ts`, `http.test.ts`, `accounts.test.ts`, `profile.test.ts` and
-  `browser/admin-dashboard.spec.ts` cover the section, the private page and the Jobs beacon route.
+  write, withdrawal between the coverage read and the 1/7/30 counts, account deletion, 45-day
+  expiry, a beat hole versus a measured zero, a failed intake versus a measured zero, a
+  collection-start value that survives beat deletion, a restored opt-in that does not record until
+  a fresh opt-in, and owner versus ordinary access including the overview header. 
+  `ops/tests/test-backup-roundtrip.sh` covers unconditional excludes, retained consent and start
+  marker, omitted generation, and an empty restore. `admin.test.ts`, `http.test.ts`,
+  `accounts.test.ts`, `profile.test.ts` and `browser/admin-dashboard.spec.ts` cover the section,
+  a missing usage field, the private page and the gated Jobs beacon.
   [Task report](reports/admin-live-dau-mau.md)
 
 ## admin-v1 — Owner dashboard

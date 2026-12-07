@@ -102,7 +102,10 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
   const ownerOverview = pathAndQuery === "/api/admin/overview";
   if (origin === null || !(anonymous || ownerOverview || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
   try {
-    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    const headers = apiHeaders(request, env, anonymous ? [] : ["cookie"]);
+    // The Worker asks for the Jobs activity section. The previous API ignores this header.
+    if (ownerOverview) headers.set("x-naukri247-overview", "2");
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {

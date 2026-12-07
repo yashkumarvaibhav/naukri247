@@ -192,15 +192,17 @@ counts=$work/counts.tsv
 pg_version=$("$pg_dump" --version)
 n247_log "dumping schema app as $db_user to an encrypted stream ($pg_version)"
 # COPY text format escapes newlines inside values, so every data line between "COPY ... FROM stdin;"
-# and "\." is exactly one row. Jobs activity days, observation and heartbeats are omitted when those
-# tables exist; CREATE TABLE is still counted as zero rows so a restore keeps the empty tables.
-# Consent stays in the dump. A database without these tables dumps exactly as before.
-exclude=()
-for table in usage_activity_days usage_observed_days usage_collection_beats; do
-  present=$("$psql" -X -At -v ON_ERROR_STOP=1 -c "SELECT to_regclass('app.${table}') IS NOT NULL")
-  if [[ $present == t ]]; then exclude+=("--exclude-table-data=app.${table}"); fi
-done
-"$pg_dump" --schema=app --no-owner --no-privileges --format=plain "${exclude[@]}" \
+# and "\." is exactly one row. Activity days, observation, heartbeats, intake gaps and the recording
+# generation are excluded on every dump, including when a migration creates the table after this
+# script starts. CREATE TABLE is still counted as zero rows so a restore keeps the empty tables.
+# Consent and the collection-start marker stay in the dump. --strict-names is not set, so a database
+# that does not have these tables yet still dumps.
+"$pg_dump" --schema=app --no-owner --no-privileges --format=plain \
+  --exclude-table-data=app.usage_activity_days \
+  --exclude-table-data=app.usage_observed_days \
+  --exclude-table-data=app.usage_collection_beats \
+  --exclude-table-data=app.usage_intake_gaps \
+  --exclude-table-data=app.usage_recording_generation \
   | awk -v out="$counts" '
       { print }
       incopy { if ($0 == "\\.") incopy = 0; else n[tbl]++; next }

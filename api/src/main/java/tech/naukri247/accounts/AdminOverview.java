@@ -84,7 +84,7 @@ class AdminOverview {
     this.usage = usage;
   }
 
-  Map<String, Object> overview(String token, boolean query) {
+  Map<String, Object> overview(String token, boolean query, boolean usageShape) {
     // Authorize in its own transaction. A later catalog read can fail without aborting the others.
     Instant now =
         accounts.transaction(
@@ -96,10 +96,10 @@ class AdminOverview {
               if (query) throw new ApiError(400, "invalid_request");
               return accounts.clock.instant();
             });
-    return body(now);
+    return body(now, usageShape);
   }
 
-  private Map<String, Object> body(Instant now) {
+  private Map<String, Object> body(Instant now, boolean usageShape) {
     LocalDate today = LocalDate.ofInstant(now, IST);
     LocalDate start30 = today.minusDays(29);
     LocalDate start7 = today.minusDays(6);
@@ -116,7 +116,8 @@ class AdminOverview {
             Map.of("start", start30.toString(), "end", today.toString())));
     body.put("accounts", accountsBody);
     body.put("catalog", catalog());
-    body.put("usageActivity", UsageActivity.orNull(usage, now));
+    // The previous Worker rejects an unknown key. Include the section only when this Worker asks.
+    if (usageShape) body.put("usageActivity", UsageActivity.orNull(usage, now));
     return body;
   }
 

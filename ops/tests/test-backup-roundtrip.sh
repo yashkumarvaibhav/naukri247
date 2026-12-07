@@ -76,6 +76,9 @@ objects() { find "$archive" -type f -name "naukri247-app-*$1" | wc -l; }
 
 # 1. Backup as the API login.
 backup "$cfg" "$t/backup1.log" || { tail -n 30 "$t/backup1.log"; n247t_fail "backup failed"; }
+for table in usage_activity_days usage_observed_days usage_collection_beats usage_intake_gaps usage_recording_generation; do
+  grep -F -q -- "--exclude-table-data=app.${table}" "$argv" || n247t_fail "dump did not exclude app.${table}"
+done
 [[ $(objects .sql.gz.age) == 1 && $(objects .manifest.json) == 1 ]] || n247t_fail "expected one data object and one manifest"
 enc=$(find "$archive" -name '*.sql.gz.age')
 manifest=$(find "$archive" -name '*.manifest.json')
@@ -171,12 +174,14 @@ drill "$cfg" "$t/drill6.log" --identity - < "$t/identity.txt" || { cat "$t/drill
 no_scratch "second drill"
 n247t_ok "second backup kept, older same-day backup pruned, drill passed"
 
-# 9. Jobs activity days, observation and heartbeats are omitted. Consent and the empty tables remain.
-#     A dump from before these tables existed already restored in scenarios 1 and 2.
+# 9. Activity, observation, heartbeats, intake gaps and the recording generation are omitted.
+#     Consent and the collection-start marker remain. Scenarios 1 and 2 already restored a dump
+#     from before these tables existed, with the exclude flags present.
 api_q -v ON_ERROR_STOP=1 <<'SQL'
 CREATE TABLE app.usage_activity_consent (
     user_id bigint PRIMARY KEY REFERENCES app.users (id) ON DELETE CASCADE,
-    opted_in_at timestamptz NOT NULL
+    opted_in_at timestamptz NOT NULL,
+    generation bigint NOT NULL
 );
 CREATE TABLE app.usage_activity_days (
     user_id bigint NOT NULL REFERENCES app.users (id) ON DELETE CASCADE,
@@ -185,12 +190,24 @@ CREATE TABLE app.usage_activity_days (
 );
 CREATE TABLE app.usage_observed_days (activity_day date PRIMARY KEY);
 CREATE TABLE app.usage_collection_beats (beat_at timestamptz PRIMARY KEY);
-INSERT INTO app.usage_activity_consent (user_id, opted_in_at)
-SELECT id, '2026-03-03 03:33:33+00' FROM app.users ORDER BY id LIMIT 1;
+CREATE TABLE app.usage_intake_gaps (gap_at timestamptz PRIMARY KEY);
+CREATE TABLE app.usage_recording_generation (
+    id boolean PRIMARY KEY DEFAULT true CHECK (id),
+    generation bigint NOT NULL
+);
+CREATE TABLE app.usage_collection_start (
+    id boolean PRIMARY KEY DEFAULT true CHECK (id),
+    started_at timestamptz NOT NULL
+);
+INSERT INTO app.usage_activity_consent (user_id, opted_in_at, generation)
+SELECT id, '2026-03-03 03:33:33+00', 1 FROM app.users ORDER BY id LIMIT 1;
 INSERT INTO app.usage_activity_days (user_id, activity_day)
 SELECT user_id, DATE '2026-12-07' FROM app.usage_activity_consent;
 INSERT INTO app.usage_observed_days (activity_day) VALUES (DATE '2026-12-07');
 INSERT INTO app.usage_collection_beats (beat_at) VALUES ('2026-12-07 18:40:00+00');
+INSERT INTO app.usage_intake_gaps (gap_at) VALUES ('2026-12-07 12:00:00+00');
+INSERT INTO app.usage_recording_generation (id, generation) VALUES (true, 7);
+INSERT INTO app.usage_collection_start (id, started_at) VALUES (true, '2026-04-04 04:44:44+00');
 SQL
 sleep 1
 backup "$cfg" "$t/backup-usage.log" || { tail -n 30 "$t/backup-usage.log"; n247t_fail "usage backup failed"; }
@@ -198,23 +215,33 @@ usage_manifest=$(find "$archive" -name '*.manifest.json')
 jq -e '.tables["app.usage_activity_consent"] == 1
   and .tables["app.usage_activity_days"] == 0
   and .tables["app.usage_observed_days"] == 0
-  and .tables["app.usage_collection_beats"] == 0' "$usage_manifest" >/dev/null \
+  and .tables["app.usage_collection_beats"] == 0
+  and .tables["app.usage_intake_gaps"] == 0
+  and .tables["app.usage_recording_generation"] == 0
+  and .tables["app.usage_collection_start"] == 1' "$usage_manifest" >/dev/null \
   || { cat "$usage_manifest"; n247t_fail "usage table counts"; }
 usage_enc=$(find "$archive" -name '*.sql.gz.age')
 age -d -i "$t/identity.txt" "$usage_enc" | gzip -dc | awk '
   /^CREATE TABLE app\.usage_activity_days / { days = 1 }
   /^CREATE TABLE app\.usage_observed_days / { observed = 1 }
   /^CREATE TABLE app\.usage_collection_beats / { beats = 1 }
+  /^CREATE TABLE app\.usage_intake_gaps / { gaps = 1 }
+  /^CREATE TABLE app\.usage_recording_generation / { generation = 1 }
+  /^CREATE TABLE app\.usage_collection_start / { started = 1 }
   /^COPY app\.usage_activity_days / { day_copy = 1 }
   /^COPY app\.usage_observed_days / { observed_copy = 1 }
   /^COPY app\.usage_collection_beats / { beat_copy = 1 }
+  /^COPY app\.usage_intake_gaps / { gap_copy = 1 }
+  /^COPY app\.usage_recording_generation / { generation_copy = 1 }
   /^COPY app\.usage_activity_consent / { consent = 1 }
+  /^COPY app\.usage_collection_start / { start_copy = 1 }
   consent && /2026-03-03 03:33:33/ { kept = 1 }
-  END { exit !(days && observed && beats && consent && kept && !day_copy && !observed_copy && !beat_copy) }
+  start_copy && /2026-04-04 04:44:44/ { start_kept = 1 }
+  END { exit !(days && observed && beats && gaps && generation && started && consent && kept && start_copy && start_kept && !day_copy && !observed_copy && !beat_copy && !gap_copy && !generation_copy) }
 ' || n247t_fail "usage rows were copied or the empty tables were dropped"
 drill "$cfg" "$t/drill-usage.log" --identity - < "$t/identity.txt" || { cat "$t/drill-usage.log"; n247t_fail "usage drill failed"; }
 no_scratch "usage drill"
-n247t_ok "Jobs activity data excluded; consent and empty tables restore"
+n247t_ok "Jobs activity data excluded; consent, start marker and empty tables restore"
 
 # 10. No secret in any argv or log.
 grep -q '^pg_dump --schema=app' "$argv" && grep -q '^age --encrypt' "$argv" && grep -q '^rclone copyto' "$argv" || n247t_fail "argv log incomplete"

@@ -169,6 +169,7 @@ test("admin overview forwards only the session cookie and refuses other methods"
   }, "/api/admin/overview");
   assert.equal(read?.status, 200);
   assert.equal(seen?.get("cookie"), "__Host-naukri247_session=secret");
+  assert.equal(seen?.get("x-naukri247-overview"), "2");
   assert.equal(seen?.has("x-naukri247-owner"), false);
   assert.equal(seen?.has("x-owner-account-id"), false);
   assert.equal(await readApi(new Request("https://naukri247.tech/admin"), env, async () => { throw new Error("query is not an owner read"); }, "/api/admin/overview?owner=1"), null);

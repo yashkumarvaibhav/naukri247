@@ -180,4 +180,10 @@ test("dashboard states keep exact counts and omit personal data", () => {
   unavailableUsage.usageActivity = null;
   assert.match(ownerDashboardMain({ kind: "ready", overview: unavailableUsage }), /Jobs activity is temporarily unavailable/);
   assert.match(ownerDashboardMain({ kind: "ready", overview: unavailableUsage }), /Verified accounts/);
+  const legacy = payload(sample()) as { usageActivity?: unknown };
+  delete legacy.usageActivity;
+  const legacyOverview = parseOwnerOverview(legacy);
+  assert.equal(legacyOverview?.usageActivity, null);
+  assert.match(ownerDashboardMain({ kind: "ready", overview: legacyOverview! }), /Verified accounts/);
+  assert.match(ownerDashboardMain({ kind: "ready", overview: legacyOverview! }), /Jobs activity is temporarily unavailable/);
 });

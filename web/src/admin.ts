@@ -234,9 +234,14 @@ function usageActivityOf(value: unknown): UsageActivity | null {
   };
 }
 
-/** Accept only the aggregate contract. Any other field fails closed. */
+/** Accept only the aggregate contract. Any other field fails closed. A missing usage section stays readable. */
 export function parseOwnerOverview(value: unknown): OwnerOverview | null {
-  if (!isRecord(value) || !keys(value, ["generatedAt", "timezone", "windows", "accounts", "catalog", "usageActivity"])) return null;
+  if (!isRecord(value)) return null;
+  const withUsage = Object.prototype.hasOwnProperty.call(value, "usageActivity");
+  const allowed = withUsage
+    ? ["generatedAt", "timezone", "windows", "accounts", "catalog", "usageActivity"]
+    : ["generatedAt", "timezone", "windows", "accounts", "catalog"];
+  if (!keys(value, allowed)) return null;
   if (value.timezone !== "Asia/Kolkata" || typeof value.generatedAt !== "string" || value.generatedAt.length > 40
     || !Number.isFinite(Date.parse(value.generatedAt))) return null;
   if (!isRecord(value.windows) || !keys(value.windows, ["days7", "days30"])) return null;
@@ -269,7 +274,7 @@ export function parseOwnerOverview(value: unknown): OwnerOverview | null {
   }
   if (sum !== created.days30 || recent !== created.days7) return null;
   const catalog = value.catalog === null ? null : catalogOf(value.catalog);
-  const usageActivity = value.usageActivity === null ? null : usageActivityOf(value.usageActivity);
+  const usageActivity = !withUsage || value.usageActivity === null ? null : usageActivityOf(value.usageActivity);
   return {
     generatedAt: value.generatedAt,
     windows: { days7, days30 },

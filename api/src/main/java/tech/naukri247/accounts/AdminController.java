@@ -20,7 +20,10 @@ class AdminController {
 
   @GetMapping("/overview")
   ResponseEntity<Map<String, Object>> overview(HttpServletRequest request) {
-    var body = admin.overview(AccountController.session(request), request.getQueryString() != null);
+    boolean usageShape = "2".equals(request.getHeader("X-Naukri247-Overview"));
+    var body =
+        admin.overview(
+            AccountController.session(request), request.getQueryString() != null, usageShape);
     return privateJson(200).body(body);
   }
 
@@ -37,7 +40,7 @@ class AdminController {
   private static ResponseEntity.BodyBuilder privateJson(int status) {
     return ResponseEntity.status(status)
         .header("Cache-Control", "private, no-store")
-        .header("Vary", "Cookie")
+        .header("Vary", "Cookie, X-Naukri247-Overview")
         .header("Referrer-Policy", "no-referrer");
   }
 }

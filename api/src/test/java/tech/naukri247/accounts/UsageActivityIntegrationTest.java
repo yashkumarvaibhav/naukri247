@@ -8,6 +8,7 @@ import java.net.http.*;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Synthetic accounts and clocks only. Collection stays off unless a test turns the flag on. */
@@ -41,7 +43,9 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     }
     properties.clear();
     UsageActivity.afterInsert = null;
+    UsageActivity.beforeWrite = null;
     UsageActivity.beforeSummary = null;
+    UsageActivity.betweenUsageReads = null;
     clock.instant = REPORT_NOW;
     cleanup();
   }
@@ -49,7 +53,9 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   @AfterEach
   void restore() {
     UsageActivity.afterInsert = null;
+    UsageActivity.beforeWrite = null;
     UsageActivity.beforeSummary = null;
+    UsageActivity.betweenUsageReads = null;
     properties.clear();
     System.clearProperty(UsageActivity.PROPERTY);
     System.clearProperty(OwnerId.PROPERTY);
@@ -222,7 +228,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     clock.instant = Instant.parse("2026-12-07T12:00:00Z");
     long user = insert("expiry");
     db.update(
-        "INSERT INTO app.usage_activity_consent (user_id, opted_in_at) VALUES (?, ?)",
+        "INSERT INTO app.usage_activity_consent (user_id, opted_in_at, generation) VALUES (?, ?,"
+            + " 1)",
         user,
         Timestamp.from(clock.instant));
     db.update(
@@ -376,7 +383,15 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     assertEquals(400, queried.statusCode());
     assertFalse(queried.body().contains("dauOverMau"));
 
-    var response = get("/api/admin/overview", ownerSession.token());
+    var legacy = json(get("/api/admin/overview", ownerSession.token()));
+    assertFalse(legacy.containsKey("usageActivity"));
+    assertTrue(legacy.containsKey("accounts"));
+    assertTrue(legacy.containsKey("catalog"));
+    var shaped = get("/api/admin/overview", member.token(), Map.of("X-Naukri247-Overview", "2"));
+    assertEquals(403, shaped.statusCode());
+    assertFalse(shaped.body().contains("dauOverMau"));
+    var response =
+        get("/api/admin/overview", ownerSession.token(), Map.of("X-Naukri247-Overview", "2"));
     assertEquals(200, response.statusCode(), response.body());
     assertPrivate(response);
     assertFalse(response.body().contains(email("a1")));
@@ -402,7 +417,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         () -> {
           throw new IllegalStateException("usage read failed");
         };
-    var survived = json(get("/api/admin/overview", ownerSession.token()));
+    var survived =
+        json(get("/api/admin/overview", ownerSession.token(), Map.of("X-Naukri247-Overview", "2")));
     assertEquals(null, survived.get("usageActivity"));
     assertTrue(survived.containsKey("accounts"));
     assertTrue(survived.containsKey("catalog"));
@@ -422,6 +438,143 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     String value = Long.toString(id);
     properties.put(OwnerId.PROPERTY, value);
     System.setProperty(OwnerId.PROPERTY, value);
+  }
+
+  @Test
+  void withdrawalBetweenReadsKeepsOneSnapshot() throws Exception {
+    enableCollection();
+    long actor = insert("split");
+    var actorSession = accounts.transaction(() -> accounts.issueSession(actor));
+    assertEquals(200, put(actorSession.token(), Map.of("enabled", true)).statusCode());
+    clock.instant = Instant.parse("2026-12-07T12:00:00Z");
+    assertEquals(204, post(actorSession.token(), "{}", Map.of()).statusCode());
+    clock.instant = REPORT_NOW;
+    long owner = insert("splitowner");
+    setOwner(owner);
+    var ownerSession = accounts.transaction(() -> accounts.issueSession(owner));
+    cover(LocalDate.of(2026, 11, 8), LocalDate.of(2026, 12, 8));
+    usage.maintain();
+    UsageActivity.betweenUsageReads =
+        () -> {
+          var source = java.util.Objects.requireNonNull(db.getDataSource());
+          try (var connection = source.getConnection();
+              var days =
+                  connection.prepareStatement(
+                      "DELETE FROM app.usage_activity_days WHERE user_id=?");
+              var consent =
+                  connection.prepareStatement(
+                      "DELETE FROM app.usage_activity_consent WHERE user_id=?")) {
+            connection.setAutoCommit(true);
+            days.setLong(1, actor);
+            assertEquals(1, days.executeUpdate());
+            consent.setLong(1, actor);
+            assertEquals(1, consent.executeUpdate());
+          } catch (java.sql.SQLException ex) {
+            throw new IllegalStateException("snapshot withdraw failed", ex);
+          }
+        };
+    try {
+      var during = usageOf(overview(ownerSession.token()));
+      assertEquals(1, num(obj(during.get("dau")).get("count")));
+      assertEquals(1, num(obj(during.get("wau")).get("count")));
+      assertEquals(1, num(obj(during.get("mau")).get("count")));
+      assertEquals(0, days(actor));
+    } finally {
+      UsageActivity.betweenUsageReads = null;
+    }
+    var after = usageOf(overview(ownerSession.token()));
+    assertEquals(0, num(obj(after.get("dau")).get("count")));
+    assertEquals(0, num(obj(after.get("wau")).get("count")));
+    assertEquals(0, num(obj(after.get("mau")).get("count")));
+  }
+
+  @Test
+  void failedIntakeDoesNotCloseADayAsMeasuredZero() throws Exception {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-08T10:00:00Z");
+    long owner = insert("intake");
+    setOwner(owner);
+    var session = accounts.transaction(() -> accounts.issueSession(owner));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    db.update("DELETE FROM app.usage_collection_beats");
+    UsageActivity.beforeWrite =
+        () -> {
+          throw new DataRetrievalFailureException("collector");
+        };
+    try {
+      assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+      usage.heartbeat();
+      assertEquals(
+          0, db.queryForObject("SELECT count(*) FROM app.usage_collection_beats", Integer.class));
+      assertTrue(
+          db.queryForObject("SELECT count(*) FROM app.usage_intake_gaps", Integer.class) >= 1);
+    } finally {
+      UsageActivity.beforeWrite = null;
+    }
+    assertEquals(0, days(owner));
+    clock.instant = Instant.parse("2026-12-08T18:40:00Z");
+    cover(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9));
+    usage.maintain();
+    var gapped = usageOf(overview(session.token()));
+    assertEquals("missing", obj(gapped.get("dau")).get("status"));
+    assertFalse(obj(gapped.get("dau")).containsKey("count"));
+
+    db.update("DELETE FROM app.usage_intake_gaps");
+    db.update("DELETE FROM app.usage_observed_days");
+    usage.maintain();
+    var measured = usageOf(overview(session.token()));
+    assertEquals("measured", obj(measured.get("dau")).get("status"));
+    assertEquals(0, num(obj(measured.get("dau")).get("count")));
+  }
+
+  @Test
+  void collectionStartDoesNotMoveWhenBeatsAreDeleted() {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-01T00:00:00Z");
+    usage.heartbeat();
+    Instant started =
+        db.queryForObject("SELECT started_at FROM app.usage_collection_start", Timestamp.class)
+            .toInstant();
+    assertEquals(clock.instant().truncatedTo(ChronoUnit.MICROS), started);
+    db.update("DELETE FROM app.usage_collection_beats");
+    clock.instant = Instant.parse("2026-12-20T00:00:00Z");
+    usage.heartbeat();
+    Instant again =
+        db.queryForObject("SELECT started_at FROM app.usage_collection_start", Timestamp.class)
+            .toInstant();
+    assertEquals(started, again);
+  }
+
+  @Test
+  void restoredConsentDoesNotResumeUntilAFreshOptIn() throws Exception {
+    enableCollection();
+    long user = insert("restored");
+    var session = accounts.transaction(() -> accounts.issueSession(user));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    clock.instant = Instant.parse("2026-12-07T12:00:00Z");
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(1, days(user));
+    var saved =
+        db.queryForMap(
+            "SELECT opted_in_at, generation FROM app.usage_activity_consent WHERE user_id=?", user);
+    assertEquals(200, put(session.token(), Map.of("enabled", false)).statusCode());
+    assertEquals(0, days(user));
+    db.update("DELETE FROM app.usage_recording_generation");
+    db.update(
+        """
+        INSERT INTO app.usage_activity_consent (user_id, opted_in_at, generation)
+        VALUES (?, ?, ?)
+        """,
+        user,
+        saved.get("opted_in_at"),
+        saved.get("generation"));
+    assertEquals(false, json(get("/api/account/usage-activity", session.token())).get("enabled"));
+    clock.instant = Instant.parse("2026-12-08T12:00:00Z");
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(0, days(user));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(List.of(LocalDate.of(2026, 12, 8)), activityDays(user));
   }
 
   void recordAt(String token, String instant) {
@@ -445,7 +598,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   }
 
   Map<String, Object> overview(String token) throws Exception {
-    var response = get("/api/admin/overview", token);
+    var response = get("/api/admin/overview", token, Map.of("X-Naukri247-Overview", "2"));
     assertEquals(200, response.statusCode(), response.body());
     assertPrivate(response);
     return json(response);
@@ -589,5 +742,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     db.update("DELETE FROM app.users WHERE email LIKE 'usage-%@example.test'");
     db.update("DELETE FROM app.usage_observed_days");
     db.update("DELETE FROM app.usage_collection_beats");
+    db.update("DELETE FROM app.usage_intake_gaps");
+    db.update("DELETE FROM app.usage_collection_start");
   }
 }

@@ -189,8 +189,13 @@ const PAGE_SCRIPT = `(function(){
       function recordJobsOpen(){
         if(jobsSent||document.prerendering||document.visibilityState==="hidden")return;
         jobsSent=true;
-        fetch("/api/auth/me",{cache:"no-store",credentials:"same-origin"}).then(function(me){
-          if(!me.ok)return null;return me.json();
+        fetch("/api/account/usage-activity",{cache:"no-store",credentials:"same-origin"}).then(function(pref){
+          if(!pref.ok)return null;return pref.json();
+        }).then(function(pref){
+          if(!pref||pref.enabled!==true||pref.collectionEnabled!==true)return null;
+          return fetch("/api/auth/me",{cache:"no-store",credentials:"same-origin"}).then(function(me){
+            if(!me.ok)return null;return me.json();
+          });
         }).then(function(data){
           if(!data||typeof data.csrf!=="string")return;
           return fetch("/api/account/usage-activity",{method:"POST",credentials:"same-origin",cache:"no-store",keepalive:true,headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});

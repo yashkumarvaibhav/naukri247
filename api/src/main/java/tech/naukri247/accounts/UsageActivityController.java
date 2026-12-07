@@ -54,6 +54,7 @@ class UsageActivityController {
     try {
       usage.record(AccountController.session(request));
     } catch (DataAccessException e) {
+      usage.noteIntakeFailure();
       return noContent();
     }
     return noContent();

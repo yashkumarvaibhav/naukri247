@@ -17,11 +17,21 @@ BK-3 (public `jobs` data from Mudit's server) is **not** part of this task.
 
 - **Only `app`.** `pg_dump --schema=app --no-owner --no-privileges`, connected as `naukri247_api` (which owns `app`
   and cannot read `jobs`). CI proves the decrypted dump has no `jobs` objects.
-- **Jobs activity rows stay out.** When `app.usage_activity_days`, `app.usage_observed_days` and
-  `app.usage_collection_beats` exist, the dump uses `--exclude-table-data` for those three tables.
-  `CREATE TABLE` remains, so a restore has the tables and they are empty. `app.usage_activity_consent`
-  is an account setting and is included. A dump taken before those tables exist still restores. The
-  manifest counts an excluded table as 0 because the row counter also records each `CREATE TABLE`.
+- **Jobs activity rows stay out.** Every dump passes `--exclude-table-data` for
+  `app.usage_activity_days`, `app.usage_observed_days`, `app.usage_collection_beats`,
+  `app.usage_intake_gaps` and `app.usage_recording_generation`. The flags are not conditional on a
+  prior existence check, so a migration that creates one of those tables before the dump snapshot
+  still omits its rows. `CREATE TABLE` remains, so a restore has the tables and the excluded ones
+  are empty. `app.usage_activity_consent` and `app.usage_collection_start` are included. A dump
+  taken before those tables exist still restores. The manifest counts an excluded table as 0
+  because the row counter also records each `CREATE TABLE`.
+- **Point-in-time recovery is not this dump.** Azure PITR restores consent, activity and the
+  recording generation together, so a withdrawn opt-in can match again. Keep
+  `NAUKRI247_USAGE_ACTIVITY_COLLECTION` unset or false during and after PITR. Before turning it on,
+  bump the generation so every restored choice must opt in again:
+  `UPDATE app.usage_recording_generation SET generation = generation + 1 WHERE id;`.
+  A nightly logical restore does not need that bump: the generation rows were omitted, the
+  application mints a newer generation, and the restored consent does not match.
 - **Plaintext never on disk.** pg_dump → row counter → gzip → age run as one pipe; only the encrypted file is
   written (private temp dir, removed on exit). The restore drill decrypts in a pipe straight into `psql`.
 - **Encryption.** age to the public recipient(s) in `/etc/naukri247/backup-recipients.txt`. The matching private

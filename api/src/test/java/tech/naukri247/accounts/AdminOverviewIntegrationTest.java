@@ -137,10 +137,15 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     assertFalse(ok.body().contains(Long.toString(SyntheticOwner.ID)));
     var body = JSONObjectUtils.parse(ok.body());
     assertEquals(
-        Set.of("generatedAt", "timezone", "windows", "accounts", "catalog", "usageActivity"),
-        body.keySet());
+        Set.of("generatedAt", "timezone", "windows", "accounts", "catalog"), body.keySet());
     assertEquals("Asia/Kolkata", body.get("timezone"));
     assertEquals(FIXED.toString(), body.get("generatedAt"));
+    var shaped = get("/api/admin/overview", current, Map.of("X-Naukri247-Overview", "2"));
+    assertEquals(200, shaped.statusCode(), shaped.body());
+    var shapedBody = JSONObjectUtils.parse(shaped.body());
+    assertTrue(shapedBody.containsKey("usageActivity"));
+    assertTrue(shapedBody.containsKey("accounts"));
+    assertFalse(shaped.body().contains("@"));
   }
 
   @Test

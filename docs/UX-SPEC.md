@@ -481,7 +481,10 @@ Jobs activity** and **Turn off Jobs activity** save immediately and show an inli
 it off says the saved days were deleted. When the choice is on but the server has not started
 recording, say: "Your choice is saved. Recording has not started, so nothing is stored yet."
 A failure to load or save stays on the card. The delete-account explanation includes Jobs activity
-days.
+days. The Jobs page checks this choice before sending an activity request. It sends that request
+only when the choice is on and recording has started. If the check or the request fails, the Jobs
+page stays as it was. A restored opt-in from before withdrawal shows as off until the person turns
+it on again.
 
 The owner dashboard adds a **Jobs activity** section after the account notes and before the signup
 chart. It is not part of the account KPI grid. It names the opt-in population, when collection
@@ -490,6 +493,8 @@ figures are Daily active accounts, Weekly active accounts, Monthly active accoun
 A missing window reads "Not measured". A measured zero reads "0". A measured ratio reads as the
 two counts, for example "5/9". A zero monthly count reads "Undefined". If the usage read fails,
 the section says Jobs activity is temporarily unavailable and the other dashboard figures stay.
+The same fallback applies when an older API omits the section or a newer API is read by a Worker
+that does not ask for it. The account KPI grid does not move.
 
 The privacy notice, updated 2026-12-07, says Jobs activity is off by default, stores only the
 account and the IST day, uses no analytics cookie, stores no search text or profile details,
