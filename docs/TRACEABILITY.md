@@ -3,6 +3,11 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Admin crawl history panel (D-151)
+
+- Standalone owner-dashboard panel for schema 1 output from `ops/crawl_operations.py`. `web/src/crawl-history-panel.ts` and `web/src/crawl-history-panel.css.ts` render run dates, durations, board outcomes, jobs added, updated, and expired, and recorded failure reasons. Unavailable, malformed, and partial states stay visible. A missing or unreadable summary has no `data-value`, so it is not a zero-result run. The panel does not add totals again and does not import into the Worker.
+- Synthetic preview: `web/fixtures/crawl-history/example-preview.html`, built from `ops/tests/fixtures/crawl-operations/example`. Tests: `web/src/crawl-history-panel.test.ts` and `web/browser/crawl-history-panel.spec.ts`. [Task report](reports/admin-crawl-history-panel.md).
+
 ## Admin crawl operations (D-149)
 
 - Read-only summary of saved `crawl.Summary` JSON files. `ops/crawl_operations.py` reads a caller-supplied

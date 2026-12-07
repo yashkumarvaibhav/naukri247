@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>naukri247 crawl history preview</title>
+<style>
+html,body{margin:0;background:#101012;color-scheme:dark}
+.crawl-history-panel {
+  --ch-bg: #101012;
+  --ch-surface: #18181b;
+  --ch-text: #f4f4f5;
+  --ch-muted: #b4b4bc;
+  --ch-line: #303035;
+  --ch-ok: #3dd68c;
+  --ch-warn: #f5c451;
+  --ch-err: #ff8b9a;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 16px;
+  color: var(--ch-text);
+  background: var(--ch-surface);
+  border: 1px solid var(--ch-line);
+  border-radius: 16px;
+  corner-shape: squircle;
+  color-scheme: dark;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.crawl-history-panel[data-theme="light"] {
+  --ch-bg: #f4f4f5;
+  --ch-surface: #ffffff;
+  --ch-text: #18181b;
+  --ch-muted: #5c5c66;
+  --ch-line: #d4d4d8;
+  --ch-ok: #064e3b;
+  --ch-warn: #78350f;
+  --ch-err: #881337;
+  color-scheme: light;
+}
+.crawl-history-panel *,
+.crawl-history-panel *::before,
+.crawl-history-panel *::after { box-sizing: border-box; }
+.crawl-history-panel h2,
+.crawl-history-panel h3,
+.crawl-history-panel h4,
+.crawl-history-panel p,
+.crawl-history-panel ul,
+.crawl-history-panel ol { margin: 0; }
+.crawl-history-panel h2 {
+  font-family: "Bricolage Grotesque", "DM Sans", sans-serif;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.crawl-history-panel h3,
+.crawl-history-panel h4 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.crawl-history-panel .ch-window,
+.crawl-history-panel .ch-missing,
+.crawl-history-panel .ch-source,
+.crawl-history-panel .ch-note { margin-top: 12px; }
+.crawl-history-panel .ch-window p,
+.crawl-history-panel .ch-missing,
+.crawl-history-panel .ch-source,
+.crawl-history-panel .ch-note { color: var(--ch-muted); }
+.crawl-history-panel .ch-missing { max-width: 40rem; font-size: 18px; color: var(--ch-text); }
+.crawl-history-panel .ch-window p + p,
+.crawl-history-panel .ch-field .ch-outcome + .ch-outcome { margin-top: 8px; }
+.crawl-history-panel .ch-metrics,
+.crawl-history-panel .ch-run-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+  min-width: 0;
+}
+.crawl-history-panel .ch-metric,
+.crawl-history-panel .ch-field,
+.crawl-history-panel .ch-failures,
+.crawl-history-panel .ch-run,
+.crawl-history-panel .ch-aside {
+  min-width: 0;
+  padding: 12px;
+  background: var(--ch-bg);
+  border: 1px solid var(--ch-line);
+  border-radius: 12px;
+}
+.crawl-history-panel .ch-failures,
+.crawl-history-panel .ch-runs,
+.crawl-history-panel .ch-aside { margin-top: 16px; }
+.crawl-history-panel .ch-runs,
+.crawl-history-panel .ch-outcomes,
+.crawl-history-panel .ch-reasons,
+.crawl-history-panel .ch-files { list-style: none; padding: 0; }
+.crawl-history-panel .ch-run + .ch-run,
+.crawl-history-panel .ch-files li + li { margin-top: 12px; }
+.crawl-history-panel .ch-value {
+  margin-top: 8px;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.crawl-history-panel .ch-exact {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.crawl-history-panel .ch-state { margin-top: 8px; }
+.crawl-history-panel .ch-metric[data-state="unavailable"] .ch-state,
+.crawl-history-panel .ch-metric[data-state="malformed"] .ch-state { font-size: 20px; }
+.crawl-history-panel [data-state="complete"] .ch-state,
+.crawl-history-panel [data-state="recorded"] .ch-state { color: var(--ch-ok); }
+.crawl-history-panel [data-state="partial"] .ch-state { color: var(--ch-warn); }
+.crawl-history-panel [data-state="unavailable"] .ch-state { color: var(--ch-muted); }
+.crawl-history-panel [data-state="malformed"] .ch-state { color: var(--ch-err); }
+.crawl-history-panel .ch-outcome,
+.crawl-history-panel .ch-reasons li,
+.crawl-history-panel .ch-files li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ch-line);
+}
+.crawl-history-panel .ch-label { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.crawl-history-panel .ch-stamp,
+.crawl-history-panel .ch-file { margin-top: 6px; overflow-wrap: anywhere; }
+.crawl-history-panel .ch-file,
+.crawl-history-panel .ch-source { font-family: "DM Mono", ui-monospace, monospace; font-size: 16px; line-height: 1.4; }
+.crawl-history-panel .ch-file { color: var(--ch-muted); }
+.crawl-history-panel .ch-field h4,
+.crawl-history-panel .ch-failures h3,
+.crawl-history-panel .ch-aside h3 { margin-bottom: 4px; }
+@media (min-width: 960px) {
+  .crawl-history-panel { padding: 24px; }
+  .crawl-history-panel h2 { font-size: 40px; }
+  .crawl-history-panel .ch-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .crawl-history-panel .ch-run-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.crawl-history-panel{margin:16px auto;max-width:1120px}
+</style>
+</head>
+<body>
+<!-- Synthetic crawl history preview. It is not a live report feed. -->
+<section class="crawl-history-panel" data-crawl-history-panel="true" data-panel-state="ready" data-schema-version="1" data-theme="dark">
+<h2>Crawl history</h2>
+<div class="ch-window">
+<p>File names are read as Asia/Kolkata.</p>
+<p>Up to 24 newest runs are included.</p>
+<p>Run times come from the file names.</p>
+<p>3 report times are in this window.</p>
+</div>
+<section class="ch-totals" aria-label="Window totals">
+<h3>Window totals</h3>
+<div class="ch-metrics">
+<article class="ch-metric" data-metric="jobs.added" data-state="complete" data-value="4">
+<h3 class="ch-label">Jobs added</h3>
+<p class="ch-value"><span class="ch-exact">4</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="jobs.updated" data-state="complete" data-value="2">
+<h3 class="ch-label">Jobs updated</h3>
+<p class="ch-value"><span class="ch-exact">2</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="jobs.expired" data-state="complete" data-value="1">
+<h3 class="ch-label">Jobs expired</h3>
+<p class="ch-value"><span class="ch-exact">1</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="boards.ok" data-state="complete" data-value="6">
+<h3 class="ch-label">Boards OK</h3>
+<p class="ch-value"><span class="ch-exact">6</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="boards.not_modified" data-state="complete" data-value="1">
+<h3 class="ch-label">Boards unchanged</h3>
+<p class="ch-value"><span class="ch-exact">1</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="boards.failed" data-state="complete" data-value="2">
+<h3 class="ch-label">Boards failed</h3>
+<p class="ch-value"><span class="ch-exact">2</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="boards.truncated" data-state="complete" data-value="0">
+<h3 class="ch-label">Boards truncated</h3>
+<p class="ch-value"><span class="ch-exact">0</span></p>
+<p class="ch-state">Complete. 3 runs recorded.</p>
+</article>
+<article class="ch-metric" data-metric="boards.challenged" data-state="partial" data-value="0">
+<h3 class="ch-label">Boards challenged</h3>
+<p class="ch-value"><span class="ch-exact">0</span></p>
+<p class="ch-state">Partial. 1 run recorded. 2 runs did not record this field.</p>
+</article>
+<article class="ch-metric" data-metric="duration" data-state="partial" data-value="1500">
+<h3 class="ch-label">Duration</h3>
+<p class="ch-value"><span class="ch-exact">1,500 ms</span></p>
+<p class="ch-state">Partial. 2 runs recorded. 1 run did not record this field.</p>
+</article>
+</div>
+</section>
+<section class="ch-failures" data-field="failure_categories" data-state="partial">
+<h3>Failure reasons</h3>
+<ul class="ch-reasons">
+<li data-reason="http_429" data-value="1"><span class="ch-label">http_429</span> <span class="ch-exact">1</span></li>
+</ul>
+<p class="ch-state">Partial. 1 run recorded reasons. 2 runs did not record reasons.</p>
+</section>
+<section aria-label="Recent runs">
+<h3>Recent runs</h3>
+<ol class="ch-runs">
+<li class="ch-run" data-file="report-20261203-1330.json">
+<h3><time datetime="2026-12-03T13:30:00+05:30">3 Dec 2026, 13:30 IST</time></h3>
+<p class="ch-stamp"><span class="ch-exact">2026-12-03T13:30:00+05:30</span> <span class="ch-exact">2026-12-03T08:00:00Z</span></p>
+<p class="ch-file">report-20261203-1330.json</p>
+<div class="ch-run-fields">
+<section class="ch-field">
+<h4>Duration</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="duration" data-state="recorded" data-value="0" data-value-ns="0"><span class="ch-label">Duration</span> <span class="ch-exact">0 ms</span> <span class="ch-exact">0 ns</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Boards</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="boards.ok" data-state="recorded" data-value="1"><span class="ch-label">Boards OK</span> <span class="ch-exact">1</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.not_modified" data-state="recorded" data-value="0"><span class="ch-label">Boards unchanged</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.failed" data-state="recorded" data-value="1"><span class="ch-label">Boards failed</span> <span class="ch-exact">1</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.truncated" data-state="recorded" data-value="0"><span class="ch-label">Boards truncated</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.challenged" data-state="unavailable"><span class="ch-label">Boards challenged</span> <span class="ch-state">Not recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Jobs</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="jobs.added" data-state="recorded" data-value="0"><span class="ch-label">Jobs added</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.updated" data-state="recorded" data-value="0"><span class="ch-label">Jobs updated</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.expired" data-state="recorded" data-value="0"><span class="ch-label">Jobs expired</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<div class="ch-field" data-field="failure_categories" data-state="unavailable">
+<h4>Failure reasons</h4>
+<p class="ch-state">Not recorded</p>
+</div>
+</div>
+</li>
+<li class="ch-run" data-file="report-20261202-0530.json">
+<h3><time datetime="2026-12-02T05:30:00+05:30">2 Dec 2026, 05:30 IST</time></h3>
+<p class="ch-stamp"><span class="ch-exact">2026-12-02T05:30:00+05:30</span> <span class="ch-exact">2026-12-02T00:00:00Z</span></p>
+<p class="ch-file">report-20261202-0530.json</p>
+<div class="ch-run-fields">
+<section class="ch-field">
+<h4>Duration</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="duration" data-state="recorded" data-value="1500" data-value-ns="1500000000"><span class="ch-label">Duration</span> <span class="ch-exact">1,500 ms</span> <span class="ch-exact">1,500,000,000 ns</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Boards</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="boards.ok" data-state="recorded" data-value="2"><span class="ch-label">Boards OK</span> <span class="ch-exact">2</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.not_modified" data-state="recorded" data-value="1"><span class="ch-label">Boards unchanged</span> <span class="ch-exact">1</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.failed" data-state="recorded" data-value="1"><span class="ch-label">Boards failed</span> <span class="ch-exact">1</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.truncated" data-state="recorded" data-value="0"><span class="ch-label">Boards truncated</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.challenged" data-state="recorded" data-value="0"><span class="ch-label">Boards challenged</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Jobs</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="jobs.added" data-state="recorded" data-value="4"><span class="ch-label">Jobs added</span> <span class="ch-exact">4</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.updated" data-state="recorded" data-value="0"><span class="ch-label">Jobs updated</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.expired" data-state="recorded" data-value="1"><span class="ch-label">Jobs expired</span> <span class="ch-exact">1</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<div class="ch-field" data-field="failure_categories" data-state="recorded">
+<h4>Failure reasons</h4>
+<ul class="ch-reasons">
+<li data-reason="http_429" data-value="1"><span class="ch-label">http_429</span> <span class="ch-exact">1</span></li>
+</ul>
+<p class="ch-state">Recorded.</p>
+</div>
+</div>
+</li>
+<li class="ch-run" data-file="report-20261201-2130.json">
+<h3><time datetime="2026-12-01T21:30:00+05:30">1 Dec 2026, 21:30 IST</time></h3>
+<p class="ch-stamp"><span class="ch-exact">2026-12-01T21:30:00+05:30</span> <span class="ch-exact">2026-12-01T16:00:00Z</span></p>
+<p class="ch-file">report-20261201-2130.json</p>
+<div class="ch-run-fields">
+<section class="ch-field">
+<h4>Duration</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="duration" data-state="unavailable"><span class="ch-label">Duration</span> <span class="ch-state">Not recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Boards</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="boards.ok" data-state="recorded" data-value="3"><span class="ch-label">Boards OK</span> <span class="ch-exact">3</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.not_modified" data-state="recorded" data-value="0"><span class="ch-label">Boards unchanged</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.failed" data-state="recorded" data-value="0"><span class="ch-label">Boards failed</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.truncated" data-state="recorded" data-value="0"><span class="ch-label">Boards truncated</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="boards.challenged" data-state="unavailable"><span class="ch-label">Boards challenged</span> <span class="ch-state">Not recorded</span></li>
+</ul>
+</section>
+<section class="ch-field">
+<h4>Jobs</h4>
+<ul class="ch-outcomes">
+<li class="ch-outcome" data-field="jobs.added" data-state="recorded" data-value="0"><span class="ch-label">Jobs added</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.updated" data-state="recorded" data-value="2"><span class="ch-label">Jobs updated</span> <span class="ch-exact">2</span> <span class="ch-state">Recorded</span></li>
+<li class="ch-outcome" data-field="jobs.expired" data-state="recorded" data-value="0"><span class="ch-label">Jobs expired</span> <span class="ch-exact">0</span> <span class="ch-state">Recorded</span></li>
+</ul>
+</section>
+<div class="ch-field" data-field="failure_categories" data-state="unavailable">
+<h4>Failure reasons</h4>
+<p class="ch-state">Not recorded</p>
+</div>
+</div>
+</li>
+</ol>
+</section>
+<p class="ch-source">naukri247-crawl-operations schema 1</p>
+</section>
+</body>
+</html>
