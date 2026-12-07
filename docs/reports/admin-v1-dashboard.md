@@ -3,9 +3,8 @@
 ## Progress
 
 - Audit fixes for the account snapshot, the interrupted overview body, and the chart and freshness layout
-  are on `task/admin-v1-dashboard`. The exact code SHA, Actions runs and captures are filled in below
-  once those runs finish.
-- This file does not merge or release.
+  are on `task/admin-v1-dashboard`. The tested code is `40b9deecdd109f57492884131a2cba994345755c`.
+- API and web task runs for that commit succeeded. This file records those runs. It does not merge or release.
 
 ## What changed
 
@@ -63,15 +62,28 @@ the synthetic value `424242424242`. No production database is used.
 ## Screenshots
 
 The production-connected browser job writes one capture for each theme, width and freshness state.
-The names are `admin-dashboard-{dark|light}-{mobile-360|desktop-1280}-{unavailable|populated}.png`.
 Each capture uses several IST signup days. `unavailable` shows the freshness label Unavailable.
 `populated` shows `2026-12-06 13:45 IST`.
 
+- `admin-dashboard-dark-mobile-360-unavailable.png`
+- `admin-dashboard-light-mobile-360-unavailable.png`
+- `admin-dashboard-dark-mobile-360-populated.png`
+- `admin-dashboard-light-mobile-360-populated.png`
+- `admin-dashboard-dark-desktop-1280-unavailable.png`
+- `admin-dashboard-light-desktop-1280-unavailable.png`
+- `admin-dashboard-dark-desktop-1280-populated.png`
+- `admin-dashboard-light-desktop-1280-populated.png`
+
+[Screenshot artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882540/artifacts/16030490943)
+
 ## Commit and CI
 
-The audit-fix commit on `task/admin-v1-dashboard` is the code under test. Its Actions runs and the
-screenshot artifact are recorded after those runs finish. The previous green runs, at
-`0f1eac17c96aa958f4a97e3707a556b625c735bc`, were web `47738698314` and API `47738698287`.
+Tested code: `40b9deecdd109f57492884131a2cba994345755c` on `task/admin-v1-dashboard`.
+
+- [Web task run 47749882582](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882582) succeeded, including typecheck and the worker unit tests.
+- [API task run 47749882540](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882540) succeeded, including `AdminOverviewIntegrationTest`, the owner and ordinary-user browser checks, and the eight captures above.
+
+An earlier commit on this branch, `d0f72c1`, left the CI outage-catalog file in place after the populated freshness capture. `40b9dee` removes that file after the capture. The green runs above are for `40b9dee`.
 
 No production database, merge, or release was used.
 
