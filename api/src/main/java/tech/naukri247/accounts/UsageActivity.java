@@ -1,6 +1,7 @@
 package tech.naukri247.accounts;
 
 import java.io.IOException;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -70,6 +71,8 @@ public class UsageActivity {
       HttpClient.newBuilder()
           .connectTimeout(Duration.ofSeconds(3))
           .followRedirects(HttpClient.Redirect.NEVER)
+          .version(HttpClient.Version.HTTP_1_1)
+          .proxy(ProxySelector.of(null))
           .build();
 
   UsageActivity(Accounts accounts, Environment environment) {
@@ -314,6 +317,15 @@ public class UsageActivity {
         accounts.db.queryForObject(
             "SELECT count(*) FROM app.usage_collection_beats", Integer.class);
     return count == null ? 0 : count;
+  }
+
+  /** Opens the synthetic witness and returns the session the Worker must forward. */
+  record CanaryAccess(String token, String csrf) {}
+
+  CanaryAccess prepareCanary() {
+    Accounts.Session session = openCanary();
+    if (session == null) return null;
+    return new CanaryAccess(session.token(), accounts.csrf(session.token()));
   }
 
   private Accounts.Session openCanary() {

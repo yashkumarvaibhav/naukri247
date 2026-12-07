@@ -32,6 +32,8 @@ public class FakeProviders implements AutoCloseable {
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();
   volatile java.util.function.Consumer<Boolean> usageCollection = enabled -> {};
   volatile java.util.function.Function<String, Map<String, Object>> usageRoute;
+  volatile java.util.function.Supplier<Map<String, Object>> usageCanary;
+  volatile java.util.function.Supplier<Map<String, Object>> usageCounts;
   volatile String name;
   volatile String email = "google@example.test", sub = "google-stable-sub", mode = "valid";
 
@@ -227,6 +229,36 @@ public class FakeProviders implements AutoCloseable {
             try {
               usageCollection.accept("true".equals(enabled));
               reply(e, 200, "{}");
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
+          });
+      server.createContext(
+          "/usage-canary",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            var supply = usageCanary;
+            if (!"GET".equals(e.getRequestMethod()) || supply == null) {
+              reply(e, 404, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            try {
+              reply(e, 200, JSONObjectUtils.toJSONString(supply.get()));
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
+          });
+      server.createContext(
+          "/usage-counts",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            var supply = usageCounts;
+            if (!"GET".equals(e.getRequestMethod()) || supply == null) {
+              reply(e, 404, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            try {
+              reply(e, 200, JSONObjectUtils.toJSONString(supply.get()));
             } catch (RuntimeException ex) {
               reply(e, 500, "{\"code\":\"fixture_failed\"}");
             }

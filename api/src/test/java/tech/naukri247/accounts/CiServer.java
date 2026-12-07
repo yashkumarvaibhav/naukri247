@@ -90,6 +90,33 @@ public class CiServer {
     }
   }
 
+  private static java.util.Map<String, Object> usageSnapshot(
+      org.springframework.jdbc.core.JdbcTemplate db, UsageActivity usage) {
+    var body = new java.util.LinkedHashMap<String, Object>();
+    body.put("enabled", usage.enabled());
+    body.put(
+        "beats",
+        db.queryForObject("SELECT count(*)::int FROM app.usage_collection_beats", Integer.class));
+    body.put(
+        "canaryDays",
+        db.queryForObject(
+            """
+            SELECT count(*)::int FROM app.usage_activity_days d
+            JOIN app.usage_intake_canary c ON c.user_id = d.user_id
+            """,
+            Integer.class));
+    body.put(
+        "counted",
+        db.queryForObject(
+            """
+            SELECT count(*)::int FROM app.usage_activity_days d
+            WHERE NOT EXISTS (
+              SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = d.user_id)
+            """,
+            Integer.class));
+    return body;
+  }
+
   // Drain in-flight servlet requests before TRUNCATE takes exclusive locks on the app tables.
   private static final ReentrantReadWriteLock REQUESTS = new ReentrantReadWriteLock(true);
   static final AdjustableClock CLOCK = new AdjustableClock();
@@ -248,6 +275,23 @@ public class CiServer {
           body.put("beats", beats);
           body.put("canaryDays", canaryDays);
           body.put("counted", counted);
+          body.put("enabled", usage.enabled());
+          return body;
+        };
+    PROVIDERS.usageCounts =
+        () ->
+            usageSnapshot(
+                context.getBean(org.springframework.jdbc.core.JdbcTemplate.class),
+                context.getBean(UsageActivity.class));
+    PROVIDERS.usageCanary =
+        () -> {
+          var usage = context.getBean(UsageActivity.class);
+          var access = usage.prepareCanary();
+          var body =
+              usageSnapshot(
+                  context.getBean(org.springframework.jdbc.core.JdbcTemplate.class), usage);
+          body.put("token", access == null ? "" : access.token());
+          body.put("csrf", access == null ? "" : access.csrf());
           return body;
         };
     PROVIDERS.isolate =
