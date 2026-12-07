@@ -2,9 +2,8 @@
 
 ## Progress
 
-- API owner gate, aggregate overview and CI owner fixture are on this branch.
-- Worker `/admin` page, unit tests, Playwright screenshots and the production browser list are on this branch.
-- CI run URLs are filled in after the task-branch push. This round does not merge or release.
+- The dashboard and its tests are on `task/admin-v1-dashboard` at `0f1eac17c96aa958f4a97e3707a556b625c735bc`.
+- API and web task runs for that commit succeeded. This file records those runs. It does not merge or release.
 
 ## What changed
 
@@ -56,16 +55,23 @@ the synthetic value `424242424242`. No production database is used.
 ## Screenshots
 
 The production-connected browser job writes these files and uploads them as
-`naukri247-admin-dashboard-<commit>`:
+`naukri247-admin-dashboard-0f1eac17c96aa958f4a97e3707a556b625c735bc`:
 
 - `admin-dashboard-dark-mobile-360.png`
 - `admin-dashboard-light-mobile-360.png`
 - `admin-dashboard-dark-desktop-1280.png`
 - `admin-dashboard-light-desktop-1280.png`
 
+[Screenshot artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698287/artifacts/16026672164)
+
 ## Commit and CI
 
-Evidence is added here after the branch push. The cited commit is the branch tip that Actions ran.
+Tested commit: `0f1eac17c96aa958f4a97e3707a556b625c735bc` on `task/admin-v1-dashboard`.
+
+- [Web task run 47738698314](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698314) succeeded, including typecheck and the worker unit tests.
+- [API task run 47738698287](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698287) succeeded. The first attempt passed the API suites and the owner-dashboard browser checks. One existing For you desktop check failed to find a match score after a profile save. The rerun of that job succeeded, and the screenshot artifact above is from that green run.
+
+No production database, merge, or release was used.
 
 ## Open issues
 
