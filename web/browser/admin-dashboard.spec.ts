@@ -1,6 +1,23 @@
+import { rmSync } from "node:fs";
+import type { APIRequestContext } from "@playwright/test";
 import { isolateFixtures } from "./fixture-control.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, test } from "./ci-test.ts";
+
+function removeOutageCatalog(): void {
+  const root = process.env.RUNNER_TEMP;
+  if (!root) return;
+  rmSync(`${root}/naukri247-outage-catalog/outage-catalog.v1`, { force: true });
+}
+
+async function clearDashboardFixture(request: APIRequestContext): Promise<void> {
+  await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
+  // A populated freshness row is a qualifying catalog time, so the CI outage publisher may
+  // write its file. Remove the row first, then the file, including a write already in flight.
+  removeOutageCatalog();
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  removeOutageCatalog();
+}
 
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1";
 
@@ -99,7 +116,7 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
       }
     }
   } finally {
-    await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
+    await clearDashboardFixture(request);
     await isolateFixtures(request);
   }
 });
