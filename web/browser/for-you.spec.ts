@@ -401,6 +401,7 @@ test("saves, resets and switches private searches with responsive controls", asy
     await expect(dialog).toBeHidden();
     await expect(experience).toHaveCount(0);
     await saveDefault.click();
+    await expect(status).toHaveAttribute("role", "status");
     await expect(status).toHaveText("Default search saved.");
     await page.reload();
     await ranked.click();
@@ -509,7 +510,15 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await layout(page, info, "new-jobs", "light");
   await page.getByRole("button", { name: "Narrow search" }).click();
   await expect(page.getByLabel("Posted within")).toBeFocused();
-  await page.getByLabel("Locations", { exact: true }).fill("Bengaluru");
+  await page.keyboard.press("Tab");
+  const locations = page.getByLabel("Locations", { exact: true });
+  await expect(locations).toBeFocused();
+  const ring = await locations.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { style: style.outlineStyle, width: style.outlineWidth };
+  });
+  expect(ring.style === "none" && Number.parseFloat(ring.width) === 0, JSON.stringify(ring)).toBe(false);
+  await locations.fill("Bengaluru");
   const filtered = page.waitForResponse(response => matching(response.request()));
   await page.getByRole("button", { name: "Apply filters", exact: true }).click();
   expect((await filtered).request().postDataJSON()).toEqual({ filters: { locations: ["Bengaluru"], sort: "best_match" } });

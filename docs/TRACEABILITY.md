@@ -3,6 +3,18 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 08a — Signed-in Jobs, Profile and Tracker accessibility
+
+- **WE-2 / UX-SPEC §7 and §10.** No product behavior change. Existing connected Playwright suites
+  keep the synthetic account and the 360 px and 1280 px projects. Added checks: the open job dialog's
+  accessible name (`workspace.spec.ts`), Profile section focus on the new field and Escape returning
+  to **Edit profile** with a visible ring, the conflict review dialog name (`profile.spec.ts`),
+  Profile loading status and the keyboard focus ring on **Profile** (`profile-view.spec.ts`),
+  tracker and share status roles, tracker keyboard movement, reduced motion, and Escape focus
+  (`tracker.spec.ts`, `live-jobs.spec.ts`), and For you status plus a visible ring on **Locations**
+  (`for-you.spec.ts`). Home and the dashboard are outside this pass.
+  [Evidence](reports/08a-app-accessibility.md).
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.
