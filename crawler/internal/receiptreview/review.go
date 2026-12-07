@@ -166,7 +166,7 @@ func indiaSignal(low string) bool {
 		}
 	}
 	for _, name := range spelledStates {
-		if strings.Contains(name, " ") && containsTerm(low, name) {
+		if containsTerm(low, name) {
 			return true
 		}
 	}

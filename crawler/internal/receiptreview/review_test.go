@@ -102,7 +102,8 @@ func TestFindAlias(t *testing.T) {
 	if !ok || hit.Key != "greenhouse:acme" || hit.Where != "installed roster" {
 		t.Fatalf("domain alias = %+v %v", hit, ok)
 	}
-	if _, ok := FindAlias("greenhouse:acme", "Acme", "acme.com", boards); ok {
+	same := []NamedBoard{{Key: "greenhouse:acme", Name: "Acme", Domain: "acme.com", Where: "installed roster"}}
+	if _, ok := FindAlias("greenhouse:acme", "Acme", "acme.com", same); ok {
 		t.Fatal("same key is not an alias")
 	}
 	if _, ok := FindAlias("keka:board", "Board", "board.keka.com", boards); ok {
