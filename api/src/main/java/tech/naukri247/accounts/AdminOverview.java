@@ -76,10 +76,12 @@ class AdminOverview {
 
   private final Accounts accounts;
   private final Environment environment;
+  private final UsageActivity usage;
 
-  AdminOverview(Accounts accounts, Environment environment) {
+  AdminOverview(Accounts accounts, Environment environment, UsageActivity usage) {
     this.accounts = accounts;
     this.environment = environment;
+    this.usage = usage;
   }
 
   Map<String, Object> overview(String token, boolean query) {
@@ -114,6 +116,7 @@ class AdminOverview {
             Map.of("start", start30.toString(), "end", today.toString())));
     body.put("accounts", accountsBody);
     body.put("catalog", catalog());
+    body.put("usageActivity", UsageActivity.orNull(usage, now));
     return body;
   }
 

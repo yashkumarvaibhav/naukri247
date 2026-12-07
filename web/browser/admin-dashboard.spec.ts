@@ -93,6 +93,14 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
         const counts = await legend.locator("[data-boards]").evaluateAll((items) => items.reduce((sum, item) => sum + Number(item.getAttribute("data-boards")), 0));
         expect(String(counts)).toBe(total);
         expect(total).toBe("9");
+        await expect(page.getByRole("heading", { name: "Jobs activity", exact: true })).toBeVisible();
+        await expect(page.locator("[data-usage-activity]")).toContainText("Opt-in population");
+        await expect(page.locator("[data-usage-activity]")).toContainText("Collection has not started");
+        await expect(page.locator("[data-usage-activity]")).toContainText("is still open, so it is not counted as zero");
+        for (const name of ["Daily active accounts", "Weekly active accounts", "Monthly active accounts", "DAU/MAU"]) {
+          await expect(page.getByRole("article", { name }).locator(".kpi-value")).toHaveText("Not measured");
+        }
+        await expect(page.locator(".owner-kpis")).not.toContainText("Daily active accounts");
         await expect(page.locator("main")).not.toContainText("PayPal");
         await expect(page.locator("main")).not.toContainText("@");
         if (info.project.name.includes("1280")) {
@@ -108,7 +116,7 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
         }
         await page.evaluate(() => document.fonts.ready);
         const overflow = await page.evaluate(() =>
-          [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>(".owner-dashboard, .owner-kpis, .signup-chart, .owner-boards, .kpi-text")]
+          [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>(".owner-dashboard, .owner-kpis, .usage-metrics, .signup-chart, .owner-boards, .kpi-text")]
             .filter((element) => element.scrollWidth > element.clientWidth + 1)
             .map((element) => element.className || element.tagName));
         expect(overflow, `${theme} ${info.project.name} ${freshness}`).toEqual([]);

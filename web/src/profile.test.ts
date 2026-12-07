@@ -21,6 +21,8 @@ test("privacy is public without snapshot, account calls or individual job data",
   assert.doesNotMatch(html, /does not accept resume|Separate R2 backups|backups are a later step|kept on the API server/);
   assert.doesNotMatch(html, /résumé|Résumé/);
   assert.ok(html.includes("If our hosting region changes, we will update this notice first."));
+  for (const value of ["Jobs activity is off by default", "We do not add an analytics cookie", "We do not store search text", "after 45 days", "not included in the encrypted account backups", "We do not use advertising trackers or third-party analytics."]) assert.ok(html.includes(value), value);
+  assert.equal(html.includes("This site uses no advertising or analytics trackers."), false);
   assert.ok(!html.includes("move to an India region"));
   for (const value of ["Hong Kong", "Azure Database for PostgreSQL in East Asia"]) assert.ok(html.includes(value));
   for (const value of ["We read PDF and DOCX resumes in memory on the API server", "Keep a private copy of my resume", "No imported profile is saved until you confirm it", "a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured", "off by default", "without extracted text", "delete a retained copy"]) assert.ok(html.includes(value));

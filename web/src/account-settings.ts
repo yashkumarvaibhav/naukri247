@@ -88,6 +88,44 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   }
   load();
  }
+ function usageSettings(grid,screen){
+  var section=settingsSection(grid,"Jobs activity","settings-wide");
+  var endpoint="/api/account/usage-activity", preference;
+  var current=el("p","Loading your Jobs activity choice…");
+  var note=el("div","",{class:"muted"});
+  var live=el("p","",{role:"status",class:"account-message"});
+  var control=settingButton("Turn on Jobs activity",async function(){
+   var enabled=!preference.enabled;
+   var r=await api(endpoint,{enabled:enabled},"PUT");
+   if(screen!==accountScreen)return;
+   if(typeof r.data.enabled==="boolean"){
+    render(r.data);
+    live.textContent=r.ok?(r.data.enabled?"Jobs activity turned on.":"Jobs activity turned off. Saved days were deleted."):"We couldn't save your Jobs activity choice. Try again.";
+   }else if(r.data.code==="signed_out"||r.data.code==="account_unavailable"){settingsError(r,live);}
+   else live.textContent="We couldn't save your Jobs activity choice. Try again.";
+  });
+  control.hidden=true;
+  section.append(el("p","Off until you turn it on. Opening the Jobs workspace or a signed-in job page then records that your account was active on that IST day. We store only your account and the day.",{class:"muted"}),current,note,control,live);
+  function render(data){
+   preference=data;
+   current.textContent=data.enabled?"Jobs activity is on.":"Jobs activity is off.";
+   note.replaceChildren();
+   if(data.enabled&&data.collectionEnabled===false)note.append(el("p","Your choice is saved. Recording has not started, so nothing is stored yet."));
+   control.textContent=data.enabled?"Turn off Jobs activity":"Turn on Jobs activity";
+   control.hidden=false;
+  }
+  var retry=settingButton("Try again",load);
+  retry.hidden=true;section.append(retry);
+  async function load(){
+   var r=await api(endpoint);if(screen!==accountScreen)return;
+   retry.hidden=r.ok||r.data.code==="signed_out";
+   if(r.ok){render(r.data);live.textContent="";return;}
+   current.textContent="";
+   if(r.data.code==="signed_out"||r.data.code==="account_unavailable")settingsError(r,live);
+   else live.textContent="We couldn't load your Jobs activity choice. Try again.";
+  }
+  load();
+ }
  function account(note){
   settingsFrame("Account settings");
   var live=el("p",note||"",{role:"status",class:"account-message settings-status"});
@@ -110,6 +148,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   }else twoStep.append(settingButton("Turn on two-step verification",verifyTotpEnrollment));
   security.append(password,twoStep);
   alertSettings(grid,accountScreen);
+  usageSettings(grid,accountScreen);
 
   var devices=settingsSection(grid,"Signed-in devices","settings-wide");
   var sessionLive=el("p","",{role:"status",class:"account-message"});
@@ -138,7 +177,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   devices.append(el("p","You can sign out other sessions and keep using this one.",{class:"muted"}),sessionList,signOutOthers,sessionLive);
   loadSessions();
   var remove=settingsSection(grid,"Delete account","settings-wide settings-danger");
-  remove.append(el("p","Permanently delete your account, profile, saved searches and any private resume copies."),
+  remove.append(el("p","Permanently delete your account, profile, saved searches, Jobs activity days and any private resume copies."),
    settingButton("Delete account",function(){prove("delete",deleteConfirm);},"btn danger"));
  }
  function prove(purpose,continueAction){
@@ -232,7 +271,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
  }
  function deleteConfirm(){
   settingsFrame("Delete your account",true);
-  panel.append(el("p","This permanently deletes your account, profile, saved searches and private resume copies. You’ll be signed out everywhere."));
+  panel.append(el("p","This permanently deletes your account, profile, saved searches, Jobs activity days and private resume copies. You’ll be signed out everywhere."));
   var prompt=el("p","Type your username to confirm: ");prompt.append(el("strong",state.username,{class:"mono"}));panel.append(prompt);
   var form=el("form"),username=input(form,"Your username","text","delete-username","off");
   username.maxLength=30;username.spellcheck=false;username.autocapitalize="none";

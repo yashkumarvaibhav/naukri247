@@ -171,7 +171,52 @@ drill "$cfg" "$t/drill6.log" --identity - < "$t/identity.txt" || { cat "$t/drill
 no_scratch "second drill"
 n247t_ok "second backup kept, older same-day backup pruned, drill passed"
 
-# 9. No secret in any argv or log.
+# 9. Jobs activity days, observation and heartbeats are omitted. Consent and the empty tables remain.
+#     A dump from before these tables existed already restored in scenarios 1 and 2.
+api_q -v ON_ERROR_STOP=1 <<'SQL'
+CREATE TABLE app.usage_activity_consent (
+    user_id bigint PRIMARY KEY REFERENCES app.users (id) ON DELETE CASCADE,
+    opted_in_at timestamptz NOT NULL
+);
+CREATE TABLE app.usage_activity_days (
+    user_id bigint NOT NULL REFERENCES app.users (id) ON DELETE CASCADE,
+    activity_day date NOT NULL,
+    PRIMARY KEY (user_id, activity_day)
+);
+CREATE TABLE app.usage_observed_days (activity_day date PRIMARY KEY);
+CREATE TABLE app.usage_collection_beats (beat_at timestamptz PRIMARY KEY);
+INSERT INTO app.usage_activity_consent (user_id, opted_in_at)
+SELECT id, '2026-03-03 03:33:33+00' FROM app.users ORDER BY id LIMIT 1;
+INSERT INTO app.usage_activity_days (user_id, activity_day)
+SELECT user_id, DATE '2026-12-07' FROM app.usage_activity_consent;
+INSERT INTO app.usage_observed_days (activity_day) VALUES (DATE '2026-12-07');
+INSERT INTO app.usage_collection_beats (beat_at) VALUES ('2026-12-07 18:40:00+00');
+SQL
+sleep 1
+backup "$cfg" "$t/backup-usage.log" || { tail -n 30 "$t/backup-usage.log"; n247t_fail "usage backup failed"; }
+usage_manifest=$(find "$archive" -name '*.manifest.json')
+jq -e '.tables["app.usage_activity_consent"] == 1
+  and .tables["app.usage_activity_days"] == 0
+  and .tables["app.usage_observed_days"] == 0
+  and .tables["app.usage_collection_beats"] == 0' "$usage_manifest" >/dev/null \
+  || { cat "$usage_manifest"; n247t_fail "usage table counts"; }
+usage_enc=$(find "$archive" -name '*.sql.gz.age')
+age -d -i "$t/identity.txt" "$usage_enc" | gzip -dc | awk '
+  /^CREATE TABLE app\.usage_activity_days / { days = 1 }
+  /^CREATE TABLE app\.usage_observed_days / { observed = 1 }
+  /^CREATE TABLE app\.usage_collection_beats / { beats = 1 }
+  /^COPY app\.usage_activity_days / { day_copy = 1 }
+  /^COPY app\.usage_observed_days / { observed_copy = 1 }
+  /^COPY app\.usage_collection_beats / { beat_copy = 1 }
+  /^COPY app\.usage_activity_consent / { consent = 1 }
+  consent && /2026-03-03 03:33:33/ { kept = 1 }
+  END { exit !(days && observed && beats && consent && kept && !day_copy && !observed_copy && !beat_copy) }
+' || n247t_fail "usage rows were copied or the empty tables were dropped"
+drill "$cfg" "$t/drill-usage.log" --identity - < "$t/identity.txt" || { cat "$t/drill-usage.log"; n247t_fail "usage drill failed"; }
+no_scratch "usage drill"
+n247t_ok "Jobs activity data excluded; consent and empty tables restore"
+
+# 10. No secret in any argv or log.
 grep -q '^pg_dump --schema=app' "$argv" && grep -q '^age --encrypt' "$argv" && grep -q '^rclone copyto' "$argv" || n247t_fail "argv log incomplete"
 secrets=("$api_password" "$bad_password" "$admin_password" "$key" "$topic" "$hcid" "AGE-SECRET-KEY")
 n247t_no_secrets "argv of every tool" "$argv" "${secrets[@]}"

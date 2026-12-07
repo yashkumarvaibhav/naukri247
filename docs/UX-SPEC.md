@@ -474,6 +474,28 @@ save. When an account lacks a verified email or a complete matching profile, exp
 step and link to the existing place to complete it. Keep opt-out reachable. The digest links back
 to Account settings to manage alerts.
 
+### Jobs activity (U-20, AD-2)
+
+Account settings has a **Jobs activity** card after Email alerts. It is off by default. **Turn on
+Jobs activity** and **Turn off Jobs activity** save immediately and show an inline result. Turning
+it off says the saved days were deleted. When the choice is on but the server has not started
+recording, say: "Your choice is saved. Recording has not started, so nothing is stored yet."
+A failure to load or save stays on the card. The delete-account explanation includes Jobs activity
+days.
+
+The owner dashboard adds a **Jobs activity** section after the account notes and before the signup
+chart. It is not part of the account KPI grid. It names the opt-in population, when collection
+started or that it has not started, and that the open IST day is not counted as zero. The four
+figures are Daily active accounts, Weekly active accounts, Monthly active accounts and DAU/MAU.
+A missing window reads "Not measured". A measured zero reads "0". A measured ratio reads as the
+two counts, for example "5/9". A zero monthly count reads "Undefined". If the usage read fails,
+the section says Jobs activity is temporarily unavailable and the other dashboard figures stay.
+
+The privacy notice, updated 2026-12-07, says Jobs activity is off by default, stores only the
+account and the IST day, uses no analytics cookie, stores no search text or profile details,
+deletes the days on opt-out and account deletion, deletes a day after 45 days, and leaves those
+days out of the encrypted account backups.
+
 ## 6. Messages (exact copy; keep the tone)
 
 | Case | Message |

@@ -1432,7 +1432,8 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.equal(query.headers.get("location"), "/admin");
   assert.equal(query.headers.get("cache-control"), "private, no-store");
   const signupsByDay = Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.UTC(2026, 10, 8 + index)).toISOString().slice(0, 10), count: 0 }));
-  const overview = { generatedAt: "2026-12-07T12:00:00Z", timezone: "Asia/Kolkata", windows: { days7: { start: "2026-12-01", end: "2026-12-07" }, days30: { start: "2026-11-08", end: "2026-12-07" } }, accounts: { verified: 1, newVerified: { days7: 0, days30: 0 }, signInActivity: { days7: 0, days30: 0 }, signupsByDay }, catalog: null };
+  const usageActivity = { population: "opt_in_jobs_open", collectionStartedAt: null, reportDay: "2026-12-06", openDay: "2026-12-07", windows: { dau: { start: "2026-12-06", end: "2026-12-06", days: 1 }, wau: { start: "2026-11-30", end: "2026-12-06", days: 7 }, mau: { start: "2026-11-07", end: "2026-12-06", days: 30 } }, dau: { status: "missing" }, wau: { status: "missing" }, mau: { status: "missing" }, dauOverMau: { status: "missing" } };
+  const overview = { generatedAt: "2026-12-07T12:00:00Z", timezone: "Asia/Kolkata", windows: { days7: { start: "2026-12-01", end: "2026-12-07" }, days30: { start: "2026-11-08", end: "2026-12-07" } }, accounts: { verified: 1, newVerified: { days7: 0, days30: 0 }, signInActivity: { days7: 0, days30: 0 }, signupsByDay }, catalog: null, usageActivity };
   let ownerHeader: string | null = "unset";
   const upstream: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -1454,6 +1455,11 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   const html = await page.text();
   assert.match(html, /Owner dashboard — naukri24x7/);
   assert.match(html, /data-owner-state="ready"/);
+  assert.match(html, /data-usage-activity="missing"/);
+  assert.match(html, /Opt-in population/);
+  assert.match(html, /Collection has not started/);
+  const grid = html.slice(html.indexOf('class="owner-kpis"'), html.indexOf('class="usage-metrics"'));
+  assert.equal(grid.includes("Daily active accounts"), false);
   assert.equal(html.includes('href="/admin"'), false);
   const denied = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
     const url = new URL(String(input));
@@ -1466,6 +1472,8 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.match(deniedHtml, /This page isn't available for this account/);
   assert.equal(deniedHtml.includes("secret@example.test"), false);
   assert.equal(deniedHtml.includes("Sign-in activity"), false);
+  assert.equal(deniedHtml.includes("Jobs activity"), false);
+  assert.equal(deniedHtml.includes("Daily active accounts"), false);
 });
 
 test("an interrupted owner overview body is the private unavailable page", async () => {

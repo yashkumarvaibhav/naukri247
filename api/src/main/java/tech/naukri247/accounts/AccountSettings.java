@@ -11,14 +11,21 @@ class AccountSettings {
   private final Passwords passwords;
   private final Totp totp;
   private final AuthLimits limits;
+  private final UsageActivity usage;
 
   AccountSettings(
-      Accounts a, AccountStepUp stepUp, Passwords passwords, Totp totp, AuthLimits limits) {
+      Accounts a,
+      AccountStepUp stepUp,
+      Passwords passwords,
+      Totp totp,
+      AuthLimits limits,
+      UsageActivity usage) {
     this.a = a;
     this.stepUp = stepUp;
     this.passwords = passwords;
     this.totp = totp;
     this.limits = limits;
+    this.usage = usage;
   }
 
   void password(String token, String current, String next, String confirmation, String ip) {
@@ -277,6 +284,10 @@ class AccountSettings {
           a.db.update("DELETE FROM app.sessions WHERE user_id=?", u.id());
           limits.success(admission.id());
           limits.forget(u);
+          // Hold the account until its activity rows are gone, then remove the user. A concurrent
+          // Jobs open waits on this lock and cannot insert after the delete.
+          a.db.queryForObject("SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, u.id());
+          usage.deleteAccount(u.id());
           // User-owned tracker entries, snapshots, history and job actions cascade here.
           a.db.update("DELETE FROM app.users WHERE id=?", u.id());
           return null;

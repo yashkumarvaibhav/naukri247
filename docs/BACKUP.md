@@ -17,6 +17,11 @@ BK-3 (public `jobs` data from Mudit's server) is **not** part of this task.
 
 - **Only `app`.** `pg_dump --schema=app --no-owner --no-privileges`, connected as `naukri247_api` (which owns `app`
   and cannot read `jobs`). CI proves the decrypted dump has no `jobs` objects.
+- **Jobs activity rows stay out.** When `app.usage_activity_days`, `app.usage_observed_days` and
+  `app.usage_collection_beats` exist, the dump uses `--exclude-table-data` for those three tables.
+  `CREATE TABLE` remains, so a restore has the tables and they are empty. `app.usage_activity_consent`
+  is an account setting and is included. A dump taken before those tables exist still restores. The
+  manifest counts an excluded table as 0 because the row counter also records each `CREATE TABLE`.
 - **Plaintext never on disk.** pg_dump → row counter → gzip → age run as one pipe; only the encrypted file is
   written (private temp dir, removed on exit). The restore drill decrypts in a pipe straight into `psql`.
 - **Encryption.** age to the public recipient(s) in `/etc/naukri247/backup-recipients.txt`. The matching private

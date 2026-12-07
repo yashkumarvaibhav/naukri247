@@ -135,6 +135,7 @@ for tool in age gzip awk sha256sum stat; do
 done
 pg_bindir=$(n247_setting "$backup_env" NAUKRI247_PG_BINDIR /usr/lib/postgresql/18/bin)
 pg_dump=$(n247_pg_bin "$pg_bindir" pg_dump)
+psql=$(n247_pg_bin "$pg_bindir" psql)
 
 jdbc=$(n247_env_get "$api_env" NAUKRI247_DATABASE_URL) || { n247_log "ERROR: NAUKRI247_DATABASE_URL missing"; exit 2; }
 db_user=$(n247_env_get "$api_env" NAUKRI247_DATABASE_USER) || { n247_log "ERROR: NAUKRI247_DATABASE_USER missing"; exit 2; }
@@ -191,11 +192,23 @@ counts=$work/counts.tsv
 pg_version=$("$pg_dump" --version)
 n247_log "dumping schema app as $db_user to an encrypted stream ($pg_version)"
 # COPY text format escapes newlines inside values, so every data line between "COPY ... FROM stdin;"
-# and "\." is exactly one row: the counts come from the same snapshot as the dump itself.
-"$pg_dump" --schema=app --no-owner --no-privileges --format=plain \
+# and "\." is exactly one row. Jobs activity days, observation and heartbeats are omitted when those
+# tables exist; CREATE TABLE is still counted as zero rows so a restore keeps the empty tables.
+# Consent stays in the dump. A database without these tables dumps exactly as before.
+exclude=()
+for table in usage_activity_days usage_observed_days usage_collection_beats; do
+  present=$("$psql" -X -At -v ON_ERROR_STOP=1 -c "SELECT to_regclass('app.${table}') IS NOT NULL")
+  if [[ $present == t ]]; then exclude+=("--exclude-table-data=app.${table}"); fi
+done
+"$pg_dump" --schema=app --no-owner --no-privileges --format=plain "${exclude[@]}" \
   | awk -v out="$counts" '
       { print }
       incopy { if ($0 == "\\.") incopy = 0; else n[tbl]++; next }
+      /^CREATE TABLE / {
+        name = $3
+        gsub(/[("]/, "", name)
+        if (name ~ /^app\./ && !(name in n)) { n[name] = 0; order[++k] = name }
+      }
       /^COPY .* FROM stdin;$/ { tbl = $2; gsub(/"/, "", tbl); incopy = 1; if (!(tbl in n)) { n[tbl] = 0; order[++k] = tbl } }
       END { for (i = 1; i <= k; i++) printf "%s\t%d\n", order[i], n[order[i]] > out; close(out) }' \
   | gzip -6 -n \

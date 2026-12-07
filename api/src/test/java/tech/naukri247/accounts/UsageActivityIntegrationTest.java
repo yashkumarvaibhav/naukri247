@@ -1,0 +1,545 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.nimbusds.jose.util.JSONObjectUtils;
+import java.net.URI;
+import java.net.http.*;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Synthetic accounts and clocks only. Collection stays off unless a test turns the flag on. */
+class UsageActivityIntegrationTest extends JobsIntegrationSupport {
+  static final Instant REPORT_NOW = Instant.parse("2026-12-07T18:40:00Z");
+  static final String ORIGIN = "https://naukri247.test";
+
+  @LocalServerPort int port;
+  @Autowired Accounts accounts;
+  @Autowired AccountSettings settings;
+  @Autowired UsageActivity usage;
+  @Autowired JdbcTemplate db;
+  @Autowired ConfigurableEnvironment environment;
+  final Map<String, Object> properties = new HashMap<>();
+  final HttpClient http =
+      HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+
+  @BeforeEach
+  void prepare() {
+    if (environment.getPropertySources().get("usage-activity-test") == null) {
+      environment
+          .getPropertySources()
+          .addFirst(new MapPropertySource("usage-activity-test", properties));
+    }
+    properties.clear();
+    UsageActivity.afterInsert = null;
+    UsageActivity.beforeSummary = null;
+    clock.instant = REPORT_NOW;
+    cleanup();
+  }
+
+  @AfterEach
+  void restore() {
+    UsageActivity.afterInsert = null;
+    UsageActivity.beforeSummary = null;
+    properties.clear();
+    cleanup();
+    clock.reset();
+  }
+
+  @Test
+  void collectionStaysOffUntilTheServerFlagAndTheAccountOptIn() throws Exception {
+    long quiet = insert("quiet");
+    var session = accounts.transaction(() -> accounts.issueSession(quiet));
+    var before = get("/api/account/usage-activity", session.token());
+    assertEquals(200, before.statusCode(), before.body());
+    assertPrivate(before);
+    assertEquals(false, json(before).get("enabled"));
+    assertEquals(false, json(before).get("collectionEnabled"));
+    assertEquals(0, days(quiet));
+
+    var opted = put(session.token(), Map.of("enabled", true));
+    assertEquals(200, opted.statusCode(), opted.body());
+    assertEquals(true, json(opted).get("enabled"));
+    assertEquals(false, json(opted).get("collectionEnabled"));
+    post(session.token(), "{}", Map.of());
+    assertEquals(0, days(quiet));
+
+    enableCollection();
+    var on = get("/api/account/usage-activity", session.token());
+    assertEquals(true, json(on).get("collectionEnabled"));
+    var recorded = post(session.token(), "{}", Map.of());
+    assertEquals(204, recorded.statusCode());
+    assertEquals("", recorded.body());
+    assertEquals(List.of(LocalDate.of(2026, 12, 8)), activityDays(quiet));
+
+    properties.put(UsageActivity.PROPERTY, false);
+    clock.instant = REPORT_NOW.plus(Duration.ofDays(1));
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(List.of(LocalDate.of(2026, 12, 8)), activityDays(quiet));
+  }
+
+  @Test
+  void oneAccountOneIstDayAcrossDevicesRetriesAndRejectedClients() throws Exception {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-07T18:29:59.999Z");
+    long user = insert("dedup");
+    var phone = accounts.transaction(() -> accounts.issueSession(user));
+    var laptop = accounts.transaction(() -> accounts.issueSession(user));
+    assertEquals(200, put(phone.token(), Map.of("enabled", true)).statusCode());
+
+    var prefetch =
+        post(phone.token(), "{}", Map.of("Sec-Purpose", "prefetch", "Purpose", "prefetch"));
+    assertEquals(204, prefetch.statusCode());
+    assertEquals(0, days(user));
+    var prerender = post(phone.token(), "{}", Map.of("Sec-Purpose", "prefetch;prerender"));
+    assertEquals(204, prerender.statusCode());
+    assertEquals(0, days(user));
+
+    var forged =
+        post(
+            phone.token(),
+            "{\"activityDay\":\"2020-01-01\",\"userId\":1,\"accountId\":\"acct-a1\"}",
+            Map.of());
+    assertEquals(400, forged.statusCode());
+    assertEquals("invalid_usage", json(forged).get("code"));
+    assertEquals(0, days(user));
+
+    var missing = post(phone.token(), "{}", Map.of("omit-csrf", "1"));
+    assertEquals(403, missing.statusCode());
+    assertEquals(0, days(user));
+    var crossOrigin = send("POST", "/api/account/usage-activity", phone.token(), "https://evil.test", "{}", Map.of());
+    assertEquals(403, crossOrigin.statusCode());
+    assertEquals(0, days(user));
+
+    assertEquals(204, post(phone.token(), "{}", Map.of()).statusCode());
+    assertEquals(204, post(phone.token(), "{}", Map.of()).statusCode());
+    assertEquals(204, post(laptop.token(), "{}", Map.of()).statusCode());
+    assertEquals(List.of(LocalDate.of(2026, 12, 7)), activityDays(user));
+
+    clock.instant = Instant.parse("2026-12-07T18:30:00.000Z");
+    assertEquals(204, post(laptop.token(), "{}", Map.of()).statusCode());
+    assertEquals(
+        List.of(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)), activityDays(user));
+  }
+
+  @Test
+  void withdrawalAndAccountDeletionRemoveTheDays() throws Exception {
+    enableCollection();
+    long user = insert("gone");
+    var session = accounts.transaction(() -> accounts.issueSession(user));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(1, days(user));
+
+    var off = put(session.token(), Map.of("enabled", false));
+    assertEquals(200, off.statusCode(), off.body());
+    assertEquals(false, json(off).get("enabled"));
+    assertEquals(0, days(user));
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    assertEquals(0, days(user));
+
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+    db.update(
+        """
+        INSERT INTO app.account_step_up (session_id, purpose, expires_at)
+        VALUES (?::uuid, 'delete', ?)
+        """,
+        UUID.fromString(session.id()),
+        Timestamp.from(clock.instant().plus(Duration.ofMinutes(10))));
+    settings.delete(session.token(), "usage.gone", "203.0.113.10");
+    assertEquals(0, days(user));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.users WHERE email=?", Integer.class, email("gone")));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.usage_activity_consent WHERE user_id=?",
+            Integer.class,
+            user));
+  }
+
+  @Test
+  void withdrawalWaitsOutAnOpenWrite() throws Exception {
+    enableCollection();
+    long user = insert("race");
+    var writing = accounts.transaction(() -> accounts.issueSession(user));
+    var other = accounts.transaction(() -> accounts.issueSession(user));
+    usage.save(writing.token(), true);
+    var holding = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    UsageActivity.afterInsert =
+        () -> {
+          holding.countDown();
+          try {
+            if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("release");
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted");
+          }
+        };
+    var writers = Executors.newSingleThreadExecutor();
+    var readers = Executors.newSingleThreadExecutor();
+    try {
+      var write = writers.submit(() -> usage.record(writing.token()));
+      assertTrue(holding.await(10, TimeUnit.SECONDS));
+      var withdraw = readers.submit(() -> usage.save(other.token(), false));
+      Thread.sleep(300);
+      assertFalse(withdraw.isDone());
+      release.countDown();
+      write.get(10, TimeUnit.SECONDS);
+      assertFalse(withdraw.get(10, TimeUnit.SECONDS).enabled());
+      assertEquals(0, days(user));
+    } finally {
+      release.countDown();
+      UsageActivity.afterInsert = null;
+      writers.shutdownNow();
+      readers.shutdownNow();
+    }
+  }
+
+  @Test
+  void expiryKeepsFortyFiveDaysAndDropsTheDayBefore() {
+    clock.instant = Instant.parse("2026-12-07T12:00:00Z");
+    long user = insert("expiry");
+    db.update(
+        "INSERT INTO app.usage_activity_consent (user_id, opted_in_at) VALUES (?, ?)",
+        user,
+        Timestamp.from(clock.instant));
+    db.update(
+        "INSERT INTO app.usage_activity_days (user_id, activity_day) VALUES (?, ?), (?, ?)",
+        user,
+        Date.valueOf(LocalDate.of(2026, 10, 22)),
+        user,
+        Date.valueOf(LocalDate.of(2026, 10, 23)));
+    db.update(
+        "INSERT INTO app.usage_observed_days (activity_day) VALUES (?), (?)",
+        Date.valueOf(LocalDate.of(2026, 10, 22)),
+        Date.valueOf(LocalDate.of(2026, 10, 23)));
+    db.update(
+        "INSERT INTO app.usage_collection_beats (beat_at) VALUES (?), (?)",
+        Timestamp.from(Instant.parse("2026-10-22T18:00:00Z")),
+        Timestamp.from(Instant.parse("2026-10-22T18:10:00Z")));
+    usage.expire();
+    assertEquals(List.of(LocalDate.of(2026, 10, 23)), activityDays(user));
+    assertEquals(
+        List.of(LocalDate.of(2026, 10, 23)),
+        db.query(
+            "SELECT activity_day FROM app.usage_observed_days ORDER BY 1",
+            (rs, n) -> rs.getObject(1, LocalDate.class)));
+    assertEquals(
+        List.of(Instant.parse("2026-10-22T18:10:00Z")),
+        db.query(
+            "SELECT beat_at FROM app.usage_collection_beats ORDER BY 1",
+            (rs, n) -> rs.getTimestamp(1).toInstant()));
+  }
+
+  @Test
+  void aGapIsMissingAndACoveredEmptyWindowIsMeasuredZero() throws Exception {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-08T18:40:00Z");
+    long owner = insert("owner");
+    properties.put(OwnerId.PROPERTY, Long.toString(owner));
+    var session = accounts.transaction(() -> accounts.issueSession(owner));
+    cover(LocalDate.of(2026, 11, 9), LocalDate.of(2026, 12, 9));
+    Instant holeStart = Instant.parse("2026-12-02T00:30:00Z");
+    Instant holeEnd = Instant.parse("2026-12-02T02:30:00Z");
+    db.update(
+        "DELETE FROM app.usage_collection_beats WHERE beat_at >= ? AND beat_at < ?",
+        Timestamp.from(holeStart),
+        Timestamp.from(holeEnd));
+    db.update(
+        "DELETE FROM app.usage_observed_days WHERE activity_day=?",
+        Date.valueOf(LocalDate.of(2026, 12, 2)));
+    usage.maintain();
+
+    var gapped = usageOf(overview(session.token()));
+    assertEquals("missing", obj(gapped.get("mau")).get("status"));
+    assertEquals("missing", obj(gapped.get("wau")).get("status"));
+    assertEquals("missing", obj(gapped.get("dauOverMau")).get("status"));
+    assertFalse(obj(gapped.get("mau")).containsKey("count"));
+    var dau = obj(gapped.get("dau"));
+    assertEquals("measured", dau.get("status"));
+    assertEquals(0, num(dau.get("count")));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.usage_observed_days WHERE activity_day=?",
+            Integer.class,
+            Date.valueOf(LocalDate.of(2026, 12, 2))));
+
+    db.update(
+        """
+        INSERT INTO app.usage_collection_beats (beat_at)
+        SELECT gs FROM generate_series(?::timestamptz, ?::timestamptz, interval '20 minutes') AS gs
+        ON CONFLICT DO NOTHING
+        """,
+        Timestamp.from(holeStart.minus(Duration.ofMinutes(1))),
+        Timestamp.from(holeEnd.plus(Duration.ofMinutes(20)));
+    usage.maintain();
+    var closed = usageOf(overview(session.token()));
+    assertEquals(0, num(obj(closed.get("mau")).get("count")));
+    assertEquals("undefined", obj(closed.get("dauOverMau")).get("status"));
+    assertEquals("zero_denominator", obj(closed.get("dauOverMau")).get("reason"));
+    assertEquals("2026-12-08", closed.get("reportDay"));
+    assertEquals("2026-12-09", closed.get("openDay"));
+  }
+
+  @Test
+  void auditedWindowBoundariesCountDistinctOptedInOpens() throws Exception {
+    enableCollection();
+    var tokens = new LinkedHashMap<String, String>();
+    for (String slug : List.of("a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "s1", "s2", "s3", "s4")) {
+      long id = insert(slug);
+      var session = accounts.transaction(() -> accounts.issueSession(id));
+      usage.save(session.token(), true);
+      tokens.put(slug, session.token());
+    }
+    var second = accounts.transaction(() -> accounts.issueSession(userId("a6")));
+    recordAt(tokens.get("a1"), "2026-11-08T04:30:00.000Z");
+    recordAt(tokens.get("a1"), "2026-11-30T02:30:00.000Z");
+    recordAt(tokens.get("a1"), "2026-12-01T02:30:00.000Z");
+    recordAt(tokens.get("a1"), "2026-12-06T04:30:00.000Z");
+    recordAt(tokens.get("a1"), "2026-12-07T04:30:00.000Z");
+    recordAt(tokens.get("a1"), "2026-12-07T05:05:00.000Z");
+    recordAt(tokens.get("a2"), "2026-12-07T06:00:00.000Z");
+    recordAt(tokens.get("a3"), "2026-11-30T18:30:00.000Z");
+    recordAt(tokens.get("a4"), "2026-11-07T18:30:00.000Z");
+    recordAt(tokens.get("a5"), "2026-11-07T18:29:59.999Z");
+    recordAt(tokens.get("a6"), "2026-12-07T07:00:00.000Z");
+    clock.instant = Instant.parse("2026-12-07T07:05:00.000Z");
+    usage.record(second.token());
+    recordAt(tokens.get("a7"), "2026-11-30T04:30:00.000Z");
+    recordAt(tokens.get("a7"), "2026-12-01T04:30:00.000Z");
+    recordAt(tokens.get("a8"), "2026-11-30T05:00:00.000Z");
+    recordAt(tokens.get("s1"), "2026-12-01T08:00:00.000Z");
+    recordAt(tokens.get("s1"), "2026-12-07T08:00:00.000Z");
+    recordAt(tokens.get("s4"), "2026-12-07T09:00:00.000Z");
+    assertEquals(List.of(LocalDate.of(2026, 11, 7)), activityDays(userId("a5")));
+    assertEquals(List.of(LocalDate.of(2026, 11, 8)), activityDays(userId("a4")));
+    assertEquals(List.of(LocalDate.of(2026, 12, 1)), activityDays(userId("a3")));
+    assertEquals(
+        1,
+        db.queryForObject(
+            """
+            SELECT count(*) FROM app.usage_activity_days
+            WHERE user_id=? AND activity_day=?
+            """,
+            Integer.class,
+            userId("a1"),
+            Date.valueOf(LocalDate.of(2026, 12, 7))));
+    assertEquals(0, days(userId("s2")));
+    assertEquals(0, days(userId("s3")));
+
+    clock.instant = REPORT_NOW;
+    cover(LocalDate.of(2026, 11, 8), LocalDate.of(2026, 12, 8));
+    usage.maintain();
+    long owner = insert("reader");
+    properties.put(OwnerId.PROPERTY, Long.toString(owner));
+    var ownerSession = accounts.transaction(() -> accounts.issueSession(owner));
+    long ordinary = insert("member");
+    var member = accounts.transaction(() -> accounts.issueSession(ordinary));
+
+    var denied = get("/api/admin/overview", member.token());
+    assertEquals(403, denied.statusCode());
+    assertPrivate(denied);
+    assertFalse(denied.body().contains("dauOverMau"));
+    assertFalse(denied.body().contains("opt_in_jobs_open"));
+    assertFalse(denied.body().contains(email("member")));
+    var header =
+        get(
+            "/api/admin/overview",
+            member.token(),
+            Map.of("X-Naukri247-Owner", Long.toString(owner)));
+    assertEquals(403, header.statusCode());
+    var queried = get("/api/admin/overview?owner=1", ownerSession.token());
+    assertEquals(400, queried.statusCode());
+    assertFalse(queried.body().contains("dauOverMau"));
+
+    var response = get("/api/admin/overview", ownerSession.token());
+    assertEquals(200, response.statusCode(), response.body());
+    assertPrivate(response);
+    assertFalse(response.body().contains(email("a1")));
+    assertFalse(response.body().contains("usage.a1"));
+    assertFalse(response.body().contains(Long.toString(userId("a1"))));
+    var usageBody = usageOf(json(response));
+    assertEquals("opt_in_jobs_open", usageBody.get("population"));
+    assertEquals("2026-12-07", usageBody.get("reportDay"));
+    assertEquals("2026-12-08", usageBody.get("openDay"));
+    assertEquals("2026-12-07", obj(obj(usageBody.get("windows")).get("dau")).get("end"));
+    assertEquals("2026-12-01", obj(obj(usageBody.get("windows")).get("wau")).get("start"));
+    assertEquals("2026-11-08", obj(obj(usageBody.get("windows")).get("mau")).get("start"));
+    assertEquals(5, num(obj(usageBody.get("dau")).get("count")));
+    assertEquals(7, num(obj(usageBody.get("wau")).get("count")));
+    assertEquals(9, num(obj(usageBody.get("mau")).get("count")));
+    var ratio = obj(usageBody.get("dauOverMau"));
+    assertEquals("measured", ratio.get("status"));
+    assertEquals(5, num(ratio.get("numerator")));
+    assertEquals(9, num(ratio.get("denominator")));
+    assertNotNull(usageBody.get("collectionStartedAt"));
+
+    UsageActivity.beforeSummary = () -> { throw new IllegalStateException("usage read failed"); };
+    var survived = json(get("/api/admin/overview", ownerSession.token()));
+    assertEquals(null, survived.get("usageActivity"));
+    assertTrue(survived.containsKey("accounts"));
+    assertTrue(survived.containsKey("catalog"));
+  }
+
+  void enableCollection() {
+    properties.put(UsageActivity.PROPERTY, true);
+  }
+
+  void recordAt(String token, String instant) {
+    clock.instant = Instant.parse(instant);
+    usage.record(token);
+  }
+
+  void cover(LocalDate firstDay, LocalDate dayAfterLast) {
+    Instant start = firstDay.atStartOfDay(UsageActivity.IST).toInstant().minus(Duration.ofMinutes(1));
+    Instant end = dayAfterLast.atStartOfDay(UsageActivity.IST).toInstant().plus(Duration.ofMinutes(20));
+    db.update(
+        """
+        INSERT INTO app.usage_collection_beats (beat_at)
+        SELECT gs FROM generate_series(?::timestamptz, ?::timestamptz, interval '20 minutes') AS gs
+        ON CONFLICT DO NOTHING
+        """,
+        Timestamp.from(start),
+        Timestamp.from(end));
+  }
+
+  Map<String, Object> overview(String token) throws Exception {
+    var response = get("/api/admin/overview", token);
+    assertEquals(200, response.statusCode(), response.body());
+    assertPrivate(response);
+    return json(response);
+  }
+
+  @SuppressWarnings("unchecked")
+  static Map<String, Object> usageOf(Map<String, Object> body) {
+    return (Map<String, Object>) body.get("usageActivity");
+  }
+
+  @SuppressWarnings("unchecked")
+  static Map<String, Object> obj(Object value) {
+    return (Map<String, Object>) value;
+  }
+
+  static long num(Object value) {
+    return ((Number) value).longValue();
+  }
+
+  long insert(String slug) {
+    var when = Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"));
+    db.update(
+        """
+        INSERT INTO app.users(
+          email,email_verified_at,username,full_name,created_at,last_login_at,status)
+        VALUES (?,?,?,?,?,?,?)
+        """,
+        email(slug),
+        when,
+        "usage." + slug,
+        "Usage Fixture",
+        when,
+        when,
+        "active");
+    return userId(slug);
+  }
+
+  long userId(String slug) {
+    return db.queryForObject("SELECT id FROM app.users WHERE email=?", Long.class, email(slug));
+  }
+
+  static String email(String slug) {
+    return "usage-" + slug + "@example.test";
+  }
+
+  int days(long user) {
+    return db.queryForObject(
+        "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?", Integer.class, user);
+  }
+
+  List<LocalDate> activityDays(long user) {
+    return db.query(
+        "SELECT activity_day FROM app.usage_activity_days WHERE user_id=? ORDER BY 1",
+        (rs, n) -> rs.getObject(1, LocalDate.class),
+        user);
+  }
+
+  HttpResponse<String> get(String path, String token) throws Exception {
+    return get(path, token, Map.of());
+  }
+
+  HttpResponse<String> get(String path, String token, Map<String, String> headers) throws Exception {
+    return send("GET", path, token, null, null, headers);
+  }
+
+  HttpResponse<String> put(String token, Map<String, Object> body) throws Exception {
+    return send(
+        "PUT",
+        "/api/account/usage-activity",
+        token,
+        ORIGIN,
+        JSONObjectUtils.toJSONString(body),
+        Map.of());
+  }
+
+  HttpResponse<String> post(String token, String body, Map<String, String> headers) throws Exception {
+    return send("POST", "/api/account/usage-activity", token, ORIGIN, body, headers);
+  }
+
+  HttpResponse<String> send(
+      String method, String path, String token, String origin, String body, Map<String, String> headers)
+      throws Exception {
+    var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+    if (token != null) builder.header("Cookie", "__Host-naukri247_session=" + token);
+    if (origin != null) builder.header("Origin", origin);
+    if (body != null) {
+      builder.header("Content-Type", "application/json");
+      if (!headers.containsKey("omit-csrf")) builder.header("X-CSRF-Token", accounts.csrf(token));
+      builder.method(method, HttpRequest.BodyPublishers.ofString(body));
+    } else builder.GET();
+    headers.forEach(
+        (name, value) -> {
+          if (!name.equals("omit-csrf")) builder.header(name, value);
+        });
+    return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  static Map<String, Object> json(HttpResponse<String> response) throws Exception {
+    return JSONObjectUtils.parse(response.body());
+  }
+
+  static void assertPrivate(HttpResponse<?> response) {
+    assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""));
+    assertTrue(response.headers().firstValue("Vary").orElse("").contains("Cookie"));
+    assertEquals("no-referrer", response.headers().firstValue("Referrer-Policy").orElse(""));
+  }
+
+  void cleanup() {
+    db.update(
+        """
+        DELETE FROM app.security_log WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'usage-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.sessions WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'usage-%@example.test')
+        """);
+    db.update("DELETE FROM app.users WHERE email LIKE 'usage-%@example.test'");
+    db.update("DELETE FROM app.usage_observed_days");
+    db.update("DELETE FROM app.usage_collection_beats");
+  }
+}

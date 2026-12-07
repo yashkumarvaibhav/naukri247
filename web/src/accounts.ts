@@ -18,6 +18,7 @@ const routes: Record<string, readonly string[]> = {
   "/api/auth/google/start": ["POST"], "/api/auth/google/callback": ["GET"], "/api/auth/google/onboard": ["POST"],
   "/api/account": ["DELETE"],
   "/api/account/email-alerts": ["GET", "PUT"],
+  "/api/account/usage-activity": ["GET", "PUT", "POST"],
   "/api/account/step-up/email": ["POST"], "/api/account/step-up/verify": ["POST"],
   "/api/account/password": ["POST"], "/api/account/sessions/revoke-others": ["POST"],
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
@@ -121,7 +122,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
-  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token"]);
+  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : 8192;

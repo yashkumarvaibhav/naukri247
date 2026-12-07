@@ -56,6 +56,7 @@ class AccountIntegrationTest {
 
   @LocalServerPort int port;
   @Autowired Accounts a;
+  @Autowired UsageActivity usageActivity;
   @Autowired AuthFlows flows;
   @Autowired EmailCodes codes;
   @Autowired JdbcTemplate db;
@@ -1175,7 +1176,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        10,
+        11,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));
@@ -1878,11 +1879,11 @@ class AccountIntegrationTest {
     Browser b = new Browser();
     b.pending("cleanup.member", "cleanup@example.test");
     clock.advance(Duration.ofMinutes(31));
-    new AuthCleanup(a).clean();
+    new AuthCleanup(a, usageActivity).clean();
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.username_claims", Integer.class));
     assertEquals(1, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
     clock.advance(Duration.ofHours(2));
-    new AuthCleanup(a).clean();
+    new AuthCleanup(a, usageActivity).clean();
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
   }
 

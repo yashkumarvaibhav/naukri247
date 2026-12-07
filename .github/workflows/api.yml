@@ -27,6 +27,7 @@ jobs:
       NAUKRI247_DATABASE_USER: naukri247_api
       NAUKRI247_DATABASE_PASSWORD: ephemeral-ci-api-only
       NAUKRI247_EMAIL_ALERT_DELIVERY: 'false'
+      NAUKRI247_USAGE_ACTIVITY_COLLECTION: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

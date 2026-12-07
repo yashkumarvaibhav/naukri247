@@ -3,6 +3,24 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## admin-live-dau-mau — Jobs activity
+
+- **AD-2 / U-20.** `UsageActivity` and `UsageActivityController` store an account-level opt-in and one
+  IST day per opted-in account that opens `/jobs` or a signed-in job page. Collection stays off
+  until `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true. The server owns the account id and the day.
+  Withdrawal and account deletion remove the days. Rows older than 45 IST days expire.
+  `naukri247-backup` omits the day, observation and heartbeat data and keeps the tables and the
+  consent row. `GET /api/admin/overview` adds owner-only `usageActivity`. Missing coverage is not
+  zero. `/admin` renders that section outside the account KPI grid. Privacy and Account settings
+  describe the choice. No analytics cookie, search text or profile field is stored.
+- **Tests.** `UsageActivityIntegrationTest` covers default-off, opt-in, one row across devices and
+  retries, prefetch, CSRF, IST boundaries, the audited 5/7/9 window, withdrawal during an open
+  write, account deletion, 45-day expiry, a gap versus a measured zero, and owner versus ordinary
+  access. `ops/tests/test-backup-roundtrip.sh` covers excluded rows, retained consent and an empty
+  restore. `admin.test.ts`, `http.test.ts`, `accounts.test.ts`, `profile.test.ts` and
+  `browser/admin-dashboard.spec.ts` cover the section, the private page and the Jobs beacon route.
+  [Task report](reports/admin-live-dau-mau.md)
+
 ## admin-v1 — Owner dashboard
 
 - **AD-1 / U-20.** `OwnerId` reads optional `NAUKRI247_OWNER_ACCOUNT_ID` on each `GET /api/admin/overview`.
