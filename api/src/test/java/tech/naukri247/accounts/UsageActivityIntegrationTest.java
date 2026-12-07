@@ -788,7 +788,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
                               activityRequest(headers, body),
                               HttpResponse.BodyHandlers.discarding())
                           .statusCode();
-                  if (status != 204) failure[0] = new AssertionError("collector status " + status);
+                  if (status != 204)
+                    failure[0] = new IllegalStateException("collector status " + status);
                 } catch (Exception error) {
                   failure[0] = error;
                 } finally {
