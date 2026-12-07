@@ -116,7 +116,14 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     var missing = post(phone.token(), "{}", Map.of("omit-csrf", "1"));
     assertEquals(403, missing.statusCode());
     assertEquals(0, days(user));
-    var crossOrigin = send("POST", "/api/account/usage-activity", phone.token(), "https://evil.test", "{}", Map.of());
+    var crossOrigin =
+        send(
+            "POST",
+            "/api/account/usage-activity",
+            phone.token(),
+            "https://evil.test",
+            "{}",
+            Map.of());
     assertEquals(403, crossOrigin.statusCode());
     assertEquals(0, days(user));
 
@@ -127,8 +134,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
 
     clock.instant = Instant.parse("2026-12-07T18:30:00.000Z");
     assertEquals(204, post(laptop.token(), "{}", Map.of()).statusCode());
-    assertEquals(
-        List.of(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)), activityDays(user));
+    assertEquals(List.of(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8)), activityDays(user));
   }
 
   @Test
@@ -286,7 +292,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         ON CONFLICT DO NOTHING
         """,
         Timestamp.from(holeStart.minus(Duration.ofMinutes(1))),
-        Timestamp.from(holeEnd.plus(Duration.ofMinutes(20)));
+        Timestamp.from(holeEnd.plus(Duration.ofMinutes(20))));
     usage.maintain();
     var closed = usageOf(overview(session.token()));
     assertEquals(0, num(obj(closed.get("mau")).get("count")));
@@ -300,7 +306,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   void auditedWindowBoundariesCountDistinctOptedInOpens() throws Exception {
     enableCollection();
     var tokens = new LinkedHashMap<String, String>();
-    for (String slug : List.of("a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "s1", "s2", "s3", "s4")) {
+    for (String slug :
+        List.of("a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "s1", "s2", "s3", "s4")) {
       long id = insert(slug);
       var session = accounts.transaction(() -> accounts.issueSession(id));
       usage.save(session.token(), true);
@@ -389,7 +396,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     assertEquals(9, num(ratio.get("denominator")));
     assertNotNull(usageBody.get("collectionStartedAt"));
 
-    UsageActivity.beforeSummary = () -> { throw new IllegalStateException("usage read failed"); };
+    UsageActivity.beforeSummary =
+        () -> {
+          throw new IllegalStateException("usage read failed");
+        };
     var survived = json(get("/api/admin/overview", ownerSession.token()));
     assertEquals(null, survived.get("usageActivity"));
     assertTrue(survived.containsKey("accounts"));
@@ -406,8 +416,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   }
 
   void cover(LocalDate firstDay, LocalDate dayAfterLast) {
-    Instant start = firstDay.atStartOfDay(UsageActivity.IST).toInstant().minus(Duration.ofMinutes(1));
-    Instant end = dayAfterLast.atStartOfDay(UsageActivity.IST).toInstant().plus(Duration.ofMinutes(20));
+    Instant start =
+        firstDay.atStartOfDay(UsageActivity.IST).toInstant().minus(Duration.ofMinutes(1));
+    Instant end =
+        dayAfterLast.atStartOfDay(UsageActivity.IST).toInstant().plus(Duration.ofMinutes(20));
     db.update(
         """
         INSERT INTO app.usage_collection_beats (beat_at)
@@ -481,7 +493,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     return get(path, token, Map.of());
   }
 
-  HttpResponse<String> get(String path, String token, Map<String, String> headers) throws Exception {
+  HttpResponse<String> get(String path, String token, Map<String, String> headers)
+      throws Exception {
     return send("GET", path, token, null, null, headers);
   }
 
@@ -495,12 +508,18 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         Map.of());
   }
 
-  HttpResponse<String> post(String token, String body, Map<String, String> headers) throws Exception {
+  HttpResponse<String> post(String token, String body, Map<String, String> headers)
+      throws Exception {
     return send("POST", "/api/account/usage-activity", token, ORIGIN, body, headers);
   }
 
   HttpResponse<String> send(
-      String method, String path, String token, String origin, String body, Map<String, String> headers)
+      String method,
+      String path,
+      String token,
+      String origin,
+      String body,
+      Map<String, String> headers)
       throws Exception {
     var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
     if (token != null) builder.header("Cookie", "__Host-naukri247_session=" + token);

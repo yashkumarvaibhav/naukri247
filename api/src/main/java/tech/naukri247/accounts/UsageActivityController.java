@@ -42,8 +42,8 @@ class UsageActivityController {
   }
 
   /**
-   * A real Jobs open. Prefetch and prerender are ignored. A database failure is an empty success
-   * so the Jobs page does not surface it. The client also ignores this response.
+   * A real Jobs open. Prefetch and prerender are ignored. A database failure is an empty success so
+   * the Jobs page does not surface it. The client also ignores this response.
    */
   @PostMapping
   ResponseEntity<Void> record(HttpServletRequest request) {

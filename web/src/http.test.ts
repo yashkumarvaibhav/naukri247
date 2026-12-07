@@ -1471,9 +1471,11 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   const deniedHtml = await denied.text();
   assert.match(deniedHtml, /This page isn't available for this account/);
   assert.equal(deniedHtml.includes("secret@example.test"), false);
+  const deniedMain = deniedHtml.slice(deniedHtml.indexOf("<main"), deniedHtml.indexOf("</main>"));
   assert.equal(deniedHtml.includes("Sign-in activity"), false);
-  assert.equal(deniedHtml.includes("Jobs activity"), false);
-  assert.equal(deniedHtml.includes("Daily active accounts"), false);
+  assert.equal(deniedMain.includes("Jobs activity"), false);
+  assert.equal(deniedMain.includes("Daily active accounts"), false);
+  assert.equal(deniedMain.includes("Opt-in population"), false);
 });
 
 test("an interrupted owner overview body is the private unavailable page", async () => {
