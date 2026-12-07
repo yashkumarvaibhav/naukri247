@@ -381,7 +381,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     assertPrivate(response);
     assertFalse(response.body().contains(email("a1")));
     assertFalse(response.body().contains("usage.a1"));
-    assertFalse(response.body().contains(Long.toString(userId("a1"))));
+    assertNoAccount(json(response));
     var usageBody = usageOf(json(response));
     assertEquals("opt_in_jobs_open", usageBody.get("population"));
     assertEquals("2026-12-07", usageBody.get("reportDay"));
@@ -552,6 +552,21 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
 
   static Map<String, Object> json(HttpResponse<String> response) throws Exception {
     return JSONObjectUtils.parse(response.body());
+  }
+
+  static void assertNoAccount(Object value) {
+    if (value instanceof Map<?, ?> map) {
+      for (var entry : map.entrySet()) {
+        assertFalse(
+            Set.of("userId", "accountId", "email", "username", "user_id").contains(entry.getKey()));
+        assertNoAccount(entry.getValue());
+      }
+    } else if (value instanceof Iterable<?> list) {
+      for (Object item : list) assertNoAccount(item);
+    } else if (value instanceof String text) {
+      assertFalse(text.contains("@"));
+      assertFalse(text.contains("usage."));
+    }
   }
 
   static void assertPrivate(HttpResponse<?> response) {
