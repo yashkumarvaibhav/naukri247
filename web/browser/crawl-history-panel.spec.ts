@@ -157,7 +157,7 @@ test("partial tool output keeps unreadable and unrecorded fields", async ({ page
   await expect(run.locator('[data-field="boards.truncated"]')).toContainText("Unreadable");
   await expect(run.locator('[data-field="boards.truncated"]')).not.toHaveAttribute("data-value", /./);
   await expect(page.locator('[data-metric="jobs.expired"]')).toContainText("Not recorded");
-  await expect(page.getByText("http_429")).toBeVisible();
+  await expect(page.locator('[data-reason="http_429"]')).toHaveCount(2);
   expect(await contrastProblems(page)).toEqual([]);
   const path = info.outputPath("crawl-history-partial.png");
   await page.screenshot({ path, fullPage: true });
