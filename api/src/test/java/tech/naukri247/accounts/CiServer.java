@@ -90,6 +90,33 @@ public class CiServer {
     }
   }
 
+  private static java.util.Map<String, Object> usageSnapshot(
+      org.springframework.jdbc.core.JdbcTemplate db, UsageActivity usage) {
+    var body = new java.util.LinkedHashMap<String, Object>();
+    body.put("enabled", usage.enabled());
+    body.put(
+        "beats",
+        db.queryForObject("SELECT count(*)::int FROM app.usage_collection_beats", Integer.class));
+    body.put(
+        "canaryDays",
+        db.queryForObject(
+            """
+            SELECT count(*)::int FROM app.usage_activity_days d
+            JOIN app.usage_intake_canary c ON c.user_id = d.user_id
+            """,
+            Integer.class));
+    body.put(
+        "counted",
+        db.queryForObject(
+            """
+            SELECT count(*)::int FROM app.usage_activity_days d
+            WHERE NOT EXISTS (
+              SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = d.user_id)
+            """,
+            Integer.class));
+    return body;
+  }
+
   // Drain in-flight servlet requests before TRUNCATE takes exclusive locks on the app tables.
   private static final ReentrantReadWriteLock REQUESTS = new ReentrantReadWriteLock(true);
   static final AdjustableClock CLOCK = new AdjustableClock();
@@ -187,6 +214,86 @@ public class CiServer {
         };
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
+    var usageFlags = new java.util.HashMap<String, Object>();
+    context
+        .getEnvironment()
+        .getPropertySources()
+        .addFirst(new org.springframework.core.env.MapPropertySource("usage-ci", usageFlags));
+    PROVIDERS.usageCollection =
+        enabled -> {
+          String value = Boolean.toString(enabled);
+          usageFlags.put(UsageActivity.PROPERTY, value);
+          if (enabled) System.setProperty(UsageActivity.PROPERTY, value);
+          else {
+            System.clearProperty(UsageActivity.PROPERTY);
+            var db = context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            db.update(
+                """
+                DELETE FROM app.security_log WHERE user_id IN
+                  (SELECT id FROM app.users WHERE email = ?)
+                """,
+                UsageActivity.CANARY_EMAIL);
+            db.update(
+                """
+                DELETE FROM app.sessions WHERE user_id IN
+                  (SELECT id FROM app.users WHERE email = ?)
+                """,
+                UsageActivity.CANARY_EMAIL);
+            db.update("DELETE FROM app.users WHERE email = ?", UsageActivity.CANARY_EMAIL);
+            db.update("DELETE FROM app.usage_observed_days");
+            db.update("DELETE FROM app.usage_collection_beats");
+            db.update("DELETE FROM app.usage_intake_gaps");
+            db.update("DELETE FROM app.usage_collection_start");
+          }
+        };
+    PROVIDERS.usageRoute =
+        origin -> {
+          var usage = context.getBean(UsageActivity.class);
+          var db = context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+          var proof = usage.proveRoute(java.net.URI.create(origin));
+          int beats =
+              db.queryForObject(
+                  "SELECT count(*)::int FROM app.usage_collection_beats", Integer.class);
+          int canaryDays =
+              db.queryForObject(
+                  """
+                  SELECT count(*)::int FROM app.usage_activity_days d
+                  JOIN app.usage_intake_canary c ON c.user_id = d.user_id
+                  """,
+                  Integer.class);
+          int counted =
+              db.queryForObject(
+                  """
+                  SELECT count(*)::int FROM app.usage_activity_days d
+                  WHERE NOT EXISTS (
+                    SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = d.user_id)
+                  """,
+                  Integer.class);
+          var body = new java.util.LinkedHashMap<String, Object>();
+          body.put("probeOk", proof.probeOk());
+          body.put("delivered", proof.delivered());
+          body.put("beats", beats);
+          body.put("canaryDays", canaryDays);
+          body.put("counted", counted);
+          body.put("enabled", usage.enabled());
+          return body;
+        };
+    PROVIDERS.usageCounts =
+        () ->
+            usageSnapshot(
+                context.getBean(org.springframework.jdbc.core.JdbcTemplate.class),
+                context.getBean(UsageActivity.class));
+    PROVIDERS.usageCanary =
+        () -> {
+          var usage = context.getBean(UsageActivity.class);
+          var access = usage.prepareCanary();
+          var body =
+              usageSnapshot(
+                  context.getBean(org.springframework.jdbc.core.JdbcTemplate.class), usage);
+          body.put("token", access == null ? "" : access.token());
+          body.put("csrf", access == null ? "" : access.csrf());
+          return body;
+        };
     PROVIDERS.isolate =
         () -> {
           var lock = REQUESTS.writeLock();

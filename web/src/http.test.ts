@@ -1432,14 +1432,17 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.equal(query.headers.get("location"), "/admin");
   assert.equal(query.headers.get("cache-control"), "private, no-store");
   const signupsByDay = Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.UTC(2026, 10, 8 + index)).toISOString().slice(0, 10), count: 0 }));
-  const overview = { generatedAt: "2026-12-07T12:00:00Z", timezone: "Asia/Kolkata", windows: { days7: { start: "2026-12-01", end: "2026-12-07" }, days30: { start: "2026-11-08", end: "2026-12-07" } }, accounts: { verified: 1, newVerified: { days7: 0, days30: 0 }, signInActivity: { days7: 0, days30: 0 }, signupsByDay }, catalog: null };
+  const usageActivity = { population: "opt_in_jobs_open", collectionStartedAt: null, reportDay: "2026-12-06", openDay: "2026-12-07", windows: { dau: { start: "2026-12-06", end: "2026-12-06", days: 1 }, wau: { start: "2026-11-30", end: "2026-12-06", days: 7 }, mau: { start: "2026-11-07", end: "2026-12-06", days: 30 } }, dau: { status: "missing" }, wau: { status: "missing" }, mau: { status: "missing" }, dauOverMau: { status: "missing" } };
+  const overview = { generatedAt: "2026-12-07T12:00:00Z", timezone: "Asia/Kolkata", windows: { days7: { start: "2026-12-01", end: "2026-12-07" }, days30: { start: "2026-11-08", end: "2026-12-07" } }, accounts: { verified: 1, newVerified: { days7: 0, days30: 0 }, signInActivity: { days7: 0, days30: 0 }, signupsByDay }, catalog: null, usageActivity };
   let ownerHeader: string | null = "unset";
+  let overviewVersion: string | null = null;
   const upstream: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
     if (url.pathname === "/api/auth/me") return Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true });
     if (url.pathname === "/api/admin/overview") {
       ownerHeader = headers.get("x-naukri247-owner");
+      overviewVersion = headers.get("x-naukri247-overview");
       assert.equal(headers.get("cookie"), unitCookie);
       assert.equal(url.search, "");
       return Response.json(overview);
@@ -1451,9 +1454,20 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.equal(page.headers.get("cache-control"), "private, no-store");
   assert.equal(page.headers.get("referrer-policy"), "no-referrer");
   assert.equal(ownerHeader, null);
+  assert.equal(overviewVersion, "2");
   const html = await page.text();
+  const jobsOpen = html.indexOf("function recordJobsOpen");
+  assert.ok(jobsOpen > 0);
+  const gate = html.indexOf("collectionEnabled!==true", jobsOpen);
+  const post = html.indexOf('method:"POST"', jobsOpen);
+  assert.ok(gate > jobsOpen && post > gate);
   assert.match(html, /Owner dashboard — naukri24x7/);
   assert.match(html, /data-owner-state="ready"/);
+  assert.match(html, /data-usage-activity="missing"/);
+  assert.match(html, /Opt-in population/);
+  assert.match(html, /Collection has not started/);
+  const grid = html.slice(html.indexOf('class="owner-kpis"'), html.indexOf('class="usage-metrics"'));
+  assert.equal(grid.includes("Daily active accounts"), false);
   assert.equal(html.includes('href="/admin"'), false);
   const denied = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
     const url = new URL(String(input));
@@ -1465,7 +1479,11 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   const deniedHtml = await denied.text();
   assert.match(deniedHtml, /This page isn't available for this account/);
   assert.equal(deniedHtml.includes("secret@example.test"), false);
+  const deniedMain = deniedHtml.slice(deniedHtml.indexOf("<main"), deniedHtml.indexOf("</main>"));
   assert.equal(deniedHtml.includes("Sign-in activity"), false);
+  assert.equal(deniedMain.includes("Jobs activity"), false);
+  assert.equal(deniedMain.includes("Daily active accounts"), false);
+  assert.equal(deniedMain.includes("Opt-in population"), false);
 });
 
 test("an interrupted owner overview body is the private unavailable page", async () => {

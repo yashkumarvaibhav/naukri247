@@ -1064,10 +1064,16 @@ export const COVERAGE_CSS = `
 export const ADMIN_CSS = `
 .owner-dashboard { max-width: 1120px; margin: clamp(4px, 3vw, 28px) auto 0; }
 .owner-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 8px; margin: 18px 0; }
+.usage-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.usage-value { font-size: 16px; line-height: 1.3; white-space: normal; }
+@media (max-width: 700px) { .usage-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .kpi { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .kpi h2 { margin: 0; padding: 12px 12px 0; color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.25; overflow-wrap: normal; }
 .kpi-body { min-width: 0; padding: 0 12px 12px; }
 .kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: 22px; line-height: 1.1; overflow-wrap: normal; }
+.usage-metrics .kpi { display: block; grid-row: auto; grid-template-rows: none; padding: 14px; }
+.usage-metrics .kpi h2 { margin: 0 0 8px; padding: 0; font-size: 14px; line-height: 1.3; }
+.usage-metrics .usage-value { font-size: 16px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .kpi-text { font-size: 16px; line-height: 1.3; white-space: nowrap; }
 .kpi:has(.kpi-text) { grid-column: 1 / -1; }
 .kpi-unit, .kpi-range { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.3; }

@@ -967,6 +967,53 @@ account list, no catalog row, no write action and no new cookie.
   of `systems[].boards`. The onboarding queue is not included. A field that cannot be read is null. The
   whole `catalog` value is null only when the job, freshness and coverage reads all fail. Responses
   contain aggregate numbers and timestamps only.
+- **AD-2 Jobs activity (DAU, WAU, MAU).** Collection is off until
+  `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is exactly true. The setting is read on each request and on
+  the collector. Default off. An account turns collection on in Account settings; the choice is off
+  until then. A qualifying event is an authenticated open of `/jobs` or a signed-in job page
+  `/jobs/<id>`. Prefetch, prerender and background refresh do not count. The server stores only
+  `user_id` and the IST calendar day, and it chooses both. One account has one row per day across
+  devices and retries. The request body is an empty object. Consent changes and writes lock the
+  account row. Turning the choice off deletes that account's days. Deleting the account deletes
+  them too. Days older than 45 IST days are deleted; the day that is exactly 45 days ago is kept.
+  Those days, the observation rows, the intake gaps and the heartbeats are left out of the encrypted
+  app backup. The recording generation is left out too, so a restored opt-in does not match the
+  generation minted after that restore and cannot resume counting until the account opts in again.
+  The tables are still created on restore. Consent and the collection-start marker are backed up.
+  The exclude flags are unconditional, so a table created between the start of the dump and the
+  snapshot is still omitted. An older dump that has no such tables still restores.
+- **Observation.** While collection is on, about every 10 minutes the server runs the activity
+  insert and then, when `NAUKRI247_USAGE_ACTIVITY_ROUTE` is the public origin, asks that Worker to
+  deliver one authenticated opt-in request. A direct insert for an account with no matching consent
+  does not write a heartbeat and cannot close a day. A heartbeat is written only when that request
+  reaches the collector for an account whose opt-in matches the current generation. The scheduled
+  request stores an id on the synthetic witness and sends that id with the request. The collector
+  acknowledges the id only when this witness's request commits. Another account's heartbeat does
+  not acknowledge it. A committed acknowledgement still counts when the HTTP response is lost. If
+  this request never commits, the check records a gap. The synthetic
+  witness used for the check is excluded from DAU, WAU, MAU and the owner account totals. Its
+  marker is kept in the logical backup so a restore still excludes that account; its activity rows
+  are omitted with the other activity rows. A known failure, including a Worker that does not
+  deliver the request, is an intake gap. A finished IST day is observed only when those heartbeats
+  cover from its start through its end with no gap longer than 25 minutes and no intake gap falls
+  inside the day. A healthy database probe with a broken or older activity route cannot close the
+  day as a measured zero. A fully covered day with no real opted-in activity is a measured zero.
+  The current IST day stays open and is never reported as zero. DAU is the latest finished IST day.
+  WAU is that day and the six before it. MAU is that day and the 29 before it. The observed days
+  and the three counts are read in one repeatable-read snapshot. A window is measured only when
+  every day in it was observed. A measured count may be zero. If any day is missing, the window is
+  missing and has no count. DAU/MAU is missing when either count is missing, undefined with reason
+  `zero_denominator` when MAU is measured as zero, and otherwise the two measured counts. The
+  population label is `opt_in_jobs_open`. `collectionStartedAt` is the stable first successful
+  intake, not the earliest heartbeat still retained.
+- **Owner section.** The same `GET /api/admin/overview` adds `usageActivity` only when the Worker
+  sends `X-Naukri247-Overview: 2`. Without that header the previous JSON shape is unchanged. The
+  new Worker accepts a response that omits the field and still shows the account figures. It uses
+  the existing owner check, `private, no-store`, `Vary: Cookie, X-Naukri247-Overview` and
+  `Referrer-Policy: no-referrer`. A failed usage read is `usageActivity: null` and does not drop
+  the account or catalog aggregates. The payload has no account id, email, username or search text.
+  `/admin` shows the four figures outside the running account KPI grid. Missing is "Not measured".
+  Measured zero is "0". A zero MAU shows DAU/MAU as "Undefined".
 
 ## 12. Web app quality
 
@@ -998,7 +1045,13 @@ account list, no catalog row, no write action and no new cookie.
 - **BK-1 Azure automatic backups** (already on): daily full + point-in-time restore for 7 days, free up to 32 GB.
 - **BK-2 Users' data (`app` schema) and resumes:** nightly encrypted dump from the API server to Cloudflare R2
   (keep 14 daily + 8 weekly, up to about 8 weeks, with a 70-day bucket lifecycle rule). Deleted account
-  records can remain in these encrypted dumps until they expire. Optional private resume copies live
+  records can remain in these encrypted dumps until they expire. Jobs activity days, observation
+  rows, intake gaps, collection heartbeats and the recording generation are omitted from these dumps
+  (AD-2); the empty tables are restored and the opt-in choice is kept. A logical restore therefore
+  does not resume counting. Azure point-in-time recovery restores the generation row together with
+  consent and activity. Before reactivation, `NAUKRI247_USAGE_ACTIVITY_COLLECTION` stays false until
+  the operator bumps the generation or confirms a fresh opt-in, and confirms the Worker route.
+  Optional private resume copies live
   in their own R2 bucket and are removed under AU-10. **Never** copied to Mudit's server.
 - **BK-3 Job data (`jobs` schema, public):** nightly compressed dump from Mudit's server into
   `~/Crypto_Paper_2/naukri247/backups/` (keep 7) **and** weekly to R2. Job data can also be rebuilt by re-crawling.

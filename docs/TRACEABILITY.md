@@ -3,6 +3,38 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## admin-live-dau-mau — Jobs activity
+
+- **AD-2 / U-20.** `UsageActivity` and `UsageActivityController` store an account-level opt-in and one
+  IST day per opted-in account that opens `/jobs` or a signed-in job page. Collection stays off
+  until `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true. The server owns the account id and the day.
+  Withdrawal and account deletion remove the days. Rows older than 45 IST days expire.
+  `naukri247-backup` omits the day, observation, intake-gap, heartbeat and recording-generation
+  data on every dump and keeps the tables, the consent row, the collection-start marker and the
+  synthetic witness marker. A day is observed only after the configured Worker delivers an
+  authenticated opt-in request. A no-consent SQL probe does not certify it. The witness is
+  excluded from the reported counts and the owner account totals.
+  `GET /api/admin/overview` adds owner-only `usageActivity` when the Worker sends
+  `X-Naukri247-Overview: 2`, and omits it otherwise. Missing coverage is not zero. `/admin` renders
+  that section outside the account KPI grid and stays readable when the field is absent. Privacy
+  and Account settings describe the choice. No analytics cookie, search text or profile field is
+  stored.
+- **Tests.** `UsageActivityIntegrationTest` covers default-off, opt-in, one row across devices and
+  retries, prefetch, CSRF, IST boundaries, the audited 5/7/9 window, withdrawal during an open
+  write, withdrawal between the coverage read and the 1/7/30 counts, account deletion, 45-day
+  expiry, a beat hole versus a measured zero, a failed intake versus a measured zero, a
+  collection-start value that survives beat deletion, a restored opt-in that does not record until
+  a fresh opt-in, a broken activity route while the database probe succeeds, a failed canary while an
+  ordinary heartbeat commits, a committed canary acknowledged after a lost response, a delivered
+  quiet day whose synthetic witness is excluded from the usage and owner counts, and owner versus
+  ordinary access including the overview header.
+  `ops/tests/test-backup-roundtrip.sh` covers unconditional excludes, retained consent, start
+  marker and witness marker, omitted generation, and an empty restore. `admin.test.ts`,
+  `http.test.ts`, `accounts.test.ts`, `profile.test.ts`, `browser/admin-dashboard.spec.ts` and
+  `browser/usage-intake.spec.ts` cover the section, a missing usage field, the private page, the
+  gated Jobs beacon, a broken route and a Worker delivery that does not count.
+  [Task report](reports/admin-live-dau-mau.md)
+
 ## admin-v1 — Owner dashboard
 
 - **AD-1 / U-20.** `OwnerId` reads optional `NAUKRI247_OWNER_ACCOUNT_ID` on each `GET /api/admin/overview`.

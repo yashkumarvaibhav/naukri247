@@ -133,6 +133,42 @@ test("the search Worker forwards only fixed routes and keeps search bodies priva
   assert.equal(calls, 6);
 });
 
+test("jobs activity forwards the session and a prefetch purpose without a query", async () => {
+  const origin = "https://naukri247.tech";
+  const path = "/api/account/usage-activity";
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test" };
+  const headers = { origin, cookie: "__Host-naukri247_session=fixture", "x-csrf-token": "fixture-token", "content-type": "application/json", "sec-purpose": "prefetch", purpose: "prefetch" };
+  let seen: Headers | undefined;
+  const upstream: typeof fetch = async (_url, init) => {
+    seen = new Headers(init?.headers);
+    return new Response(null, { status: 204 });
+  };
+  const query = await forwardAccount(new Request(origin + path + "?day=2026-12-07", { method: "POST", body: "{}", headers }), env, upstream);
+  assert.equal(query.status, 400);
+  assert.equal(seen, undefined);
+  const response = await forwardAccount(new Request(origin + path, { method: "POST", body: "{}", headers }), env, upstream);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal(seen?.get("cookie"), headers.cookie);
+  assert.equal(seen?.get("x-csrf-token"), "fixture-token");
+  assert.equal(seen?.get("sec-purpose"), "prefetch");
+  assert.equal(seen?.get("purpose"), "prefetch");
+  assert.equal(seen?.get("x-naukri247-usage-probe"), null);
+  const probe = "11111111-1111-1111-1111-111111111111";
+  let bound: Headers | undefined;
+  const boundResponse = await forwardAccount(new Request(origin + path, {
+    method: "POST", body: "{}", headers: { ...headers, "x-naukri247-usage-probe": probe },
+  }), env, async (_url, init) => {
+    bound = new Headers(init?.headers);
+    return new Response(null, { status: 204 });
+  });
+  assert.equal(boundResponse.status, 204);
+  assert.equal(bound?.get("x-naukri247-usage-probe"), probe);
+  const read = await forwardAccount(new Request(origin + path, { headers: { cookie: headers.cookie } }), env, async () => Response.json({ enabled: false, collectionEnabled: false }));
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("cache-control"), "private, no-store");
+});
+
 test("admin overview forwards only the session cookie and refuses other methods", async () => {
   let seen: Headers | undefined;
   const env = { NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "fixture" };
@@ -144,6 +180,7 @@ test("admin overview forwards only the session cookie and refuses other methods"
   }, "/api/admin/overview");
   assert.equal(read?.status, 200);
   assert.equal(seen?.get("cookie"), "__Host-naukri247_session=secret");
+  assert.equal(seen?.get("x-naukri247-overview"), "2");
   assert.equal(seen?.has("x-naukri247-owner"), false);
   assert.equal(seen?.has("x-owner-account-id"), false);
   assert.equal(await readApi(new Request("https://naukri247.tech/admin"), env, async () => { throw new Error("query is not an owner read"); }, "/api/admin/overview?owner=1"), null);

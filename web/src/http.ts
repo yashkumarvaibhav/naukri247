@@ -180,6 +180,42 @@ const PAGE_SCRIPT = `(function(){
       });
     });
   });
+  var jobsPath=location.pathname;
+  if((jobsPath==="/jobs"||/^\\/jobs\\/[A-Za-z0-9_-]{1,64}$/.test(jobsPath))&&document.getElementById("header-signout")){
+    var jobsNav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0];
+    var jobsKind=jobsNav&&jobsNav.type;
+    if(jobsKind==="navigate"||jobsKind==="reload"||jobsKind==="back_forward"||jobsKind==="prerender"){
+      var jobsSent=false;
+      function recordJobsOpen(){
+        if(jobsSent||document.prerendering||document.visibilityState==="hidden")return;
+        jobsSent=true;
+        fetch("/api/account/usage-activity",{cache:"no-store",credentials:"same-origin"}).then(function(pref){
+          if(!pref.ok)return null;return pref.json();
+        }).then(function(pref){
+          if(!pref||pref.enabled!==true||pref.collectionEnabled!==true)return null;
+          return fetch("/api/auth/me",{cache:"no-store",credentials:"same-origin"}).then(function(me){
+            if(!me.ok)return null;return me.json();
+          });
+        }).then(function(data){
+          if(!data||typeof data.csrf!=="string")return;
+          return fetch("/api/account/usage-activity",{method:"POST",credentials:"same-origin",cache:"no-store",keepalive:true,headers:{"Content-Type":"application/json","X-CSRF-Token":data.csrf},body:"{}"});
+        }).catch(function(){});
+      }
+      function armJobsOpen(){
+        if(document.prerendering){document.addEventListener("prerenderingchange",armJobsOpen,{once:true});return;}
+        if(document.visibilityState==="hidden"){
+          document.addEventListener("visibilitychange",function shown(){
+            if(document.visibilityState!=="visible")return;
+            document.removeEventListener("visibilitychange",shown);
+            recordJobsOpen();
+          });
+          return;
+        }
+        recordJobsOpen();
+      }
+      armJobsOpen();
+    }
+  }
 })();`;
 
 // Home is readable in flow before enhancement. One frame callback updates all scenes.

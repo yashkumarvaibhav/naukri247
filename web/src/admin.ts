@@ -22,7 +22,29 @@ export interface OwnerOverview {
     signupsByDay: { date: string; count: number }[];
   };
   catalog: OwnerCatalog | null;
+  usageActivity: UsageActivity | null;
 }
+
+export type UsageCount = { status: "measured"; count: number } | { status: "missing" };
+
+export type UsageRatio =
+  | { status: "measured"; numerator: number; denominator: number }
+  | { status: "undefined"; reason: "zero_denominator" }
+  | { status: "missing" };
+
+export interface UsageActivity {
+  population: "opt_in_jobs_open";
+  collectionStartedAt: string | null;
+  reportDay: string;
+  openDay: string;
+  windows: { dau: UsageWindow; wau: UsageWindow; mau: UsageWindow };
+  dau: UsageCount;
+  wau: UsageCount;
+  mau: UsageCount;
+  dauOverMau: UsageRatio;
+}
+
+interface UsageWindow { start: string; end: string; days: number }
 
 export interface OwnerCatalog {
   jobs: number | null;
@@ -132,9 +154,94 @@ function catalogOf(value: unknown): OwnerCatalog | null {
   return { jobs, companies, trackedCompanies, fullTime, internships, updatedAt, boards, systems };
 }
 
-/** Accept only the aggregate contract. Any other field fails closed. */
+function plusDays(iso: string, days: number): string {
+  let cursor = iso;
+  for (let i = 0; i < days; i++) cursor = nextCivil(cursor);
+  return cursor;
+}
+
+function usageWindow(value: unknown, end: string, days: number): UsageWindow | null {
+  if (!isRecord(value) || !keys(value, ["start", "end", "days"])) return null;
+  const start = civil(value.start);
+  const windowEnd = civil(value.end);
+  if (start === null || windowEnd === null || value.days !== days || windowEnd !== end || plusDays(start, days - 1) !== end) return null;
+  return { start, end: windowEnd, days };
+}
+
+function usageCount(value: unknown): UsageCount | null {
+  if (!isRecord(value)) return null;
+  if (value.status === "missing" && keys(value, ["status"])) return { status: "missing" };
+  if (value.status !== "measured" || !keys(value, ["status", "count"])) return null;
+  const total = count(value.count);
+  return total === null ? null : { status: "measured", count: total };
+}
+
+function usageRatio(value: unknown, dau: UsageCount, mau: UsageCount): UsageRatio | null {
+  if (!isRecord(value)) return null;
+  const dauMissing = dau.status === "missing" || mau.status === "missing";
+  if (value.status === "missing") return dauMissing && keys(value, ["status"]) ? { status: "missing" } : null;
+  if (dau.status !== "measured" || mau.status !== "measured") return null;
+  if (mau.count === 0) {
+    return value.status === "undefined" && keys(value, ["status", "reason"]) && value.reason === "zero_denominator"
+      ? { status: "undefined", reason: "zero_denominator" }
+      : null;
+  }
+  if (value.status !== "measured" || !keys(value, ["status", "numerator", "denominator"])) return null;
+  const numerator = count(value.numerator);
+  const denominator = count(value.denominator);
+  if (numerator === null || denominator === null || numerator !== dau.count || denominator !== mau.count || numerator > denominator) return null;
+  return { status: "measured", numerator, denominator };
+}
+
+function usageActivityOf(value: unknown): UsageActivity | null {
+  if (value === null) return null;
+  if (!isRecord(value) || !keys(value, [
+    "population", "collectionStartedAt", "reportDay", "openDay", "windows", "dau", "wau", "mau", "dauOverMau",
+  ])) return null;
+  if (value.population !== "opt_in_jobs_open") return null;
+  let collectionStartedAt: string | null = null;
+  if (value.collectionStartedAt !== null) {
+    if (typeof value.collectionStartedAt !== "string" || value.collectionStartedAt.length > 40
+      || value.collectionStartedAt.includes("@") || !Number.isFinite(Date.parse(value.collectionStartedAt))) return null;
+    collectionStartedAt = value.collectionStartedAt;
+  }
+  const reportDay = civil(value.reportDay);
+  const openDay = civil(value.openDay);
+  if (reportDay === null || openDay === null || openDay !== plusDays(reportDay, 1)) return null;
+  if (!isRecord(value.windows) || !keys(value.windows, ["dau", "wau", "mau"])) return null;
+  const dauWindow = usageWindow(value.windows.dau, reportDay, 1);
+  const wauWindow = usageWindow(value.windows.wau, reportDay, 7);
+  const mauWindow = usageWindow(value.windows.mau, reportDay, 30);
+  const dau = usageCount(value.dau);
+  const wau = usageCount(value.wau);
+  const mau = usageCount(value.mau);
+  if (dauWindow === null || wauWindow === null || mauWindow === null || dau === null || wau === null || mau === null) return null;
+  if (wauWindow.start < mauWindow.start || dauWindow.start < wauWindow.start) return null;
+  const ratio = usageRatio(value.dauOverMau, dau, mau);
+  if (ratio === null) return null;
+  if (dau.status === "measured" && wau.status === "measured" && mau.status === "measured"
+    && (dau.count > wau.count || wau.count > mau.count)) return null;
+  return {
+    population: "opt_in_jobs_open",
+    collectionStartedAt,
+    reportDay,
+    openDay,
+    windows: { dau: dauWindow, wau: wauWindow, mau: mauWindow },
+    dau,
+    wau,
+    mau,
+    dauOverMau: ratio,
+  };
+}
+
+/** Accept only the aggregate contract. Any other field fails closed. A missing usage section stays readable. */
 export function parseOwnerOverview(value: unknown): OwnerOverview | null {
-  if (!isRecord(value) || !keys(value, ["generatedAt", "timezone", "windows", "accounts", "catalog"])) return null;
+  if (!isRecord(value)) return null;
+  const withUsage = Object.prototype.hasOwnProperty.call(value, "usageActivity");
+  const allowed = withUsage
+    ? ["generatedAt", "timezone", "windows", "accounts", "catalog", "usageActivity"]
+    : ["generatedAt", "timezone", "windows", "accounts", "catalog"];
+  if (!keys(value, allowed)) return null;
   if (value.timezone !== "Asia/Kolkata" || typeof value.generatedAt !== "string" || value.generatedAt.length > 40
     || !Number.isFinite(Date.parse(value.generatedAt))) return null;
   if (!isRecord(value.windows) || !keys(value.windows, ["days7", "days30"])) return null;
@@ -167,11 +274,13 @@ export function parseOwnerOverview(value: unknown): OwnerOverview | null {
   }
   if (sum !== created.days30 || recent !== created.days7) return null;
   const catalog = value.catalog === null ? null : catalogOf(value.catalog);
+  const usageActivity = !withUsage || value.usageActivity === null ? null : usageActivityOf(value.usageActivity);
   return {
     generatedAt: value.generatedAt,
     windows: { days7, days30 },
     accounts: { verified, newVerified: created, signInActivity: signIns, signupsByDay },
     catalog,
+    usageActivity,
   };
 }
 
@@ -253,6 +362,37 @@ function catalogSplit(catalog: OwnerCatalog | null): string {
   return `<p class="owner-note">${COUNTS.format(catalog.fullTime)} full-time · ${COUNTS.format(catalog.internships)} internships, from the published catalog.</p>`;
 }
 
+function usageFigure(id: string, label: string, value: string, unit: string, range: string): string {
+  const text = /[A-Za-z]/.test(value);
+  return `<article class="kpi" aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(label)}</h2><p class="kpi-value${text ? " usage-value" : ""}">${escapeHtml(value)}</p><p class="kpi-unit">${escapeHtml(unit)}</p><p class="kpi-range">${escapeHtml(range)}</p></article>`;
+}
+
+function usageNumber(metric: UsageCount): string {
+  return metric.status === "measured" ? COUNTS.format(metric.count) : "Not measured";
+}
+
+function usageRatioText(metric: UsageRatio): string {
+  if (metric.status === "measured") return `${COUNTS.format(metric.numerator)}/${COUNTS.format(metric.denominator)}`;
+  return metric.status === "undefined" ? "Undefined" : "Not measured";
+}
+
+function usageSection(activity: UsageActivity | null): string {
+  const heading = `<h2 id="usage-activity">Jobs activity</h2>`;
+  if (activity === null) {
+    return `<section class="owner-panel" aria-labelledby="usage-activity" data-usage-activity="unavailable">${heading}<p>Jobs activity is temporarily unavailable.</p></section>`;
+  }
+  const started = activity.collectionStartedAt === null
+    ? "Collection has not started."
+    : `Collection started ${formatIst(activity.collectionStartedAt) ?? activity.collectionStartedAt}.`;
+  const figures = [
+    usageFigure("usage-dau", "Daily active accounts", usageNumber(activity.dau), "accounts", rangeLabel(activity.windows.dau)),
+    usageFigure("usage-wau", "Weekly active accounts", usageNumber(activity.wau), "accounts", rangeLabel(activity.windows.wau)),
+    usageFigure("usage-mau", "Monthly active accounts", usageNumber(activity.mau), "accounts", rangeLabel(activity.windows.mau)),
+    usageFigure("usage-ratio", "DAU/MAU", usageRatioText(activity.dauOverMau), "Daily divided by monthly", rangeLabel({ start: activity.windows.mau.start, end: activity.windows.dau.end })),
+  ].join("");
+  return `<section class="owner-panel" aria-labelledby="usage-activity" data-usage-activity="${activity.dau.status}">${heading}<p class="owner-note">Opt-in population: accounts that turned on Jobs activity and opened the Jobs workspace or a signed-in job page. This is not every verified account.</p><p class="owner-note">${escapeHtml(started)}</p><p class="owner-note">These windows end on ${escapeHtml(civilLabel(activity.reportDay))} IST. ${escapeHtml(civilLabel(activity.openDay))} is still open, so it is not counted as zero.</p><div class="usage-metrics">${figures}</div></section>`;
+}
+
 export function ownerDashboardMain(state: OwnerView): string {
   if (state.kind === "denied") {
     return `<section class="owner-dashboard" data-owner-state="denied"><h1 class="page-title">This page isn't available</h1><p>This page isn't available for this account.</p><p><a class="btn" href="/jobs">Browse jobs</a></p></section>`;
@@ -262,5 +402,5 @@ export function ownerDashboardMain(state: OwnerView): string {
   }
   const { overview } = state;
   const asOf = formatIst(overview.generatedAt) ?? overview.generatedAt;
-  return `<section class="owner-dashboard" data-owner-state="ready"><p class="kicker">Private</p><h1 class="page-title">Owner dashboard</h1><p class="owner-note">As of ${escapeHtml(asOf)}. Counts are aggregates only.</p><div class="owner-kpis">${kpi("kpi-verified", "Verified accounts", COUNTS.format(overview.accounts.verified), "accounts", "Current")}${kpi("kpi-new-7", "New verified accounts, 7 days", COUNTS.format(overview.accounts.newVerified.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-new-30", "New verified accounts, 30 days", COUNTS.format(overview.accounts.newVerified.days30), "accounts", rangeLabel(overview.windows.days30))}${kpi("kpi-sign-7", "Sign-in activity, 7 days", COUNTS.format(overview.accounts.signInActivity.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-sign-30", "Sign-in activity, 30 days", COUNTS.format(overview.accounts.signInActivity.days30), "accounts", rangeLabel(overview.windows.days30))}${overview.catalog ? catalogCards(overview.catalog) : ""}</div>${overview.catalog ? catalogSplit(overview.catalog) : catalogUnavailable()}<p class="owner-note" id="signin-activity-note">Sign-in activity counts current accounts by their latest recorded sign-in. It is not a session count.</p>${signupChart(overview)}${overview.catalog ? donut(overview.catalog) : ""}<section class="owner-panel" aria-labelledby="count-rules"><h2 id="count-rules">How these numbers are counted</h2><ul><li>Windows include today and the previous 6 or 29 IST calendar dates. A time uses its Asia/Kolkata date.</li><li>Verified accounts are account rows that still exist. Pending sign-up is not an account. Locked accounts, and accounts marked deleting, stay until the row is removed.</li><li>New verified accounts use the email verification time. Sign-in activity uses the latest recorded sign-in. Extra, expired or revoked sessions do not add another account. Opening this dashboard does not count as a new sign-in.</li><li>Deleting an account removes it from the current total, every signup day and sign-in activity. These totals do not keep a leftover count.</li><li>Published jobs, companies and freshness come from the published catalog. Companies tracked and boards by hiring system come from the published coverage roster, not the onboarding queue.</li></ul></section></section>`;
+  return `<section class="owner-dashboard" data-owner-state="ready"><p class="kicker">Private</p><h1 class="page-title">Owner dashboard</h1><p class="owner-note">As of ${escapeHtml(asOf)}. Counts are aggregates only.</p><div class="owner-kpis">${kpi("kpi-verified", "Verified accounts", COUNTS.format(overview.accounts.verified), "accounts", "Current")}${kpi("kpi-new-7", "New verified accounts, 7 days", COUNTS.format(overview.accounts.newVerified.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-new-30", "New verified accounts, 30 days", COUNTS.format(overview.accounts.newVerified.days30), "accounts", rangeLabel(overview.windows.days30))}${kpi("kpi-sign-7", "Sign-in activity, 7 days", COUNTS.format(overview.accounts.signInActivity.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-sign-30", "Sign-in activity, 30 days", COUNTS.format(overview.accounts.signInActivity.days30), "accounts", rangeLabel(overview.windows.days30))}${overview.catalog ? catalogCards(overview.catalog) : ""}</div>${overview.catalog ? catalogSplit(overview.catalog) : catalogUnavailable()}<p class="owner-note" id="signin-activity-note">Sign-in activity counts current accounts by their latest recorded sign-in. It is not a session count.</p>${usageSection(overview.usageActivity)}${signupChart(overview)}${overview.catalog ? donut(overview.catalog) : ""}<section class="owner-panel" aria-labelledby="count-rules"><h2 id="count-rules">How these numbers are counted</h2><ul><li>Windows include today and the previous 6 or 29 IST calendar dates. A time uses its Asia/Kolkata date.</li><li>Verified accounts are account rows that still exist. Pending sign-up is not an account. Locked accounts, and accounts marked deleting, stay until the row is removed.</li><li>New verified accounts use the email verification time. Sign-in activity uses the latest recorded sign-in. Extra, expired or revoked sessions do not add another account. Opening this dashboard does not count as a new sign-in.</li><li>Deleting an account removes it from the current total, every signup day and sign-in activity. These totals do not keep a leftover count.</li><li>Published jobs, companies and freshness come from the published catalog. Companies tracked and boards by hiring system come from the published coverage roster, not the onboarding queue.</li></ul></section></section>`;
 }

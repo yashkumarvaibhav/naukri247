@@ -46,6 +46,7 @@ class AdminOverview {
       FROM generate_series(?::date, ?::date, interval '1 day') AS day
       LEFT JOIN app.users AS u
         ON (timezone('Asia/Kolkata', u.email_verified_at))::date = day::date
+       AND NOT EXISTS (SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id)
       GROUP BY day
       ORDER BY day
       """;
@@ -53,13 +54,14 @@ class AdminOverview {
   private static final String SIGN_INS =
       """
       SELECT count(*) FILTER (
-               WHERE (timezone('Asia/Kolkata', last_login_at))::date BETWEEN ?::date AND ?::date
+               WHERE (timezone('Asia/Kolkata', u.last_login_at))::date BETWEEN ?::date AND ?::date
              ),
              count(*) FILTER (
-               WHERE (timezone('Asia/Kolkata', last_login_at))::date BETWEEN ?::date AND ?::date
+               WHERE (timezone('Asia/Kolkata', u.last_login_at))::date BETWEEN ?::date AND ?::date
              ),
              count(*)
-      FROM app.users
+      FROM app.users AS u
+      WHERE NOT EXISTS (SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id)
       """;
 
   private static final String BOARDS =
@@ -76,13 +78,15 @@ class AdminOverview {
 
   private final Accounts accounts;
   private final Environment environment;
+  private final UsageActivity usage;
 
-  AdminOverview(Accounts accounts, Environment environment) {
+  AdminOverview(Accounts accounts, Environment environment, UsageActivity usage) {
     this.accounts = accounts;
     this.environment = environment;
+    this.usage = usage;
   }
 
-  Map<String, Object> overview(String token, boolean query) {
+  Map<String, Object> overview(String token, boolean query, boolean usageShape) {
     // Authorize in its own transaction. A later catalog read can fail without aborting the others.
     Instant now =
         accounts.transaction(
@@ -94,10 +98,10 @@ class AdminOverview {
               if (query) throw new ApiError(400, "invalid_request");
               return accounts.clock.instant();
             });
-    return body(now);
+    return body(now, usageShape);
   }
 
-  private Map<String, Object> body(Instant now) {
+  private Map<String, Object> body(Instant now, boolean usageShape) {
     LocalDate today = LocalDate.ofInstant(now, IST);
     LocalDate start30 = today.minusDays(29);
     LocalDate start7 = today.minusDays(6);
@@ -114,6 +118,8 @@ class AdminOverview {
             Map.of("start", start30.toString(), "end", today.toString())));
     body.put("accounts", accountsBody);
     body.put("catalog", catalog());
+    // The previous Worker rejects an unknown key. Include the section only when this Worker asks.
+    if (usageShape) body.put("usageActivity", UsageActivity.orNull(usage, now));
     return body;
   }
 

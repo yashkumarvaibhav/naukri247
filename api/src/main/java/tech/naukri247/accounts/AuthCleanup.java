@@ -8,9 +8,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthCleanup {
   final Accounts accounts;
+  private final UsageActivity usage;
 
-  AuthCleanup(Accounts accounts) {
+  AuthCleanup(Accounts accounts, UsageActivity usage) {
     this.accounts = accounts;
+    this.usage = usage;
   }
 
   @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
@@ -40,5 +42,6 @@ public class AuthCleanup {
     db.update(
         "DELETE FROM app.email_alert_deliveries WHERE reserved_at<=?",
         Timestamp.from(accounts.clock.instant().minus(Duration.ofDays(30))));
+    usage.expire();
   }
 }

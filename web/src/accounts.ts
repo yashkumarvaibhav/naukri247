@@ -18,6 +18,7 @@ const routes: Record<string, readonly string[]> = {
   "/api/auth/google/start": ["POST"], "/api/auth/google/callback": ["GET"], "/api/auth/google/onboard": ["POST"],
   "/api/account": ["DELETE"],
   "/api/account/email-alerts": ["GET", "PUT"],
+  "/api/account/usage-activity": ["GET", "PUT", "POST"],
   "/api/account/step-up/email": ["POST"], "/api/account/step-up/verify": ["POST"],
   "/api/account/password": ["POST"], "/api/account/sessions/revoke-others": ["POST"],
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
@@ -101,7 +102,10 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
   const ownerOverview = pathAndQuery === "/api/admin/overview";
   if (origin === null || !(anonymous || ownerOverview || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
   try {
-    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    const headers = apiHeaders(request, env, anonymous ? [] : ["cookie"]);
+    // The Worker asks for the Jobs activity section. The previous API ignores this header.
+    if (ownerOverview) headers.set("x-naukri247-overview", "2");
+    return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
@@ -121,7 +125,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
-  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token"]);
+  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "x-naukri247-usage-probe", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : 8192;
@@ -145,6 +149,12 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       const location = response.headers.get("location")!;
       if (!/^\/(?:accounts|signup|signin)(?:\?|$)/.test(location) || location.includes("\\") || /[\r\n]/.test(location)) return unavailable(callback);
       out.set("location", location);
+    }
+    // 204, 205 and 304 cannot carry a body. Reusing the upstream stream throws and becomes a 503
+    // after the collector has already recorded the request.
+    if (response.status === 204 || response.status === 205 || response.status === 304) {
+      await response.body?.cancel();
+      return new Response(null, { status: response.status, headers: out });
     }
     return new Response(response.body, { status: response.status, headers: out });
   } catch { return unavailable(callback); }
