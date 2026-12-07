@@ -56,7 +56,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   the database is reachable.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
   start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs`, `jobs.catalog_status`,
-  `jobs.published_matching_jobs` and `jobs.published_coverage_boards` views (LJ-1, LJ-7, LJ-12 and §8).
+  `jobs.published_matching_jobs`, `jobs.published_coverage_boards` and `jobs.catalog_activity` views
+  (LJ-1, LJ-7, LJ-8, LJ-12 and §8).
   Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
@@ -129,10 +130,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   the reason is null. 016 keeps the 012 eligibility rule and view grants and has
   no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
   `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
-  `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), `jobs.published_matching_jobs` (014) and
-  `jobs.published_coverage_boards` (022).
+  `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), `jobs.catalog_activity` (028),
+  `jobs.published_matching_jobs` (014) and `jobs.published_coverage_boards` (022).
   Apply 013, 014, 016 and 018 with the crawler (`naukri247 migrate`) before installing the API jar
-  (`docs/RELEASE.md` §4a and §4b).
+  (`docs/RELEASE.md` §4a and §4b). Apply 028 before the jar that reads `jobs.catalog_activity` (§4c).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
@@ -188,8 +189,38 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   new listings. Failed and truncated boards count toward the scheduled total. A scoped, limited, empty,
   cancelled or below-threshold pass leaves the last qualifying time in place. Housekeeping keeps the last
   qualifying row beyond the usual 14-day retention. Rows predating migration 013 stay null.
-  The landing page shows “Updated X ago” only with a known qualifying time. The stats response contains
-  aggregate job counts and the timestamp. The signed-in saved-list notice uses the actual export time from LJ-13.
+  Coverage (`GET /api/coverage`) and the outage export keep reading this timestamp. It is not the
+  homepage activity age. The signed-in saved-list notice uses the actual export time from LJ-13.
+  `GET /api/stats` reads the counts, `updatedAt`, `activityAt` and `liveUntil` in one statement.
+  `activityAt` and `liveUntil` come from `jobs.catalog_activity` (migration 028). The response stays
+  aggregate: counts and timestamps only. A database that has not applied 028 still returns the counts
+  and `updatedAt`, with `activityAt` and `liveUntil` null. Other read failures keep the last good
+  payload. The in-memory cache is 15 seconds. A cached `liveUntil` is omitted once the API clock
+  passes it, even when the cache entry is still fresh.
+
+- **LJ-8 Homepage catalog activity.** While a catalog-writing crawl holds an unexpired lease, the hero
+  says “Live · scanning employers”. The lease is one row per run in `jobs.catalog_leases`, started,
+  renewed and cleared from `crawl.Run`. Scheduled crawls and limited or manual production runs take a
+  lease. File-only verification, a JSONL run, an empty schedule slot and a failed start do not leave
+  one. Finish and cancellation delete only that run's row. A crash or a stalled heartbeat stops
+  renewing the 75-second expiry, so the badge ends at `liveUntil`. One run ending does not hide
+  another run whose lease is still valid. Heartbeats are about every 25 seconds and also delete other
+  runs' expired rows.
+  When nothing is live, the hero says “Last catalog activity … ago”. That time is the newest committed
+  successful company-board scan (`jobs.boards.last_ok_at`, including HTTP 304 and rows already stored)
+  or a real change to an employer, a job or a closure. Additions, edits and closures count even when
+  the published totals stay the same. A failed or truncated check, a no-op write and a rolled-back
+  transaction do not. Employer inserts and real renames stamp `companies.catalog_changed_at`.
+  An API that does not send the activity keys keeps the older “Updated X ago” line from `updatedAt`
+  and never says Live. When the keys are present and both times are null, the hero says catalog
+  activity is temporarily unavailable instead of relabelling the qualifying sweep.
+  The Worker reuses the same aggregate read for about 15 seconds and serves `GET /home/catalog` on
+  the same origin. That response is counts, timestamps and status only, `private, no-store`, and it
+  does not forward a visitor cookie. A visible homepage refreshes about every 30 seconds, and not
+  more often than every 20 seconds, including when the tab becomes visible again. The open page also
+  clears the badge when its own clock passes `liveUntil`, without another fetch. A hidden tab does
+  not poll. The packaged snapshot has no refresh. If the refresh cannot be read, the page keeps the
+  last calm line.
 
 - **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
   `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone

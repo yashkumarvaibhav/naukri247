@@ -6,20 +6,118 @@ import { expect, test } from "./ci-test.ts";
 // fails too, so the page shows the packaged snapshot's numbers, dated. No API at all: the same snapshot numbers.
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1" && process.env.NAUKRI247_JOBS_DOWN !== "1";
 
-test("home shows live totals and omits the age until a crawl qualifies", async ({ page, context }) => {
+test("home shows live totals and the latest catalog activity", async ({ page, context }) => {
   test.skip(!live, "Needs the isolated API with seeded jobs");
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
   await expect(stats).toContainText("24 open jobs");
   await expect(stats.locator("div").nth(1)).toContainText(/^\d+ companies$/);
-  await expect(stats.locator("[data-stats-updated]")).toHaveCount(0);
-  await expect(stats).not.toContainText(/Updated|just now/);
+  await expect(stats).toContainText(/Last catalog activity/);
+  await expect(stats).not.toContainText("Live · scanning employers");
+  await expect(stats).not.toContainText("Updated ");
   await expect(stats).not.toContainText("snapshot");
   await expect(page.locator("main")).not.toContainText("Sr Software Engineer");
   await expect(page.locator("main")).not.toContainText("PayPal");
   // The browser can't read the stats route: the Worker calls it internally.
   expect((await page.request.get("/api/stats")).status()).toBe(404);
+});
+
+test("an open homepage follows a lease and clears it without another fetch", async ({ page, context }) => {
+  test.skip(!live, "Needs the isolated API with seeded jobs");
+  await page.clock.install({ time: new Date("2026-12-07T08:00:00Z") });
+  let hits = 0;
+  await page.route("**/home/catalog", async (route) => {
+    hits += 1;
+    expect(route.request().headers().cookie ?? "").toBe("");
+    const body = hits === 1
+      ? { jobs: 25, companies: 6, internships: 1, fullTime: 24, activityAt: "2026-12-07T07:00:00Z", liveUntil: "2026-12-07T08:10:00Z", updatedAt: null, telemetry: "current", cached: false }
+      : { jobs: 24, companies: 6, internships: 1, fullTime: 23, activityAt: "2026-12-07T08:01:00Z", liveUntil: null, updatedAt: null, telemetry: "current", cached: false };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/");
+  const stats = page.locator(".stats");
+  await expect(stats).toContainText(/Last catalog activity/);
+  await page.clock.fastForward(30_000);
+  await expect(stats).toContainText("Live · scanning employers");
+  await expect(stats).toContainText("25 open jobs");
+  expect(hits).toBe(1);
+  await page.clock.fastForward(30_000);
+  await expect(stats).toContainText("Last catalog activity just now");
+  await expect(stats).not.toContainText("Live · scanning employers");
+  expect(hits).toBe(2);
+});
+
+test("a lease timestamp ends the badge while the catalog response is still fresh", async ({ page, context }) => {
+  test.skip(!live, "Needs the isolated API with seeded jobs");
+  await page.clock.install({ time: new Date("2026-12-07T08:00:00Z") });
+  let hits = 0;
+  await page.route("**/home/catalog", async (route) => {
+    hits += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        jobs: 24, companies: 6, internships: 1, fullTime: 23,
+        activityAt: "2026-12-07T07:50:00Z", liveUntil: "2026-12-07T08:00:40Z",
+        updatedAt: null, telemetry: "current", cached: false,
+      }),
+    });
+  });
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/");
+  await page.clock.fastForward(30_000);
+  await expect(page.locator(".stats")).toContainText("Live · scanning employers");
+  expect(hits).toBe(1);
+  await page.clock.fastForward(15_000);
+  await expect(page.locator(".stats")).toContainText("Last catalog activity 10 minutes ago");
+  await expect(page.locator(".stats")).not.toContainText("Live · scanning employers");
+  expect(hits).toBe(1);
+});
+
+test("a hidden homepage does not poll, and a legacy payload does not say Live", async ({ page, context }) => {
+  test.skip(!live, "Needs the isolated API with seeded jobs");
+  await page.clock.install({ time: new Date("2026-12-07T08:00:00Z") });
+  let hits = 0;
+  let legacy = false;
+  await page.route("**/home/catalog", async (route) => {
+    hits += 1;
+    const body = legacy
+      ? { jobs: 24, companies: 6, internships: 1, fullTime: 23, updatedAt: "2026-12-07T06:00:00Z" }
+      : { jobs: 24, companies: 6, internships: 1, fullTime: 23, activityAt: "2026-12-07T07:00:00Z", liveUntil: null, updatedAt: null, telemetry: "current", cached: false };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/");
+  await page.evaluate(() => {
+    let state = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    (window as unknown as { __setVis: (next: string) => void }).__setVis = (next: string) => {
+      state = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  await page.clock.fastForward(90_000);
+  expect(hits).toBe(0);
+  await page.evaluate(() => (window as unknown as { __setVis: (next: string) => void }).__setVis("visible"));
+  await expect.poll(() => hits).toBe(1);
+  legacy = true;
+  await page.clock.fastForward(30_000);
+  await expect(page.locator(".stats")).toContainText("Updated 2 hours ago");
+  await expect(page.locator(".stats")).not.toContainText("Live · scanning employers");
+});
+
+test("a failed catalog refresh leaves the open homepage calm", async ({ page, context }) => {
+  test.skip(!live, "Needs the isolated API with seeded jobs");
+  await page.clock.install({ time: new Date("2026-12-07T08:00:00Z") });
+  await page.route("**/home/catalog", (route) => route.abort());
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/");
+  await page.clock.fastForward(30_000);
+  await expect(page.locator("h1")).toContainText("Tech jobs in India");
+  await expect(page.locator(".stats")).toContainText("open jobs");
+  await expect(page.locator("body")).not.toContainText("This page didn't load");
 });
 
 test("home totals fall back to the dated packaged snapshot when stats are unavailable", async ({ page, context }) => {
@@ -29,5 +127,7 @@ test("home totals fall back to the dated packaged snapshot when stats are unavai
   const stats = page.locator(".stats");
   await expect(stats).toContainText(/\d[\d,]* jobs in the saved list from \d{4}-\d{2}-\d{2}/);
   await expect(stats).not.toContainText("snapshot");
+  await expect(page.locator("[data-catalog-refresh]")).toHaveCount(0);
+  await expect(stats).not.toContainText("Live · scanning employers");
   await expect(page.locator("main")).not.toContainText("Failed");
 });

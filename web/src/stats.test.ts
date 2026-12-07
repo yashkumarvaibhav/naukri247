@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { handleRequest } from "./http.ts";
 import { loadPreview } from "./snapshot.ts";
-import { edgeStatsStore, memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
+import { CATALOG_REFRESH_SCRIPT, edgeStatsStore, memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as { jobs: { title: string; company: string }[]; exportedAt: string };
 const T0 = Date.parse("2026-11-07T12:00:00Z");
@@ -25,6 +25,11 @@ async function home(upstream: typeof fetch, store = memoryStatsStore(), at = T0,
   return response.text();
 }
 const down = () => new Response("{}", { status: 503 });
+function hero(html: string): string {
+  const start = html.indexOf('class="stats"');
+  const end = html.indexOf('class="listing-track"');
+  return start >= 0 && end > start ? html.slice(start, end) : html;
+}
 
 test("home shows live numbers and 'updated X ago', not 'snapshot'; the API gets the gateway key and no cookie", async () => {
   const seen: Seen[] = [];
@@ -46,7 +51,7 @@ test("signed-out home shows totals only: no job titles or company names", async 
   }
 });
 
-test("numbers are cached for ten minutes, then refreshed", async () => {
+test("numbers are cached briefly, then refreshed", async () => {
   const seen: Seen[] = [];
   const store = memoryStatsStore();
   const upstream = api(seen, () => Response.json(BODY));
@@ -60,12 +65,12 @@ test("numbers are cached for ten minutes, then refreshed", async () => {
 test("unknown catalog freshness leaves live and cached totals without an age", async () => {
   const html = await home(api([], () => Response.json({ ...BODY, updatedAt: null })), memoryStatsStore(), T0);
   assert.match(html, /<strong>12,345<\/strong> open jobs/);
-  assert.doesNotMatch(html, /data-stats-updated|just now|Updated /);
+  assert.doesNotMatch(hero(html), /data-stats-updated|just now|Updated /);
   const store = memoryStatsStore();
   await home(api([], () => Response.json({ ...BODY, updatedAt: null })), store, T0);
   const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
-  assert.match(cached, /Last known numbers<\/div>/);
-  assert.doesNotMatch(cached, /data-stats-updated|just now|Updated /);
+  assert.match(hero(cached), /Last known numbers<\/div>/);
+  assert.doesNotMatch(hero(cached), /data-stats-updated|just now|Updated /);
 });
 
 test("the new Worker ignores listing dates from the legacy totals cache", async () => {
@@ -131,12 +136,70 @@ test("a missing fallback catalog still shows live totals or a calm unavailable s
   }
 });
 
-test("parseStats rejects malformed bodies", () => {
-  assert.deepEqual(parseStats(BODY), BODY);
+test("parseStats rejects malformed bodies and tells a legacy payload from catalog activity", () => {
+  assert.deepEqual(parseStats(BODY), { ...BODY, activityAt: null, liveUntil: null, telemetry: "legacy" });
   assert.equal(parseStats(null), null);
   assert.equal(parseStats({ ...BODY, jobs: -1 }), null);
   assert.equal(parseStats({ ...BODY, companies: 1.5 }), null);
   assert.equal(parseStats({ ...BODY, updatedAt: "nope" })?.updatedAt, null);
+  const current = parseStats({ ...BODY, activityAt: "2026-11-07T11:00:00Z", liveUntil: "nope" });
+  assert.equal(current?.telemetry, "current");
+  assert.equal(current?.activityAt, "2026-11-07T11:00:00Z");
+  assert.equal(current?.liveUntil, null);
+  assert.equal(parseStats({ ...BODY, activityAt: null, liveUntil: null })?.telemetry, "current");
+});
+
+test("a current catalog shows the live badge, then idle activity, and a past lease does not stay on", async () => {
+  const liveUntil = new Date(T0 + 60_000).toISOString();
+  const activityAt = "2026-11-07T07:00:00Z";
+  const html = await home(api([], () => Response.json({ ...BODY, activityAt, liveUntil })), memoryStatsStore(), T0);
+  assert.match(hero(html), /Live · scanning employers/);
+  assert.match(html, /data-catalog-refresh/);
+  assert.doesNotMatch(hero(html), /Last catalog activity|Updated /);
+  const store = memoryStatsStore();
+  await home(api([], () => Response.json({ ...BODY, activityAt, liveUntil: new Date(T0 + 5_000).toISOString() })), store, T0);
+  const expired = await home(api([], () => Response.json({ jobs: 1 })), store, T0 + 10_000);
+  assert.match(hero(expired), /Last catalog activity 5 hours ago/);
+  assert.doesNotMatch(hero(expired), /Live · scanning employers/);
+  const idle = await home(api([], () => Response.json({ ...BODY, activityAt, liveUntil: null })), memoryStatsStore(), T0);
+  assert.match(hero(idle), /Last catalog activity 5 hours ago/);
+  const unknown = await home(api([], () => Response.json({ ...BODY, activityAt: null, liveUntil: null })), memoryStatsStore(), T0);
+  assert.match(hero(unknown), /Catalog activity is temporarily unavailable/);
+  assert.doesNotMatch(hero(unknown), /Live · scanning employers|Updated /);
+});
+
+test("home catalog refresh is aggregate, strips an expired lease, and stays calm when telemetry is down", async () => {
+  const seen: Seen[] = [];
+  const store = memoryStatsStore();
+  const liveUntil = new Date(T0 + 5_000).toISOString();
+  const upstream = api(seen, () => Response.json({ ...BODY, activityAt: "2026-11-07T11:00:00Z", liveUntil, secretBoard: "hidden-board" }));
+  const first = await handleRequest(new Request("https://preview.local/home/catalog", { headers: { cookie: "naukri247_theme=dark" } }), snapshot, env, upstream, store, () => T0);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("cache-control"), "private, no-store");
+  const json = (await first.json()) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(json).sort(), ["activityAt", "cached", "companies", "fullTime", "internships", "jobs", "liveUntil", "telemetry", "updatedAt"]);
+  assert.equal(json.liveUntil, liveUntil);
+  assert.equal(json.telemetry, "current");
+  assert.equal(json.cached, false);
+  assert.equal(JSON.stringify(json).includes("hidden-board"), false);
+  assert.equal(seen[0]?.cookie, null);
+  assert.equal(seen[0]?.url, "https://api.test/api/stats");
+  const second = await handleRequest(new Request("https://preview.local/home/catalog"), snapshot, env, upstream, store, () => T0 + 10_000);
+  const again = (await second.json()) as { liveUntil: string | null };
+  assert.equal(again.liveUntil, null);
+  assert.equal(seen.length, 1);
+  const quiet: Seen[] = [];
+  const unavailable = await handleRequest(new Request("https://preview.local/home/catalog"), snapshot, { NAUKRI247_PUBLIC_ORIGIN: "https://preview.local" }, api(quiet, () => Response.json(BODY)), memoryStatsStore(), () => T0);
+  assert.deepEqual(await unavailable.json(), { unavailable: true });
+  assert.equal(quiet.length, 0);
+  const saved = await home(api([], down), memoryStatsStore(), T0);
+  assert.doesNotMatch(saved, /data-catalog-refresh/);
+  assert.match(CATALOG_REFRESH_SCRIPT, /30000/);
+  assert.match(CATALOG_REFRESH_SCRIPT, /20000/);
+  assert.match(CATALOG_REFRESH_SCRIPT, /\/home\/catalog/);
+  assert.match(CATALOG_REFRESH_SCRIPT, /textContent/);
+  assert.match(CATALOG_REFRESH_SCRIPT, /en-IN/);
+  assert.doesNotMatch(CATALOG_REFRESH_SCRIPT, /aria-live/);
 });
 
 test("render.ts holds no hand-written job counts", () => {

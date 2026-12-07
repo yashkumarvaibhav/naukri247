@@ -286,7 +286,8 @@ func (s *Store) EnsureBoard(ctx context.Context, company, domain, platform, toke
 			VALUES ($1, $2, $3)
 			ON CONFLICT (domain) DO UPDATE SET
 				name = EXCLUDED.name,
-				india_based = jobs.companies.india_based OR EXCLUDED.india_based
+				india_based = jobs.companies.india_based OR EXCLUDED.india_based,
+				catalog_changed_at = clock_timestamp()
 			WHERE jobs.companies.name IS DISTINCT FROM EXCLUDED.name
 			   OR jobs.companies.india_based IS DISTINCT FROM (jobs.companies.india_based OR EXCLUDED.india_based)
 			RETURNING NEW.id, OLD.name`, company, domain, india).Scan(&companyID, &oldName)
@@ -360,7 +361,7 @@ func (s *Store) Housekeep(ctx context.Context) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.expired_jobs WHERE expired_at < now() - interval '90 days'`); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `
+	if _, err := s.pool.Exec(ctx, `
 		DELETE FROM jobs.crawl_runs
 		WHERE started_at < now() - interval '14 days'
 		  AND id IS DISTINCT FROM (
@@ -368,7 +369,12 @@ func (s *Store) Housekeep(ctx context.Context) error {
 			WHERE catalog_refreshed_at IS NOT NULL
 			ORDER BY catalog_refreshed_at DESC, id DESC
 			LIMIT 1
-		  )`)
+		  )`); err != nil {
+		return err
+	}
+	// Expired leases are not a history. A live row belongs to a crawl still
+	// heartbeating and is left for that run to finish.
+	_, err := s.pool.Exec(ctx, `DELETE FROM jobs.catalog_leases WHERE expires_at <= clock_timestamp()`)
 	return err
 }
 

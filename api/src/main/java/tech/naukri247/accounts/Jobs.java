@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs, jobs.catalog_status, and jobs.published_matching_jobs views. It has no
- * rights on any underlying jobs table.
+ * jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity, and
+ * jobs.published_matching_jobs views. It has no rights on any underlying jobs table.
  */
 @Service
 public class Jobs {
@@ -38,6 +38,20 @@ public class Jobs {
 
   /** Migration 013: one timestamp, or null when no qualifying catalog pass is stored. */
   static final String CATALOG_REFRESHED_SQL = "SELECT refreshed_at FROM jobs.catalog_status";
+
+  /**
+   * One statement, so the hero counts, the qualifying sweep, and catalog activity share a snapshot.
+   * live_until is already limited to an unexpired lease. activity_at is independent of that sweep.
+   */
+  static final String HERO_SNAPSHOT_SQL =
+      "SELECT"
+          + " (SELECT count(*) FROM jobs.published_jobs),"
+          + " (SELECT count(DISTINCT company) FROM jobs.published_jobs),"
+          + " (SELECT count(*) FILTER (WHERE job_type='internship') FROM jobs.published_jobs),"
+          + " (SELECT count(*) FILTER (WHERE job_type='full-time') FROM jobs.published_jobs),"
+          + " (SELECT refreshed_at FROM jobs.catalog_status),"
+          + " (SELECT activity_at FROM jobs.catalog_activity),"
+          + " (SELECT live_until FROM jobs.catalog_activity)";
 
   static final int DESCRIPTION_LIMIT = 20_000;
   static final List<String> TYPES =
@@ -133,7 +147,8 @@ public class Jobs {
 
   /**
    * Aggregate totals for the landing page (D-069). updatedAt is the last qualifying catalog
-   * refresh, not the newest job and not the time this page was read. Null means unknown.
+   * refresh. activityAt is the newest committed catalog change. liveUntil is the latest lease
+   * expiry still in the future at read time. Null means that signal is unknown.
    */
   record Stats(
       long jobs,
@@ -141,13 +156,17 @@ public class Jobs {
       long internships,
       long fullTime,
       Instant updatedAt,
+      Instant activityAt,
+      Instant liveUntil,
       Instant cachedAt) {}
 
   static LocalDate istDay(Instant at) {
     return LocalDate.ofInstant(at, ZoneId.of("Asia/Kolkata"));
   }
 
-  static final Duration STATS_TTL = Duration.ofMinutes(5);
+  /** Short enough that a visible homepage sees a lease start or finish within about a minute. */
+  static final Duration STATS_TTL = Duration.ofSeconds(15);
+
   volatile Stats stats;
 
   Map<String, Object> stats() {
@@ -156,41 +175,99 @@ public class Jobs {
     if (current != null && !istDay(current.cachedAt()).equals(istDay(now))) current = null;
     if (current == null || current.cachedAt().plus(STATS_TTL).isBefore(now)) {
       try {
-        var counts =
-            read.queryForObject(
-                STATS_COUNTS_SQL,
-                (rs, n) ->
-                    new Stats(
-                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), null, now));
-        // query() keeps a SQL NULL. queryForObject treats a null mapping as no row.
-        var refreshed =
-            read.query(
-                CATALOG_REFRESHED_SQL,
-                (rs, n) -> {
-                  var at = rs.getObject(1, OffsetDateTime.class);
-                  return at == null ? null : at.toInstant();
-                });
-        current =
-            new Stats(
-                counts.jobs(),
-                counts.companies(),
-                counts.internships(),
-                counts.fullTime(),
-                refreshed.isEmpty() ? null : refreshed.getFirst(),
-                now);
+        current = heroSnapshot(now);
         stats = current;
       } catch (RuntimeException e) {
-        // Keep serving the last good numbers; with none, the Worker uses its own fallback.
-        if (current == null) throw e;
+        if (missingCatalogActivity(e)) {
+          try {
+            current = legacySnapshot(now);
+            stats = current;
+          } catch (RuntimeException again) {
+            if (current == null) throw again;
+          }
+        } else if (current == null) {
+          // Keep serving the last good numbers; with none, the Worker uses its own fallback.
+          throw e;
+        }
       }
     }
+    return statsJson(current, now);
+  }
+
+  private Stats heroSnapshot(Instant now) {
+    return read.queryForObject(
+        HERO_SNAPSHOT_SQL,
+        (rs, n) ->
+            new Stats(
+                rs.getLong(1),
+                rs.getLong(2),
+                rs.getLong(3),
+                rs.getLong(4),
+                instant(rs, 5),
+                instant(rs, 6),
+                instant(rs, 7),
+                now));
+  }
+
+  /** Databases that have not applied migration 028 still serve counts and the qualifying sweep. */
+  private Stats legacySnapshot(Instant now) {
+    var counts =
+        read.queryForObject(
+            STATS_COUNTS_SQL,
+            (rs, n) ->
+                new Stats(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), null, null, null, now));
+    // query() keeps a SQL NULL. queryForObject treats a null mapping as no row.
+    var refreshed =
+        read.query(
+            CATALOG_REFRESHED_SQL,
+            (rs, n) -> {
+              var at = rs.getObject(1, OffsetDateTime.class);
+              return at == null ? null : at.toInstant();
+            });
+    return new Stats(
+        counts.jobs(),
+        counts.companies(),
+        counts.internships(),
+        counts.fullTime(),
+        refreshed.isEmpty() ? null : refreshed.getFirst(),
+        null,
+        null,
+        now);
+  }
+
+  private static Instant instant(ResultSet rs, int column) throws SQLException {
+    var at = rs.getObject(column, OffsetDateTime.class);
+    return at == null ? null : at.toInstant();
+  }
+
+  /**
+   * A cached payload must not keep the badge on after the lease timestamp. The check uses the
+   * request clock, not the age of the cache entry.
+   */
+  private static Map<String, Object> statsJson(Stats current, Instant now) {
+    Instant live = current.liveUntil();
+    if (live != null && !live.isAfter(now)) live = null;
     var out = new LinkedHashMap<String, Object>();
     out.put("jobs", current.jobs());
     out.put("companies", current.companies());
     out.put("internships", current.internships());
     out.put("fullTime", current.fullTime());
     out.put("updatedAt", current.updatedAt() == null ? null : current.updatedAt().toString());
+    out.put("activityAt", current.activityAt() == null ? null : current.activityAt().toString());
+    out.put("liveUntil", live == null ? null : live.toString());
     return out;
+  }
+
+  private static boolean missingCatalogActivity(Throwable err) {
+    for (Throwable cause = err; cause != null; cause = cause.getCause()) {
+      if (cause instanceof SQLException sql) {
+        String state = sql.getSQLState();
+        String message = sql.getMessage() == null ? "" : sql.getMessage();
+        if ("42P01".equals(state) && message.contains("catalog_activity")) return true;
+        if ("42703".equals(state) && message.contains("catalog_activity")) return true;
+      }
+    }
+    return false;
   }
 
   record Cursor(Instant at, long id) {

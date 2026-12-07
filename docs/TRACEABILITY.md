@@ -3,6 +3,25 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02d-c — Homepage catalog activity
+
+- **LJ-7.** `updatedAt` remains `jobs.catalog_status.refreshed_at`, the qualifying full sweep.
+  Coverage and the outage export still read that view. `Jobs.stats` loads counts, that timestamp,
+  `activityAt` and `liveUntil` in one statement, with a 15-second cache. A cached lease is dropped
+  when the API clock passes `liveUntil`. A missing `jobs.catalog_activity` falls back to the counts
+  and `updatedAt`.
+- **LJ-8.** `crawl.Run` starts, renews and clears `jobs.catalog_leases` (75s, heartbeat 25s, one row
+  per run). Migration `028_catalog_activity` defines `jobs.catalog_activity` from `boards.last_ok_at`,
+  `jobs.updated_at`, `companies.catalog_changed_at` and `job_closures.closed_at`. The hero says
+  “Live · scanning employers” for an unexpired lease and “Last catalog activity … ago” when idle.
+  `GET /home/catalog` is the same-origin aggregate refresh. An older stats payload keeps “Updated X ago”.
+  [Report](reports/02d-c-home-live-crawl.md).
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| LJ-7 | done (CI, this branch) | `Jobs.HERO_SNAPSHOT_SQL`, `Jobs.stats`, `CoverageController`, `OutageCatalog` | `JobsIntegrationTest` activity, closure, rolled-back edit, lease expiry inside the cache window, missing view, coverage `updatedAt` unchanged | Qualifying sweep is not the homepage activity age. |
+| LJ-8 | done (CI, this branch) | migration `028_catalog_activity`, `catalog_lease.go`, `crawl/lease.go`, `store.go` `EnsureBoard` / `Housekeep`, `web/src/stats.ts`, `render.ts` `homeTotals`, `http.ts` `/home/catalog` | `catalog_activity_test.go`, `lease_test.go`, `stats.test.ts`, `stats-home.spec.ts` | Lease 75s / beat 25s. API and edge cache 15s. Visible poll 30s, gap 20s. Badge ends at `liveUntil` without a new fetch. |
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.
@@ -11,9 +30,11 @@ the code is and which tests prove it. Auditors check it against the code._
   360 px composition, reversal, reduced motion and no JavaScript.
 - **WE-3.** The walkthrough records the built 22d baseline and candidate Workers at 1280 × 900 and 360 × 900,
   packages a portable preview and captures both themes. The production mobile LCP probe covers first render.
-- **LJ-7 / LJ-8 / D-045 / D-064.** Home uses the existing totals and freshness path. The signed-out
-  HTTP and browser contracts cover aggregate-only disclosure and direct account and Coverage entry.
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home keeps the same hero layout. The status line follows LJ-8:
+  a live lease, otherwise last catalog activity. The signed-out HTTP and browser contracts cover
+  aggregate-only disclosure and direct account and Coverage entry.
   [22d review and CI evidence](reports/22d-landing-scroll-redesign.md).
+  [Catalog activity](reports/02d-c-home-live-crawl.md).
 
 ## 02c-19 Recruitee live envelope
 
@@ -178,8 +199,8 @@ the code is and which tests prove it. Auditors check it against the code._
 - **WE-3.** The first view is server-rendered with local fonts and no intro overlay. The decorative
   accent starts after load on eligible viewports. `landing-performance.spec.ts` records a throttled
   Chromium LCP sample on the CI production build. Real-phone performance is a separate measurement.
-- **LJ-7 / LJ-8 / D-045 / D-064.** Home still reads through `homeStats` and only renders approved
-  counts and qualifying freshness. `stats.test.ts`, `stats-home.spec.ts` and `http.test.ts` cover
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home still reads through `homeStats` and renders only aggregate
+  counts and the LJ-8 status line. `stats.test.ts`, `stats-home.spec.ts` and `http.test.ts` cover
   live, cached, fallback and unavailable totals, and the session and data boundaries. The existing
   private job, account, share and public Coverage browser checks still exercise their routes.
   Both exact-revision task workflows passed. See [22b verification evidence](reports/22b-landing-page.md)
@@ -196,7 +217,8 @@ the code is and which tests prove it. Auditors check it against the code._
   starts after load only on a large desktop that allows motion. `landing-performance.spec.ts`
   still samples the production build. The compact Release H page is captured from `c50e440` by
   the `landing-before` job for comparison.
-- **LJ-7 / LJ-8 / D-045 / D-064.** Home still uses `homeStats` only. Private Browse scoring,
+- **LJ-7 / LJ-8 / D-045 / D-064.** Home still uses `homeStats` only. The status line is LJ-8.
+  Private Browse scoring,
   profile editing and job detail are unchanged. See [22c verification](reports/22c-landing-restore.md).
 
 ## 07 — Email alerts
@@ -523,8 +545,8 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 | done (CI); freshness source replaced by 02d | `api/.../Jobs.java` `stats()` (5-minute cache, last-good on error), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…` (counts equal direct view queries, no session, totals only); `GatewaySecurityTest` now includes `/api/stats` (key required) | Reads `jobs.published_jobs` for the counts and `jobs.catalog_status` for `updatedAt`. |
-| LJ-8 | done (CI) | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts`, `render.ts` `homeTotals` | `stats.test.ts` (live, 10-minute cache, cached fallback, snapshot fallback, no API, no job data, no literal counts); `stats-home.spec.ts` (dev + production builds) | Edge cache (Cache API, memory fallback) ~10 min. API down: last cached numbers with their time, else the dated packaged snapshot. Not in the browser allowlist. |
+| LJ-7 | done (CI); homepage age replaced by 02d-c | `api/.../Jobs.java` `stats()` (15-second cache, last-good on error, absolute lease expiry), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…`, `statsFollowCommittedCatalogActivityAndDropAnExpiredLease`, `statsStayUsefulWhenCatalogActivityIsMissing`; `GatewaySecurityTest` includes `/api/stats` | Counts from `jobs.published_jobs`. `updatedAt` is still `jobs.catalog_status`. `activityAt` and `liveUntil` are `jobs.catalog_activity`. |
+| LJ-8 | done (CI); activity line added by 02d-c | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts` `/home/catalog`, `render.ts` `homeTotals` | `stats.test.ts` (legacy Updated line, 15-second cache, live badge, expired lease, cached fallback, snapshot fallback, aggregate refresh); `stats-home.spec.ts` (open page, absolute expiry, hidden tab, legacy payload, abort, snapshot) | Edge cache 15s. Visible poll 30s, gap 20s. API down: last cached numbers, else the dated packaged snapshot. `/api/stats` is not a browser route. |
 | WE-1 | partial, unchanged | as LJ-8 | as LJ-8 | Home no longer says "snapshot"; numbers are never hand-written. |
 
 ## 03b — signed-out shared job preview (2026-12-01, D-064)
@@ -703,7 +725,7 @@ Source contract only. Evidence: `docs/reports/02d-catalog-freshness.md`.
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 / D-086 | implemented | `crawl.Run`, `catalogRefresh`, `Store.SaveRun`, `Store.Housekeep`, migration `013_catalog_status`, `Jobs.stats`, `homeTotals` | `freshness_test.go` (49%, 50%, 100%, all failed, 304, truncation and scope), `catalog_status_test.go` (retention and role isolation), `JobsIntegrationTest` (mixed history and null), `stats.test.ts` and `stats-home.spec.ts` (age omitted when unknown), `jobs-fallback.spec.ts` (dated signed-in saved list) | Only unfiltered passes completing at least half of their scheduled boards advance the age. Housekeeping preserves the last qualifying timestamp. Migration 013 leaves legacy rows null. |
+| LJ-7 / D-086 | implemented; homepage uses LJ-8 | `crawl.Run`, `catalogRefresh`, `Store.SaveRun`, `Store.Housekeep`, migration `013_catalog_status`, `Jobs.CATALOG_REFRESHED_SQL`, Coverage and outage export | `freshness_test.go` (49%, 50%, 100%, all failed, 304, truncation and scope), `catalog_status_test.go` (retention and role isolation), `JobsIntegrationTest` (mixed history, and coverage `updatedAt` unchanged by activity) | Only unfiltered passes completing at least half of their scheduled boards advance this timestamp. Housekeeping preserves it. The homepage activity line does not read it. |
 
 ## 05c — For you
 

@@ -164,7 +164,32 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
   </a>`;
 }
 
-/** The landing-page totals line (D-069): every number comes from the API or from the packaged snapshot itself. */
+/** The landing-page totals line (D-069, LJ-8): counts and catalog status, or the packaged snapshot's own numbers. */
+function catalogNote(stats: HomeStats, now: number): { text: string; title: string } {
+  if (stats.kind === "snapshot") return { text: "", title: "" };
+  const cached = stats.kind === "cached";
+  const { telemetry, activityAt, liveUntil, updatedAt } = stats.stats;
+  if (telemetry === "current" && liveUntil !== null && Date.parse(liveUntil) > now) {
+    return { text: "Live · scanning employers", title: "" };
+  }
+  if (telemetry === "current") {
+    if (activityAt !== null) {
+      return {
+        text: `${cached ? "Last known numbers, last catalog activity" : "Last catalog activity"} ${agoLabel(activityAt, now)}`,
+        title: formatIstDate(activityAt) ?? "",
+      };
+    }
+    return { text: cached ? "Last known numbers" : "Catalog activity is temporarily unavailable", title: "" };
+  }
+  if (updatedAt !== null) {
+    return {
+      text: `${cached ? "Last known numbers, updated" : "Updated"} ${agoLabel(updatedAt, now)}`,
+      title: formatIstDate(updatedAt) ?? "",
+    };
+  }
+  return { text: cached ? "Last known numbers" : "", title: "" };
+}
+
 function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: number): string {
   if (stats.kind === "snapshot") {
     const visible = snapshot ? visibleSavedJobs(snapshot, now) : [];
@@ -174,16 +199,20 @@ function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: num
     return `<div><strong>${formatCount(visible.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
           <div><strong>${formatCount(companies)}</strong> companies</div>`;
   }
-  const { updatedAt } = stats.stats;
-  const cached = stats.kind === "cached";
-  const exact = updatedAt === null ? "" : formatIstDate(updatedAt);
-  const note = updatedAt === null
-    ? (cached ? "Last known numbers" : "")
-    : `${cached ? "Last known numbers, updated" : "Updated"} ${agoLabel(updatedAt, now)}`;
+  const note = catalogNote(stats, now);
+  const { activityAt, liveUntil, updatedAt, telemetry } = stats.stats;
+  const attrs = [
+    `data-catalog-telemetry="${telemetry}"`,
+    `data-catalog-cached="${stats.kind === "cached" ? "1" : "0"}"`,
+    `data-activity-at="${escapeHtml(activityAt ?? "")}"`,
+    `data-live-until="${escapeHtml(liveUntil ?? "")}"`,
+    `data-updated-at="${escapeHtml(updatedAt ?? "")}"`,
+    note.title ? `title="${escapeHtml(note.title)}"` : "",
+    note.text ? "" : "hidden",
+  ].filter(Boolean).join(" ");
   return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
-          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>${
-    note ? `\n          <div class="meta"${updatedAt === null ? "" : " data-stats-updated"}${exact ? ` title="${escapeHtml(exact)}"` : ""}>${escapeHtml(note)}</div>` : ""
-  }`;
+          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
+          <div class="meta" data-catalog-status ${attrs}>${escapeHtml(note.text)}</div>`;
 }
 
 const HOME_ART = {
@@ -283,7 +312,7 @@ export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, sta
           <a class="btn primary" href="/signup">Sign up</a>
           <a class="btn" href="/signin">Sign in</a>
         </div>
-        <div class="stats" role="group" aria-label="Job catalog totals">
+        <div class="stats" role="group" aria-label="Job catalog totals"${stats.kind === "snapshot" ? "" : " data-catalog-refresh"}>
           ${homeTotals(snapshot, stats, now)}
         </div>
       </div>
