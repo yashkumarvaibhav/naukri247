@@ -1,0 +1,18 @@
+{
+  "BoardsOK": 2,
+  "BoardsNotModified": 1,
+  "BoardsFailed": 1,
+  "BoardsTruncated": 0,
+  "Challenged": 0,
+  "Failures": [
+    {"Company": "Northwind", "Platform": "lever", "Board": "northwind", "Reason": "http_429"}
+  ],
+  "Deferred429": null,
+  "Seen": 10,
+  "Kept": 4,
+  "New": 4,
+  "Updated": 0,
+  "Expired": 1,
+  "Merged": 0,
+  "Duration": 1500000000
+}

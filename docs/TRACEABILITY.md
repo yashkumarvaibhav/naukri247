@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Admin crawl operations (D-149)
+
+- Read-only summary of saved `crawl.Summary` JSON files. `ops/crawl_operations.py` reads a caller-supplied
+  directory of `report-YYYYMMDD-HHMM.json` files and prints schema version 1. It does not crawl, schedule,
+  publish, or add a dashboard route. Zeros stay zeros. Missing fields, null failure lists on a failed run,
+  malformed JSON, duplicate ` (N)` copies, and the older last-checked fixtures are covered by
+  `ops/tests/test_crawl_operations.py`. [Task report](reports/admin-crawl-operations.md).
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.

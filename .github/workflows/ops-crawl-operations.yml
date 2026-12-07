@@ -1,0 +1,33 @@
+name: ops crawl operations
+
+# Read-only summary of saved crawler report files. Synthetic fixtures only.
+on:
+  push:
+    paths:
+      - 'ops/crawl_operations.py'
+      - 'ops/tests/test_crawl_operations.py'
+      - 'ops/tests/fixtures/crawl-operations/**'
+      - 'crawler/internal/crawl/testdata/last-checked/reports/**'
+      - '.github/workflows/ops-crawl-operations.yml'
+  pull_request:
+    paths:
+      - 'ops/crawl_operations.py'
+      - 'ops/tests/test_crawl_operations.py'
+      - 'ops/tests/fixtures/crawl-operations/**'
+      - 'crawler/internal/crawl/testdata/last-checked/reports/**'
+      - '.github/workflows/ops-crawl-operations.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ops-crawl-operations-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  summary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python
+        run: python3 --version
+      - name: Crawl operations summary tests
+        run: python3 -m unittest discover -s ops/tests -p 'test_crawl_operations.py' -v
