@@ -192,11 +192,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Coverage (`GET /api/coverage`) and the outage export keep reading this timestamp. It is not the
   homepage activity age. The signed-in saved-list notice uses the actual export time from LJ-13.
   `GET /api/stats` reads the counts, `updatedAt`, `activityAt` and `liveUntil` in one statement.
-  `activityAt` and `liveUntil` come from `jobs.catalog_activity` (migration 028). The response stays
-  aggregate: counts and timestamps only. A database that has not applied 028 still returns the counts
-  and `updatedAt`, with `activityAt` and `liveUntil` null. Other read failures keep the last good
-  payload. The in-memory cache is 15 seconds. A cached `liveUntil` is omitted once the API clock
-  passes it, even when the cache entry is still fresh.
+  The four counts are one aggregate over `jobs.published_jobs`. `activityAt` and `liveUntil` come
+  from `jobs.catalog_activity` (migration 028). The response stays aggregate: counts and timestamps
+  only. A database that has not applied 028 still returns the counts and `updatedAt`, with
+  `activityAt` and `liveUntil` null. Other read failures keep the last good payload. The in-memory
+  cache is 15 seconds, and concurrent misses share one refresh. A cached `liveUntil` is omitted
+  once the API clock passes it, even when the cache entry is still fresh.
 
 - **LJ-8 Homepage catalog activity.** While a catalog-writing crawl holds an unexpired lease, the hero
   says “Live · scanning employers”. The lease is one row per run in `jobs.catalog_leases`, started,
@@ -208,19 +209,22 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   runs' expired rows.
   When nothing is live, the hero says “Last catalog activity … ago”. That time is the newest committed
   successful company-board scan (`jobs.boards.last_ok_at`, including HTTP 304 and rows already stored)
-  or a real change to an employer, a job or a closure. Additions, edits and closures count even when
-  the published totals stay the same. A failed or truncated check, a no-op write and a rolled-back
-  transaction do not. Employer inserts and real renames stamp `companies.catalog_changed_at`.
+  or a real change to the public catalog: a visible job edit, a closure of a job that was published,
+  or a real change to the published employer roster. Hidden-only edits and deletes, a failed or
+  truncated check, a no-op roster sync and a rolled-back transaction do not. The roster writer stamps
+  `jobs.coverage_roster.changed_at` only when the published boards change.
   An API that does not send the activity keys keeps the older “Updated X ago” line from `updatedAt`
-  and never says Live. When the keys are present and both times are null, the hero says catalog
+  and never says Live. A cached copy of that older payload stays on the older line, including on an
+  edge-cache hit. When the keys are present and both times are null, the hero says catalog
   activity is temporarily unavailable instead of relabelling the qualifying sweep.
   The Worker reuses the same aggregate read for about 15 seconds and serves `GET /home/catalog` on
   the same origin. That response is counts, timestamps and status only, `private, no-store`, and it
   does not forward a visitor cookie. A visible homepage refreshes about every 30 seconds, and not
   more often than every 20 seconds, including when the tab becomes visible again. The open page also
   clears the badge when its own clock passes `liveUntil`, without another fetch. A hidden tab does
-  not poll. The packaged snapshot has no refresh. If the refresh cannot be read, the page keeps the
-  last calm line.
+  not poll. A homepage opened from the saved list uses that same poll. When the aggregate returns,
+  it replaces the saved-list sentence and the counts. If the refresh cannot be read, the page keeps
+  the last calm line.
 
 - **LJ-11 Source confirmation and visibility (D-088, D-091).** Migration 018 adds `last_checked_at` to
   `jobs.published_jobs` from the newest `last_seen_at` across each job's sources. Migration alone

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test } from "./ci-test.ts";
 
 // D-069: the landing-page totals come from GET /api/stats (live), never from hand-written numbers.
@@ -122,12 +123,60 @@ test("a failed catalog refresh leaves the open homepage calm", async ({ page, co
 
 test("home totals fall back to the dated packaged snapshot when stats are unavailable", async ({ page, context }) => {
   test.skip(live, "Only without a working stats API");
+  await page.clock.install({ time: new Date("2026-12-07T08:00:00Z") });
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
   await expect(stats).toContainText(/\d[\d,]* jobs in the saved list from \d{4}-\d{2}-\d{2}/);
   await expect(stats).not.toContainText("snapshot");
-  await expect(page.locator("[data-catalog-refresh]")).toHaveCount(0);
+  await expect(page.locator("[data-catalog-refresh]")).toHaveCount(1);
   await expect(stats).not.toContainText("Live · scanning employers");
   await expect(page.locator("main")).not.toContainText("Failed");
+  await page.route("**/home/catalog", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      jobs: 40, companies: 9, internships: 1, fullTime: 39,
+      activityAt: "2026-12-07T07:00:00Z", liveUntil: "2026-12-07T08:10:00Z",
+      updatedAt: null, telemetry: "current", cached: false,
+    }),
+  }));
+  await page.clock.fastForward(30_000);
+  await expect(stats).toContainText("Live · scanning employers");
+  await expect(stats).toContainText("40 open jobs");
+  await expect(stats).not.toContainText("saved list");
+});
+
+const storedLease = "44444444-4444-4444-8444-444444444444";
+
+function crawlerSql(sql: string) {
+  const url = process.env.CI_BROWSER_CRAWLER_URL;
+  if (!url) throw new Error("CI_BROWSER_CRAWLER_URL is not set");
+  execFileSync("psql", [url, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql], { stdio: "pipe" });
+}
+
+test("a cold homepage recovers through the worker when a stored lease is live", async ({ page, context }) => {
+  test.skip(process.env.NAUKRI247_COLD_CATALOG !== "1", "Runs in a fresh Worker with the browser database");
+  test.setTimeout(90_000);
+  let revoked = false;
+  try {
+    crawlerSql("REVOKE SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity FROM naukri247_api");
+    revoked = true;
+    await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+    await page.goto("/");
+    const stats = page.locator(".stats");
+    await expect(stats).toContainText(/jobs in the saved list from \d{4}-\d{2}-\d{2}/);
+    await expect(stats).not.toContainText("Live · scanning employers");
+    crawlerSql("GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api");
+    revoked = false;
+    crawlerSql(`INSERT INTO jobs.catalog_leases (run_id, expires_at) VALUES ('${storedLease}', clock_timestamp() + interval '50 seconds')`);
+    await expect(stats).toContainText("Live · scanning employers", { timeout: 45_000 });
+    await expect(stats).toContainText("open jobs");
+    await expect(stats).not.toContainText("saved list");
+    await expect(stats).not.toContainText("Live · scanning employers", { timeout: 30_000 });
+    await expect(stats).toContainText(/Last catalog activity/);
+  } finally {
+    if (revoked) crawlerSql("GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api");
+    if (process.env.CI_BROWSER_CRAWLER_URL) crawlerSql(`DELETE FROM jobs.catalog_leases WHERE run_id = '${storedLease}'`);
+  }
 });

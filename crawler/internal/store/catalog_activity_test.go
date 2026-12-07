@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
 const (
@@ -161,16 +162,59 @@ func TestCatalogActivityUsesCommittedChangesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := publishedCount(t, s)
-	edited := confirmed.Add(2 * time.Hour)
+	hiddenEdited := confirmed.Add(2 * time.Hour)
 	if _, err := s.pool.Exec(ctx, `
-		UPDATE jobs.jobs SET title = 'Hidden role revised', updated_at = $2 WHERE id = $1`, hiddenID, edited); err != nil {
+		UPDATE jobs.jobs SET title = 'Hidden role revised', updated_at = $2 WHERE id = $1`, hiddenID, hiddenEdited); err != nil {
 		t.Fatal(err)
 	}
 	activity, _ = catalogTimes(t, s)
-	if activity == nil || !activity.Equal(edited) || publishedCount(t, s) != before {
-		t.Fatalf("edit activity=%v published %d -> %d", activity, before, publishedCount(t, s))
+	if activity == nil || !activity.Equal(confirmed) || publishedCount(t, s) != before {
+		t.Fatalf("hidden edit activity=%v published %d -> %d", activity, before, publishedCount(t, s))
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET title = title WHERE id = $1`, hiddenID); err != nil {
+
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.boards SET last_ok_at = $2 WHERE id = $1`, boardID, past); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ = catalogTimes(t, s)
+	if activity == nil || !activity.Equal(past) {
+		t.Fatalf("hidden job edit still counted as activity %v", activity)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, hiddenID); err != nil {
+		t.Fatal(err)
+	}
+	var hiddenCatalog *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT catalog_at FROM jobs.job_closures WHERE id = $1`, hiddenID).Scan(&hiddenCatalog); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ = catalogTimes(t, s)
+	if hiddenCatalog != nil || activity == nil || !activity.Equal(past) || publishedCount(t, s) != before {
+		t.Fatalf("hidden delete activity=%v catalog_at=%v published %d -> %d", activity, hiddenCatalog, before, publishedCount(t, s))
+	}
+
+	var visibleID int64
+	visibleAt := past.Add(time.Hour)
+	if err := s.pool.QueryRow(ctx, `
+		INSERT INTO jobs.jobs (
+			company_id, title, work_mode, job_type, country_codes, domains, description_hash, content_hash, updated_at)
+		VALUES ($1, 'Visible role', 'onsite', 'full-time', '{IN}', '{software_it}', '\x11', '\x12', $2)
+		RETURNING id`, companyID, visibleAt).Scan(&visibleID); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ = catalogTimes(t, s)
+	if activity == nil || !activity.Equal(visibleAt) || publishedCount(t, s) != before+1 {
+		t.Fatalf("visible add activity=%v published=%d", activity, publishedCount(t, s))
+	}
+	edited := confirmed
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs SET title = 'Visible role revised', updated_at = $2 WHERE id = $1`, visibleID, edited); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ = catalogTimes(t, s)
+	if activity == nil || !activity.Equal(edited) || publishedCount(t, s) != before+1 {
+		t.Fatalf("visible edit activity=%v published=%d", activity, publishedCount(t, s))
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET title = title WHERE id = $1`, visibleID); err != nil {
 		t.Fatal(err)
 	}
 	activity, _ = catalogTimes(t, s)
@@ -178,38 +222,46 @@ func TestCatalogActivityUsesCommittedChangesOnly(t *testing.T) {
 		t.Fatalf("no-op job write moved activity to %v", activity)
 	}
 
-	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	if _, err := s.pool.Exec(ctx, `UPDATE jobs.boards SET last_ok_at = $2 WHERE id = $1`, boardID, past); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE jobs.companies SET catalog_changed_at = $2 WHERE id = $1`, companyID, past); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, hiddenID); err != nil {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, visibleID); err != nil {
 		t.Fatal(err)
 	}
 	var closed time.Time
-	if err := s.pool.QueryRow(ctx, `SELECT closed_at FROM jobs.job_closures WHERE id = $1`, hiddenID).Scan(&closed); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT catalog_at FROM jobs.job_closures WHERE id = $1`, visibleID).Scan(&closed); err != nil {
 		t.Fatal(err)
 	}
 	activity, _ = catalogTimes(t, s)
-	if activity == nil || !activity.Equal(closed) || publishedCount(t, s) != before {
-		t.Fatalf("closure activity=%v closed=%s published %d -> %d", activity, closed, before, publishedCount(t, s))
+	if activity == nil || !activity.Equal(closed) || !closed.After(past) || publishedCount(t, s) != before {
+		t.Fatalf("published closure activity=%v closed=%s published=%d", activity, closed, publishedCount(t, s))
 	}
-
-	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_closures SET closed_at = $2 WHERE id = $1`, hiddenID, past); err != nil {
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_closures SET catalog_at = $2 WHERE id = $1`, visibleID, past); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.EnsureBoard(ctx, "Acme Labs", "acme.example", "greenhouse", "acme", "", "", "", true); err != nil {
+
+	roster := []seed.Board{{Company: "Acme", Domain: "acme.example", Platform: "greenhouse", Token: "acme"}}
+	if err := s.PublishCoverageRoster(ctx, roster); err != nil {
 		t.Fatal(err)
 	}
 	var employer time.Time
-	if err := s.pool.QueryRow(ctx, `SELECT catalog_changed_at FROM jobs.companies WHERE id = $1`, companyID).Scan(&employer); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT changed_at FROM jobs.coverage_roster`).Scan(&employer); err != nil {
 		t.Fatal(err)
 	}
 	activity, _ = catalogTimes(t, s)
 	if activity == nil || !activity.Equal(employer) || !employer.After(past) {
-		t.Fatalf("employer activity=%v changed=%s", activity, employer)
+		t.Fatalf("roster activity=%v changed=%s", activity, employer)
+	}
+	if err := s.PublishCoverageRoster(ctx, roster); err != nil {
+		t.Fatal(err)
+	}
+	var again time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT changed_at FROM jobs.coverage_roster`).Scan(&again); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ = catalogTimes(t, s)
+	if !again.Equal(employer) || activity == nil || !activity.Equal(employer) {
+		t.Fatalf("no-op roster sync moved activity to %v (changed %s -> %s)", activity, employer, again)
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -287,6 +339,8 @@ func TestCatalogActivityGrantIsAggregateOnly(t *testing.T) {
 		`SELECT catalog_changed_at FROM jobs.companies`,
 		`SELECT updated_at FROM jobs.jobs`,
 		`SELECT closed_at FROM jobs.job_closures`,
+		`SELECT catalog_at FROM jobs.job_closures`,
+		`SELECT changed_at FROM jobs.coverage_roster`,
 		`INSERT INTO jobs.catalog_activity (activity_at) VALUES (now())`,
 	} {
 		if _, err := tx.Exec(ctx, `SAVEPOINT probe`); err != nil {

@@ -40,8 +40,9 @@ func (s *Store) PublishCoverageRoster(ctx context.Context, seeds []seed.Board) e
 		return err
 	}
 	_, err = s.pool.Exec(ctx, `
-		INSERT INTO jobs.coverage_roster (boards) VALUES ($1::jsonb)
-		ON CONFLICT (singleton) DO UPDATE SET boards = EXCLUDED.boards
+		INSERT INTO jobs.coverage_roster (boards, changed_at) VALUES ($1::jsonb, clock_timestamp())
+		ON CONFLICT (singleton) DO UPDATE
+		SET boards = EXCLUDED.boards, changed_at = clock_timestamp()
 		WHERE jobs.coverage_roster.boards IS DISTINCT FROM EXCLUDED.boards`, data)
 	return err
 }

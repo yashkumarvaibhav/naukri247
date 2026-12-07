@@ -113,8 +113,11 @@ test("API down: last cached numbers with their time; never an error or blank", a
 test("API down and nothing cached: the packaged snapshot's own numbers, dated", async () => {
   for (const bad of [down, () => Response.json({ jobs: "many" }), () => new Response("<html>", { headers: { "content-type": "text/html" } })]) {
     const html = await home(api([], bad));
-    assert.match(html, new RegExp(`<strong>${snapshot.ok ? snapshot.snapshot.jobs.length : 0}</strong> jobs in the saved list from \\d{4}-\\d{2}-\\d{2}`));
-    assert.doesNotMatch(html, /in this snapshot|open jobs/);
+    const savedJobs = snapshot.ok ? snapshot.snapshot.jobs.length : 0;
+    assert.match(html, new RegExp(`<strong>${savedJobs}</strong> <span data-catalog-jobs-label>jobs in the saved list from \\d{4}-\\d{2}-\\d{2}</span>`));
+    assert.match(html, /data-catalog-refresh/);
+    assert.doesNotMatch(html, /in this snapshot/);
+    assert.doesNotMatch(hero(html), /open jobs/);
   }
 });
 
@@ -193,13 +196,41 @@ test("home catalog refresh is aggregate, strips an expired lease, and stays calm
   assert.deepEqual(await unavailable.json(), { unavailable: true });
   assert.equal(quiet.length, 0);
   const saved = await home(api([], down), memoryStatsStore(), T0);
-  assert.doesNotMatch(saved, /data-catalog-refresh/);
+  assert.match(saved, /data-catalog-refresh/);
+  assert.match(saved, /data-catalog-jobs-label/);
   assert.match(CATALOG_REFRESH_SCRIPT, /30000/);
   assert.match(CATALOG_REFRESH_SCRIPT, /20000/);
   assert.match(CATALOG_REFRESH_SCRIPT, /\/home\/catalog/);
   assert.match(CATALOG_REFRESH_SCRIPT, /textContent/);
   assert.match(CATALOG_REFRESH_SCRIPT, /en-IN/);
   assert.doesNotMatch(CATALOG_REFRESH_SCRIPT, /aria-live/);
+});
+
+test("a legacy payload stays legacy on an edge hit and after the API drops", async () => {
+  const entries = new Map<string, Response>();
+  const cache = {
+    match: async (key: string) => entries.get(key)?.clone(),
+    put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", { configurable: true, value: { default: cache } });
+  try {
+    const store = edgeStatsStore();
+    const seen: Seen[] = [];
+    const fresh = await home(api(seen, () => Response.json(BODY)), store, T0);
+    assert.equal(seen.length, 1);
+    assert.match(hero(fresh), /Updated 2 hours ago/);
+    assert.doesNotMatch(hero(fresh), /Catalog activity is temporarily unavailable|Last catalog activity|Live · scanning employers/);
+    const hit = await home(api([], () => { throw new Error("edge hit should not fetch"); }), store, T0 + 1000);
+    assert.match(hero(hit), /Updated 2 hours ago/);
+    assert.doesNotMatch(hero(hit), /Catalog activity is temporarily unavailable|Last catalog activity/);
+    const outage = await home(api([], down), store, T0 + 3 * 3600_000);
+    assert.match(hero(outage), /Last known numbers, updated 5 hours ago/);
+    assert.doesNotMatch(hero(outage), /Catalog activity is temporarily unavailable/);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "caches", previous);
+    else Reflect.deleteProperty(globalThis, "caches");
+  }
 });
 
 test("render.ts holds no hand-written job counts", () => {

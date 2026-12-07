@@ -199,7 +199,47 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
+          run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
+      - name: Cold homepage recovers through the production Worker
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_COLD_CATALOG: '1'
+          CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/cold-catalog
+        run: |
+          # A fresh API process has no stats cache, so the revoked read fails and the Worker
+          # renders the saved homepage. An expired cache would still return its last good payload.
+          if [[ -f "$RUNNER_TEMP/naukri247-ci-api.pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")" || true
+            for _ in $(seq 1 20); do
+              kill -0 "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")" 2>/dev/null || break
+              sleep 0.5
+            done
+          fi
+          NAUKRI247_OUTAGE_CATALOG_ENABLED=true STATE_DIRECTORY="$RUNNER_TEMP/naukri247-outage-catalog" \
+          NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser \
+          java -Xmx384m -cp "../api/target/test-classes:../api/target/classes:$(cat ../api/target/ci-classpath)" \
+          tech.naukri247.accounts.CiServer --naukri247.outage-catalog.poll-delay=PT1S >> "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
+          printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8799/ready >/dev/null \
+              && curl -fsS --max-time 2 http://127.0.0.1:8788/api/auth/bootstrap >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          set +e
+          npx playwright test browser/stats-home.spec.ts --grep "stored lease" --project=desktop-1280 --output=test-results/cold-catalog
+          code=$?
+          set -e
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api"
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "DELETE FROM jobs.catalog_leases WHERE run_id = '44444444-4444-4444-8444-444444444444'"
+          exit "$code"
       - name: Refresh the private catalog twice without a release, then exercise a jobs-only outage
         working-directory: web
         env:

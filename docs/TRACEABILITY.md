@@ -12,15 +12,17 @@ the code is and which tests prove it. Auditors check it against the code._
   and `updatedAt`.
 - **LJ-8.** `crawl.Run` starts, renews and clears `jobs.catalog_leases` (75s, heartbeat 25s, one row
   per run). Migration `028_catalog_activity` defines `jobs.catalog_activity` from `boards.last_ok_at`,
-  `jobs.updated_at`, `companies.catalog_changed_at` and `job_closures.closed_at`. The hero says
-  “Live · scanning employers” for an unexpired lease and “Last catalog activity … ago” when idle.
-  `GET /home/catalog` is the same-origin aggregate refresh. An older stats payload keeps “Updated X ago”.
+  `updated_at` of jobs in `jobs.published_jobs`, `job_closures.catalog_at` for a published closure,
+  and `coverage_roster.changed_at` for a real roster change. The hero says “Live · scanning employers”
+  for an unexpired lease and “Last catalog activity … ago” when idle. `GET /home/catalog` is the
+  same-origin aggregate refresh, including a page opened from the saved list. An older stats payload
+  keeps “Updated X ago”, including after an edge-cache hit.
   [Report](reports/02d-c-home-live-crawl.md).
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 | done (CI, this branch) | `Jobs.HERO_SNAPSHOT_SQL`, `Jobs.stats`, `CoverageController`, `OutageCatalog` | `JobsIntegrationTest` activity, closure, rolled-back edit, lease expiry inside the cache window, missing view, coverage `updatedAt` unchanged | Qualifying sweep is not the homepage activity age. |
-| LJ-8 | done (CI, this branch) | migration `028_catalog_activity`, `catalog_lease.go`, `crawl/lease.go`, `store.go` `EnsureBoard` / `Housekeep`, `web/src/stats.ts`, `render.ts` `homeTotals`, `http.ts` `/home/catalog` | `catalog_activity_test.go`, `lease_test.go`, `stats.test.ts`, `stats-home.spec.ts` | Lease 75s / beat 25s. API and edge cache 15s. Visible poll 30s, gap 20s. Badge ends at `liveUntil` without a new fetch. |
+| LJ-7 | done (CI, this branch) | `Jobs.HERO_SNAPSHOT_SQL` (one published-jobs aggregate), `Jobs.stats` (coalesced refresh), `CoverageController`, `OutageCatalog` | `JobsIntegrationTest` activity, published closure, rolled-back edit, lease expiry inside the cache window, missing view, expanded plan, coalesced refresh, coverage `updatedAt` unchanged | Qualifying sweep is not the homepage activity age. Cache 15s. |
+| LJ-8 | done (CI, this branch) | migration `028_catalog_activity`, `coverage.go` `PublishCoverageRoster`, `catalog_lease.go`, `crawl/lease.go`, `store.go` `EnsureBoard` / `Housekeep`, `web/src/stats.ts`, `render.ts` `homeTotals`, `http.ts` `/home/catalog` | `catalog_activity_test.go`, `lease_test.go`, `stats.test.ts`, `stats-home.spec.ts` | Lease 75s / beat 25s. API and edge cache 15s. Visible poll 30s, gap 20s. Saved homepage polls. Badge ends at `liveUntil` without a new fetch. |
 
 ## 22d — Scroll-led public homepage
 
@@ -545,8 +547,8 @@ Commands, source/binary/seed receipts, eight-file cleanup and retained leftover 
 
 | ID | Status | Code | Tests | Notes |
 |---|---|---|---|---|
-| LJ-7 | done (CI); homepage age replaced by 02d-c | `api/.../Jobs.java` `stats()` (15-second cache, last-good on error, absolute lease expiry), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…`, `statsFollowCommittedCatalogActivityAndDropAnExpiredLease`, `statsStayUsefulWhenCatalogActivityIsMissing`; `GatewaySecurityTest` includes `/api/stats` | Counts from `jobs.published_jobs`. `updatedAt` is still `jobs.catalog_status`. `activityAt` and `liveUntil` are `jobs.catalog_activity`. |
-| LJ-8 | done (CI); activity line added by 02d-c | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts` `/home/catalog`, `render.ts` `homeTotals` | `stats.test.ts` (legacy Updated line, 15-second cache, live badge, expired lease, cached fallback, snapshot fallback, aggregate refresh); `stats-home.spec.ts` (open page, absolute expiry, hidden tab, legacy payload, abort, snapshot) | Edge cache 15s. Visible poll 30s, gap 20s. API down: last cached numbers, else the dated packaged snapshot. `/api/stats` is not a browser route. |
+| LJ-7 | done (CI); homepage age replaced by 02d-c | `api/.../Jobs.java` `stats()` (15-second cache, one published-jobs aggregate, coalesced refresh, last-good on error, absolute lease expiry), `StatsController.java` `GET /api/stats` | `JobsIntegrationTest.statsAreAggregateTotals…`, `statsFollowCommittedCatalogActivityAndDropAnExpiredLease`, `statsAggregatePublishedJobsOnceAndCoalesceRefreshes`, `statsStayUsefulWhenCatalogActivityIsMissing`; `GatewaySecurityTest` includes `/api/stats` | Counts from one aggregate of `jobs.published_jobs`. `updatedAt` is still `jobs.catalog_status`. `activityAt` and `liveUntil` are `jobs.catalog_activity`. |
+| LJ-8 | done (CI); activity line added by 02d-c | `web/src/stats.ts`, `accounts.ts` `readApi` (`/api/stats`: gateway key, no cookie), `http.ts` `/home/catalog`, `render.ts` `homeTotals` | `stats.test.ts` (legacy Updated line, edge-cache legacy hit, 15-second cache, live badge, expired lease, cached fallback, snapshot recovery, aggregate refresh); `stats-home.spec.ts` (open page, absolute expiry, hidden tab, legacy payload, abort, snapshot recovery, stored lease on the Worker route) | Edge cache 15s. Visible poll 30s, gap 20s. A saved homepage replaces its sentence when the poll returns. `/api/stats` is not a browser route. |
 | WE-1 | partial, unchanged | as LJ-8 | as LJ-8 | Home no longer says "snapshot"; numbers are never hand-written. |
 
 ## 03b — signed-out shared job preview (2026-12-01, D-064)

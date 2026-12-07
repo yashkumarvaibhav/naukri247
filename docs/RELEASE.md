@@ -220,12 +220,21 @@ new totals cache key so entries written before 013 cannot supply a listing date 
 Do this only after the crawl that is running now has exited. Do not restart that crawl, and do not
 apply 028, the API or the Worker while it is still writing.
 
-Migration `028_catalog_activity` adds nullable `jobs.companies.catalog_changed_at` (default `now()` for
-new rows only; existing rows stay null), `jobs.catalog_leases`, and the two-column view
-`jobs.catalog_activity` (`live_until`, `activity_at`). It grants `naukri247_api` `SELECT` on the view
-and nothing on the lease table. `jobs.catalog_status` is unchanged. Migration 025 stays unused.
+Migration `028_catalog_activity` is a crawler startup dependency. `naukri247 crawl` migrates before
+housekeeping and before it publishes the employer roster or writes a board. Housekeeping deletes
+expired rows from `jobs.catalog_leases`. `EnsureBoard` writes `jobs.companies.catalog_changed_at`.
+A missing lease table is only tolerated later, when a catalog lease fails to start and the crawl
+logs `catalog lease not started`. That log does not cover a missing company column: the board write
+fails. Do not start this crawler until migrate has applied 028.
 
-1. Crawler login, `naukri247 migrate`, after the active crawl has finished. Expect `migrated schema jobs`.
+The migration adds nullable `jobs.companies.catalog_changed_at` (default `now()` for new rows only;
+existing rows stay null), nullable `jobs.job_closures.catalog_at`, nullable
+`jobs.coverage_roster.changed_at`, `jobs.catalog_leases`, and the two-column view
+`jobs.catalog_activity` (`live_until`, `activity_at`). It grants `naukri247_api` `SELECT` on the view
+and nothing on the lease table or the roster. `jobs.catalog_status` is unchanged. Migration 025 stays unused.
+
+1. Crawler login, `naukri247 migrate`, after the active crawl has finished and before the next crawler
+   process starts. Expect `migrated schema jobs`.
 2. If the API role was missing when 028 ran, as the crawler login run
    `GRANT SELECT ON jobs.catalog_activity TO naukri247_api;`.
 3. Check as the API login: `SELECT live_until, activity_at FROM jobs.catalog_activity;` returns one row,
@@ -240,9 +249,9 @@ Smoke, still without touching an in-progress crawl: an idle homepage says “Las
 The next scheduled crawl shows “Live · scanning employers” and returns to the activity line after it
 finishes. Coverage and the outage export still show the qualifying full-sweep time.
 
-Rollback of the API or Worker does not require dropping 028. A newer crawler whose lease table is
-missing logs `catalog lease not started` and still finishes the crawl. Do not drop the view while a
-new API is serving.
+Rollback of the API or Worker does not require dropping 028. Do not drop the view while a new API
+is serving. A crawler that skips 028 fails in housekeeping or on the first board write; the
+lease-start message does not replace that migrate.
 
 **011 before an API that reads job facts (03f, D-077).** Migration `011_published_job_facts` replaces
 `jobs.published_jobs` and appends typed pay, stipend, foreign-pay and suggested-year columns. It does not grant

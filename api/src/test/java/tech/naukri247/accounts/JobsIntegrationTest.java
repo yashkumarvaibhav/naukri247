@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -283,7 +284,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertNotNull(stats.get("activityAt"));
     assertNull(stats.get("liveUntil"));
     assertFalse(Jobs.HERO_SNAPSHOT_SQL.contains(";"));
-    assertTrue(Jobs.HERO_SNAPSHOT_SQL.contains("jobs.catalog_activity"));
+    assertEquals(1, countOf(Jobs.HERO_SNAPSHOT_SQL, "FROM jobs.published_jobs"));
+    assertEquals(1, countOf(Jobs.HERO_SNAPSHOT_SQL, "jobs.catalog_activity"));
     assertTrue(Jobs.HERO_SNAPSHOT_SQL.contains("jobs.catalog_status"));
     assertFalse(Jobs.STATS_COUNTS_SQL.toLowerCase(Locale.ROOT).contains("listed_at"));
     assertEquals("SELECT refreshed_at FROM jobs.catalog_status", Jobs.CATALOG_REFRESHED_SQL);
@@ -352,7 +354,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     try {
       var coverageBefore = JSONObjectUtils.parse(get("/api/coverage", null).body());
       try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
-          var q = c.prepareStatement("SELECT id, updated_at FROM jobs.jobs ORDER BY id LIMIT 1");
+          var q =
+              c.prepareStatement(
+                  "SELECT id, updated_at FROM jobs.jobs WHERE id IN (SELECT id FROM"
+                      + " jobs.published_jobs) ORDER BY id LIMIT 1");
           var found = q.executeQuery()) {
         assertTrue(found.next());
         jobId = found.getLong(1);
@@ -394,6 +399,16 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           var sql =
               c.prepareStatement(
                   "INSERT INTO jobs.job_closures (id, closed_at) VALUES (910000099, ?)")) {
+        sql.setObject(1, OffsetDateTime.parse("2032-06-01T00:00:00Z"));
+        sql.executeUpdate();
+      }
+      jobs.stats = null;
+      var hiddenClosure = JSONObjectUtils.parse(get("/api/stats", null).body());
+      assertEquals(edited.get("activityAt"), hiddenClosure.get("activityAt"));
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var sql =
+              c.prepareStatement(
+                  "UPDATE jobs.job_closures SET catalog_at = ? WHERE id = 910000099")) {
         sql.setObject(1, OffsetDateTime.parse("2032-06-01T00:00:00Z"));
         sql.executeUpdate();
       }
@@ -486,9 +501,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               "CREATE OR REPLACE VIEW jobs.catalog_activity WITH (security_barrier = true) AS"
                   + " SELECT (SELECT max(expires_at) FROM jobs.catalog_leases WHERE expires_at >"
                   + " clock_timestamp()) AS live_until, (SELECT max(stamp) FROM (SELECT"
-                  + " max(last_ok_at) AS stamp FROM jobs.boards UNION ALL SELECT max(updated_at)"
-                  + " FROM jobs.jobs UNION ALL SELECT max(catalog_changed_at) FROM jobs.companies"
-                  + " UNION ALL SELECT max(closed_at) FROM jobs.job_closures) AS stamps) AS"
+                  + " max(last_ok_at) AS stamp FROM jobs.boards UNION ALL SELECT max(j.updated_at)"
+                  + " FROM jobs.jobs j WHERE EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE"
+                  + " p.id = j.id) UNION ALL SELECT max(changed_at) FROM jobs.coverage_roster"
+                  + " UNION ALL SELECT max(catalog_at) FROM jobs.job_closures) AS stamps) AS"
                   + " activity_at");
           s.execute("REVOKE ALL ON jobs.catalog_activity FROM PUBLIC");
           s.execute("GRANT SELECT ON jobs.catalog_activity TO naukri247_api");
@@ -496,6 +512,82 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       }
       jobs.stats = null;
     }
+  }
+
+  @Test
+  void statsAggregatePublishedJobsOnceAndCoalesceRefreshes() throws Exception {
+    jobs.stats = null;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.execute(
+          "INSERT INTO jobs.jobs ("
+              + " company_id, title, work_mode, job_type, country_codes, domains,"
+              + " description_hash, content_hash)"
+              + " SELECT j.company_id, 'plan-fixture-' || gs, 'onsite', 'full-time',"
+              + " ARRAY['IN'], ARRAY['software_it'], '\\x11', '\\x12'"
+              + " FROM generate_series(1, 300) gs"
+              + " CROSS JOIN LATERAL ("
+              + " SELECT company_id FROM jobs.jobs"
+              + " WHERE id IN (SELECT id FROM jobs.published_jobs)"
+              + " LIMIT 1) j");
+      s.execute(
+          "INSERT INTO jobs.job_sources ("
+              + " job_id, board_id, source_job_id, content_hash, last_seen_at)"
+              + " SELECT j.id, b.board_id, 'plan-fixture-' || j.id, '\\x13', now()"
+              + " FROM jobs.jobs j"
+              + " CROSS JOIN LATERAL (SELECT board_id FROM jobs.job_sources LIMIT 1) b"
+              + " WHERE j.title LIKE 'plan-fixture-%'");
+    }
+    try {
+      Long published = db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class);
+      assertEquals(324L, published);
+      var plan =
+          db.query(
+              "EXPLAIN (ANALYZE, FORMAT TEXT) " + Jobs.HERO_SNAPSHOT_SQL,
+              (rs, n) -> rs.getString(1));
+      String text = String.join("\n", plan);
+      assertTrue(text.contains("Aggregate"), text);
+      assertTrue(text.contains("Execution Time"), text);
+      Jobs.heroSnapshotReads.set(0);
+      jobs.stats = null;
+      var start = new CountDownLatch(1);
+      var done = new CountDownLatch(8);
+      var errors = new ConcurrentLinkedQueue<Throwable>();
+      var pool = Executors.newFixedThreadPool(8);
+      for (int i = 0; i < 8; i++) {
+        pool.submit(
+            () -> {
+              try {
+                start.await();
+                jobs.stats();
+              } catch (Throwable err) {
+                errors.add(err);
+              } finally {
+                done.countDown();
+              }
+            });
+      }
+      start.countDown();
+      assertTrue(done.await(15, TimeUnit.SECONDS));
+      pool.shutdown();
+      assertTrue(errors.isEmpty(), String.valueOf(errors));
+      assertEquals(1, Jobs.heroSnapshotReads.get());
+      var stats = JSONObjectUtils.parse(get("/api/stats", null).body());
+      assertEquals(324L, ((Number) stats.get("jobs")).longValue());
+    } finally {
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var s = c.createStatement()) {
+        s.execute("DELETE FROM jobs.jobs WHERE title LIKE 'plan-fixture-%'");
+      }
+      jobs.stats = null;
+      Jobs.heroSnapshotReads.set(0);
+    }
+  }
+
+  private static int countOf(String text, String needle) {
+    int n = 0;
+    for (int at = 0; (at = text.indexOf(needle, at)) >= 0; at += needle.length()) n++;
+    return n;
   }
 
   @Test

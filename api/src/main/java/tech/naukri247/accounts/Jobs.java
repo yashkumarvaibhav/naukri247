@@ -10,6 +10,7 @@ import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
@@ -41,17 +42,19 @@ public class Jobs {
 
   /**
    * One statement, so the hero counts, the qualifying sweep, and catalog activity share a snapshot.
-   * live_until is already limited to an unexpired lease. activity_at is independent of that sweep.
+   * The four counts are one aggregate over published jobs. live_until is already limited to an
+   * unexpired lease. activity_at is independent of that sweep.
    */
   static final String HERO_SNAPSHOT_SQL =
-      "SELECT"
-          + " (SELECT count(*) FROM jobs.published_jobs),"
-          + " (SELECT count(DISTINCT company) FROM jobs.published_jobs),"
-          + " (SELECT count(*) FILTER (WHERE job_type='internship') FROM jobs.published_jobs),"
-          + " (SELECT count(*) FILTER (WHERE job_type='full-time') FROM jobs.published_jobs),"
+      "SELECT c.jobs, c.companies, c.internships, c.full_time,"
           + " (SELECT refreshed_at FROM jobs.catalog_status),"
-          + " (SELECT activity_at FROM jobs.catalog_activity),"
-          + " (SELECT live_until FROM jobs.catalog_activity)";
+          + " a.activity_at, a.live_until"
+          + " FROM ("
+          + "SELECT count(*) AS jobs, count(DISTINCT company) AS companies,"
+          + " count(*) FILTER (WHERE job_type='internship') AS internships,"
+          + " count(*) FILTER (WHERE job_type='full-time') AS full_time"
+          + " FROM jobs.published_jobs) c"
+          + " CROSS JOIN jobs.catalog_activity a";
 
   static final int DESCRIPTION_LIMIT = 20_000;
   static final List<String> TYPES =
@@ -169,29 +172,45 @@ public class Jobs {
 
   volatile Stats stats;
 
+  /** Concurrent cache misses share one refresh. */
+  private final Object statsRefresh = new Object();
+
+  static final AtomicInteger heroSnapshotReads = new AtomicInteger();
+
   Map<String, Object> stats() {
     Stats current = stats;
     Instant now = a.clock.instant();
-    if (current != null && !istDay(current.cachedAt()).equals(istDay(now))) current = null;
-    if (current == null || current.cachedAt().plus(STATS_TTL).isBefore(now)) {
-      try {
-        current = heroSnapshot(now);
-        stats = current;
-      } catch (RuntimeException e) {
-        if (missingCatalogActivity(e)) {
+    if (needsStatsRefresh(current, now)) {
+      synchronized (statsRefresh) {
+        current = stats;
+        now = a.clock.instant();
+        if (needsStatsRefresh(current, now)) {
+          heroSnapshotReads.incrementAndGet();
           try {
-            current = legacySnapshot(now);
+            current = heroSnapshot(now);
             stats = current;
-          } catch (RuntimeException again) {
-            if (current == null) throw again;
+          } catch (RuntimeException e) {
+            if (missingCatalogActivity(e)) {
+              try {
+                current = legacySnapshot(now);
+                stats = current;
+              } catch (RuntimeException again) {
+                if (current == null) throw again;
+              }
+            } else if (current == null) {
+              // Keep serving the last good numbers; with none, the Worker uses its own fallback.
+              throw e;
+            }
           }
-        } else if (current == null) {
-          // Keep serving the last good numbers; with none, the Worker uses its own fallback.
-          throw e;
         }
       }
     }
     return statsJson(current, now);
+  }
+
+  private static boolean needsStatsRefresh(Stats current, Instant now) {
+    if (current == null || !istDay(current.cachedAt()).equals(istDay(now))) return true;
+    return current.cachedAt().plus(STATS_TTL).isBefore(now);
   }
 
   private Stats heroSnapshot(Instant now) {

@@ -71,10 +71,11 @@ The first screen explains where the jobs come from and how users apply. It prese
 catalog activity, direct account entry and Coverage. The hero layout is unchanged: two count lines
 and one quiet status line. While a catalog-writing crawl holds a valid lease the line is
 “Live · scanning employers”. Otherwise it is “Last catalog activity … ago”, from the newest committed
-successful board scan or a real employer, job or closure change. An older API that has no activity
+successful board scan or a real change to a visible job, a published closure, or the published employer roster. An older API that has no activity
 fields still says “Updated X ago” from the qualifying full sweep, and never “Live”. When activity
 fields are present but both times are unknown, the line is “Catalog activity is temporarily unavailable”.
-A saved snapshot keeps its dated saved-list sentence and does not poll. The role-group, collection and
+A saved snapshot starts with its dated saved-list sentence. The open page polls, and replaces that
+sentence and the counts when the aggregate returns. The role-group, collection and
 experience scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
 
 India tech jobs come from the career sites and hiring systems the catalog tracks. Personal matching

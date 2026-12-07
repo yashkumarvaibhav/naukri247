@@ -193,11 +193,16 @@ function catalogNote(stats: HomeStats, now: number): { text: string; title: stri
 function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: number): string {
   if (stats.kind === "snapshot") {
     const visible = snapshot ? visibleSavedJobs(snapshot, now) : [];
-    if (snapshot === null || visible.length === 0) return '<div>Live job totals are temporarily unavailable.</div>';
+    if (snapshot === null || visible.length === 0) {
+      return `<div><strong></strong> <span data-catalog-jobs-label>Live job totals are temporarily unavailable.</span></div>
+          <div data-catalog-companies hidden><strong></strong> companies</div>
+          <div class="meta" data-catalog-status hidden></div>`;
+    }
     const companies = new Set(visible.map((job) => job.company)).size;
     const dated = formatIstDate(snapshot.exportedAt);
-    return `<div><strong>${formatCount(visible.length)}</strong> jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</div>
-          <div><strong>${formatCount(companies)}</strong> companies</div>`;
+    return `<div><strong>${formatCount(visible.length)}</strong> <span data-catalog-jobs-label>jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</span></div>
+          <div data-catalog-companies><strong>${formatCount(companies)}</strong> companies</div>
+          <div class="meta" data-catalog-status hidden></div>`;
   }
   const note = catalogNote(stats, now);
   const { activityAt, liveUntil, updatedAt, telemetry } = stats.stats;
@@ -312,7 +317,7 @@ export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, sta
           <a class="btn primary" href="/signup">Sign up</a>
           <a class="btn" href="/signin">Sign in</a>
         </div>
-        <div class="stats" role="group" aria-label="Job catalog totals"${stats.kind === "snapshot" ? "" : " data-catalog-refresh"}>
+        <div class="stats" role="group" aria-label="Job catalog totals" data-catalog-refresh>
           ${homeTotals(snapshot, stats, now)}
         </div>
       </div>

@@ -58,6 +58,13 @@ export function parseStats(value: unknown): LiveStats | null {
   };
 }
 
+/** The cache stores the normalized object, which always has the activity keys. Trust the telemetry it saved. */
+function storedTelemetry(value: unknown): LiveStats["telemetry"] | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const telemetry = (value as { telemetry?: unknown }).telemetry;
+  return telemetry === "legacy" || telemetry === "current" ? telemetry : null;
+}
+
 function stamp(value: unknown): string | null {
   return typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value)) ? value : null;
 }
@@ -90,6 +97,8 @@ export function edgeStatsStore(): StatsStore {
         if (hit) {
           const body = (await hit.json()) as { stats?: unknown; fetchedAt?: unknown };
           const stats = parseStats(body.stats);
+          const telemetry = storedTelemetry(body.stats);
+          if (stats && telemetry) stats.telemetry = telemetry;
           if (stats && typeof body.fetchedAt === "number" && Number.isFinite(new Date(body.fetchedAt).getTime())) return { stats, fetchedAt: body.fetchedAt };
         }
       } catch { /* fall through to memory */ }
@@ -158,6 +167,8 @@ export const CATALOG_REFRESH_SCRIPT = `(function(){
   var root=document.querySelector("[data-catalog-refresh]");
   if(!root)return;
   var status=root.querySelector("[data-catalog-status]");
+  var label=root.querySelector("[data-catalog-jobs-label]");
+  var companiesLine=root.querySelector("[data-catalog-companies]");
   var counts=root.querySelectorAll("strong");
   var gap=${CATALOG_GAP_MS}, every=${CATALOG_POLL_MS}, last=0, flip=0;
   var fmt=new Intl.NumberFormat("en-IN");
@@ -188,7 +199,12 @@ export const CATALOG_REFRESH_SCRIPT = `(function(){
   function whole(n){return typeof n==="number"&&n>=0&&n<=10000000&&Math.floor(n)===n;}
   function paint(data){
     if(!data||data.unavailable)return;
-    if(whole(data.jobs)&&counts[0]&&counts[0].textContent!==fmt.format(data.jobs))counts[0].textContent=fmt.format(data.jobs);
+    if(whole(data.jobs)&&counts[0]){
+      var jobs=fmt.format(data.jobs);
+      if(counts[0].textContent!==jobs)counts[0].textContent=jobs;
+      if(label)label.textContent="open jobs";
+      if(companiesLine)companiesLine.hidden=false;
+    }
     if(whole(data.companies)&&counts[1]&&counts[1].textContent!==fmt.format(data.companies))counts[1].textContent=fmt.format(data.companies);
     if(!status)return;
     var now=Date.now();
