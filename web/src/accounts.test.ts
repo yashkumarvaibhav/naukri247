@@ -153,6 +153,17 @@ test("jobs activity forwards the session and a prefetch purpose without a query"
   assert.equal(seen?.get("x-csrf-token"), "fixture-token");
   assert.equal(seen?.get("sec-purpose"), "prefetch");
   assert.equal(seen?.get("purpose"), "prefetch");
+  assert.equal(seen?.get("x-naukri247-usage-probe"), null);
+  const probe = "11111111-1111-1111-1111-111111111111";
+  let bound: Headers | undefined;
+  const boundResponse = await forwardAccount(new Request(origin + path, {
+    method: "POST", body: "{}", headers: { ...headers, "x-naukri247-usage-probe": probe },
+  }), env, async (_url, init) => {
+    bound = new Headers(init?.headers);
+    return new Response(null, { status: 204 });
+  });
+  assert.equal(boundResponse.status, 204);
+  assert.equal(bound?.get("x-naukri247-usage-probe"), probe);
   const read = await forwardAccount(new Request(origin + path, { headers: { cookie: headers.cookie } }), env, async () => Response.json({ enabled: false, collectionEnabled: false }));
   assert.equal(read.status, 200);
   assert.equal(read.headers.get("cache-control"), "private, no-store");

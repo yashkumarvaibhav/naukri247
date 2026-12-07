@@ -24,8 +24,10 @@ the code is and which tests prove it. Auditors check it against the code._
   write, withdrawal between the coverage read and the 1/7/30 counts, account deletion, 45-day
   expiry, a beat hole versus a measured zero, a failed intake versus a measured zero, a
   collection-start value that survives beat deletion, a restored opt-in that does not record until
-  a fresh opt-in, a broken activity route while the database probe succeeds, a delivered quiet day
-  whose synthetic witness is excluded, and owner versus ordinary access including the overview header.
+  a fresh opt-in, a broken activity route while the database probe succeeds, a failed canary while an
+  ordinary heartbeat commits, a committed canary acknowledged after a lost response, a delivered
+  quiet day whose synthetic witness is excluded from the usage and owner counts, and owner versus
+  ordinary access including the overview header.
   `ops/tests/test-backup-roundtrip.sh` covers unconditional excludes, retained consent, start
   marker and witness marker, omitted generation, and an empty restore. `admin.test.ts`,
   `http.test.ts`, `accounts.test.ts`, `profile.test.ts`, `browser/admin-dashboard.spec.ts` and

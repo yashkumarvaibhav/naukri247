@@ -52,7 +52,7 @@ class UsageActivityController {
     var body = MatchingJobsController.input(request, "invalid_usage", "usage_request_too_large");
     if (body == null || !body.isObject() || body.size() != 0) throw invalid();
     try {
-      usage.record(AccountController.session(request));
+      usage.record(AccountController.session(request), request.getHeader(UsageActivity.PROBE));
     } catch (DataAccessException e) {
       usage.noteIntakeFailure();
       return noContent();

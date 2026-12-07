@@ -125,7 +125,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
-  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
+  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "x-naukri247-usage-probe", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : 8192;

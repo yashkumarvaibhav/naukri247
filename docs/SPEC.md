@@ -986,7 +986,11 @@ account list, no catalog row, no write action and no new cookie.
   insert and then, when `NAUKRI247_USAGE_ACTIVITY_ROUTE` is the public origin, asks that Worker to
   deliver one authenticated opt-in request. A direct insert for an account with no matching consent
   does not write a heartbeat and cannot close a day. A heartbeat is written only when that request
-  reaches the collector for an account whose opt-in matches the current generation. The synthetic
+  reaches the collector for an account whose opt-in matches the current generation. The scheduled
+  request stores an id on the synthetic witness and sends that id with the request. The collector
+  acknowledges the id only when this witness's request commits. Another account's heartbeat does
+  not acknowledge it. A committed acknowledgement still counts when the HTTP response is lost. If
+  this request never commits, the check records a gap. The synthetic
   witness used for the check is excluded from DAU, WAU, MAU and the owner account totals. Its
   marker is kept in the logical backup so a restore still excludes that account; its activity rows
   are omitted with the other activity rows. A known failure, including a Worker that does not

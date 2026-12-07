@@ -4,9 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.*;
+import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.*;
@@ -602,16 +608,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         exchange -> {
           byte[] body = exchange.getRequestBody().readAllBytes();
           var headers = exchange.getRequestHeaders();
-          var forward =
-              HttpRequest.newBuilder(
-                      URI.create("http://127.0.0.1:" + port + "/api/account/usage-activity"))
-                  .timeout(Duration.ofSeconds(5))
-                  .header("Cookie", headers.getFirst("Cookie"))
-                  .header("Origin", headers.getFirst("Origin"))
-                  .header("Content-Type", "application/json")
-                  .header("X-CSRF-Token", headers.getFirst("X-CSRF-Token"))
-                  .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-                  .build();
+          var forward = activityRequest(headers, body);
           try {
             var response = http.send(forward, HttpResponse.BodyHandlers.discarding());
             exchange.sendResponseHeaders(response.statusCode(), -1);
@@ -667,10 +664,246 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
               """,
               Integer.class));
       int people = db.queryForObject("SELECT count(*) FROM app.users", Integer.class);
-      assertEquals(people - 1L, num(obj(body.get("accounts")).get("verified")));
+      var accounts = obj(body.get("accounts"));
+      assertEquals(people - 1L, num(accounts.get("verified")));
+      LocalDate today = LocalDate.ofInstant(clock.instant(), UsageActivity.IST);
+      assertEquals(
+          peopleIn("last_login_at", today.minusDays(6), today, false),
+          num(obj(accounts.get("signInActivity")).get("days7")));
+      assertEquals(
+          peopleIn("last_login_at", today.minusDays(29), today, false),
+          num(obj(accounts.get("signInActivity")).get("days30")));
+      assertEquals(
+          peopleIn("email_verified_at", today.minusDays(6), today, false),
+          num(obj(accounts.get("newVerified")).get("days7")));
+      assertEquals(
+          peopleIn("email_verified_at", today.minusDays(29), today, false),
+          num(obj(accounts.get("newVerified")).get("days30")));
+      assertEquals(
+          peopleIn("last_login_at", today.minusDays(6), today, true),
+          num(obj(accounts.get("signInActivity")).get("days7")) + 1);
+      assertEquals(
+          peopleIn("last_login_at", today.minusDays(29), today, true),
+          num(obj(accounts.get("signInActivity")).get("days30")) + 1);
+      assertEquals(
+          peopleIn("email_verified_at", today.minusDays(6), today, true),
+          num(obj(accounts.get("newVerified")).get("days7")) + 1);
+      assertEquals(
+          peopleIn("email_verified_at", today.minusDays(29), today, true),
+          num(obj(accounts.get("newVerified")).get("days30")) + 1);
     } finally {
       worker.stop(0);
     }
+  }
+
+  @Test
+  void failedCanaryRecordsAGapWhileAnOrdinaryHeartbeatCommits() throws Exception {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-08T10:00:00Z");
+    long ordinary = insert("ordinary");
+    var session = accounts.transaction(() -> accounts.issueSession(ordinary));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    var arrived = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    HttpServer broken = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    broken.createContext(
+        "/api/account/usage-activity",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          arrived.countDown();
+          try {
+            if (!release.await(10, TimeUnit.SECONDS)) exchange.sendResponseHeaders(500, -1);
+            else exchange.sendResponseHeaders(404, -1);
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            exchange.sendResponseHeaders(500, -1);
+          }
+          exchange.close();
+        });
+    broken.start();
+    var calls = Executors.newSingleThreadExecutor();
+    try {
+      var pending =
+          calls.submit(
+              () ->
+                  usage.proveRoute(
+                      URI.create("http://127.0.0.1:" + broken.getAddress().getPort())));
+      assertTrue(arrived.await(10, TimeUnit.SECONDS));
+      assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+      assertEquals(
+          1, db.queryForObject("SELECT count(*) FROM app.usage_collection_beats", Integer.class));
+      release.countDown();
+      var proof = pending.get(10, TimeUnit.SECONDS);
+      assertTrue(proof.probeOk());
+      assertFalse(proof.delivered());
+      assertEquals(
+          1, db.queryForObject("SELECT count(*) FROM app.usage_intake_gaps", Integer.class));
+      assertEquals(
+          0,
+          db.queryForObject(
+              """
+              SELECT count(*) FROM app.usage_intake_canary
+              WHERE acknowledged_at IS NOT NULL
+              """,
+              Integer.class));
+      long owner = insert("gapowner");
+      setOwner(owner);
+      var ownerSession = accounts.transaction(() -> accounts.issueSession(owner));
+      cover(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9));
+      clock.instant = Instant.parse("2026-12-08T18:40:00Z");
+      usage.maintain();
+      var day = usageOf(overview(ownerSession.token()));
+      assertEquals("missing", obj(day.get("dau")).get("status"));
+      assertFalse(obj(day.get("dau")).containsKey("count"));
+    } finally {
+      release.countDown();
+      calls.shutdown();
+      calls.awaitTermination(10, TimeUnit.SECONDS);
+      broken.stop(0);
+    }
+  }
+
+  @Test
+  void committedCanaryIsAcknowledgedWhenTheResponseIsLost() throws Exception {
+    enableCollection();
+    clock.instant = Instant.parse("2026-12-08T12:00:00Z");
+    try (ServerSocket listen = new ServerSocket()) {
+      listen.setReuseAddress(true);
+      listen.bind(new InetSocketAddress("127.0.0.1", 0));
+      listen.setSoTimeout(10_000);
+      var done = new CountDownLatch(1);
+      var failure = new Exception[1];
+      var server =
+          new Thread(
+              () -> {
+                try (Socket socket = listen.accept()) {
+                  socket.setSoTimeout(5_000);
+                  byte[] request = readHttpRequest(socket.getInputStream());
+                  int split = headerEnd(request);
+                  int length = contentLength(request, split);
+                  var headers = httpHeaders(request, split);
+                  byte[] body = Arrays.copyOfRange(request, split + 4, split + 4 + length);
+                  int status =
+                      http.send(
+                              activityRequest(headers, body),
+                              HttpResponse.BodyHandlers.discarding())
+                          .statusCode();
+                  if (status != 204) failure[0] = new AssertionError("collector status " + status);
+                } catch (Exception error) {
+                  failure[0] = error;
+                } finally {
+                  done.countDown();
+                }
+              });
+      server.start();
+      try {
+        int gaps = db.queryForObject("SELECT count(*) FROM app.usage_intake_gaps", Integer.class);
+        var proof = usage.proveRoute(URI.create("http://127.0.0.1:" + listen.getLocalPort()));
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        if (failure[0] != null) throw failure[0];
+        assertTrue(proof.probeOk());
+        assertTrue(proof.delivered());
+        assertEquals(
+            gaps, db.queryForObject("SELECT count(*) FROM app.usage_intake_gaps", Integer.class));
+        assertEquals(
+            1,
+            db.queryForObject(
+                """
+                SELECT count(*) FROM app.usage_intake_canary
+                WHERE acknowledged_at IS NOT NULL
+                """,
+                Integer.class));
+        assertEquals(
+            1,
+            db.queryForObject(
+                """
+                SELECT count(*) FROM app.usage_activity_days d
+                JOIN app.usage_intake_canary c ON c.user_id = d.user_id
+                """,
+                Integer.class));
+        assertEquals(
+            0,
+            db.queryForObject(
+                """
+                SELECT count(*) FROM app.usage_activity_days d
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = d.user_id)
+                """,
+                Integer.class));
+      } finally {
+        server.join(2_000);
+      }
+    }
+  }
+
+  byte[] readHttpRequest(InputStream in) throws IOException {
+    var raw = new ByteArrayOutputStream();
+    byte[] buf = new byte[1024];
+    while (true) {
+      byte[] seen = raw.toByteArray();
+      int split = headerEnd(seen);
+      if (split >= 0 && seen.length >= split + 4 + contentLength(seen, split)) return seen;
+      int n = in.read(buf);
+      if (n < 0) throw new IOException("closed before the request finished");
+      raw.write(buf, 0, n);
+    }
+  }
+
+  static int headerEnd(byte[] raw) {
+    for (int i = 0; i + 3 < raw.length; i++) {
+      if (raw[i] == '\r' && raw[i + 1] == '\n' && raw[i + 2] == '\r' && raw[i + 3] == '\n')
+        return i;
+    }
+    return -1;
+  }
+
+  static int contentLength(byte[] raw, int split) {
+    for (String line : new String(raw, 0, split, StandardCharsets.ISO_8859_1).split("\r\n")) {
+      int colon = line.indexOf(':');
+      if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase("content-length"))
+        return Integer.parseInt(line.substring(colon + 1).trim());
+    }
+    throw new IllegalArgumentException("missing content-length");
+  }
+
+  static com.sun.net.httpserver.Headers httpHeaders(byte[] raw, int split) {
+    var headers = new com.sun.net.httpserver.Headers();
+    for (String line : new String(raw, 0, split, StandardCharsets.ISO_8859_1).split("\r\n")) {
+      int colon = line.indexOf(':');
+      if (colon > 0) headers.add(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
+    }
+    return headers;
+  }
+
+  HttpRequest activityRequest(com.sun.net.httpserver.Headers headers, byte[] body) {
+    var builder =
+        HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + port + "/api/account/usage-activity"))
+            .timeout(Duration.ofSeconds(5))
+            .header("Cookie", headers.getFirst("Cookie"))
+            .header("Origin", headers.getFirst("Origin"))
+            .header("Content-Type", "application/json")
+            .header("X-CSRF-Token", headers.getFirst("X-CSRF-Token"));
+    String probe = headers.getFirst(UsageActivity.PROBE);
+    if (probe != null) builder.header(UsageActivity.PROBE, probe);
+    return builder.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+  }
+
+  int peopleIn(String column, LocalDate start, LocalDate end, boolean includeCanary) {
+    if (!column.equals("last_login_at") && !column.equals("email_verified_at"))
+      throw new IllegalArgumentException(column);
+    return db.queryForObject(
+        """
+        SELECT count(*) FROM app.users AS u
+        WHERE (timezone('Asia/Kolkata', u.%s))::date BETWEEN ? AND ?
+          AND (CAST(? AS boolean) OR NOT EXISTS (
+            SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id))
+        """
+            .formatted(column),
+        Integer.class,
+        Date.valueOf(start),
+        Date.valueOf(end),
+        includeCanary);
   }
 
   @Test

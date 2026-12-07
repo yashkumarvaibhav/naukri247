@@ -48,9 +48,13 @@ CREATE TABLE app.usage_collection_start (
 );
 
 -- Synthetic route witness. Not a person, and not included in DAU, WAU or MAU.
+-- probe_id is the scheduled request currently in flight. acknowledged_at is set only when
+-- that request commits in the collector. Another account's heartbeat does not set it.
 CREATE TABLE app.usage_intake_canary (
     id boolean PRIMARY KEY DEFAULT true CHECK (id),
-    user_id bigint NOT NULL UNIQUE REFERENCES app.users (id) ON DELETE CASCADE
+    user_id bigint NOT NULL UNIQUE REFERENCES app.users (id) ON DELETE CASCADE,
+    probe_id uuid,
+    acknowledged_at timestamptz
 );
 
 REVOKE ALL ON

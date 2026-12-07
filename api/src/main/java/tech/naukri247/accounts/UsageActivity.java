@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,6 +48,7 @@ public class UsageActivity {
   static final String PROPERTY = "NAUKRI247_USAGE_ACTIVITY_COLLECTION";
   static final String ROUTE = "NAUKRI247_USAGE_ACTIVITY_ROUTE";
   static final String CANARY_EMAIL = "usage-canary@example.test";
+  static final String PROBE = "X-Naukri247-Usage-Probe";
   static final ZoneId IST = AdminOverview.IST;
   static final Duration MAX_GAP = Duration.ofMinutes(25);
   static final int RETENTION_DAYS = 45;
@@ -128,6 +130,10 @@ public class UsageActivity {
    * The user row lock serializes this insert with withdrawal and account deletion.
    */
   void record(String token) {
+    record(token, null);
+  }
+
+  void record(String token, String probe) {
     accounts.transaction(
         () -> {
           long id = accounts.session(token, true).user().id();
@@ -137,7 +143,10 @@ public class UsageActivity {
           writeActivity(id, day);
           var seam = afterInsert;
           if (seam != null) seam.run();
-          if (consented(id)) noteIntakeSuccess();
+          if (consented(id)) {
+            noteIntakeSuccess();
+            acknowledgeProbe(id, probe);
+          }
           return null;
         });
   }
@@ -289,6 +298,17 @@ public class UsageActivity {
     Accounts.Session session = openCanary();
     String origin = environment.getProperty("NAUKRI247_PUBLIC_ORIGIN", "");
     if (origin.isBlank() || session == null) return false;
+    UUID probe = UUID.randomUUID();
+    int marked =
+        accounts.db.update(
+            """
+            UPDATE app.usage_intake_canary
+            SET probe_id = CAST(? AS uuid), acknowledged_at = NULL
+            WHERE user_id = ?
+            """,
+            probe.toString(),
+            session.user().id());
+    if (marked != 1) return false;
     HttpRequest request =
         HttpRequest.newBuilder(route.resolve("/api/account/usage-activity"))
             .timeout(Duration.ofSeconds(5))
@@ -296,27 +316,50 @@ public class UsageActivity {
             .header("Origin", origin)
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", accounts.csrf(session.token()))
+            .header(PROBE, probe.toString())
             .POST(HttpRequest.BodyPublishers.ofString("{}"))
             .build();
-    int before = beatCount();
     try {
       http.send(request, HttpResponse.BodyHandlers.discarding());
     } catch (IOException failure) {
-      return beatCount() > before;
+      return acknowledged(probe);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
-      return beatCount() > before;
+      return acknowledged(probe);
     }
-    // The beat is written only after this request reaches an opted-in collector call.
-    // A status that does not survive the Worker hop is not a failed delivery.
-    return beatCount() > before;
+    // Only this probe's acknowledgement counts, including when the response never returns.
+    return acknowledged(probe);
   }
 
-  private int beatCount() {
-    Integer count =
+  private boolean acknowledged(UUID probe) {
+    return Boolean.TRUE.equals(
         accounts.db.queryForObject(
-            "SELECT count(*) FROM app.usage_collection_beats", Integer.class);
-    return count == null ? 0 : count;
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM app.usage_intake_canary
+              WHERE probe_id = CAST(? AS uuid) AND acknowledged_at IS NOT NULL)
+            """,
+            Boolean.class,
+            probe.toString()));
+  }
+
+  private void acknowledgeProbe(long user, String probe) {
+    if (probe == null || probe.isBlank()) return;
+    UUID id;
+    try {
+      id = UUID.fromString(probe.trim());
+    } catch (IllegalArgumentException invalid) {
+      return;
+    }
+    accounts.db.update(
+        """
+        UPDATE app.usage_intake_canary
+        SET acknowledged_at = ?
+        WHERE user_id = ? AND probe_id = CAST(? AS uuid)
+        """,
+        accounts.now(),
+        user,
+        id.toString());
   }
 
   /** Opens the synthetic witness and returns the session the Worker must forward. */
