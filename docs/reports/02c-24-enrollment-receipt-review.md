@@ -4,6 +4,7 @@
 
 - Branch `task/02c-24-enrollment-receipt-review` starts from `9181a832d782de4b66085eb99b1359ece9425655`.
 - Saved qualifying receipts were reconciled offline. The ledger and the checkpoint replay both have 635 unique qualifying keys.
+- Reconciler and fixtures are `4887aea91da5e4458d006585847df4ae30c21d18`. Crawler Actions passed on that SHA.
 - No seed row, live check, enrollment, or production command was run.
 - The detailed shortlist stays in the orchestration workspace. This report has the counts and the short status lists.
 
@@ -76,4 +77,4 @@ Each pointer names the ledger key, the checkpoint source, the location file or `
 
 The local command was `go run ./cmd/naukri247-receipt-review` against the ledger, the `02c-17` reconciliation CSV, the `37144ea` seed, the checkpoint archive, the 02c-16 checkpoint, the two robots result files, the redirect and sample location files, the saved Recruitee role files, wave-03, the wave-04 manifest, and the identity CSVs. It printed `qualified` 635 and `replay_match` true.
 
-Crawler Actions is the test run for this branch. The run URL is filled in after the push.
+**Crawler passed** on `4887aea91da5e4458d006585847df4ae30c21d18`. `gh run view 47757251531` reports `success`. The job `crawler / test` completed vet, staticcheck, gosec, govulncheck, `go test -race`, and the Linux amd64 and arm64 builds. [Crawler Actions run 47757251531](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47757251531). This report is a later docs commit. `crawler/` is unchanged since that SHA.
