@@ -147,6 +147,7 @@ jobs:
           NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
           install -d -m 0700 "$RUNNER_TEMP/naukri247-outage-catalog"
           NAUKRI247_OUTAGE_CATALOG_ENABLED=true STATE_DIRECTORY="$RUNNER_TEMP/naukri247-outage-catalog" \
+          NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only \
           NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer --naukri247.outage-catalog.poll-delay=PT1S > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do

@@ -190,7 +190,8 @@ function rangeLabel(window: DateWindow): string {
 }
 
 function kpi(id: string, label: string, value: string, unit: string, range: string): string {
-  return `<article class="kpi" aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(label)}</h2><p class="kpi-value">${escapeHtml(value)}</p><p class="kpi-unit">${escapeHtml(unit)}</p><p class="kpi-range">${escapeHtml(range)}</p></article>`;
+  const valueClass = /[A-Za-z]/.test(value) ? "kpi-value kpi-text" : "kpi-value";
+  return `<article class="kpi" aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(label)}</h2><p class="${valueClass}">${escapeHtml(value)}</p><p class="kpi-unit">${escapeHtml(unit)}</p><p class="kpi-range">${escapeHtml(range)}</p></article>`;
 }
 
 function numberOrUnavailable(value: number | null): string {
@@ -202,8 +203,14 @@ function signupChart(overview: OwnerOverview): string {
   const max = Math.max(1, ...rows.map((row) => row.count));
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   const empty = total === 0 ? `<p class="owner-empty">No new verified accounts in these 30 IST days.</p>` : "";
-  const body = rows.map((row) => `<tr><th scope="row"><time datetime="${row.date}">${escapeHtml(civilLabel(row.date))}</time></th><td><span class="signup-bar" style="--n:${row.count};--max:${max}"></span><span class="signup-count">${COUNTS.format(row.count)}</span></td></tr>`).join("");
-  return `<section class="owner-panel" aria-labelledby="signup-chart"><h2 id="signup-chart">New verified accounts by day</h2><p class="owner-note">${escapeHtml(rangeLabel(overview.windows.days30))}. Each row is one IST calendar day.</p>${empty}<table class="signup-chart" data-signup-days="${rows.length}"><caption class="sr-only">New verified accounts for each IST day from ${escapeHtml(civilLabel(overview.windows.days30.start))} to ${escapeHtml(civilLabel(overview.windows.days30.end))}.</caption><thead><tr><th scope="col">IST day</th><th scope="col">New verified accounts</th></tr></thead><tbody>${body}</tbody></table></section>`;
+  const body = rows.map((row) => {
+    const parts = civilParts(row.date);
+    const month = parts === null ? "" : (MONTHS[parts.month - 1] ?? "");
+    const day = parts === null ? row.date : String(parts.day);
+    const when = parts === null ? row.date : `${parts.day} ${month}`;
+    return `<tr><th scope="row"><time datetime="${row.date}"><span class="signup-full sr-only">${escapeHtml(civilLabel(row.date))}</span><span class="signup-day" aria-hidden="true">${escapeHtml(day)}</span><span class="signup-when" aria-hidden="true">${escapeHtml(when)}</span></time></th><td><span class="signup-count">${COUNTS.format(row.count)}</span><span class="signup-plot"><span class="signup-bar" style="--n:${row.count};--max:${max}"></span></span></td></tr>`;
+  }).join("");
+  return `<section class="owner-panel" aria-labelledby="signup-chart"><h2 id="signup-chart">New verified accounts by day</h2><p class="owner-note">${escapeHtml(rangeLabel(overview.windows.days30))}. Each entry is one IST calendar day.</p>${empty}<table class="signup-chart" data-signup-days="${rows.length}"><caption class="sr-only">New verified accounts for each IST day from ${escapeHtml(civilLabel(overview.windows.days30.start))} to ${escapeHtml(civilLabel(overview.windows.days30.end))}.</caption><thead><tr><th scope="col">IST day</th><th scope="col">New verified accounts</th></tr></thead><tbody>${body}</tbody></table></section>`;
 }
 
 function donut(catalog: OwnerCatalog): string {

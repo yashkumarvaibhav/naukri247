@@ -581,11 +581,14 @@ The title is **Owner dashboard**. KPI cards show the value, the unit and the tim
 - **Sign-in activity, 7 days** and **Sign-in activity, 30 days** — accounts by their latest recorded sign-in, not sessions
 - **Published jobs**, **Companies with a published job**, **Companies tracked** and **Catalog freshness**
 
-A missing catalog value says **Unavailable**. When the published catalog cannot be read at all, account
+A missing catalog value says **Unavailable**. The word and a populated freshness time stay on one line
+in both themes. When the published catalog cannot be read at all, account
 cards stay and a separate note says **Published catalog is temporarily unavailable**. Full-time and
 internship counts sit under the cards when both numbers are present.
 
-**New verified accounts by day** is a chart of the 30 IST dates. Each day keeps its count in the table.
+**New verified accounts by day** is a chart of the 30 IST dates. Each day keeps its exact count in the
+table. At 360 px the days are a compact grid. From 720 px the bars share one baseline and the date
+ticks stay horizontal.
 A window with no new accounts also says **No new verified accounts in these 30 IST days**.
 
 **Boards by hiring system** is a labelled donut. The centre and the legend use the sum of tracked
@@ -599,7 +602,7 @@ coverage roster do not include the onboarding queue.
 
 An ordinary account sees **This page isn't available** and **This page isn't available for this
 account**, with **Browse jobs**. That page does not say “owner” and does not show metrics. When the
-read fails, the page says **The owner dashboard is temporarily unavailable** and offers **Try again**.
+read fails, or the overview body is rejected or interrupted, the page says **The owner dashboard is temporarily unavailable** and offers **Try again**. The partial body is not shown.
 
 ## 10. Application tracker (U-14 and U-15)
 

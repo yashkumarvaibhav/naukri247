@@ -2,8 +2,10 @@
 
 ## Progress
 
-- The dashboard and its tests are on `task/admin-v1-dashboard` at `0f1eac17c96aa958f4a97e3707a556b625c735bc`.
-- API and web task runs for that commit succeeded. This file records those runs. It does not merge or release.
+- Audit fixes for the account snapshot, the interrupted overview body, and the chart and freshness layout
+  are on `task/admin-v1-dashboard`. The exact code SHA, Actions runs and captures are filled in below
+  once those runs finish.
+- This file does not merge or release.
 
 ## What changed
 
@@ -41,9 +43,15 @@ keep a tombstone. Opening the dashboard extends the session's last-seen time and
 `last_login_at`. The onboarding queue is not part of the catalog figures. A catalog field that cannot
 be read is null and the page says Unavailable. The page returns aggregates and timestamps only.
 
-The chart labels each IST day. At 360 px the days are rows. From 720 px they are vertical bars. The
-donut legend states each hiring system's exact count out of the tracked-board total. An empty roster
-says there are no tracked boards. A failed read has its own unavailable state.
+The verified total, both sign-in windows and the 30 signup days are one repeatable-read snapshot. A
+deletion that commits during that read cannot make the signup series disagree with the current total.
+Catalog reads stay outside the snapshot. A rejected, interrupted or malformed overview body is the
+private unavailable page, and the partial body is not shown.
+
+The chart keeps every IST day's exact count. At 360 px the days are a compact grid. From 720 px the
+bars share one baseline and the date ticks stay horizontal. Freshness times and the Unavailable label
+stay on one line. The donut legend states each hiring system's exact count out of the tracked-board
+total. An empty roster says there are no tracked boards. A failed read has its own unavailable state.
 
 ## How to run
 
@@ -54,22 +62,16 @@ the synthetic value `424242424242`. No production database is used.
 
 ## Screenshots
 
-The production-connected browser job writes these files and uploads them as
-`naukri247-admin-dashboard-0f1eac17c96aa958f4a97e3707a556b625c735bc`:
-
-- `admin-dashboard-dark-mobile-360.png`
-- `admin-dashboard-light-mobile-360.png`
-- `admin-dashboard-dark-desktop-1280.png`
-- `admin-dashboard-light-desktop-1280.png`
-
-[Screenshot artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698287/artifacts/16026672164)
+The production-connected browser job writes one capture for each theme, width and freshness state.
+The names are `admin-dashboard-{dark|light}-{mobile-360|desktop-1280}-{unavailable|populated}.png`.
+Each capture uses several IST signup days. `unavailable` shows the freshness label Unavailable.
+`populated` shows `2026-12-06 13:45 IST`.
 
 ## Commit and CI
 
-Tested commit: `0f1eac17c96aa958f4a97e3707a556b625c735bc` on `task/admin-v1-dashboard`.
-
-- [Web task run 47738698314](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698314) succeeded, including typecheck and the worker unit tests.
-- [API task run 47738698287](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47738698287) succeeded. The first attempt passed the API suites and the owner-dashboard browser checks. One existing For you desktop check failed to find a match score after a profile save. The rerun of that job succeeded, and the screenshot artifact above is from that green run.
+The audit-fix commit on `task/admin-v1-dashboard` is the code under test. Its Actions runs and the
+screenshot artifact are recorded after those runs finish. The previous green runs, at
+`0f1eac17c96aa958f4a97e3707a556b625c735bc`, were web `47738698314` and API `47738698287`.
 
 No production database, merge, or release was used.
 

@@ -146,8 +146,44 @@ public class CiServer {
                       now,
                       now);
                 }
+                var zone = java.time.ZoneId.of("Asia/Kolkata");
+                var today = java.time.LocalDate.now(zone);
+                db.update("DELETE FROM app.users WHERE email LIKE 'dashboard-day-%@example.test'");
+                for (int offset : new int[] {0, 1, 3, 8, 15, 22}) {
+                  var at =
+                      java.sql.Timestamp.from(
+                          today.minusDays(offset).atTime(12, 0).atZone(zone).toInstant());
+                  db.update(
+                      """
+                      INSERT INTO app.users(
+                        email,email_verified_at,username,full_name,created_at,last_login_at)
+                      VALUES (?,?,?,?,?,?)
+                      """,
+                      "dashboard-day-" + offset + "@example.test",
+                      at,
+                      "dash.d" + offset,
+                      "Dashboard Day",
+                      at,
+                      at);
+                }
                 return accounts.issueSession(SyntheticOwner.ID).token();
               });
+        };
+    PROVIDERS.catalogFreshness =
+        populated -> {
+          try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+              var sql = crawler.createStatement()) {
+            sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'admin-dashboard-fixture'");
+            if (populated)
+              sql.execute(
+                  """
+                  INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+                  VALUES (timestamptz '2026-12-06 08:15:00+00', timestamptz '2026-12-06 08:15:00+00',
+                          timestamptz '2026-12-06 08:15:00+00', 'admin-dashboard-fixture')
+                  """);
+          } catch (Exception ex) {
+            throw new IllegalStateException("catalog freshness fixture failed");
+          }
         };
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);

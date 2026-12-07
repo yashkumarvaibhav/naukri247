@@ -9,12 +9,16 @@ the code is and which tests prove it. Auditors check it against the code._
   `AdminOverview` and `AdminController` return aggregate account and published-catalog values with
   `private, no-store`. `/admin` in the Worker renders the KPI cards, 30-day IST signup chart and hiring-system
   donut, and uses the existing sign-in route. Missing, invalid, ordinary, expired and revoked access is denied.
-  A client header or query does not grant access.
+  A client header or query does not grant access. Account totals, sign-in activity and the 30 signup
+  days are one repeatable-read snapshot. A rejected or interrupted overview body is the private
+  unavailable page.
 - **Tests.** `OwnerId` and `AdminOverviewIntegrationTest` cover the access codes, cache headers, IST window
-  boundaries and account deletion. `GatewaySecurityTest` covers the gateway on `/api/admin/overview`.
-  `admin.test.ts`, `accounts.test.ts` and `http.test.ts` cover the parser, private HTML and the cookie-only
-  read. `browser/admin-dashboard.spec.ts` covers signed-out redirect, the ordinary-account page, and the
-  desktop and 360 px owner views in both themes. Synthetic owner id `424242424242` is CI-only.
+  boundaries, account deletion, and a committed deletion between the two account reads.
+  `GatewaySecurityTest` covers the gateway on `/api/admin/overview`.
+  `admin.test.ts`, `accounts.test.ts` and `http.test.ts` cover the parser, private HTML, the cookie-only
+  read, and an interrupted overview body. `browser/admin-dashboard.spec.ts` covers signed-out redirect,
+  the ordinary-account page, and 360 px and 1280 px in both themes with multi-day signups, an unavailable
+  freshness value and a populated freshness value. Synthetic owner id `424242424242` is CI-only.
   [Task report](reports/admin-v1-dashboard.md)
 
 ## 22d — Scroll-led public homepage

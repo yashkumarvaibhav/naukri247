@@ -943,7 +943,9 @@ account list, no catalog row, no write action and no new cookie.
   `/signin?next=%2Fadmin`. A query on `/admin` is discarded before the read.
 - **Cache.** The API and the Worker send `Cache-Control: private, no-store` on the overview and on its
   errors, and on the dashboard HTML, including denied and unavailable pages. API responses vary on
-  `Cookie` and send `Referrer-Policy: no-referrer`. Dashboard HTML does the same.
+  `Cookie` and send `Referrer-Policy: no-referrer`. Dashboard HTML does the same. A rejected,
+  interrupted or malformed overview body is that private unavailable page. The partial body is not
+  shown.
 - **Windows.** Dates are inclusive Asia/Kolkata calendar dates. Seven days is today and the previous six
   dates. Thirty days is today and the previous twenty-nine dates. A timestamp belongs to the IST date of
   that instant. The response includes the window start and end, `generatedAt`, and `timezone`
@@ -954,8 +956,11 @@ account list, no catalog row, no write action and no new cookie.
   (`last_login_at`) falls in the window. It is not a session count: extra, expired or revoked sessions
   do not add an account, and opening the dashboard does not change `last_login_at`. Deleting an account
   removes it from the current total, every signup day and sign-in activity. These aggregates keep no
-  tombstone. The daily series always has one count for each of the 30 IST dates, including zeros. The
-  7-day new-account total is the sum of the latest seven days. The 30-day total is the sum of the series.
+  tombstone. The verified total, both sign-in windows and the 30 signup days are read from one
+  PostgreSQL snapshot, so a deletion that commits during that read cannot put a signup day ahead of
+  the current total. The daily series always has one count for each of the 30 IST dates, including
+  zeros. The 7-day new-account total is the sum of the latest seven days. The 30-day total is the sum
+  of the series.
 - **Catalog.** Published jobs, companies with a published job, full-time, internships and catalog
   freshness use the same relations as `GET /api/stats`. Companies tracked and boards by hiring system use
   `jobs.published_coverage_boards`, the same relation as `GET /api/coverage`. The board total is the sum

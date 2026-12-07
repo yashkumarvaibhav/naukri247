@@ -83,6 +83,9 @@ test("dashboard states keep exact counts and omit personal data", () => {
   assert.match(ready, /1 Dec 2026 – 7 Dec 2026 IST/);
   assert.match(ready, /8 Nov 2026 – 7 Dec 2026 IST/);
   assert.equal(ready.match(/<time /g)?.length, 30);
+  assert.equal(ready.match(/class="signup-count"/g)?.length, 30);
+  assert.match(ready, /class="signup-full sr-only">7 Dec 2026/);
+  assert.match(ready, /class="kpi-value kpi-text">2026-12-07 13:45 IST/);
   assert.match(ready, /data-signup-days="30"/);
   assert.equal(ready.includes("No new verified accounts"), false);
   assert.match(ready, /Published jobs/);
@@ -96,6 +99,9 @@ test("dashboard states keep exact counts and omit personal data", () => {
   zero.accounts.newVerified = { days7: 0, days30: 0 };
   zero.accounts.signupsByDay = zero.accounts.signupsByDay.map((row) => ({ ...row, count: 0 }));
   assert.match(ownerDashboardMain({ kind: "ready", overview: zero }), /No new verified accounts in these 30 IST days/);
+  const missingFreshness = structuredClone(sample());
+  if (missingFreshness.catalog) missingFreshness.catalog.updatedAt = null;
+  assert.match(ownerDashboardMain({ kind: "ready", overview: missingFreshness }), /class="kpi-value kpi-text">Unavailable/);
   const bare = structuredClone(sample());
   bare.catalog = null;
   const unavailableCatalog = ownerDashboardMain({ kind: "ready", overview: bare });

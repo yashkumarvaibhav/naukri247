@@ -675,13 +675,13 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       view = { kind: "denied" };
       status = 403;
     } else if (upstream?.ok) {
-      const text = await upstream.text();
-      if (text.length <= 64_000) {
-        try {
+      try {
+        const text = await upstream.text();
+        if (text.length <= 64_000) {
           const parsed = parseOwnerOverview(JSON.parse(text));
           if (parsed) { view = { kind: "ready", overview: parsed }; status = 200; }
-        } catch { /* the raw body is never rendered */ }
-      }
+        }
+      } catch { /* a rejected, interrupted or malformed body is never rendered */ }
     }
     const response = htmlResponse(renderOwnerDashboard(chrome, view), status, sessionCookies);
     response.headers.set("referrer-policy", "no-referrer");

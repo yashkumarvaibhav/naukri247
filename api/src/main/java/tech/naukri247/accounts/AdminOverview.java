@@ -12,6 +12,8 @@ import java.util.Map;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Aggregate owner dashboard (AD-1). Counts are current account rows and the published catalog only.
@@ -24,6 +26,11 @@ import org.springframework.stereotype.Service;
  * rows stay until deletion removes the user row. Deletion removes that account from the current
  * total, every signup day and sign-in activity. There is no tombstone in these aggregates. Reading
  * the dashboard extends the session's last-seen time and does not change {@code last_login_at}.
+ *
+ * <p>The verified total, both sign-in windows and the 30 signup days are one repeatable-read
+ * snapshot. A deletion that commits while that snapshot is open stays in every account figure or in
+ * none of them. Catalog reads stay outside that snapshot, so a failed job read does not discard the
+ * account figures or the other catalog fields.
  *
  * <p>Published job counts and catalog freshness use the same relations as {@code GET /api/stats}.
  * Tracked companies and boards by hiring system use {@code jobs.published_coverage_boards}, the
@@ -61,6 +68,12 @@ class AdminOverview {
       FROM jobs.published_coverage_boards
       """;
 
+  /**
+   * Test seam. A committed delete here sits between the signup read and the sign-in read, inside
+   * the one snapshot. Production leaves it null.
+   */
+  static volatile Runnable betweenAccountReads;
+
   private final Accounts accounts;
   private final Environment environment;
 
@@ -88,42 +101,7 @@ class AdminOverview {
     LocalDate today = LocalDate.ofInstant(now, IST);
     LocalDate start30 = today.minusDays(29);
     LocalDate start7 = today.minusDays(6);
-    var days =
-        accounts.db.query(
-            SIGNUPS,
-            (rs, n) -> Map.entry(rs.getObject(1, LocalDate.class), rs.getLong(2)),
-            Date.valueOf(start30),
-            Date.valueOf(today));
-    if (days.size() != 30) throw new ApiError(503, "admin_unavailable");
-    long new30 = 0;
-    long new7 = 0;
-    var signups = new ArrayList<Map<String, Object>>();
-    for (int i = 0; i < days.size(); i++) {
-      var day = days.get(i);
-      if (day.getKey() == null || !day.getKey().equals(start30.plusDays(i)))
-        throw new ApiError(503, "admin_unavailable");
-      long count = day.getValue();
-      new30 += count;
-      if (i >= 23) new7 += count;
-      var row = new LinkedHashMap<String, Object>();
-      row.put("date", day.getKey().toString());
-      row.put("count", count);
-      signups.add(row);
-    }
-    var activity =
-        accounts.db.queryForObject(
-            SIGN_INS,
-            (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)},
-            Date.valueOf(start7),
-            Date.valueOf(today),
-            Date.valueOf(start30),
-            Date.valueOf(today));
-    if (activity == null) throw new ApiError(503, "admin_unavailable");
-    var accountsBody = new LinkedHashMap<String, Object>();
-    accountsBody.put("verified", activity[2]);
-    accountsBody.put("newVerified", Map.of("days7", new7, "days30", new30));
-    accountsBody.put("signInActivity", Map.of("days7", activity[0], "days30", activity[1]));
-    accountsBody.put("signupsByDay", signups);
+    var accountsBody = accountSnapshot(today, start30, start7);
     var body = new LinkedHashMap<String, Object>();
     body.put("generatedAt", now.toString());
     body.put("timezone", "Asia/Kolkata");
@@ -137,6 +115,61 @@ class AdminOverview {
     body.put("accounts", accountsBody);
     body.put("catalog", catalog());
     return body;
+  }
+
+  /** Signup days, sign-in activity and the verified total, from one repeatable-read snapshot. */
+  private Map<String, Object> accountSnapshot(
+      LocalDate today, LocalDate start30, LocalDate start7) {
+    var manager = accounts.tx.getTransactionManager();
+    if (manager == null) throw new ApiError(503, "admin_unavailable");
+    var snapshot = new TransactionTemplate(manager);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    snapshot.setReadOnly(true);
+    var accountsBody =
+        snapshot.execute(
+            status -> {
+              var days =
+                  accounts.db.query(
+                      SIGNUPS,
+                      (rs, n) -> Map.entry(rs.getObject(1, LocalDate.class), rs.getLong(2)),
+                      Date.valueOf(start30),
+                      Date.valueOf(today));
+              if (days.size() != 30) throw new ApiError(503, "admin_unavailable");
+              long new30 = 0;
+              long new7 = 0;
+              var signups = new ArrayList<Map<String, Object>>();
+              for (int i = 0; i < days.size(); i++) {
+                var day = days.get(i);
+                if (day.getKey() == null || !day.getKey().equals(start30.plusDays(i)))
+                  throw new ApiError(503, "admin_unavailable");
+                long count = day.getValue();
+                new30 += count;
+                if (i >= 23) new7 += count;
+                var row = new LinkedHashMap<String, Object>();
+                row.put("date", day.getKey().toString());
+                row.put("count", count);
+                signups.add(row);
+              }
+              var pause = betweenAccountReads;
+              if (pause != null) pause.run();
+              var activity =
+                  accounts.db.queryForObject(
+                      SIGN_INS,
+                      (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)},
+                      Date.valueOf(start7),
+                      Date.valueOf(today),
+                      Date.valueOf(start30),
+                      Date.valueOf(today));
+              if (activity == null) throw new ApiError(503, "admin_unavailable");
+              var read = new LinkedHashMap<String, Object>();
+              read.put("verified", activity[2]);
+              read.put("newVerified", Map.of("days7", new7, "days30", new30));
+              read.put("signInActivity", Map.of("days7", activity[0], "days30", activity[1]));
+              read.put("signupsByDay", signups);
+              return read;
+            });
+    if (accountsBody == null) throw new ApiError(503, "admin_unavailable");
+    return accountsBody;
   }
 
   /**

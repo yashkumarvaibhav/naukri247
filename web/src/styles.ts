@@ -1063,10 +1063,12 @@ export const COVERAGE_CSS = `
 
 export const ADMIN_CSS = `
 .owner-dashboard { max-width: 1120px; margin: clamp(4px, 3vw, 28px) auto 0; }
-.owner-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 12px; margin: 18px 0; }
+.owner-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 12px; margin: 18px 0; }
 .kpi { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .kpi h2 { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1.3; }
-.kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: clamp(22px, 4vw, 32px); line-height: 1.1; overflow-wrap: anywhere; }
+.kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: clamp(22px, 4vw, 32px); line-height: 1.1; overflow-wrap: normal; }
+.kpi-text { font-size: 16px; line-height: 1.3; white-space: nowrap; }
+.kpi:has(.kpi-text) { grid-column: 1 / -1; }
 .kpi-unit, .kpi-range { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .owner-note { max-width: 72ch; color: var(--muted); font-size: 14px; }
 .owner-panel { margin-top: 28px; }
@@ -1074,10 +1076,15 @@ export const ADMIN_CSS = `
 .owner-empty, .owner-unavailable { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .signup-chart { width: 100%; border-collapse: collapse; }
 .signup-chart thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.signup-chart th, .signup-chart td { padding: 6px 0; border-top: 1px solid var(--line); text-align: start; font-weight: 500; }
-.signup-chart th { color: var(--text); font-size: 13px; }
-.signup-bar { display: inline-block; width: calc(var(--n) / var(--max) * min(42vw, 160px)); min-width: 2px; height: 8px; margin-inline-end: 8px; border-radius: 99px; background: #c2410c; vertical-align: middle; }
-.signup-count { font-family: "DM Mono", ui-monospace, monospace; font-size: 13px; }
+.signup-chart tbody { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.signup-chart tr { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 4px 2px; border: 1px solid var(--line); border-radius: 8px; }
+.signup-chart th, .signup-chart td { padding: 0; border: 0; text-align: center; font-weight: 500; }
+.signup-chart th { color: var(--text); font-size: 12px; line-height: 1.2; }
+.signup-day { display: none; }
+.signup-when { display: block; }
+.signup-plot { display: flex; align-items: center; width: 100%; height: 4px; }
+.signup-bar { display: block; width: calc(var(--n) / var(--max) * 100%); min-width: 2px; height: 4px; border-radius: 99px; background: #c2410c; }
+.signup-count { color: var(--text); font-family: "DM Mono", ui-monospace, monospace; font-size: 13px; }
 .owner-boards { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: center; }
 .donut { position: relative; width: 160px; height: 160px; }
 .donut-svg { display: block; width: 100%; height: 100%; }
@@ -1095,13 +1102,15 @@ export const ADMIN_CSS = `
   .board-legend { max-width: 420px; }
 }
 @media (min-width: 720px) {
-  .signup-chart tbody { display: flex; align-items: end; gap: 3px; height: 220px; }
-  .signup-chart tr { display: flex; flex: 1 1 0; flex-direction: column-reverse; justify-content: flex-start; align-items: center; min-width: 0; height: 100%; }
-  .signup-chart th, .signup-chart td { border: 0; padding: 0; }
-  .signup-chart th { max-height: 68px; overflow: hidden; font-size: 9px; line-height: 1.1; writing-mode: vertical-rl; transform: rotate(180deg); }
-  .signup-chart td { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; min-height: 0; }
-  .signup-bar { width: 70%; max-width: 16px; height: calc(var(--n) / var(--max) * 120px); min-width: 0; min-height: 2px; margin: 0 0 4px; }
-  .signup-count { font-size: 9px; }
+  .signup-chart tbody { display: flex; align-items: flex-end; gap: 2px; height: auto; }
+  .signup-chart tr { flex: 1 1 0; flex-direction: column-reverse; justify-content: flex-start; gap: 0; padding: 0; border: 0; border-radius: 0; }
+  .signup-chart th { display: flex; align-items: center; justify-content: center; width: 100%; height: 32px; overflow: visible; font-size: 12px; line-height: 1.15; writing-mode: horizontal-tb; }
+  .signup-chart td { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: 124px; }
+  .signup-day { display: inline; }
+  .signup-when { display: none; }
+  .signup-plot { align-items: flex-end; justify-content: center; height: 108px; }
+  .signup-bar { width: 8px; max-width: 14px; height: calc(var(--n) / var(--max) * 100%); min-width: 0; min-height: 2px; }
+  .signup-count { height: 16px; font-size: 11px; line-height: 16px; }
 }
 `;
 

@@ -29,7 +29,7 @@ test("an ordinary account sees no owner metrics", async ({ page, request }, info
 });
 
 test("the owner dashboard fits both themes at the project width", async ({ page, request }, info) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   test.skip(!live, "Needs the connected API and its published fixtures");
   await isolateFixtures(request);
   const session = await request.get("http://127.0.0.1:8799/owner-session");
@@ -46,33 +46,60 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
     httpOnly: true,
     sameSite: "Lax",
   }]);
-  for (const theme of ["dark", "light"]) {
-    await page.context().addCookies([{ name: "naukri247_theme", value: theme, domain: "127.0.0.1", path: "/" }]);
-    const response = await page.goto("/admin");
-    expect(response?.status()).toBe(200);
-    expect(response?.headers()["cache-control"]).toBe("private, no-store");
-    expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
-    await expect(page).toHaveTitle("Owner dashboard — naukri24x7");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
-    await expect(page.locator("time")).toHaveCount(30);
-    await expect(page.getByRole("article", { name: "Published jobs" }).locator(".kpi-value")).toHaveText("24");
-    await expect(page.getByRole("article", { name: "Companies tracked" }).locator(".kpi-value")).toHaveText("7");
-    const legend = page.getByRole("list", { name: "Tracked boards by hiring system" });
-    await expect(legend).toContainText("Greenhouse");
-    await expect(legend).toContainText("4");
-    const total = await legend.getAttribute("data-board-total");
-    const counts = await legend.locator("[data-boards]").evaluateAll((items) => items.reduce((sum, item) => sum + Number(item.getAttribute("data-boards")), 0));
-    expect(String(counts)).toBe(total);
-    expect(total).toBe("9");
-    await expect(page.locator("main")).not.toContainText("PayPal");
-    await expect(page.locator("main")).not.toContainText("@");
-    await page.evaluate(() => document.fonts.ready);
-    const overflow = await page.evaluate(() =>
-      [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>(".owner-dashboard, .owner-kpis, .signup-chart, .owner-boards")]
-        .filter((element) => element.scrollWidth > element.clientWidth + 1)
-        .map((element) => element.className || element.tagName));
-    expect(overflow, `${theme} ${info.project.name}`).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`admin-dashboard-${theme}-${info.project.name}.png`), fullPage: true, animations: "disabled" });
+  try {
+    for (const freshness of ["unavailable", "populated"]) {
+      const fixture = await request.get(`http://127.0.0.1:8799/owner-catalog-freshness?state=${freshness}`);
+      expect(fixture.status()).toBe(200);
+      for (const theme of ["dark", "light"]) {
+        await page.context().addCookies([{ name: "naukri247_theme", value: theme, domain: "127.0.0.1", path: "/" }]);
+        const response = await page.goto("/admin");
+        expect(response?.status()).toBe(200);
+        expect(response?.headers()["cache-control"]).toBe("private, no-store");
+        expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+        await expect(page).toHaveTitle("Owner dashboard — naukri24x7");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
+        await expect(page.locator("time")).toHaveCount(30);
+        await expect(page.locator(".signup-count")).toHaveCount(30);
+        const nonzero = await page.locator(".signup-count").evaluateAll((nodes) => nodes.filter((node) => (node.textContent ?? "").trim() !== "0").length);
+        expect(nonzero).toBeGreaterThanOrEqual(3);
+        await expect(page.getByRole("article", { name: "Published jobs" }).locator(".kpi-value")).toHaveText("24");
+        await expect(page.getByRole("article", { name: "Companies tracked" }).locator(".kpi-value")).toHaveText("7");
+        const freshnessValue = page.getByRole("article", { name: "Catalog freshness" }).locator(".kpi-value");
+        await expect(freshnessValue).toHaveText(freshness === "unavailable" ? "Unavailable" : "2026-12-06 13:45 IST");
+        const freshnessLines = await freshnessValue.evaluate((element) => element.getClientRects().length);
+        expect(freshnessLines).toBe(1);
+        const legend = page.getByRole("list", { name: "Tracked boards by hiring system" });
+        await expect(legend).toContainText("Greenhouse");
+        await expect(legend).toContainText("4");
+        const total = await legend.getAttribute("data-board-total");
+        const counts = await legend.locator("[data-boards]").evaluateAll((items) => items.reduce((sum, item) => sum + Number(item.getAttribute("data-boards")), 0));
+        expect(String(counts)).toBe(total);
+        expect(total).toBe("9");
+        await expect(page.locator("main")).not.toContainText("PayPal");
+        await expect(page.locator("main")).not.toContainText("@");
+        if (info.project.name.includes("1280")) {
+          const tick = page.locator(".signup-chart th").first();
+          expect(await tick.evaluate((element) => getComputedStyle(element).writingMode)).toBe("horizontal-tb");
+          expect(await tick.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(12);
+          const bottoms = await page.locator(".signup-plot").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().bottom));
+          expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(1.5);
+        }
+        if (info.project.name.includes("360")) {
+          const chartHeight = await page.locator(".signup-chart").evaluate((element) => element.getBoundingClientRect().height);
+          expect(chartHeight).toBeLessThan(420);
+        }
+        await page.evaluate(() => document.fonts.ready);
+        const overflow = await page.evaluate(() =>
+          [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>(".owner-dashboard, .owner-kpis, .signup-chart, .owner-boards, .kpi-text")]
+            .filter((element) => element.scrollWidth > element.clientWidth + 1)
+            .map((element) => element.className || element.tagName));
+        expect(overflow, `${theme} ${info.project.name} ${freshness}`).toEqual([]);
+        await page.screenshot({ path: info.outputPath(`admin-dashboard-${theme}-${info.project.name}-${freshness}.png`), fullPage: true, animations: "disabled" });
+      }
+    }
+  } finally {
+    await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
+    await isolateFixtures(request);
   }
 });

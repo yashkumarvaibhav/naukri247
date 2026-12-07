@@ -49,6 +49,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void restore() {
+    AdminOverview.betweenAccountReads = null;
     cleanup();
     ownerProperties.clear();
     System.clearProperty(OwnerId.PROPERTY);
@@ -187,6 +188,37 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
         Timestamp.from(FIXED),
         Timestamp.from(FIXED.plus(Duration.ofMinutes(30))));
     assertDeltas(baseline, read(token), people);
+  }
+
+  @Test
+  void accountSnapshotSurvivesACommittedDeletionBetweenItsReads() throws Exception {
+    ownerSetting(Long.toString(SyntheticOwner.ID));
+    String token = ownerToken();
+    var baseline = read(token);
+    var person = new Person("snapshot", FIXED, FIXED);
+    insert(person, "active");
+    var source = java.util.Objects.requireNonNull(db.getDataSource());
+    AdminOverview.betweenAccountReads =
+        () -> {
+          try (var connection = source.getConnection();
+              var sql = connection.prepareStatement("DELETE FROM app.users WHERE email=?")) {
+            connection.setAutoCommit(true);
+            sql.setString(1, email("snapshot"));
+            assertEquals(1, sql.executeUpdate());
+          } catch (java.sql.SQLException ex) {
+            throw new IllegalStateException("snapshot delete failed");
+          }
+        };
+    Map<String, Object> during;
+    try {
+      during = read(token);
+    } finally {
+      AdminOverview.betweenAccountReads = null;
+    }
+    assertDeltas(baseline, during, List.of(person));
+    var accountsBody = obj(during.get("accounts"));
+    assertTrue(count(accountsBody, "newVerified", "days30") <= num(accountsBody.get("verified")));
+    assertDeltas(baseline, read(token), List.of());
   }
 
   @Test

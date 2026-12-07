@@ -1467,3 +1467,29 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.equal(deniedHtml.includes("secret@example.test"), false);
   assert.equal(deniedHtml.includes("Sign-in activity"), false);
 });
+
+test("an interrupted owner overview body is the private unavailable page", async () => {
+  const upstream: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false });
+    if (url.pathname === "/api/admin/overview") {
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"email":"secret@example.test"'));
+          controller.error(new Error("interrupted secret@example.test"));
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return Response.json({ code: "not_found" }, { status: 404 });
+  };
+  const page = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie } }), snapshot, apiEnv, upstream);
+  assert.equal(page.status, 503);
+  assert.equal(page.headers.get("cache-control"), "private, no-store");
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  const html = await page.text();
+  assert.match(html, /data-owner-state="unavailable"/);
+  assert.match(html, /The owner dashboard is temporarily unavailable/);
+  assert.equal(html.includes("secret@example.test"), false);
+  assert.equal(html.includes("interrupted"), false);
+  assert.equal(html.includes("Sign-in activity"), false);
+});
