@@ -11,8 +11,7 @@
 - Specs, UX copy, traceability and the staged rollout in `docs/RELEASE.md` §4c are updated.
   Migration 028 is a crawler startup dependency.
 - This round does not migrate production, deploy, or touch the crawl that is running now.
-- The audit-fix evidence is recorded below after the GitHub Actions runs for this round.
-  Earlier green runs do not cover these four fixes.
+- Applicable Actions evidence is recorded below. Earlier green runs do not cover these four fixes.
 
 ## What changed
 
@@ -75,12 +74,31 @@ homepage spec; its live cases skip when the API is not configured, and the snaps
 
 No production migration, deploy, or live crawl was run for this round.
 
-The previous round's green runs do not cover these fixes:
+These are the runs that cover the four fixes. The crawler tree at the branch tip is the same as
+`129c841cff28d54c5c178b124e50037ab00da2d1`, so the crawler workflow did not run again. The API and
+web runs are on `563f23ed5d98e505ec80d82a23c190a2fe06c7eb`. That commit only gives the existing
+desktop job-tab walkthrough three minutes so it can finish 1280, 1440 and 1920. It does not change
+the hero copy or the refresh and lease cadence.
+
+| Check | SHA | Result |
+|---|---|---|
+| Crawler (task) | `129c841cff28d54c5c178b124e50037ab00da2d1` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47797604850) |
+| API (task) | `563f23ed5d98e505ec80d82a23c190a2fe06c7eb` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47815997744) |
+| Web (task) | `563f23ed5d98e505ec80d82a23c190a2fe06c7eb` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47815997393) |
+
+The crawler run covers a successful unchanged scan, a hidden edit and delete that do not move
+activity, a visible edit, a published closure, a real roster change, a no-op roster sync, and a
+rolled-back scan. The API run covers one aggregate, an expanded plan, one shared refresh, a
+published closure marker, and a closure row that is not public. Its cold homepage step walks a
+saved page through the production Worker and a synthetic stored lease, without intercepting
+`GET /home/catalog`, then back to idle. The web run covers a legacy payload on an edge hit and the
+saved page whose poll replaces the sentence. The web workflow does not start the API, so the
+connected lease walk is the API run's cold step.
+
+These earlier green runs do not cover the four fixes:
 
 | Check | SHA | Result |
 |---|---|---|
 | Crawler | `e4bcd4ea0a4a773b66ac8ebcb60cd2e24e0fc8f5` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47792873211) |
 | API | `4f30003dfc20d3789ccb544697e09505d75ac5e6` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47789510692) |
 | Web | `75c84013770c12362b72f39741750a140aeb1acd` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47785588658) |
-
-This round's runs are filled in after they finish. The crawler tests cover a successful unchanged scan, a hidden edit and delete that do not move activity, a visible edit, a published closure, a real roster change, a no-op roster sync, and a rolled-back scan. The API tests cover one aggregate, an expanded plan, one shared refresh, a published closure marker, and a closure row that is not public. The web tests cover a legacy payload on an edge hit. The homepage spec covers a saved page whose poll replaces the sentence, and a fresh Worker walk from that saved page through a stored lease and back to idle on `GET /home/catalog`.
