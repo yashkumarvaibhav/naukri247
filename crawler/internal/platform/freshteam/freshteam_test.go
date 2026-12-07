@@ -130,6 +130,39 @@ func TestPublicListDetailAndPagination(t *testing.T) {
 	}
 }
 
+func TestVerifyReadsLegacyPublicDetailWithoutInventingIdentity(t *testing.T) {
+	const detail = `<main class="job-details"><header class="job-details-header">
+		<h1>Machine Learning Engineer</h1></header>
+		<section class="job-details-content">Train and deploy machine learning models.</section></main>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, robots)
+		case "/jobs/FS1/machine-learning-engineer":
+			_, _ = io.WriteString(w, detail)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	ctx := platform.WithBaseURL(context.Background(), server.URL)
+	client := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test (+https://naukri247.tech/bot)"})
+	source := Source{}
+	posting := platform.Posting{SourceJobID: "FS1", Title: "Machine Learning Engineer",
+		ApplyURL: "https://acme.freshteam.com/jobs/FS1/machine-learning-engineer", NeedsDetail: true}
+	if err := source.Detail(ctx, client, board, &posting); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("production accepted a detail without identity metadata: %v", err)
+	}
+	verify := board
+	verify.VerifyOnly = true
+	if err := source.Detail(ctx, client, verify, &posting); err != nil || posting.NeedsDetail || !strings.Contains(posting.DescriptionPlain, "machine learning models") {
+		t.Fatalf("verification could not read the matching public detail: %+v, %v", posting, err)
+	}
+	if desc := legacyJobDescription([]byte(detail), "Unrelated opening"); desc != "" {
+		t.Fatalf("verification accepted a mismatched title: %q", desc)
+	}
+}
+
 func TestFreshteamStopsAtChallengesAndRefusals(t *testing.T) {
 	for _, status := range []int{200, 403, 429} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {

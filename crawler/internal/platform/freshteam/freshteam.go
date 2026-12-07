@@ -247,6 +247,13 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	jobs, broken := jsonld.ParseJobPostings(string(body), link, time.Now())
+	if b.VerifyOnly && !broken && len(jobs) == 0 {
+		if desc := legacyJobDescription(body, p.Title); desc != "" {
+			p.DescriptionPlain = desc
+			p.NeedsDetail = false
+			return nil
+		}
+	}
 	if broken || len(jobs) != 1 || jobs[0].DescriptionPlain == "" {
 		return fmt.Errorf("%w: missing Freshteam JobPosting detail", platform.ErrInvalidPortal)
 	}
@@ -258,6 +265,45 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	p.Employment, p.NeedsDetail = detail.Employment, false
 	return nil
+}
+
+// The older public detail template supplies description text without JSON-LD.
+// The caller has already checked the exact same-tenant job link and redirects.
+func legacyJobDescription(body []byte, title string) string {
+	root, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return ""
+	}
+	var detail, heading, desc *html.Node
+	for node := range root.Descendants() {
+		if hasClass(node, "job-details") {
+			if detail != nil {
+				return ""
+			}
+			detail = node
+		}
+	}
+	if detail == nil {
+		return ""
+	}
+	for node := range detail.Descendants() {
+		switch {
+		case node.Type == html.ElementNode && node.Data == "h1":
+			if heading != nil {
+				return ""
+			}
+			heading = node
+		case hasClass(node, "job-details-content"):
+			if desc != nil {
+				return ""
+			}
+			desc = node
+		}
+	}
+	if heading == nil || desc == nil || !strings.EqualFold(text(heading), strings.TrimSpace(title)) {
+		return ""
+	}
+	return text(desc)
 }
 
 // Freshteam JobPosting JSON-LD can use an encoded title in place of the list

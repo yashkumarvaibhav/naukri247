@@ -11,6 +11,7 @@
 - A Teamtailor RSS item can supply admission evidence using a numbered job path on the original feed host when the branded link has the expected public job shape. The verifier does not visit that external link.
 - Freshteam verification recognizes the explicit vendor template for an unclaimed tenant as a missing board. HTTP 5xx and other invalid documents still produce inconclusive results.
 - Freshteam verification recognizes its public layout with separate links for the title, location and description. The fields must reference the same job on the same tenant. Verification can continue past an incomplete detail while recording that the observation is partial.
+- The older Freshteam job detail template can supply verification-only description text when the exact same-tenant job URL returns one job section with a title matching the list card. An ambiguous document or mismatched title still fails the detail check.
 
 The existing production location and link policies, expiry safeguards, source pacing and request permissions remain in effect. These changes do not roll out a crawler or enroll a board.
 
