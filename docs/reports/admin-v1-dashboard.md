@@ -2,9 +2,10 @@
 
 ## Progress
 
-- Audit fixes for the account snapshot, the interrupted overview body, and the chart and freshness layout
-  are on `task/admin-v1-dashboard`. The tested code is `40b9deecdd109f57492884131a2cba994345755c`.
-- API and web task runs for that commit succeeded. This file records those runs. It does not merge or release.
+- KPI numbers in a row share one label area. The tested code is `c9c7e677d1219888c51484b9e899c79037cceb02`
+  on `task/admin-v1-dashboard`.
+- The web task run and the API task run, including the connected browser checks, succeeded for that commit.
+  This file records those runs. It does not merge or release.
 
 ## What changed
 
@@ -77,16 +78,14 @@ Each capture uses several IST signup days. `unavailable` shows the freshness lab
 - `admin-dashboard-dark-desktop-1280-populated.png`
 - `admin-dashboard-light-desktop-1280-populated.png`
 
-[Screenshot artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882540/artifacts/16030490943)
+[Screenshot artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47754790233/artifacts/16032357578)
 
 ## Commit and CI
 
-Tested code: `40b9deecdd109f57492884131a2cba994345755c` on `task/admin-v1-dashboard`.
+Tested code: `c9c7e677d1219888c51484b9e899c79037cceb02` on `task/admin-v1-dashboard`.
 
-- [Web task run 47749882582](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882582) succeeded, including typecheck and the worker unit tests.
-- [API task run 47749882540](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47749882540) succeeded, including `AdminOverviewIntegrationTest`, the owner and ordinary-user browser checks, and the eight captures above.
-
-An earlier commit on this branch, `d0f72c1`, left the CI outage-catalog file in place after the populated freshness capture. `40b9dee` removes that file after the capture. The green runs above are for `40b9dee`.
+- [Web task run 47754793793](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47754793793) succeeded, including typecheck and the worker unit tests.
+- [API task run 47754790233](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47754790233) succeeded. Its connected browser checks cover the owner and ordinary-user pages, and they assert that numeric values in the same row align at 360 px and 1280 px. The eight captures above are from that run.
 
 No production database, merge, or release was used.
 
