@@ -3,7 +3,7 @@
 ## Progress
 
 - Branch `task/admin-live-dau-mau`, started from `18e59d2`.
-- Audit fix on top of `98b1672`. The code SHA and the fix-round CI runs are recorded below after Actions finishes.
+- Audit fix on top of `98b1672`. The backup script is `cd0d6760de237e577474bf49b6464635510e0aeb`. API and web on that commit match `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`; the later commit only removes an unused `psql` lookup.
 - Collection stays off unless `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true.
 - Verification is synthetic data in GitHub Actions. This handoff does not turn the flag on, does not deploy, and does not merge.
 
@@ -74,8 +74,8 @@ The website tests cover the strict overview parser, a payload without `usageActi
 
 ## CI
 
-The runs below are the pre-fix baseline. The fix-round API, web and backup runs are added here after they finish, with the code SHA they tested.
+`task/admin-live-dau-mau`. API and web were run on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Backup was run on `cd0d6760de237e577474bf49b6464635510e0aeb`, which differs only by deleting the unused `psql` lookup. This report commit does not change those files.
 
-- API baseline: [run 47759971704](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47759971704) on `954562d8f1b7f233a173f0183260667354d7f1d8`. Passed.
-- Web baseline: [run 47759559073](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47759559073) on `3c88e4dea5db3ecb739891ed2ed26960e118e021`. Passed.
-- Backup baseline: [run 47758476940](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47758476940) on `540e951b26c8b2e82de33ec7f07f8240c7d83ae6`. Passed.
+- API, including the usage tests, formatting, and the connected privacy and account browser checks: [run 47770483627](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770483627) on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Passed.
+- Web, including the dashboard section, the missing usage field, and the gated Jobs request: [run 47770483533](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770483533) on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Passed.
+- Backup round trip, including unconditional excludes for activity, observation, heartbeats, intake gaps and the recording generation: [run 47770831398](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770831398) on `cd0d6760de237e577474bf49b6464635510e0aeb`. Passed. An earlier ops run on `2059cb2` failed shellcheck because `psql` was unused; that lookup is gone.
