@@ -25,8 +25,8 @@ test("a broken activity route cannot certify a day the database probe can still 
     const healthyResponse = await request.get(`${control}/usage-route?origin=${encodeURIComponent("http://127.0.0.1:4173")}`);
     expect(healthyResponse.status()).toBe(200);
     const healthy = (await healthyResponse.json()) as RouteProof;
-    expect(healthy.probeOk).toBe(true);
-    expect(healthy.delivered).toBe(true);
+    expect(healthy.probeOk, JSON.stringify(healthy)).toBe(true);
+    expect(healthy.delivered, JSON.stringify(healthy)).toBe(true);
     expect(healthy.canaryDays).toBeGreaterThan(0);
     expect(healthy.counted).toBe(0);
     expect(healthy.beats).toBeGreaterThan(broken.beats);

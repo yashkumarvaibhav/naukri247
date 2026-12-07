@@ -150,6 +150,12 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       if (!/^\/(?:accounts|signup|signin)(?:\?|$)/.test(location) || location.includes("\\") || /[\r\n]/.test(location)) return unavailable(callback);
       out.set("location", location);
     }
+    // 204, 205 and 304 cannot carry a body. Reusing the upstream stream throws and becomes a 503
+    // after the collector has already recorded the request.
+    if (response.status === 204 || response.status === 205 || response.status === 304) {
+      await response.body?.cancel();
+      return new Response(null, { status: response.status, headers: out });
+    }
     return new Response(response.body, { status: response.status, headers: out });
   } catch { return unavailable(callback); }
 }

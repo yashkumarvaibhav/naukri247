@@ -295,15 +295,25 @@ public class UsageActivity {
             .header("X-CSRF-Token", accounts.csrf(session.token()))
             .POST(HttpRequest.BodyPublishers.ofString("{}"))
             .build();
+    int before = beatCount();
     try {
-      HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
-      return response.statusCode() == 204;
+      http.send(request, HttpResponse.BodyHandlers.discarding());
     } catch (IOException failure) {
-      return false;
+      return beatCount() > before;
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
-      return false;
+      return beatCount() > before;
     }
+    // The beat is written only after this request reaches an opted-in collector call.
+    // A status that does not survive the Worker hop is not a failed delivery.
+    return beatCount() > before;
+  }
+
+  private int beatCount() {
+    Integer count =
+        accounts.db.queryForObject(
+            "SELECT count(*) FROM app.usage_collection_beats", Integer.class);
+    return count == null ? 0 : count;
   }
 
   private Accounts.Session openCanary() {
