@@ -4,7 +4,8 @@
 
 - 2026-12-07. Standalone panel on `task/admin-crawl-history-panel` from `20c79f8`.
 - It renders schema 1 output from `ops/crawl_operations.py`. No dashboard route, KPI layout, or live report feed.
-- Local unit check: `node --experimental-strip-types --test web/src/crawl-history-panel.test.ts` — 8 tests, 0 failed. Browser layout and contrast run in GitHub Actions. Playwright is not installed on this machine.
+- Local unit check: `node --experimental-strip-types --test web/src/crawl-history-panel.test.ts` — 8 tests, 0 failed. Playwright is not installed on this machine, so the viewport checks ran in GitHub Actions.
+- Green CI is on `25d9042c72b2d99443e7952d18812c1a69380b32`. This report text was updated after that run.
 
 ## Preview
 
@@ -77,4 +78,14 @@ Insert `css` once. Insert `html` where the panel should appear. The section is w
 
 ## CI evidence
 
-Pending the push of this branch. The web task workflow runs the unit tests, typecheck, build, and browser checks. This change does not alter `ops/crawl_operations.py`.
+Both runs are `push` events on `25d9042c72b2d99443e7952d18812c1a69380b32` (`task/admin-crawl-history-panel`). No other ref was pushed.
+
+| Workflow | Run | Result |
+|---|---|---|
+| web (task) | [47756669894](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47756669894) | success |
+| api (task) | [47756669874](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47756669874) | success |
+
+- **web (task).** Job `web / preview` ([146421511498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47756669894/job/146421511498)) completed 2026-12-07T05:31:23Z. The `test` step reported `# tests 139`, `# pass 139`, `# fail 0`. `typecheck`, `build`, and the browser steps succeeded, including `crawl history is exact and legible on this viewport`, `a missing crawl report does not look like zero jobs`, and `partial tool output keeps unreadable and unrecorded fields` at mobile-360 and desktop-1280. `web / release-gate-probe` succeeded. `landing-before` was skipped because this is not `task/22c-landing-restore`. Browser screenshots are in artifact `naukri247-preview-browser-25d9042c72b2d99443e7952d18812c1a69380b32`.
+- **api (task).** Job `api / accounts` ([146421621854](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47756669874/job/146421621854)) completed 2026-12-07T05:45:36Z. Triggered because `web/**` changed. Maven reported `Tests run: 176, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`. No API source changed.
+
+`ops/crawl_operations.py` is unchanged, so the ops crawl operations workflow did not run.
