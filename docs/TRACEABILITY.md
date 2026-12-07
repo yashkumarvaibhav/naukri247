@@ -90,7 +90,8 @@ the code is and which tests prove it. Auditors check it against the code._
   observed zero stays zero. DAU/MAU is undefined when MAU is observed as zero. D1/D7 retention is immature
   when the return day is after the report day.
 - **Tests.** `web/src/analytics-metrics.test.ts` and `web/fixtures/analytics/example-activity.json`.
-  The collection proposal is `docs/analytics-collection-proposal.md`. The live privacy sentence is unchanged.
+  The collection proposal is `docs/analytics-collection-proposal.md`. The privacy notice is the audited
+  Jobs activity text: off by default, no analytics cookie, and no search text. The calculator stays outside the Worker.
   Web task run 47735898209 on `7f307726396f8e65bf919a67cc5feb6a19dd97b2` passed 131 unit tests and failed 0.
   [Task report](reports/admin-analytics-metrics.md).
 

@@ -291,5 +291,8 @@ test("definitions name the active events, windows, and denominators", () => {
   assert.match(reportDoc, /DAU\/MAU/);
   assert.match(reportDoc, /5\/9/);
   assert.equal(workerEntry.includes("analytics-metrics"), false);
-  assert.match(privacyNotice, /This site uses no advertising or analytics trackers\./);
+  assert.equal(privacyNotice.includes("This site uses no advertising or analytics trackers."), false);
+  assert.match(privacyNotice, /Jobs activity is off by default/);
+  assert.match(privacyNotice, /We do not add an analytics cookie/);
+  assert.match(privacyNotice, /We do not use advertising trackers or third-party analytics\./);
 });
