@@ -67,6 +67,24 @@ func TestLocationTable(t *testing.T) {
 		{"hybrid cloud", "hybrid cloud", "", nil, true, true, "", "unknown", "", true},
 		{"remote support", "remote support", "", nil, true, true, "", "unknown", "", true},
 		{"not remote", "not remote", "", nil, true, true, "", "unknown", "", true},
+		// Audited witness: Chattanooga, TN was counted as Tamil Nadu.
+		{"chattanooga tn", "Chattanooga, TN", "", nil, false, false, "", "", "", false},
+		{"chattanooga tn india co", "Chattanooga, TN", "", nil, true, false, "", "", "", false},
+		{"remote chattanooga tn", "Remote - Chattanooga, TN", "", nil, false, false, "", "", "", false},
+		{"remote chattanooga tn india co", "Remote - Chattanooga, TN", "", nil, true, false, "", "", "", false},
+		{"hartford ct", "Hartford, CT", "", nil, false, false, "", "", "", false},
+		{"salt lake ut", "Salt Lake City, UT", "", nil, false, false, "", "", "", false},
+		{"chennai tn code", "Chennai, TN", "", nil, false, true, "Chennai", "unknown", "", false},
+		{"tamil nadu spelled", "Tamil Nadu", "", nil, false, true, "", "unknown", "", false},
+		{"dehradun ut", "Dehradun, UT", "", nil, false, true, "Dehradun", "unknown", "", false},
+		{"uttarakhand spelled", "Uttarakhand", "", nil, false, true, "", "unknown", "", false},
+		{"raipur ct", "Raipur, CT", "", nil, false, true, "Raipur", "unknown", "", false},
+		{"chhattisgarh spelled", "Chhattisgarh", "", nil, false, true, "", "unknown", "", false},
+		{"remote chennai tn", "Remote - Chennai, TN", "", nil, false, true, "Chennai", "hybrid", "india", false},
+		{"remote india and chattanooga", "Remote - India - Chattanooga, TN", "", nil, false, true, "", "remote", "india", false},
+		{"mixed bengaluru chattanooga", "Bengaluru / Chattanooga, TN", "", nil, false, true, "Bengaluru", "unknown", "", false},
+		{"structured in chattanooga", "Chattanooga, TN", "IN", nil, false, true, "", "unknown", "", false},
+		{"structured us chattanooga", "Chattanooga, TN", "US", nil, false, false, "", "", "", false},
 	}
 	if len(cases) < 40 {
 		t.Fatalf("need >=40 cases, have %d", len(cases))
@@ -105,6 +123,25 @@ func TestLocationTable(t *testing.T) {
 	two := Decide([]Loc{{Text: "Bangalore / Hyderabad"}}, false)
 	if len(two.Cities) != 2 {
 		t.Fatalf("cities %v", two.Cities)
+	}
+}
+
+func TestAmbiguousRegionFieldsAndSeparateLocations(t *testing.T) {
+	postal := Decide([]Loc{{City: "Chattanooga", Region: "TN"}}, false)
+	if postal.Keep {
+		t.Fatalf("city/region kept %+v", postal)
+	}
+	indiaCity := Decide([]Loc{{City: "Chennai", Region: "TN"}}, false)
+	if !indiaCity.Keep || !containsStr(indiaCity.Cities, "Chennai") || !containsStr(indiaCity.CountryCodes, "IN") {
+		t.Fatalf("chennai region %+v", indiaCity)
+	}
+	structured := Decide([]Loc{{Text: "Chattanooga, TN", Country: "United States"}}, false)
+	if structured.Keep {
+		t.Fatalf("structured country %+v", structured)
+	}
+	mixed := Decide([]Loc{{Text: "Chattanooga, TN"}, {Text: "Bengaluru"}}, false)
+	if !mixed.Keep || mixed.Reason != "india" || !containsStr(mixed.Cities, "Bengaluru") || !containsStr(mixed.CountryCodes, "IN") {
+		t.Fatalf("separate locations %+v", mixed)
 	}
 }
 

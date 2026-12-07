@@ -141,6 +141,21 @@ var indianStates = map[string]bool{
 	"uk": true, "ut": true, "hp": true, "ap": true, "ga": true,
 }
 
+// ambiguousShortRegions are two-letter tokens that also name a place outside
+// India. Free text does not treat them as an Indian state. A spelled-out
+// state, an Indian city, India, Bharat, or a structured country still does.
+var ambiguousShortRegions = map[string]bool{
+	"ct": true, "ga": true, "id": true, "in": true, "me": true,
+	"or": true, "tn": true, "uk": true, "ut": true,
+}
+
+// usPostalRegions are ambiguous codes that are US postal abbreviations.
+// With no India signal in the same free-text location, they are the United
+// States, so a Tennessee or Connecticut posting is not an unknown location.
+var usPostalRegions = map[string]bool{
+	"ct": true, "tn": true, "ut": true,
+}
+
 var countryNames = []struct {
 	name string
 	code string
@@ -338,12 +353,17 @@ func readLoc(loc Loc) signal {
 		if c := canonCity(loc.City); c != "" {
 			s.cities = appendUniq(s.cities, c)
 		}
-		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
+		india := len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat")
+		if india {
 			s.countries["IN"] = true
 			s.recognized = true
 		}
 		for _, c := range findCountries(low) {
 			s.countries[c] = true
+			s.recognized = true
+		}
+		if !india && usPostalRegion(low) {
+			s.countries["US"] = true
 			s.recognized = true
 		}
 	}
@@ -434,9 +454,20 @@ func stateIndia(low string) bool {
 			return true
 		}
 	}
-	parts := splitPlace(low)
-	for _, p := range parts {
-		if indianStates[p] && p != "uk" && p != "ga" && p != "or" && p != "id" && p != "in" && p != "me" {
+	for _, p := range splitPlace(low) {
+		if ambiguousShortRegions[p] {
+			continue
+		}
+		if indianStates[p] {
+			return true
+		}
+	}
+	return false
+}
+
+func usPostalRegion(low string) bool {
+	for _, p := range splitPlace(low) {
+		if usPostalRegions[p] {
 			return true
 		}
 	}
