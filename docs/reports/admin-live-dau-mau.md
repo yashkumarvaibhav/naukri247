@@ -3,9 +3,9 @@
 ## Progress
 
 - Branch `task/admin-live-dau-mau`, started from `18e59d2`.
-- Collection is implemented and stays off unless `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true.
+- Tested code is `954562d8f1b7f233a173f0183260667354d7f1d8`.
+- Collection stays off unless `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true.
 - Verification is synthetic data in GitHub Actions. This handoff does not turn the flag on and does not deploy.
-- CI run URLs are filled in after the push of this branch.
 
 ## What changed
 
@@ -73,4 +73,8 @@ The website tests cover the strict overview parser, the section outside the acco
 
 ## CI
 
-Filled in after the push. The runs that matter are the api-task, web-task and ops runs for the code commit on `task/admin-live-dau-mau`.
+`task/admin-live-dau-mau` at `954562d8f1b7f233a173f0183260667354d7f1d8`.
+
+- API, including the usage tests, formatting, and the connected privacy and account browser checks: [run 47759971704](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47759971704) on that commit. Passed.
+- Web, including the dashboard section and the privacy page: [run 47759559073](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47759559073) on `3c88e4dea5db3ecb739891ed2ed26960e118e021`. Passed. The later commit changes only the API test, so the web workflow did not run again.
+- Backup round trip, including the excluded Jobs activity rows: [run 47758476940](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47758476940) on `540e951b26c8b2e82de33ec7f07f8240c7d83ae6`. Passed. Later commits do not change `ops/` or `docs/BACKUP.md`.
