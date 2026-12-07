@@ -13,8 +13,8 @@
 - This round does not migrate production, deploy, or touch the crawl that is running now.
 - Source expiry records a public closure before the last source is removed, in that same transaction.
   A failed stats refresh keeps today's totals and does not return yesterday's after IST midnight.
-- Applicable Actions evidence for the previous round is recorded below. This round's runs are filled
-  in after they finish. The hero copy and the refresh and lease cadence are unchanged.
+- Applicable Actions evidence for this round is recorded below. The hero copy and the refresh and
+  lease cadence are unchanged.
 
 ## What changed
 
@@ -82,15 +82,28 @@ homepage spec; its live cases skip when the API is not configured, and the snaps
 
 No production migration, deploy, or live crawl was run for this round.
 
-The source-expiry closure and the IST-midnight stats cutoff are not covered by the runs below.
-Those two checks are filled in after this round's crawler and API workflows finish. Web files are
-unchanged, so the web run below still covers the homepage.
+These runs cover the source-expiry closure and the IST-midnight stats cutoff. Web files are unchanged
+after `563f23ed5d98e505ec80d82a23c190a2fe06c7eb`, so that web run still covers the homepage. The API
+sources are unchanged after `cf7d2fff39d1c195e98480822280a3f47f75b12f`. The crawler run on that
+commit failed and does not count; `5b7c477ee0035a45a67259e2e5d47d67061c1912` is the crawler evidence.
 
-These are the runs that cover the four earlier fixes. The crawler tree at the branch tip is the same as
-`129c841cff28d54c5c178b124e50037ab00da2d1`, so the crawler workflow did not run again. The API and
-web runs are on `563f23ed5d98e505ec80d82a23c190a2fe06c7eb`. That commit only gives the existing
-desktop job-tab walkthrough three minutes so it can finish 1280, 1440 and 1920. It does not change
-the hero copy or the refresh and lease cadence.
+| Check | SHA | Result |
+|---|---|---|
+| Crawler (task) | `5b7c477ee0035a45a67259e2e5d47d67061c1912` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47855077293) |
+| API (task) | `cf7d2fff39d1c195e98480822280a3f47f75b12f` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47852342798) |
+| Web (task) | `563f23ed5d98e505ec80d82a23c190a2fe06c7eb` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47815997393) |
+
+The crawler run includes `TestSourceExpiryKeepsAPublishedClosure`: a previously published job and a
+never-published control both leave through the ordinary two-miss expiry, only the published job gets
+`catalog_at`, and a hook error rolls that write back. The API run's `JobsIntegrationTest` passed 24
+tests, including the same-day fallback, one shared successful refresh, and a failed read after IST
+midnight that returns `stats_unavailable` instead of yesterday's totals.
+
+These earlier green runs do not cover those two fixes. The crawler tree at the branch tip is not the
+same as `129c841cff28d54c5c178b124e50037ab00da2d1`. The API and web runs below are on
+`563f23ed5d98e505ec80d82a23c190a2fe06c7eb`. That commit only gives the existing desktop job-tab
+walkthrough three minutes so it can finish 1280, 1440 and 1920. It does not change the hero copy or
+the refresh and lease cadence.
 
 | Check | SHA | Result |
 |---|---|---|
