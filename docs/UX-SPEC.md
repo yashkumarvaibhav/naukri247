@@ -64,6 +64,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
+| U-20 | Owner dashboard | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
 
 ### U-1 public home (22d)
 
@@ -566,6 +567,42 @@ follow the access rules in §1. During a temporary outage, say “Showing saved 
 retrieval time when a same-day copy is available. Otherwise leave the collection explanation visible
 with “Coverage data is temporarily unavailable” and **Try again**.
 
+
+## 9a. Owner dashboard (U-20, AD-1)
+
+`/admin` is not in the header or footer. A signed-out visit goes to the existing sign-in page and
+returns to `/admin`. A query on `/admin` is removed. The page uses the naukri24x7 shell, both themes,
+and the same private no-store response as other signed-in pages.
+
+The title is **Owner dashboard**. KPI cards show the value, the unit and the time range. Labels in one row share a single area, so the large numbers line up when one label wraps. A desktop row holds four cards. At 360 px the cards are two across, and catalog freshness uses the full width so its value stays on one line:
+
+- **Verified accounts** — current accounts
+- **New verified accounts, 7 days** and **New verified accounts, 30 days** — inclusive IST dates
+- **Sign-in activity, 7 days** and **Sign-in activity, 30 days** — accounts by their latest recorded sign-in, not sessions
+- **Published jobs**, **Companies with a published job**, **Companies tracked** and **Catalog freshness**
+
+A missing catalog value says **Unavailable**. The word and a populated freshness time stay on one line
+in both themes. When the published catalog cannot be read at all, account
+cards stay and a separate note says **Published catalog is temporarily unavailable**. Full-time and
+internship counts sit under the cards when both numbers are present.
+
+**New verified accounts by day** is a chart of the 30 IST dates. Each day keeps its exact count in the
+table. At 360 px the days are a compact grid. From 720 px the bars share one baseline and the date
+ticks stay horizontal.
+A window with no new accounts also says **No new verified accounts in these 30 IST days**.
+
+**Boards by hiring system** is a labelled donut. The centre and the legend use the sum of tracked
+boards as the denominator, and each legend row gives the exact count. No tracked boards says **No
+tracked boards in the published roster**. When board counts cannot be read, say **Board counts are
+temporarily unavailable**.
+
+**How these numbers are counted** states the IST window boundaries, that sign-in activity is the latest
+recorded sign-in, that deletion removes the account from every count, and that published totals and the
+coverage roster do not include the onboarding queue.
+
+An ordinary account sees **This page isn't available** and **This page isn't available for this
+account**, with **Browse jobs**. That page does not say “owner” and does not show metrics. When the
+read fails, or the overview body is rejected or interrupted, the page says **The owner dashboard is temporarily unavailable** and offers **Try again**. The partial body is not shown.
 
 ## 10. Application tracker (U-14 and U-15)
 

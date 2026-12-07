@@ -23,6 +23,7 @@ const routes: Record<string, readonly string[]> = {
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
   "/api/account/totp/finish": ["POST"], "/api/account/totp/disable": ["POST"], "/api/account/totp/recovery": ["POST"],
   "/api/auth/signout": ["POST"], "/api/account/profile-prompt": ["POST"], "/api/account/sessions": ["GET"],
+  "/api/admin/overview": ["GET"],
 };
 function unavailable(callback = false): Response {
   return new Response(callback ? null : JSON.stringify({ code: "unavailable" }), {
@@ -97,7 +98,8 @@ export function anonymousRead(pathAndQuery: string): boolean {
 export async function readApi(request: Request, env: AccountEnv, upstream: typeof fetch, pathAndQuery: string, timeoutMs = 4000): Promise<Response | null> {
   const origin = apiOrigin(env);
   const anonymous = anonymousRead(pathAndQuery);
-  if (origin === null || !(anonymous || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
+  const ownerOverview = pathAndQuery === "/api/admin/overview";
+  if (origin === null || !(anonymous || ownerOverview || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
   try {
     return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers: apiHeaders(request, env, anonymous ? [] : ["cookie"]), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
@@ -158,7 +160,7 @@ export const ACCOUNT_MAIN = `<section class="account-page">
 // Browser state is restored from the API; routes and client fields never authorize a transition.
 export const ACCOUNT_SCRIPT = String.raw`(function(){
  var panel=document.getElementById("account-panel");if(!panel)return;
- var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);if(target.origin!==location.origin||target.hash||(nextPath!=="/accounts"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";}catch(e){nextPath="/jobs";}
+ var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);if(target.origin!==location.origin||target.hash||(nextPath!=="/accounts"&&nextPath!=="/admin"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";}catch(e){nextPath="/jobs";}
  var csrf="",state={},timer=null,lastUsername="",recoveryCodes=[];
  function el(tag,text,attrs){var node=document.createElement(tag);if(text)node.textContent=text;Object.entries(attrs||{}).forEach(function(p){node.setAttribute(p[0],p[1]);});return node;}
  function button(text,action,cls){var node=el("button",text,{type:"button",class:cls||"btn primary"});node.addEventListener("click",action);return node;}

@@ -3,6 +3,25 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## admin-v1 — Owner dashboard
+
+- **AD-1 / U-20.** `OwnerId` reads optional `NAUKRI247_OWNER_ACCOUNT_ID` on each `GET /api/admin/overview`.
+  `AdminOverview` and `AdminController` return aggregate account and published-catalog values with
+  `private, no-store`. `/admin` in the Worker renders the KPI cards, 30-day IST signup chart and hiring-system
+  donut, and uses the existing sign-in route. Missing, invalid, ordinary, expired and revoked access is denied.
+  A client header or query does not grant access. Account totals, sign-in activity and the 30 signup
+  days are one repeatable-read snapshot. A rejected or interrupted overview body is the private
+  unavailable page.
+- **Tests.** `OwnerId` and `AdminOverviewIntegrationTest` cover the access codes, cache headers, IST window
+  boundaries, account deletion, and a committed deletion between the two account reads.
+  `GatewaySecurityTest` covers the gateway on `/api/admin/overview`.
+  `admin.test.ts`, `accounts.test.ts` and `http.test.ts` cover the parser, private HTML, the cookie-only
+  read, and an interrupted overview body. `browser/admin-dashboard.spec.ts` covers signed-out redirect,
+  the ordinary-account page, and 360 px and 1280 px in both themes with multi-day signups, an unavailable
+  freshness value and a populated freshness value. The same browser check asserts that numeric KPI values
+  in one row share a top edge when the labels differ in length. Synthetic owner id `424242424242` is CI-only.
+  [Task report](reports/admin-v1-dashboard.md)
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.

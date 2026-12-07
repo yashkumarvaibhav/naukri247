@@ -113,13 +113,78 @@ public class CiServer {
             Map.entry("NAUKRI247_GOOGLE_ISSUER", PROVIDERS.origin()),
             Map.entry("NAUKRI247_GOOGLE_AUTHORIZE", PROVIDERS.origin() + "/authorize"),
             Map.entry("NAUKRI247_GOOGLE_TOKEN", PROVIDERS.origin() + "/token"),
-            Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks")));
+            Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks"),
+            Map.entry("NAUKRI247_OWNER_ACCOUNT_ID", Long.toString(SyntheticOwner.ID))));
     var context = app.run(args);
     PROVIDERS.statusChange =
         (email, status) ->
             context
                 .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
                 .update("UPDATE app.users SET status=? WHERE email=?", status, email);
+    PROVIDERS.ownerSession =
+        () -> {
+          var accounts = context.getBean(Accounts.class);
+          var db = context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+          return accounts.transaction(
+              () -> {
+                var now = accounts.now();
+                if (db.queryForList("SELECT id FROM app.users WHERE id=?", SyntheticOwner.ID)
+                    .isEmpty()) {
+                  db.update(
+                      """
+                      INSERT INTO app.users(
+                        id,email,email_verified_at,username,full_name,created_at,last_login_at,
+                        profile_prompt_ack_at)
+                      OVERRIDING SYSTEM VALUE VALUES (?,?,?,?,?,?,?,?)
+                      """,
+                      SyntheticOwner.ID,
+                      "owner-ci@example.test",
+                      now,
+                      "owner.ci",
+                      "CI Owner",
+                      now,
+                      now,
+                      now);
+                }
+                var zone = java.time.ZoneId.of("Asia/Kolkata");
+                var today = java.time.LocalDate.now(zone);
+                db.update("DELETE FROM app.users WHERE email LIKE 'dashboard-day-%@example.test'");
+                for (int offset : new int[] {0, 1, 3, 8, 15, 22}) {
+                  var at =
+                      java.sql.Timestamp.from(
+                          today.minusDays(offset).atTime(12, 0).atZone(zone).toInstant());
+                  db.update(
+                      """
+                      INSERT INTO app.users(
+                        email,email_verified_at,username,full_name,created_at,last_login_at)
+                      VALUES (?,?,?,?,?,?)
+                      """,
+                      "dashboard-day-" + offset + "@example.test",
+                      at,
+                      "dash.d" + offset,
+                      "Dashboard Day",
+                      at,
+                      at);
+                }
+                return accounts.issueSession(SyntheticOwner.ID).token();
+              });
+        };
+    PROVIDERS.catalogFreshness =
+        populated -> {
+          try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+              var sql = crawler.createStatement()) {
+            sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'admin-dashboard-fixture'");
+            if (populated)
+              sql.execute(
+                  """
+                  INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+                  VALUES (timestamptz '2026-12-06 08:15:00+00', timestamptz '2026-12-06 08:15:00+00',
+                          timestamptz '2026-12-06 08:15:00+00', 'admin-dashboard-fixture')
+                  """);
+          } catch (Exception ex) {
+            throw new IllegalStateException("catalog freshness fixture failed");
+          }
+        };
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     PROVIDERS.isolate =

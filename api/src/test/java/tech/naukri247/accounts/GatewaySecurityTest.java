@@ -62,6 +62,7 @@ class GatewaySecurityTest {
           "/api/jobs/outage/catalog",
           "/api/stats",
           "/api/coverage",
+          "/api/admin/overview",
           "/api/unknown"
         }) {
       for (String key : new String[] {"", "wrong"}) {
@@ -118,6 +119,7 @@ class GatewaySecurityTest {
           "/api/jobs/9001",
           "/api/jobs/9001/preview",
           "/api/jobs/outage/catalog",
+          "/api/admin/overview",
           "/api/unknown"
         }) {
       // This MVC slice has only the health controller. Other routes reach routing (404),
