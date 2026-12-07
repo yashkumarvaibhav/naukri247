@@ -233,6 +233,9 @@ jobs:
             sleep 1
           done
           test "$ready" = 1
+          # The previous browser step leaves the edge stats cache on disk. Drop it so this
+          # Worker has no last-known totals and the revoked read renders the saved list.
+          rm -rf .wrangler
           set +e
           npx playwright test browser/stats-home.spec.ts --grep "stored lease" --project=desktop-1280 --output=test-results/cold-catalog
           code=$?
