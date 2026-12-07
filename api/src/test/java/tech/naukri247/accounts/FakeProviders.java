@@ -26,6 +26,8 @@ public class FakeProviders implements AutoCloseable {
   final AtomicReference<CountDownLatch> jobsWait = new AtomicReference<>();
   volatile java.util.function.BiConsumer<String, String> statusChange = (email, status) -> {};
   volatile Runnable isolate;
+  volatile java.util.function.Supplier<String> ownerSession;
+  volatile java.util.function.Consumer<Boolean> catalogFreshness = populated -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
   volatile java.util.function.LongSupplier epoch = () -> java.time.Instant.now().getEpochSecond();
   volatile String name;
@@ -166,6 +168,46 @@ public class FakeProviders implements AutoCloseable {
               return;
             }
             reply(e, 200, "{}");
+          });
+      server.createContext(
+          "/owner-session",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            var supply = ownerSession;
+            if (!"GET".equals(e.getRequestMethod()) || supply == null) {
+              reply(e, 404, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            try {
+              String token = supply.get();
+              if (token == null || token.isBlank()) {
+                reply(e, 500, "{\"code\":\"fixture_failed\"}");
+                return;
+              }
+              reply(e, 200, JSONObjectUtils.toJSONString(Map.of("token", token)));
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
+          });
+      server.createContext(
+          "/owner-catalog-freshness",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            if (!"GET".equals(e.getRequestMethod())) {
+              reply(e, 405, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            String state = params(e.getRequestURI().getRawQuery()).get("state");
+            if (!"populated".equals(state) && !"unavailable".equals(state)) {
+              reply(e, 400, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            try {
+              catalogFreshness.accept("populated".equals(state));
+              reply(e, 200, "{}");
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
           });
       server.createContext(
           "/hold-jobs",

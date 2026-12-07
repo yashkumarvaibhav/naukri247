@@ -1,0 +1,12 @@
+{
+  "BoardsOK": 1,
+  "BoardsNotModified": 0,
+  "BoardsFailed": 1,
+  "Failures": null,
+  "BoardsTruncated": 0,
+  "Truncated": null,
+  "Duration": 0,
+  "New": 0,
+  "Updated": 0,
+  "Expired": 0
+}

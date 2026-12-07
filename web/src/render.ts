@@ -8,7 +8,9 @@ import { BANDS, EXPERIENCE_UNVERIFIED, forYouTemplate, jobsViewSwitch } from "./
 import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
+import { ownerDashboardMain } from "./admin.ts";
+import type { OwnerView } from "./admin.ts";
+import { ADMIN_CSS, COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
 import { visibleSavedJobs } from "./snapshot.ts";
@@ -71,7 +73,7 @@ function formatCount(value: number): string {
 function shell(options: {
   title: string;
   chrome: Chrome;
-  current: "home" | "jobs" | "accounts" | "coverage" | "other";
+  current: "home" | "jobs" | "accounts" | "coverage" | "admin" | "other";
   snapshot: PreviewSnapshot | null;
   meta: SnapshotMeta | null;
   main: string;
@@ -110,7 +112,7 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <style>${SITE_CSS}${home ? LANDING_CSS : TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
+  <style>${SITE_CSS}${home ? LANDING_CSS : options.current === "admin" ? ADMIN_CSS : TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body${home ? ' class="landing-page"' : ""}>
   ${home ? "" : WAIT_TEMPLATE}
@@ -857,5 +859,16 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
       <header class="coverage-intro"><h1>Coverage</h1><p class="lede">Where naukri24x7 finds tech jobs in India and remote roles open to India.</p></header>
       ${main}
     </article>`,
+  });
+}
+
+export function renderOwnerDashboard(chrome: Chrome, state: OwnerView): string {
+  const title = state.kind === "ready"
+    ? "Owner dashboard — naukri24x7"
+    : state.kind === "denied"
+      ? "This page isn't available — naukri24x7"
+      : "Owner dashboard unavailable — naukri24x7";
+  return shell({
+    title, chrome, current: "admin", snapshot: null, meta: null, main: ownerDashboardMain(state),
   });
 }

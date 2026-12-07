@@ -147,6 +147,7 @@ jobs:
           NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
           install -d -m 0700 "$RUNNER_TEMP/naukri247-outage-catalog"
           NAUKRI247_OUTAGE_CATALOG_ENABLED=true STATE_DIRECTORY="$RUNNER_TEMP/naukri247-outage-catalog" \
+          NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only \
           NAUKRI247_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/naukri247_browser java -Xmx384m -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.CiServer --naukri247.outage-catalog.poll-delay=PT1S > "$RUNNER_TEMP/naukri247-ci-api.log" 2>&1 &
           printf '%s\n' "$!" > "$RUNNER_TEMP/naukri247-ci-api.pid"
           for i in $(seq 1 30); do
@@ -199,7 +200,7 @@ jobs:
           NAUKRI247_ACCOUNT_CI: '1'
           NAUKRI247_WORKER_BUILD: production
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts --output=test-results/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts browser/admin-dashboard.spec.ts --output=test-results/production-connected
       - name: Refresh the private catalog twice without a release, then exercise a jobs-only outage
         working-directory: web
         env:
@@ -368,6 +369,12 @@ jobs:
           name: naukri247-coverage-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/coverage-*-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-admin-dashboard-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/admin-dashboard-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:

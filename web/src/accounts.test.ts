@@ -132,3 +132,27 @@ test("the search Worker forwards only fixed routes and keeps search bodies priva
   }
   assert.equal(calls, 6);
 });
+
+test("admin overview forwards only the session cookie and refuses other methods", async () => {
+  let seen: Headers | undefined;
+  const env = { NAUKRI247_API_ORIGIN: "https://api.test", NAUKRI247_GATEWAY_KEY: "fixture" };
+  const read = await readApi(new Request("https://naukri247.tech/admin", {
+    headers: { cookie: "__Host-naukri247_session=secret", "x-naukri247-owner": "1", "x-owner-account-id": "424242424242" },
+  }), env, async (_url, init) => {
+    seen = new Headers(init?.headers);
+    return Response.json({ ok: true });
+  }, "/api/admin/overview");
+  assert.equal(read?.status, 200);
+  assert.equal(seen?.get("cookie"), "__Host-naukri247_session=secret");
+  assert.equal(seen?.has("x-naukri247-owner"), false);
+  assert.equal(seen?.has("x-owner-account-id"), false);
+  assert.equal(await readApi(new Request("https://naukri247.tech/admin"), env, async () => { throw new Error("query is not an owner read"); }, "/api/admin/overview?owner=1"), null);
+  const refused = await forwardAccount(new Request("https://naukri247.tech/api/admin/overview", {
+    method: "POST",
+    body: "{}",
+    headers: { "x-naukri247-owner": "1", "content-type": "application/json" },
+  }), env, async () => { throw new Error("must not forward"); });
+  assert.equal(refused.status, 404);
+  assert.equal(refused.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await refused.json(), { code: "not_found" });
+});

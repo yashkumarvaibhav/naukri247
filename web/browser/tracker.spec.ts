@@ -55,7 +55,10 @@ test.describe("connected tracker", () => {
       await expect(actions(page).getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-pressed", "false");
       await capture(page, info, "job-actions", theme);
       await actions(page).getByRole("button", { name: "Save", exact: true }).click();
-      await expect(actions(page).getByText("Saved in your tracker.")).toBeVisible();
+      const saved = actions(page).locator("[data-track-status]");
+      await expect(saved).toBeVisible();
+      await expect(saved).toHaveAttribute("role", "status");
+      await expect(saved).toHaveText("Saved in your tracker.");
       await actions(page).getByRole("button", { name: "Applied", exact: true }).click();
 
       const tracker = context(page);
@@ -82,7 +85,10 @@ test.describe("connected tracker", () => {
         await page.unroute(entryRoute);
         await tracker.getByRole("button", { name: "Try again" }).click();
       } else await tracker.getByRole("button", { name: "Save changes" }).click();
-      await expect(tracker.getByText("Changes saved.")).toBeVisible();
+      const savedNote = tracker.locator(".tracker-feedback", { hasText: "Changes saved." });
+      await expect(savedNote).toBeVisible();
+      await expect(savedNote).toHaveAttribute("role", "status");
+      await expect(savedNote).toHaveText("Changes saved.");
       await expect(tracker.locator(".tracker-timeline li strong")).toHaveText(["Interview", "Applied", "Saved"]);
       await tracker.locator(".tracker-body").evaluate(element => { element.scrollTop = 0; });
       await capture(page, info, "editor", theme);
@@ -316,14 +322,33 @@ test.describe("connected tracker", () => {
 
   test("tracker list retries a temporary outage without losing the Jobs page", async ({ page, request }, info) => {
     await isolatedSession(page, request, "tracker-retry-" + info.project.name);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/tracker", route => route.fulfill({ status: 503, json: { code: "unavailable" } }));
     await page.goto("/jobs?pane=tracker");
-    await expect(context(page).getByText("Your tracker is taking a break. Try again in a moment.")).toBeVisible();
+    const tracker = context(page);
+    await expect(tracker.getByText("Your tracker is taking a break. Try again in a moment.")).toBeVisible();
+    const close = tracker.getByRole("button", { name: "Close", exact: true });
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("transition-duration", "0s");
+    await expect(close).toHaveCSS("animation-name", "none");
+    await page.keyboard.press("Shift+Tab");
+    const moved = await page.evaluate(() => {
+      const el = document.activeElement;
+      const name = el instanceof HTMLElement ? (el.getAttribute("aria-label") || el.textContent || "").trim() : "";
+      return { inside: !!el?.closest("#profile-panel"), name };
+    });
+    expect(moved.inside).toBe(true);
+    expect(moved.name.length).toBeGreaterThan(0);
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("outline-width", "2px");
     await page.unroute("**/api/tracker");
-    await context(page).getByRole("button", { name: "Try again" }).click();
+    await tracker.getByRole("button", { name: "Try again" }).click();
     await expect(context(page).getByRole("heading", { name: "Start with a job" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(context(page)).toHaveCount(0);
-    await expect(page.locator("#open-tracker")).toBeFocused();
+    await expect(tracker).toHaveCount(0);
+    const opener = page.locator("#open-tracker");
+    await expect(opener).toBeFocused();
+    await expect(opener).toHaveCSS("outline-width", "2px");
   });
 });
