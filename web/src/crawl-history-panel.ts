@@ -52,7 +52,7 @@ export interface CrawlHistoryPanel {
 
 type CountState = "recorded" | "unavailable" | "malformed";
 type RollupState = "complete" | "partial" | "unavailable" | "malformed";
-type FailureState = "recorded" | "partial" | "unavailable" | "malformed";
+type FailureState = "recorded" | "complete" | "partial" | "unavailable" | "malformed";
 
 interface NumberFact {
   kind: "number";
