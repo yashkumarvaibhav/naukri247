@@ -2,7 +2,7 @@ import { PROFILE_SCRIPT } from "./profile.ts";
 import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
-import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount } from "./accounts.ts";
+import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount, readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSavedSuppressions, fetchSharedPreview } from "./live.ts";
@@ -30,8 +30,11 @@ import {
   renderSharedJob,
   renderStatus,
   renderWaitingFrame,
+  renderOwnerDashboard,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
+import { parseOwnerOverview } from "./admin.ts";
+import type { OwnerView } from "./admin.ts";
 import { KEY_DIRECTORY_PATH, webBotKeyDirectory } from "./web-bot-auth.ts";
 import { visibleSavedJobs, type LoadedPreview, type SavedCatalog } from "./snapshot.ts";
 
@@ -51,7 +54,7 @@ export function safeNext(raw: string | null, fallback: string): string {
 
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
-  if (next === "/accounts") return next;
+  if (next === "/accounts" || next === "/admin") return next;
   const path = new URL(next, BASE).pathname;
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
@@ -634,6 +637,56 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
   const readable = request.method === "GET" || request.method === "HEAD";
+  if (path === "/admin") {
+    const redirect = (location: string, extra: string[] = []) => {
+      const headers = new Headers({ location, "cache-control": "private, no-store", vary: "Cookie", "referrer-policy": "no-referrer" });
+      for (const cookie of extra) headers.append("set-cookie", cookie);
+      return new Response(null, { status: 303, headers });
+    };
+    chrome.returnTo = "/admin";
+    if (!readable) {
+      const response = respond(renderStatus(null, null, chrome, "That action isn't available", "Use the buttons on the page.", `<a class="btn primary" href="/admin">Owner dashboard</a>`), 405);
+      response.headers.set("referrer-policy", "no-referrer");
+      return response;
+    }
+    if (url.search !== "") return redirect("/admin");
+    if (!hasSession) return redirect("/signin?next=%2Fadmin", [nextCookie("/admin", secure)]);
+    const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
+    const sessionCookies = check.headers.getSetCookie();
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string } = {};
+    try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
+    const valid = check.ok && identity.authenticated === true && identity.onboarding !== true
+      && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
+    if (!valid) {
+      const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
+      const query = new URLSearchParams({ next: "/admin" });
+      if (notice) query.set("notice", notice);
+      return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie("/admin", secure)]);
+    }
+    chrome.account = true;
+    const upstream = await readApi(request, env, accountFetch, "/api/admin/overview");
+    let view: OwnerView = { kind: "unavailable" };
+    let status = 503;
+    if (upstream?.status === 401) return redirect("/signin?next=%2Fadmin", [...sessionCookies, nextCookie("/admin", secure)]);
+    if (upstream?.status === 403) {
+      let code = "";
+      try { code = ((await upstream.json()) as { code?: unknown }).code === "account_unavailable" ? "account_unavailable" : ""; } catch { code = ""; }
+      if (code === "account_unavailable") return redirect("/signin?next=%2Fadmin&notice=account_unavailable", [...sessionCookies, nextCookie("/admin", secure)]);
+      view = { kind: "denied" };
+      status = 403;
+    } else if (upstream?.ok) {
+      const text = await upstream.text();
+      if (text.length <= 64_000) {
+        try {
+          const parsed = parseOwnerOverview(JSON.parse(text));
+          if (parsed) { view = { kind: "ready", overview: parsed }; status = 200; }
+        } catch { /* the raw body is never rendered */ }
+      }
+    }
+    const response = htmlResponse(renderOwnerDashboard(chrome, view), status, sessionCookies);
+    response.headers.set("referrer-policy", "no-referrer");
+    return response;
+  }
   const coverageRead = path === "/coverage" && readable
     ? publicCoverage(request, env, accountFetch, coverageStore, now())
     : null;

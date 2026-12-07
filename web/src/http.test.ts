@@ -1118,6 +1118,8 @@ test("missing/offline backend and safe return targets fail closed without job HT
   }
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/accounts"), "/accounts");
+  assert.equal(safeJobNext("/admin"), "/admin");
+  assert.equal(safeJobNext("/admin?owner=1"), "/jobs");
   assert.equal(safeJobNext("/accounts?next=https://evil.test"), "/jobs");
   assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
   assert.equal(safeJobNext("/jobs/soft-paypal?layout=job&from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?layout=job&from=%2Fjobs%3Fq%3Dpaypal");
@@ -1417,4 +1419,51 @@ test("the Google navigation shell keeps the callback query out of its HTML and f
   assert.equal(finish.headers.get("x-naukri247-next"), "/accounts");
   assert.match(finish.headers.get("set-cookie") ?? "", /__Host-naukri247_session=fixture/);
   assert.equal(await finish.text(), "");
+});
+
+test("owner dashboard is private, unlisted and fails closed", async () => {
+  const signedOut = await handleRequest(new Request("https://preview.local/admin"), snapshot, apiEnv, async () => { throw new Error("signed out must not call the API"); });
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get("location"), "/signin?next=%2Fadmin");
+  assert.equal(signedOut.headers.get("cache-control"), "private, no-store");
+  assert.equal(signedOut.headers.get("referrer-policy"), "no-referrer");
+  const query = await handleRequest(new Request("https://preview.local/admin?owner=1", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => { throw new Error("a query is not a privilege"); });
+  assert.equal(query.status, 303);
+  assert.equal(query.headers.get("location"), "/admin");
+  assert.equal(query.headers.get("cache-control"), "private, no-store");
+  const signupsByDay = Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.UTC(2026, 10, 8 + index)).toISOString().slice(0, 10), count: 0 }));
+  const overview = { generatedAt: "2026-12-07T12:00:00Z", timezone: "Asia/Kolkata", windows: { days7: { start: "2026-12-01", end: "2026-12-07" }, days30: { start: "2026-11-08", end: "2026-12-07" } }, accounts: { verified: 1, newVerified: { days7: 0, days30: 0 }, signInActivity: { days7: 0, days30: 0 }, signupsByDay }, catalog: null };
+  let ownerHeader: string | null = "unset";
+  const upstream: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const headers = new Headers(init?.headers);
+    if (url.pathname === "/api/auth/me") return Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: true });
+    if (url.pathname === "/api/admin/overview") {
+      ownerHeader = headers.get("x-naukri247-owner");
+      assert.equal(headers.get("cookie"), unitCookie);
+      assert.equal(url.search, "");
+      return Response.json(overview);
+    }
+    return Response.json({ code: "not_found" }, { status: 404 });
+  };
+  const page = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie, "x-naukri247-owner": "1" } }), snapshot, apiEnv, upstream);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("cache-control"), "private, no-store");
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(ownerHeader, null);
+  const html = await page.text();
+  assert.match(html, /Owner dashboard — naukri24x7/);
+  assert.match(html, /data-owner-state="ready"/);
+  assert.equal(html.includes('href="/admin"'), false);
+  const denied = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return Response.json({ authenticated: true, username: "unit.member", onboarding: false, profilePrompt: false });
+    return Response.json({ code: "forbidden", email: "secret@example.test" }, { status: 403 });
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("cache-control"), "private, no-store");
+  const deniedHtml = await denied.text();
+  assert.match(deniedHtml, /This page isn't available for this account/);
+  assert.equal(deniedHtml.includes("secret@example.test"), false);
+  assert.equal(deniedHtml.includes("Sign-in activity"), false);
 });

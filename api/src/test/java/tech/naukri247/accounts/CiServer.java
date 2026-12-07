@@ -113,13 +113,42 @@ public class CiServer {
             Map.entry("NAUKRI247_GOOGLE_ISSUER", PROVIDERS.origin()),
             Map.entry("NAUKRI247_GOOGLE_AUTHORIZE", PROVIDERS.origin() + "/authorize"),
             Map.entry("NAUKRI247_GOOGLE_TOKEN", PROVIDERS.origin() + "/token"),
-            Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks")));
+            Map.entry("NAUKRI247_GOOGLE_JWKS", PROVIDERS.origin() + "/jwks"),
+            Map.entry("NAUKRI247_OWNER_ACCOUNT_ID", Long.toString(SyntheticOwner.ID))));
     var context = app.run(args);
     PROVIDERS.statusChange =
         (email, status) ->
             context
                 .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
                 .update("UPDATE app.users SET status=? WHERE email=?", status, email);
+    PROVIDERS.ownerSession =
+        () -> {
+          var accounts = context.getBean(Accounts.class);
+          var db = context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+          return accounts.transaction(
+              () -> {
+                var now = accounts.now();
+                if (db.queryForList("SELECT id FROM app.users WHERE id=?", SyntheticOwner.ID)
+                    .isEmpty()) {
+                  db.update(
+                      """
+                      INSERT INTO app.users(
+                        id,email,email_verified_at,username,full_name,created_at,last_login_at,
+                        profile_prompt_ack_at)
+                      OVERRIDING SYSTEM VALUE VALUES (?,?,?,?,?,?,?,?)
+                      """,
+                      SyntheticOwner.ID,
+                      "owner-ci@example.test",
+                      now,
+                      "owner.ci",
+                      "CI Owner",
+                      now,
+                      now,
+                      now);
+                }
+                return accounts.issueSession(SyntheticOwner.ID).token();
+              });
+        };
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     PROVIDERS.isolate =

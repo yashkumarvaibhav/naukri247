@@ -926,6 +926,43 @@ Sign up and sign in are separate. The account identity remains the normalized **
   delivery credentials and email payloads out of logs, public artifacts and URLs. Named-search
   alert selection and web push are outside this slice.
 
+## 11a. Owner dashboard (AD-1)
+
+Read-only aggregates for one optional server-configured account. This is not an admin product: there is no
+account list, no catalog row, no write action and no new cookie.
+
+- **Access.** `GET /api/admin/overview` uses the existing gateway and the completed sign-in session.
+  `NAUKRI247_OWNER_ACCOUNT_ID` is optional. It is read on each request and is not required for the rest of
+  the API. Only a canonical positive account id matches (no sign, space, leading zero or exponent). A
+  missing or invalid setting, an ordinary account, or an expired or revoked session is denied. A missing
+  session is `401 signed_out`. A locked or deleting account is `403 account_unavailable`. Any other
+  non-owner is `403 forbidden`, including when the setting is unset, so the response does not reveal
+  whether an owner id is configured. A client header, cookie or query cannot grant access. A query on an
+  owner session is `400 invalid_request` and is checked only after the owner check. The page is `/admin`.
+  It is not linked from public navigation. Signed-out visitors use the existing sign-in return path
+  `/signin?next=%2Fadmin`. A query on `/admin` is discarded before the read.
+- **Cache.** The API and the Worker send `Cache-Control: private, no-store` on the overview and on its
+  errors, and on the dashboard HTML, including denied and unavailable pages. API responses vary on
+  `Cookie` and send `Referrer-Policy: no-referrer`. Dashboard HTML does the same.
+- **Windows.** Dates are inclusive Asia/Kolkata calendar dates. Seven days is today and the previous six
+  dates. Thirty days is today and the previous twenty-nine dates. A timestamp belongs to the IST date of
+  that instant. The response includes the window start and end, `generatedAt`, and `timezone`
+  `Asia/Kolkata`.
+- **Accounts.** Verified accounts are current `app.users` rows. Pending sign-up is not an account.
+  Locked rows and rows marked deleting remain until deletion removes the row. New verified accounts use
+  `email_verified_at`. Sign-in activity is the number of current accounts whose latest recorded sign-in
+  (`last_login_at`) falls in the window. It is not a session count: extra, expired or revoked sessions
+  do not add an account, and opening the dashboard does not change `last_login_at`. Deleting an account
+  removes it from the current total, every signup day and sign-in activity. These aggregates keep no
+  tombstone. The daily series always has one count for each of the 30 IST dates, including zeros. The
+  7-day new-account total is the sum of the latest seven days. The 30-day total is the sum of the series.
+- **Catalog.** Published jobs, companies with a published job, full-time, internships and catalog
+  freshness use the same relations as `GET /api/stats`. Companies tracked and boards by hiring system use
+  `jobs.published_coverage_boards`, the same relation as `GET /api/coverage`. The board total is the sum
+  of `systems[].boards`. The onboarding queue is not included. A field that cannot be read is null. The
+  whole `catalog` value is null only when the job, freshness and coverage reads all fail. Responses
+  contain aggregate numbers and timestamps only.
+
 ## 12. Web app quality
 
 - **WE-2** Mobile-first, works on 360 px wide; WCAG 2.2 AA; keyboard reachable; honours `prefers-reduced-motion`.

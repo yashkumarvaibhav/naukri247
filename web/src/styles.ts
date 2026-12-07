@@ -1061,6 +1061,50 @@ export const COVERAGE_CSS = `
 }
 `;
 
+export const ADMIN_CSS = `
+.owner-dashboard { max-width: 1120px; margin: clamp(4px, 3vw, 28px) auto 0; }
+.owner-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 12px; margin: 18px 0; }
+.kpi { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.kpi h2 { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1.3; }
+.kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: clamp(22px, 4vw, 32px); line-height: 1.1; overflow-wrap: anywhere; }
+.kpi-unit, .kpi-range { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.owner-note { max-width: 72ch; color: var(--muted); font-size: 14px; }
+.owner-panel { margin-top: 28px; }
+.owner-panel h2 { font-size: clamp(22px, 3vw, 32px); }
+.owner-empty, .owner-unavailable { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.signup-chart { width: 100%; border-collapse: collapse; }
+.signup-chart thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.signup-chart th, .signup-chart td { padding: 6px 0; border-top: 1px solid var(--line); text-align: start; font-weight: 500; }
+.signup-chart th { color: var(--text); font-size: 13px; }
+.signup-bar { display: inline-block; width: calc(var(--n) / var(--max) * min(42vw, 160px)); min-width: 2px; height: 8px; margin-inline-end: 8px; border-radius: 99px; background: #c2410c; vertical-align: middle; }
+.signup-count { font-family: "DM Mono", ui-monospace, monospace; font-size: 13px; }
+.owner-boards { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: center; }
+.donut { position: relative; width: 160px; height: 160px; }
+.donut-svg { display: block; width: 100%; height: 100%; }
+.donut-total { position: absolute; inset: 28px; display: grid; place-content: center; margin: 0; text-align: center; }
+.donut-total strong { font-family: "DM Mono", ui-monospace, monospace; font-size: 22px; }
+.donut-total span, .board-legend span { color: var(--muted); font-size: 13px; }
+.board-legend { width: 100%; margin: 0; padding: 0; list-style: none; }
+.board-legend li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; min-width: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.board-legend strong { margin-inline-start: auto; font-family: "DM Mono", ui-monospace, monospace; }
+.swatch { width: 10px; height: 10px; border-radius: 99px; }
+.owner-panel ul { max-width: 72ch; padding-inline-start: 1.2em; }
+.owner-panel li { margin: 0 0 8px; }
+@media (max-width: 700px) {
+  .owner-boards { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .board-legend { max-width: 420px; }
+}
+@media (min-width: 720px) {
+  .signup-chart tbody { display: flex; align-items: end; gap: 3px; height: 220px; }
+  .signup-chart tr { display: flex; flex: 1 1 0; flex-direction: column-reverse; justify-content: flex-start; align-items: center; min-width: 0; height: 100%; }
+  .signup-chart th, .signup-chart td { border: 0; padding: 0; }
+  .signup-chart th { max-height: 68px; overflow: hidden; font-size: 9px; line-height: 1.1; writing-mode: vertical-rl; transform: rotate(180deg); }
+  .signup-chart td { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; min-height: 0; }
+  .signup-bar { width: 70%; max-width: 16px; height: calc(var(--n) / var(--max) * 120px); min-width: 0; min-height: 2px; margin: 0 0 4px; }
+  .signup-count { font-size: 9px; }
+}
+`;
+
 export const TRACKER_CSS = `
 .job-tracker { margin: 0 0 14px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .tracker-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
