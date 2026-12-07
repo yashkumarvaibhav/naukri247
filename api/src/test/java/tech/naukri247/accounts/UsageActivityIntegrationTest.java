@@ -51,6 +51,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     UsageActivity.afterInsert = null;
     UsageActivity.beforeSummary = null;
     properties.clear();
+    System.clearProperty(UsageActivity.PROPERTY);
+    System.clearProperty(OwnerId.PROPERTY);
     cleanup();
     clock.reset();
   }
@@ -81,7 +83,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     assertEquals("", recorded.body());
     assertEquals(List.of(LocalDate.of(2026, 12, 8)), activityDays(quiet));
 
-    properties.put(UsageActivity.PROPERTY, false);
+    setFlag(false);
     clock.instant = REPORT_NOW.plus(Duration.ofDays(1));
     assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
     assertEquals(List.of(LocalDate.of(2026, 12, 8)), activityDays(quiet));
@@ -256,7 +258,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     enableCollection();
     clock.instant = Instant.parse("2026-12-08T18:40:00Z");
     long owner = insert("owner");
-    properties.put(OwnerId.PROPERTY, Long.toString(owner));
+    setOwner(owner);
     var session = accounts.transaction(() -> accounts.issueSession(owner));
     cover(LocalDate.of(2026, 11, 9), LocalDate.of(2026, 12, 9));
     Instant holeStart = Instant.parse("2026-12-02T00:30:00Z");
@@ -353,7 +355,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     cover(LocalDate.of(2026, 11, 8), LocalDate.of(2026, 12, 8));
     usage.maintain();
     long owner = insert("reader");
-    properties.put(OwnerId.PROPERTY, Long.toString(owner));
+    setOwner(owner);
     var ownerSession = accounts.transaction(() -> accounts.issueSession(owner));
     long ordinary = insert("member");
     var member = accounts.transaction(() -> accounts.issueSession(ordinary));
@@ -407,7 +409,19 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   }
 
   void enableCollection() {
-    properties.put(UsageActivity.PROPERTY, true);
+    setFlag(true);
+  }
+
+  void setFlag(boolean enabled) {
+    String value = Boolean.toString(enabled);
+    properties.put(UsageActivity.PROPERTY, value);
+    System.setProperty(UsageActivity.PROPERTY, value);
+  }
+
+  void setOwner(long id) {
+    String value = Long.toString(id);
+    properties.put(OwnerId.PROPERTY, value);
+    System.setProperty(OwnerId.PROPERTY, value);
   }
 
   void recordAt(String token, String instant) {
