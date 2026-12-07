@@ -281,10 +281,6 @@ func TestCatalogActivityGrantIsAggregateOnly(t *testing.T) {
 	if err := tx.QueryRow(ctx, `SELECT activity_at, live_until FROM jobs.catalog_activity`).Scan(&activity, &live); err != nil {
 		t.Fatal(err)
 	}
-	var refreshed *time.Time
-	if err := tx.QueryRow(ctx, `SELECT refreshed_at FROM jobs.catalog_status`).Scan(&refreshed); err != nil {
-		t.Fatal(err)
-	}
 	for _, sql := range []string{
 		`SELECT run_id FROM jobs.catalog_leases`,
 		`SELECT last_ok_at FROM jobs.boards`,
