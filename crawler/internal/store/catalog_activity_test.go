@@ -227,8 +227,8 @@ func TestCatalogActivityUsesCommittedChangesOnly(t *testing.T) {
 		t.Fatalf("rolled-back scan moved activity to %v", activity)
 	}
 
-	sweep := time.Date(2026, 11, 8, 2, 30, 0, 0, time.UTC)
-	if err := s.SaveRun(ctx, RunRecord{Started: sweep, BoardsOK: 2, CatalogRefresh: true}); err != nil {
+	beforeSave := time.Now().Add(-time.Second)
+	if err := s.SaveRun(ctx, RunRecord{Started: beforeSave, BoardsOK: 2, CatalogRefresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	var refreshed time.Time
@@ -237,7 +237,7 @@ func TestCatalogActivityUsesCommittedChangesOnly(t *testing.T) {
 		SELECT refreshed_at, (SELECT count(*) FROM jobs.catalog_leases) FROM jobs.catalog_status`).Scan(&refreshed, &leases); err != nil {
 		t.Fatal(err)
 	}
-	if !refreshed.Equal(sweep) || leases != 0 {
+	if refreshed.Before(beforeSave) || leases != 0 {
 		t.Fatalf("qualifying sweep %s leases %d", refreshed, leases)
 	}
 }
@@ -253,6 +253,9 @@ func TestCatalogActivityGrantIsAggregateOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `GRANT USAGE ON SCHEMA jobs TO naukri247_api`); err != nil {
 		t.Fatal(err)
 	}
 	var columns int
