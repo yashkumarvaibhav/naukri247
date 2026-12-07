@@ -714,6 +714,37 @@ func TestVerifyContinuesPastAClosedJobDetail(t *testing.T) {
 	}
 }
 
+func TestVerifyKeepsAValidWitnessAfterAnIncompleteDetail(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/jobs/F1/devops-engineer":
+			_, _ = w.Write([]byte(`<h1>DevOps Engineer</h1>`))
+		case "/jobs/F2/software-engineer":
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{
+				"@context":"https://schema.org","@type":"JobPosting",
+				"title":"Software Engineer","description":"Build Go services and APIs.",
+				"url":"https://acme.freshteam.com/jobs/F2/software-engineer"
+			}</script>`))
+		case "/jobs":
+			_, _ = w.Write([]byte(`<div class="job-role-list">
+				<a href="/jobs/F1/devops-engineer" data-portal-title="devops-engineer" data-portal-location="Hyderabad, India"><div class="job-title">DevOps Engineer</div></a>
+				<a href="/jobs/F2/software-engineer" data-portal-title="software-engineer" data-portal-location="Bengaluru, India"><div class="job-title">Software Engineer</div></a>
+			</div>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.freshteam.com", Platform: "freshteam", Token: "acme.freshteam.com"}},
+	})
+	if err != nil || len(lines) != 1 || lines[0].Status != "ok" || lines[0].Tech != 1 || !lines[0].Truncated {
+		t.Fatalf("expected partial verification with another valid witness: %+v, %v", lines, err)
+	}
+}
+
 func TestCoverageSourcesUseExistingIndiaTechFilters(t *testing.T) {
 	for _, name := range []string{"workable", "jsonld"} {
 		t.Run(name, func(t *testing.T) {

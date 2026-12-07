@@ -41,9 +41,32 @@ func TestFreshteamDepartmentCanContainSeveralJobs(t *testing.T) {
 		<a href="/jobs/F-S_1/developer" data-portal-title="developer"><div class="job-title">Developer</div></a>
 		<a href="/jobs/_FS-2/engineer" data-portal-title="engineer"><div class="job-title">Engineer</div></a>
 	</div></div>`
-	jobs, next, _, err := parseList([]byte(list), page, 1)
+	jobs, next, _, err := parseList([]byte(list), page, 1, false)
 	if err != nil || next != nil || len(jobs) != 2 || jobs[0].SourceJobID != "F-S_1" || jobs[1].SourceJobID != "_FS-2" {
 		t.Fatalf("jobs=%+v next=%v error=%v", jobs, next, err)
+	}
+}
+
+func TestVerifyLegacyFreshteamCardsWithSeparateAnchors(t *testing.T) {
+	page, err := url.Parse("https://acme.freshteam.com/jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := `<div class="job-role-list"><ul class="job-list"><li class="heading">
+		<div class="job-list-info"><a href="/jobs/FS1/devops-engineer" class="job-title">DevOps Engineer</a>
+		<a href="/jobs/FS1/devops-engineer" class="job-desc">Maintain AWS services</a></div>
+		<div class="job-location"><a href="/jobs/FS1/devops-engineer" class="location-info">Hyderabad, Telangana<br/>Full Time</a></div>
+	</li></ul></div>`
+	jobs, _, _, err := parseList([]byte(list), page, 1, true)
+	if err != nil || len(jobs) != 1 || jobs[0].SourceJobID != "FS1" || len(jobs[0].Locations) != 1 || !strings.Contains(jobs[0].Locations[0].Text, "Hyderabad") {
+		t.Fatalf("legacy verification jobs=%+v, err=%v", jobs, err)
+	}
+	if _, _, _, err := parseList([]byte(list), page, 1, false); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("production unexpectedly switched layouts: %v", err)
+	}
+	conflict := strings.Replace(list, `/jobs/FS1/devops-engineer" class="location-info"`, `/jobs/FS2/unrelated" class="location-info"`, 1)
+	if _, _, _, err := parseList([]byte(conflict), page, 1, true); !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatalf("verification accepted mismatched links: %v", err)
 	}
 }
 

@@ -50,7 +50,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if err != nil {
 			return platform.Result{}, err
 		}
-		postings, next, name, err := parseList(body, pageURL, page)
+		postings, next, name, err := parseList(body, pageURL, page, b.VerifyOnly)
 		if err != nil {
 			if b.VerifyOnly && page == 1 && unclaimedPortal(body) {
 				return platform.Result{}, fmt.Errorf("%w: Freshteam returned its unclaimed tenant page", platform.ErrBoardAbsent)
@@ -90,7 +90,7 @@ func unclaimedPortal(body []byte) bool {
 		strings.Contains(plain, "freshteam.com")
 }
 
-func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *url.URL, string, error) {
+func parseList(body []byte, pageURL *url.URL, page int, verifyOnly bool) ([]platform.Posting, *url.URL, string, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return nil, nil, "", err
@@ -109,6 +109,16 @@ func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *ur
 		case hasClass(node, "job-role-list"):
 			lists++
 			for anchor := range node.Descendants() {
+				if verifyOnly && anchor.Type == html.ElementNode && anchor.Data == "li" && hasClass(anchor, "heading") {
+					posting, err := legacyCardPosting(anchor, pageURL)
+					if err != nil {
+						return nil, nil, "", err
+					}
+					if posting.SourceJobID != "" {
+						postings = append(postings, posting)
+					}
+					continue
+				}
 				if anchor.Type != html.ElementNode || anchor.Data != "a" || !hasAttr(anchor, "data-portal-title") {
 					continue
 				}
@@ -152,6 +162,48 @@ func cardPosting(anchor *html.Node, pageURL *url.URL) (platform.Posting, bool) {
 			teaser = text(child)
 		}
 	}
+	return postingFromCard(anchor, pageURL, title, location, teaser)
+}
+
+// An older public template puts the title, description and location in
+// separate anchors. Each field must point to the same posting on this board.
+func legacyCardPosting(card *html.Node, pageURL *url.URL) (platform.Posting, error) {
+	var titleLink *html.Node
+	for child := range card.Descendants() {
+		if child.Type == html.ElementNode && child.Data == "a" && hasClass(child, "job-title") && !hasAttr(child, "data-portal-title") {
+			if titleLink != nil {
+				return platform.Posting{}, fmt.Errorf("%w: conflicting Freshteam job cards", platform.ErrInvalidPortal)
+			}
+			titleLink = child
+		}
+	}
+	if titleLink == nil {
+		return platform.Posting{}, nil
+	}
+	link, _ := jobLink(pageURL, attr(titleLink, "href"))
+	var location, teaser string
+	for child := range card.Descendants() {
+		if child.Type != html.ElementNode || child.Data != "a" || !(hasClass(child, "location-info") || hasClass(child, "job-desc")) {
+			continue
+		}
+		got, _ := jobLink(pageURL, attr(child, "href"))
+		if got != link {
+			return platform.Posting{}, fmt.Errorf("%w: mismatched Freshteam job card links", platform.ErrInvalidPortal)
+		}
+		if hasClass(child, "location-info") {
+			location = text(child)
+		} else {
+			teaser = text(child)
+		}
+	}
+	p, ok := postingFromCard(titleLink, pageURL, text(titleLink), location, teaser)
+	if !ok {
+		return platform.Posting{}, fmt.Errorf("%w: malformed Freshteam legacy job card", platform.ErrInvalidPortal)
+	}
+	return p, nil
+}
+
+func postingFromCard(anchor *html.Node, pageURL *url.URL, title, location, teaser string) (platform.Posting, bool) {
 	link, id := jobLink(pageURL, attr(anchor, "href"))
 	if id == "" || title == "" {
 		return platform.Posting{}, false

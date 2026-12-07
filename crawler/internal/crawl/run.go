@@ -974,6 +974,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	// Stop pagination only after a confirmed tech witness, including its JD.
 	checked := map[string]bool{}
 	var witnessErr error
+	incompleteDetails := false
 	stopAtWitness := func(posts []platform.Posting) bool {
 		for _, p := range posts {
 			if checked[p.SourceJobID] {
@@ -982,6 +983,10 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			checked[p.SourceJobID] = true
 			jobType, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if err != nil {
+				if errors.Is(err, platform.ErrInvalidPortal) {
+					incompleteDetails = true
+					continue
+				}
 				witnessErr = err
 				return true
 			}
@@ -1028,6 +1033,10 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		if opt.CountTech || (line.Tech == 0 && !checked[p.SourceJobID]) {
 			jobType, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if detailErr != nil {
+				if errors.Is(detailErr, platform.ErrInvalidPortal) {
+					incompleteDetails = true
+					continue
+				}
 				if until, limited := httpclient.RateLimitUntil(detailErr); opt.CountTech && limited {
 					line.RetryAtUnix = until.Unix() + 1
 				}
@@ -1045,13 +1054,16 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			}
 		}
 	}
+	line.Truncated = line.Truncated || incompleteDetails
 	switch {
 	case line.Tech > 0:
 		line.Status = "ok"
 	default:
 		line.Status = "empty"
 		line.Detail = "no_india_tech_witness"
-		if line.Truncated {
+		if incompleteDetails {
+			line.Detail = "incomplete_job_details_without_india_tech_witness"
+		} else if line.Truncated {
 			line.Detail = "capped_without_india_tech_witness"
 		}
 	}
