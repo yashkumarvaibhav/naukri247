@@ -8,8 +8,9 @@
   “Last catalog activity … ago”. `GET /home/catalog` refreshes a visible page.
 - Specs, UX copy, traceability and the staged rollout in `docs/RELEASE.md` §4c are updated.
 - This round does not migrate production, deploy, or touch the crawl that is running now.
-- GitHub Actions evidence is filled in after the implementation commit is pushed. The verified
-  implementation SHA is the commit that contains the code, not a later docs-only note.
+- Verified on 2026-12-07. The crawler suite is green at `e4bcd4ea0a4a773b66ac8ebcb60cd2e24e0fc8f5`.
+  The API suite is green at `4f30003dfc20d3789ccb544697e09505d75ac5e6` (no API change after that).
+  The web suite is green at `75c84013770c12362b72f39741750a140aeb1acd` (no web change after that).
 
 ## What changed
 
@@ -66,4 +67,14 @@ homepage spec; its live cases skip when the API is not configured, and the snaps
 
 ## Actions evidence
 
-Recorded after the implementation push. See the commit named in the latest progress note above.
+No production migration, deploy, or live crawl was run.
+
+| Check | SHA | Result |
+|---|---|---|
+| Crawler: vet, staticcheck, gosec, govulncheck, `go test -race`, amd64 and arm64 builds | `e4bcd4ea0a4a773b66ac8ebcb60cd2e24e0fc8f5` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47792873211) |
+| API: unit and integration tests, connected Playwright homepage, Java format | `4f30003dfc20d3789ccb544697e09505d75ac5e6` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47789510692) |
+| Web: node tests, Playwright without an API, production-build homepage | `75c84013770c12362b72f39741750a140aeb1acd` | [success](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47785588658) |
+
+`web/` is unchanged after `75c8401`, and `api/` is unchanged after `4f30003`. Those runs still cover the tree at the crawler SHA.
+
+The crawler tests cover lease start, heartbeat, finish, cancellation, a failed start, a scoped run, file-only verification, an empty schedule slot, expiry, HTTP 304, failure, truncation, a hidden-job edit, a no-op write, rollback, a closure with the same published count, and an employer rename. The API tests cover one snapshot, a committed edit, a closure, a rolled-back write, an expired lease still inside the 15-second cache, a missing activity view, and Coverage's `updatedAt` staying put. The connected browser checks an already open homepage: a poll about 30 seconds later shows Live, the next poll returns to catalog activity, a lease timestamp clears the badge with no second fetch, a hidden tab does not poll, an older payload does not say Live, and a failed refresh leaves the page up. The web run covers the same page with the API absent: the saved-list sentence and no live badge.
