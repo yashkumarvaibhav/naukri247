@@ -56,6 +56,7 @@ test.describe("connected tracker", () => {
       await capture(page, info, "job-actions", theme);
       await actions(page).getByRole("button", { name: "Save", exact: true }).click();
       const saved = actions(page).locator("[data-track-status]");
+      await expect(saved).toBeVisible();
       await expect(saved).toHaveAttribute("role", "status");
       await expect(saved).toHaveText("Saved in your tracker.");
       await actions(page).getByRole("button", { name: "Applied", exact: true }).click();
@@ -85,6 +86,7 @@ test.describe("connected tracker", () => {
         await tracker.getByRole("button", { name: "Try again" }).click();
       } else await tracker.getByRole("button", { name: "Save changes" }).click();
       const savedNote = tracker.locator(".tracker-feedback", { hasText: "Changes saved." });
+      await expect(savedNote).toBeVisible();
       await expect(savedNote).toHaveAttribute("role", "status");
       await expect(savedNote).toHaveText("Changes saved.");
       await expect(tracker.locator(".tracker-timeline li strong")).toHaveText(["Interview", "Applied", "Saved"]);

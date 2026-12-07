@@ -517,7 +517,8 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
     const style = getComputedStyle(el);
     return { style: style.outlineStyle, width: style.outlineWidth };
   });
-  expect(ring.style === "none" && Number.parseFloat(ring.width) === 0, JSON.stringify(ring)).toBe(false);
+  expect(ring.style, JSON.stringify(ring)).not.toBe("none");
+  expect(Number.parseFloat(ring.width), JSON.stringify(ring)).toBeGreaterThan(0);
   await locations.fill("Bengaluru");
   const filtered = page.waitForResponse(response => matching(response.request()));
   await page.getByRole("button", { name: "Apply filters", exact: true }).click();
