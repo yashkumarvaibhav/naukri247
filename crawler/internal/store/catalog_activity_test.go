@@ -363,6 +363,10 @@ func TestCatalogActivityGrantIsAggregateOnly(t *testing.T) {
 func TestSourceExpiryKeepsAPublishedClosure(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
+	// Job ids restart with the fixture, and closures are not removed by that reset.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.job_closures`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`); err != nil {
 		t.Fatal(err)
 	}
@@ -409,6 +413,7 @@ func TestSourceExpiryKeepsAPublishedClosure(t *testing.T) {
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
 	}
+	beforeExpiry := time.Now().Add(-time.Second)
 	in.ETag = "miss-2"
 	res, err := s.ApplyBoard(ctx, in)
 	if err != nil {
@@ -437,8 +442,9 @@ func TestSourceExpiryKeepsAPublishedClosure(t *testing.T) {
 		SELECT catalog_at, closed_at FROM jobs.job_closures WHERE id = $1`, hiddenID).Scan(&hiddenCatalog, &hiddenClosed); err != nil {
 		t.Fatal(err)
 	}
-	if visibleCatalog == nil || !visibleCatalog.Equal(visibleClosed) || hiddenCatalog != nil {
-		t.Fatalf("published catalog=%v closed=%s hidden catalog=%v", visibleCatalog, visibleClosed, hiddenCatalog)
+	if visibleCatalog == nil || !visibleCatalog.Equal(visibleClosed) || !visibleClosed.After(beforeExpiry) ||
+		hiddenCatalog != nil || !hiddenClosed.After(beforeExpiry) {
+		t.Fatalf("published catalog=%v closed=%s hidden catalog=%v closed=%s", visibleCatalog, visibleClosed, hiddenCatalog, hiddenClosed)
 	}
 	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	if _, err := s.pool.Exec(ctx, `UPDATE jobs.boards SET last_ok_at = $2 WHERE id = $1`, boardID, past); err != nil {
