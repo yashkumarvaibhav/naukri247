@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity, and
- * jobs.published_matching_jobs views. It has no rights on any underlying jobs table.
+ * jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity, and jobs.published_matching_jobs
+ * views. It has no rights on any underlying jobs table.
  */
 @Service
 public class Jobs {
@@ -215,7 +215,15 @@ public class Jobs {
         read.queryForObject(
             STATS_COUNTS_SQL,
             (rs, n) ->
-                new Stats(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), null, null, null, now));
+                new Stats(
+                    rs.getLong(1),
+                    rs.getLong(2),
+                    rs.getLong(3),
+                    rs.getLong(4),
+                    null,
+                    null,
+                    null,
+                    now));
     // query() keeps a SQL NULL. queryForObject treats a null mapping as no row.
     var refreshed =
         read.query(

@@ -258,7 +258,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(200, response.statusCode(), response.body());
     var stats = JSONObjectUtils.parse(response.body());
     assertEquals(
-        Set.of("jobs", "companies", "internships", "fullTime", "updatedAt", "activityAt", "liveUntil"),
+        Set.of(
+            "jobs", "companies", "internships", "fullTime", "updatedAt", "activityAt", "liveUntil"),
         stats.keySet());
     assertEquals(
         db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class),
