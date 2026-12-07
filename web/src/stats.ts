@@ -203,7 +203,10 @@ export const CATALOG_REFRESH_SCRIPT = `(function(){
       var jobs=fmt.format(data.jobs);
       if(counts[0].textContent!==jobs)counts[0].textContent=jobs;
       if(label)label.textContent="open jobs";
-      if(companiesLine)companiesLine.hidden=false;
+      if(companiesLine){
+        companiesLine.hidden=false;
+        if(companiesLine.textContent.indexOf("companies")<0)companiesLine.appendChild(document.createTextNode(" companies"));
+      }
     }
     if(whole(data.companies)&&counts[1]&&counts[1].textContent!==fmt.format(data.companies))counts[1].textContent=fmt.format(data.companies);
     if(!status)return;

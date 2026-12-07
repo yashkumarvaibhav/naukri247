@@ -194,9 +194,7 @@ function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: num
   if (stats.kind === "snapshot") {
     const visible = snapshot ? visibleSavedJobs(snapshot, now) : [];
     if (snapshot === null || visible.length === 0) {
-      return `<div><strong></strong> <span data-catalog-jobs-label>Live job totals are temporarily unavailable.</span></div>
-          <div data-catalog-companies hidden><strong></strong> companies</div>
-          <div class="meta" data-catalog-status hidden></div>`;
+      return `<div><strong></strong><span data-catalog-jobs-label>Live job totals are temporarily unavailable.</span></div><div data-catalog-companies hidden><strong></strong></div><div class="meta" data-catalog-status hidden></div>`;
     }
     const companies = new Set(visible.map((job) => job.company)).size;
     const dated = formatIstDate(snapshot.exportedAt);
