@@ -135,7 +135,6 @@ for tool in age gzip awk sha256sum stat; do
 done
 pg_bindir=$(n247_setting "$backup_env" NAUKRI247_PG_BINDIR /usr/lib/postgresql/18/bin)
 pg_dump=$(n247_pg_bin "$pg_bindir" pg_dump)
-psql=$(n247_pg_bin "$pg_bindir" psql)
 
 jdbc=$(n247_env_get "$api_env" NAUKRI247_DATABASE_URL) || { n247_log "ERROR: NAUKRI247_DATABASE_URL missing"; exit 2; }
 db_user=$(n247_env_get "$api_env" NAUKRI247_DATABASE_USER) || { n247_log "ERROR: NAUKRI247_DATABASE_USER missing"; exit 2; }
