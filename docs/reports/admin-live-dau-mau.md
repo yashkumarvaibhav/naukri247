@@ -3,7 +3,7 @@
 ## Progress
 
 - Branch `task/admin-live-dau-mau`, started from `18e59d2`.
-- Audit fix on top of `98b1672`, then the observation fix on top of `200862f`. A day is observed only after the configured Worker delivers an authenticated opt-in request. A no-consent SQL probe does not write a heartbeat. CI for this fix is recorded after the run.
+- Observation fix on top of `200862f`. A day is observed only after an authenticated opt-in request reaches the collector. A no-consent SQL probe does not write a heartbeat. The tested code is `502a00bb13fa72614275c1df6501fec6690b1e40`.
 - Collection stays off unless `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true.
 - Verification is synthetic data in GitHub Actions. This handoff does not turn the flag on, does not deploy, and does not merge.
 
@@ -71,7 +71,7 @@ Compare the observed days with the report day, the six days before it, and the t
 
 `UsageActivityIntegrationTest` covers the flag defaulting off, opt-in with no row until the flag is on, one row across two sessions and a retry, rejected prefetch, prerender, extra JSON fields, a missing CSRF header and a foreign origin, withdrawal waiting out an open write, withdrawal committed between the coverage read and the 1/7/30 counts, account deletion, the 45-day cutoff, a two-hour hole versus a covered zero, a failed insert that does not become a measured zero, a collection-start value that stays after the beats are deleted, a restored pre-withdrawal opt-in that does not record until a fresh opt-in, a broken activity route that leaves the day unobserved while the database probe succeeds, a delivered quiet day measured as zero with the synthetic witness excluded from the count and the owner total, the IST instant on either side of midnight, the audited 5/7/9 counts, ordinary access, a client owner header, the overview version header, a query string, an older response shape with no usage field, and a usage read failure that leaves the account and catalog blocks in place.
 
-`browser/usage-intake.spec.ts` runs in the connected API job, including the production Worker build. It asks the live database probe to deliver through a route that does not forward, then through the deployed Worker. The broken route does not write a heartbeat. The Worker delivery writes one, and that witness is not in the counted rows.
+`browser/usage-intake.spec.ts` runs in the connected API job, including the production Worker build. The database probe posts to a route that does not forward, and that leaves no heartbeat. The browser then posts the synthetic witness session through the deployed Worker. That delivery writes a heartbeat, and the witness is not in the counted rows.
 
 `ops/tests/test-backup-roundtrip.sh` restores a dump from before the usage tables exist, with the exclude flags already on that dump. The later backup keeps one consent row, the collection-start marker and the witness marker, copies no activity, observation, heartbeat, intake-gap or recording-generation rows, and the restore drill matches those counts.
 
@@ -79,8 +79,8 @@ The website tests cover the strict overview parser, a payload without `usageActi
 
 ## CI
 
-`task/admin-live-dau-mau`. API and web were run on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Backup was run on `cd0d6760de237e577474bf49b6464635510e0aeb`, which differs only by deleting the unused `psql` lookup. This report commit does not change those files.
+`task/admin-live-dau-mau`. API and web were run on `502a00bb13fa72614275c1df6501fec6690b1e40`. The backup round trip was run on `b4f1dd9db452963c82e938c54263508f37c43b2a`. The two commits after that do not change `ops/`, `docs/BACKUP.md`, or the ops workflow. This report commit does not change those files.
 
-- API, including the usage tests, formatting, and the connected privacy and account browser checks: [run 47770483627](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770483627) on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Passed.
-- Web, including the dashboard section, the missing usage field, and the gated Jobs request: [run 47770483533](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770483533) on `2059cb2b5e0e3b18d4432a7340ce60d52488ec31`. Passed.
-- Backup round trip, including unconditional excludes for activity, observation, heartbeats, intake gaps and the recording generation: [run 47770831398](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47770831398) on `cd0d6760de237e577474bf49b6464635510e0aeb`. Passed. An earlier ops run on `2059cb2` failed shellcheck because `psql` was unused; that lookup is gone.
+- API, including the usage tests, formatting, the connected Worker delivery, and the production Worker build: [run 47787860950](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47787860950) on `502a00bb13fa72614275c1df6501fec6690b1e40`. Passed.
+- Web, including the dashboard section, the missing usage field, and the gated Jobs request: [run 47787860880](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47787860880) on `502a00bb13fa72614275c1df6501fec6690b1e40`. Passed.
+- Backup round trip, including unconditional excludes for activity, observation, heartbeats, intake gaps and the recording generation, and the retained witness marker: [run 47781927186](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47781927186) on `b4f1dd9db452963c82e938c54263508f37c43b2a`. Passed.
