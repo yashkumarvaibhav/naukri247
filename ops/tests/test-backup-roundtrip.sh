@@ -175,8 +175,8 @@ no_scratch "second drill"
 n247t_ok "second backup kept, older same-day backup pruned, drill passed"
 
 # 9. Activity, observation, heartbeats, intake gaps and the recording generation are omitted.
-#     Consent and the collection-start marker remain. Scenarios 1 and 2 already restored a dump
-#     from before these tables existed, with the exclude flags present.
+#     Consent, the collection-start marker and the synthetic intake witness remain.
+#     Scenarios 1 and 2 already restored a dump from before these tables existed, with the exclude flags present.
 api_q -v ON_ERROR_STOP=1 <<'SQL'
 CREATE TABLE app.usage_activity_consent (
     user_id bigint PRIMARY KEY REFERENCES app.users (id) ON DELETE CASCADE,
@@ -199,6 +199,10 @@ CREATE TABLE app.usage_collection_start (
     id boolean PRIMARY KEY DEFAULT true CHECK (id),
     started_at timestamptz NOT NULL
 );
+CREATE TABLE app.usage_intake_canary (
+    id boolean PRIMARY KEY DEFAULT true CHECK (id),
+    user_id bigint NOT NULL UNIQUE REFERENCES app.users (id) ON DELETE CASCADE
+);
 INSERT INTO app.usage_activity_consent (user_id, opted_in_at, generation)
 SELECT id, '2026-03-03 03:33:33+00', 1 FROM app.users ORDER BY id LIMIT 1;
 INSERT INTO app.usage_activity_days (user_id, activity_day)
@@ -208,6 +212,8 @@ INSERT INTO app.usage_collection_beats (beat_at) VALUES ('2026-12-07 18:40:00+00
 INSERT INTO app.usage_intake_gaps (gap_at) VALUES ('2026-12-07 12:00:00+00');
 INSERT INTO app.usage_recording_generation (id, generation) VALUES (true, 7);
 INSERT INTO app.usage_collection_start (id, started_at) VALUES (true, '2026-04-04 04:44:44+00');
+INSERT INTO app.usage_intake_canary (id, user_id)
+SELECT true, user_id FROM app.usage_activity_consent;
 SQL
 sleep 1
 backup "$cfg" "$t/backup-usage.log" || { tail -n 30 "$t/backup-usage.log"; n247t_fail "usage backup failed"; }
@@ -218,7 +224,8 @@ jq -e '.tables["app.usage_activity_consent"] == 1
   and .tables["app.usage_collection_beats"] == 0
   and .tables["app.usage_intake_gaps"] == 0
   and .tables["app.usage_recording_generation"] == 0
-  and .tables["app.usage_collection_start"] == 1' "$usage_manifest" >/dev/null \
+  and .tables["app.usage_collection_start"] == 1
+  and .tables["app.usage_intake_canary"] == 1' "$usage_manifest" >/dev/null \
   || { cat "$usage_manifest"; n247t_fail "usage table counts"; }
 usage_enc=$(find "$archive" -name '*.sql.gz.age')
 age -d -i "$t/identity.txt" "$usage_enc" | gzip -dc | awk '
@@ -228,6 +235,7 @@ age -d -i "$t/identity.txt" "$usage_enc" | gzip -dc | awk '
   /^CREATE TABLE app\.usage_intake_gaps / { gaps = 1 }
   /^CREATE TABLE app\.usage_recording_generation / { generation = 1 }
   /^CREATE TABLE app\.usage_collection_start / { started = 1 }
+  /^CREATE TABLE app\.usage_intake_canary / { canary = 1 }
   /^COPY app\.usage_activity_days / { day_copy = 1 }
   /^COPY app\.usage_observed_days / { observed_copy = 1 }
   /^COPY app\.usage_collection_beats / { beat_copy = 1 }
@@ -235,13 +243,14 @@ age -d -i "$t/identity.txt" "$usage_enc" | gzip -dc | awk '
   /^COPY app\.usage_recording_generation / { generation_copy = 1 }
   /^COPY app\.usage_activity_consent / { consent = 1 }
   /^COPY app\.usage_collection_start / { start_copy = 1 }
+  /^COPY app\.usage_intake_canary / { canary_copy = 1 }
   consent && /2026-03-03 03:33:33/ { kept = 1 }
   start_copy && /2026-04-04 04:44:44/ { start_kept = 1 }
-  END { exit !(days && observed && beats && gaps && generation && started && consent && kept && start_copy && start_kept && !day_copy && !observed_copy && !beat_copy && !gap_copy && !generation_copy) }
+  END { exit !(days && observed && beats && gaps && generation && started && canary && consent && kept && start_copy && start_kept && canary_copy && !day_copy && !observed_copy && !beat_copy && !gap_copy && !generation_copy) }
 ' || n247t_fail "usage rows were copied or the empty tables were dropped"
 drill "$cfg" "$t/drill-usage.log" --identity - < "$t/identity.txt" || { cat "$t/drill-usage.log"; n247t_fail "usage drill failed"; }
 no_scratch "usage drill"
-n247t_ok "Jobs activity data excluded; consent, start marker and empty tables restore"
+n247t_ok "Jobs activity data excluded; consent, start marker, canary and empty tables restore"
 
 # 10. No secret in any argv or log.
 grep -q '^pg_dump --schema=app' "$argv" && grep -q '^age --encrypt' "$argv" && grep -q '^rclone copyto' "$argv" || n247t_fail "argv log incomplete"

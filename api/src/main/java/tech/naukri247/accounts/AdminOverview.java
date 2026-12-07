@@ -46,6 +46,7 @@ class AdminOverview {
       FROM generate_series(?::date, ?::date, interval '1 day') AS day
       LEFT JOIN app.users AS u
         ON (timezone('Asia/Kolkata', u.email_verified_at))::date = day::date
+       AND NOT EXISTS (SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id)
       GROUP BY day
       ORDER BY day
       """;
@@ -53,13 +54,14 @@ class AdminOverview {
   private static final String SIGN_INS =
       """
       SELECT count(*) FILTER (
-               WHERE (timezone('Asia/Kolkata', last_login_at))::date BETWEEN ?::date AND ?::date
+               WHERE (timezone('Asia/Kolkata', u.last_login_at))::date BETWEEN ?::date AND ?::date
              ),
              count(*) FILTER (
-               WHERE (timezone('Asia/Kolkata', last_login_at))::date BETWEEN ?::date AND ?::date
+               WHERE (timezone('Asia/Kolkata', u.last_login_at))::date BETWEEN ?::date AND ?::date
              ),
              count(*)
-      FROM app.users
+      FROM app.users AS u
+      WHERE NOT EXISTS (SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id)
       """;
 
   private static final String BOARDS =

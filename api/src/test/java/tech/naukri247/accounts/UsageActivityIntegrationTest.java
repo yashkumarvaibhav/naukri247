@@ -3,6 +3,8 @@ package tech.naukri247.accounts;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.*;
 import java.sql.Date;
@@ -58,6 +60,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     UsageActivity.betweenUsageReads = null;
     properties.clear();
     System.clearProperty(UsageActivity.PROPERTY);
+    System.clearProperty(UsageActivity.ROUTE);
     System.clearProperty(OwnerId.PROPERTY);
     cleanup();
     clock.reset();
@@ -528,21 +531,146 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void collectionStartDoesNotMoveWhenBeatsAreDeleted() {
+  void collectionStartDoesNotMoveWhenBeatsAreDeleted() throws Exception {
     enableCollection();
     clock.instant = Instant.parse("2026-12-01T00:00:00Z");
-    usage.heartbeat();
+    long user = insert("start");
+    var session = accounts.transaction(() -> accounts.issueSession(user));
+    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
     Instant started =
         db.queryForObject("SELECT started_at FROM app.usage_collection_start", Timestamp.class)
             .toInstant();
     assertEquals(clock.instant().truncatedTo(ChronoUnit.MICROS), started);
     db.update("DELETE FROM app.usage_collection_beats");
     clock.instant = Instant.parse("2026-12-20T00:00:00Z");
-    usage.heartbeat();
+    assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
     Instant again =
         db.queryForObject("SELECT started_at FROM app.usage_collection_start", Timestamp.class)
             .toInstant();
     assertEquals(started, again);
+  }
+
+  @Test
+  void brokenRouteDoesNotObserveADayWhenTheDatabaseProbeSucceeds() throws Exception {
+    enableCollection();
+    HttpServer broken = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    broken.createContext(
+        "/api/account/usage-activity",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          exchange.sendResponseHeaders(404, -1);
+          exchange.close();
+        });
+    broken.start();
+    try {
+      clock.instant = Instant.parse("2026-12-08T10:00:00Z");
+      int beats =
+          db.queryForObject("SELECT count(*) FROM app.usage_collection_beats", Integer.class);
+      var proof = usage.proveRoute(URI.create("http://127.0.0.1:" + broken.getAddress().getPort()));
+      assertTrue(proof.probeOk());
+      assertFalse(proof.delivered());
+      assertEquals(
+          beats,
+          db.queryForObject("SELECT count(*) FROM app.usage_collection_beats", Integer.class));
+      assertEquals(
+          0,
+          db.queryForObject(
+              "SELECT count(*) FROM app.usage_activity_days WHERE user_id=0", Integer.class));
+      assertTrue(
+          db.queryForObject("SELECT count(*) FROM app.usage_intake_gaps", Integer.class) >= 1);
+      long owner = insert("broken");
+      setOwner(owner);
+      var session = accounts.transaction(() -> accounts.issueSession(owner));
+      cover(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9));
+      clock.instant = Instant.parse("2026-12-08T18:40:00Z");
+      usage.maintain();
+      var day = usageOf(overview(session.token()));
+      assertEquals("missing", obj(day.get("dau")).get("status"));
+      assertFalse(obj(day.get("dau")).containsKey("count"));
+    } finally {
+      broken.stop(0);
+    }
+  }
+
+  @Test
+  void aDeliveredRouteObservesAQuietDayWithoutCountingTheCanary() throws Exception {
+    enableCollection();
+    HttpServer worker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    worker.createContext(
+        "/api/account/usage-activity",
+        exchange -> {
+          byte[] body = exchange.getRequestBody().readAllBytes();
+          var headers = exchange.getRequestHeaders();
+          var forward =
+              HttpRequest.newBuilder(
+                      URI.create("http://127.0.0.1:" + port + "/api/account/usage-activity"))
+                  .timeout(Duration.ofSeconds(5))
+                  .header("Cookie", headers.getFirst("Cookie"))
+                  .header("Origin", headers.getFirst("Origin"))
+                  .header("Content-Type", "application/json")
+                  .header("X-CSRF-Token", headers.getFirst("X-CSRF-Token"))
+                  .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                  .build();
+          try {
+            var response = http.send(forward, HttpResponse.BodyHandlers.discarding());
+            exchange.sendResponseHeaders(response.statusCode(), -1);
+          } catch (Exception failure) {
+            exchange.sendResponseHeaders(502, -1);
+          } finally {
+            exchange.close();
+          }
+        });
+    worker.start();
+    try {
+      Instant start =
+          LocalDate.of(2026, 12, 8)
+              .atStartOfDay(UsageActivity.IST)
+              .toInstant()
+              .minus(Duration.ofMinutes(1));
+      Instant end =
+          LocalDate.of(2026, 12, 9)
+              .atStartOfDay(UsageActivity.IST)
+              .toInstant()
+              .plus(Duration.ofMinutes(20));
+      URI route = URI.create("http://127.0.0.1:" + worker.getAddress().getPort());
+      for (Instant at = start; !at.isAfter(end); at = at.plus(Duration.ofMinutes(20))) {
+        clock.instant = at;
+        var proof = usage.proveRoute(route);
+        assertTrue(proof.probeOk(), at.toString());
+        assertTrue(proof.delivered(), at.toString());
+      }
+      clock.instant = Instant.parse("2026-12-08T18:40:00Z");
+      usage.maintain();
+      long owner = insert("quietday");
+      setOwner(owner);
+      var session = accounts.transaction(() -> accounts.issueSession(owner));
+      var body = overview(session.token());
+      var day = usageOf(body);
+      assertEquals("measured", obj(day.get("dau")).get("status"));
+      assertEquals(0, num(obj(day.get("dau")).get("count")));
+      assertTrue(
+          db.queryForObject(
+                  """
+                  SELECT count(*) FROM app.usage_activity_days d
+                  JOIN app.usage_intake_canary c ON c.user_id = d.user_id
+                  """,
+                  Integer.class)
+              >= 1);
+      assertEquals(
+          0,
+          db.queryForObject(
+              """
+              SELECT count(*) FROM app.usage_activity_days d
+              WHERE NOT EXISTS (
+                SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = d.user_id)
+              """,
+              Integer.class));
+      int people = db.queryForObject("SELECT count(*) FROM app.users", Integer.class);
+      assertEquals(people - 1L, num(obj(body.get("accounts")).get("verified")));
+    } finally {
+      worker.stop(0);
+    }
   }
 
   @Test

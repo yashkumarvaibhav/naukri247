@@ -1,5 +1,10 @@
 package tech.naukri247.accounts;
 
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -21,9 +26,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Opt-in Jobs activity. Collection is off until {@code NAUKRI247_USAGE_ACTIVITY_COLLECTION} is
  * true. A row is the account and one IST day. The account and the day both come from the server.
  *
- * <p>A beat is written only after the same insert the collector uses has succeeded. A known failure
- * of that insert is a gap, and a day that contains a gap stays unobserved. The collection-start
- * marker is written once and is not moved when old beats expire.
+ * <p>A database probe that matches no consent does not certify a day. A beat is written only when
+ * an authenticated, opted-in request reaches the collector. The scheduled check posts that request
+ * through the configured Worker origin. A broken or older Worker that does not deliver it leaves
+ * the day unobserved. The synthetic witness account is excluded from the reported counts. A known
+ * failure is a gap, and a day that contains a gap stays unobserved. The collection-start marker is
+ * written once and is not moved when old beats expire.
  *
  * <p>Consent stores the recording generation it was given. That generation row is omitted from the
  * logical backup. After restore the application mints a newer generation, so the restored choice
@@ -36,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class UsageActivity {
   static final String PROPERTY = "NAUKRI247_USAGE_ACTIVITY_COLLECTION";
+  static final String ROUTE = "NAUKRI247_USAGE_ACTIVITY_ROUTE";
+  static final String CANARY_EMAIL = "usage-canary@example.test";
   static final ZoneId IST = AdminOverview.IST;
   static final Duration MAX_GAP = Duration.ofMinutes(25);
   static final int RETENTION_DAYS = 45;
@@ -56,6 +66,11 @@ public class UsageActivity {
 
   private final Accounts accounts;
   private final Environment environment;
+  private final HttpClient http =
+      HttpClient.newBuilder()
+          .connectTimeout(Duration.ofSeconds(3))
+          .followRedirects(HttpClient.Redirect.NEVER)
+          .build();
 
   UsageActivity(Accounts accounts, Environment environment) {
     this.accounts = accounts;
@@ -119,6 +134,7 @@ public class UsageActivity {
           writeActivity(id, day);
           var seam = afterInsert;
           if (seam != null) seam.run();
+          if (consented(id)) noteIntakeSuccess();
           return null;
         });
   }
@@ -129,23 +145,35 @@ public class UsageActivity {
   }
 
   /**
-   * While collection is on, runs the activity insert and records a beat only if that insert
-   * succeeds. A failure is a gap, so a healthy timer cannot close the day as a measured zero.
+   * While collection is on, proves the activity insert still runs, then asks the configured Worker
+   * to deliver an authenticated opt-in request. The insert alone does not write a beat.
    */
   @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
   public void heartbeat() {
-    if (enabled()) {
-      try {
-        accounts.transaction(
-            () -> {
-              intakeProbe();
-              return null;
-            });
-      } catch (DataAccessException failure) {
-        noteIntakeFailure();
-      }
-    }
+    if (enabled()) proveRoute(route());
     maintain();
+  }
+
+  /** SQL probe plus, when {@code route} is set, one authenticated delivery through that origin. */
+  record RouteProof(boolean probeOk, boolean delivered) {}
+
+  RouteProof proveRoute(URI route) {
+    try {
+      accounts.transaction(
+          () -> {
+            intakeProbe();
+            return null;
+          });
+    } catch (DataAccessException failure) {
+      noteIntakeFailure();
+      return new RouteProof(false, false);
+    }
+    if (route == null) return new RouteProof(true, false);
+    if (!deliverCanary(route)) {
+      noteIntakeFailure();
+      return new RouteProof(true, false);
+    }
+    return new RouteProof(true, true);
   }
 
   void maintain() {
@@ -222,9 +250,131 @@ public class UsageActivity {
   }
 
   private void intakeProbe() {
-    // No account has id 0, so the insert runs and matches no consent row.
+    // No account has id 0. A completed insert with no consent is not a beat.
     writeActivity(0, LocalDate.ofInstant(accounts.clock.instant(), IST));
-    noteIntakeSuccess();
+  }
+
+  private URI route() {
+    String raw = environment.getProperty(ROUTE, "");
+    if (raw.isBlank()) return null;
+    URI parsed = parseRoute(raw);
+    if (parsed == null) {
+      noteIntakeFailure();
+      return null;
+    }
+    return parsed;
+  }
+
+  static URI parseRoute(String raw) {
+    try {
+      URI uri = URI.create(raw.trim());
+      String scheme = uri.getScheme();
+      String path = uri.getPath();
+      if (uri.getUserInfo() != null
+          || uri.getHost() == null
+          || uri.getQuery() != null
+          || uri.getFragment() != null
+          || (path != null && !path.isEmpty() && !"/".equals(path))
+          || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) return null;
+      return uri;
+    } catch (IllegalArgumentException invalid) {
+      return null;
+    }
+  }
+
+  private boolean deliverCanary(URI route) {
+    Accounts.Session session = openCanary();
+    String origin = environment.getProperty("NAUKRI247_PUBLIC_ORIGIN", "");
+    if (origin.isBlank() || session == null) return false;
+    HttpRequest request =
+        HttpRequest.newBuilder(route.resolve("/api/account/usage-activity"))
+            .timeout(Duration.ofSeconds(5))
+            .header("Cookie", "__Host-naukri247_session=" + session.token())
+            .header("Origin", origin)
+            .header("Content-Type", "application/json")
+            .header("X-CSRF-Token", accounts.csrf(session.token()))
+            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+            .build();
+    try {
+      HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+      return response.statusCode() == 204;
+    } catch (IOException failure) {
+      return false;
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  private Accounts.Session openCanary() {
+    return accounts.transaction(
+        () -> {
+          var existing =
+              accounts.db.query(
+                  "SELECT id FROM app.users WHERE email=?",
+                  (rs, row) -> rs.getLong(1),
+                  CANARY_EMAIL);
+          long id;
+          if (existing.isEmpty()) {
+            Timestamp now = accounts.now();
+            accounts.db.update(
+                """
+                INSERT INTO app.users(
+                  email,email_verified_at,username,full_name,created_at,last_login_at,status)
+                VALUES (?,?,?,?,?,?,?)
+                """,
+                CANARY_EMAIL,
+                now,
+                "usage.canary",
+                "Usage Canary",
+                now,
+                now,
+                "active");
+            id =
+                accounts.db.queryForObject(
+                    "SELECT id FROM app.users WHERE email=?", Long.class, CANARY_EMAIL);
+          } else {
+            id = existing.get(0);
+          }
+          long generation = currentGeneration();
+          accounts.db.update(
+              """
+              INSERT INTO app.usage_activity_consent (user_id, opted_in_at, generation)
+              VALUES (?, ?, ?)
+              ON CONFLICT (user_id) DO UPDATE
+              SET generation = EXCLUDED.generation,
+                  opted_in_at = CASE
+                    WHEN app.usage_activity_consent.generation = EXCLUDED.generation
+                    THEN app.usage_activity_consent.opted_in_at
+                    ELSE EXCLUDED.opted_in_at
+                  END
+              """,
+              id,
+              accounts.now(),
+              generation);
+          accounts.db.update(
+              """
+              INSERT INTO app.usage_intake_canary (id, user_id) VALUES (true, ?)
+              ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id
+              """,
+              id);
+          accounts.db.update("DELETE FROM app.sessions WHERE user_id=?", id);
+          return accounts.issueSession(id);
+        });
+  }
+
+  private boolean consented(long user) {
+    return Boolean.TRUE.equals(
+        accounts.db.queryForObject(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM app.usage_activity_consent c
+              WHERE c.user_id = ?
+                AND c.generation = (
+                  SELECT generation FROM app.usage_recording_generation WHERE id))
+            """,
+            Boolean.class,
+            user));
   }
 
   private int writeActivity(long user, LocalDate day) {
@@ -384,6 +534,7 @@ public class UsageActivity {
               count(DISTINCT user_id) FILTER (WHERE activity_day BETWEEN ? AND ?)
             FROM app.usage_activity_days
             WHERE activity_day BETWEEN ? AND ?
+              AND user_id NOT IN (SELECT user_id FROM app.usage_intake_canary)
             """,
             (rs, row) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)},
             Date.valueOf(reportDay),

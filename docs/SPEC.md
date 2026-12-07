@@ -982,19 +982,26 @@ account list, no catalog row, no write action and no new cookie.
   The tables are still created on restore. Consent and the collection-start marker are backed up.
   The exclude flags are unconditional, so a table created between the start of the dump and the
   snapshot is still omitted. An older dump that has no such tables still restores.
-- **Observation.** While collection is on, about every 10 minutes the server runs the same activity
-  insert the collector uses and writes a heartbeat only after that insert succeeds. A known failure
-  of the insert is an intake gap. A finished IST day is observed only when beats cover from its
-  start through its end with no gap longer than 25 minutes and no intake gap falls inside the day.
-  A healthy timer with a failed insert cannot close the day as a measured zero. The current IST day
-  stays open and is never reported as zero. DAU is the latest finished IST day. WAU is that day and
-  the six before it. MAU is that day and the 29 before it. The observed days and the three counts
-  are read in one repeatable-read snapshot. A window is measured only when every day in it was
-  observed. A measured count may be zero. If any day is missing, the window is missing and has no
-  count. DAU/MAU is missing when either count is missing, undefined with reason `zero_denominator`
-  when MAU is measured as zero, and otherwise the two measured counts. The population label is
-  `opt_in_jobs_open`. `collectionStartedAt` is the stable first successful intake, not the earliest
-  heartbeat still retained.
+- **Observation.** While collection is on, about every 10 minutes the server runs the activity
+  insert and then, when `NAUKRI247_USAGE_ACTIVITY_ROUTE` is the public origin, asks that Worker to
+  deliver one authenticated opt-in request. A direct insert for an account with no matching consent
+  does not write a heartbeat and cannot close a day. A heartbeat is written only when that request
+  reaches the collector for an account whose opt-in matches the current generation. The synthetic
+  witness used for the check is excluded from DAU, WAU, MAU and the owner account totals. Its
+  marker is kept in the logical backup so a restore still excludes that account; its activity rows
+  are omitted with the other activity rows. A known failure, including a Worker that does not
+  deliver the request, is an intake gap. A finished IST day is observed only when those heartbeats
+  cover from its start through its end with no gap longer than 25 minutes and no intake gap falls
+  inside the day. A healthy database probe with a broken or older activity route cannot close the
+  day as a measured zero. A fully covered day with no real opted-in activity is a measured zero.
+  The current IST day stays open and is never reported as zero. DAU is the latest finished IST day.
+  WAU is that day and the six before it. MAU is that day and the 29 before it. The observed days
+  and the three counts are read in one repeatable-read snapshot. A window is measured only when
+  every day in it was observed. A measured count may be zero. If any day is missing, the window is
+  missing and has no count. DAU/MAU is missing when either count is missing, undefined with reason
+  `zero_denominator` when MAU is measured as zero, and otherwise the two measured counts. The
+  population label is `opt_in_jobs_open`. `collectionStartedAt` is the stable first successful
+  intake, not the earliest heartbeat still retained.
 - **Owner section.** The same `GET /api/admin/overview` adds `usageActivity` only when the Worker
   sends `X-Naukri247-Overview: 2`. Without that header the previous JSON shape is unchanged. The
   new Worker accepts a response that omits the field and still shows the account figures. It uses
@@ -1038,8 +1045,9 @@ account list, no catalog row, no write action and no new cookie.
   rows, intake gaps, collection heartbeats and the recording generation are omitted from these dumps
   (AD-2); the empty tables are restored and the opt-in choice is kept. A logical restore therefore
   does not resume counting. Azure point-in-time recovery restores the generation row together with
-  consent and activity, so `NAUKRI247_USAGE_ACTIVITY_COLLECTION` stays false across that recovery
-  until the operator bumps the generation or confirms a fresh opt-in. Optional private resume copies live
+  consent and activity. Before reactivation, `NAUKRI247_USAGE_ACTIVITY_COLLECTION` stays false until
+  the operator bumps the generation or confirms a fresh opt-in, and confirms the Worker route.
+  Optional private resume copies live
   in their own R2 bucket and are removed under AU-10. **Never** copied to Mudit's server.
 - **BK-3 Job data (`jobs` schema, public):** nightly compressed dump from Mudit's server into
   `~/Crypto_Paper_2/naukri247/backups/` (keep 7) **and** weekly to R2. Job data can also be rebuilt by re-crawling.

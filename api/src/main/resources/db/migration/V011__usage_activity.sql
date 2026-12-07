@@ -3,7 +3,8 @@
 -- (exclude-table-data). The recording generation is left out too, so a restored opt-in does not
 -- match the generation the restored database mints and cannot resume counting. The empty tables
 -- stay in the dump so a restore still has the schema. Consent and the collection-start marker
--- are backed up. An older dump that has none of these tables still restores.
+-- are backed up, as is the synthetic witness marker. Its activity rows are not. An older dump
+-- that has none of these tables still restores.
 
 CREATE TABLE app.usage_recording_generation (
     id boolean PRIMARY KEY DEFAULT true CHECK (id),
@@ -29,8 +30,8 @@ CREATE TABLE app.usage_observed_days (
     activity_day date PRIMARY KEY
 );
 
--- Written only after the activity insert path succeeds. A timer that cannot run that path
--- does not add a beat, so it cannot close a day as a measured zero.
+-- Written only when an opted-in request reaches the collector. A database probe that matches
+-- nobody does not add a beat, so it cannot close a day as a measured zero.
 CREATE TABLE app.usage_collection_beats (
     beat_at timestamptz PRIMARY KEY
 );
@@ -46,6 +47,12 @@ CREATE TABLE app.usage_collection_start (
     started_at timestamptz NOT NULL
 );
 
+-- Synthetic route witness. Not a person, and not included in DAU, WAU or MAU.
+CREATE TABLE app.usage_intake_canary (
+    id boolean PRIMARY KEY DEFAULT true CHECK (id),
+    user_id bigint NOT NULL UNIQUE REFERENCES app.users (id) ON DELETE CASCADE
+);
+
 REVOKE ALL ON
     app.usage_recording_generation,
     app.usage_activity_consent,
@@ -53,5 +60,6 @@ REVOKE ALL ON
     app.usage_observed_days,
     app.usage_collection_beats,
     app.usage_intake_gaps,
-    app.usage_collection_start
+    app.usage_collection_start,
+    app.usage_intake_canary
 FROM PUBLIC;
