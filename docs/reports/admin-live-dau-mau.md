@@ -3,7 +3,7 @@
 ## Progress
 
 - Branch `task/admin-live-dau-mau`, started from `18e59d2`.
-- The scheduled canary stores a probe id and is acknowledged only when the collector commits that request. An ordinary heartbeat cannot certify a failed route. A committed canary still counts when the HTTP response is lost. The Actions runs for this change are recorded in CI below when they finish.
+- The scheduled canary stores a probe id and is acknowledged only when the collector commits that request. An ordinary heartbeat cannot certify a failed route. A committed canary still counts when the HTTP response is lost. The tested code is `2ec6f8b7a296ce56796d459d56e75f95f0a06054`.
 - Collection stays off unless `NAUKRI247_USAGE_ACTIVITY_COLLECTION` is true.
 - Verification is synthetic data in GitHub Actions. This handoff does not turn the flag on, does not deploy, and does not merge.
 
@@ -79,8 +79,8 @@ The website tests cover the strict overview parser, a payload without `usageActi
 
 ## CI
 
-`task/admin-live-dau-mau`. API and web were run on `502a00bb13fa72614275c1df6501fec6690b1e40`. The backup round trip was run on `b4f1dd9db452963c82e938c54263508f37c43b2a`. The two commits after that do not change `ops/`, `docs/BACKUP.md`, or the ops workflow. This report commit does not change those files.
+`task/admin-live-dau-mau`. The tested code is `2ec6f8b7a296ce56796d459d56e75f95f0a06054`. API, including the connected browser checks, ran on that commit. Web ran on `5e724bcb4d22188c687c5f540010127ea769592c`; the only commit after it changes the API test and does not change `web/`. The backup round trip was run on `b4f1dd9db452963c82e938c54263508f37c43b2a`. Later commits do not change `ops/`, `docs/BACKUP.md`, or the ops workflow. This report commit does not change those files.
 
-- API, including the usage tests, formatting, the connected Worker delivery, and the production Worker build: [run 47787860950](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47787860950) on `502a00bb13fa72614275c1df6501fec6690b1e40`. Passed.
-- Web, including the dashboard section, the missing usage field, and the gated Jobs request: [run 47787860880](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47787860880) on `502a00bb13fa72614275c1df6501fec6690b1e40`. Passed.
+- API, including the usage tests, formatting, the connected Worker delivery, and the production Worker build: [run 47795479187](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47795479187) on `2ec6f8b7a296ce56796d459d56e75f95f0a06054`. Passed.
+- Web, including the dashboard section, the probe header forward, the missing usage field, and the gated Jobs request: [run 47795058945](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47795058945) on `5e724bcb4d22188c687c5f540010127ea769592c`. Passed.
 - Backup round trip, including unconditional excludes for activity, observation, heartbeats, intake gaps and the recording generation, and the retained witness marker: [run 47781927186](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47781927186) on `b4f1dd9db452963c82e938c54263508f37c43b2a`. Passed.
