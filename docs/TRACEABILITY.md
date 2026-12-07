@@ -3,6 +3,10 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## 02c-24 — Offline enrollment receipt review
+
+No product requirement changed. Saved qualifying receipts are classified against the installed roster, staged seed candidates, saved identity files, and the 02c-23 free-text location rule. `receiptreview.CanonicalKey`, `ClassifyLocations`, and `Classify` are covered by `TestCanonicalKey`, `TestLocationRule`, `TestClassify`, `TestFindAlias`, `TestReplayOrder`, and `TestSampleAndRecruiteeLocations`. The shortlist is not seed data. [Task report](reports/02c-24-enrollment-receipt-review.md).
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.
