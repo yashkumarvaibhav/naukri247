@@ -15,6 +15,7 @@ the code is and which tests prove it. Auditors check it against the code._
   when the return day is after the report day.
 - **Tests.** `web/src/analytics-metrics.test.ts` and `web/fixtures/analytics/example-activity.json`.
   The collection proposal is `docs/analytics-collection-proposal.md`. The live privacy sentence is unchanged.
+  Web task run 47735898209 on `7f307726396f8e65bf919a67cc5feb6a19dd97b2` passed 131 unit tests and failed 0.
   [Task report](reports/admin-analytics-metrics.md).
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.

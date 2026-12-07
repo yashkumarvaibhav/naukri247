@@ -3,7 +3,8 @@
 ## Progress
 
 - 2026-12-07. Started on `task/admin-analytics-metrics` from `9181a83` in this worktree.
-- Calculator, synthetic fixture, and collection proposal are in the branch. CI evidence is filled in after the web task workflow for the code commit.
+- Calculator, synthetic fixture, and collection proposal are in `7f307726396f8e65bf919a67cc5feb6a19dd97b2`.
+- Web and API task workflows passed on that commit. This report's evidence commit does not change `web/`.
 
 ## Metric definitions
 
@@ -66,4 +67,7 @@ The proposal for a later round is [docs/analytics-collection-proposal.md](../ana
 
 ## CI evidence
 
-Pending the web task workflow for the commit that adds the calculator.
+Code commit `7f307726396f8e65bf919a67cc5feb6a19dd97b2` on `task/admin-analytics-metrics`.
+
+- Web task workflow [run 47735898209](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735898209) succeeded. Job `web / preview` completed at 2026-12-07T02:30:42Z. The `test` step passed 131 tests and failed 0, including `IST calendar days change at 00:00 IST, including month boundaries`, `a missing activity day is not a measured zero, and it withholds partial windows`, `an empty observed window is measured zero, and DAU/MAU is undefined when MAU is zero`, `two devices and one account are one active user, and duplicate event ids count once`, `a signup alone is not activity, and D7 stays immature until the return day`, and `conflicting duplicates, unknown kinds, and forbidden fields produce no aggregate`. `typecheck`, `build`, and the browser steps also passed.
+- API task workflow [run 47735898118](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735898118) succeeded on the same commit because `web/**` changed. Job `api / accounts` concluded success. No API code changed.
