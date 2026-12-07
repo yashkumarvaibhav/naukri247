@@ -4,7 +4,7 @@
 
 - 2026-12-07. Read-only report generator on `task/admin-crawl-operations` from `9181a83`.
 - Schema version 1 is printed by `ops/crawl_operations.py`. No scheduler, server, publish step, or dashboard route.
-- GitHub Actions evidence is filled in below after the task-branch push.
+- `ops crawl operations` passed on `e2ddeef8b7b28140f3ef8705ea68b06afae646bb`. The report text was updated after that run.
 
 ## Command
 
@@ -319,4 +319,12 @@ Workflow: `.github/workflows/ops-crawl-operations.yml` (`ops crawl operations`).
 
 ## CI evidence
 
-Pending the task-branch run. This section is updated with the run URL, commit, and conclusion after GitHub Actions finishes.
+Workflow `ops crawl operations` on commit `e2ddeef8b7b28140f3ef8705ea68b06afae646bb` (push to `task/admin-crawl-operations`).
+
+- Run: https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735430287
+- Job `summary`: https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735430287/job/146354244494
+- Conclusion: **success** (created 2026-12-07T02:24:49Z, completed 2026-12-07T02:25:00Z)
+- Runner step `Python`: `Python 3.12.3`
+- Runner step `Crawl operations summary tests`: `python3 -m unittest discover -s ops/tests -p 'test_crawl_operations.py' -v` — `Ran 11 tests in 0.203s`, `OK`
+
+Changing `ops/**` also starts the existing `ops` safety-net workflow. That run succeeded on the same commit: https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735430253 (job `safety-net`, https://github.com/yashkumarvaibhav/naukri247/actions/runs/47735430253/job/146354244206). It checks the unchanged backup, heartbeat, and restore scripts. It is not the crawl-operations proof.
