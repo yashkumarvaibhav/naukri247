@@ -55,16 +55,28 @@ function count(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+function civilParts(iso: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  return { year, month, day };
+}
+
 function civil(value: unknown): string | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? value : null;
+  if (typeof value !== "string") return null;
+  const parts = civilParts(value);
+  if (parts === null) return null;
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  return date.getUTCFullYear() === parts.year && date.getUTCMonth() === parts.month - 1 && date.getUTCDate() === parts.day ? value : null;
 }
 
 function nextCivil(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + 1));
+  const parts = civilParts(iso);
+  if (parts === null) return "";
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + 1));
   return date.toISOString().slice(0, 10);
 }
 
@@ -145,7 +157,8 @@ export function parseOwnerOverview(value: unknown): OwnerOverview | null {
     const rowCount = count(row.count);
     if (date === null || rowCount === null) return null;
     if (i === 0 && date !== days30.start) return null;
-    if (i > 0 && date !== nextCivil(signupsByDay[i - 1].date)) return null;
+    const previous = i > 0 ? signupsByDay[i - 1] : undefined;
+    if (i > 0 && (previous === undefined || date !== nextCivil(previous.date))) return null;
     if (i === 23 && date !== days7.start) return null;
     if (i === 29 && date !== days30.end) return null;
     sum += rowCount;
@@ -167,8 +180,9 @@ function escapeHtml(value: string): string {
 }
 
 function civilLabel(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return `${day} ${MONTHS[month - 1]} ${year}`;
+  const parts = civilParts(iso);
+  if (parts === null) return iso;
+  return `${parts.day} ${MONTHS[parts.month - 1] ?? ""} ${parts.year}`;
 }
 
 function rangeLabel(window: DateWindow): string {

@@ -70,15 +70,18 @@ class AdminOverview {
   }
 
   Map<String, Object> overview(String token, boolean query) {
-    return accounts.transaction(
-        () -> {
-          var session = accounts.session(token, true);
-          if (!OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), session.user().id()))
-            throw new ApiError(403, "forbidden");
-          // A query cannot grant access. Reject it only after the session is the owner.
-          if (query) throw new ApiError(400, "invalid_request");
-          return body(accounts.clock.instant());
-        });
+    // Authorize in its own transaction. A later catalog read can fail without aborting the others.
+    Instant now =
+        accounts.transaction(
+            () -> {
+              var session = accounts.session(token, true);
+              if (!OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), session.user().id()))
+                throw new ApiError(403, "forbidden");
+              // A query cannot grant access. Reject it only after the session is the owner.
+              if (query) throw new ApiError(400, "invalid_request");
+              return accounts.clock.instant();
+            });
+    return body(now);
   }
 
   private Map<String, Object> body(Instant now) {

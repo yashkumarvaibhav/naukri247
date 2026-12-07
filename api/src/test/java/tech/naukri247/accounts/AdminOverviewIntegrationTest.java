@@ -51,6 +51,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
   void restore() {
     cleanup();
     ownerProperties.clear();
+    System.clearProperty(OwnerId.PROPERTY);
     clock.reset();
   }
 
@@ -108,7 +109,15 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
         Timestamp.from(FIXED.minus(Duration.ofDays(400))),
         SyntheticOwner.ID);
     var queried = get("/api/admin/overview?accountId=" + SyntheticOwner.ID, current, ownerHeader());
-    assertEquals(400, queried.statusCode());
+    assertEquals(
+        SyntheticOwner.ID,
+        db.queryForObject(
+                "SELECT user_id FROM app.sessions WHERE token_hash=?",
+                Long.class,
+                Crypto.hash(current))
+            .longValue());
+    assertEquals(Long.toString(SyntheticOwner.ID), environment.getProperty(OwnerId.PROPERTY));
+    assertEquals(400, queried.statusCode(), queried.body());
     assertPrivate(queried);
     assertEquals("invalid_request", code(queried));
     assertFalse(queried.body().contains("signupsByDay"));
@@ -233,6 +242,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
         var sql = crawler.createStatement()) {
       sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
       var during = obj(read(token).get("catalog"));
+      assertNotNull(during);
       assertNull(during.get("jobs"));
       assertNull(during.get("companies"));
       assertNull(during.get("fullTime"));
@@ -380,13 +390,24 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
   }
 
   void ownerSetting(String value) {
+    environment.getPropertySources().remove("admin-owner-test");
     ownerProperties.clear();
-    if (value != null) ownerProperties.put(OwnerId.PROPERTY, value);
+    if (value == null) System.clearProperty(OwnerId.PROPERTY);
+    else {
+      ownerProperties.put(OwnerId.PROPERTY, value);
+      System.setProperty(OwnerId.PROPERTY, value);
+    }
+    environment
+        .getPropertySources()
+        .addFirst(new MapPropertySource("admin-owner-test", ownerProperties));
   }
 
   Map<String, Object> read(String token) throws Exception {
     var response = get("/api/admin/overview", token);
-    assertEquals(200, response.statusCode(), response.body());
+    assertEquals(
+        200,
+        response.statusCode(),
+        response.body() + " owner=" + environment.getProperty(OwnerId.PROPERTY));
     assertPrivate(response);
     return JSONObjectUtils.parse(response.body());
   }
