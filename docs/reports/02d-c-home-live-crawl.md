@@ -11,7 +11,10 @@
 - Specs, UX copy, traceability and the staged rollout in `docs/RELEASE.md` §4c are updated.
   Migration 028 is a crawler startup dependency.
 - This round does not migrate production, deploy, or touch the crawl that is running now.
-- Applicable Actions evidence is recorded below. Earlier green runs do not cover these four fixes.
+- Source expiry records a public closure before the last source is removed, in that same transaction.
+  A failed stats refresh keeps today's totals and does not return yesterday's after IST midnight.
+- Applicable Actions evidence for the previous round is recorded below. This round's runs are filled
+  in after they finish. The hero copy and the refresh and lease cadence are unchanged.
 
 ## What changed
 
@@ -24,12 +27,17 @@ logs `catalog lease not started` and continues.
 Idle time is `jobs.catalog_activity.activity_at`: the newest committed `boards.last_ok_at`
 (including HTTP 304 and rows already stored), `updated_at` of a job that is in `jobs.published_jobs`,
 `job_closures.catalog_at` when the deleted job was published, or `coverage_roster.changed_at` when
-the published employer roster actually changes. Hidden edits and deletes, failed or truncated checks,
-a no-op roster sync and rolled-back transactions do not move it.
+the published employer roster actually changes. The ordinary source-expiry path records whether the
+job was published before its last source is removed, and writes that public closure time before the
+board transaction commits. A never-published job still gets a closure row and no public timestamp.
+A hook error rolls the expiry and the timestamp back together. Hidden edits and deletes, failed or
+truncated checks, a no-op roster sync and rolled-back transactions do not move it.
 `jobs.catalog_status.refreshed_at` is unchanged and remains the Coverage and outage-export timestamp.
 
 The API cache and the edge cache are 15 seconds. Both still drop `liveUntil` when their own clock
-passes that timestamp. Concurrent API cache misses share one snapshot. The homepage polls
+passes that timestamp. Concurrent successful refreshes share one snapshot. A failed refresh repeats
+the totals cached earlier on the same IST day. After midnight, a failed refresh does not return the
+previous day's totals as a successful response. The homepage polls
 same-origin `GET /home/catalog` every 30 seconds while visible, and not more often than every 20
 seconds, including a page that opened on the saved list. When that poll returns, the saved sentence
 and the counts are replaced. The open page also clears the badge on a local timer at `liveUntil`
@@ -74,7 +82,11 @@ homepage spec; its live cases skip when the API is not configured, and the snaps
 
 No production migration, deploy, or live crawl was run for this round.
 
-These are the runs that cover the four fixes. The crawler tree at the branch tip is the same as
+The source-expiry closure and the IST-midnight stats cutoff are not covered by the runs below.
+Those two checks are filled in after this round's crawler and API workflows finish. Web files are
+unchanged, so the web run below still covers the homepage.
+
+These are the runs that cover the four earlier fixes. The crawler tree at the branch tip is the same as
 `129c841cff28d54c5c178b124e50037ab00da2d1`, so the crawler workflow did not run again. The API and
 web runs are on `563f23ed5d98e505ec80d82a23c190a2fe06c7eb`. That commit only gives the existing
 desktop job-tab walkthrough three minutes so it can finish 1280, 1440 and 1920. It does not change

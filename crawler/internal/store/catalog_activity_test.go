@@ -360,6 +360,130 @@ func TestCatalogActivityGrantIsAggregateOnly(t *testing.T) {
 	}
 }
 
+func TestSourceExpiryKeepsAPublishedClosure(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.last_checked_backfill DEFAULT VALUES`); err != nil {
+		t.Fatal(err)
+	}
+	companyID, boardID, err := s.EnsureBoard(ctx, "Acme", "acme.example", "greenhouse", "acme", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := sample("published-role", "https://example.com/published-role", "PUB")
+	visible.ApplyNorm = visible.ApplyURL
+	hidden := sample("never-published", "https://example.com/never-published", "HID")
+	hidden.ApplyNorm = hidden.ApplyURL
+	hidden.Title = "Never published"
+	hidden.Domains = []string{}
+	hidden.CountryCodes = []string{"US"}
+	hidden.RemoteScope = ""
+	hidden.LocationUnknown = false
+	in := ApplyInput{
+		BoardID: boardID, CompanyID: companyID, Company: "Acme", Platform: "greenhouse",
+		ETag: "seen", Postings: []Posting{visible, hidden},
+	}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var visibleID, hiddenID int64
+	var visiblePublic, hiddenPublic bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT s.job_id,
+		       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = s.job_id)
+		FROM jobs.job_sources s WHERE s.source_job_id = 'published-role'`).Scan(&visibleID, &visiblePublic); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `
+		SELECT s.job_id,
+		       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = s.job_id)
+		FROM jobs.job_sources s WHERE s.source_job_id = 'never-published'`).Scan(&hiddenID, &hiddenPublic); err != nil {
+		t.Fatal(err)
+	}
+	if !visiblePublic || hiddenPublic {
+		t.Fatalf("published=%t hidden=%t", visiblePublic, hiddenPublic)
+	}
+
+	in.Postings = nil
+	in.ETag = "miss-1"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.ETag = "miss-2"
+	res, err := s.ApplyBoard(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Expired != 2 {
+		t.Fatalf("expired=%d", res.Expired)
+	}
+	var jobsLeft, prints int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM jobs.jobs WHERE id IN ($1, $2)),
+		       (SELECT count(*) FROM jobs.expired_jobs WHERE source_job_id IN ('published-role', 'never-published'))`,
+		visibleID, hiddenID).Scan(&jobsLeft, &prints); err != nil {
+		t.Fatal(err)
+	}
+	if jobsLeft != 0 || prints != 2 {
+		t.Fatalf("jobs left=%d fingerprints=%d", jobsLeft, prints)
+	}
+	var visibleCatalog, hiddenCatalog *time.Time
+	var visibleClosed, hiddenClosed time.Time
+	if err := s.pool.QueryRow(ctx, `
+		SELECT catalog_at, closed_at FROM jobs.job_closures WHERE id = $1`, visibleID).Scan(&visibleCatalog, &visibleClosed); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `
+		SELECT catalog_at, closed_at FROM jobs.job_closures WHERE id = $1`, hiddenID).Scan(&hiddenCatalog, &hiddenClosed); err != nil {
+		t.Fatal(err)
+	}
+	if visibleCatalog == nil || !visibleCatalog.Equal(visibleClosed) || hiddenCatalog != nil {
+		t.Fatalf("published catalog=%v closed=%s hidden catalog=%v", visibleCatalog, visibleClosed, hiddenCatalog)
+	}
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.boards SET last_ok_at = $2 WHERE id = $1`, boardID, past); err != nil {
+		t.Fatal(err)
+	}
+	activity, _ := catalogTimes(t, s)
+	if activity == nil || !activity.Equal(*visibleCatalog) || publishedCount(t, s) != 0 {
+		t.Fatalf("activity=%v catalog=%s published=%d", activity, visibleCatalog, publishedCount(t, s))
+	}
+
+	kept := sample("kept-role", "https://example.com/kept-role", "KEEP")
+	kept.ApplyNorm = kept.ApplyURL
+	in.Postings = []Posting{kept}
+	in.ETag = "kept"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var keptID int64
+	if err := s.pool.QueryRow(ctx, `
+		SELECT job_id FROM jobs.job_sources WHERE source_job_id = 'kept-role'`).Scan(&keptID); err != nil {
+		t.Fatal(err)
+	}
+	in.Postings = nil
+	in.ETag = "kept-miss-1"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	s.SetPreDeleteHook(func(context.Context, []Snapshot) error {
+		return errors.New("stop")
+	})
+	in.ETag = "kept-miss-2"
+	if _, err := s.ApplyBoard(ctx, in); err == nil {
+		t.Fatal("hook error committed the expiry")
+	}
+	var stillThere, closures int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM jobs.jobs WHERE id = $1),
+		       (SELECT count(*) FROM jobs.job_closures WHERE id = $1)`, keptID).Scan(&stillThere, &closures); err != nil {
+		t.Fatal(err)
+	}
+	if stillThere != 1 || closures != 0 {
+		t.Fatalf("rolled-back expiry left job=%d closures=%d", stillThere, closures)
+	}
+}
+
 func catalogTimes(t *testing.T, s *Store) (activity, live *time.Time) {
 	t.Helper()
 	if err := s.pool.QueryRow(context.Background(), `SELECT activity_at, live_until FROM jobs.catalog_activity`).Scan(&activity, &live); err != nil {

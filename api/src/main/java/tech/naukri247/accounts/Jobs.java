@@ -195,10 +195,10 @@ public class Jobs {
                 current = legacySnapshot(now);
                 stats = current;
               } catch (RuntimeException again) {
-                if (current == null) throw again;
+                if (!sameDayStats(current, now)) throw again;
               }
-            } else if (current == null) {
-              // Keep serving the last good numbers; with none, the Worker uses its own fallback.
+            } else if (!sameDayStats(current, now)) {
+              // Yesterday's totals are not a fresh response after midnight.
               throw e;
             }
           }
@@ -211,6 +211,11 @@ public class Jobs {
   private static boolean needsStatsRefresh(Stats current, Instant now) {
     if (current == null || !istDay(current.cachedAt()).equals(istDay(now))) return true;
     return current.cachedAt().plus(STATS_TTL).isBefore(now);
+  }
+
+  /** A failed refresh may repeat today's totals. A previous IST day's snapshot may not. */
+  private static boolean sameDayStats(Stats current, Instant now) {
+    return current != null && istDay(current.cachedAt()).equals(istDay(now));
   }
 
   private Stats heroSnapshot(Instant now) {

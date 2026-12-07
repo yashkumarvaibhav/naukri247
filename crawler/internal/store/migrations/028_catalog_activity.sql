@@ -39,7 +39,9 @@ ALTER TABLE jobs.job_closures
 ALTER TABLE jobs.coverage_roster
     ADD COLUMN IF NOT EXISTS changed_at timestamptz;
 
--- The row is still visible to jobs.published_jobs in BEFORE DELETE. The later
+-- A direct delete can still see the row in jobs.published_jobs. Source expiry
+-- removes the last confirming source first, so the crawler records publication
+-- before that delete and stamps catalog_at in the same transaction. The later
 -- AFTER trigger keeps the closure for every delete and does not clear catalog_at.
 CREATE OR REPLACE FUNCTION jobs.note_published_closure() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$

@@ -584,6 +584,71 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void statsKeepTodaysTotalsAndDropYesterdaysAfterAFailedMidnightRefresh() throws Exception {
+    Instant morning = Instant.parse("2026-12-07T18:20:00Z");
+    clock.instant = morning;
+    jobs.stats = null;
+    boolean revoked = false;
+    try {
+      var first = get("/api/stats", null);
+      assertEquals(200, first.statusCode(), first.body());
+      long jobsToday = ((Number) JSONObjectUtils.parse(first.body()).get("jobs")).longValue();
+      assertEquals(24L, jobsToday);
+      clock.instant = morning.plusSeconds(20);
+      assertEquals(Jobs.istDay(morning), Jobs.istDay(clock.instant));
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var sql = c.createStatement()) {
+        sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
+        sql.execute("REVOKE SELECT ON jobs.catalog_status FROM naukri247_api");
+        sql.execute("REVOKE SELECT ON jobs.catalog_activity FROM naukri247_api");
+        revoked = true;
+      }
+      var sameDay = get("/api/stats", null);
+      assertEquals(200, sameDay.statusCode(), sameDay.body());
+      assertEquals(
+          jobsToday, ((Number) JSONObjectUtils.parse(sameDay.body()).get("jobs")).longValue());
+      assertEquals(Jobs.istDay(morning), Jobs.istDay(jobs.stats.cachedAt()));
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var sql = c.createStatement()) {
+        sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
+        sql.execute("GRANT SELECT ON jobs.catalog_status TO naukri247_api");
+        sql.execute("GRANT SELECT ON jobs.catalog_activity TO naukri247_api");
+        revoked = false;
+      }
+      Jobs.heroSnapshotReads.set(0);
+      assertEquals(200, get("/api/stats", null).statusCode());
+      assertEquals(200, get("/api/stats", null).statusCode());
+      assertEquals(1, Jobs.heroSnapshotReads.get());
+      clock.instant = Instant.parse("2026-12-07T18:30:00Z");
+      assertEquals(LocalDate.of(2026, 12, 8), Jobs.istDay(clock.instant));
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var sql = c.createStatement()) {
+        sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
+        sql.execute("REVOKE SELECT ON jobs.catalog_status FROM naukri247_api");
+        sql.execute("REVOKE SELECT ON jobs.catalog_activity FROM naukri247_api");
+        revoked = true;
+      }
+      var across = get("/api/stats", null);
+      assertEquals(503, across.statusCode(), across.body());
+      assertEquals("stats_unavailable", JSONObjectUtils.parse(across.body()).get("code"));
+      assertFalse(across.body().contains("\"jobs\""));
+      assertEquals(Jobs.istDay(morning), Jobs.istDay(jobs.stats.cachedAt()));
+    } finally {
+      if (revoked) {
+        try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+            var sql = c.createStatement()) {
+          sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
+          sql.execute("GRANT SELECT ON jobs.catalog_status TO naukri247_api");
+          sql.execute("GRANT SELECT ON jobs.catalog_activity TO naukri247_api");
+        }
+      }
+      jobs.stats = null;
+      Jobs.heroSnapshotReads.set(0);
+      clock.reset();
+    }
+  }
+
   private static int countOf(String text, String needle) {
     int n = 0;
     for (int at = 0; (at = text.indexOf(needle, at)) >= 0; at += needle.length()) n++;

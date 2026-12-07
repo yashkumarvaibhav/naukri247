@@ -195,7 +195,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The four counts are one aggregate over `jobs.published_jobs`. `activityAt` and `liveUntil` come
   from `jobs.catalog_activity` (migration 028). The response stays aggregate: counts and timestamps
   only. A database that has not applied 028 still returns the counts and `updatedAt`, with
-  `activityAt` and `liveUntil` null. Other read failures keep the last good payload. The in-memory
+  `activityAt` and `liveUntil` null. Other read failures keep the last good payload from the same
+  IST day. A failure after midnight does not return the previous day's totals. The in-memory
   cache is 15 seconds, and concurrent misses share one refresh. A cached `liveUntil` is omitted
   once the API clock passes it, even when the cache entry is still fresh.
 
@@ -210,7 +211,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   When nothing is live, the hero says “Last catalog activity … ago”. That time is the newest committed
   successful company-board scan (`jobs.boards.last_ok_at`, including HTTP 304 and rows already stored)
   or a real change to the public catalog: a visible job edit, a closure of a job that was published,
-  or a real change to the published employer roster. Hidden-only edits and deletes, a failed or
+  or a real change to the published employer roster. Source expiry records that publication before
+  the last source is removed and keeps the public closure time in that same transaction.
+  Hidden-only edits and deletes, a failed or
   truncated check, a no-op roster sync and a rolled-back transaction do not. The roster writer stamps
   `jobs.coverage_roster.changed_at` only when the published boards change.
   An API that does not send the activity keys keeps the older “Updated X ago” line from `updatedAt`
