@@ -191,7 +191,7 @@ function rangeLabel(window: DateWindow): string {
 
 function kpi(id: string, label: string, value: string, unit: string, range: string): string {
   const valueClass = /[A-Za-z]/.test(value) ? "kpi-value kpi-text" : "kpi-value";
-  return `<article class="kpi" aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(label)}</h2><p class="${valueClass}">${escapeHtml(value)}</p><p class="kpi-unit">${escapeHtml(unit)}</p><p class="kpi-range">${escapeHtml(range)}</p></article>`;
+  return `<article class="kpi" aria-labelledby="${id}"><h2 id="${id}">${escapeHtml(label)}</h2><div class="kpi-body"><p class="${valueClass}">${escapeHtml(value)}</p><p class="kpi-unit">${escapeHtml(unit)}</p><p class="kpi-range">${escapeHtml(range)}</p></div></article>`;
 }
 
 function numberOrUnavailable(value: number | null): string {

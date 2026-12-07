@@ -1063,13 +1063,21 @@ export const COVERAGE_CSS = `
 
 export const ADMIN_CSS = `
 .owner-dashboard { max-width: 1120px; margin: clamp(4px, 3vw, 28px) auto 0; }
-.owner-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 12px; margin: 18px 0; }
-.kpi { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.kpi h2 { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1.3; }
-.kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: clamp(22px, 4vw, 32px); line-height: 1.1; overflow-wrap: normal; }
+.owner-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 8px; margin: 18px 0; }
+.kpi { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.kpi h2 { margin: 0; padding: 12px 12px 0; color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.25; overflow-wrap: normal; }
+.kpi-body { min-width: 0; padding: 0 12px 12px; }
+.kpi-value { margin: 0; color: var(--accent); font-family: "DM Mono", ui-monospace, monospace; font-size: 22px; line-height: 1.1; overflow-wrap: normal; }
 .kpi-text { font-size: 16px; line-height: 1.3; white-space: nowrap; }
 .kpi:has(.kpi-text) { grid-column: 1 / -1; }
-.kpi-unit, .kpi-range { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.kpi-unit, .kpi-range { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.3; }
+@media (min-width: 900px) {
+  .owner-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 12px; row-gap: 10px; }
+  .kpi h2 { padding: 14px 14px 0; font-size: 14px; }
+  .kpi-body { padding: 0 14px 14px; }
+  .kpi-value { font-size: 32px; }
+  .kpi-unit, .kpi-range { font-size: 13px; }
+}
 .owner-note { max-width: 72ch; color: var(--muted); font-size: 14px; }
 .owner-panel { margin-top: 28px; }
 .owner-panel h2 { font-size: clamp(22px, 3vw, 32px); }

@@ -107,6 +107,48 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
           expect(chartHeight).toBeLessThan(420);
         }
         await page.evaluate(() => document.fonts.ready);
+        const kpiRows = await page.locator(".owner-kpis .kpi").evaluateAll((cards) => {
+          const measured = cards.flatMap((card) => {
+            const label = card.querySelector("h2");
+            const value = card.querySelector(".kpi-value:not(.kpi-text)");
+            if (!label || !value) return [];
+            return [{
+              label: label.textContent ?? "",
+              labelHeight: label.getBoundingClientRect().height,
+              valueTop: value.getBoundingClientRect().top,
+            }];
+          }).sort((left, right) => left.valueTop - right.valueTop);
+          const groups: { tops: number[]; heights: number[]; labels: string[] }[] = [];
+          for (const item of measured) {
+            const previous = groups.at(-1);
+            const anchor = previous?.tops[0];
+            if (!previous || anchor === undefined || item.valueTop - anchor > 24) groups.push({ tops: [], heights: [], labels: [] });
+            const current = groups.at(-1);
+            if (!current) continue;
+            current.tops.push(item.valueTop);
+            current.heights.push(item.labelHeight);
+            current.labels.push(item.label);
+          }
+          return groups.map((group) => ({
+            count: group.labels.length,
+            valueSpread: Math.max(...group.tops) - Math.min(...group.tops),
+            labelSpread: Math.max(...group.heights) - Math.min(...group.heights),
+            labels: group.labels,
+          }));
+        });
+        const sameRow = kpiRows.filter((row) => row.count >= 2);
+        expect(sameRow.length, `${theme} ${info.project.name}`).toBeGreaterThan(0);
+        for (const row of sameRow) {
+          expect(row.valueSpread, `${theme} ${info.project.name} ${row.labels.join(" | ")}`).toBeLessThan(1.5);
+        }
+        expect(sameRow.some((row) => row.labels.some((label) => label.length < 20) && row.labels.some((label) => label.length > 28))).toBe(true);
+        if (info.project.name.includes("1280")) {
+          expect(sameRow.every((row) => row.count === 4), "desktop rows").toBe(true);
+        }
+        if (info.project.name.includes("360")) {
+          expect(sameRow.every((row) => row.count === 2), "mobile rows").toBe(true);
+          expect(sameRow.some((row) => row.labelSpread > 8), "a wrapped label still shares the value line").toBe(true);
+        }
         const overflow = await page.evaluate(() =>
           [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>(".owner-dashboard, .owner-kpis, .signup-chart, .owner-boards, .kpi-text")]
             .filter((element) => element.scrollWidth > element.clientWidth + 1)

@@ -574,7 +574,7 @@ with “Coverage data is temporarily unavailable” and **Try again**.
 returns to `/admin`. A query on `/admin` is removed. The page uses the naukri24x7 shell, both themes,
 and the same private no-store response as other signed-in pages.
 
-The title is **Owner dashboard**. KPI cards show the value, the unit and the time range:
+The title is **Owner dashboard**. KPI cards show the value, the unit and the time range. Labels in one row share a single area, so the large numbers line up when one label wraps. A desktop row holds four cards. At 360 px the cards are two across, and catalog freshness uses the full width so its value stays on one line:
 
 - **Verified accounts** — current accounts
 - **New verified accounts, 7 days** and **New verified accounts, 30 days** — inclusive IST dates

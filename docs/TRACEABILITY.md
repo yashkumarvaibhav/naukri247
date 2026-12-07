@@ -18,7 +18,8 @@ the code is and which tests prove it. Auditors check it against the code._
   `admin.test.ts`, `accounts.test.ts` and `http.test.ts` cover the parser, private HTML, the cookie-only
   read, and an interrupted overview body. `browser/admin-dashboard.spec.ts` covers signed-out redirect,
   the ordinary-account page, and 360 px and 1280 px in both themes with multi-day signups, an unavailable
-  freshness value and a populated freshness value. Synthetic owner id `424242424242` is CI-only.
+  freshness value and a populated freshness value. The same browser check asserts that numeric KPI values
+  in one row share a top edge when the labels differ in length. Synthetic owner id `424242424242` is CI-only.
   [Task report](reports/admin-v1-dashboard.md)
 
 ## 22d — Scroll-led public homepage

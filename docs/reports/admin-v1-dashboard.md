@@ -47,9 +47,12 @@ deletion that commits during that read cannot make the signup series disagree wi
 Catalog reads stay outside the snapshot. A rejected, interrupted or malformed overview body is the
 private unavailable page, and the partial body is not shown.
 
+KPI labels in a row share one grid area, so the large numbers line up when a label wraps. A desktop
+row holds four cards. At 360 px the cards are two across, and catalog freshness uses the full width.
+Freshness times and the Unavailable label stay on one line.
+
 The chart keeps every IST day's exact count. At 360 px the days are a compact grid. From 720 px the
-bars share one baseline and the date ticks stay horizontal. Freshness times and the Unavailable label
-stay on one line. The donut legend states each hiring system's exact count out of the tracked-board
+bars share one baseline and the date ticks stay horizontal. The donut legend states each hiring system's exact count out of the tracked-board
 total. An empty roster says there are no tracked boards. A failed read has its own unavailable state.
 
 ## How to run
