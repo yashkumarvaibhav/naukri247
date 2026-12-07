@@ -171,6 +171,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page.getByRole("link", { name: "Email", exact: true })).not.toHaveAttribute("target", "_blank");
   await page.getByRole("button", { name: "Copy link", exact: true }).click();
   const shareStatus = page.locator("#share-status");
+  await expect(shareStatus).toHaveAttribute("role", "status");
   await expect(shareStatus).toHaveText(/Link copied|Select the link and copy it/);
   if ((await shareStatus.textContent()) === "Link copied") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(canonical);
   else await expect(page.locator(".share-url")).toHaveValue(canonical);

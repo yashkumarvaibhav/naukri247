@@ -55,6 +55,8 @@ test("card opens or replaces detail, focuses the heading and keeps context", asy
   await openProfile(page);
   await openJob(page);
   await expect(panel(page).locator("h1")).toBeFocused();
+  const title = (await panel(page).locator("h1").textContent())?.trim() ?? "";
+  await expect(page.getByRole("dialog", { name: title, exact: true })).toBeVisible();
   await openJob(page, 1);
   await expect(panel(page).locator("h1")).toBeFocused();
   await expect(profile(page)).toBeVisible();
@@ -270,10 +272,14 @@ test("a section editor opens in a dialog and saves through the existing CSRF end
   const add = profile(page).getByRole("dialog", { name: "Add experience" });
   await expect(add).toBeVisible();
   await expect(add.getByLabel("Company", { exact: true })).toHaveValue("");
+  await expect(add.getByLabel("Company", { exact: true })).toBeFocused();
   await fit(page, info, "section-dialog");
   page.once("dialog", (confirmation) => { void confirmation.accept(); });
   await page.keyboard.press("Escape");
   await expect(profile(page).getByRole("dialog")).toHaveCount(0);
+  const returned = profile(page).getByRole("button", { name: "Edit profile", exact: true });
+  await expect(returned).toBeFocused();
+  await expect(returned).toHaveCSS("outline-width", "2px");
 });
 
 test("long employer and job names wrap while missing facts stay out of the strip", async ({ page }, info) => {

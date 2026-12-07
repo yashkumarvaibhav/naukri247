@@ -22,6 +22,46 @@ the code is and which tests prove it. Auditors check it against the code._
   in one row share a top edge when the labels differ in length. Synthetic owner id `424242424242` is CI-only.
   [Task report](reports/admin-v1-dashboard.md)
 
+## 08a — Signed-in Jobs, Profile and Tracker accessibility
+
+- **WE-2 / UX-SPEC §7 and §10.** No product behavior change. Existing connected Playwright suites
+  keep the synthetic account and the 360 px and 1280 px projects. Added checks: the open job dialog's
+  accessible name (`workspace.spec.ts`), Profile section focus on the new field and Escape returning
+  to **Edit profile** with a visible ring, the conflict review dialog name (`profile.spec.ts`),
+  Profile loading status and the keyboard focus ring on **Profile** (`profile-view.spec.ts`),
+  tracker and share status roles, tracker keyboard movement, reduced motion, and Escape focus
+  (`tracker.spec.ts`, `live-jobs.spec.ts`), and For you status plus a visible ring on **Locations**
+  (`for-you.spec.ts`). Home and the dashboard are outside this pass.
+  [Evidence](reports/08a-app-accessibility.md).
+
+## Admin crawl history panel (D-151)
+
+- Standalone owner-dashboard panel for schema 1 output from `ops/crawl_operations.py`. `web/src/crawl-history-panel.ts` and `web/src/crawl-history-panel.css.ts` render run dates, durations, board outcomes, jobs added, updated, and expired, and recorded failure reasons. Unavailable, malformed, and partial states stay visible. A missing or unreadable summary has no `data-value`, so it is not a zero-result run. The panel does not add totals again and does not import into the Worker.
+- Synthetic preview: `web/fixtures/crawl-history/example-preview.html`, built from `ops/tests/fixtures/crawl-operations/example`. Tests: `web/src/crawl-history-panel.test.ts` and `web/browser/crawl-history-panel.spec.ts`. [Task report](reports/admin-crawl-history-panel.md).
+
+## Admin crawl operations (D-149)
+
+- Read-only summary of saved `crawl.Summary` JSON files. `ops/crawl_operations.py` reads a caller-supplied
+  directory of `report-YYYYMMDD-HHMM.json` files and prints schema version 1. It does not crawl, schedule,
+  publish, or add a dashboard route. Zeros stay zeros. Missing fields, null failure lists on a failed run,
+  malformed JSON, duplicate ` (N)` copies, and the older last-checked fixtures are covered by
+  `ops/tests/test_crawl_operations.py`. [Task report](reports/admin-crawl-operations.md).
+
+## Admin analytics metrics (D-149, no SPEC id yet)
+
+- No SPEC requirement id covers this round. The calculator is intentionally outside the Worker.
+- **Active-user counts.** `web/src/analytics-metrics.ts` computes DAU, WAU, and MAU for IST calendar days.
+  Windows are the report day, seven days, and thirty days, all ending on that day. Identity is the test
+  account id. Qualifying events are page views, submitted searches, job opens, Apply clicks, saves, and
+  tracker actions. A signup is not activity. Apply clicks stay clicks.
+- **States.** A gap in `observedDays` makes the covering window and that day's totals missing. A fully
+  observed zero stays zero. DAU/MAU is undefined when MAU is observed as zero. D1/D7 retention is immature
+  when the return day is after the report day.
+- **Tests.** `web/src/analytics-metrics.test.ts` and `web/fixtures/analytics/example-activity.json`.
+  The collection proposal is `docs/analytics-collection-proposal.md`. The live privacy sentence is unchanged.
+  Web task run 47735898209 on `7f307726396f8e65bf919a67cc5feb6a19dd97b2` passed 131 unit tests and failed 0.
+  [Task report](reports/admin-analytics-metrics.md).
+
 ## 22d — Scroll-led public homepage
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.

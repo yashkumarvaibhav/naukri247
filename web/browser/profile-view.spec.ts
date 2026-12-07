@@ -265,6 +265,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await expect(panel).toBeVisible();
     await expect(page).toHaveURL(/\/jobs\?q=paypal/);
     await expect(panel.locator("#profile-save-state")).toHaveText("Loading your profile…");
+    await expect(panel.locator("#profile-save-state")).toHaveAttribute("role", "status");
     await expect(panel).toHaveAttribute("aria-label", "Your profile");
     await expect(panel).toHaveAccessibleName(/^Your profile$/);
     await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeFocused();
@@ -352,6 +353,7 @@ test("jobs profile panel keeps the list, edits one section, and restores focus",
     await finishWithin("Escape", page.keyboard.press("Escape"));
     await expect(panel).toHaveCount(0);
     await expect(profileLink).toBeFocused();
+    await expect(profileLink).toHaveCSS("outline-width", "2px");
     if (info.project.name !== "mobile-360") {
       await finishWithin("Enter", page.keyboard.press("Enter"));
       await expect(panel).toHaveCount(1);
