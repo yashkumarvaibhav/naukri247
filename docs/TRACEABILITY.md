@@ -3,7 +3,19 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## 22d — Scroll-led public homepage
+## Admin analytics metrics (D-149, no SPEC id yet)
+
+- No SPEC requirement id covers this round. The calculator is intentionally outside the Worker.
+- **Active-user counts.** `web/src/analytics-metrics.ts` computes DAU, WAU, and MAU for IST calendar days.
+  Windows are the report day, seven days, and thirty days, all ending on that day. Identity is the test
+  account id. Qualifying events are page views, submitted searches, job opens, Apply clicks, saves, and
+  tracker actions. A signup is not activity. Apply clicks stay clicks.
+- **States.** A gap in `observedDays` makes the covering window and that day's totals missing. A fully
+  observed zero stays zero. DAU/MAU is undefined when MAU is observed as zero. D1/D7 retention is immature
+  when the return day is after the report day.
+- **Tests.** `web/src/analytics-metrics.test.ts` and `web/fixtures/analytics/example-activity.json`.
+  The collection proposal is `docs/analytics-collection-proposal.md`. The live privacy sentence is unchanged.
+  [Task report](reports/admin-analytics-metrics.md).
 
 - **U-1 / WE-2.** `renderHome` and `LANDING_CSS` render the hero and the example listing in the initial HTML.
   One sheet moves from the opening through source collection, duplicate collapse and ranking with an example
