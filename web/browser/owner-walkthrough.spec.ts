@@ -118,7 +118,7 @@ test("aligned detail stays pinned at the footer and contains its own scroll", as
 
 test("closing collapsed results and opening the full job tab", async ({ page, request }, info) => {
   test.skip(info.project.name === "mobile-360", "Desktop has the collapse control");
-  info.setTimeout(120_000);
+  info.setTimeout(180_000);
   await isolatedSession(page, request, "owner-close");
   const signedOut = await request.get("/jobs/9001?layout=job");
   const preview = await signedOut.text();

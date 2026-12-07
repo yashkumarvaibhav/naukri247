@@ -7,7 +7,7 @@ import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSavedSuppressions, fetchSharedPreview } from "./live.ts";
 import { edgeCoverageStore, publicCoverage, type CoverageStore } from "./coverage.ts";
-import { edgeStatsStore, homeStats } from "./stats.ts";
+import { catalogResponse, CATALOG_REFRESH_SCRIPT, edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, LiveJob, PreviewJob } from "./types.ts";
@@ -406,8 +406,9 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const tracker = jobsPanel ? TRACKER_SCRIPT : "";
+  const catalog = body.includes("data-catalog-refresh") ? CATALOG_REFRESH_SCRIPT : "";
   const scripts = body.includes('class="landing-page"')
-    ? PAGE_SCRIPT + LANDING_MOTION
+    ? PAGE_SCRIPT + LANDING_MOTION + catalog
     : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
@@ -627,6 +628,16 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
         "x-content-type-options": "nosniff",
       },
     });
+  }
+
+  if (path === "/home/catalog") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response(JSON.stringify({ unavailable: true }), {
+        status: 405,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex" },
+      });
+    }
+    return catalogResponse(request, env, accountFetch, statsStore, now());
   }
 
   const cookies = readCookies(request.headers.get("cookie"));

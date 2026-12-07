@@ -42,7 +42,7 @@ func testStore(t *testing.T) *Store {
 func (s *Store) reset(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `
 		TRUNCATE jobs.companies, jobs.cities, jobs.expired_jobs, jobs.crawl_runs,
-			jobs.last_checked_backfill, jobs.coverage_roster
+			jobs.last_checked_backfill, jobs.coverage_roster, jobs.catalog_leases
 		RESTART IDENTITY CASCADE`)
 	return err
 }

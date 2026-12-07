@@ -74,6 +74,9 @@ type Options struct {
 	Out                     io.Writer
 	// OnVerify, when set, is called as each seed board finishes.
 	OnVerify func(VerifyLine)
+	// LeaseInterval overrides the production heartbeat gap in tests.
+	// Zero uses CatalogLeaseBeat. A value at or above the lease TTL is ignored.
+	LeaseInterval time.Duration
 	// CountTech reports every confirmed India tech posting and its job type.
 	CountTech        bool
 	VerifyWorkers    int
@@ -209,6 +212,10 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	if n == 0 {
 		return Summary{Duration: time.Since(started)}, nil
 	}
+	// The lease covers this process only. A schedule slot, an empty pass, and a
+	// file-only verify never reach here with a catalog writer.
+	endLease := beginCatalogLease(ctx, opt)
+	defer endLease()
 	sum := Summary{Platforms: make(map[string]PlatformSummary)}
 	count := func(r boardOutcome, late bool) {
 		fmt.Fprintln(opt.Out, r.line)

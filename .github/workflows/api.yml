@@ -176,6 +176,24 @@ jobs:
       - name: Build production Worker with generated page scripts
         working-directory: web
         run: npm run build
+      - name: Cold homepage recovers through the production Worker
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_COLD_CATALOG: '1'
+          CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/cold-catalog
+        run: |
+          # First browser step. The API process has not served /api/stats yet, and this Worker
+          # has no edge entry, so a revoked read renders the saved list.
+          set +e
+          npx playwright test browser/stats-home.spec.ts --grep "stored lease" --project=desktop-1280 --output=test-results/cold-catalog
+          code=$?
+          set -e
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api"
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "DELETE FROM jobs.catalog_leases WHERE run_id = '44444444-4444-4444-8444-444444444444'"
+          exit "$code"
       - name: Production tracker flow and screenshots at 360px and 1440px
         working-directory: web
         env:

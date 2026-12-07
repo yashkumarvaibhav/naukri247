@@ -701,6 +701,24 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	if len(doomed) == 0 {
 		return 0, nil
 	}
+	// Once the confirmation backfill is committed, published_jobs requires a
+	// source. Capture publication before the last source disappears, then
+	// stamp catalog_at in this same transaction after the job row is removed.
+	jobIDs := make([]int64, 0, len(doomed))
+	sourceIDs := make([]int64, 0, len(doomed))
+	seenJob := map[int64]struct{}{}
+	for _, ex := range doomed {
+		sourceIDs = append(sourceIDs, ex.RowID)
+		if _, ok := seenJob[ex.JobID]; ok {
+			continue
+		}
+		seenJob[ex.JobID] = struct{}{}
+		jobIDs = append(jobIDs, ex.JobID)
+	}
+	published, err := publishedLosingLastSource(ctx, tx, jobIDs, sourceIDs)
+	if err != nil {
+		return 0, err
+	}
 	byJob := map[int64][]existingSource{}
 	for _, ex := range doomed {
 		if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_sources WHERE id = $1`, ex.RowID); err != nil {
@@ -747,7 +765,57 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 			return 0, err
 		}
 	}
+	stamp := make([]int64, 0, len(dying))
+	for _, id := range dying {
+		if _, ok := published[id]; ok {
+			stamp = append(stamp, id)
+		}
+	}
+	if len(stamp) == 0 {
+		return len(dying), nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE jobs.job_closures
+		SET catalog_at = closed_at
+		WHERE id = ANY($1) AND catalog_at IS NULL`, stamp); err != nil {
+		return 0, err
+	}
+	var recorded int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FROM jobs.job_closures
+		WHERE id = ANY($1) AND catalog_at IS NOT NULL`, stamp).Scan(&recorded); err != nil {
+		return 0, err
+	}
+	if recorded != len(stamp) {
+		return 0, errors.New("published closure was not recorded")
+	}
 	return len(dying), nil
+}
+
+// A job is public only while published_jobs can still see it. That check has
+// to run before the confirming source row is removed.
+func publishedLosingLastSource(ctx context.Context, tx pgx.Tx, jobIDs, sourceRowIDs []int64) (map[int64]struct{}, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT j.id
+		FROM unnest($1::bigint[]) AS j(id)
+		WHERE NOT EXISTS (
+			SELECT 1 FROM jobs.job_sources AS s
+			WHERE s.job_id = j.id AND NOT (s.id = ANY($2::bigint[]))
+		)
+		AND EXISTS (SELECT 1 FROM jobs.published_jobs AS p WHERE p.id = j.id)`, jobIDs, sourceRowIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]struct{}{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = struct{}{}
+	}
+	return out, rows.Err()
 }
 
 func loadSnapshots(ctx context.Context, tx pgx.Tx, company string, ids []int64) ([]Snapshot, error) {

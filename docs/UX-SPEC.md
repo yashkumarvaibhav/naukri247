@@ -69,12 +69,20 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 ### U-1 public home (22d)
 
 The first screen explains where the jobs come from and how users apply. It presents catalog totals,
-qualifying freshness, direct account entry and Coverage. The role-group, collection and experience
-scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
+catalog activity, direct account entry and Coverage. The hero layout is unchanged: two count lines
+and one quiet status line. While a catalog-writing crawl holds a valid lease the line is
+“Live · scanning employers”. Otherwise it is “Last catalog activity … ago”, from the newest committed
+successful board scan or a real change to a visible job, a published closure, or the published employer roster. An older API that has no activity
+fields still says “Updated X ago” from the qualifying full sweep, and never “Live”. When activity
+fields are present but both times are unknown, the line is “Catalog activity is temporarily unavailable”.
+A saved snapshot starts with its dated saved-list sentence. The open page polls, and replaces that
+sentence and the counts when the aggregate returns. The role-group, collection and
+experience scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
 
 India tech jobs come from the career sites and hiring systems the catalog tracks. Personal matching
-and For you follow sign-in. Applications stay on employer sites. Counts and freshness come from the
-approved aggregate path with its existing unavailable state. The illustrations use authored labels.
+and For you follow sign-in. Applications stay on employer sites. Counts and catalog status come from
+the approved aggregate path. When it cannot be read, the page keeps the last known numbers or the
+saved-list sentence. The illustrations use authored labels.
 Real listings and account fields stay private, subject to the shared-job exception above.
 Coverage stays in the header and footer. The first render uses the local brand fonts and has no intro.
 
