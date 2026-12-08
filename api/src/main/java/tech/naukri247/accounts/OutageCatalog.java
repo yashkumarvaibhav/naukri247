@@ -79,7 +79,8 @@ final class OutageCatalog {
   record Copy(
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
-  private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
+  private record Export(
+      Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
 
   private record SavedJob(
       String id,
