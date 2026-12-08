@@ -120,11 +120,29 @@ func WithRoleEvidence(details, evidence []byte) []byte {
 }
 
 func (d Details) marshal() []byte {
+	d.RoleEvidence = canonicalJSON(d.RoleEvidence)
 	b, err := json.Marshal(d)
 	if err != nil || len(b) == 0 {
 		return []byte("{}")
 	}
 	return b
+}
+
+// canonicalJSON gives role evidence a stable key order. PostgreSQL jsonb does
+// not keep the order we wrote, and the posting hash must survive that round trip.
+func canonicalJSON(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return raw
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // CanonicalDetails rewrites jsonb into the struct key order.
