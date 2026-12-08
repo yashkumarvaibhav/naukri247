@@ -3,6 +3,30 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## catalog-relevance-repair — publication holds and per-posting scope
+
+- **CR-5.** Explicit on-site evidence in a non-India country is dropped before a company-India or
+  `location_unknown` keep. Two-letter codes that collide with a foreign abbreviation (CT, TN, UT) do not
+  count as India when the text names that country and no India city. A fetched description can apply the
+  same gate. `crawler/internal/filter/location.go`. Tests: `TestLocationTable` (`wilton ct`) and
+  `GateOverseas`.
+- **CR-6.** Scope is the main duties and mandatory qualifications. Weak department placeholders do not keep
+  an ambiguous title. Contrary duties overturn a weak keep. Decisions record reason, evidence strength, and
+  typed primary, co-primary, and secondary role labels. `crawler/internal/filter/tech.go`. A co-op in the
+  role title is an internship even when structured employment says full-time. `crawler/internal/parse/parse.go`.
+  Tests: `TestTaxonomyTitles`, `TestScopeExclusionsAndEvidence`, `TestLabeledBenchmark`,
+  `TestCatalogIncidentFixtures`, `TestCatalogHoldout`, and the job-type cases in `parse_test.go`.
+  Fixtures: `crawler/internal/filter/testdata/catalog_relevance/`.
+- **CR-9.** A source that remains in a complete response does not accrue an absence miss when it is rejected
+  or held. Scope updates unpublish in place. `crawler/internal/store/apply.go`,
+  `crawler/internal/crawl/run.go`. Tests: `TestPresentSourceDoesNotAccrueAbsence`,
+  `TestScopeUpdateUnpublishesWithoutDeleting`. HTTP 304 still confirms the board and does not reclassify.
+- **CR-12.** `publication-holds plan|apply|rollback`. Migration `029_publication_holds.sql` adds the hold
+  table, the revision, and the `published_jobs` exclusion. The API receives `published_hold_revision` only.
+  Tests: `TestPublicationHoldPlanApplyRollback`, `JobsIntegrationTest.publicationHoldHidesEverySurfaceUntilACleanExport`,
+  `ops/verify-api-role.sql`. The outage file stays schema version 1; `hold-revision` is a sidecar.
+  [Task report](reports/catalog-relevance-repair.md)
+
 ## admin-live-dau-mau — Jobs activity
 
 - **AD-2 / U-20.** `UsageActivity` and `UsageActivityController` store an account-level opt-in and one

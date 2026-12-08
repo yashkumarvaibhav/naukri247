@@ -460,15 +460,29 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
+  An explicit on-site location in a non-India country is dropped before that company-India guess, including
+  when a two-letter foreign abbreviation collides with an Indian state code and the text names the foreign
+  country. The same check applies to a fetched description when the list location was unknown or only a
+  company-India remote guess.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,
   non-electronics engineering such as mechanical/civil/power; and non-tech families) unless the title clearly names a
   kept sub-domain; a bare "Engineer" proves nothing. **Ambiguous titles are decided from the JD text** (stage 2 in
   `docs/TAXONOMY.md`: distinct dictionary skills and domain signals in the requirements vs non-tech signals), and
-  sub-domains are refined from strong JD signals. `unsure` only when title, department and JD all fail to decide. **Quality bar:** on the hand-labelled benchmark
+  sub-domains are refined from strong JD signals. Scope comes from the main duties and mandatory qualifications.
+  A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
+  is supporting evidence and cannot admit an ambiguous title by itself. An ambiguous title needs corroborating
+  description evidence. Clear contrary duties overturn a weak keep. Each decision records a reason and an
+  evidence strength and, when the posting is refetched, writes `details.role_evidence` (version 1) with
+  primary, co-primary, and secondary role labels for Stage 2. A missing object means the stored flat
+  `subdomains[]` are legacy lower-confidence evidence; this rollout does not backfill them and does not use
+  the destructive `reclassify` command. `unsure` only when title, department and JD all fail to decide.
+  **Quality bar:** on the hand-labelled benchmark
   `crawler/internal/filter/testdata/labeled_titles.csv`: keep/drop precision ≥ 95% and recall ≥ 95%, domain accuracy
-  ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. Log drops per reason.
+  ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. The same bar
+  is checked on the separate mixed-board holdout in `crawler/internal/filter/testdata/catalog_relevance/`.
+  Log drops per reason.
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
@@ -497,7 +511,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no sources left is **deleted right away** after writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept
   90 days). Crawler migration 024 records canonical removal times in the same transaction for TR-4.
   Failed crawls never
-  count as missing. A company rename updates matching expiry fingerprints in the same transaction and
+  count as missing. A posting that is still present but rejected or held does not accrue an absence miss.
+  A complete repeat, a changed detail, a missing description, and an HTTP 304 confirmation keep that source
+  present. Two genuine absences still expire it. An in-place scope update can unpublish a canonical job
+  without deleting it or its tracker snapshot. A company rename updates matching expiry fingerprints in the same transaction and
   preserves their original expiry timestamps. An empty or invalid Keka or Zoho portal is a board failure
   and contributes no misses. Freshteam also treats an empty list or invalid portal as a failure.
   A Recruitee offers shell with no offer elements, trailing content, a second root, or an offer status
@@ -541,7 +558,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   run. Historic sources follow CR-17 and LJ-11. The public `/bot` policy gives companies the
   `privacy@naukri247.tech` opt-out address and the crawler-specific robots.txt directive.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
-  reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify`. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
+  reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify |
+  publication-holds plan|apply|rollback`. `plan` writes nothing and prints source ids, before/after labels,
+  reasons, and impact counts for at most 500 jobs. `apply` and `rollback` are reviewed catalog writes and
+  need a separate owner approval. `reclassify` remains the destructive path and is outside this rollout. Each crawl stores and prints a summary: boards ok/304/failed, postings seen, kept, new/updated/
   expired, bytes downloaded, duration. Stdout and `--report PATH` list every failed board with company,
   platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.

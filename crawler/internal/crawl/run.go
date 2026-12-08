@@ -624,6 +624,22 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}()
 	var dropLoc, dropTech int
 	seenSrc := map[string]struct{}{}
+	var present []string
+	var scopeUpdates []store.ScopeUpdate
+	notePresent := func(id string) {
+		if id != "" {
+			present = append(present, id)
+		}
+	}
+	remember := func(id string, d filter.Decision, geo bool) {
+		info, ok := history.sources[id]
+		if !ok {
+			return
+		}
+		if u, ok := scopeUpdate(info, id, d, geo); ok {
+			scopeUpdates = append(scopeUpdates, u)
+		}
+	}
 	for i := range res.Postings {
 		p := res.Postings[i]
 		if p.SourceJobID != "" {
@@ -631,9 +647,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			seenSrc[p.SourceJobID] = struct{}{}
+			notePresent(p.SourceJobID)
 		}
 		place := filter.Decide(toLocs(p.Locations), b.IndiaBased)
 		if !place.Keep {
+			if place.Reason == "overseas_onsite" {
+				remember(p.SourceJobID, filter.Decision{Reason: "overseas_onsite", EvidenceStrength: "strong"}, true)
+			}
 			dropLoc++
 			continue
 		}
@@ -641,6 +661,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		d := filter.Classify(p.Title, dept, "")
 		if !d.Keep && !d.NeedsJD {
 			dropTech++
+			remember(p.SourceJobID, d, false)
 			noteAttachment(plainOf(p), p.DescriptionHTML)
 			writeDecision(p, d, plainOf(p))
 			continue
@@ -715,6 +736,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if hasPlain {
 			plain = plainOf(p)
 		}
+		if gated := filter.GateOverseas(place, plain); !gated.Keep {
+			remember(p.SourceJobID, filter.Decision{Reason: "overseas_onsite", EvidenceStrength: "strong"}, true)
+			dropLoc++
+			continue
+		} else {
+			place = gated
+		}
 		// Detail can add a department or team the list did not have.
 		dept = platform.JoinFields(p.Department, p.Team)
 		if plain != "" || d.NeedsJD {
@@ -758,6 +786,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if listSignature != "" && plain != "" {
 				excluded = append(excluded, listSignature)
 			}
+			remember(p.SourceJobID, d, false)
 			dropTech++
 			continue
 		}
@@ -778,6 +807,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
 			Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
+			PresentSourceIDs: present, ScopeUpdates: scopeUpdates,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))

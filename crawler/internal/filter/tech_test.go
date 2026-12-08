@@ -70,8 +70,9 @@ func TestTaxonomyTitles(t *testing.T) {
 		{"Production Engineering Manager", "", false, false, false, nil, nil, StageTitle, "excluded"},
 		{"BA and Training Content Developer", "", false, false, false, nil, nil, StageTitle, "excluded"},
 
-		{"Analyst", "Engineering", true, true, false, []string{DomainSoftware}, []string{"software_general"}, StageDepartment, ""},
-		{"Engineer", "Data", true, false, false, []string{DomainSoftware}, []string{"data_analytics"}, StageDepartment, ""},
+		{"Analyst", "Engineering", false, false, true, nil, nil, "", ""},
+		{"Engineer", "Data", false, false, true, nil, nil, "", ""},
+		{"Engineer", "Data Science", true, false, false, []string{DomainSoftware}, []string{"ai_ml"}, StageDepartment, ""},
 		{"Analyst", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
 		{"Solutions Engineer", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
 		{"Manager", "Human Resources", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
@@ -111,6 +112,52 @@ func TestJDDecidesAmbiguousAndRefines(t *testing.T) {
 	}
 	if got := Classify("Associate", "", ""); !got.NeedsJD {
 		t.Fatalf("missing jd %+v", got)
+	}
+	corroborated := "Requirements\nJava, Go, and Kubernetes.\n"
+	if got := Classify("Engineer", "Engineering", corroborated); !got.Keep || !contains(got.Subdomains, "backend") {
+		t.Fatalf("corroborated ambiguous title %+v", got)
+	}
+}
+
+func TestScopeExclusionsAndEvidence(t *testing.T) {
+	clinical := "Requirements\nProvide clinical consultation and bedside patient care.\n"
+	if got := Classify("Consultant", "Weekday's Client via platform", clinical); got.Keep {
+		t.Fatalf("clinical consultant kept %+v", got)
+	}
+	fitter := Classify("Industrial Insulation Fitter", "ENGINEERING", "")
+	if fitter.Keep || fitter.DropReason != "excluded" {
+		t.Fatalf("fitter %+v", fitter)
+	}
+	vague := Classify("Associate", "Software", "Requirements\nInstall industrial insulation on piping.\n")
+	if vague.Keep || vague.Reason != "contrary_duties" || vague.EvidenceStrength != "contrary" {
+		t.Fatalf("contrary duties %+v", vague)
+	}
+	intel := Classify("SOC Functional Validation", "", "Requirements\nC, C++, and Python.\n")
+	if !intel.Keep || !contains(intel.Subdomains, "post_silicon_validation") || !contains(intel.Domains, DomainHardware) || intel.EvidenceStrength != "strong" {
+		t.Fatalf("intel %+v", intel)
+	}
+	if intel.Primary[0].ID != "post_silicon_validation" || intel.Primary[0].Provenance != "title" {
+		t.Fatalf("intel evidence %+v", intel.Primary)
+	}
+	support := Classify("Spanish Technical Support", "", "Requirements\nTroubleshoot the booking product for hotel staff.\n")
+	if !support.Keep || !contains(support.Subdomains, "it_systems") || support.EvidenceStrength != "strong" {
+		t.Fatalf("technical support %+v", support)
+	}
+	risk := "Requirements\nBuild credit-risk scorecards and estimate probability of default.\nPython and SQL for the portfolio analysis.\n"
+	got := Classify("Risk Analyst", "Weekday's Client via platform", risk)
+	if !got.Keep || !sameSet(got.Subdomains, []string{"data_analytics"}) || got.EvidenceStrength != "corroborated" {
+		t.Fatalf("risk analyst %+v", got)
+	}
+	if got.Primary[0].ID != "data_analytics" || got.Primary[0].Provenance != "duties" {
+		t.Fatalf("risk evidence %+v", got.Evidence())
+	}
+	collections := Classify("Risk Analyst", "Analytics", "Requirements\nOwn debt collection and collections consulting.\n")
+	if collections.Keep {
+		t.Fatalf("collections risk kept %+v", collections)
+	}
+	legacy := LegacyFlatEvidence([]string{"backend", "security"})
+	if !legacy.LegacyFlat || legacy.EvidenceStrength != "legacy" || len(legacy.Primary) != 0 || len(legacy.Secondary) != 2 {
+		t.Fatalf("legacy %+v", legacy)
 	}
 }
 

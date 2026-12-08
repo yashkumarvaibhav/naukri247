@@ -36,6 +36,7 @@ out/
 logs/
 *.log
 *.jsonl
+!crawler/internal/filter/testdata/catalog_relevance/*.jsonl
 
 # editors / OS
 .idea/

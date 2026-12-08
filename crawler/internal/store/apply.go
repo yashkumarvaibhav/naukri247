@@ -160,7 +160,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		res.New++
 	}
+	if err := s.applyScopeUpdates(ctx, tx, in); err != nil {
+		return ApplyResult{}, err
+	}
 	if !in.Truncated {
+		for _, id := range in.PresentSourceIDs {
+			if id != "" {
+				seen[id] = struct{}{}
+			}
+		}
+		if err := acknowledgePresent(ctx, tx, in.BoardID, in.PresentSourceIDs); err != nil {
+			return ApplyResult{}, err
+		}
 		n, err := s.missUnseen(ctx, tx, in, existing, seen)
 		if err != nil {
 			return ApplyResult{}, err
@@ -644,6 +655,59 @@ func cityIDs(ctx context.Context, tx pgx.Tx, names []string, cache map[string]in
 		}
 	}
 	return out, nil
+}
+
+func acknowledgePresent(ctx context.Context, tx pgx.Tx, boardID int64, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.job_sources
+		SET missed_runs = 0
+		WHERE board_id = $1 AND source_job_id = ANY($2) AND missed_runs <> 0`, boardID, ids)
+	return err
+}
+
+func (s *Store) applyScopeUpdates(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
+	for _, u := range in.ScopeUpdates {
+		if u.SourceJobID == "" {
+			continue
+		}
+		evidence := u.RoleEvidence
+		if len(evidence) == 0 {
+			evidence = []byte(`{}`)
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE jobs.jobs AS j
+			SET domains = $3,
+			    subdomains = $4,
+			    tech_unsure = $5,
+			    country_codes = CASE WHEN $6 THEN $7::text[] ELSE j.country_codes END,
+			    remote_scope = CASE WHEN $6 THEN $8 ELSE j.remote_scope END,
+			    location_unknown = CASE WHEN $6 THEN $9 ELSE j.location_unknown END,
+			    work_mode = CASE WHEN $6 AND $10 <> '' THEN $10 ELSE j.work_mode END,
+			    details = COALESCE(j.details, '{}'::jsonb) || jsonb_build_object('role_evidence', $11::jsonb),
+			    updated_at = now()
+			FROM jobs.job_sources AS s
+			WHERE s.job_id = j.id AND s.board_id = $1 AND s.source_job_id = $2`,
+			in.BoardID, u.SourceJobID, textSlice(u.Domains), textSlice(u.Subdomains), u.Unsure,
+			u.ReplaceGeography, textSlice(u.CountryCodes), u.RemoteScope, u.LocationUnknown, u.WorkMode, string(evidence))
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.job_search AS search
+			SET subdomains = $3
+			FROM jobs.job_sources AS s
+			WHERE search.job_id = s.job_id AND s.board_id = $1 AND s.source_job_id = $2`,
+			in.BoardID, u.SourceJobID, textSlice(u.Subdomains)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource, seen map[string]struct{}) (int, error) {

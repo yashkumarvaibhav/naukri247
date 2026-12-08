@@ -102,6 +102,21 @@ type Details struct {
 	JDLanguage                *strFact              `json:"jd_language,omitempty"`
 	HasAttachment             *boolFact             `json:"has_attachment,omitempty"`
 	AttachmentURL             *strFact              `json:"attachment_url,omitempty"`
+	// RoleEvidence is the Stage 2 contract. Nil on rows written before it existed.
+	RoleEvidence json.RawMessage `json:"role_evidence,omitempty"`
+}
+
+// WithRoleEvidence attaches the typed role contract without dropping other facts.
+func WithRoleEvidence(details, evidence []byte) []byte {
+	var d Details
+	if len(details) > 0 {
+		_ = json.Unmarshal(details, &d)
+	}
+	if len(evidence) == 0 {
+		return CanonicalDetails(details)
+	}
+	d.RoleEvidence = evidence
+	return d.marshal()
 }
 
 func (d Details) marshal() []byte {

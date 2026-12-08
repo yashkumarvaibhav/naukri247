@@ -64,6 +64,7 @@ func TestLocationTable(t *testing.T) {
 		{"city and sg", "Bangalore / Singapore", "", nil, false, true, "Bengaluru", "unknown", "", false},
 		{"remote bool structured", "Bengaluru", "IN", boolPtr(true), false, true, "Bengaluru", "hybrid", "india", false},
 		{"onsite word", "Onsite - Bengaluru", "", nil, false, true, "Bengaluru", "onsite", "", false},
+		{"wilton ct", "Onsite, Wilton, CT, United States", "", nil, true, false, "", "", "", false},
 		{"hybrid cloud", "hybrid cloud", "", nil, true, true, "", "unknown", "", true},
 		{"remote support", "remote support", "", nil, true, true, "", "unknown", "", true},
 		{"not remote", "not remote", "", nil, true, true, "", "unknown", "", true},
@@ -101,6 +102,15 @@ func TestLocationTable(t *testing.T) {
 				}
 			}
 		})
+	}
+	wilton := Decide([]Loc{{Text: "Onsite, Wilton, CT, United States"}}, true)
+	if wilton.Keep || wilton.Reason != "overseas_onsite" {
+		t.Fatalf("wilton %+v", wilton)
+	}
+	unknown := Decide(nil, true)
+	gated := GateOverseas(unknown, "The engineer works onsite in Wilton, CT, United States.")
+	if gated.Keep || gated.Reason != "overseas_onsite" {
+		t.Fatalf("description gate %+v from %+v", gated, unknown)
 	}
 	two := Decide([]Loc{{Text: "Bangalore / Hyderabad"}}, false)
 	if len(two.Cities) != 2 {
