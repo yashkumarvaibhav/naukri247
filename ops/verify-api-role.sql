@@ -18,6 +18,7 @@ BEGIN
   PERFORM refreshed_at FROM jobs.catalog_status;
   PERFORM live_until, activity_at FROM jobs.catalog_activity;
   PERFORM count(*) FROM jobs.published_coverage_boards;
+  PERFORM revision FROM jobs.published_hold_revision;
   PERFORM closed_at, kept_until FROM jobs.published_job_closures;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
@@ -33,8 +34,10 @@ BEGIN
      OR has_table_privilege(current_user, 'jobs.published_coverage_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR NOT has_table_privilege(current_user, 'jobs.published_job_closures', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_job_closures', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.published_hold_revision', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_hold_revision', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity', 'published_coverage_boards', 'published_job_closures') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity', 'published_coverage_boards', 'published_hold_revision', 'published_job_closures') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN

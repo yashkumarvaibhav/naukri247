@@ -1,6 +1,7 @@
 package crawl
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -92,10 +93,42 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		BondMonths:        ex.BondMonths,
 		ViaAgency:         ex.ViaAgency,
 		ApplyBy:           ex.ApplyBy,
-		Details:           ex.DetailsJSON,
+		Details:           roleDetails(ex.DetailsJSON, d),
 		ExtractionVersion: extract.Version,
 		InternalOnly:      ex.InternalOnly,
 	}
+}
+
+func scopeUpdate(info store.SourceInfo, sourceID string, d filter.Decision, geo bool) (store.ScopeUpdate, bool) {
+	if sourceID == "" || !info.Stored {
+		return store.ScopeUpdate{}, false
+	}
+	raw, err := json.Marshal(d.Evidence())
+	if err != nil {
+		raw = []byte(`{}`)
+	}
+	u := store.ScopeUpdate{
+		SourceJobID: sourceID, Domains: d.Domains, Subdomains: d.Subdomains,
+		Unsure: d.Unsure, RoleEvidence: raw,
+	}
+	if geo {
+		u.ReplaceGeography = true
+		u.LocationUnknown = false
+		u.RemoteScope = ""
+		u.WorkMode = "onsite"
+		u.Domains = append([]string(nil), info.Domains...)
+		u.Subdomains = append([]string(nil), info.Subdomains...)
+		u.Unsure = info.Unsure
+	}
+	return u, true
+}
+
+func roleDetails(details []byte, d filter.Decision) []byte {
+	raw, err := json.Marshal(d.Evidence())
+	if err != nil {
+		return details
+	}
+	return extract.WithRoleEvidence(details, raw)
 }
 
 func stipend(known bool, n int) *int32 {

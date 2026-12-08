@@ -236,6 +236,86 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void publicationHoldHidesEverySurfaceUntilACleanExport(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    String database = System.getenv("NAUKRI247_DATABASE_URL");
+    var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(30);
+    long revisionBefore = 0;
+    try (var crawler = JobSeed.crawler(database);
+        var sql = crawler.createStatement()) {
+      sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'hold-fixture'");
+      revisionBefore = count(sql, "SELECT revision FROM jobs.publication_hold_state");
+      try (var insert =
+          crawler.prepareStatement(
+              """
+              INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+              VALUES (?, ?, ?, 'hold-fixture')
+              """)) {
+        var stamp = java.sql.Timestamp.from(at);
+        insert.setTimestamp(1, stamp);
+        insert.setTimestamp(2, stamp);
+        insert.setTimestamp(3, stamp);
+        insert.executeUpdate();
+      }
+      assertTrue(catalog.refresh());
+      assertTrue(catalog.containsEligible(9001));
+      byte[] older = Files.readAllBytes(state.resolve(OutageCatalog.FILE));
+      sql.execute(
+          """
+          INSERT INTO jobs.publication_holds (
+              job_id, reason, batch_id, before_domains, before_subdomains)
+          VALUES (9001, 'synthetic catalog relevance hold', 'synthetic-ci',
+                  ARRAY['software_it'], ARRAY['software_general'])
+          """);
+      sql.execute(
+          "UPDATE jobs.publication_hold_state SET revision = revision + 1, changed_at = now()");
+      assertNull(catalog.latest());
+      assertFalse(catalog.containsEligible(9001));
+      Files.write(state.resolve(OutageCatalog.FILE), older);
+      Files.deleteIfExists(state.resolve("hold-revision"));
+      assertNull(catalog.latest());
+      assertTrue(catalog.refresh());
+      var body = JSONObjectUtils.parse(new String(catalog.latest().payload(), StandardCharsets.UTF_8));
+      assertTrue(jobs(body).stream().noneMatch(row -> "9001".equals(row.get("id"))));
+      assertFalse(catalog.containsEligible(9001));
+      assertEquals(0L, count(sql, "SELECT count(*) FROM jobs.published_jobs WHERE id=9001"));
+      assertEquals(0L, count(sql, "SELECT count(*) FROM jobs.published_matching_jobs WHERE id=9001"));
+      assertEquals(1L, count(sql, "SELECT count(*) FROM jobs.jobs WHERE id=9001"));
+      assertEquals(404, get("/api/jobs/9001", token).statusCode());
+      assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());
+      assertEquals(
+          java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+          Files.getPosixFilePermissions(state.resolve("hold-revision")));
+    } finally {
+      try (var crawler = JobSeed.crawler(database);
+          var sql = crawler.createStatement()) {
+        sql.execute(
+            """
+            UPDATE jobs.publication_holds
+            SET active = false, released_at = now()
+            WHERE job_id = 9001 AND batch_id = 'synthetic-ci' AND active
+            """);
+        try (var restore =
+            crawler.prepareStatement(
+                "UPDATE jobs.publication_hold_state SET revision = ?, changed_at = now()")) {
+          restore.setLong(1, revisionBefore);
+          restore.executeUpdate();
+        }
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'hold-fixture'");
+      }
+    }
+  }
+
+  private static long count(java.sql.Statement sql, String query) throws Exception {
+    try (var rs = sql.executeQuery(query)) {
+      rs.next();
+      return rs.getLong(1);
+    }
+  }
+
   private static void putCatalogRefresh(Connection connection, Instant at, boolean qualifies)
       throws Exception {
     var finish = java.sql.Timestamp.from(at);
@@ -1328,6 +1408,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "catalog_activity",
             "catalog_status",
             "published_coverage_boards",
+            "published_hold_revision",
             "published_job_closures",
             "published_jobs",
             "published_matching_jobs"),

@@ -66,6 +66,9 @@ final class OutageCatalog {
              experience_min,experience_max,last_checked_at
       FROM jobs.published_jobs ORDER BY id LIMIT ?
       """;
+  private static final String HOLD_REVISION_SQL =
+      "SELECT revision FROM jobs.published_hold_revision";
+  private static final String HOLD_STAMP = "hold-revision";
 
   private final JdbcTemplate sql;
   private final TransactionTemplate read;
@@ -76,7 +79,7 @@ final class OutageCatalog {
   record Copy(
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
-  private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
+  private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
 
   private record SavedJob(
       String id,
@@ -145,7 +148,14 @@ final class OutageCatalog {
   private Export export(Copy current) {
     Instant refreshedAt =
         sql.queryForObject(Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
-    if (refreshedAt == null || (current != null && !refreshedAt.isAfter(current.refreshedAt())))
+    long revision = holdRevision();
+    long stamped = current == null ? -1L : readStamp();
+    // A file written before holds existed has no stamp. It remains usable only
+    // while the hold revision is still zero. Any later revision withholds it.
+    boolean legacy = revision == 0 && stamped < 0;
+    boolean holdMoved = current != null && !legacy && stamped != revision;
+    if (refreshedAt == null
+        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved))
       return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
@@ -162,7 +172,7 @@ final class OutageCatalog {
         rows.writeBytes(bytes);
       }
     }
-    return new Export(refreshedAt, count, rows);
+    return new Export(refreshedAt, count, rows, revision);
   }
 
   private static SavedJob savedJob(ResultSet row) throws SQLException {
@@ -259,9 +269,50 @@ final class OutageCatalog {
       try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
         parent.force(true);
       }
+      writeStamp(export.holdRevision());
     } finally {
       Files.deleteIfExists(temp);
     }
+  }
+
+  private void writeStamp(long revision) throws IOException {
+    Path temp =
+        Files.createTempFile(
+            directory, "hold-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
+    try {
+      try (var file = new FileOutputStream(temp.toFile())) {
+        file.write((Long.toString(revision) + "\n").getBytes(StandardCharsets.US_ASCII));
+        file.getFD().sync();
+      }
+      Files.move(
+          temp,
+          directory.resolve(HOLD_STAMP),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING);
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  private long readStamp() {
+    try {
+      String text = Files.readString(directory.resolve(HOLD_STAMP)).trim();
+      if (!text.matches("[0-9]{1,18}")) return -1L;
+      return Long.parseLong(text);
+    } catch (IOException e) {
+      return -1L;
+    }
+  }
+
+  private long holdRevision() {
+    Long value = sql.queryForObject(HOLD_REVISION_SQL, Long.class);
+    return value == null ? 0L : value;
+  }
+
+  // A missing stamp is the pre-hold export. It may be served only at revision 0.
+  private static boolean staleHoldRevision(long revision, long stamped) {
+    if (revision == 0 && stamped < 0) return false;
+    return stamped != revision;
   }
 
   synchronized Copy latest() {
@@ -279,6 +330,7 @@ final class OutageCatalog {
         byte[] header = in.readNBytes(HEADER_BYTES);
         if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
         String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
+        if (staleHoldRevision(holdRevision(), readStamp())) return null;
         if (cached != null && cached.digest().equals(sha))
           return matches(in, cached.payload()) ? cached : null;
         cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
