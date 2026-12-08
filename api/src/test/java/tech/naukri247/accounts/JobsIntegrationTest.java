@@ -278,11 +278,13 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       Files.deleteIfExists(state.resolve("hold-revision"));
       assertNull(catalog.latest());
       assertTrue(catalog.refresh());
-      var body = JSONObjectUtils.parse(new String(catalog.latest().payload(), StandardCharsets.UTF_8));
+      var body =
+          JSONObjectUtils.parse(new String(catalog.latest().payload(), StandardCharsets.UTF_8));
       assertTrue(jobs(body).stream().noneMatch(row -> "9001".equals(row.get("id"))));
       assertFalse(catalog.containsEligible(9001));
       assertEquals(0L, count(sql, "SELECT count(*) FROM jobs.published_jobs WHERE id=9001"));
-      assertEquals(0L, count(sql, "SELECT count(*) FROM jobs.published_matching_jobs WHERE id=9001"));
+      assertEquals(
+          0L, count(sql, "SELECT count(*) FROM jobs.published_matching_jobs WHERE id=9001"));
       assertEquals(1L, count(sql, "SELECT count(*) FROM jobs.jobs WHERE id=9001"));
       assertEquals(404, get("/api/jobs/9001", token).statusCode());
       assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());
