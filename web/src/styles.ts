@@ -1286,7 +1286,7 @@ html[data-theme="light"] .adm-page {
 .adm-lead { color: var(--muted); margin: 10px 0 24px; max-width: 760px; line-height: 1.5; font-size: 15px; }
 .adm-lbl { font-size: 13px; color: var(--muted); margin: 0; }
 .adm-hint { color: var(--adm-eyebrow); font-size: 12px; margin: 4px 0 0; line-height: 1.45; }
-.adm-mono { font-family: "DM Mono", ui-monospace, monospace; }
+.adm-mono { font-family: "DM Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
 .adm-num { font: 500 34px/1.1 "DM Mono", ui-monospace, monospace; margin: 10px 0 6px; color: var(--text); }
 .adm-num.sm { font-size: 22px; margin: 6px 0 0; }
 
@@ -1304,10 +1304,10 @@ html[data-theme="light"] .adm-page {
 
 .adm-page .adm-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 18px; border-radius: 12px;
+  min-height: 44px; padding: 8px 18px; border-radius: 12px; max-width: 100%;
   border: 1px solid var(--edge); background: transparent; color: var(--text);
-  font: 500 14px "DM Sans", sans-serif; cursor: pointer; text-decoration: none;
-  box-sizing: border-box; white-space: nowrap;
+  font: 500 14px/1.25 "DM Sans", sans-serif; cursor: pointer; text-decoration: none;
+  box-sizing: border-box; text-align: center;
 }
 .adm-page .adm-btn:hover:not(:disabled) { border-color: var(--text); background: var(--surface-2); text-decoration: none; }
 .adm-page .adm-btn.pri { background: var(--control); border-color: var(--control); color: var(--peach-text); font-weight: 600; }
