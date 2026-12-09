@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,14 +54,46 @@ public class Accounts {
   final Clock clock;
   final Crypto crypto;
   final EmailSender sender;
+  final Environment environment;
 
   Accounts(
-      JdbcTemplate db, TransactionTemplate tx, Clock clock, Crypto crypto, EmailSender sender) {
+      JdbcTemplate db,
+      TransactionTemplate tx,
+      Clock clock,
+      Crypto crypto,
+      EmailSender sender,
+      Environment environment) {
     this.db = db;
     this.tx = tx;
     this.clock = clock;
     this.crypto = crypto;
     this.sender = sender;
+    this.environment = environment;
+  }
+
+  /** Configured owner id, or {@code 0} when the setting is missing or not canonical. No account uses 0. */
+  long excludedOwner() {
+    Long owner = OwnerId.parse(environment.getProperty(OwnerId.PROPERTY));
+    return owner == null ? 0L : owner;
+  }
+
+  boolean adminOnly(long accountId) {
+    return OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), accountId);
+  }
+
+  /**
+   * Account id for a live session token, without extending the session. An unusable token is null
+   * so the route can answer signed-out itself.
+   */
+  Long sessionUserId(String raw) {
+    if (raw == null || !raw.matches("[A-Za-z0-9_-]{43}")) return null;
+    var rows =
+        db.query(
+            "SELECT user_id FROM app.sessions WHERE token_hash=? AND expires_at>?",
+            (rs, n) -> rs.getLong(1),
+            Crypto.hash(raw),
+            now());
+    return rows.isEmpty() ? null : rows.getFirst();
   }
 
   <T> T transaction(Supplier<T> work) {
@@ -208,7 +241,9 @@ public class Accounts {
     data.put("fullName", extra.get("full_name"));
     data.put("totpEnabled", extra.get("totp_enabled_at") != null);
     data.put("hasPassword", extra.get("has_password"));
-    data.put("profilePrompt", extra.get("profile_prompt_ack_at") == null);
+    boolean adminOnly = adminOnly(session.user.id);
+    data.put("adminOnly", adminOnly);
+    data.put("profilePrompt", !adminOnly && extra.get("profile_prompt_ack_at") == null);
     return data;
   }
 

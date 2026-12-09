@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
@@ -39,6 +40,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   @Autowired Matching matching;
   @Autowired Settings settings;
   @Autowired AlertPublisher publisher;
+  @Autowired Environment environment;
   @Autowired FakeDigestSender mail;
   @Autowired JdbcTemplate db;
   final Map<String, Long> companies = new HashMap<>();
@@ -506,7 +508,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
                 matching,
                 settings,
                 laterMail,
-                new AdminFlags(db)));
+                new AdminFlags(db),
+                environment));
         assertEquals(List.of(BASE + 2), laterMail.ids(0));
       } finally {
         gate.release.countDown();
@@ -654,7 +657,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private AlertPublisher anotherWorker() {
     return new AlertPublisher(
-        accounts, alerts, searches, read, matching, settings, mail, new AdminFlags(db));
+        accounts, alerts, searches, read, matching, settings, mail, new AdminFlags(db), environment);
   }
 
   private static AlertPublisher.Claim assertNotNullClaim(AlertPublisher worker) {

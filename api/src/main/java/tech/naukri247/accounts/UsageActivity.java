@@ -603,6 +603,7 @@ public class UsageActivity {
             FROM app.usage_activity_days
             WHERE activity_day BETWEEN ? AND ?
               AND user_id NOT IN (SELECT user_id FROM app.usage_intake_canary)
+              AND user_id <> ?
             """,
             (rs, row) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)},
             Date.valueOf(reportDay),
@@ -611,7 +612,8 @@ public class UsageActivity {
             Date.valueOf(mauStart),
             Date.valueOf(reportDay),
             Date.valueOf(mauStart),
-            Date.valueOf(reportDay));
+            Date.valueOf(reportDay),
+            accounts.excludedOwner());
     return counts == null ? new long[] {0, 0, 0} : counts;
   }
 

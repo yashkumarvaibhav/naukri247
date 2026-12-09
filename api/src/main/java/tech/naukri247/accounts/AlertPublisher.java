@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -32,6 +33,7 @@ final class AlertPublisher {
   private final Settings settings;
   private final AlertEmailSender sender;
   private final AdminFlags flags;
+  private final Environment environment;
   private final TransactionTemplate handoff;
 
   AlertPublisher(
@@ -42,7 +44,8 @@ final class AlertPublisher {
       Matching matching,
       Settings settings,
       AlertEmailSender sender,
-      AdminFlags flags) {
+      AdminFlags flags,
+      Environment environment) {
     this.accounts = accounts;
     this.alerts = alerts;
     this.searches = searches;
@@ -51,6 +54,7 @@ final class AlertPublisher {
     this.settings = settings;
     this.sender = sender;
     this.flags = flags;
+    this.environment = environment;
     handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
     handoff.setTimeout(3);
   }
@@ -91,6 +95,7 @@ final class AlertPublisher {
                   SELECT p.user_id,p.consent_id
                   FROM app.email_alert_preferences p JOIN app.users u ON u.id=p.user_id
                   WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
+                    AND p.user_id <> ?
                     AND NOT EXISTS (
                       SELECT FROM app.email_alert_deliveries d
                       WHERE d.user_id=p.user_id AND d.ist_day=?
@@ -102,6 +107,7 @@ final class AlertPublisher {
                       new Claim(row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID()),
                   Timestamp.from(now),
                   Timestamp.from(now),
+                  accounts.excludedOwner(),
                   Jobs.istDay(now));
           if (due.isEmpty()) return null;
           var claim = due.getFirst();
@@ -136,6 +142,17 @@ final class AlertPublisher {
                   Long.class,
                   claim.user)
               .isEmpty()) return null;
+          if (OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), claim.user)) {
+            accounts.db.update(
+                """
+                UPDATE app.email_alert_preferences
+                SET claim_id=NULL, claim_until=NULL
+                WHERE user_id=? AND claim_id=?
+                """,
+                claim.user,
+                claim.id);
+            return null;
+          }
           Instant now = accounts.clock.instant();
           if (!canSendNow(now)) return null;
           var windows =

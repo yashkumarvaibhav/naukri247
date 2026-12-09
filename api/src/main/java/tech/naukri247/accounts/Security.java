@@ -68,6 +68,11 @@ public class Security {
                         cookie(req, "__Host-naukri247_preauth"),
                         req.getHeader("X-CSRF-Token"));
                   }
+                  if (OwnerGate.blocked(req.getRequestURI())) {
+                    Long id = accounts.sessionUserId(cookie(req, "__Host-naukri247_session"));
+                    if (id != null && accounts.adminOnly(id))
+                      throw new ApiError(403, "admin_only_account");
+                  }
                   chain.doFilter(req, res);
                 } catch (ApiError e) {
                   res.setStatus(e.status);

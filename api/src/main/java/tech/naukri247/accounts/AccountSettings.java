@@ -1,6 +1,7 @@
 package tech.naukri247.accounts;
 
 import java.util.*;
+import org.springframework.core.env.Environment;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +13,7 @@ class AccountSettings {
   private final Totp totp;
   private final AuthLimits limits;
   private final UsageActivity usage;
+  private final Environment environment;
 
   AccountSettings(
       Accounts a,
@@ -19,13 +21,15 @@ class AccountSettings {
       Passwords passwords,
       Totp totp,
       AuthLimits limits,
-      UsageActivity usage) {
+      UsageActivity usage,
+      Environment environment) {
     this.a = a;
     this.stepUp = stepUp;
     this.passwords = passwords;
     this.totp = totp;
     this.limits = limits;
     this.usage = usage;
+    this.environment = environment;
   }
 
   void password(String token, String current, String next, String confirmation, String ip) {
@@ -228,6 +232,9 @@ class AccountSettings {
   }
 
   void delete(String token, String username, String ip) {
+    Long id = a.sessionUserId(token);
+    if (id != null && OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), id))
+      throw new ApiError(403, "owner_account");
     var admission = admitChange(token, "delete", "delete:", ip);
     // Restricted auth flows also lock their rows while validating. A serialization failure
     // rolls back both account removal and grant consumption, so a single retry is safe.
@@ -254,6 +261,8 @@ class AccountSettings {
 
   /** Shared deletion path for self-service delete and an approved privacy erasure. */
   void eraseAccount(long id) {
+    if (OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), id))
+      throw new ApiError(403, "owner_account");
     var row = a.db.queryForMap("SELECT * FROM app.users WHERE id=? FOR UPDATE", id);
     var u = a.user(row);
     a.db.update(

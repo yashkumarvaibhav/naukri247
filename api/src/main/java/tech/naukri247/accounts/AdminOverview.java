@@ -47,6 +47,7 @@ class AdminOverview {
       LEFT JOIN app.users AS u
         ON (timezone('Asia/Kolkata', u.email_verified_at))::date = day::date
        AND NOT EXISTS (SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = u.id)
+       AND u.id <> ?
       GROUP BY day
       ORDER BY day
       """;
@@ -134,12 +135,14 @@ class AdminOverview {
     var accountsBody =
         snapshot.execute(
             status -> {
+              long owner = accounts.excludedOwner();
               var days =
                   accounts.db.query(
                       SIGNUPS,
                       (rs, n) -> Map.entry(rs.getObject(1, LocalDate.class), rs.getLong(2)),
                       Date.valueOf(start30),
-                      Date.valueOf(today));
+                      Date.valueOf(today),
+                      owner);
               if (days.size() != 30) throw new ApiError(503, "admin_unavailable");
               long new30 = 0;
               long new7 = 0;
@@ -167,11 +170,30 @@ class AdminOverview {
                       Date.valueOf(start30),
                       Date.valueOf(today));
               if (activity == null) throw new ApiError(503, "admin_unavailable");
+              var seeker =
+                  accounts.db.queryForObject(
+                      """
+                      SELECT
+                        (SELECT count(*) FROM app.profiles p
+                          WHERE p.user_id <> ?
+                            AND NOT EXISTS (
+                              SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = p.user_id)),
+                        (SELECT count(*) FROM app.email_alert_preferences a
+                          WHERE a.user_id <> ?
+                            AND NOT EXISTS (
+                              SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = a.user_id))
+                      """,
+                      (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)},
+                      owner,
+                      owner);
+              if (seeker == null) throw new ApiError(503, "admin_unavailable");
               var read = new LinkedHashMap<String, Object>();
               read.put("verified", activity[2]);
               read.put("newVerified", Map.of("days7", new7, "days30", new30));
               read.put("signInActivity", Map.of("days7", activity[0], "days30", activity[1]));
               read.put("signupsByDay", signups);
+              read.put("profiles", seeker[0]);
+              read.put("alerts", seeker[1]);
               return read;
             });
     if (accountsBody == null) throw new ApiError(503, "admin_unavailable");

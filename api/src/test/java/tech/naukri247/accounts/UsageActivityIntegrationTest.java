@@ -680,10 +680,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
           peopleIn("last_login_at", today.minusDays(29), today, false),
           num(obj(accounts.get("signInActivity")).get("days30")));
       assertEquals(
-          peopleIn("email_verified_at", today.minusDays(6), today, false),
+          peopleIn("email_verified_at", today.minusDays(6), today, false) - 1,
           num(obj(accounts.get("newVerified")).get("days7")));
       assertEquals(
-          peopleIn("email_verified_at", today.minusDays(29), today, false),
+          peopleIn("email_verified_at", today.minusDays(29), today, false) - 1,
           num(obj(accounts.get("newVerified")).get("days30")));
       assertEquals(
           peopleIn("last_login_at", today.minusDays(6), today, true),
@@ -693,10 +693,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
           num(obj(accounts.get("signInActivity")).get("days30")) + 1);
       assertEquals(
           peopleIn("email_verified_at", today.minusDays(6), today, true),
-          num(obj(accounts.get("newVerified")).get("days7")) + 1);
+          num(obj(accounts.get("newVerified")).get("days7")) + 2);
       assertEquals(
           peopleIn("email_verified_at", today.minusDays(29), today, true),
-          num(obj(accounts.get("newVerified")).get("days30")) + 1);
+          num(obj(accounts.get("newVerified")).get("days30")) + 2);
     } finally {
       worker.stop(0);
     }
