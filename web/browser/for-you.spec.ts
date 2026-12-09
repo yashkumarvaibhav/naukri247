@@ -742,10 +742,17 @@ test("All jobs updates visible scores after a Profile save and clears them on se
   const panel = page.locator("#profile-panel");
   await panel.getByRole("button", { name: "Edit experience", exact: true }).click();
   await panel.getByLabel("Override full-time years (optional)").fill("7");
+  const refreshes: string[] = [];
+  page.on("request", request => {
+    if (request.headers()["x-naukri247-results"] === "1" && request.url().startsWith(ORIGIN + "/jobs"))
+      refreshes.push(request.url());
+  });
   await panel.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(panel.getByText("Saved ✓", { exact: true })).toBeVisible();
   await panel.locator("#profile-panel-close").click();
   await expect(card.locator(".match-score")).toBeVisible();
+  expect(refreshes, "one profile save refreshes All jobs once").toHaveLength(1);
+  expect(new URL(refreshes[0]!).searchParams.get("q")).toBe("Platform Engineer");
   await expect(mismatch).toHaveCount(0);
 
   await page.context().clearCookies({ name: "__Host-naukri247_session" });

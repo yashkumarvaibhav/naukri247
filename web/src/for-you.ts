@@ -520,9 +520,23 @@ function forYouClient(
     preferences?.refreshProfile();
     resetAndRead();
   }
-  window.addEventListener("naukri247:profile-saved", profileChanged);
+  // This page dispatches the event and then posts "saved" so other tabs refresh.
+  // The post is a different BroadcastChannel, so this page hears it too. A second
+  // All-jobs refresh aborts the first while the API's single browse-score worker
+  // can still be scoring that request, and the replacement page then has no scores.
+  let ownSaves = 0;
+  window.addEventListener("naukri247:profile-saved", () => {
+    ownSaves++;
+    profileChanged();
+  });
   channel?.addEventListener("message", event => {
-    if (event.data === "saved") profileChanged();
+    if (event.data === "saved") {
+      if (ownSaves > 0) {
+        ownSaves--;
+        return;
+      }
+      profileChanged();
+    }
     if (event.data === "default-saved") invalidateBrowseScores();
   });
 

@@ -290,6 +290,7 @@ Audit follow-up on `task/catalog-relevance-repair`. Finding-to-test coverage:
   unit tests, typecheck, the Worker build and standalone browser checks.
   [API workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693429) ·
   [Web workflow](https://github.com/yashkumarvaibhav/naukri247/actions/runs/47600693456).
+- **Release K fix / MA-11.** A Profile save in this tab dispatches `naukri247:profile-saved` and posts `saved` for other tabs. The All-jobs listener counts that post as its own and refreshes once. A second refresh used to abort the first while `MatchingJobs` still held its single browse-score worker, so the page that landed could have no `.match-score`. `for-you.spec.ts` expects one results fragment after the Profile save. [Report](reports/release-k-fix.md)
 - **05g-b / MA-11.** The optional annotation gets 200 ms total after the ordinary page query
   and uses one worker with zero queue capacity. Only the request thread attaches results.
   A PostgreSQL lock test verifies slow and saturated scoring with an available Browse page.
