@@ -173,16 +173,19 @@ async function assertScreenQuality(page: Page, label: string): Promise<void> {
     }
 
     // Label check for every visible input/select/textarea.
-    for (const input of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input:not([type='hidden']), select, textarea")) {
-      if (!shown(input)) continue;
-      const labels = Array.from(input.labels ?? []).map((l) => (l.textContent || "").trim()).filter(Boolean);
-      const aria = (input.getAttribute("aria-label") || "").trim();
-      const labelledById = (input.getAttribute("aria-labelledby") || "").trim();
+    for (const el of Array.from(document.querySelectorAll("input:not([type='hidden']), select, textarea"))) {
+      if (!shown(el)) continue;
+      const id = el.getAttribute("id") || "";
+      const wrapped = el.closest("label");
+      const forLabel = id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+      const labelText = ((wrapped?.textContent || "") + " " + (forLabel?.textContent || "")).trim();
+      const aria = (el.getAttribute("aria-label") || "").trim();
+      const labelledById = (el.getAttribute("aria-labelledby") || "").trim();
       const labelledByText = labelledById
-        ? labelledById.split(/\s+/).map((id) => (document.getElementById(id)?.textContent || "").trim()).filter(Boolean).join(" ")
+        ? labelledById.split(/\s+/).map((lid) => (document.getElementById(lid)?.textContent || "").trim()).filter(Boolean).join(" ")
         : "";
-      if (labels.length === 0 && !aria && !labelledByText) {
-        problems.push(`unlabelled input name=${input.getAttribute("name") || input.id || input.tagName}`);
+      if (!labelText && !aria && !labelledByText) {
+        problems.push(`unlabelled input name=${el.getAttribute("name") || id || el.tagName}`);
       }
     }
 
@@ -236,7 +239,8 @@ async function assertScreenQuality(page: Page, label: string): Promise<void> {
       if (!shown(el)) continue;
       if (el.closest(".adm-sr") || (el.classList.contains("adm-nav-link") && el.closest("[hidden]"))) continue;
       const sample = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 36);
-      if (!sample && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) continue;
+      const isFormControl = el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT";
+      if (!sample && !isFormControl) continue;
       const st = getComputedStyle(el);
       const fg = parse(st.color);
       if (!fg) continue;

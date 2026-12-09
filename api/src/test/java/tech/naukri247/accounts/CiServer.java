@@ -414,7 +414,7 @@ public class CiServer {
               } catch (Exception ex) {
                 throw new IllegalStateException("gallery cleanup failed", ex);
               }
-              return;
+              return out;
             }
 
             var now = accounts.now();
@@ -982,6 +982,7 @@ public class CiServer {
             out.put("sampleApprovalId", approval1Id.toString());
             out.put("erasureRequestId", erasureId.toString());
             out.put("clockEpoch", instant.getEpochSecond());
+            return out;
           });
       return out;
     } finally {
