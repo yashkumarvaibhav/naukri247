@@ -22,6 +22,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.json.JsonMapper;
 
 /** CI Postgres with Azure-like roles, seeded by the crawler. */
 class JobsIntegrationTest extends JobsIntegrationSupport {
@@ -33,6 +34,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired JdbcTemplate db;
   @Autowired javax.sql.DataSource dataSource;
   @Autowired PlatformTransactionManager manager;
+  @Autowired OutageCatalog liveCatalog;
+  @Autowired Tracker tracker;
   final HttpClient http = HttpClient.newHttpClient();
   String token;
   long userId;
@@ -275,7 +278,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertNull(catalog.latest());
       assertFalse(catalog.containsEligible(9001));
       Files.write(state.resolve(OutageCatalog.FILE), older);
-      Files.deleteIfExists(state.resolve("hold-revision"));
+      Files.setPosixFilePermissions(
+          state.resolve(OutageCatalog.FILE),
+          java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
       assertNull(catalog.latest());
       assertTrue(catalog.refresh());
       var body =
@@ -290,7 +295,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());
       assertEquals(
           java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
-          Files.getPosixFilePermissions(state.resolve("hold-revision")));
+          Files.getPosixFilePermissions(state.resolve("publication-fence")));
     } finally {
       try (var crawler = JobSeed.crawler(database);
           var sql = crawler.createStatement()) {
@@ -308,6 +313,126 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         }
         sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'hold-fixture'");
       }
+    }
+  }
+
+  @Test
+  void outageFallbackServesAFenceBoundExportWhenJobsReadsFail(@TempDir Path state)
+      throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    Path previous = liveCatalog.directory;
+    boolean wasEnabled = liveCatalog.enabled;
+    var previousCache = liveCatalog.cached;
+    liveCatalog.directory = state;
+    liveCatalog.enabled = true;
+    liveCatalog.cached = null;
+    String database = System.getenv("NAUKRI247_DATABASE_URL");
+    var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(2, ChronoUnit.DAYS);
+    long revisionBefore = 0;
+    var hide = JsonMapper.builder().build().readTree("{\"action\":\"hide\"}");
+    try (var crawler = JobSeed.crawler(database);
+        var sql = crawler.createStatement()) {
+      sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'fallback-fixture'");
+      revisionBefore = count(sql, "SELECT revision FROM jobs.publication_hold_state");
+      try (var insert =
+          crawler.prepareStatement(
+              """
+              INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+              VALUES (?, ?, ?, 'fallback-fixture')
+              """)) {
+        var stamp = java.sql.Timestamp.from(at);
+        insert.setTimestamp(1, stamp);
+        insert.setTimestamp(2, stamp);
+        insert.setTimestamp(3, stamp);
+        insert.executeUpdate();
+      }
+      assertTrue(liveCatalog.refresh());
+      byte[] good = Files.readAllBytes(state.resolve(OutageCatalog.FILE));
+      assertTrue(
+          new String(liveCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+      sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
+      sql.execute("REVOKE SELECT ON jobs.published_hold_revision FROM naukri247_api");
+      try {
+        assertNotNull(liveCatalog.latest());
+        assertTrue(liveCatalog.containsEligible(9001));
+        var catalog = get("/api/jobs/outage/catalog", token);
+        assertEquals(200, catalog.statusCode(), catalog.body());
+        assertTrue(catalog.body().contains("\"9001\""));
+        assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
+        assertEquals(200, get("/api/auth/me", token).statusCode());
+        assertEquals("hidden", tracker.act(token, "9001", hide).get("visibility"));
+      } finally {
+        sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
+        sql.execute("GRANT SELECT ON jobs.published_hold_revision TO naukri247_api");
+        db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=9001", userId);
+      }
+      var refreshed =
+          count(sql, "SELECT count(*) FROM jobs.crawl_runs WHERE notes = 'fallback-fixture'");
+      sql.execute(
+          """
+          INSERT INTO jobs.publication_holds (
+              job_id, reason, batch_id, before_domains, before_subdomains)
+          VALUES (9001, 'synthetic catalog relevance hold', 'fallback-ci',
+                  ARRAY['software_it'], ARRAY['software_general'])
+          """);
+      sql.execute(
+          "UPDATE jobs.publication_hold_state SET revision = revision + 1, changed_at = now()");
+      assertNull(liveCatalog.latest());
+      assertTrue(liveCatalog.refresh());
+      assertEquals(
+          refreshed,
+          count(sql, "SELECT count(*) FROM jobs.crawl_runs WHERE notes = 'fallback-fixture'"));
+      assertFalse(
+          new String(liveCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+      Files.write(state.resolve(OutageCatalog.FILE), good);
+      Files.setPosixFilePermissions(
+          state.resolve(OutageCatalog.FILE),
+          java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+      liveCatalog.cached = null;
+      assertNull(liveCatalog.latest());
+      assertFalse(liveCatalog.containsEligible(9001));
+      var restarted = new OutageCatalog(dataSource, manager, true, state.toString());
+      assertNull(restarted.latest());
+      Files.writeString(
+          state.resolve("publication-fence"), "0\n" + "0123456789abcdef".repeat(4) + "\n");
+      liveCatalog.cached = null;
+      assertNull(liveCatalog.latest());
+      assertTrue(liveCatalog.refresh());
+      var pool = Executors.newFixedThreadPool(2);
+      try {
+        var left = pool.submit(() -> liveCatalog.latest());
+        var right = pool.submit(() -> liveCatalog.latest());
+        assertFalse(new String(left.get().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+        assertFalse(new String(right.get().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+      } finally {
+        pool.shutdownNow();
+      }
+      var missing = assertThrows(ApiError.class, () -> tracker.act(token, "9001", hide));
+      assertEquals(404, missing.status);
+    } finally {
+      liveCatalog.directory = previous;
+      liveCatalog.enabled = wasEnabled;
+      liveCatalog.cached = previousCache;
+      try (var crawler = JobSeed.crawler(database);
+          var sql = crawler.createStatement()) {
+        sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
+        sql.execute("GRANT SELECT ON jobs.published_hold_revision TO naukri247_api");
+        sql.execute(
+            """
+            UPDATE jobs.publication_holds
+            SET active = false, released_at = now()
+            WHERE job_id = 9001 AND batch_id = 'fallback-ci' AND active
+            """);
+        try (var restore =
+            crawler.prepareStatement(
+                "UPDATE jobs.publication_hold_state SET revision = ?, changed_at = now()")) {
+          restore.setLong(1, revisionBefore);
+          restore.executeUpdate();
+        }
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'fallback-fixture'");
+      }
+      db.update("DELETE FROM app.job_actions WHERE user_id=? AND job_id=9001", userId);
     }
   }
 
@@ -1413,7 +1538,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "published_hold_revision",
             "published_job_closures",
             "published_jobs",
-            "published_matching_jobs"),
+            "published_matching_jobs",
+            "published_role_evidence"),
         db.queryForList(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE"
                 + " n.nspname='jobs' AND c.relkind IN ('r','p','v','m','f') AND"

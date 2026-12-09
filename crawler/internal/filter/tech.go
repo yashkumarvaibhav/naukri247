@@ -296,7 +296,7 @@ func Classify(title, department, plain string) Decision {
 	return finish(d)
 }
 
-var physicalTradeTitle = rx(`(?i)\b(physical security|security guard|\bgsoc\b|insulation|pipe ?fitter|\bfitter\b)\b`)
+var physicalTradeTitle = rx(`(?i)\b(physical security|security guard|\bgsoc\b)\b`)
 
 var contraryDuty = rx(`(?i)\b(patients?|bedside|nursing care|pharmacy dispensing|clinical (?:care|consultation|practice)|insulation|pipe ?fitter|\bfitter\b|aerodynamic|cfd annotation|data annotation|physical security|security guard|badge access|cctv|closed[- ]circuit|\bgsoc\b|debt collection|collections consulting|merchant settlement|settlement operations|payment operations)\b`)
 
@@ -426,6 +426,13 @@ func fromJD(text string) Decision {
 	return kept(StageJD, subs, false)
 }
 
+// supportingTool is a generic or preferred tool. It can support a real duty,
+// and it cannot keep a weak decision whose duties point elsewhere.
+var supportingTool = map[string]bool{
+	"Python": true, "SQL": true, "NumPy": true, "Pandas": true,
+	"C": true, "C++": true, "R": true, "MATLAB": true, "Excel": true,
+}
+
 func overturnWeak(d Decision, plain string) Decision {
 	if !d.Keep || !d.Weak {
 		return d
@@ -434,14 +441,33 @@ func overturnWeak(d Decision, plain string) Decision {
 	if text == "" || !contraryDuty.MatchString(text) {
 		return d
 	}
-	distinct, _, non := signals(text)
-	if distinct >= 3 && distinct > non {
+	if corroboratingWork(text) {
 		return d
 	}
 	return Decision{
 		Stage: StageJD, DropReason: "contrary_duties", Reason: "contrary_duties",
 		EvidenceStrength: "contrary", DepartmentSupport: d.DepartmentSupport,
 	}
+}
+
+// corroboratingWork is a duty the posting actually performs: a role phrase or
+// a non-generic skill family. Python, SQL, NumPy, pandas and similar tools do
+// not qualify, including when they are listed beside contrary duties.
+func corroboratingWork(text string) bool {
+	for _, p := range phrases {
+		if p.re.MatchString(text) {
+			return true
+		}
+	}
+	for _, n := range dictionary().Extract(text) {
+		if supportingTool[n] || weakSkill[n] {
+			continue
+		}
+		if skillFamily[n] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func refine(d Decision, plain string) Decision {

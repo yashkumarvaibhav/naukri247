@@ -12,26 +12,45 @@ import (
 )
 
 type incidentFixture struct {
-	IncidentID   string   `json:"incident_id"`
-	Employer     string   `json:"employer"`
-	DedupGroup   string   `json:"dedup_group"`
-	Evidence     string   `json:"evidence"`
-	Title        string   `json:"title"`
-	Department   string   `json:"department"`
-	Text         string   `json:"text"`
-	Keep         bool     `json:"keep"`
-	Domains      []string `json:"domains"`
-	Subdomains   []string `json:"subdomains"`
-	Strength     string   `json:"strength"`
-	Primary      string   `json:"primary"`
-	Reasons      []string `json:"reasons"`
-	Employment   string   `json:"employment"`
-	Location     string   `json:"location"`
-	IndiaCompany bool     `json:"india_company"`
-	PlaceKeep    bool     `json:"place_keep"`
-	PlaceReason  string   `json:"place_reason"`
-	JobType      string   `json:"job_type"`
-	Boundary     string   `json:"boundary"`
+	IncidentID             string   `json:"incident_id"`
+	Employer               string   `json:"employer"`
+	DedupGroup             string   `json:"dedup_group"`
+	Evidence               string   `json:"evidence"`
+	Title                  string   `json:"title"`
+	Department             string   `json:"department"`
+	Text                   string   `json:"text"`
+	Keep                   bool     `json:"keep"`
+	Domains                []string `json:"domains"`
+	Subdomains             []string `json:"subdomains"`
+	Strength               string   `json:"strength"`
+	Primary                string   `json:"primary"`
+	Reasons                []string `json:"reasons"`
+	Employment             string   `json:"employment"`
+	Location               string   `json:"location"`
+	LocationCities         int      `json:"location_cities"`
+	IndiaCompany           bool     `json:"india_company"`
+	MetadataKeep           bool     `json:"metadata_keep"`
+	PlaceKeep              bool     `json:"place_keep"`
+	PlaceReason            string   `json:"place_reason"`
+	JobType                string   `json:"job_type"`
+	Boundary               string   `json:"boundary"`
+	BaselinePublished      bool     `json:"baseline_published"`
+	BaselineDomain         string   `json:"baseline_domain"`
+	BaselineDepartmentKeep bool     `json:"baseline_department_keep"`
+}
+
+type neighborFixture struct {
+	ID         string   `json:"id"`
+	Employer   string   `json:"employer"`
+	DedupGroup string   `json:"dedup_group"`
+	Evidence   string   `json:"evidence"`
+	Title      string   `json:"title"`
+	Department string   `json:"department"`
+	Text       string   `json:"text"`
+	Keep       bool     `json:"keep"`
+	Domains    []string `json:"domains"`
+	Subdomains []string `json:"subdomains"`
+	Reasons    []string `json:"reasons"`
 }
 
 type holdoutFixture struct {
@@ -62,10 +81,20 @@ func TestCatalogIncidentFixtures(t *testing.T) {
 		}
 		seen[row.IncidentID] = struct{}{}
 		got := Classify(row.Title, row.Department, row.Text)
+		if !row.BaselinePublished || row.BaselineDomain != "software_it" {
+			t.Fatalf("%s baseline publication fact missing", row.IncidentID)
+		}
+		if legacyDepartmentKeeps(row.Department) != row.BaselineDepartmentKeep {
+			t.Fatalf("%s baseline department keep=%v dept %q", row.IncidentID, legacyDepartmentKeeps(row.Department), row.Department)
+		}
 		if row.IncidentID == "11650" {
 			place := Decide([]Loc{{Text: row.Location}}, row.IndiaCompany)
-			if place.Keep != row.PlaceKeep || place.Reason != row.PlaceReason {
-				t.Fatalf("asml place %+v", place)
+			if place.Keep != row.MetadataKeep || len(place.Cities) != row.LocationCities {
+				t.Fatalf("asml metadata %+v", place)
+			}
+			gated := GateOverseas(place, row.Text)
+			if gated.Keep != row.PlaceKeep || gated.Reason != row.PlaceReason {
+				t.Fatalf("asml description %+v", gated)
 			}
 			if parse.JobType(row.Employment, row.Title, row.Text) != row.JobType {
 				t.Fatalf("asml job type %s", parse.JobType(row.Employment, row.Title, row.Text))
@@ -101,6 +130,45 @@ func TestCatalogIncidentFixtures(t *testing.T) {
 	if boundary == "" {
 		t.Fatal("risk analyst boundary note missing")
 	}
+}
+
+func TestCatalogNeighbors(t *testing.T) {
+	rows := readJSONL[neighborFixture](t, "testdata/catalog_relevance/neighbors.jsonl")
+	if len(rows) < 4 {
+		t.Fatalf("neighbors=%d", len(rows))
+	}
+	for _, row := range rows {
+		if row.Evidence != "synthetic-contrast" || row.DedupGroup == "" {
+			t.Fatalf("neighbor provenance %+v", row)
+		}
+		got := Classify(row.Title, row.Department, row.Text)
+		if got.Keep != row.Keep {
+			t.Fatalf("%s keep=%v reason=%s %+v", row.ID, got.Keep, got.Reason, got)
+		}
+		if row.Keep {
+			if !sameSet(got.Domains, row.Domains) || !sameSet(got.Subdomains, row.Subdomains) {
+				t.Fatalf("%s %+v", row.ID, got)
+			}
+			continue
+		}
+		if !contains(row.Reasons, got.Reason) && !contains(row.Reasons, got.DropReason) {
+			t.Fatalf("%s reason %s/%s", row.ID, got.Reason, got.DropReason)
+		}
+	}
+}
+
+// legacyDepartmentKeeps is the e646dd8 department early return: the first
+// positive department rule kept the posting, including a weak placeholder.
+func legacyDepartmentKeeps(department string) bool {
+	if department == "" || hardDept.MatchString(department) {
+		return false
+	}
+	for _, r := range deptRules {
+		if r.re.MatchString(department) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestCatalogHoldout(t *testing.T) {
@@ -144,7 +212,8 @@ func TestCatalogHoldout(t *testing.T) {
 		}
 	}
 	prec, rec, dom, f1 := ratio(tp, tp+fp), ratio(tp, tp+fn), ratio(domainHit, domainN), microF1(subTP, subFP, subFN)
-	fmt.Printf("holdout precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f keep_tp=%d keep_fp=%d keep_fn=%d\n", prec, rec, dom, f1, tp, fp, fn)
+	fmt.Printf("holdout provenance=synthetic-author-split precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f keep_tp=%d keep_fp=%d keep_fn=%d\n", prec, rec, dom, f1, tp, fp, fn)
+	fmt.Printf("incidents provenance=production-shaped-synthetic rows=%d baseline_published=13\n", len(incidents))
 	if prec < 0.95 || rec < 0.95 || dom < 0.95 || f1 < 0.90 {
 		t.Fatalf("below CR-6 bar: precision=%.3f recall=%.3f domain=%.3f subdomain_f1=%.3f", prec, rec, dom, f1)
 	}

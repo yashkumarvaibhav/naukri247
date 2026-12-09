@@ -112,6 +112,19 @@ func TestLocationTable(t *testing.T) {
 	if gated.Keep || gated.Reason != "overseas_onsite" {
 		t.Fatalf("description gate %+v from %+v", gated, unknown)
 	}
+	mislabeled := Decide([]Loc{{Text: "India"}}, true)
+	if !mislabeled.Keep || len(mislabeled.Cities) != 0 {
+		t.Fatalf("bare india label %+v", mislabeled)
+	}
+	gated = GateOverseas(mislabeled, "The engineer works onsite in Wilton, CT, United States.")
+	if gated.Keep || gated.Reason != "overseas_onsite" {
+		t.Fatalf("false india metadata %+v", gated)
+	}
+	city := Decide([]Loc{{Text: "Bengaluru"}}, true)
+	gated = GateOverseas(city, "The engineer works onsite in Wilton, CT, United States.")
+	if !gated.Keep || gated.Reason != "india" {
+		t.Fatalf("india city must stay %+v", gated)
+	}
 	two := Decide([]Loc{{Text: "Bangalore / Hyderabad"}}, false)
 	if len(two.Cities) != 2 {
 		t.Fatalf("cities %v", two.Cities)

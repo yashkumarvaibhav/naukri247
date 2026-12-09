@@ -456,13 +456,14 @@ func ExplicitOverseasOnsite(text string) bool {
 	return true
 }
 
-// GateOverseas drops a company-India guess when the description says the work
-// is on-site in another country. A decision that already names India stays.
+// GateOverseas drops a keep when the description says the work is on-site in
+// another country. A bare India label, an unknown location, or a company-India
+// guess does not outrank that sentence. A structured India city still stays.
 func GateOverseas(p Place, text string) Place {
-	if !p.Keep || (p.Reason != "location_unknown" && p.Reason != "remote_india_company") {
+	if !p.Keep || !ExplicitOverseasOnsite(text) {
 		return p
 	}
-	if !ExplicitOverseasOnsite(text) {
+	if p.Reason == "india" && len(p.Cities) > 0 {
 		return p
 	}
 	return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
