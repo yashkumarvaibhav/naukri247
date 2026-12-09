@@ -2,10 +2,10 @@
 
 ## Progress
 
-- Branch `task/owner-admin-only`. The API is the guard (`313800e`). The Worker only routes (`f63b3c3`).
+- Branch `task/owner-admin-only`. Tested commit `4291427e0e59ef6b5056c966d1fe8842da57a84a`.
 - No migration. No deploy. Nothing on Mudit's server.
-- CI: the api workflow (including the connected Worker step) and the web workflow on the branch tip.
-  Run ids are added here once those runs finish.
+- API workflow, including the connected Worker step: run `48420890653` (success).
+- Web workflow: run `48420889417` (success).
 
 ## What changed
 
