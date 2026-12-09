@@ -966,6 +966,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 ## 11a. Owner dashboard (AD-1)
 
+> **Superseded for `/admin` writes by `docs/ADMIN-SUITE.md` (AS-, D-164, 2026-12-09):** admin mode with TOTP,
+> scoped staff roles, audit trail and write actions. The overview below stays as the `dashboard.read` payload.
+
 Read-only aggregates for one optional server-configured account. This is not an admin product: there is no
 account list, no catalog row, no write action and no new cookie.
 
