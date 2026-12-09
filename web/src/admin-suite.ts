@@ -863,7 +863,7 @@ function dashboardHtml(
   const failedBoards = summary?.lastRunFailedBoards ?? (Array.isArray(latestRun?.failures) ? latestRun.failures.length : 0);
   const totalBoards = summary?.lastRunTotalBoards ?? 0;
 
-  const publishedJobs = overview?.catalog ? COUNTS.format(overview.catalog.jobs) : "—";
+  const publishedJobs = overview?.catalog && overview.catalog.jobs !== null ? COUNTS.format(overview.catalog.jobs) : "—";
   const verifiedAccts = overview ? COUNTS.format(overview.accounts.verified) : "—";
   const new7 = overview ? overview.accounts.newVerified.days7 : null;
   const nextCrawl = nextScheduledCrawlIst(summary?.crawlScheduleIst, now);
@@ -1096,7 +1096,7 @@ function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined
     ? detail.value
     : (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
 
-  const tabs = [["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"], ["expired", "Expired"], ["", "All"]].map(([val, label]) => {
+  const tabs = ([["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"], ["expired", "Expired"], ["", "All"]] as const).map(([val, label]) => {
     const selected = currentStatus === val;
     const qs = val === "" ? "" : `status=${encodeURIComponent(val)}`;
     return `<a role="tab" aria-selected="${selected ? "true" : "false"}" class="adm-tab" href="${sectionHref("approvals", qs)}" data-admin-section="approvals" data-admin-query="${esc(qs)}">${esc(label)}${selected && val === "pending" && rows ? ` · ${rows.length}` : ""}</a>`;
@@ -2239,7 +2239,7 @@ function renderChangesSection(runsSlot: Slot | undefined, runDetail: Slot | unde
     return `<option value="${esc(id)}"${selectedId === id ? " selected" : ""}>Run #${esc(id)} · ${esc(when(r.startedAt))}</option>`;
   }).join("");
 
-  const tabsHtml = [["new", `New · ${nw}`], ["updated", `Updated · ${upd}`], ["closed", `Closed · ${cls}`]].map(([k, l]) => {
+  const tabsHtml = ([["new", `New · ${nw}`], ["updated", `Updated · ${upd}`], ["closed", `Closed · ${cls}`]] as const).map(([k, l]) => {
     const sel = tab === k;
     const qs = `run=${encodeURIComponent(selectedId ?? "")}&tab=${k}`;
     return `<a role="tab" aria-selected="${sel ? "true" : "false"}" class="adm-tab" href="${sectionHref("changes", qs)}" data-admin-section="changes" data-admin-query="${esc(qs)}">${esc(l)}</a>`;
