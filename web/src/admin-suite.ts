@@ -168,6 +168,7 @@ function clip(value: unknown, max: number): string | null {
 }
 
 function ident(value: unknown, max = 80): string | null {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0 && String(value).length <= max) return String(value);
   const text = clip(value, max);
   return text !== null && /^[A-Za-z0-9_-]+$/.test(text) ? text : null;
 }
@@ -175,6 +176,7 @@ function ident(value: unknown, max = 80): string | null {
 function when(value: unknown): string {
   const text = clip(value, 40);
   if (text === null) return "Not available";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
   return formatIst(text) ?? "Not available";
 }
 
@@ -266,7 +268,7 @@ export function adminWriteAllowed(pathname: string, method: string): boolean {
 
 export function suitePublicRoute(pathname: string, method: string): boolean {
   if (pathname === "/api/announcements/active" && (method === "GET" || method === "HEAD")) return true;
-  return method === "POST" && /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/report$/.test(pathname);
+  return method === "POST" && /^\/api\/jobs\/[1-9][0-9]{0,17}\/report$/.test(pathname);
 }
 
 function instant(value: unknown): string | null {
@@ -306,11 +308,11 @@ export function announcementFrom(value: unknown): { text: string; href: string |
   if (!isRecord(source)) return null;
   const text = clip(source.text, 280);
   if (text === null) return null;
-  return { text, href: sitePath(source.href) };
+  return { text, href: sitePath(source.link) ?? sitePath(source.href) };
 }
 
 export function jobReportForm(jobId: string): string {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return "";
+  if (!/^[1-9][0-9]{0,17}$/.test(jobId)) return "";
   return `<section class="job-report" aria-labelledby="report-job"><h2 id="report-job">Report this job</h2><p class="meta">Signed-in reports help us check a listing. Choose a reason. A note is optional.</p><form data-report-job data-job-id="${esc(jobId)}"><div class="admin-field"><label for="report-reason">What's wrong</label><select id="report-reason" name="reason" required><option value="scam">Scam</option><option value="duplicate">Duplicate</option><option value="broken_link">Broken link</option><option value="other">Other</option></select></div><div class="admin-field"><label for="report-note">Note, optional</label><textarea id="report-note" name="note" maxlength="500" rows="3"></textarea></div><button class="btn" type="submit">Send report</button><p data-report-status role="status"></p></form></section>`;
 }
 
@@ -484,10 +486,9 @@ function renderStaff(slot: Slot | undefined, session: AdminSession): string {
   const rows = listRows(slot);
   const note = rows === null ? degraded("Staff", "staff") : "";
   const body = (rows ?? []).map((item) => {
-    const id = ident(item.accountId) ?? ident(item.id) ?? "";
-    const kind = item.status === "invited" || item.kind === "invite" ? "Invite" : "Staff";
+    const id = ident(item.accountId) ?? "";
     const roles = Array.isArray(item.roles) ? item.roles.filter((role): role is string => typeof role === "string" && (ROLES as readonly string[]).includes(role)).join(", ") : "";
-    return [esc(id || "Hidden"), esc(kind), esc(maskedEmail(item.email)), esc(roles || "None"), esc(when(item.expiresAt))];
+    return [esc(id || "Hidden"), esc(maskedEmail(item.email)), esc(roles || "None"), esc(when(item.grantedAt))];
   });
   const invite = form({
     id: "staff-invite",
@@ -512,13 +513,13 @@ function renderStaff(slot: Slot | undefined, session: AdminSession): string {
     submit: "Cancel invite",
     fields: field("invite-cancel-id", "Invite id", input("invite-cancel-id", "inviteId", 'required maxlength="80" data-path="1"')),
   });
-  return `<h1 class="page-title">Staff and invites</h1><p class="owner-note">Invite an existing verified account. The invite expires after 7 days and is accepted on this page after two-step verification is on.</p>${note}${table("Staff and open invites", ["Id", "Kind", "Email", "Roles", "Invite expires"], body)}${nextLink("staff", slot?.value, new URLSearchParams())}${invite}${cancel}${remove}`;
+  return `<h1 class="page-title">Staff and invites</h1><p class="owner-note">The list is current grants. An invite goes to an existing verified account, lasts 7 days, and is accepted on this page after two-step verification is on. The invite token is shown once.</p>${note}${table("Staff", ["Account", "Email", "Roles", "Granted"], body)}${invite}${cancel}${remove}`;
 }
 
 function renderRoles(slot: Slot | undefined): string {
   const matrix = Object.entries(ROLE_PERMISSIONS).map(([role, permissions]) => [esc(role), esc(permissions.join(", "))]);
   const rows = listRows(slot);
-  const people = (rows ?? []).filter((item) => item.kind !== "invite" && item.status !== "invited").map((item) => {
+  const people = (rows ?? []).map((item) => {
     const id = ident(item.accountId) ?? "";
     const roles = Array.isArray(item.roles) ? item.roles.filter((role): role is string => typeof role === "string").join(", ") : "";
     return [esc(id || "Hidden"), esc(maskedEmail(item.email)), esc(roles || "None")];
@@ -537,20 +538,24 @@ function renderRoles(slot: Slot | undefined): string {
 function renderAudit(slot: Slot | undefined, query: URLSearchParams): string {
   const rows = listRows(slot);
   const filters = `<form class="admin-form" data-admin-filter data-admin-section="audit">${field("audit-actor", "Actor", input("audit-actor", "actor", `maxlength="40" value="${esc(query.get("actor") ?? "")}"`))}${field("audit-action", "Action", input("audit-action", "action", `maxlength="80" value="${esc(query.get("action") ?? "")}"`))}${field("audit-target", "Target", input("audit-target", "target", `maxlength="80" value="${esc(query.get("target") ?? "")}"`))}${field("audit-from", "From (ISO time)", input("audit-from", "from", `maxlength="40" value="${esc(query.get("from") ?? "")}"`))}${field("audit-to", "To (ISO time)", input("audit-to", "to", `maxlength="40" value="${esc(query.get("to") ?? "")}"`))}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => [
-    esc(when(item.at)),
-    esc(ident(item.actorAccountId) ?? ident(item.actor) ?? "Hidden"),
-    cell(item.action),
-    cell(item.targetType),
-    cell(item.targetId),
-    cell(item.outcome),
-    esc(noteText(item.reason) || "Hidden"),
-  ]);
+  const body = (rows ?? []).map((item) => {
+    const roles = Array.isArray(item.actorRoles) ? item.actorRoles.filter((role): role is string => typeof role === "string" && role !== "owner" && (ROLES as readonly string[]).includes(role)).join(", ") : "";
+    return [
+      esc(when(item.at)),
+      esc(ident(item.actorAccountId) ?? "Hidden"),
+      esc(roles || (Array.isArray(item.actorRoles) && item.actorRoles.includes("owner") ? "owner" : "None")),
+      cell(item.action),
+      cell(item.targetType),
+      cell(item.targetId),
+      cell(item.outcome),
+      esc(noteText(item.reason) || "Hidden"),
+    ];
+  });
   const exportQuery = ["actor", "action", "target", "from", "to"].flatMap((key) => {
     const value = query.get(key);
     return value ? [`${encodeURIComponent(key)}=${encodeURIComponent(value)}`] : [];
   }).join("&");
-  return `<h1 class="page-title">Audit trail</h1><p class="owner-note">Newest first. The export needs a fresh confirmation. Full email addresses are not shown.</p>${filters}${rows === null ? degraded("Audit trail", "audit") : table("Audit events", ["When", "Actor", "Action", "Target type", "Target", "Outcome", "Reason"], body)}${nextLink("audit", slot?.value, query)}<p><button class="btn" type="button" data-admin-export data-admin-query="${esc(exportQuery)}">Download CSV</button></p>`;
+  return `<h1 class="page-title">Audit trail</h1><p class="owner-note">Newest first, 50 at a time. The export needs a fresh confirmation. Full email addresses are not shown.</p>${filters}${rows === null ? degraded("Audit trail", "audit") : table("Audit events", ["When", "Actor", "Roles", "Action", "Target type", "Target", "Outcome", "Reason"], body)}${nextLink("audit", slot?.value, query)}<p><button class="btn" type="button" data-admin-export data-admin-query="${esc(exportQuery)}">Download CSV</button></p>`;
 }
 
 function renderApprovals(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
@@ -559,14 +564,24 @@ function renderApprovals(list: Slot | undefined, detail: Slot | undefined, sessi
   const body = (rows ?? []).map((item) => {
     const id = ident(item.id) ?? "";
     const link = id === "" ? "Hidden" : `<a href="/admin#approvals" data-admin-section="approvals" data-admin-query="id=${esc(id)}">${esc(id)}</a>`;
-    return [link, cell(item.type), cell(item.status), esc(when(item.createdAt)), cell(item.sha256)];
+    return [link, cell(item.type), cell(item.status), esc(when(item.proposedAt)), esc(when(item.expiresAt)), cell(item.payloadSha256)];
   });
   const chosen = ident(query.get("id"));
   let payload = "";
   if (chosen !== null) {
-    payload = detail === undefined || !detail.ok
-      ? degraded("Approval payload", "approvals")
-      : `<h2>Payload</h2><p class="owner-note">Hash ${esc(clip(isRecord(detail.value) ? detail.value.sha256 : null, 80) ?? "Not available")}. Secrets and email addresses are hidden here.</p>${payloadBlock(isRecord(detail.value) ? detail.value.payload : null)}`;
+    const item = detail !== undefined && detail.ok && isRecord(detail.value) ? detail.value : null;
+    payload = item === null
+      ? degraded("Approval", "approvals")
+      : `<h2>Approval</h2><p class="owner-note">The payload stays on the server. This page shows the hash only.</p>${table("Selected approval", ["Field", "Value"], [
+        ["Id", esc(ident(item.id) ?? "Hidden")],
+        ["Type", cell(item.type)],
+        ["Status", cell(item.status)],
+        ["SHA-256", cell(item.payloadSha256)],
+        ["Proposed by", esc(ident(item.proposedBy) ?? "Hidden")],
+        ["Proposed", esc(when(item.proposedAt))],
+        ["Expires", esc(when(item.expiresAt))],
+        ["Decided by", esc(item.decidedBy === null ? "Not yet" : ident(item.decidedBy) ?? "Hidden")],
+      ])}`;
   }
   const decide = allowed(session, "approvals.decide") ? `${form({
     id: "approval-approve",
@@ -581,7 +596,7 @@ function renderApprovals(list: Slot | undefined, detail: Slot | undefined, sessi
     submit: "Reject",
     fields: field("approval-reject-id", "Approval id", input("approval-reject-id", "id", 'required maxlength="80" data-path="1"')),
   })}` : `<p class="owner-note">You can read approvals you proposed. Decisions stay with the owner.</p>`;
-  return `<h1 class="page-title">Approvals</h1><p class="owner-note">Pending approvals expire after 7 days. Approve and reject need a fresh confirmation.</p>${filters}${rows === null ? degraded("Approvals", "approvals") : table("Approval queue", ["Id", "Type", "Status", "Created", "SHA-256"], body)}${nextLink("approvals", list?.value, query)}${payload}${decide}`;
+  return `<h1 class="page-title">Approvals</h1><p class="owner-note">Pending approvals expire after 7 days. Approve and reject need a fresh confirmation. The payload is not shown.</p>${filters}${rows === null ? degraded("Approvals", "approvals") : table("Approval queue", ["Id", "Type", "Status", "Proposed", "Expires", "SHA-256"], body)}${payload}${decide}`;
 }
 
 function renderControls(slot: Slot | undefined): string {
@@ -591,8 +606,9 @@ function renderControls(slot: Slot | undefined): string {
     if (typeof item.key === "string" && (CONTROL_KEYS as readonly string[]).includes(item.key) && typeof item.paused === "boolean") known.set(item.key, item.paused);
   }
   const summary = CONTROL_KEYS.map((key) => {
+    const row = (rows ?? []).find((item) => item.key === key);
     const paused = known.get(key);
-    return [esc(key), paused === undefined ? "Not available" : paused ? "Paused" : "Running"];
+    return [esc(key), paused === undefined ? "Not available" : paused ? "Paused" : "Running", esc(noteText(row?.reason) || "None"), esc(row ? when(row.changedAt) : "Not available")];
   });
   const forms = CONTROL_KEYS.map((key) => form({
     id: `control-${key}`,
@@ -602,7 +618,7 @@ function renderControls(slot: Slot | undefined): string {
     submit: "Save",
     fields: field(`control-${key}-paused`, `${key} paused`, `<select id="control-${key}-paused" name="paused" data-json="boolean" required><option value="true">Paused</option><option value="false">Running</option></select>`),
   })).join("");
-  return `<h1 class="page-title">Pause and resume</h1><p class="owner-note">Pausing scheduled crawls blocks scheduled runs and retries. Pausing the digest stops the next batch. Both need a fresh confirmation.</p>${rows === null ? degraded("Pause and resume", "controls") : table("Controls", ["Control", "State"], summary)}${forms}`;
+  return `<h1 class="page-title">Pause and resume</h1><p class="owner-note">Pausing scheduled crawls blocks scheduled runs and retries. Pausing the digest stops the next batch. Both need a fresh confirmation.</p>${rows === null ? degraded("Pause and resume", "controls") : table("Controls", ["Control", "State", "Reason", "Changed"], summary)}${forms}`;
 }
 
 function renderSettings(slot: Slot | undefined): string {
@@ -625,12 +641,12 @@ function renderSettings(slot: Slot | undefined): string {
 
 function renderAnnouncements(slot: Slot | undefined, session: AdminSession): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(clip(item.text, 280) ?? "Hidden"), esc(sitePath(item.href) ?? "None"), cell(item.status), esc(when(item.startsAt)), esc(when(item.endsAt))]);
+  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(clip(item.text, 280) ?? "Hidden"), esc(sitePath(item.link) ?? "None"), cell(item.status), esc(when(item.startsAt)), esc(when(item.endsAt))]);
   const draft = allowed(session, "announcements.draft") || allowed(session, "announcements.approve") ? form({
     id: "announcement-draft",
     action: "/api/admin/announcements",
     submit: "Save draft",
-    fields: `${field("announcement-text", "Banner text", `<textarea id="announcement-text" name="text" required maxlength="280" rows="3"></textarea>`)}${field("announcement-href", "Optional naukri247 path", input("announcement-href", "href", 'maxlength="200" data-optional="1" placeholder="/jobs"'))}${field("announcement-start", "Starts (ISO time)", input("announcement-start", "startsAt", 'required maxlength="40"'))}${field("announcement-end", "Ends (ISO time)", input("announcement-end", "endsAt", 'required maxlength="40"'))}`,
+    fields: `${field("announcement-text", "Banner text", `<textarea id="announcement-text" name="text" required maxlength="280" rows="3"></textarea>`)}${field("announcement-link", "Optional naukri247 path", input("announcement-link", "link", 'maxlength="200" data-optional="1" placeholder="/jobs"'))}${field("announcement-start", "Starts (ISO time, optional)", input("announcement-start", "startsAt", 'maxlength="40" data-optional="1"'))}${field("announcement-end", "Ends (ISO time, optional)", input("announcement-end", "endsAt", 'maxlength="40" data-optional="1"'))}`,
   }) : "";
   const submit = form({
     id: "announcement-submit",
@@ -650,7 +666,7 @@ function renderAnnouncements(slot: Slot | undefined, session: AdminSession): str
 
 function renderSessions(slot: Slot | undefined): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), esc(when(item.idleExpiresAt)), esc(when(item.expiresAt))]);
+  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), item.current === true ? "Yes" : "No", esc(when(item.createdAt)), esc(when(item.lastSeenAt)), esc(when(item.idleExpiresAt)), esc(when(item.expiresAt))]);
   const revoke = form({
     id: "session-revoke",
     action: "/api/admin/sessions/{id}",
@@ -659,7 +675,7 @@ function renderSessions(slot: Slot | undefined): string {
     submit: "Revoke session",
     fields: field("session-revoke-id", "Admin session id", input("session-revoke-id", "id", 'required maxlength="80" data-path="1"')),
   });
-  return `<h1 class="page-title">Admin sessions</h1><p class="owner-note">Idle timeout is 15 minutes. Absolute timeout is 8 hours. Ending the regular session ends admin mode.</p>${rows === null ? degraded("Admin sessions", "sessions") : table("Admin sessions", ["Session", "Account", "Idle until", "Ends"], body)}${revoke}`;
+  return `<h1 class="page-title">Admin sessions</h1><p class="owner-note">Idle timeout is 15 minutes. Absolute timeout is 8 hours. Ending the regular session ends admin mode.</p>${rows === null ? degraded("Admin sessions", "sessions") : table("Admin sessions", ["Session", "Account", "Current", "Created", "Last seen", "Idle until", "Ends"], body)}${revoke}`;
 }
 
 function renderBackup(): string {
@@ -668,6 +684,7 @@ function renderBackup(): string {
     action: "/api/admin/backup-codes",
     confirm: "Replace the current backup codes? The old codes stop working.",
     submit: "Regenerate backup codes",
+    reason: false,
     fields: "",
   })}`;
 }
@@ -679,16 +696,19 @@ function renderLookup(account: Slot | undefined, events: Slot | undefined, sessi
     if (account === undefined || !account.ok || !isRecord(account.value)) result += degraded("Account lookup", "lookup");
     else {
       const item = account.value;
+      const suspension = isRecord(item.suspension) ? item.suspension : null;
+      const suspended = suspension === null ? "Not available" : suspension.active === true ? `Yes${suspension.until === null ? "" : `, until ${when(suspension.until)}`}` : suspension.active === false ? "No" : "Not available";
+      const pilot = item.pilotInvite === "none" || item.pilotInvite === "open" || item.pilotInvite === "used" || item.pilotInvite === "revoked" || item.pilotInvite === "expired" ? item.pilotInvite : "Not available";
       result += table("Account", ["Field", "Value"], [
         ["Account id", esc(ident(item.accountId) ?? "Hidden")],
         ["Email", esc(maskedEmail(item.email))],
-        ["Created", esc(when(item.createdAt))],
+        ["Created", esc(when(item.created))],
         ["Verified", boolCell(item.verified)],
-        ["Two-step", boolCell(item.twoStepOn)],
-        ["Last sign-in", esc(clip(item.lastSignIn, 40) ?? when(item.lastSignInAt))],
+        ["Two-step", boolCell(item.twoStep)],
+        ["Last sign-in", esc(when(item.lastSignIn))],
         ["Active sessions", esc(typeof item.activeSessions === "number" ? String(item.activeSessions) : "Not available")],
-        ["Suspended", boolCell(item.suspended)],
-        ["Pilot invite", cell(item.pilotInvite)],
+        ["Suspended", esc(suspended)],
+        ["Pilot invite", esc(pilot)],
       ].map(([label, value]) => [esc(label ?? ""), value ?? ""]));
     }
   }
@@ -708,7 +728,7 @@ function renderLookup(account: Slot | undefined, events: Slot | undefined, sessi
 
 function renderInvites(slot: Slot | undefined): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(maskedEmail(item.email)), cell(item.expiresAt), cell(item.status)]);
+  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), item.email === null ? "None" : esc(maskedEmail(item.email)), esc(when(item.expiresAt)), boolCell(item.used), boolCell(item.revoked)]);
   const create = form({
     id: "pilot-create",
     action: "/api/admin/invites",
@@ -723,12 +743,12 @@ function renderInvites(slot: Slot | undefined): string {
     submit: "Revoke invite",
     fields: field("pilot-revoke-id", "Invite id", input("pilot-revoke-id", "id", 'required maxlength="80" data-path="1"')),
   });
-  return `<h1 class="page-title">Pilot invites</h1><p class="owner-note">Single use, at most 7 days, optionally bound to one email. Signup asks for one only when pilot invite-only signup is on.</p>${rows === null ? degraded("Pilot invites", "invites") : table("Pilot invites", ["Id", "Email", "Expires", "Status"], body)}${create}${revoke}`;
+  return `<h1 class="page-title">Pilot invites</h1><p class="owner-note">Single use, 1 to 7 days, optionally bound to one email. The token is shown once. Signup asks for one only when pilot invite-only signup is on.</p>${rows === null ? degraded("Pilot invites", "invites") : table("Pilot invites", ["Id", "Email", "Expires", "Used", "Revoked"], body)}${create}${revoke}`;
 }
 
 function renderPrivacy(slot: Slot | undefined, session: AdminSession): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), cell(item.type), cell(item.channel), cell(item.status), esc(noteText(item.note) || "")]);
+  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), cell(item.type), cell(item.channel), cell(item.status), esc(when(item.recordedAt))]);
   const record = allowed(session, "privacy.record") ? form({
     id: "privacy-record",
     action: "/api/admin/privacy-requests",
@@ -742,7 +762,7 @@ function renderPrivacy(slot: Slot | undefined, session: AdminSession): string {
     submit: "Fulfil",
     fields: field("privacy-fulfil-id", "Request id", input("privacy-fulfil-id", "id", 'required maxlength="80" data-path="1"')),
   }) : "";
-  return `<h1 class="page-title">Privacy requests</h1><p class="owner-note">Export and erasure wait for owner approval. Fulfilment needs a fresh confirmation and uses the existing export and deletion paths.</p>${rows === null ? degraded("Privacy requests", "privacy") : table("Privacy requests", ["Id", "Account", "Type", "Channel", "Status", "Note"], body)}${record}${fulfil}`;
+  return `<h1 class="page-title">Privacy requests</h1><p class="owner-note">Export and erasure wait for owner approval. Fulfilment needs a fresh confirmation and uses the existing export and deletion paths. Notes stay on the server.</p>${rows === null ? degraded("Privacy requests", "privacy") : table("Privacy requests", ["Id", "Account", "Type", "Channel", "Status", "Recorded"], body)}${record}${fulfil}`;
 }
 
 function jobRows(rows: Record<string, unknown>[]): string[][] {
@@ -1092,8 +1112,14 @@ export async function decideAdmin(input: {
       ? { kind: "fragment", status: 503, html: renderSuiteUnavailable() }
       : { kind: "page", status: 503, title: "Admin suite unavailable", main: renderSuiteUnavailable() };
   }
-  if (sessionGot.status === 401) return { kind: "redirect", location: "/signin?next=%2Fadmin" };
   const code = isRecord(sessionGot.value) && typeof sessionGot.value.code === "string" ? sessionGot.value.code : "";
+  if (sessionGot.status === 401 && code === "admin_mode_required") {
+    const main = renderLocked({ mode: "locked", owner: false, roles: [], permissions: [], twoStepOn: true, idleExpiresAt: null, expiresAt: null, stepUpUntil: null });
+    return input.fragment
+      ? { kind: "fragment", status: 401, html: main }
+      : { kind: "page", status: 200, title: "Admin mode is locked", main };
+  }
+  if (sessionGot.status === 401) return { kind: "redirect", location: "/signin?next=%2Fadmin" };
   if (code === "account_unavailable") return { kind: "redirect", location: "/signin?next=%2Fadmin&notice=account_unavailable" };
   if (sessionGot.status === 403) {
     return input.fragment

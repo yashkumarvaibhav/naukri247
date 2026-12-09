@@ -126,7 +126,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const methods = adminMethods ?? routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
   const adminMutation = adminPath && request.method !== "GET" && request.method !== "HEAD";
-  const reportMutation = request.method === "POST" && /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/report$/.test(url.pathname);
+  const reportMutation = request.method === "POST" && /^\/api\/jobs\/[1-9][0-9]{0,17}\/report$/.test(url.pathname);
   if (adminMutation || reportMutation) {
     const guard = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers: guard });

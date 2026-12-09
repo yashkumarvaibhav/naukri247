@@ -198,7 +198,7 @@ test("admin overview forwards only the session cookie and refuses other methods"
     headers: { origin: "https://naukri247.tech", "content-type": "application/json" },
   }), env, async () => { throw new Error("must not forward"); });
   assert.equal(missingHeader.status, 403);
-  const crossSite = await forwardAccount(new Request("https://naukri247.tech/api/jobs/soft-paypal/report", {
+  const crossSite = await forwardAccount(new Request("https://naukri247.tech/api/jobs/1042/report", {
     method: "POST",
     body: "{}",
     headers: { origin: "https://example.test", "content-type": "application/json" },

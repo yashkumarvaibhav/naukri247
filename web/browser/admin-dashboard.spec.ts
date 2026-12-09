@@ -1,5 +1,6 @@
+import { createHmac } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { isolateFixtures } from "./fixture-control.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, test } from "./ci-test.ts";
@@ -20,6 +21,77 @@ async function clearDashboardFixture(request: APIRequestContext): Promise<void> 
 }
 
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1";
+const OWNER_EMAIL = "owner-ci@example.test";
+
+function totp(secret: string, epoch: number): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bytes: number[] = [];
+  let bits = 0;
+  let buffer = 0;
+  for (const char of secret.trim()) {
+    buffer = (buffer << 5) | alphabet.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 255);
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(epoch / 30)));
+  const hmac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  const offset = hmac[hmac.length - 1]! & 15;
+  return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
+}
+
+async function clock(request: APIRequestContext): Promise<number> {
+  const body = await (await request.get("http://127.0.0.1:8799/clock")).json() as { epoch: number };
+  return body.epoch;
+}
+
+async function enrollOwnerTotp(page: Page, request: APIRequestContext): Promise<string> {
+  const me = await page.request.get("/api/auth/me");
+  expect(me.ok()).toBe(true);
+  const { csrf } = await me.json() as { csrf: string };
+  const post = (path: string, data: object) => page.request.post(path, {
+    data,
+    headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": csrf },
+  });
+  await request.get("http://127.0.0.1:8799/advance?seconds=61");
+  const sent = await post("/api/account/step-up/email", { purpose: "two_step_on" });
+  expect(sent.ok(), await sent.text()).toBe(true);
+  const mail = await (await request.get("http://127.0.0.1:8799/mail?email=" + encodeURIComponent(OWNER_EMAIL))).json() as { code: string };
+  const verified = await post("/api/account/step-up/verify", { purpose: "two_step_on", method: "email", code: mail.code });
+  expect(verified.ok(), await verified.text()).toBe(true);
+  const setup = await post("/api/account/totp/setup", {});
+  expect(setup.ok(), await setup.text()).toBe(true);
+  const { secret } = await setup.json() as { secret: string };
+  const confirmed = await post("/api/account/totp/confirm", { code: totp(secret, await clock(request)) });
+  expect(confirmed.ok(), await confirmed.text()).toBe(true);
+  const finished = await post("/api/account/totp/finish", { saved: true });
+  expect(finished.ok(), await finished.text()).toBe(true);
+  await request.get("http://127.0.0.1:8799/advance?seconds=31");
+  return secret;
+}
+
+async function unlockOwner(page: Page, request: APIRequestContext): Promise<string> {
+  const response = await page.goto("/admin");
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["cache-control"]).toBe("private, no-store");
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  const heading = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim();
+  if (heading === "Owner dashboard") return "Owner dashboard — naukri24x7";
+  expect(heading).toBe("Admin mode is locked");
+  let secret = "";
+  if (await page.getByRole("link", { name: "Open Account settings" }).count()) {
+    secret = await enrollOwnerTotp(page, request);
+    await page.goto("/admin");
+  }
+  await expect(page.getByLabel("Authenticator or recovery code")).toBeVisible();
+  await page.getByLabel("Authenticator or recovery code").fill(totp(secret, await clock(request)));
+  await page.getByRole("button", { name: "Unlock admin mode" }).click();
+  await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
+  return "Admin suite — naukri24x7";
+}
 
 test("signed-out admin uses the existing sign-in and drops a query", async ({ request }) => {
   const signedOut = await request.get("/admin", { maxRedirects: 0 });
@@ -33,20 +105,26 @@ test("signed-out admin uses the existing sign-in and drops a query", async ({ re
   expect(query.headers()["cache-control"]).toBe("private, no-store");
 });
 
-test("an ordinary account sees no owner metrics", async ({ page, request }, info) => {
+test("an ordinary account sees the locked or denied suite, not owner metrics", async ({ page, request }, info) => {
   test.skip(!live, "Needs the connected API");
   await isolatedSession(page, request, "admin-ordinary-" + info.project.name);
   const response = await page.goto("/admin");
-  expect(response?.status()).toBe(403);
   expect(response?.headers()["cache-control"]).toBe("private, no-store");
-  await expect(page.getByRole("heading", { name: "This page isn't available" })).toBeVisible();
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect([200, 403]).toContain(response?.status());
+  expect(page.url()).not.toContain("/signin");
+  const heading = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim();
+  expect(["Admin mode is locked", "This page isn't available"]).toContain(heading);
+  if (heading === "Admin mode is locked") expect(response?.status()).toBe(200);
+  if (heading === "This page isn't available") expect(response?.status()).toBe(403);
   await expect(page.locator("main")).not.toContainText("Sign-in activity");
   await expect(page.locator("main")).not.toContainText("Published jobs");
+  await expect(page.locator("main")).not.toContainText("Daily active accounts");
   await expect(page.locator("main")).not.toContainText("Owner");
 });
 
 test("the owner dashboard fits both themes at the project width", async ({ page, request }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   test.skip(!live, "Needs the connected API and its published fixtures");
   await isolateFixtures(request);
   const session = await request.get("http://127.0.0.1:8799/owner-session");
@@ -64,6 +142,7 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
     sameSite: "Lax",
   }]);
   try {
+    const title = await unlockOwner(page, request);
     for (const freshness of ["unavailable", "populated"]) {
       const fixture = await request.get(`http://127.0.0.1:8799/owner-catalog-freshness?state=${freshness}`);
       expect(fixture.status()).toBe(200);
@@ -73,7 +152,7 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
         expect(response?.status()).toBe(200);
         expect(response?.headers()["cache-control"]).toBe("private, no-store");
         expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
-        await expect(page).toHaveTitle("Owner dashboard — naukri24x7");
+        await expect(page).toHaveTitle(title);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
         await expect(page.locator("time")).toHaveCount(30);
