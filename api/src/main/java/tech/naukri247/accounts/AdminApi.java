@@ -26,12 +26,19 @@ class AdminApi {
   private final AdminGuard guard;
   private final AdminSuite suite;
   private final AdminAudit audit;
+  private final AdminCatalog catalog;
 
-  AdminApi(Accounts accounts, AdminGuard guard, AdminSuite suite, AdminAudit audit) {
+  AdminApi(
+      Accounts accounts,
+      AdminGuard guard,
+      AdminSuite suite,
+      AdminAudit audit,
+      AdminCatalog catalog) {
     this.accounts = accounts;
     this.guard = guard;
     this.suite = suite;
     this.audit = audit;
+    this.catalog = catalog;
   }
 
   @GetMapping("/session")
@@ -385,6 +392,181 @@ class AdminApi {
     tx(
         () -> {
           suite.fulfil(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/catalog/jobs")
+  Map<String, Object> catalogJobs(
+      HttpServletRequest request,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String company,
+      @RequestParam(required = false) String board,
+      @RequestParam(required = false) String state,
+      @RequestParam(required = false) String cursor) {
+    return tx(
+        () -> catalog.jobs(request, blank(q), blank(company), blank(board), blank(state), cursor));
+  }
+
+  @GetMapping("/catalog/jobs/{id}")
+  Map<String, Object> catalogJob(HttpServletRequest request, @PathVariable String id) {
+    return tx(() -> catalog.job(request, id));
+  }
+
+  @PostMapping("/catalog/jobs/{id}/hide")
+  ResponseEntity<Void> hide(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.hide(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/catalog/jobs/{id}/restore")
+  ResponseEntity<Void> restoreJob(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.restore(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @PutMapping("/catalog/jobs/{id}/apply-override")
+  ResponseEntity<Void> override(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.override(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @DeleteMapping("/catalog/jobs/{id}/apply-override")
+  ResponseEntity<Void> clearOverride(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.clearOverride(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/catalog/boards")
+  Map<String, Object> boards(
+      HttpServletRequest request,
+      @RequestParam(required = false) String state,
+      @RequestParam(required = false) String cursor) {
+    return tx(() -> catalog.boards(request, blank(state), cursor));
+  }
+
+  @GetMapping("/catalog/boards/{id}")
+  Map<String, Object> board(HttpServletRequest request, @PathVariable String id) {
+    return tx(() -> catalog.board(request, id));
+  }
+
+  @PostMapping("/catalog/boards/{id}/quarantine")
+  ResponseEntity<Void> quarantine(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.quarantine(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/catalog/boards/{id}/release")
+  ResponseEntity<Void> releaseBoard(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.release(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/catalog/reports")
+  Map<String, Object> reports(
+      HttpServletRequest request,
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String cursor) {
+    return tx(() -> catalog.reports(request, blank(status), cursor));
+  }
+
+  @PostMapping("/catalog/reports/{id}/resolve")
+  ResponseEntity<Void> resolveReport(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.resolve(request, id, body);
+          return null;
+        });
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/catalog/staged-sources")
+  Map<String, Object> staged(
+      HttpServletRequest request, @RequestParam(required = false) String cursor) {
+    return tx(() -> catalog.staged(request, cursor));
+  }
+
+  @PostMapping("/catalog/staged-sources")
+  Map<String, Object> stage(HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return tx(() -> catalog.stage(request, body));
+  }
+
+  @PostMapping("/catalog/staged-sources/{id}/submit")
+  Map<String, Object> submitStaged(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    return tx(() -> catalog.submit(request, id, body));
+  }
+
+  @PostMapping("/catalog/bulk")
+  Map<String, Object> bulk(HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return tx(() -> catalog.bulk(request, body));
+  }
+
+  @GetMapping("/crawl/status")
+  Map<String, Object> crawlStatus(HttpServletRequest request) {
+    return tx(() -> catalog.crawlStatus(request));
+  }
+
+  @GetMapping("/crawl/runs")
+  Map<String, Object> runs(
+      HttpServletRequest request, @RequestParam(required = false) String cursor) {
+    return tx(() -> catalog.runs(request, cursor));
+  }
+
+  @GetMapping("/crawl/runs/{id}")
+  Map<String, Object> run(HttpServletRequest request, @PathVariable String id) {
+    return tx(() -> catalog.run(request, id));
+  }
+
+  @GetMapping("/crawl/requests")
+  Map<String, Object> crawlRequests(HttpServletRequest request) {
+    return tx(() -> catalog.requests(request));
+  }
+
+  @PostMapping("/crawl/requests")
+  Map<String, Object> crawlRequest(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return tx(() -> catalog.request(request, body));
+  }
+
+  @PostMapping("/crawl/requests/{id}/cancel")
+  ResponseEntity<Void> cancelRequest(
+      HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          catalog.cancel(request, id, body);
           return null;
         });
     return ResponseEntity.noContent().build();

@@ -18,8 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
- * Admin suite wave 1 against Postgres. Each admin route is checked for the owner, every staff role
- * and an account with no grant.
+ * Admin suite against Postgres. Each admin route is checked for the owner, every staff role and an
+ * account with no grant.
  */
 class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   static final String MARKER = "n247marker9f3c";
@@ -32,6 +32,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   @Autowired AdminGuard guard;
   @Autowired AdminSuite suite;
   @Autowired AdminFlags flags;
+  @Autowired AdminCatalog catalog;
   @Autowired AuthFlows flows;
   @Autowired AlertPublisher publisher;
   @Autowired UsageActivity usage;
@@ -85,7 +86,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void permissionMatrixCoversEveryWaveOneRoute() throws Exception {
+  void permissionMatrixCoversEveryAdminRoute() throws Exception {
     var signedOut = send("GET", "/api/admin/staff", null, null);
     assertEquals(401, signedOut.statusCode());
     assertEquals("signed_out", code(signedOut));
@@ -256,7 +257,88 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 "POST",
                 "/api/admin/privacy-requests/" + UUID.randomUUID() + "/fulfil",
                 json,
-                Set.of("owner", "privacy")));
+                Set.of("owner", "privacy")),
+            new Probe("catalog-jobs", "GET", "/api/admin/catalog/jobs", null, catalog()),
+            new Probe("catalog-job", "GET", "/api/admin/catalog/jobs/9000000001", null, catalog()),
+            new Probe("hide", "POST", "/api/admin/catalog/jobs/9000000001/hide", json, catalog()),
+            new Probe(
+                "restore-job",
+                "POST",
+                "/api/admin/catalog/jobs/9000000001/restore",
+                json,
+                catalog()),
+            new Probe(
+                "override",
+                "PUT",
+                "/api/admin/catalog/jobs/9000000001/apply-override",
+                "{\"url\":\"https://evil.example/apply\",\"evidenceUrl\":\"https://evil.example/evidence\",\"reason\":\""
+                    + REASON
+                    + "\"}",
+                catalog()),
+            new Probe(
+                "clear-override",
+                "DELETE",
+                "/api/admin/catalog/jobs/9000000001/apply-override",
+                json,
+                catalog()),
+            new Probe("boards", "GET", "/api/admin/catalog/boards", null, catalog()),
+            new Probe("board", "GET", "/api/admin/catalog/boards/9000000001", null, catalog()),
+            new Probe(
+                "quarantine",
+                "POST",
+                "/api/admin/catalog/boards/9000000001/quarantine",
+                json,
+                catalog()),
+            new Probe(
+                "release-board",
+                "POST",
+                "/api/admin/catalog/boards/9000000001/release",
+                json,
+                catalog()),
+            new Probe("reports", "GET", "/api/admin/catalog/reports", null, catalog()),
+            new Probe(
+                "resolve",
+                "POST",
+                "/api/admin/catalog/reports/" + UUID.randomUUID() + "/resolve",
+                "{\"resolution\":\"dismissed\",\"reason\":\"" + REASON + "\"}",
+                catalog()),
+            new Probe("staged", "GET", "/api/admin/catalog/staged-sources", null, catalog()),
+            new Probe(
+                "stage",
+                "POST",
+                "/api/admin/catalog/staged-sources",
+                "{\"reason\":\"" + REASON + "\"}",
+                catalog()),
+            new Probe(
+                "submit-staged",
+                "POST",
+                "/api/admin/catalog/staged-sources/9000000001/submit",
+                json,
+                catalog()),
+            new Probe(
+                "bulk",
+                "POST",
+                "/api/admin/catalog/bulk",
+                "{\"action\":\"hide\",\"targets\":[],\"reason\":\"" + REASON + "\"}",
+                catalog()),
+            new Probe("crawl-status", "GET", "/api/admin/crawl/status", null, crawlOps()),
+            new Probe("runs", "GET", "/api/admin/crawl/runs", null, crawlOps()),
+            new Probe("run", "GET", "/api/admin/crawl/runs/9000000001", null, crawlOps()),
+            new Probe("crawl-requests", "GET", "/api/admin/crawl/requests", null, crawlOps()),
+            new Probe(
+                "retry",
+                "POST",
+                "/api/admin/crawl/requests",
+                "{\"type\":\"retry_board\",\"boardId\":\"9000000001\",\"reason\":\""
+                    + REASON
+                    + "\"}",
+                crawlOps()),
+            new Probe(
+                "cancel-crawl",
+                "POST",
+                "/api/admin/crawl/requests/9000000001/cancel",
+                json,
+                crawlOps()));
     for (var probe : probes)
       for (var actor : actors.values()) {
         var response = send(probe.method, probe.path, actor.session, probe.json, actor.admin);
@@ -672,6 +754,302 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals("rate_limited", code(limited));
   }
 
+  @Test
+  void catalogAndCrawlWritesFollowPublicationAndApproval() throws Exception {
+    long job = opsJob();
+    var catalogUser = actors.get("catalog");
+    var owner = actors.get("owner");
+    var before = send("GET", "/api/jobs/" + job, catalogUser.session, null);
+    assertEquals(200, before.statusCode(), before.body());
+    assertEquals(
+        "https://example.test/apply", JSONObjectUtils.parse(before.body()).get("applyUrl"));
+
+    String rollbackReason = "rollback this hide before it publishes";
+    assertThrows(
+        RuntimeException.class,
+        () ->
+            accounts.transaction(
+                () -> {
+                  catalog.hide(
+                      adminRequest("POST", "/api/admin/catalog/jobs/" + job + "/hide", catalogUser),
+                      Long.toString(job),
+                      Map.of("reason", rollbackReason));
+                  throw new RuntimeException("rollback");
+                }));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.job_moderation WHERE job_id=?", Integer.class, job));
+    assertEquals(200, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+
+    String domain = "https://opsapifixture.example/jobs/" + job;
+    var bad =
+        send(
+            "PUT",
+            "/api/admin/catalog/jobs/" + job + "/apply-override",
+            catalogUser.session,
+            "{\"url\":\"https://evil.example/apply\",\"evidenceUrl\":\""
+                + domain
+                + "\",\"reason\":\""
+                + REASON
+                + "\"}",
+            catalogUser.admin);
+    assertEquals(422, bad.statusCode(), bad.body());
+    var override =
+        send(
+            "PUT",
+            "/api/admin/catalog/jobs/" + job + "/apply-override",
+            catalogUser.session,
+            "{\"url\":\""
+                + domain
+                + "\",\"evidenceUrl\":\""
+                + domain
+                + "\",\"reason\":\""
+                + REASON
+                + "\"}",
+            catalogUser.admin);
+    assertEquals(204, override.statusCode(), override.body());
+    var overridden = send("GET", "/api/jobs/" + job, catalogUser.session, null);
+    assertEquals(200, overridden.statusCode(), overridden.body());
+    assertEquals(domain, JSONObjectUtils.parse(overridden.body()).get("applyUrl"));
+
+    var hide =
+        send(
+            "POST",
+            "/api/admin/catalog/jobs/" + job + "/hide",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(204, hide.statusCode(), hide.body());
+    var hidden = send("GET", "/api/jobs/" + job, catalogUser.session, null);
+    assertEquals(404, hidden.statusCode(), hidden.body());
+    assertEquals("not_found", code(hidden));
+
+    var restore =
+        send(
+            "POST",
+            "/api/admin/catalog/jobs/" + job + "/restore",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(204, restore.statusCode(), restore.body());
+    assertEquals(200, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+
+    long board =
+        db.queryForObject(
+            "SELECT id FROM jobs.catalog_admin_boards WHERE company=? AND platform='greenhouse'",
+            Long.class,
+            "Ops Api Fixture");
+    var quarantine =
+        send(
+            "POST",
+            "/api/admin/catalog/boards/" + board + "/quarantine",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(204, quarantine.statusCode(), quarantine.body());
+    var withheld = send("GET", "/api/jobs/" + job, catalogUser.session, null);
+    assertEquals(404, withheld.statusCode(), withheld.body());
+    var release =
+        send(
+            "POST",
+            "/api/admin/catalog/boards/" + board + "/release",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(204, release.statusCode(), release.body());
+    assertEquals(200, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+
+    var proposed =
+        send(
+            "POST",
+            "/api/admin/catalog/bulk",
+            catalogUser.session,
+            "{\"action\":\"hide\",\"targets\":[\"" + job + "\"],\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(200, proposed.statusCode(), proposed.body());
+    String approval = JSONObjectUtils.parse(proposed.body()).get("id").toString();
+    assertEquals(200, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+    var early =
+        send(
+            "POST",
+            "/api/admin/approvals/" + approval + "/approve",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(403, early.statusCode(), early.body());
+    assertEquals(200, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+    var approved =
+        send(
+            "POST",
+            "/api/admin/approvals/" + approval + "/approve",
+            owner.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            owner.admin);
+    assertEquals(204, approved.statusCode(), approved.body());
+    assertEquals(404, send("GET", "/api/jobs/" + job, catalogUser.session, null).statusCode());
+    assertEquals(
+        true,
+        db.queryForObject(
+            "SELECT hidden FROM jobs.job_moderation WHERE job_id=?", Boolean.class, job));
+
+    var staged =
+        send(
+            "POST",
+            "/api/admin/catalog/staged-sources",
+            catalogUser.session,
+            "{\"company\":\"Ops Api"
+                + " Staged\",\"platform\":\"ashby\",\"url\":\"https://jobs.ashbyhq.com/opsapistaged\",\"evidenceUrl\":\"https://opsapistaged.example/jobs\",\"reason\":\""
+                + REASON
+                + "\"}",
+            catalogUser.admin);
+    assertEquals(200, staged.statusCode(), staged.body());
+    long stagedId = ((Number) JSONObjectUtils.parse(staged.body()).get("id")).longValue();
+    var submitted =
+        send(
+            "POST",
+            "/api/admin/catalog/staged-sources/" + stagedId + "/submit",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(200, submitted.statusCode(), submitted.body());
+    assertEquals(
+        "submitted",
+        db.queryForObject(
+            "SELECT status FROM jobs.staged_sources WHERE id=?", String.class, stagedId));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.catalog_admin_boards WHERE token='opsapistaged'",
+            Integer.class));
+    String enrollment = JSONObjectUtils.parse(submitted.body()).get("approvalId").toString();
+    var enrollEarly =
+        send(
+            "POST",
+            "/api/admin/approvals/" + enrollment + "/approve",
+            catalogUser.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            catalogUser.admin);
+    assertEquals(403, enrollEarly.statusCode(), enrollEarly.body());
+    assertEquals(
+        "submitted",
+        db.queryForObject(
+            "SELECT status FROM jobs.staged_sources WHERE id=?", String.class, stagedId));
+    var enrolled =
+        send(
+            "POST",
+            "/api/admin/approvals/" + enrollment + "/approve",
+            owner.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            owner.admin);
+    assertEquals(204, enrolled.statusCode(), enrolled.body());
+    assertEquals(
+        "enrolled",
+        db.queryForObject(
+            "SELECT status FROM jobs.staged_sources WHERE id=?", String.class, stagedId));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.catalog_admin_boards WHERE token='opsapistaged'",
+            Integer.class));
+
+    var pause =
+        send(
+            "PUT",
+            "/api/admin/controls/crawl_scheduled",
+            owner.session,
+            "{\"paused\":true,\"reason\":\"" + REASON + "\"}",
+            owner.admin);
+    assertEquals(204, pause.statusCode(), pause.body());
+    var pausedRetry =
+        send(
+            "POST",
+            "/api/admin/crawl/requests",
+            actors.get("crawl_ops").session,
+            "{\"type\":\"retry_board\",\"boardId\":\""
+                + board
+                + "\",\"reason\":\""
+                + REASON
+                + "\"}",
+            actors.get("crawl_ops").admin);
+    assertEquals(409, pausedRetry.statusCode(), pausedRetry.body());
+    send(
+        "PUT",
+        "/api/admin/controls/crawl_scheduled",
+        owner.session,
+        "{\"paused\":false,\"reason\":\"" + REASON + "\"}",
+        owner.admin);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      for (int i = 0; i < 3; i++)
+        s.execute(
+            "INSERT INTO jobs.crawl_control_requests(request_type, status, board_id, reason)"
+                + " VALUES ('retry_board', 'done', "
+                + board
+                + ", 'counted retry for the day')");
+    }
+    var limited =
+        send(
+            "POST",
+            "/api/admin/crawl/requests",
+            actors.get("crawl_ops").session,
+            "{\"type\":\"retry_board\",\"boardId\":\""
+                + board
+                + "\",\"reason\":\""
+                + REASON
+                + "\"}",
+            actors.get("crawl_ops").admin);
+    assertEquals(429, limited.statusCode(), limited.body());
+    assertEquals("rate_limited", code(limited));
+  }
+
+  private long opsJob() throws Exception {
+    deleteOpsFixture();
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.insert(
+          c,
+          new HashMap<>(),
+          new JobSeed.Job(
+              88021,
+              "ops api fixture",
+              "Ops Api Fixture",
+              new String[] {"software_it"},
+              new String[] {"Bengaluru"},
+              new String[] {"IN"},
+              "",
+              "full-time",
+              null,
+              null,
+              "2026-12-01T00:00:00Z",
+              "https://example.test/apply",
+              "A public role."));
+    }
+    var ids = db.queryForList("SELECT id FROM jobs.published_jobs WHERE id=88021", Long.class);
+    assertFalse(ids.isEmpty(), "ops fixture was not published");
+    return 88021L;
+  }
+
+  private void deleteOpsFixture() {
+    if (System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") == null) return;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.execute(
+          "DELETE FROM jobs.staged_sources WHERE company IN ('Ops Api Staged', 'Ops Api Fixture')");
+      s.execute("DELETE FROM jobs.job_sources WHERE job_id=88021");
+      s.execute("DELETE FROM jobs.jobs WHERE id=88021");
+      s.execute(
+          """
+          DELETE FROM jobs.boards WHERE company_id IN
+            (SELECT id FROM jobs.companies WHERE domain IN ('opsapifixture.example', 'opsapistaged.example'))
+          """);
+      s.execute(
+          "DELETE FROM jobs.companies WHERE domain IN ('opsapifixture.example',"
+              + " 'opsapistaged.example')");
+    } catch (Exception ignored) {
+      // The fixture is absent on a database that has not seeded it.
+    }
+  }
+
   private void deleteFixtureJob() {
     if (System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") == null) return;
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
@@ -872,6 +1250,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     db.update(
         "DELETE FROM jobs.job_reports WHERE account_id IN (SELECT id FROM app.users WHERE email"
             + " LIKE 'suite-%@example.test')");
+    deleteOpsFixture();
     db.update(
         "DELETE FROM app.auth_flows WHERE email LIKE 'pilot-%@example.test' OR email LIKE"
             + " 'suite-%@example.test'");
@@ -938,6 +1317,14 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
 
   private static Set<String> owner() {
     return Set.of("owner");
+  }
+
+  private static Set<String> catalog() {
+    return Set.of("owner", "catalog");
+  }
+
+  private static Set<String> crawlOps() {
+    return Set.of("owner", "crawl_ops");
   }
 
   record Actor(String role, long id, String session, String admin) {}

@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Owner controls and support actions. Catalog executors are registered in wave 2. */
+/** Owner controls and support actions. Catalog executors are registered beside this class. */
 @Service
 class AdminSuite {
   private final Accounts accounts;
@@ -322,6 +322,11 @@ class AdminSuite {
           AdminRows.uuid(row.get("id")));
       if ("privacy_request".equals(row.get("type"))) rejectPrivacy(row);
       if ("announcement".equals(row.get("type"))) rejectAnnouncement(row);
+      if ("board_enrollment".equals(row.get("type"))) {
+        var enrollment = executors.get("board_enrollment");
+        if (enrollment instanceof BoardEnrollmentExecutor board)
+          board.reject(readPayload(row.get("payload")));
+      }
       audit.ok(ctx, action, "approval", id, reason, Map.of("type", row.get("type")));
       return;
     }
