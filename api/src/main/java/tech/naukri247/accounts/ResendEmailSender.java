@@ -32,30 +32,62 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
                   + code
                   + ". It works for 10 minutes. If you did not ask for this, ignore this email.",
               null);
-      if (status < 200 || status >= 300) throw new IllegalStateException("Email unavailable");
+      if (status < 200 || status >= 300) {
+        EmailDeliveryLog.observe("failed", null);
+        throw new IllegalStateException("Email unavailable");
+      }
+      EmailDeliveryLog.observe("accepted", null);
     } catch (InterruptedException ignored) {
       Thread.currentThread().interrupt();
+      EmailDeliveryLog.observe("failed", null);
       throw new IllegalStateException("Email unavailable");
+    } catch (IllegalStateException e) {
+      throw e;
     } catch (Exception ignored) {
+      EmailDeliveryLog.observe("failed", null);
+      throw new IllegalStateException("Email unavailable");
+    }
+  }
+
+  @Override
+  public void sendText(String email, String subject, String text) {
+    if (settings.resendKey.isBlank()) throw new IllegalStateException("Email unavailable");
+    try {
+      int status = submit(email, subject, text, null);
+      if (status < 200 || status >= 300) {
+        EmailDeliveryLog.observe("failed", null);
+        throw new IllegalStateException("Email unavailable");
+      }
+      EmailDeliveryLog.observe("accepted", null);
+    } catch (InterruptedException ignored) {
+      Thread.currentThread().interrupt();
+      EmailDeliveryLog.observe("failed", null);
+      throw new IllegalStateException("Email unavailable");
+    } catch (IllegalStateException e) {
+      throw e;
+    } catch (Exception ignored) {
+      EmailDeliveryLog.observe("failed", null);
       throw new IllegalStateException("Email unavailable");
     }
   }
 
   @Override
   public Outcome sendDigest(String address, String text, UUID attempt) {
+    Outcome outcome = Outcome.UNCERTAIN;
     try {
       int status = submit(address, "New Strong matches on naukri24x7", text, "digest/" + attempt);
-      if (status >= 200 && status < 300) return Outcome.ACCEPTED;
+      if (status >= 200 && status < 300) outcome = Outcome.ACCEPTED;
       // Resend documents these statuses as a rejected request. Treat all other errors,
       // including conflicts, timeouts and server errors, as potentially accepted.
-      if (status == 400 || status == 401 || status == 403 || status == 422 || status == 429)
-        return Outcome.REJECTED;
+      else if (status == 400 || status == 401 || status == 403 || status == 422 || status == 429)
+        outcome = Outcome.REJECTED;
     } catch (InterruptedException ignored) {
       Thread.currentThread().interrupt();
     } catch (Exception ignored) {
       // Provider errors and request metadata can contain private fields.
     }
-    return Outcome.UNCERTAIN;
+    EmailDeliveryLog.observe(outcome == Outcome.ACCEPTED ? "accepted" : "failed", null);
+    return outcome;
   }
 
   private int submit(String email, String subject, String text, String idempotencyKey)

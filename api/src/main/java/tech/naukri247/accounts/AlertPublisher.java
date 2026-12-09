@@ -31,6 +31,7 @@ final class AlertPublisher {
   private final Matching matching;
   private final Settings settings;
   private final AlertEmailSender sender;
+  private final AdminFlags flags;
   private final TransactionTemplate handoff;
 
   AlertPublisher(
@@ -40,7 +41,8 @@ final class AlertPublisher {
       MatchingJobsRead read,
       Matching matching,
       Settings settings,
-      AlertEmailSender sender) {
+      AlertEmailSender sender,
+      AdminFlags flags) {
     this.accounts = accounts;
     this.alerts = alerts;
     this.searches = searches;
@@ -48,13 +50,14 @@ final class AlertPublisher {
     this.matching = matching;
     this.settings = settings;
     this.sender = sender;
+    this.flags = flags;
     handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
     handoff.setTimeout(3);
   }
 
   @Scheduled(fixedRateString = "PT15S", initialDelayString = "PT30S")
   void tick() {
-    if (!settings.emailAlertDelivery) return;
+    if (!settings.emailAlertDelivery || !flags.digestAllowed()) return;
     try {
       var claim = claim();
       if (claim != null) dispatch(claim);
@@ -76,6 +79,7 @@ final class AlertPublisher {
   Claim claim() {
     return accounts.transaction(
         () -> {
+          if (!flags.digestAllowed()) return null;
           if (!Boolean.TRUE.equals(
               accounts.db.queryForObject(
                   "SELECT pg_try_advisory_xact_lock(247, 907)", Boolean.class))) return null;
@@ -194,6 +198,10 @@ final class AlertPublisher {
       throw new IllegalStateException("Alert dispatch requires no surrounding transaction");
     var attempt = authorize(claim);
     if (attempt == null) return;
+    if (!flags.digestAllowed()) {
+      finish(attempt, "cancelled");
+      return;
+    }
 
     // The commit has released the owner lock and connection. Opt-out cannot revoke this attempt.
     Instant now = accounts.clock.instant();
@@ -204,10 +212,12 @@ final class AlertPublisher {
       finish(attempt, "cancelled");
       return;
     }
-    var result = sender.sendDigest(attempt.address, attempt.body, claim.id);
+    var result = new AlertEmailSender.Outcome[1];
+    EmailContext.run(
+        claim.user(), "digest", () -> result[0] = sender.sendDigest(attempt.address, attempt.body, claim.id));
     finish(
         attempt,
-        switch (result) {
+        switch (result[0]) {
           case ACCEPTED -> "accepted";
           case REJECTED -> "rejected";
           case UNCERTAIN -> "uncertain";
