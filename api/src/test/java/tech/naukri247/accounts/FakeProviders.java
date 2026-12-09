@@ -34,6 +34,7 @@ public class FakeProviders implements AutoCloseable {
   volatile java.util.function.Function<String, Map<String, Object>> usageRoute;
   volatile java.util.function.Supplier<Map<String, Object>> usageCanary;
   volatile java.util.function.Supplier<Map<String, Object>> usageCounts;
+  volatile java.util.function.Function<String, Map<String, Object>> adminGallerySeed;
   volatile String name;
   volatile String email = "google@example.test", sub = "google-stable-sub", mode = "valid";
 
@@ -316,6 +317,23 @@ public class FakeProviders implements AutoCloseable {
             mode = p.getOrDefault("mode", "valid");
             name = p.get("name");
             reply(e, 200, "{}");
+          });
+      server.createContext(
+          "/admin-gallery-seed",
+          e -> {
+            e.getResponseHeaders().set("Connection", "close");
+            var seed = adminGallerySeed;
+            if (!"GET".equals(e.getRequestMethod()) || seed == null) {
+              reply(e, 404, "{\"code\":\"fixture_not_ready\"}");
+              return;
+            }
+            String galleryMode =
+                params(e.getRequestURI().getRawQuery()).getOrDefault("mode", "populated");
+            try {
+              reply(e, 200, JSONObjectUtils.toJSONString(seed.apply(galleryMode)));
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
           });
       server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
       server.start();
