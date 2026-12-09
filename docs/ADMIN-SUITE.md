@@ -15,8 +15,9 @@ email announcements (banner only), Resend webhooks.
   existing verified accounts the owner invites.
 - **Admin mode is a separate session.** To open it the caller needs a live regular session, two-step (TOTP)
   turned on, and a fresh TOTP code (owner may use a backup code). The server creates an `admin_sessions` row
-  bound to the regular session id and sets cookie `n247_admin` (HttpOnly, Secure, SameSite=Strict,
-  Path=`/api/admin`). Store only a hash of the token.
+  bound to the regular session id and sets cookie `__Host-n247_admin` (HttpOnly, Secure, SameSite=Strict,
+  Path=`/`, no Domain; amended 2026-12-09 so the `/admin` page and `/api/admin` both receive it — Path is not a
+  security boundary, the `__Host-` prefix locks it to the host). Store only a hash of the token.
 - **Timeouts.** Idle 15 minutes, absolute 8 hours. Ending the regular session ends admin mode.
   Removing staff or revoking a role revokes that person's admin sessions in the same transaction.
   The owner can list and revoke any admin session.
@@ -179,6 +180,6 @@ Public: `GET /api/announcements/active`, `POST /api/jobs/{id}/report` `{reason, 
 | 1 | `task/admin-suite-core` | API: AS-1 to AS-5, approvals framework, public announcement and report endpoints, `ops/api-role.sql` | `031_admin_core.sql` (sessions, grants, invites, audit, approvals, controls, settings, announcements, suspensions, pilot invites, privacy requests, job reports, email events) |
 | 1 | `task/admin-suite-crawler` | Crawler and ops: AS-6 publication-path enforcement, AS-7 run records and control-request claiming, crawl pause check | `032_admin_catalog_crawl.sql` (job moderation, apply overrides, board quarantine, staged sources, crawl runs/failures if missing, control requests) |
 | 1 | `task/admin-suite-web` | Web: `/admin` unlock, role-aware navigation, every AS-8 screen against mocked responses, announcement banner, report button | none |
-| 2 | `task/admin-suite-ops-api` | API endpoints for AS-6/AS-7 over 032, approval executors, end-to-end wiring | none expected |
+| 2 | `task/admin-suite-ops-api` | API endpoints for AS-6/AS-7 over 032, approval executors, end-to-end wiring | `033_admin_catalog_views.sql` (staff read views over moderated rows; grants stay in `ops/`) |
 
 Migration numbers 029 and 030 stay reserved for catalog relevance and matching. Releases apply them in order.
