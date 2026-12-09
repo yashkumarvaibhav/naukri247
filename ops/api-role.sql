@@ -37,20 +37,29 @@ ALTER ROLE naukri247_api SET search_path = app, pg_catalog;
 REVOKE naukri247_api FROM CURRENT_USER GRANTED BY CURRENT_USER;
 -- The bootstrap-granted ADMIN-only membership cannot be removed by a non-superuser.
 -- It remains SET FALSE / INHERIT FALSE; the admin retains role-management authority only.
--- Admin-suite grants. Migration 031 creates the tables and is what applies these on a
--- first provision (this file runs before the crawler migrates). Re-running as the jobs
--- owner after 031 applies the same boundary: the API login can insert and read the audit
--- log and cannot update or delete it. The crawler login can read pause flags.
+-- Admin-suite grants. This file runs before migration 031, and this admin cannot use the
+-- jobs schema. Look the tables up in the catalog only. Migration 031, run by the jobs
+-- owner, is what grants them: the API login can insert and read the audit log and cannot
+-- update or delete it, and the crawler login can read the pause flags.
 DO $$
+DECLARE
+  audit_owner name;
+  controls_owner name;
 BEGIN
-  IF to_regclass('jobs.admin_audit_events') IS NULL THEN
+  SELECT pg_get_userbyid(c.relowner) INTO audit_owner
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'jobs' AND c.relname = 'admin_audit_events' AND c.relkind = 'r';
+  SELECT pg_get_userbyid(c.relowner) INTO controls_owner
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'jobs' AND c.relname = 'admin_controls' AND c.relkind = 'r';
+  IF audit_owner IS NULL OR controls_owner IS NULL THEN
     RAISE NOTICE 'admin grants wait for migration 031';
     RETURN;
   END IF;
-  IF NOT pg_has_role(current_user, (
-        SELECT pg_get_userbyid(c.relowner)
-        FROM pg_class c
-        WHERE c.oid = 'jobs.admin_audit_events'::regclass), 'USAGE') THEN
+  IF NOT pg_has_role(current_user, audit_owner, 'USAGE')
+     OR NOT pg_has_role(current_user, controls_owner, 'USAGE') THEN
     RAISE NOTICE 'jobs owner grants admin privileges from migration 031';
     RETURN;
   END IF;
