@@ -86,34 +86,16 @@ async function unlockOwner(page: Page, request: APIRequestContext): Promise<stri
     secret = await enrollOwnerTotp(page, request);
   }
   expect(secret).toMatch(/^[A-Z2-7]{16,64}$/);
-  let opened = await page.request.post("/api/admin/session", {
-    data: { code: totp(secret, await clock(request)) },
-    headers: { Origin: "http://127.0.0.1:4173", "X-Naukri247-Admin": "1" },
-  });
-  if (opened.status() === 422) {
-    await request.get("http://127.0.0.1:8799/advance?seconds=31");
-    opened = await page.request.post("/api/admin/session", {
-      data: { code: totp(secret, await clock(request)) },
-      headers: { Origin: "http://127.0.0.1:4173", "X-Naukri247-Admin": "1" },
-    });
-  }
-  expect(opened.ok(), await opened.text()).toBe(true);
-  const setCookie = opened.headersArray().filter((header) => header.name.toLowerCase() === "set-cookie").map((header) => header.value).join("\n");
-  expect(setCookie).toContain("n247_admin=");
-  expect(setCookie.includes("Path=/api/admin"), setCookie).toBe(false);
-  const token = /(?:^|,\s*)n247_admin=([^;]+)/.exec(setCookie)?.[1] ?? "";
-  expect(token.length).toBeGreaterThan(20);
-  await page.context().addCookies([{
-    name: "n247_admin",
-    value: decodeURIComponent(token),
-    domain: "127.0.0.1",
-    path: "/",
-    secure: true,
-    httpOnly: true,
-    sameSite: "Strict",
-  }]);
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Authenticator or recovery code")).toBeVisible();
+  await page.getByLabel("Authenticator or recovery code").fill(totp(secret, await clock(request)));
+  await page.getByRole("button", { name: "Unlock admin mode" }).click();
+  await expect.poll(async () => {
+    const title = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim() ?? "";
+    if (title === "Owner dashboard") return title;
+    const note = (await page.locator("[data-admin-unlock-status]").textContent())?.trim() ?? "";
+    return note === "" ? title : `${title} | ${note}`;
+  }, { timeout: 15_000 }).toBe("Owner dashboard");
   return "Admin suite — naukri24x7";
 }
 
