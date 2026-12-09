@@ -3,6 +3,21 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## admin-suite-web — Admin suite, wave 1 (web)
+
+Web only, against the AS-8 contract in `docs/ADMIN-SUITE.md`. The API and crawler are owned by other branches.
+`GET /api/admin/session` returning 404 keeps the existing owner dashboard (`web/src/admin.ts`).
+
+| ID | Where | Tests |
+|---|---|---|
+| AS-2 / AS-3 lock, TOTP unlock, idle 15 min, absolute 8 h, step-up once, permission nav, denied copy | `web/src/admin-suite.ts` (`decideAdmin`, `renderLocked`, `renderOpen`, `adminExpiry`), `web/src/admin-script.ts`, `web/src/http.ts` `/admin` | `web/src/admin-suite.test.ts` |
+| AS-3 dashboard.read keeps the overview panels | `dashboardPanel` uses `parseOwnerOverview` / `ownerDashboardMain` | `web/src/admin.test.ts`, `web/src/http.test.ts` (404 session falls through) |
+| AS-8 owner, support, privacy, catalog, crawl screens; reason 10–500; confirm on destructive and bulk | section renderers in `web/src/admin-suite.ts` | `web/src/admin-suite.test.ts` |
+| AS-8 writes proxied only with `Origin` and `X-Naukri247-Admin: 1` | `web/src/accounts.ts` `adminWriteAllowed` | `web/src/accounts.test.ts` |
+| AS-5 active announcement banner | `ANNOUNCEMENT_SCRIPT` in `web/src/admin-script.ts`, injected by `htmlResponse` | `web/src/admin-suite.test.ts` |
+| AS-6 report this job for a signed-in job panel | `jobReportForm` in `renderJobPanel`, `REPORT_SCRIPT` | `web/src/admin-suite.test.ts` |
+| WE-1 no error page; a failed read keeps shown data or a calm note | fragment 503, `renderSuiteUnavailable`, client `exchange` / `load` | `web/src/admin-suite.test.ts`, `web/src/http.test.ts` |
+
 ## admin-live-dau-mau — Jobs activity
 
 - **AD-2 / U-20.** `UsageActivity` and `UsageActivityController` store an account-level opt-in and one
