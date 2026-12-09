@@ -109,6 +109,12 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
     return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
+/** The API limits this cookie to /api/admin. The suite document is /admin, so the browser must send it there too. */
+function documentAdminCookie(cookie: string): string {
+  if (!cookie.startsWith("n247_admin=") || /[\r\n]/.test(cookie)) return cookie;
+  return cookie.replace(/;\s*Path=\/api\/admin(?=;|$)/i, "; Path=/");
+}
+
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
   const canonical = canonicalOriginResponse(request, env);
   if (canonical) return canonical;
@@ -160,7 +166,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       const value = response.headers.get(name);
       if (value && value.length <= 200 && !/[\r\n]/.test(value)) out.set(name, value);
     }
-    for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);
+    for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", documentAdminCookie(cookie));
     if (response.headers.has("location")) {
       const location = response.headers.get("location")!;
       if (!/^\/(?:accounts|signup|signin)(?:\?|$)/.test(location) || location.includes("\\") || /[\r\n]/.test(location)) return unavailable(callback);
