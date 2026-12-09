@@ -649,6 +649,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(401, missing.statusCode(), missing.body());
     assertEquals("signed_out", code(missing));
     var session = accounts.transaction(() -> accounts.issueSession(targetId));
+    var hidden =
+        send("POST", "/api/jobs/999999999/report", session.token(), "{\"reason\":\"scam\"}");
+    assertEquals(404, hidden.statusCode(), hidden.body());
     for (int i = 0; i < 10; i++) {
       var ok =
           send(
@@ -664,9 +667,6 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         send("POST", "/api/jobs/" + job + "/report", session.token(), "{\"reason\":\"scam\"}");
     assertEquals(429, limited.statusCode(), limited.body());
     assertEquals("rate_limited", code(limited));
-    var hidden =
-        send("POST", "/api/jobs/999999999/report", session.token(), "{\"reason\":\"scam\"}");
-    assertEquals(404, hidden.statusCode());
   }
 
   private void deleteFixtureJob() {
