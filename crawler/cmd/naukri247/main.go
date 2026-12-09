@@ -47,6 +47,8 @@ func main() {
 		os.Exit(runReclassify())
 	case "seeds":
 		os.Exit(runSeeds(os.Args[2:]))
+	case "controls":
+		os.Exit(runControls(os.Args[2:]))
 	case "-h", "--help", "help":
 		usage()
 	default:
@@ -65,6 +67,7 @@ func usage() {
   naukri247 reclassify
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
+  naukri247 controls
 
 `, version.Version)
 }
@@ -222,6 +225,19 @@ func runCrawl(args []string) int {
 		if err := st.Housekeep(ctx); err != nil {
 			fmt.Fprintln(os.Stderr, "housekeep failed")
 			return 1
+		}
+		scheduled := *platformName == "" && *board == "" && *limit <= 0 && *decisions == "" && !*recoverDates
+		if scheduled {
+			paused, err := st.CrawlScheduledPaused(signalCtx)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "crawl pause check failed")
+				return 1
+			}
+			if paused {
+				fmt.Println("crawl_scheduled paused")
+				ping(cfg.HealthchecksURL, signer)
+				return 0
+			}
 		}
 		// A scoped or alternate-seed crawl must never replace the scheduled roster.
 		seedFile, seedErr := filepath.Abs(path)

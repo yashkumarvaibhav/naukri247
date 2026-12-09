@@ -1342,3 +1342,118 @@ func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 		t.Fatalf("ordinary crawl after recovery summary=%+v details=%d err=%v", summary, details.Load(), err)
 	}
 }
+
+type pauseApplier struct{ leaseFake }
+
+func (p *pauseApplier) CrawlScheduledPaused(context.Context) (bool, error) { return true, nil }
+
+func TestScheduledRunHonorsCrawlPause(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("paused crawl requested %s", r.URL.Path)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	fake := &pauseApplier{}
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		ScheduledCohorts: true,
+		Seeds:            []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if err != nil || !sum.Paused || sum.BoardsOK != 0 || sum.BoardsFailed != 0 {
+		t.Fatalf("sum=%+v err=%v", sum, err)
+	}
+	if starts, _, ends := fake.counts(); starts != 0 || ends != 0 || fake.runs != 0 || fake.applied != 0 {
+		t.Fatalf("paused run started=%d ended=%d runs=%d applied=%d", starts, ends, fake.runs, fake.applied)
+	}
+}
+
+type stopApplier struct {
+	leaseFake
+	mu     sync.Mutex
+	claims int
+	doneID int64
+	detail string
+}
+
+func (f *stopApplier) ClaimGracefulStop(context.Context) (int64, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.claims++
+	if f.claims == 1 {
+		return 0, false, nil
+	}
+	return 42, true, nil
+}
+
+func (f *stopApplier) FinishControl(_ context.Context, id int64, status, detail string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if status != "done" {
+		return errors.New(status)
+	}
+	f.doneID = id
+	f.detail = detail
+	return nil
+}
+
+func TestGracefulStopFinishesTheBoardInFlight(t *testing.T) {
+	hold := make(chan struct{})
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		hits.Add(1)
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	fake := &stopApplier{}
+	errCh := make(chan error, 1)
+	go func() {
+		sum, err := Run(context.Background(), Options{
+			Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+			Seeds: []seed.Board{
+				{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"},
+				{Company: "Beta", Domain: "beta.test", Platform: "greenhouse", Token: "beta"},
+			},
+		})
+		if err != nil || !sum.Partial || sum.BoardsFailed != 1 {
+			errCh <- fmt.Errorf("sum=%+v err=%v", sum, err)
+			return
+		}
+		errCh <- nil
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		fake.mu.Lock()
+		claims := fake.claims
+		fake.mu.Unlock()
+		if claims >= 2 && hits.Load() >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stop did not land claims=%d hits=%d", claims, hits.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("boards already in flight=%d, want 1", hits.Load())
+	}
+	close(hold)
+	if err := <-errCh; err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.doneID != 42 || fake.detail != "partial" || fake.runs != 1 || !fake.run.Partial || len(fake.run.Boards) != 1 {
+		t.Fatalf("finish=%d detail=%s runs=%d partial=%v boards=%d", fake.doneID, fake.detail, fake.runs, fake.run.Partial, len(fake.run.Boards))
+	}
+	if _, _, ends := fake.counts(); ends != 1 {
+		t.Fatalf("lease releases=%d", ends)
+	}
+}

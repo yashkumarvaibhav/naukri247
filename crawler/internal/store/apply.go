@@ -274,6 +274,11 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	if err := calibratePosting(&p, ladder, ex.CompanyID, ex.Desc, previous); err != nil {
 		return false, err
 	}
+	// The override stays. A different source link is flagged for review and is
+	// not written back over the override.
+	if err := noteApplyOverride(ctx, tx, ex.JobID, p.ApplyURL); err != nil {
+		return false, err
+	}
 
 	desc, descHash, skillIDs := s.materialize(p, &ex)
 	sum := hashPosting(p, descHash, skillIDs)
@@ -444,6 +449,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
 		return err
 	}
+	if err := noteApplyOverride(ctx, tx, jobID, p.ApplyURL); err != nil {
+		return err
+	}
 	var curLocs, curCodes []string
 	var curDescHash []byte
 	var curTitle, curType string
@@ -508,6 +516,18 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	_, err = tx.Exec(ctx, `
 		UPDATE jobs.job_search SET city_ids = $2
 		WHERE job_id = $1 AND city_ids IS DISTINCT FROM $2`, jobID, ids)
+	return err
+}
+
+// noteApplyOverride flags an existing replacement when the source link the
+// crawl just read is no longer the link that was current at override time.
+func noteApplyOverride(ctx context.Context, tx pgx.Tx, jobID int64, sourceURL string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.apply_link_overrides
+		SET needs_review = true, updated_at = clock_timestamp()
+		WHERE job_id = $1
+		  AND NOT needs_review
+		  AND source_apply_url IS DISTINCT FROM $2`, jobID, sourceURL)
 	return err
 }
 
