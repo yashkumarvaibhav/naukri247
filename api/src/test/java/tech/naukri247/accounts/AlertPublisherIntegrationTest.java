@@ -657,7 +657,15 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   private AlertPublisher anotherWorker() {
     return new AlertPublisher(
-        accounts, alerts, searches, read, matching, settings, mail, new AdminFlags(db), environment);
+        accounts,
+        alerts,
+        searches,
+        read,
+        matching,
+        settings,
+        mail,
+        new AdminFlags(db),
+        environment);
   }
 
   private static AlertPublisher.Claim assertNotNullClaim(AlertPublisher worker) {
