@@ -192,13 +192,22 @@ test("admin overview forwards only the session cookie and refuses other methods"
   assert.equal(refused.status, 404);
   assert.equal(refused.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await refused.json(), { code: "not_found" });
+  const unlocked = await forwardAccount(new Request("https://naukri247.tech/api/admin/session", {
+    method: "POST",
+    body: "{}",
+    headers: { origin: "https://naukri247.tech", "x-naukri247-admin": "1", "content-type": "application/json" },
+  }), env, async () => new Response(JSON.stringify({ mode: "open" }), {
+    status: 200,
+    headers: { "content-type": "application/json", "set-cookie": "n247_admin=opened; Path=/api/admin; Secure; HttpOnly; SameSite=Strict" },
+  }));
+  assert.equal(unlocked.headers.getSetCookie()[0], "n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict");
   const missingHeader = await forwardAccount(new Request("https://naukri247.tech/api/admin/session", {
     method: "POST",
     body: "{}",
     headers: { origin: "https://naukri247.tech", "content-type": "application/json" },
   }), env, async () => { throw new Error("must not forward"); });
   assert.equal(missingHeader.status, 403);
-  const crossSite = await forwardAccount(new Request("https://naukri247.tech/api/jobs/soft-paypal/report", {
+  const crossSite = await forwardAccount(new Request("https://naukri247.tech/api/jobs/1042/report", {
     method: "POST",
     body: "{}",
     headers: { origin: "https://example.test", "content-type": "application/json" },

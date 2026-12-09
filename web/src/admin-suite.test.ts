@@ -178,6 +178,13 @@ test("owner, each role, no role, lock, expiry and a failed read", async () => {
   }
   const idle = await decideAdmin({ section: "", fragment: false, query: new URLSearchParams(), now: Date.parse(IDLE), read: reader({ "/api/admin/session": open([], true) }) });
   if (idle.kind === "page") assert.match(idle.main, /15 minutes/);
+  const mode = await decideAdmin({ section: "", fragment: false, query: new URLSearchParams(), now: NOW, read: reader({ "/api/admin/session": json({ code: "admin_mode_required" }, 401) }) });
+  assert.equal(mode.kind, "page");
+  if (mode.kind === "page") {
+    assert.equal(mode.status, 200);
+    assert.match(mode.main, /Admin mode is locked/);
+    assert.equal(mode.main.includes("Owner"), false);
+  }
   const degraded = await decideAdmin({ section: "staff", fragment: true, query: new URLSearchParams(), now: NOW, read: reader({ "/api/admin/session": open([], true), "/api/admin/staff": null }) });
   assert.equal(degraded.kind, "fragment");
   if (degraded.kind === "fragment") assert.equal(degraded.status, 503);
@@ -187,17 +194,17 @@ test("every section renders its controls from a mocked list", async () => {
   const list = json({ items: [], next: null });
   const routes: Record<string, Response> = {
     "/api/admin/session": open([], true),
-    "/api/admin/staff": json({ items: [{ accountId: "42", roles: ["support"], email: "ya***@g***.com", status: "active" }], next: null }),
-    "/api/admin/audit": list,
-    "/api/admin/approvals": list,
-    "/api/admin/controls": json({ items: [{ key: "crawl_scheduled", paused: true }, { key: "digest_scheduled", paused: false }] }),
-    "/api/admin/settings": json({ items: [{ key: "digest.enabled", value: false }] }),
-    "/api/admin/announcements": list,
-    "/api/admin/sessions": list,
-    "/api/admin/accounts/lookup?id=42": json({ accountId: "42", email: "person@example.test", verified: true, twoStepOn: true, createdAt: IDLE, lastSignIn: "2026-12-01", activeSessions: 1, suspended: false, pilotInvite: "none" }),
-    "/api/admin/accounts/42/email-events": json({ items: [{ type: "verification", status: "accepted", at: IDLE, providerMessageId: "msg-1" }], next: null }),
-    "/api/admin/invites": list,
-    "/api/admin/privacy-requests": list,
+    "/api/admin/staff": json({ items: [{ accountId: 42, email: "ya***@g***.com", roles: ["support"], grantedAt: "2026-12-01T03:00:00.000Z" }], next: null }),
+    "/api/admin/audit": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", at: IDLE, actorAccountId: 7, actorRoles: ["support"], adminSessionId: "6b1e2a44-1c2d-4e5f-8a9b-0c1d2e3f4a5b", action: "accounts.lookup", targetType: "account", targetId: "42", reason: "Checked a support request", outcome: "ok", requestId: "req-1", summary: "{}" }], next: null }),
+    "/api/admin/approvals": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "announcement", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null, payload: { note: "do-not-render" } }], next: null }),
+    "/api/admin/controls": json({ items: [{ key: "crawl_scheduled", paused: true, reason: "Pause the nightly sweep", changedBy: 7, changedAt: IDLE }, { key: "digest_scheduled", paused: false, reason: "Running", changedBy: 7, changedAt: IDLE }], next: null }),
+    "/api/admin/settings": json({ items: [{ key: "digest.enabled", value: false }, { key: "jobs_activity.enabled", value: true }, { key: "pilot.invite_only_signup", value: false }, { key: "announcements.enabled", value: true }], next: null }),
+    "/api/admin/announcements": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", text: "Catalog checks are running late.", link: "/jobs", status: "published", startsAt: IDLE, endsAt: ABSOLUTE }], next: null }),
+    "/api/admin/sessions": json({ items: [{ id: "6b1e2a44-1c2d-4e5f-8a9b-0c1d2e3f4a5b", accountId: 7, createdAt: IDLE, lastSeenAt: IDLE, idleExpiresAt: IDLE, expiresAt: ABSOLUTE, current: true }], next: null }),
+    "/api/admin/accounts/lookup?id=42": json({ accountId: 42, email: "pe***@e***.test", created: "2026-11-01", verified: true, twoStep: true, lastSignIn: "2026-12-01", activeSessions: 1, suspension: { active: false, until: null }, pilotInvite: "none" }),
+    "/api/admin/accounts/42/email-events": json({ items: [{ id: "9c0b1a22-3d4e-4f5a-8b6c-7d8e9f0a1b2c", type: "verification", providerMessageId: "msg-1", status: "accepted", at: IDLE }], next: null }),
+    "/api/admin/invites": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", email: "ya***@g***.com", expiresAt: ABSOLUTE, used: false, revoked: false }], next: null }),
+    "/api/admin/privacy-requests": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", accountId: 42, type: "export", channel: "email", status: "received", recordedAt: IDLE, note: "hidden@example.test" }], next: null }),
     "/api/admin/catalog/jobs": list,
     "/api/admin/catalog/boards?state=quarantined": list,
     "/api/admin/catalog/boards": list,
@@ -216,16 +223,32 @@ test("every section renders its controls from a mocked list", async () => {
     assert.equal(page.main.includes("<script"), false, section);
     assert.match(page.main, /<h1 /, section);
     assertNamed(page.main);
-    const writes = new Set(["staff", "roles", "approvals", "controls", "settings", "announcements", "sessions", "backup-codes", "lookup", "invites", "privacy", "jobs", "boards", "reports", "quarantine", "staged", "bulk", "requests"]);
+    const writes = new Set(["staff", "roles", "approvals", "controls", "settings", "announcements", "sessions", "lookup", "invites", "privacy", "jobs", "boards", "reports", "quarantine", "staged", "bulk", "requests"]);
     if (writes.has(section)) assert.match(page.main, /name="reason"/, section);
+    if (section === "backup-codes") assert.equal(page.main.includes('name="reason"'), false);
   }
   const lookup = await decideAdmin({ section: "lookup", fragment: false, query: new URLSearchParams("id=42"), now: NOW, read: reader(routes) });
   if (lookup.kind === "page") {
-    assert.match(lookup.main, /Hidden/);
+    assert.match(lookup.main, /pe\*\*\*@e\*\*\*\.test/);
+    assert.match(lookup.main, /2026-11-01/);
     assert.equal(lookup.main.includes("person@example.test"), false);
     assert.match(lookup.main, /Email events/);
     assert.match(lookup.main, /Resend verification/);
     assert.match(lookup.main, /data-confirm="Suspend this account/);
+  }
+  const staff = await decideAdmin({ section: "staff", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (staff.kind === "page") assert.match(staff.main, /ya\*\*\*@g\*\*\*\.com/);
+  const announcements = await decideAdmin({ section: "announcements", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (announcements.kind === "page") {
+    assert.match(announcements.main, /\/jobs/);
+    assert.match(announcements.main, /name="link"/);
+  }
+  const privacy = await decideAdmin({ section: "privacy", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (privacy.kind === "page") assert.equal(privacy.main.includes("hidden@example.test"), false);
+  const approvals = await decideAdmin({ section: "approvals", fragment: false, query: new URLSearchParams("id=3f1c2d4e-5a6b-4789-8abc-def012345678"), now: NOW, read: reader({ ...routes, "/api/admin/approvals/3f1c2d4e-5a6b-4789-8abc-def012345678": json({ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "announcement", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null, payload: { note: "do-not-render" } }) }) });
+  if (approvals.kind === "page") {
+    assert.match(approvals.main, new RegExp("ab".repeat(32)));
+    assert.equal(approvals.main.includes("do-not-render"), false);
   }
   const failures = await decideAdmin({ section: "failures", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
   if (failures.kind === "page") assert.match(failures.main, /timed out/);
@@ -311,6 +334,7 @@ test("step-up retries the write once and a second 428 stops", async () => {
 test("a missed announcement leaves the page alone and a job report is labelled", async () => {
   assert.equal(announcementFrom(null), null);
   assert.equal(announcementFrom({ announcement: null }), null);
+  assert.deepEqual(announcementFrom({ announcement: { id: "3f1c2d4e-5a6b-4789-8abc-def012345678", text: "Catalog checks are running late.", link: "/coverage" } }), { text: "Catalog checks are running late.", href: "/coverage" });
   assert.deepEqual(announcementFrom({ text: "Catalog checks are running late.", href: "/coverage" }), { text: "Catalog checks are running late.", href: "/coverage" });
   assert.equal(announcementFrom({ text: "x".repeat(281) }), null);
   assert.equal(announcementFrom({ text: "Hello", href: "https://example.test" })?.href, null);
@@ -338,12 +362,13 @@ test("a missed announcement leaves the page alone and a job report is labelled",
     eval(ANNOUNCEMENT_SCRIPT);
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  await paint({ text: "Catalog checks are running late.", href: "/coverage" });
+  await paint({ announcement: { id: "3f1c2d4e-5a6b-4789-8abc-def012345678", text: "Catalog checks are running late.", link: "/coverage" } });
   assert.equal(inserted[0]?.role, "status");
   assert.match(inserted[0]?.text ?? "", /Catalog checks are running late/);
   await paint(null, false);
   assert.equal(inserted.length, 0);
-  const report = jobReportForm("soft-paypal");
+  const report = jobReportForm("1042");
+  assert.equal(jobReportForm("soft-paypal"), "");
   assert.match(report, /Report this job/);
   assert.match(report, /for="report-reason"/);
   assert.match(report, /data-report-job/);
