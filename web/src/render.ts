@@ -9,6 +9,7 @@ import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { ownerDashboardMain } from "./admin.ts";
+import { jobReportForm } from "./admin-suite.ts";
 import type { OwnerView } from "./admin.ts";
 import { ADMIN_CSS, COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
@@ -717,6 +718,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
         ${facts ? `<dl class="job-facts">${facts}</dl>` : ""}
         ${about}
       </article>
+      ${jobReportForm(job.id)}
     </div>
   </aside>`;
 }
@@ -892,6 +894,17 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
       <header class="coverage-intro"><h1>Coverage</h1><p class="lede">Where naukri24x7 finds tech jobs in India and remote roles open to India.</p></header>
       ${main}
     </article>`,
+  });
+}
+
+export function renderAdminSuite(chrome: Chrome, title: string, main: string): string {
+  return shell({
+    title: `${title} — naukri24x7`,
+    chrome,
+    current: "admin",
+    snapshot: null,
+    meta: null,
+    main,
   });
 }
 

@@ -3,6 +3,8 @@ import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount, readApi } from "./accounts.ts";
+import { decideAdmin } from "./admin-suite.ts";
+import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSavedSuppressions, fetchSharedPreview } from "./live.ts";
@@ -31,6 +33,7 @@ import {
   renderStatus,
   renderWaitingFrame,
   renderOwnerDashboard,
+  renderAdminSuite,
 } from "./render.ts";
 import type { Chrome, ListView } from "./render.ts";
 import { parseOwnerOverview } from "./admin.ts";
@@ -407,9 +410,11 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const tracker = jobsPanel ? TRACKER_SCRIPT : "";
   const catalog = body.includes("data-catalog-refresh") ? CATALOG_REFRESH_SCRIPT : "";
-  const scripts = body.includes('class="landing-page"')
+  const adminScript = body.includes("data-admin-suite") ? ADMIN_SCRIPT : "";
+  const reportScript = body.includes("data-report-job") || body.includes('class="jobs-shell"') ? REPORT_SCRIPT : "";
+  const scripts = (body.includes('class="landing-page"')
     ? PAGE_SCRIPT + LANDING_MOTION + catalog
-    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker;
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker + adminScript + reportScript) + ANNOUNCEMENT_SCRIPT;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
@@ -684,7 +689,8 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
   const readable = request.method === "GET" || request.method === "HEAD";
-  if (path === "/admin") {
+  const adminSection = /^\/admin\/sections\/([a-z0-9-]{1,40})$/.exec(path)?.[1] ?? "";
+  if (path === "/admin" || adminSection !== "") {
     const redirect = (location: string, extra: string[] = []) => {
       const headers = new Headers({ location, "cache-control": "private, no-store", vary: "Cookie", "referrer-policy": "no-referrer" });
       for (const cookie of extra) headers.append("set-cookie", cookie);
@@ -696,7 +702,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       response.headers.set("referrer-policy", "no-referrer");
       return response;
     }
-    if (url.search !== "") return redirect("/admin");
+    if (path === "/admin" && url.search !== "") return redirect("/admin");
     if (!hasSession) return redirect("/signin?next=%2Fadmin", [nextCookie("/admin", secure)]);
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const sessionCookies = check.headers.getSetCookie();
@@ -711,6 +717,34 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie("/admin", secure)]);
     }
     chrome.account = true;
+    const decision = await decideAdmin({
+      section: adminSection,
+      fragment: adminSection !== "" && request.headers.get("x-naukri247-admin-fragment") === "1",
+      query: adminSection === "" ? new URLSearchParams() : url.searchParams,
+      now: Date.now(),
+      read: (pathAndQuery) => readApi(request, env, accountFetch, pathAndQuery),
+    });
+    if (decision.kind === "redirect") {
+      const extra = decision.location.startsWith("/signin") ? [...sessionCookies, nextCookie("/admin", secure)] : sessionCookies;
+      return redirect(decision.location, extra);
+    }
+    if (decision.kind === "fragment") {
+      const headers = new Headers({
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-robots-tag": "noindex",
+        vary: "Cookie",
+      });
+      for (const cookie of sessionCookies) headers.append("set-cookie", cookie);
+      return new Response(decision.html, { status: decision.status, headers });
+    }
+    if (decision.kind === "page") {
+      const response = htmlResponse(renderAdminSuite(chrome, decision.title, decision.main), decision.status, sessionCookies);
+      response.headers.set("referrer-policy", "no-referrer");
+      return response;
+    }
     const upstream = await readApi(request, env, accountFetch, "/api/admin/overview");
     let view: OwnerView = { kind: "unavailable" };
     let status = 503;
