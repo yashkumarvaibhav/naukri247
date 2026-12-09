@@ -64,6 +64,30 @@ BEGIN
      OR has_table_privilege(current_user, 'jobs.job_reports', 'TRUNCATE')
      OR NOT has_table_privilege(current_user, 'jobs.admin_backup_codes', 'SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege(current_user, 'jobs.admin_backup_codes', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.job_moderation', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.job_moderation', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.apply_link_overrides', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.apply_link_overrides', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.board_quarantine', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.board_quarantine', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.staged_sources', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.staged_sources', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.crawl_runs', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.crawl_runs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.crawl_run_boards', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.crawl_run_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.catalog_leases', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.catalog_leases', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.crawl_control_requests', 'SELECT,INSERT,UPDATE')
+     OR has_table_privilege(current_user, 'jobs.crawl_control_requests', 'DELETE')
+     OR has_table_privilege(current_user, 'jobs.crawl_control_requests', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.catalog_admin_jobs', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.catalog_admin_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.catalog_admin_sources', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.catalog_admin_sources', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.catalog_admin_boards', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.catalog_admin_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR has_table_privilege(current_user, 'jobs.jobs', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND c.relname NOT IN (
                   'published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity',
@@ -71,7 +95,10 @@ BEGIN
                   'admin_sessions', 'admin_grants', 'admin_staff_invites', 'admin_audit_events',
                   'admin_approvals', 'admin_controls', 'admin_settings', 'admin_announcements',
                   'admin_suspensions', 'admin_pilot_invites', 'privacy_requests', 'job_reports',
-                  'email_delivery_events', 'admin_backup_codes') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                  'email_delivery_events', 'admin_backup_codes',
+                  'job_moderation', 'apply_link_overrides', 'board_quarantine', 'staged_sources',
+                  'crawl_runs', 'crawl_run_boards', 'crawl_control_requests', 'catalog_leases',
+                  'catalog_admin_jobs', 'catalog_admin_sources', 'catalog_admin_boards') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN

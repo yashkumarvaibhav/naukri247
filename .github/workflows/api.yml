@@ -103,6 +103,10 @@ jobs:
         run: go run ./cmd/naukri247 migrate
         env:
           DATABASE_URL: postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test?sslmode=disable
+      - name: Jobs owner grants the API the 032 catalog and crawl relations
+        run: psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -f ops/api-catalog-grants.sql
+        env:
+          CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
       - name: API suites and fresh schema migrations
         run: mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify
         env:
