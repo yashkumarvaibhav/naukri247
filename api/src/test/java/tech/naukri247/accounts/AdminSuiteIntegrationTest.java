@@ -625,6 +625,50 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(200, active.statusCode(), active.body());
     assertTrue(active.body().contains("Hello from naukri247"));
     assertFalse(active.body().contains(MARKER));
+
+    var recorded =
+        send(
+            "POST",
+            "/api/admin/privacy-requests",
+            support.session,
+            "{\"accountId\":"
+                + targetId
+                + ",\"type\":\"export\",\"channel\":\"email\",\"reason\":\""
+                + REASON
+                + "\"}",
+            support.admin);
+    assertEquals(200, recorded.statusCode(), recorded.body());
+    String request = (String) JSONObjectUtils.parse(recorded.body()).get("id");
+    String privacyApproval = (String) JSONObjectUtils.parse(recorded.body()).get("approvalId");
+    assertEquals(
+        204,
+        send(
+                "POST",
+                "/api/admin/approvals/" + privacyApproval + "/approve",
+                owner.session,
+                "{\"reason\":\"" + REASON + "\"}",
+                owner.admin)
+            .statusCode());
+    var fulfilled =
+        send(
+            "POST",
+            "/api/admin/privacy-requests/" + request + "/fulfil",
+            privacy.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            privacy.admin);
+    assertEquals(204, fulfilled.statusCode(), fulfilled.body());
+    assertEquals(
+        1, db.queryForObject("SELECT count(*) FROM app.users WHERE id=?", Integer.class, targetId));
+    String summary =
+        db.queryForObject(
+            """
+            SELECT summary::text FROM jobs.admin_audit_events
+            WHERE action='privacy.fulfil' AND target_id=? AND outcome='ok'
+            """,
+            String.class,
+            request);
+    assertFalse(summary.contains(MARKER));
+    assertTrue(summary.contains("sha256"));
   }
 
   @Test
@@ -675,8 +719,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15"
                 + " Version/17.0 Safari/605.1.15"));
     assertEquals(
-        List.of("05:30", "13:30", "21:30"),
-        Settings.crawlSchedule("21:30, 5:30, bad, 13:30"));
+        List.of("05:30", "13:30", "21:30"), Settings.crawlSchedule("21:30, 5:30, bad, 13:30"));
 
     String secret = totp.secret();
     db.update(
@@ -708,50 +751,6 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertTrue(
         items.stream()
             .anyMatch(item -> "Chrome · Linux".equals(((Map<?, ?>) item).get("device"))));
-
-    var recorded =
-        send(
-            "POST",
-            "/api/admin/privacy-requests",
-            support.session,
-            "{\"accountId\":"
-                + targetId
-                + ",\"type\":\"export\",\"channel\":\"email\",\"reason\":\""
-                + REASON
-                + "\"}",
-            support.admin);
-    assertEquals(200, recorded.statusCode(), recorded.body());
-    String request = (String) JSONObjectUtils.parse(recorded.body()).get("id");
-    String privacyApproval = (String) JSONObjectUtils.parse(recorded.body()).get("approvalId");
-    assertEquals(
-        204,
-        send(
-                "POST",
-                "/api/admin/approvals/" + privacyApproval + "/approve",
-                owner.session,
-                "{\"reason\":\"" + REASON + "\"}",
-                owner.admin)
-            .statusCode());
-    var fulfilled =
-        send(
-            "POST",
-            "/api/admin/privacy-requests/" + request + "/fulfil",
-            privacy.session,
-            "{\"reason\":\"" + REASON + "\"}",
-            privacy.admin);
-    assertEquals(204, fulfilled.statusCode(), fulfilled.body());
-    assertEquals(
-        1, db.queryForObject("SELECT count(*) FROM app.users WHERE id=?", Integer.class, targetId));
-    String summary =
-        db.queryForObject(
-            """
-            SELECT summary::text FROM jobs.admin_audit_events
-            WHERE action='privacy.fulfil' AND target_id=? AND outcome='ok'
-            """,
-            String.class,
-            request);
-    assertFalse(summary.contains(MARKER));
-    assertTrue(summary.contains("sha256"));
   }
 
   @Test
