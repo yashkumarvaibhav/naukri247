@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin dashboard, light theme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f4f4f5}
+a{color:#9a3412;text-decoration:none}a:hover{color:#ff8f5a}
+.card{background:#ffffff;border:1px solid #d4d4d8;border-radius:16px;padding:20px;box-sizing:border-box}
+.lbl{font-size:13px;color:#5c5c66;margin:0}
+.eb{font:500 12px/1 'DM Mono',monospace;letter-spacing:.08em;color:#5c5c66;margin:0 0 12px}
+.h1{font:500 40px/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;margin:0}
+.h2{font:600 18px 'DM Sans',sans-serif;margin:0}
+.lead{color:#5c5c66;margin:10px 0 24px;max-width:760px;line-height:1.5}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #6a6a74;background:transparent;color:#18181b;font:500 14px 'DM Sans',sans-serif;cursor:pointer;box-sizing:border-box}
+.pri{background:#ff7438;border-color:#ff7438;color:#101012;font-weight:600}
+.fld{box-sizing:border-box;width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #6a6a74;background:#e4e4e7;color:#18181b;font:400 14px 'DM Sans',sans-serif}
+.fl{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.hint{color:#5c5c66;font-size:12px;margin:4px 0 0}
+.chip{display:inline-block;font:500 12px/1 'DM Sans',sans-serif;padding:5px 9px;border-radius:999px;background:#e4e4e7;color:#5c5c66;white-space:nowrap}
+.ok{background:#3dd68c1f;color:#3dd68c}.warn{background:#f5c4511f;color:#f5c451}.err{background:#ff8b9a1f;color:#ff8b9a}.info{background:#9dc2ff1f;color:#9dc2ff}
+th{font:500 12px 'DM Mono',monospace;letter-spacing:.06em;color:#5c5c66;text-align:left;padding:10px 14px;border-bottom:1px solid #d4d4d8;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #d4d4d8;font-size:14px;vertical-align:middle}
+.sr{position:absolute;left:-9999px}
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:#f4f4f5;color:#18181b;font-family:'DM Sans',sans-serif;font-size:15px">
+<header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 28px;min-height:72px;box-sizing:border-box;border-bottom:1px solid #d4d4d8;background:#f4f4f5f2">
+<div style="display:flex;align-items:center;gap:12px"><span style="font:600 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em">naukri<span style="color:#9a3412;font-weight:500">24x7</span></span><span style="font:500 12px/1 'DM Mono',monospace;letter-spacing:.06em;padding:6px 10px;border:1px solid #9a3412;border-radius:999px;color:#9a3412">ADMIN</span></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:14px"><span style="color:#5c5c66"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#047857;margin-right:8px"></span>Admin mode open · locks 10:58 IST</span><a class="btn" href="Unlock.dc.html" style="min-height:40px">Lock now</a><a href="#" style="color:#18181b">Account</a><a href="#" style="color:#18181b">Sign out</a></div>
+</header>
+<div style="display:flex;flex-wrap:wrap;max-width:1680px;margin:0 auto">
+<nav aria-label="Admin sections" style="flex:1 1 220px;max-width:256px;padding:8px 14px 32px;border-right:1px solid #d4d4d8;box-sizing:border-box">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="5"><div style="font:500 11px/1 'DM Mono',monospace;letter-spacing:.08em;color:#5c5c66;margin:20px 12px 8px">{{ g.label }}</div><sc-for list="{{ g.items }}" as="it" hint-placeholder-count="4"><a href="#" style="{{ it.style }}">{{ it.label }}</a></sc-for></sc-for>
+</nav>
+<main style="flex:999 1 560px;min-width:0;padding:32px 40px 56px;box-sizing:border-box">
+<p class="eb">THURSDAY 10 DEC · UPDATED 03:15 IST</p>
+<h1 class="h1">Dashboard</h1>
+<p class="lead">Same screen in the light theme. Orange text becomes the deeper #9a3412 so it stays readable; orange buttons keep the brand orange.</p>
+<h2 class="h2" style="margin-bottom:12px">Needs you</h2>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:32px">
+<div class="card"><p class="lbl">Approvals waiting</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">0</p><p class="lbl">Nothing to approve</p></div>
+<div class="card"><p class="lbl">Open job reports</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">0</p><p class="lbl">No reports from users</p></div>
+<div class="card"><p class="lbl">Privacy requests</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">0</p><p class="lbl">None received</p></div>
+<div class="card" style="border-color:#b45309"><p class="lbl">Board failures, last crawl</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px;color:#78350f">1</p><p class="lbl" style="color:#78350f">1 of 766 boards · <a href="#">Review</a></p></div>
+</div>
+<h2 class="h2" style="margin-bottom:12px">Site</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<div class="card"><p class="lbl">Published jobs</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">10,707</p><p class="lbl">Open on the site now</p></div>
+<div class="card"><p class="lbl">Verified accounts</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">3</p><p class="lbl"><span style="color:#047857">+2</span> in the last 7 days · owner not counted</p></div>
+<div class="card"><p class="lbl">Next scheduled crawl</p><p style="font:500 34px 'DM Mono',monospace;margin:10px 0 6px">05:30</p><p class="lbl">IST · crawl is running on schedule</p></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:24px"><a class="btn" href="#">Crawl progress</a><a class="btn pri" href="#">Open the catalog</a></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const g = [['OVERVIEW', ['Dashboard']], ['CATALOG', ['Jobs', 'Boards', 'Reports', 'Quarantine', 'Staged sources', 'Bulk changes']], ['CRAWL', ['Progress and runs', 'Board failures', 'Published changes', 'Control requests']], ['SUPPORT', ['Account lookup', 'Pilot invites', 'Privacy requests']], ['OWNER', ['Approvals', 'Staff and roles', 'Pause and resume', 'Feature settings', 'Announcements', 'Audit trail', 'Admin sessions', 'Backup codes']]];
+    const base = 'display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;font-size:14px;text-decoration:none;';
+    return { groups: g.map((x) => ({ label: x[0], items: x[1].map((l) => ({ label: l, style: base + (l === 'Dashboard' ? 'background:#e4e4e7;color:#18181b;font-weight:600' : 'color:#3f3f46') })) })) };
+  }
+}
+</script>
+</body>
+</html>

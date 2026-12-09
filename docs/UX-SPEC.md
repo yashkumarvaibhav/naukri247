@@ -64,7 +64,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-17 | Offline/cached banner | "Showing your list from 3 hours ago — we'll refresh when we're back" |
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
-| U-20 | Owner dashboard | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
+| U-20 | Owner dashboard (superseded for `/admin` by `docs/ADMIN-UX.md`, 2026-12-10) | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
 
 ### U-1 public home (22d)
 

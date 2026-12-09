@@ -3,6 +3,7 @@
 The owner dashboard (SPEC §11a, AD-1) becomes an admin suite with scoped staff roles and write actions.
 This file is the contract the three parallel branches build against. Where it conflicts with SPEC §11a,
 this file wins for `/admin` and `/api/admin/*`.
+How the admin looks and reads (layout, menu, states, copy, every screen): `docs/ADMIN-UX.md` (AU-, owner-approved 2026-12-10).
 
 **In scope:** Owner, Support, Privacy, Catalog & moderation, Crawl operations.
 **Out of scope:** campus admin (D-101/D-102), any other future role, a separate admin domain, WebAuthn/passkeys,

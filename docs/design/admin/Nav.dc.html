@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin side menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Admin sections" style="width:100%;box-sizing:border-box;padding:8px 14px 32px;background:#101012;color:#d4d4d8;font-family:'DM Sans',sans-serif">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="6">
+<div style="font:500 11px/1 'DM Mono',monospace;letter-spacing:.08em;color:#8a8a96;margin:20px 12px 8px">{{ g.label }}</div>
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="4">
+<a href="{{ it.href }}" aria-current="{{ it.current }}" style="{{ it.style }}">{{ it.label }}<sc-if value="{{ it.hasCount }}" hint-placeholder-val="{{ false }}"><span style="{{ it.countStyle }}">{{ it.count }}</span></sc-if></a>
+</sc-for>
+</sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"text","default":"dashboard"},"role":{"editor":"enum","options":["owner","catalog"],"default":"owner"},"$preview":{"width":256,"height":1140}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active ?? 'dashboard';
+    const role = this.props.role ?? 'owner';
+    const all = [
+      ['OVERVIEW', [['dashboard', 'Dashboard', 'Main']]],
+      ['CATALOG', [['jobs', 'Jobs', 'CatalogJobs'], ['boards', 'Boards', 'Boards'], ['reports', 'Reports', 'Reports', 0], ['quarantine', 'Quarantine', 'Quarantine'], ['staged', 'Staged sources', 'Staged'], ['bulk', 'Bulk changes', 'Bulk']]],
+      ['CRAWL', [['crawl', 'Progress and runs', 'Crawl'], ['failures', 'Board failures', 'Failures', 1, true], ['changes', 'Published changes', 'Changes'], ['requests', 'Control requests', 'Requests']]],
+      ['SUPPORT', [['lookup', 'Account lookup', 'Lookup'], ['pilot', 'Pilot invites', 'PilotInvites'], ['privacy', 'Privacy requests', 'Privacy', 0]]],
+      ['OWNER', [['approvals', 'Approvals', 'Approvals', 0], ['staff', 'Staff and roles', 'Staff'], ['controls', 'Pause and resume', 'Controls'], ['settings', 'Feature settings', 'Settings'], ['announcements', 'Announcements', 'Announcements'], ['audit', 'Audit trail', 'Audit'], ['sessions', 'Admin sessions', 'Sessions'], ['codes', 'Backup codes', 'BackupCodes']]]
+    ];
+    const allowed = role === 'catalog' ? ['CATALOG'] : null;
+    const base = 'display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;font-size:14px;text-decoration:none;';
+    const groups = all.filter((g) => !allowed || allowed.includes(g[0])).map((g) => ({
+      label: g[0],
+      items: g[1].map((it) => {
+        const on = it[0] === active;
+        const warn = it[4] === true;
+        return {
+          label: it[1],
+          href: it[2] + '.dc.html',
+          current: on ? 'page' : 'false',
+          style: base + (on ? 'background:#202024;color:#f4f4f5;font-weight:600' : 'color:#d4d4d8'),
+          hasCount: it[3] !== undefined,
+          count: it[3],
+          countStyle: 'font:500 12px/20px DM Mono,monospace;min-width:20px;padding:0 6px;border-radius:999px;text-align:center;' + (warn ? 'background:#f5c45126;color:#f5c451' : 'background:#202024;color:#b4b4bc')
+        };
+      })
+    }));
+    return { groups };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101012}
+a{color:#ff7438;text-decoration:none}a:hover{color:#ff8f5a}
+.card{background:#18181b;border:1px solid #303035;border-radius:16px;padding:20px;box-sizing:border-box}
+.lbl{font-size:13px;color:#b4b4bc;margin:0}
+.eb{font:500 12px/1 'DM Mono',monospace;letter-spacing:.08em;color:#8a8a96;margin:0 0 12px}
+.h1{font:500 40px/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;margin:0}
+.h2{font:600 18px 'DM Sans',sans-serif;margin:0}
+.lead{color:#b4b4bc;margin:10px 0 24px;max-width:760px;line-height:1.5}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #8a8a96;background:transparent;color:#f4f4f5;font:500 14px 'DM Sans',sans-serif;cursor:pointer;box-sizing:border-box}
+.pri{background:#ff7438;border-color:#ff7438;color:#101012;font-weight:600}
+.fld{box-sizing:border-box;width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #8a8a96;background:#202024;color:#f4f4f5;font:400 14px 'DM Sans',sans-serif}
+.fl{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.hint{color:#8a8a96;font-size:12px;margin:4px 0 0}
+.chip{display:inline-block;font:500 12px/1 'DM Sans',sans-serif;padding:5px 9px;border-radius:999px;background:#202024;color:#b4b4bc;white-space:nowrap}
+.ok{background:#3dd68c1f;color:#3dd68c}.warn{background:#f5c4511f;color:#f5c451}.err{background:#ff8b9a1f;color:#ff8b9a}.info{background:#9dc2ff1f;color:#9dc2ff}
+th{font:500 12px 'DM Mono',monospace;letter-spacing:.06em;color:#8a8a96;text-align:left;padding:10px 14px;border-bottom:1px solid #303035;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #303035;font-size:14px;vertical-align:middle}
+.sr{position:absolute;left:-9999px}
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:#101012;color:#f4f4f5;font-family:'DM Sans',sans-serif;font-size:15px;padding:48px 56px;box-sizing:border-box">
+<h1 class="h1">States every admin screen handles</h1>
+<p class="lead">The admin never shows a bare error page. Each state says what happened and what to do next.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px">
+<section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">EMPTY</p><div class="card" style="padding:22px;min-height:220px"><h2 class="h2">No open reports</h2><p class="lbl" style="margin-top:8px;line-height:1.5">When a user reports a job, it shows here with their reason. You get a count in the menu.</p><div style="margin-top:22px;padding:22px;border:1px dashed #303035;border-radius:12px;text-align:center;color:#8a8a96;font-size:14px">Nothing to review</div></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">LOADING</p><div class="card" style="padding:22px;min-height:220px"><p class="lbl" role="status">Loading reports…</p><div style="display:flex;flex-direction:column;gap:10px;margin-top:16px"><div style="height:14px;width:80%;background:#202024;border-radius:7px"></div><div style="height:14px;width:62%;background:#202024;border-radius:7px"></div><div style="height:14px;width:74%;background:#202024;border-radius:7px"></div><div style="height:14px;width:55%;background:#202024;border-radius:7px"></div></div><p class="hint" style="margin-top:16px">Shown only after 300 ms, so fast pages never flash.</p></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">DATABASE UNREACHABLE</p><div class="card" style="padding:22px;min-height:220px"><div style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#f5c4511a;border:1px solid #f5c45166;color:#f4f4f5;font-size:14px;line-height:1.5"><span class="chip warn">Delayed</span><span>We can’t reach the database. Figures below are from 03:10 IST. Changes are paused until it is back; nothing you typed is lost.</span></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px"><div style="background:#202024;border-radius:12px;padding:12px"><p class="lbl">Published jobs</p><p style="font:500 22px 'DM Mono',monospace;margin:6px 0 0">10,707</p></div><div style="background:#202024;border-radius:12px;padding:12px"><p class="lbl">Approvals</p><p style="font:500 22px 'DM Mono',monospace;margin:6px 0 0">0</p></div></div><button type="button" class="btn" style="margin-top:14px">Try again</button></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">NO PERMISSION</p><div class="card" style="padding:22px;min-height:220px"><h2 class="h2">This needs Crawl operations</h2><p class="lbl" style="margin-top:8px;line-height:1.5">Your roles: Catalog and moderation. Ask the owner if you need this; the attempt was recorded.</p><a class="btn" href="StaffView.dc.html" style="margin-top:18px">Back to Jobs</a></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">LOCKED AFTER 15 IDLE MINUTES</p><div class="card" style="padding:22px;min-height:220px"><h2 class="h2">Admin mode locked</h2><p class="lbl" style="margin-top:8px;line-height:1.5">You were away for 15 minutes. This page stays where it was; enter a code to carry on.</p><label class="fl" for="st-code">Authenticator code</label><input id="st-code" class="fld" style="font-family:'DM Mono',monospace;letter-spacing:.3em" inputmode="numeric" maxlength="6" placeholder="••••••"><button type="button" class="btn pri" style="margin-top:12px">Unlock</button></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">TOO MANY WRONG CODES</p><div class="card" style="padding:22px;min-height:220px"><h2 class="h2">Unlocking is paused until 03:31 IST</h2><p class="lbl" style="margin-top:8px;line-height:1.5">5 wrong codes in a row. Every attempt was recorded. If this wasn’t you, sign out of every device from Account settings.</p><p style="font:500 34px 'DM Mono',monospace;margin:18px 0 0;color:#f5c451">14:52</p><p class="hint">minutes left</p></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">CHANGE SAVED</p><div class="card" style="padding:22px;min-height:220px"><div role="status" style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 16px;border-radius:12px;background:#3dd68c14;border:1px solid #3dd68c66;font-size:14px"><span><strong>Job hidden.</strong> It leaves the site within a minute.</span><button type="button" class="btn" style="min-height:36px">Undo</button></div><p class="lbl" style="margin-top:14px;line-height:1.5">Shown for 8 seconds at the top of the page, and kept in the audit trail. Undo restores it with the same reason.</p></div></section><section style="display:flex;flex-direction:column;gap:10px"><p class="eb" style="margin:0">CHANGE REFUSED</p><div class="card" style="padding:22px;min-height:220px"><div role="alert" style="padding:14px 16px;border-radius:12px;background:#ff8b9a14;border:1px solid #ff8b9a66;font-size:14px;line-height:1.5"><strong>That apply link can’t be used.</strong> It is on example-jobs.net, but the employer’s site is remotestar.io. Use a page on their site or their hiring-system board.</div><p class="lbl" style="margin-top:14px;line-height:1.5">The form keeps what you typed and puts the cursor on the field to fix.</p></div></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

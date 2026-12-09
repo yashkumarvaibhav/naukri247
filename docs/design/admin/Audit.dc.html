@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audit trail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101012}
+a{color:#ff7438;text-decoration:none}a:hover{color:#ff8f5a}
+.card{background:#18181b;border:1px solid #303035;border-radius:16px;padding:20px;box-sizing:border-box}
+.lbl{font-size:13px;color:#b4b4bc;margin:0}
+.eb{font:500 12px/1 'DM Mono',monospace;letter-spacing:.08em;color:#8a8a96;margin:0 0 12px}
+.h1{font:500 40px/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;margin:0}
+.h2{font:600 18px 'DM Sans',sans-serif;margin:0}
+.lead{color:#b4b4bc;margin:10px 0 24px;max-width:760px;line-height:1.5}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #8a8a96;background:transparent;color:#f4f4f5;font:500 14px 'DM Sans',sans-serif;cursor:pointer;box-sizing:border-box}
+.pri{background:#ff7438;border-color:#ff7438;color:#101012;font-weight:600}
+.fld{box-sizing:border-box;width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #8a8a96;background:#202024;color:#f4f4f5;font:400 14px 'DM Sans',sans-serif}
+.fl{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.hint{color:#8a8a96;font-size:12px;margin:4px 0 0}
+.chip{display:inline-block;font:500 12px/1 'DM Sans',sans-serif;padding:5px 9px;border-radius:999px;background:#202024;color:#b4b4bc;white-space:nowrap}
+.ok{background:#3dd68c1f;color:#3dd68c}.warn{background:#f5c4511f;color:#f5c451}.err{background:#ff8b9a1f;color:#ff8b9a}.info{background:#9dc2ff1f;color:#9dc2ff}
+th{font:500 12px 'DM Mono',monospace;letter-spacing:.06em;color:#8a8a96;text-align:left;padding:10px 14px;border-bottom:1px solid #303035;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #303035;font-size:14px;vertical-align:middle}
+.sr{position:absolute;left:-9999px}
+</style>
+</helmet>
+<div style="min-height:100vh;background:#101012;color:#f4f4f5;font-family:'DM Sans',sans-serif;font-size:15px">
+<dc-import name="Top" mode="open" hint-size="100%,72px"></dc-import>
+<div style="display:flex;flex-wrap:wrap;max-width:1680px;margin:0 auto">
+<div style="flex:1 1 220px;max-width:256px;border-right:1px solid #303035"><dc-import name="Nav" active="audit" role="owner" hint-size="256px,1140px"></dc-import></div>
+<main style="flex:999 1 560px;min-width:0;padding:32px 40px 56px;box-sizing:border-box">
+
+<p class="eb">OWNER · EXAMPLE DATA</p>
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+<div><h1 class="h1">Audit trail</h1><p class="lead" style="margin-bottom:0">Every admin action, allowed or refused, with who, when and why. Nothing here can be edited or deleted.</p></div>
+<button type="button" class="btn">Export CSV</button>
+</div>
+<form style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:24px 0 16px">
+<div style="flex:1 1 160px"><label class="fl" for="f-actor" style="margin-top:0">Person</label><select id="f-actor" class="fld"><option>Anyone</option><option>You (owner)</option><option>ri***@g***.com</option></select></div>
+<div style="flex:1 1 180px"><label class="fl" for="f-act" style="margin-top:0">Action</label><select id="f-act" class="fld"><option>Any action</option><option>Admin mode</option><option>Catalog</option><option>Crawl</option><option>Staff</option><option>Support</option></select></div>
+<div style="flex:1 1 140px"><label class="fl" for="f-from" style="margin-top:0">From</label><input id="f-from" class="fld" type="date" value="2026-12-03"></div>
+<div style="flex:1 1 140px"><label class="fl" for="f-to" style="margin-top:0">To</label><input id="f-to" class="fld" type="date" value="2026-12-10"></div>
+<button type="button" class="btn pri">Show</button>
+</form>
+<div style="overflow-x:auto;border:1px solid #303035;border-radius:16px;background:#18181b">
+<table style="width:100%;border-collapse:collapse">
+<thead><tr><th scope="col">WHEN (IST)</th><th scope="col">WHO</th><th scope="col">ACTION</th><th scope="col">TARGET</th><th scope="col">RESULT</th><th scope="col">REASON</th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<tr><td style="font-family:'DM Mono',monospace;white-space:nowrap">{{ r.at }}</td><td>{{ r.who }}</td><td>{{ r.act }}</td><td style="color:#b4b4bc">{{ r.target }}</td><td><span class="{{ r.cls }}">{{ r.out }}</span></td><td style="color:#b4b4bc;max-width:280px">{{ r.why }}</td></tr>
+</sc-for>
+</tbody></table></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><p class="hint">Newest first · 7 of 31 this week</p><button type="button" class="btn">Older</button></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const r = (at, who, act, target, out, why) => ({ at, who, act, target, out, why, cls: out === 'Done' ? 'chip ok' : out === 'Refused' ? 'chip warn' : 'chip err' });
+    return { rows: [
+      r('10 Dec 03:04', 'You', 'Hid a job', 'Project Technical support III', 'Done', 'Not a tech job: office support role.'),
+      r('10 Dec 02:59', 'You', 'Opened admin mode', '—', 'Done', '—'),
+      r('10 Dec 02:58', 'You', 'Opened admin mode', '—', 'Refused', 'Wrong code'),
+      r('09 Dec 22:10', 'ri***@g***.com', 'Proposed bulk hide', '14 jobs', 'Done', 'Agency reposts of employer jobs.'),
+      r('09 Dec 21:02', 'ri***@g***.com', 'Retried a board', 'Workday · 1 board', 'Done', 'Timed out in run 124.'),
+      r('09 Dec 18:40', 'su***@g***.com', 'Suspended an account', 'Account 12', 'Refused', 'Missing Support role'),
+      r('09 Dec 17:05', 'ri***@g***.com', 'Fixed an apply link', 'SDET 1 · RemoteStar', 'Failed', 'Evidence page was not on the employer domain.')
+    ] };
+  }
+}
+</script>
+</body>
+</html>

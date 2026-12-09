@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101012}
+a{color:#ff7438;text-decoration:none}a:hover{color:#ff8f5a}
+.card{background:#18181b;border:1px solid #303035;border-radius:16px;padding:20px}
+.lbl{font-size:13px;color:#b4b4bc;margin:0}
+.num{font:500 34px/1.1 'DM Mono',monospace;margin:10px 0 6px;color:#f4f4f5}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid #8a8a96;color:#f4f4f5;font-weight:500;font-size:14px}
+.btn:hover{border-color:#f4f4f5;color:#f4f4f5}
+.pri{background:#ff7438;border-color:#ff7438;color:#101012}.pri:hover{background:#ff8f5a;color:#101012}
+</style>
+</helmet>
+<div style="min-height:100vh;background:#101012;color:#f4f4f5;font-family:'DM Sans',sans-serif;font-size:15px">
+<dc-import name="Top" mode="open" hint-size="100%,72px"></dc-import>
+<div style="display:flex;flex-wrap:wrap;max-width:1680px;margin:0 auto">
+<div style="flex:1 1 220px;max-width:256px;border-right:1px solid #303035"><dc-import name="Nav" active="dashboard" role="owner" hint-size="256px,1140px"></dc-import></div>
+<main style="flex:999 1 560px;min-width:0;padding:32px 40px 56px;box-sizing:border-box">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px">
+<div>
+<p style="font:500 12px/1 'DM Mono',monospace;letter-spacing:.08em;color:#8a8a96;margin:0 0 12px">THURSDAY 10 DEC · UPDATED 03:15 IST</p>
+<h1 style="font:500 40px/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;margin:0">Dashboard</h1>
+<p style="color:#b4b4bc;margin:10px 0 0">Anything that needs you is at the top. Figures refresh every 5 minutes.</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px"><a class="btn" href="Crawl.dc.html">Crawl progress</a><a class="btn pri" href="CatalogJobs.dc.html">Open the catalog</a></div>
+</div>
+<h2 style="font:600 18px 'DM Sans',sans-serif;margin:0 0 12px">Needs you</h2>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:32px">
+<div class="card"><p class="lbl">Approvals waiting</p><p class="num">0</p><p class="lbl">Nothing to approve</p></div>
+<div class="card"><p class="lbl">Open job reports</p><p class="num">0</p><p class="lbl">No reports from users</p></div>
+<div class="card"><p class="lbl">Privacy requests</p><p class="num">0</p><p class="lbl">None received</p></div>
+<a class="card" href="#" style="border-color:#f5c45180;color:#f4f4f5"><p class="lbl">Board failures, last crawl</p><p class="num" style="color:#f5c451">1</p><p class="lbl" style="color:#f5c451">1 of 766 boards · Review →</p></a>
+</div>
+<h2 style="font:600 18px 'DM Sans',sans-serif;margin:0 0 12px">Site</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px">
+<div class="card"><p class="lbl">Published jobs</p><p class="num">10,707</p><p class="lbl">Open on the site now</p></div>
+<div class="card"><p class="lbl">Verified accounts</p><p class="num">3</p><p class="lbl"><span style="color:#3dd68c">+2</span> in the last 7 days · owner not counted</p></div>
+<div class="card"><p class="lbl">Next scheduled crawl</p><p class="num">05:30</p><p class="lbl">IST · crawl is running on schedule</p></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<section class="card" style="flex:2 1 420px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h2 style="font:600 18px 'DM Sans',sans-serif;margin:0">Last crawl · 9 Dec, 21:30 IST</h2><a href="Crawl.dc.html" style="font-size:14px">All runs →</a></div>
+<p class="lbl" style="margin-top:6px">Finished in 28 minutes. 765 boards OK, 1 failed.</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px">
+<div style="background:#202024;border-radius:12px;padding:14px"><p class="lbl">New jobs</p><p class="num" style="font-size:26px;color:#3dd68c">+123</p></div>
+<div style="background:#202024;border-radius:12px;padding:14px"><p class="lbl">Updated</p><p class="num" style="font-size:26px">192</p></div>
+<div style="background:#202024;border-radius:12px;padding:14px"><p class="lbl">Closed</p><p class="num" style="font-size:26px;color:#b4b4bc">67</p></div>
+</div>
+</section>
+<section class="card" style="flex:1 1 300px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2 style="font:600 18px 'DM Sans',sans-serif;margin:0">Recent admin actions</h2><a href="#" style="font-size:14px">Audit trail →</a></div>
+<div style="margin-top:18px;padding:22px;border:1px dashed #303035;border-radius:12px;color:#b4b4bc;font-size:14px;line-height:1.5">No admin actions yet. Every change made here is recorded with who, when and why.</div>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

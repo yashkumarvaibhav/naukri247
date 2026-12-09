@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin header</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&amp;family=DM+Mono:wght@400;500&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 28px;min-height:72px;box-sizing:border-box;border-bottom:1px solid #303035;background:#101012;color:#f4f4f5;font-family:'DM Sans',sans-serif">
+<div style="display:flex;align-items:center;gap:12px">
+<a href="Main.dc.html" style="font:600 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;color:#f4f4f5;text-decoration:none">naukri<span style="color:#ff7438;font-weight:500">24x7</span></a>
+<span style="font:500 12px/1 'DM Mono',monospace;letter-spacing:.06em;padding:6px 10px;border:1px solid #ff7438;border-radius:999px;color:#ff7438">ADMIN</span>
+<sc-if value="{{ staff }}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;color:#b4b4bc">Catalog and moderation</span></sc-if>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:14px">
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+<span style="color:#b4b4bc"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#3dd68c;margin-right:8px"></span>Admin mode open · locks 10:58 IST, or after 15 idle minutes</span>
+<a href="Unlock.dc.html" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid #8a8a96;color:#f4f4f5;text-decoration:none;font-weight:500">Lock now</a>
+</sc-if>
+<sc-if value="{{ locked }}" hint-placeholder-val="{{ false }}">
+<span style="color:#b4b4bc"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#8a8a96;margin-right:8px"></span>Admin mode locked</span>
+</sc-if>
+<a href="#" style="color:#d4d4d8;text-decoration:none">Account</a>
+<a href="#" style="color:#d4d4d8;text-decoration:none">Sign out</a>
+</div>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["open","locked","staff"],"default":"open"},"$preview":{"width":1440,"height":72}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mode = this.props.mode ?? 'open';
+    return { open: mode !== 'locked', locked: mode === 'locked', staff: mode === 'staff' };
+  }
+}
+</script>
+</body>
+</html>
