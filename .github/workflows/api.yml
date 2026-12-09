@@ -105,6 +105,7 @@ jobs:
           DATABASE_URL: postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test?sslmode=disable
       # api-role.sql includes the same file before migrate, when schema jobs is not
       # visible to the admin login. Apply it as the crawler after migrations 032 and 033.
+      # This step grants. Migration 033 creates the staff views.
       - name: Jobs owner grants the API the 032 catalog and crawl relations
         run: psql "$CI_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -f ops/api-catalog-grants.sql
         env:

@@ -3,6 +3,7 @@
 -- The API role never receives table-wide SELECT on jobs.jobs, jobs.boards,
 -- jobs.companies, or jobs.job_sources.
 -- Identity inserts from the API pass an explicit id. Do not grant sequence use.
+-- API CI applies this file as the crawler after migrate.
 \set ON_ERROR_STOP on
 DO $$
 DECLARE
