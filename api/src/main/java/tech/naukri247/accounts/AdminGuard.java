@@ -92,7 +92,7 @@ class AdminGuard {
                   !authenticator
                       && owner(session.user().id())
                       && consumeBackup(session.user().id(), code);
-              if (!authenticator && !backup) return Opened.refused();
+              if (!authenticator && !backup) return Opened.none();
               limits.adminUnlockSuccess(session.user().id());
               revokeRegular(accounts.db, UUID.fromString(session.id()));
               String token = accounts.crypto.token();
@@ -138,7 +138,7 @@ class AdminGuard {
       fail(request, session, "admin.session.open", "account", Long.toString(session.user().id()));
       throw new ApiError(403, "forbidden");
     }
-    if (opened.refused()) {
+    if (opened.token() == null) {
       limits.adminUnlockFail(session.user().id(), ip);
       fail(request, session, "admin.session.open", "account", Long.toString(session.user().id()));
       throw new ApiError(422, "invalid");
@@ -460,12 +460,8 @@ class AdminGuard {
   }
 
   record Opened(String token, Map<String, Object> body) {
-    static Opened refused() {
+    static Opened none() {
       return new Opened(null, null);
-    }
-
-    boolean refused() {
-      return token == null;
     }
   }
 }
