@@ -10,6 +10,10 @@
   because that admin cannot use the jobs schema. Migration 031 applies the grants.
 - JSON hashing uses the Jackson 3 mapper (`tools.jackson`). A failed unlock is `Opened.none()`,
   because a record cannot have a static method and an instance method with the same name.
+- API run `48218261089` on `f8c9b27` passed the Java suites and the API role proof. The same run
+  failed in the connected Worker step: `/admin` still treats `401 admin_mode_required` as signed
+  out, so the existing owner-dashboard browser checks do not see the AD-1 page. That page is owned
+  by `task/admin-suite-web`.
 
 ## What changed
 
