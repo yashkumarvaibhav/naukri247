@@ -42,26 +42,30 @@ const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string }> = {
   crawl_ops: { label: "Crawl operations", desc: "See runs and failures, retry a board, stop a crawl gracefully." },
 };
 
-const SETTING_META: Record<string, { label: string; desc: string; whenOn: string; whenOff: string }> = {
+const SETTING_META: Record<string, { uiKey: string; label: string; desc: string; whenOn: string; whenOff: string }> = {
   "jobs_activity.enabled": {
+    uiKey: "activity",
     label: "Jobs activity",
     desc: "Count daily and monthly active accounts for the dashboard. Only for people who agreed.",
     whenOn: "Starts counting activity for accounts that agreed.",
     whenOff: "Stops counting Jobs activity until turned back on.",
   },
   "digest.enabled": {
+    uiKey: "digest",
     label: "Email digests",
     desc: "Send job alert emails to people who turned them on.",
     whenOn: "Starts sending scheduled job alert email digests.",
     whenOff: "Stops all digest emails until turned back on.",
   },
   "pilot.invite_only_signup": {
+    uiKey: "invite-only",
     label: "Sign-up by invite only",
     desc: "New accounts need a pilot invite. Existing accounts are not affected.",
     whenOn: "From now on, sign-up asks for a pilot invite code.",
     whenOff: "Anyone can create a new account without a pilot invite.",
   },
   "announcements.enabled": {
+    uiKey: "banner",
     label: "Announcement banner",
     desc: "Show an approved announcement across the site.",
     whenOn: "Shows any active approved announcement on the site.",
@@ -733,9 +737,9 @@ export function renderInvite(options: { email: string; twoStepOn: boolean }): st
 export function renderDenied(session?: AdminSession | null, requiredRole?: string): string {
   const roles = session && session.roles.length > 0 ? roleText(session.roles) : "";
   const firstId = session ? (visibleNav(session)[0]?.id ?? "") : "";
-  const heading = requiredRole ? `This needs ${requiredRole}` : "This page isn't available";
-  const body = requiredRole && roles
-    ? `Your roles: ${roles}. Ask the owner if you need this; the attempt was recorded.`
+  const headingHtml = requiredRole ? `This needs ${esc(requiredRole)}` : "This page isn't available";
+  const bodyHtml = requiredRole && roles
+    ? `Your roles: ${esc(roles)}. Ask the owner if you need this; the attempt was recorded.`
     : "This page isn't available for this account.";
   const action = firstId
     ? `<p><a class="adm-btn" href="${sectionHref(firstId)}">Back to ${esc(ADMIN_SECTIONS.find((s) => s.id === firstId)?.label ?? "Admin")}</a></p>`
@@ -744,8 +748,8 @@ export function renderDenied(session?: AdminSession | null, requiredRole?: strin
       : "";
   return `<section class="adm-card" style="max-width:600px;margin:24px auto">
     <p class="adm-eb">ACCESS</p>
-    <h1 class="adm-h1">${esc(heading)}</h1>
-    <p class="adm-lead">${esc(body)}</p>
+    <h1 class="adm-h1">${headingHtml}</h1>
+    <p class="adm-lead">${bodyHtml}</p>
     ${action}
   </section>`;
 }
@@ -1215,7 +1219,7 @@ function renderSettingsSection(slot: Slot | undefined): string {
     const actionLabel = on ? "Turn off" : "Turn on";
     return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:18px 22px;border-bottom:1px solid var(--line)">
       <div style="flex:1 1 360px;min-width:0"><p style="margin:0;font-weight:600">${esc(meta.label)}</p><p class="adm-lbl" style="margin-top:4px;line-height:1.5">${esc(meta.desc)}</p></div>
-      <div style="display:flex;align-items:center;gap:12px"><span class="adm-chip ${on ? "ok" : ""}">${on ? "On" : "Off"}</span><button type="button" class="adm-btn" data-setting-pick="${esc(key)}" data-setting-next="${on ? "false" : "true"}" data-setting-label="${esc(`${actionLabel}: ${meta.label}`)}" data-setting-effect="${esc(on ? meta.whenOff : meta.whenOn)}">${esc(actionLabel)}</button></div>
+      <div style="display:flex;align-items:center;gap:12px"><span class="adm-chip ${on ? "ok" : ""}">${on ? "On" : "Off"}</span><button type="button" class="adm-btn" data-setting-pick="${esc(meta.uiKey)}" data-setting-next="${on ? "false" : "true"}" data-setting-label="${esc(`${actionLabel}: ${meta.label}`)}" data-setting-effect="${esc(on ? meta.whenOff : meta.whenOn)}">${esc(actionLabel)}</button></div>
     </div>`;
   }).join("");
 

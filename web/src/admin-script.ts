@@ -757,8 +757,10 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(setPick){
       var sf=document.getElementById("setting-toggle-form");
       if(sf){
+        var SETTING_MAP={activity:"jobs_activity.enabled",digest:"digest.enabled","invite-only":"pilot.invite_only_signup",banner:"announcements.enabled"};
+        var pickKey=setPick.getAttribute("data-setting-pick")||"";
         sf.hidden=false;
-        sf.querySelector('[name="key"]').value=setPick.getAttribute("data-setting-pick")||"";
+        sf.querySelector('[name="key"]').value=SETTING_MAP[pickKey]||pickKey;
         sf.querySelector('[name="value"]').value=setPick.getAttribute("data-setting-next")||"false";
         var sh2=sf.querySelector("h2"), sef=sf.querySelector("[data-setting-effect-text]");
         if(sh2)sh2.textContent=setPick.getAttribute("data-setting-label")||"Change setting";

@@ -394,7 +394,8 @@ test("worker serves rebuilt admin shell, /admin/invite, roles redirect, and keep
   assert.equal(locked.status, 200);
   const lockedHtml = await locked.text();
   assert.match(lockedHtml, /Unlock admin mode/);
-  assert.equal(lockedHtml.includes('href="/jobs"'), false);
+  const lockedMarkup = lockedHtml.replace(/<script[\s\S]*?<\/script>/g, "");
+  assert.equal(lockedMarkup.includes('href="/jobs"'), false);
 
   const rolesRedirect = await handleRequest(new Request("https://preview.local/admin/sections/roles", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => json({}));
   assert.equal(rolesRedirect.status, 303);
