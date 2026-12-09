@@ -184,10 +184,13 @@ func TestNextCrawlRespectsModeration(t *testing.T) {
 	}
 
 	if _, err := db.Exec(ctx, `
-		UPDATE jobs.job_moderation SET hidden = false, changed_at = clock_timestamp() WHERE job_id = $1;
+		UPDATE jobs.job_moderation SET hidden = false, changed_at = clock_timestamp() WHERE job_id = $1`, ids["hide"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
 		UPDATE jobs.board_quarantine
 		SET active = false, released_at = clock_timestamp()
-		WHERE board_id = $2`, ids["hide"], heldBoard); err != nil {
+		WHERE board_id = $1`, heldBoard); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicURL(t, db, ids["hide"], "https://jobs.ashbyhq.com/acme/hide")
