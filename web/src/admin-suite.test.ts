@@ -155,7 +155,7 @@ test("owner, each role, no role, lock, expiry and a failed read", async () => {
         "/api/admin/session": open(permissions),
         "/api/admin/privacy-requests": json({ items: [], next: null }),
         "/api/admin/catalog/jobs": json({ items: [], next: null }),
-        "/api/admin/crawl/status": json({ running: false, paused: false, boardsDone: 1, boardsTotal: 4, activity: "Idle", updatedAt: IDLE }),
+        "/api/admin/crawl/status": json({ running: false, paused: false, boardsDone: 1, boardsTotal: 4, activity: null, updatedAt: IDLE }),
       }),
     });
     assert.equal(page.kind, "page");
@@ -191,7 +191,6 @@ test("owner, each role, no role, lock, expiry and a failed read", async () => {
 });
 
 test("every section renders its controls from a mocked list", async () => {
-  const list = json({ items: [], next: null });
   const routes: Record<string, Response> = {
     "/api/admin/session": open([], true),
     "/api/admin/staff": json({ items: [{ accountId: 42, email: "ya***@g***.com", roles: ["support"], grantedAt: "2026-12-01T03:00:00.000Z" }], next: null }),
@@ -205,14 +204,27 @@ test("every section renders its controls from a mocked list", async () => {
     "/api/admin/accounts/42/email-events": json({ items: [{ id: "9c0b1a22-3d4e-4f5a-8b6c-7d8e9f0a1b2c", type: "verification", providerMessageId: "msg-1", status: "accepted", at: IDLE }], next: null }),
     "/api/admin/invites": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", email: "ya***@g***.com", expiresAt: ABSOLUTE, used: false, revoked: false }], next: null }),
     "/api/admin/privacy-requests": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", accountId: 42, type: "export", channel: "email", status: "received", recordedAt: IDLE, note: "hidden@example.test" }], next: null }),
-    "/api/admin/catalog/jobs": list,
-    "/api/admin/catalog/boards?state=quarantined": list,
-    "/api/admin/catalog/boards": list,
-    "/api/admin/catalog/reports": list,
-    "/api/admin/catalog/staged-sources": list,
-    "/api/admin/crawl/status": json({ running: true, paused: false, boardsDone: 2, boardsTotal: 9, activity: "Greenhouse", updatedAt: IDLE }),
-    "/api/admin/crawl/runs": json({ items: [{ id: "run-1", startedAt: IDLE, finishedAt: ABSOLUTE, status: "done", published: { new: 3, updated: 1, closed: 0 }, failures: [{ boardId: "board-1", boardName: "Example", reason: "timed out" }] }], next: null }),
-    "/api/admin/crawl/requests": list,
+    "/api/admin/catalog/jobs": json({ items: [{ id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible" }], next: "1042" }),
+    "/api/admin/catalog/jobs/1042": json({
+      id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "needs_review",
+      evidence: [{ label: "Apply link (greenhouse)", url: "https://boards.greenhouse.io/example/jobs/1042" }],
+      moderation: null,
+      override: { url: "https://example.com/apply", evidenceUrl: "https://example.com/jobs", needsReview: true, sourceApplyUrl: "https://boards.greenhouse.io/example/jobs/1042" },
+      reports: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", jobId: 1042, reason: "broken_link", status: "open", note: "hidden@example.test", resolution: null }],
+    }),
+    "/api/admin/catalog/boards?state=quarantined": json({ items: [{ id: 7, name: "example", company: "Example", platform: "greenhouse", state: "quarantined" }], next: null }),
+    "/api/admin/catalog/boards": json({ items: [{ id: 7, name: "example", company: "Example", platform: "greenhouse", state: "active" }], next: null }),
+    "/api/admin/catalog/boards/7": json({
+      id: 7, name: "example", company: "Example", platform: "greenhouse", state: "active",
+      verification: [{ label: "Board (greenhouse)", url: "https://boards.greenhouse.io/example" }],
+      recentRuns: [{ id: 18, at: IDLE, outcome: "ok", jobsNew: 3, jobsUpdated: 1, jobsClosed: 0 }],
+      failures: [],
+    }),
+    "/api/admin/catalog/reports": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", jobId: 1042, reason: "broken_link", status: "open", note: "hidden@example.test", resolution: null }], next: null }),
+    "/api/admin/catalog/staged-sources": json({ items: [{ id: 3, company: "Example", platform: "greenhouse", url: "https://boards.greenhouse.io/example", evidenceUrl: "https://example.com/careers", status: "staged" }], next: null }),
+    "/api/admin/crawl/status": json({ running: true, paused: false, boardsDone: 2, boardsTotal: 9, activity: IDLE, updatedAt: IDLE }),
+    "/api/admin/crawl/runs": json({ items: [{ id: 18, startedAt: IDLE, finishedAt: ABSOLUTE, status: "ok", published: { new: 3, updated: 1, closed: 0 }, failures: [{ boardId: 7, boardName: "Example example", reason: "timed out" }] }], next: null }),
+    "/api/admin/crawl/requests": json({ items: [{ id: 4, type: "retry_board", boardId: 7, status: "queued", reason: "Retry one board after a timeout", at: IDLE }], next: null }),
   };
   const sections = ["staff", "roles", "audit", "approvals", "controls", "settings", "announcements", "sessions", "backup-codes", "lookup", "invites", "privacy", "jobs", "boards", "reports", "quarantine", "staged", "bulk", "crawl", "runs", "failures", "changes", "requests"];
   for (const section of sections) {
@@ -259,6 +271,40 @@ test("every section renders its controls from a mocked list", async () => {
     assert.match(requests.main, /Queue retry/);
     assert.match(requests.main, /graceful stop/i);
     assert.match(requests.main, /Cancel request/);
+    assert.match(requests.main, /at most 10 requests/);
+    assert.match(requests.main, /refused for a minute/);
+    assert.match(requests.main, /retry_board/);
+  }
+  const jobs = await decideAdmin({ section: "jobs", fragment: false, query: new URLSearchParams("id=1042"), now: NOW, read: reader(routes) });
+  if (jobs.kind === "page") {
+    assert.match(jobs.main, /Platform engineer/);
+    assert.match(jobs.main, /needs_review/);
+    assert.match(jobs.main, /https:\/\/example\.com\/apply/);
+    assert.match(jobs.main, /12 to 2000 characters/);
+    assert.match(jobs.main, /maxlength="2000"/);
+    assert.equal(jobs.main.includes("hidden@example.test"), false);
+    assert.match(jobs.main, /broken_link/);
+  }
+  const boards = await decideAdmin({ section: "boards", fragment: false, query: new URLSearchParams("id=7"), now: NOW, read: reader(routes) });
+  if (boards.kind === "page") {
+    assert.match(boards.main, /Quarantine board/);
+    assert.match(boards.main, /Release board/);
+    assert.match(boards.main, /https:\/\/boards\.greenhouse\.io\/example/);
+  }
+  const quarantine = await decideAdmin({ section: "quarantine", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (quarantine.kind === "page") assert.match(quarantine.main, /quarantined/);
+  const staged = await decideAdmin({ section: "staged", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (staged.kind === "page") {
+    assert.match(staged.main, /Submit for enrollment/);
+    assert.match(staged.main, /name="token"/);
+    assert.match(staged.main, /name="wd"/);
+    assert.match(staged.main, /staged/);
+  }
+  const bulk = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(routes) });
+  if (bulk.kind === "page") {
+    assert.match(bulk.main, /500/);
+    assert.match(bulk.main, /does not change the catalog/);
+    assert.match(bulk.main, /name="targets"/);
   }
 });
 
@@ -316,6 +362,36 @@ test("step-up retries the write once and a second 428 stops", async () => {
     confirmed: false,
   }, { askCode: async () => "123456", fetch: async () => { throw new Error("must not send"); } });
   assert.equal(short.message, "Enter a reason of 10–500 characters.");
+  const invalid = await exchange({
+    url: "/api/admin/catalog/jobs/1042/apply-override",
+    method: "PUT",
+    body: { url: "http://example.test/apply", evidenceUrl: "https://example.test/jobs", reason: "Replace a broken apply link" },
+    reasonRequired: true,
+    reason: "Replace a broken apply link",
+    destructive: true,
+    confirmed: true,
+  }, { askCode: async () => "123456", fetch: async () => ({ status: 422, body: { code: "invalid" } }) });
+  assert.equal(invalid.message, "Check the details and try again. Nothing else was changed.");
+  const paused = await exchange({
+    url: "/api/admin/crawl/requests",
+    method: "POST",
+    body: { type: "retry_board", boardId: "7", reason: "Retry one board after a timeout" },
+    reasonRequired: true,
+    reason: "Retry one board after a timeout",
+    destructive: false,
+    confirmed: false,
+  }, { askCode: async () => "123456", fetch: async () => ({ status: 409, body: { code: "conflict" } }) });
+  assert.match(paused.message, /still here/);
+  const limited = await exchange({
+    url: "/api/admin/crawl/requests",
+    method: "POST",
+    body: { type: "graceful_stop", reason: "Stop the sweep after this board" },
+    reasonRequired: true,
+    reason: "Stop the sweep after this board",
+    destructive: false,
+    confirmed: false,
+  }, { askCode: async () => "123456", fetch: async () => ({ status: 429, body: { code: "rate_limited", retryAfter: 60 } }) });
+  assert.equal(limited.message, "Too many tries. Please wait 60 seconds before trying again.");
   const down = await exchange({
     url: "/api/admin/staff/invites",
     method: "POST",
