@@ -1,4 +1,5 @@
 import { ACCOUNT_SETTINGS_SCRIPT } from "./account-settings.ts";
+import { adminGetAllowed, adminWriteAllowed, suitePublicRoute } from "./admin-suite.ts";
 
 export interface AccountEnv { NAUKRI247_PUBLIC_ORIGIN?: string; NAUKRI247_API_ORIGIN?: string; NAUKRI247_GATEWAY_KEY?: string }
 const routes: Record<string, readonly string[]> = {
@@ -24,7 +25,6 @@ const routes: Record<string, readonly string[]> = {
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
   "/api/account/totp/finish": ["POST"], "/api/account/totp/disable": ["POST"], "/api/account/totp/recovery": ["POST"],
   "/api/auth/signout": ["POST"], "/api/account/profile-prompt": ["POST"], "/api/account/sessions": ["GET"],
-  "/api/admin/overview": ["GET"],
 };
 function unavailable(callback = false): Response {
   return new Response(callback ? null : JSON.stringify({ code: "unavailable" }), {
@@ -100,7 +100,8 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
   const origin = apiOrigin(env);
   const anonymous = anonymousRead(pathAndQuery);
   const ownerOverview = pathAndQuery === "/api/admin/overview";
-  if (origin === null || !(anonymous || ownerOverview || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
+  const adminRead = adminGetAllowed(pathAndQuery);
+  if (origin === null || !(anonymous || ownerOverview || adminRead || pathAndQuery.startsWith("/api/jobs") || pathAndQuery === "/api/tracker/suppressed")) return null;
   try {
     const headers = apiHeaders(request, env, anonymous ? [] : ["cookie"]);
     // The Worker asks for the Jobs activity section. The previous API ignores this header.
@@ -117,18 +118,30 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const trackerMethods = /^\/api\/tracker\/jobs\/[1-9][0-9]{0,17}$/.test(url.pathname) ? ["GET", "PUT"]
     : /^\/api\/tracker\/[a-f0-9-]{36}$/.test(url.pathname) ? ["GET", "PUT", "DELETE"]
     : /^\/api\/tracker\/[a-f0-9-]{36}\/(?:timeline\/[1-9][0-9]{0,9}|no-reply-dismissal)$/.test(url.pathname) ? ["PUT"] : [];
-  const methods = routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
+  const adminPath = url.pathname.startsWith("/api/admin");
+  const adminMethods = adminPath && request.method === "GET" && adminGetAllowed(url.pathname + url.search) ? ["GET"]
+    : adminPath && adminWriteAllowed(url.pathname, request.method) ? [request.method]
+    : suitePublicRoute(url.pathname, request.method) && url.search === "" ? [request.method]
+    : null;
+  const methods = adminMethods ?? routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+  const adminMutation = adminPath && request.method !== "GET" && request.method !== "HEAD";
+  const reportMutation = request.method === "POST" && /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/report$/.test(url.pathname);
+  if (adminMutation || reportMutation) {
+    const guard = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
+    if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers: guard });
+    if (adminMutation && request.headers.get("x-naukri247-admin") !== "1") return Response.json({ code: "csrf" }, { status: 403, headers: guard });
+  }
   if (url.pathname === "/api/matching/jobs" || ((tracker || url.pathname.startsWith("/api/search/") || /^\/api\/account(?:\/|$)/.test(url.pathname)) && request.method !== "GET")) {
     const headers = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers });
   }
   const origin = apiOrigin(env);
   if (origin === null) return unavailable(callback);
-  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "x-naukri247-usage-probe", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
+  const headers = apiHeaders(request, env, ["cookie", "content-type", "origin", "x-csrf-token", "x-naukri247-admin", "x-naukri247-usage-probe", "sec-purpose", "purpose", "x-purpose", "x-moz"]);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
-    const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : 8192;
+    const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : url.pathname.startsWith("/api/admin") ? 65536 : 8192;
     const reader = request.body.getReader();
     // A fixed buffer bounds memory even when an untrusted stream supplies tiny chunks.
     const buffer = new Uint8Array(limit); let length = 0;
@@ -143,7 +156,10 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
     const response = await upstream(new URL(url.pathname + url.search, origin), { method: request.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(15000) });
     if (callback && response.status !== 303) return unavailable(true);
     const out = new Headers({ "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
-    for (const name of ["content-type", "retry-after"]) { const value = response.headers.get(name); if (value) out.set(name, value); }
+    for (const name of ["content-type", "retry-after", "content-disposition"]) {
+      const value = response.headers.get(name);
+      if (value && value.length <= 200 && !/[\r\n]/.test(value)) out.set(name, value);
+    }
     for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);
     if (response.headers.has("location")) {
       const location = response.headers.get("location")!;

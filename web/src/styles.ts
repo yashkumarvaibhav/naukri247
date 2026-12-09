@@ -1,4 +1,6 @@
 export const SITE_CSS = `
+.announcement-banner { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.announcement-banner p { margin: 0; }
 .account-panel .privacy-consent { display:block; }
 .privacy-ending { white-space:nowrap; }
 .account-panel .privacy-consent a { display:inline; }
@@ -246,7 +248,7 @@ form[action="/theme"] { display: flex; flex-wrap: wrap; align-items: center; gap
 .btn.primary { background: var(--control); border-color: transparent; color: var(--peach-text); font-weight: 700; }
 .btn.primary:hover { background: var(--accent-soft); }
 .btn.tiny { min-height: 36px; padding: 0 12px; font-size: 14px; }
-a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible {
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   box-shadow: 0 0 0 4px var(--accent-glow);
@@ -1126,9 +1128,32 @@ export const ADMIN_CSS = `
   .signup-bar { width: 8px; max-width: 14px; height: calc(var(--n) / var(--max) * 100%); min-width: 0; min-height: 2px; }
   .signup-count { height: 16px; font-size: 11px; line-height: 16px; }
 }
+.admin-suite { max-width: 1120px; margin: clamp(4px, 3vw, 28px) auto 0; }
+.admin-label { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.admin-nav { display: flex; flex-wrap: wrap; gap: 18px 28px; margin: 12px 0 20px; }
+.admin-nav-group { min-width: min(100%, 180px); }
+.admin-nav-label { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.admin-nav ul { margin: 0; padding: 0; list-style: none; }
+.admin-nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.admin-nav a[aria-current="page"] { color: var(--accent); }
+.admin-form, .admin-field { display: grid; gap: 6px; min-width: 0; }
+.admin-form { max-width: 640px; margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.admin-field label, .admin-form legend { font-weight: 600; }
+.admin-form :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); font: 400 16px/1.4 "DM Sans", sans-serif; }
+.admin-form textarea { min-height: 88px; resize: vertical; }
+.admin-check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.admin-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.admin-table caption { text-align: left; font-weight: 600; margin-bottom: 8px; }
+.admin-table th, .admin-table td { padding: 8px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.admin-payload { max-height: 320px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); white-space: pre-wrap; }
+.admin-suite dialog { color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; width: min(480px, calc(100% - 24px)); padding: 16px; }
+.admin-suite dialog::backdrop { background: #10101288; }
 `;
 
 export const TRACKER_CSS = `
+.job-report { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.job-report form, .job-report .admin-field { display: grid; gap: 8px; }
+.job-report :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .job-tracker { margin: 0 0 14px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .tracker-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tracker-actions .btn { min-width: 0; min-height: 36px; white-space: normal; }
