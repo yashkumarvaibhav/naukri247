@@ -1,6 +1,6 @@
 # Catalog relevance repair — Stage 1
 
-Progress: the audit follow-up is on `task/catalog-relevance-repair`. Production holds, migrations, backfills, merges, and deploys are not done. CI links for this follow-up are filled after the new runs finish. The earlier green runs below cover the pre-audit tree only.
+Progress: the audit follow-up is on `task/catalog-relevance-repair` at `feccc8bf25dbb67bdd2ac475509f42be5cf5e1ad`. Production holds, migrations, backfills, merges, and deploys are not done. A later docs-only commit records the run links and does not start the path-filtered workflows.
 
 ## Result
 
@@ -41,9 +41,15 @@ The live titles and full descriptions were not stored in this repo. The bodies a
 
 `neighbors.jsonl` is a synthetic contrast set, separate from the 13 incidents and from the holdout. It keeps a clinical scheduling application with Java, Go, and Kubernetes; a machine-learning engineer whose duties are model training; and a credit-risk analyst. It drops a collections-shaped risk role and a settlement role whose requirements list Python, NumPy, and pandas.
 
-`holdout.jsonl` is an author-split synthetic regression. It was written with the classifier and does not measure generalization to employer-held-out real postings. `TestCatalogHoldout` prints `provenance=synthetic-author-split` and still uses the CR-6 bar. The incident line prints `provenance=production-shaped-synthetic`. The two numbers are reported separately. The measured scores for this follow-up are copied from the crawler log after CI.
+`holdout.jsonl` is an author-split synthetic regression. It was written with the classifier and does not measure generalization to employer-held-out real postings. `TestCatalogHoldout` prints `provenance=synthetic-author-split` and still uses the CR-6 bar. The incident line prints `provenance=production-shaped-synthetic`. The two numbers are reported separately.
 
-Pre-audit scores, on `26eb4c7` only: holdout precision 1.000, recall 1.000, domain accuracy 1.000, subdomain micro-F1 1.000. The 240-row benchmark was precision 1.000, recall 0.993, domain accuracy 0.993, subdomain micro-F1 0.953. Those numbers are not the follow-up result.
+On `feccc8b`, the crawler log printed:
+
+`holdout provenance=synthetic-author-split precision=1.000 recall=1.000 domain=1.000 subdomain_f1=1.000 keep_tp=9 keep_fp=0 keep_fn=0`
+
+`incidents provenance=production-shaped-synthetic rows=13 baseline_published=13`
+
+`benchmark precision=1.000 recall=0.993 domain=0.993 subdomain_f1=0.953 keep_tp=133 keep_fp=0 keep_fn=1 sub_tp=163 sub_fp=5 sub_fn=11`
 
 ## Role evidence contract for Stage 2
 
@@ -94,12 +100,11 @@ Do not use `reclassify` for this rollout. It deletes canonical jobs. Do not rest
 - Ops: `ops/verify-api-role.sql` selects both views and rejects any other jobs relation.
 - Web source: unchanged. The connected Worker checks run inside the API workflow. The web-only workflow is not applicable.
 
-Pre-audit runs, which do not cover this follow-up:
+Verified follow-up runs on `task/catalog-relevance-repair`:
 
-- Crawler `26eb4c77924ec897fd16de5ff8d20fa42c0e2f37`, [run 48194606556](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48194606556).
-- API `31311a43fb28a4f6202b84b5d3eeef5ae9816525`, [run 48191099261](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48191099261).
-- Ops `65fc010ca43af78b32d44fdcbeb9f437b3124cd1`, [run 48184069197](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48184069197).
-
-Follow-up runs: pending on the commit that contains this repair.
+- Crawler, including the holdout and benchmark lines above: `feccc8bf25dbb67bdd2ac475509f42be5cf5e1ad`, [run 48208052430](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48208052430).
+- API, including the outage fallback integration test, the publication-hold test, the API-role allowlist, and the connected Worker checks: `f986aadd51d7e895e2b9d5ef8046b6fb028e5f24`, [run 48207954844](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48207954844). `feccc8b` does not change `api/`, `web/`, or crawler migrations after that commit.
+- Ops: `2d9ef08b05f7eaa101cd24b0070b115dac67a396`, [run 48207145678](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48207145678). Later commits do not change `ops/`.
+- Web-only workflow: not applicable. Web source is unchanged.
 
 Laptop checks were edits and git only. The IIITD VPN was left disconnected. No local database, crawler, or test suite was run.
