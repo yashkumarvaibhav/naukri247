@@ -1548,7 +1548,8 @@ test("a signed-in owner is sent to admin and the public job preview stays put", 
   assert.equal(nav.includes(">Jobs<"), false);
   assert.equal(nav.includes(">Profile<"), false);
   assert.equal(nav.includes(">Tracker<"), false);
-  const signedOut = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, owner);
+  const signedOut = await get("/jobs/soft-paypal");
   assert.equal(signedOut.status, 200);
   assert.equal(signedOut.headers.get("location"), null);
+  assert.equal((await signedOut.text()).includes("SECRET"), false);
 });
