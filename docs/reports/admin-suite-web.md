@@ -6,7 +6,7 @@
 - `GET /api/admin/session` 404 still serves the existing owner dashboard, so this branch's API keeps working.
 - `401 admin_mode_required` opens the locked suite. It does not send a signed-in account to sign-in. `401 signed_out` still does.
 - 2026-12-09, from `web/` after `npm ci`: `npm test` 158 passed, `npm run typecheck` passed.
-- The connected browser check accepts a locked page (real session) or the denied page (session endpoint absent). It never shows owner metrics.
+- The connected browser check accepts a locked page (real session) or the denied page (session endpoint absent). It never shows owner metrics. When the suite is locked, the owner test enrolls a CI authenticator, enters that code, and then checks the overview in both themes.
 
 ## What changed
 
@@ -66,4 +66,3 @@ From `web/`: `npm ci`, then `npm test` and `npm run typecheck`. Browser admin sp
 
 - This branch's API still has no `/api/admin/session`. A 404 there keeps the owner dashboard. The core branch returns a locked session for a signed-in account, and this page shows that lock.
 - Catalog and crawl HTTP routes are wave 2, so those screens are still mocked.
-- The owner-dashboard browser check still expects the overview when the owner has only the regular session cookie. On the core API that visit is the locked suite until admin mode is unlocked.
