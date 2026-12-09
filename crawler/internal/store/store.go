@@ -393,24 +393,57 @@ type RunRecord struct {
 	Notes, Err             string
 	// CatalogRefresh is set by the crawl writer. SaveRun does not infer it.
 	CatalogRefresh bool
+	// Partial is a graceful stop: in-flight boards finished, later boards did not start.
+	Partial bool
+	// Boards holds per-board failures and published changes for this run.
+	Boards []RunBoard
 }
 
-// SaveRun inserts the summary. catalog_refreshed_at equals finished_at only when
-// the writer set CatalogRefresh; otherwise it stays null.
+// RunBoard is one board's outcome inside a crawl run.
+type RunBoard struct {
+	Company, Platform, Board, Outcome, Reason string
+	New, Updated, Closed                      int
+}
+
+// SaveRun inserts the summary and, when the writer supplied them, the per-board
+// failures and published changes. catalog_refreshed_at equals finished_at only
+// when the writer set CatalogRefresh; otherwise it stays null.
 func (s *Store) SaveRun(ctx context.Context, r RunRecord) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id int64
+	err = tx.QueryRow(ctx, `
 		WITH stamp AS (SELECT now() AS finished)
 		INSERT INTO jobs.crawl_runs (
 			started_at, finished_at, platform, board, boards_ok, boards_not_modified, boards_failed,
 			postings_seen, postings_kept, jobs_new, jobs_updated, jobs_expired, bytes_downloaded,
-			drop_location, drop_tech, duration_ms, notes, error, catalog_refreshed_at)
+			drop_location, drop_tech, duration_ms, notes, error, catalog_refreshed_at, partial)
 		SELECT $1, finished, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-			CASE WHEN $18 THEN finished ELSE NULL END
-		FROM stamp`,
+			CASE WHEN $18 THEN finished ELSE NULL END, $19
+		FROM stamp
+		RETURNING id`,
 		r.Started, r.Platform, r.Board, r.BoardsOK, r.BoardsNotModified, r.BoardsFailed,
 		r.Seen, r.Kept, r.New, r.Updated, r.Expired, r.Bytes, r.DropLocation, r.DropTech,
-		int(r.Duration.Milliseconds()), r.Notes, r.Err, r.CatalogRefresh)
-	return err
+		int(r.Duration.Milliseconds()), r.Notes, r.Err, r.CatalogRefresh, r.Partial).Scan(&id)
+	if err != nil {
+		return err
+	}
+	for _, b := range r.Boards {
+		if b.Outcome != "ok" && b.Outcome != "not_modified" && b.Outcome != "failed" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO jobs.crawl_run_boards (
+				run_id, company, platform, board, outcome, reason, jobs_new, jobs_updated, jobs_closed)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			id, b.Company, b.Platform, b.Board, b.Outcome, b.Reason, b.New, b.Updated, b.Closed); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func gzipText(s string) ([]byte, []byte) {

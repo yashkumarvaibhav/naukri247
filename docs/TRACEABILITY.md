@@ -3,6 +3,28 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## admin-suite-crawler — AS-6 and AS-7
+
+- **AS-6.** Migration `032_admin_catalog_crawl.sql` adds job moderation, apply-link overrides, board
+  quarantine and staged sources. `jobs.published_jobs_facts` is replaced in place: hidden jobs drop out,
+  a job drops out when every source sits on an active quarantine, and the served apply URL is the override
+  when one is stored. The outer `jobs.published_jobs` view is left untouched so a publication hold added
+  on another branch still applies. `noteApplyOverride` sets `needs_review` when a later crawl sees a
+  different source apply URL. Scheduled and targeted crawls skip quarantined boards and never request a
+  staged source. Source rows, canonical ids, absence counters and closure rows are not removed by a hide
+  or a skip.
+- **AS-7.** `jobs.crawl_runs.partial` and `jobs.crawl_run_boards` record each run, its board failures and
+  its published changes. `naukri247 controls` expires unclaimed requests after two hours, keeps at most
+  ten queued, refuses a fourth retry of one board on the same Asia/Kolkata day, and claims one row with
+  `FOR UPDATE SKIP LOCKED`. A live catalog lease defers the claim. `retry_board` uses the existing runner
+  and lease. A full crawl claims `graceful_stop` between boards, finishes boards already in flight, saves
+  a partial run and releases the lease. A scheduled run checks `jobs.admin_controls` before it starts; a
+  missing table is not a pause. The crawler role is granted `SELECT` on `admin_controls` only when that
+  table and role already exist. Wave 2 grants are listed in the task report and are not applied here.
+- **Tests.** `TestNextCrawlRespectsModeration`, `TestCrawlControls`, `TestRetryBoardWritesTheRun`,
+  `TestScheduledRunHonorsCrawlPause`, `TestGracefulStopFinishesTheBoardInFlight`.
+  [Task report](reports/admin-suite-crawler.md)
+
 ## admin-live-dau-mau — Jobs activity
 
 - **AD-2 / U-20.** `UsageActivity` and `UsageActivityController` store an account-level opt-in and one

@@ -1,0 +1,14 @@
+# Example only. Do not install or enable this timer. A one-shot `naukri247 controls`
+# claims at most one queued crawl request. The running crawl, not this timer,
+# observes graceful_stop between boards.
+
+[Unit]
+Description=naukri247 crawl control requests every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
