@@ -8,6 +8,11 @@ DO $$
 DECLARE
   owner name;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'jobs')
+     OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE') THEN
+    RAISE NOTICE 'catalog grants wait for the jobs schema';
+    RETURN;
+  END IF;
   IF to_regclass('jobs.job_moderation') IS NULL
      OR to_regclass('jobs.apply_link_overrides') IS NULL
      OR to_regclass('jobs.board_quarantine') IS NULL
