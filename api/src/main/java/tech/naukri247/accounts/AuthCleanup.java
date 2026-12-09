@@ -23,6 +23,14 @@ public class AuthCleanup {
     db.update("DELETE FROM app.account_step_up WHERE expires_at<=?", accounts.now());
     db.update("DELETE FROM app.account_totp_setup WHERE expires_at<=?", accounts.now());
     db.update("DELETE FROM app.sessions WHERE expires_at<=?", accounts.now());
+    db.update(
+        """
+        DELETE FROM jobs.admin_sessions
+        WHERE expires_at<=? OR idle_expires_at<=?
+           OR NOT EXISTS (SELECT 1 FROM app.sessions s WHERE s.id = regular_session_id)
+        """,
+        accounts.now(),
+        accounts.now());
     db.update("DELETE FROM app.auth_flows WHERE expires_at<=?", accounts.now());
     db.update(
         "DELETE FROM app.email_codes WHERE expires_at<=?",

@@ -14,6 +14,7 @@ public class JobsController {
   final Settings settings;
   final OutageCatalog outageCatalog;
   final MatchingJobs matching;
+  final Map<Long, long[]> reports = new java.util.concurrent.ConcurrentHashMap<>();
 
   JobsController(Jobs jobs, Settings settings, OutageCatalog outageCatalog, MatchingJobs matching) {
     this.jobs = jobs;
@@ -82,6 +83,53 @@ public class JobsController {
         .header("X-Naukri247-Snapshot-SHA256", copy.digest())
         .header("Vary", "Cookie")
         .body(copy.payload());
+  }
+
+  /**
+   * A signed-in report. The body is a reason and an optional note. Nothing from the posting is
+   * read.
+   */
+  @PostMapping("/{slug}/report")
+  Map<String, Object> report(
+      HttpServletRequest req, @PathVariable String slug, @RequestBody Map<String, Object> body) {
+    long user =
+        jobs.a.transaction(() -> jobs.a.session(AccountController.session(req), true).user().id());
+    admitReport(user);
+    if (!slug.matches("[1-9][0-9]{0,17}")) throw new ApiError(422, "invalid");
+    long jobId = Long.parseLong(slug);
+    String reason = body.get("reason") == null ? "" : body.get("reason").toString();
+    if (!Set.of("scam", "duplicate", "broken_link", "other").contains(reason))
+      throw new ApiError(422, "invalid");
+    String note = body.get("note") == null ? null : body.get("note").toString();
+    if (note != null && note.length() > 500) throw new ApiError(422, "invalid");
+    var found = jobs.a.db.queryForList("SELECT id FROM jobs.published_jobs WHERE id=?", jobId);
+    if (found.isEmpty()) throw new ApiError(404, "not_found");
+    var id = UUID.randomUUID();
+    jobs.a.db.update(
+        """
+        INSERT INTO jobs.job_reports(id, job_id, account_id, reason, note, created_at)
+        VALUES (?,?,?,?,?,?)
+        """,
+        id,
+        jobId,
+        user,
+        reason,
+        note == null || note.isBlank() ? null : note,
+        jobs.a.now());
+    return Map.of("id", id.toString(), "status", "received");
+  }
+
+  private void admitReport(long user) {
+    long now = jobs.a.clock.instant().getEpochSecond();
+    long minute = Math.floorDiv(now, 60);
+    long[] window =
+        reports.compute(
+            user,
+            (key, old) ->
+                old == null || old[0] != minute
+                    ? new long[] {minute, 1}
+                    : new long[] {minute, old[1] + 1});
+    if (window[1] > 10) throw new ApiError(429, "rate_limited", 60 - Math.floorMod(now, 60));
   }
 
   @ExceptionHandler(ApiError.class)

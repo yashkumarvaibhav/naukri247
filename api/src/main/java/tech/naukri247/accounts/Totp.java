@@ -117,6 +117,22 @@ public class Totp {
     return codes;
   }
 
+  /** Authenticator only. Account recovery codes stay on the account step-up path. */
+  boolean consumeAuthenticator(Accounts a, Map<String, Object> user, String input) {
+    long id = ((Number) user.get("id")).longValue();
+    String encrypted = (String) user.get("totp_secret_enc");
+    if (encrypted == null) return false;
+    long step =
+        verify(
+            decrypt(encrypted, "user:" + id),
+            input,
+            a.clock.instant(),
+            ((Number) user.get("last_totp_step")).longValue());
+    if (step < 0) return false;
+    a.db.update("UPDATE app.users SET last_totp_step=? WHERE id=?", step, id);
+    return true;
+  }
+
   boolean consumeFactor(Accounts a, Map<String, Object> user, String input) {
     long id = ((Number) user.get("id")).longValue();
     String encrypted = (String) user.get("totp_secret_enc");

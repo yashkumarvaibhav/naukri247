@@ -26,7 +26,7 @@ abstract class JobsIntegrationSupport {
     @Bean
     @Primary
     EmailSender quietSender() {
-      return (email, code) -> {};
+      return (email, code) -> EmailDeliveryLog.observe("accepted", null);
     }
 
     @Bean

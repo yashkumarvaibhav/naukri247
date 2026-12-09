@@ -12,13 +12,21 @@ public class AuthFlows {
   final Passwords passwords;
   final Totp totp;
   final AuthLimits limits;
+  final PilotInvites pilot;
 
-  AuthFlows(Accounts a, EmailCodes codes, Passwords passwords, Totp totp, AuthLimits limits) {
+  AuthFlows(
+      Accounts a,
+      EmailCodes codes,
+      Passwords passwords,
+      Totp totp,
+      AuthLimits limits,
+      PilotInvites pilot) {
     this.a = a;
     this.codes = codes;
     this.passwords = passwords;
     this.totp = totp;
     this.limits = limits;
+    this.pilot = pilot;
   }
 
   UUID uuid(String text) {
@@ -381,7 +389,8 @@ public class AuthFlows {
         });
   }
 
-  Accounts.Result finishSignup(String preauth, String id, boolean saved, boolean skip) {
+  Accounts.Result finishSignup(
+      String preauth, String id, boolean saved, boolean skip, String invite) {
     return a.transaction(
         () -> {
           var flow = flow(preauth, id);
@@ -417,6 +426,7 @@ public class AuthFlows {
                   username,
                   sub,
                   sub))) throw new ApiError(409, "signup_unavailable");
+          UUID held = pilot.hold(email, invite);
           long userId =
               a.db.queryForObject(
                   "INSERT INTO"
@@ -448,6 +458,7 @@ public class AuthFlows {
                 flow.get("id"));
           }
           a.db.update("DELETE FROM app.auth_flows WHERE id=?", flow.get("id"));
+          pilot.attach(held, userId);
           var session = a.issueSession(userId);
           return new Accounts.Result(200, a.view(session), session);
         });
@@ -647,6 +658,7 @@ public class AuthFlows {
               "UPDATE app.users SET password_hash=?,auth_version=auth_version+1 WHERE id=?",
               hash,
               userId);
+          AdminGuard.revokeAccount(a.db, userId);
           a.db.update("DELETE FROM app.sessions WHERE user_id=?", userId);
           a.db.update("DELETE FROM app.auth_flows WHERE id=?", flow.get("id"));
           a.log(userId, "password_reset");

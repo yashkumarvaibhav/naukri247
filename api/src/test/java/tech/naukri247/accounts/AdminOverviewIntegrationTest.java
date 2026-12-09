@@ -29,6 +29,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
   @Autowired JdbcTemplate db;
   @Autowired ConfigurableEnvironment environment;
   final Map<String, Object> ownerProperties = new HashMap<>();
+  final Map<String, String> adminCookies = new HashMap<>();
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -40,6 +41,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
           .addFirst(new MapPropertySource("admin-owner-test", ownerProperties));
     }
     ownerProperties.clear();
+    adminCookies.clear();
     clock.instant = FIXED;
     cleanup();
     assertEquals(LocalDate.of(2026, 12, 7), TODAY);
@@ -80,9 +82,11 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     String owner = ownerToken();
     var ordinary = insert("ordinary", FIXED, FIXED, "active");
     String ordinaryToken = accounts.transaction(() -> accounts.issueSession(ordinary)).token();
-    denied(ordinaryToken, "forbidden");
-    denied(get("/api/admin/overview?owner=1", ordinaryToken, ownerHeader()), "forbidden");
-    denied(request("GET", "/api/admin/overview", ordinaryToken, ownerHeader()), "forbidden");
+    denied(ordinaryToken, "admin_mode_required");
+    denied(get("/api/admin/overview?owner=1", ordinaryToken, ownerHeader()), "admin_mode_required");
+    denied(
+        request("GET", "/api/admin/overview", ordinaryToken, ownerHeader()), "admin_mode_required");
+    openAdmin(owner);
 
     for (String setting : new String[] {null, "", "nope", "0", "042", Long.toString(ordinary)}) {
       ownerSetting(setting);
@@ -105,6 +109,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     denied(renewed, "signed_out");
 
     String current = accounts.transaction(() -> accounts.issueSession(SyntheticOwner.ID)).token();
+    openAdmin(current);
     db.update(
         "UPDATE app.users SET last_login_at=? WHERE id=?",
         Timestamp.from(FIXED.minus(Duration.ofDays(400))),
@@ -441,6 +446,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
   }
 
   Map<String, Object> read(String token) throws Exception {
+    openAdmin(token);
     var response = get("/api/admin/overview", token);
     assertEquals(
         200,
@@ -476,7 +482,11 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
     if (method.equals("GET")) builder.GET();
     else builder.method(method, HttpRequest.BodyPublishers.ofString("{}"));
-    if (session != null) builder.header("Cookie", "__Host-naukri247_session=" + session);
+    if (session != null) {
+      String cookie = "__Host-naukri247_session=" + session;
+      if (adminCookies.containsKey(session)) cookie += "; n247_admin=" + adminCookies.get(session);
+      builder.header("Cookie", cookie);
+    }
     headers.forEach(builder::header);
     return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
   }
@@ -560,7 +570,17 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
             .collect(Collectors.joining(","));
   }
 
+  void openAdmin(String session) {
+    adminCookies.computeIfAbsent(session, token -> AdminTestSessions.mint(db, accounts, token));
+  }
+
   void cleanup() {
+    db.update(
+        """
+        DELETE FROM jobs.admin_sessions WHERE account_id=?
+          OR account_id IN (SELECT id FROM app.users WHERE email LIKE 'overview-%@example.test')
+        """,
+        SyntheticOwner.ID);
     db.update(
         "DELETE FROM app.auth_flows WHERE email LIKE 'overview-%@example.test' OR user_id=?",
         SyntheticOwner.ID);
