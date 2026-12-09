@@ -1,6 +1,6 @@
 # Catalog relevance repair — Stage 1
 
-Progress: implementation is on `task/catalog-relevance-repair`. Production holds, migrations, backfills, merges, and deploys are not done. CI links below are filled after the pushed commit's Actions runs.
+Progress: implementation is on `task/catalog-relevance-repair`. Production holds, migrations, backfills, merges, and deploys are not done. The measured runs are recorded below.
 
 ## Result
 
@@ -30,7 +30,9 @@ These rows are synthetic reconstructions from the reviewed production facts. The
 
 ## Holdout
 
-`crawler/internal/filter/testdata/catalog_relevance/holdout.jsonl` is separate from the 13 incidents. It contains software roles in healthcare and finance, application security, a junior software role, technical support, machine-learning training, a hardware role, an embedded hybrid, a reporting analyst that depends on Power BI / Tableau / SQL / Python duties, and seven scope drops. Each row records employer, dedup group, and whether the text is synthetic. `TestCatalogHoldout` uses the same precision, recall, domain accuracy, and subdomain micro-F1 definition as CR-6 and fails under 95% / 95% / 95% / 0.90. The measured line is the `holdout precision=...` line in the crawler test log for the pushed commit.
+`crawler/internal/filter/testdata/catalog_relevance/holdout.jsonl` is separate from the 13 incidents. It contains software roles in healthcare and finance, application security, a junior software role, technical support, machine-learning training, a hardware role, an embedded hybrid, a reporting analyst that depends on Power BI / Tableau / SQL / Python duties, and seven scope drops. Each row records employer, dedup group, and whether the text is synthetic. `TestCatalogHoldout` uses the same precision, recall, domain accuracy, and subdomain micro-F1 definition as CR-6 and fails under 95% / 95% / 95% / 0.90.
+
+Measured on commit `26eb4c7`: precision 1.000, recall 1.000, domain accuracy 1.000, subdomain micro-F1 1.000 (9 true keeps, 0 false keeps, 0 missed keeps). The labelled 240-row benchmark on the same run is precision 1.000, recall 0.993, domain accuracy 0.993, subdomain micro-F1 0.953.
 
 ## Role evidence contract for Stage 2
 
@@ -80,10 +82,11 @@ Do not use `reclassify` for this rollout. It deletes canonical jobs.
 - API: `JobsIntegrationTest.publicationHoldHidesEverySurfaceUntilACleanExport` and the API-role allowlist, which now includes `published_hold_revision`.
 - Web: no source change. Not applicable.
 
-CI for the final pushed SHA:
+Verified runs, all on `task/catalog-relevance-repair`:
 
-- Crawler: pending the Actions run.
-- API: pending the Actions run.
+- Crawler, including the holdout score line: commit `26eb4c77924ec897fd16de5ff8d20fa42c0e2f37`, [run 48194606556](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48194606556).
+- API, including the publication-hold integration test and the API-role check inside the suite: commit `31311a43fb28a4f6202b84b5d3eeef5ae9816525`, [run 48191099261](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48191099261). Commit `26eb4c7` does not change `api/`.
+- Ops role script: commit `65fc010ca43af78b32d44fdcbeb9f437b3124cd1`, [run 48184069197](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48184069197). `ops/verify-api-role.sql` is unchanged after that commit.
 - Web: not applicable.
 
 Laptop checks were edits and git only. The IIITD VPN was left disconnected. No local database, crawler, or test suite was run.
