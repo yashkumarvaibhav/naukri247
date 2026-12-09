@@ -2,7 +2,7 @@
 
 ## Progress
 
-- Branch `task/owner-admin-only`. The API is the guard (`313800e`). The Worker only routes.
+- Branch `task/owner-admin-only`. The API is the guard (`313800e`). The Worker only routes (`f63b3c3`).
 - No migration. No deploy. Nothing on Mudit's server.
 - CI: the api workflow (including the connected Worker step) and the web workflow on the branch tip.
   Run ids are added here once those runs finish.

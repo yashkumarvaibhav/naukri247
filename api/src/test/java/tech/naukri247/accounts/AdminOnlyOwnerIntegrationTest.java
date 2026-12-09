@@ -79,7 +79,7 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
     assertEquals(false, ordinaryMe.get("adminOnly"));
     assertEquals(false, staffMe.get("adminOnly"));
 
-    own(null);
+    clearOwner();
     assertEquals(false, json(send("GET", "/api/auth/me", owner.token, null)).get("adminOnly"));
     own("not-an-id");
     assertEquals(false, json(send("GET", "/api/auth/me", owner.token, null)).get("adminOnly"));
@@ -386,8 +386,13 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
         accounts.now());
   }
 
-  private void own(Long id) {
-    own(id == null ? null : Long.toString(id));
+  private void clearOwner() {
+    ownerProperties.clear();
+    System.clearProperty(OwnerId.PROPERTY);
+  }
+
+  private void own(long id) {
+    own(Long.toString(id));
   }
 
   private void own(String value) {
