@@ -18,9 +18,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Read-only jobs for signed-in users (D-068). The API login can only SELECT the crawler's
- * jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity, and jobs.published_matching_jobs
- * views. It has no rights on any underlying jobs table.
+ * Read-only jobs for signed-in users (D-068). Public reads use jobs.published_jobs,
+ * jobs.catalog_status, jobs.catalog_activity, and jobs.published_matching_jobs. Staff catalog reads
+ * use the separate catalog_admin views. This class does not read the underlying tables.
  */
 @Service
 public class Jobs {
