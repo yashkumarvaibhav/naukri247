@@ -53,6 +53,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     return finish(again||{status:0}, true);
   }
   if(globalThis.NAUKRI247_ADMIN_TEST==="1")globalThis.naukri247Admin={reasonOk:reasonOk,expiryKind:expiryKind,exchange:exchange};
+  var csrf="";
   var root=typeof document==="undefined"?null:document.querySelector("[data-admin-suite]");
   if(!root)return;
   var panel=document.getElementById("admin-panel");
@@ -172,8 +173,24 @@ export const ADMIN_SCRIPT = String.raw`(function(){
   async function postJson(url, body){
     return ioFetch(url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify(body)});
   }
+  async function accountCsrf(){
+    if(csrf)return csrf;
+    try{
+      var me=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}});
+      var data=await me.json();
+      if(data&&typeof data.csrf==="string")csrf=data.csrf;
+    }catch(e){csrf="";}
+    return csrf;
+  }
   async function ioFetch(url, init){
-    var response=await fetch(url,{method:init.method,credentials:"same-origin",cache:"no-store",headers:init.headers,body:init.body});
+    var headers={};
+    var supplied=init.headers||{};
+    for(var key in supplied)headers[key]=supplied[key];
+    if(init.method&&init.method!=="GET"&&init.method!=="HEAD"){
+      var token=await accountCsrf();
+      if(token)headers["x-csrf-token"]=token;
+    }
+    var response=await fetch(url,{method:init.method,credentials:"same-origin",cache:"no-store",headers:headers,body:init.body});
     var payload=null;
     try{payload=await response.json();}catch(e){payload=null;}
     return {status:response.status, body:payload};
