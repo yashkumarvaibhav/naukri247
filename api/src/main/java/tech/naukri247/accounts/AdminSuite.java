@@ -51,6 +51,63 @@ class AdminSuite {
     this.executors = Map.copyOf(map);
   }
 
+  Map<String, Object> summary(HttpServletRequest request) {
+    var ctx = guard.authorize(request, null, false, "admin.summary");
+    if (!ctx.owner && ctx.permissions.isEmpty()) guard.deny(ctx, "admin.summary", "role", "any");
+    var body = new LinkedHashMap<String, Object>();
+    if (ctx.allowed("approvals.decide")) {
+      Integer waiting =
+          accounts.db.queryForObject(
+              "SELECT count(*) FROM jobs.admin_approvals WHERE status='pending' AND expires_at > ?",
+              Integer.class,
+              accounts.now());
+      body.put("approvalsWaiting", waiting == null ? 0 : waiting);
+    }
+    if (ctx.allowed("catalog.reports.resolve")) {
+      Integer reports =
+          accounts.db.queryForObject(
+              "SELECT count(*) FROM jobs.job_reports WHERE status='open'", Integer.class);
+      body.put("openReports", reports == null ? 0 : reports);
+    }
+    if (ctx.allowed("privacy.record")
+        || ctx.allowed("privacy.fulfil")
+        || ctx.allowed("privacy.approve")) {
+      Integer privacy =
+          accounts.db.queryForObject(
+              "SELECT count(*) FROM jobs.privacy_requests WHERE status IN ('received', 'approved')",
+              Integer.class);
+      body.put("openPrivacyRequests", privacy == null ? 0 : privacy);
+    }
+    if (ctx.allowed("crawl.read") || ctx.allowed("dashboard.read")) {
+      var runs =
+          accounts.db.queryForList(
+              """
+              SELECT started_at, finished_at, boards_ok, boards_not_modified, boards_failed
+              FROM jobs.crawl_runs ORDER BY id DESC LIMIT 1
+              """);
+      long failed = 0;
+      long total = 0;
+      String endedAt = null;
+      if (!runs.isEmpty()) {
+        var run = runs.getFirst();
+        failed = AdminRows.num(run.get("boards_failed"));
+        total =
+            AdminRows.num(run.get("boards_ok"))
+                + AdminRows.num(run.get("boards_not_modified"))
+                + failed;
+        if (run.get("finished_at") != null)
+          endedAt = AdminRows.instant(run.get("finished_at")).toString();
+      }
+      body.put("lastRunFailedBoards", failed);
+      body.put("lastRunTotalBoards", total);
+      body.put("lastRunEndedAt", endedAt);
+      body.put("crawlScheduleIst", config.crawlScheduleIst);
+    } else if (ctx.allowed("controls.write") && !config.crawlScheduleIst.isEmpty()) {
+      body.put("crawlScheduleIst", config.crawlScheduleIst);
+    }
+    return body;
+  }
+
   Map<String, Object> staff(HttpServletRequest request) {
     guard.authorize(request, "staff.manage", false, "staff.list");
     var items =

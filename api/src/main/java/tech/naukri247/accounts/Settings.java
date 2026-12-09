@@ -1,6 +1,10 @@
 package tech.naukri247.accounts;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -9,6 +13,7 @@ public class Settings {
   final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
   final String resendKey, from, totpKey;
   final boolean production, emailAlertDelivery;
+  final List<String> crawlScheduleIst;
 
   public Settings(Environment env) {
     production = env.matchesProfiles("production");
@@ -70,6 +75,24 @@ public class Settings {
     emailAlertDelivery =
         env.getProperty("NAUKRI247_EMAIL_ALERT_DELIVERY", Boolean.class, false)
             && !resendKey.isBlank();
+    crawlScheduleIst = crawlSchedule(env.getProperty("NAUKRI247_CRAWL_SCHEDULE_IST", ""));
+  }
+
+  static List<String> crawlSchedule(String raw) {
+    if (raw == null || raw.isBlank()) return List.of();
+    var seen = new LinkedHashSet<String>();
+    for (String part : raw.split(",")) {
+      String trimmed = part.strip();
+      var matcher = java.util.regex.Pattern.compile("^(\\d{1,2}):([0-5]\\d)$").matcher(trimmed);
+      if (!matcher.matches()) continue;
+      int hour = Integer.parseInt(matcher.group(1));
+      int minute = Integer.parseInt(matcher.group(2));
+      if (hour < 0 || hour > 23) continue;
+      seen.add(String.format("%02d:%02d", hour, minute));
+    }
+    var sorted = new ArrayList<>(seen);
+    Collections.sort(sorted);
+    return List.copyOf(sorted);
   }
 
   String callback() {

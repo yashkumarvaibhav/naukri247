@@ -101,6 +101,11 @@ class AdminApi {
     return tx(() -> Map.of("backupCodes", guard.regenerateBackup(request)));
   }
 
+  @GetMapping("/summary")
+  Map<String, Object> summary(HttpServletRequest request) {
+    return tx(() -> suite.summary(request));
+  }
+
   @GetMapping("/staff")
   Map<String, Object> staff(HttpServletRequest request) {
     return tx(() -> suite.staff(request));

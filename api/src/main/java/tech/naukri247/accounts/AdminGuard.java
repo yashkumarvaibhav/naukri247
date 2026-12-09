@@ -99,12 +99,13 @@ class AdminGuard {
               UUID id = UUID.randomUUID();
               Instant now = accounts.clock.instant();
               Instant stepUpUntil = authenticator ? now.plus(STEP_UP) : null;
+              String deviceLabel = coarseDevice(request.getHeader("User-Agent"));
               accounts.db.update(
                   """
                   INSERT INTO jobs.admin_sessions(
                     id, token_hash, account_id, regular_session_id, created_at, last_seen_at,
-                    idle_expires_at, expires_at, step_up_until)
-                  VALUES (?,?,?,?,?,?,?,?,?)
+                    idle_expires_at, expires_at, step_up_until, device_label)
+                  VALUES (?,?,?,?,?,?,?,?,?,?)
                   """,
                   id,
                   Crypto.hash(token),
@@ -114,7 +115,8 @@ class AdminGuard {
                   accounts.now(),
                   Timestamp.from(now.plus(IDLE)),
                   Timestamp.from(now.plus(ABSOLUTE)),
-                  stepUpUntil == null ? null : Timestamp.from(stepUpUntil));
+                  stepUpUntil == null ? null : Timestamp.from(stepUpUntil),
+                  deviceLabel);
               List<String> backupCodes = null;
               if (owner(session.user().id())
                   && accounts.db.queryForObject(
@@ -180,7 +182,8 @@ class AdminGuard {
             .db
             .queryForList(
                 """
-                SELECT id, account_id, created_at, last_seen_at, idle_expires_at, expires_at
+                SELECT id, account_id, created_at, last_seen_at, idle_expires_at, expires_at,
+                       device_label
                 FROM jobs.admin_sessions
                 WHERE revoked_at IS NULL AND expires_at>? AND idle_expires_at>?
                 ORDER BY created_at DESC
@@ -199,6 +202,7 @@ class AdminGuard {
                       "idleExpiresAt", AdminRows.instant(row.get("idle_expires_at")).toString());
                   item.put("expiresAt", AdminRows.instant(row.get("expires_at")).toString());
                   item.put("current", ctx.adminSessionId.equals(AdminRows.uuid(row.get("id"))));
+                  item.put("device", row.get("device_label"));
                   return item;
                 })
             .toList();
@@ -451,6 +455,29 @@ class AdminGuard {
     body.put("expiresAt", ctx.expiresAt == null ? null : ctx.expiresAt.toString());
     body.put("stepUpUntil", ctx.stepUpUntil == null ? null : ctx.stepUpUntil.toString());
     return body;
+  }
+
+  static String coarseDevice(String userAgent) {
+    if (userAgent == null || userAgent.isBlank()) return null;
+    String ua = userAgent;
+    String browser;
+    if (ua.contains("Edg/") || ua.contains("Edge/")) browser = "Edge";
+    else if (ua.contains("OPR/") || ua.contains("Opera")) browser = "Opera";
+    else if (ua.contains("Firefox/")) browser = "Firefox";
+    else if (ua.contains("Chrome/") || ua.contains("Chromium/") || ua.contains("CriOS/"))
+      browser = "Chrome";
+    else if (ua.contains("Safari/")) browser = "Safari";
+    else browser = "Browser";
+
+    String os;
+    if (ua.contains("Android")) os = "Android";
+    else if (ua.contains("iPhone") || ua.contains("iPad") || ua.contains("iPod")) os = "iOS";
+    else if (ua.contains("Windows")) os = "Windows";
+    else if (ua.contains("Mac OS X") || ua.contains("Macintosh")) os = "macOS";
+    else if (ua.contains("Linux") || ua.contains("CrOS") || ua.contains("Ubuntu")) os = "Linux";
+    else os = "Unknown";
+
+    return browser + " · " + os;
   }
 
   private static String requestId(HttpServletRequest request) {

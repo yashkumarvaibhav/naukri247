@@ -36,6 +36,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   @Autowired AuthFlows flows;
   @Autowired AlertPublisher publisher;
   @Autowired UsageActivity usage;
+  @Autowired Totp totp;
   final Map<String, Object> ownerProperties = new HashMap<>();
   final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -111,6 +112,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 owner()),
             new Probe("backup", "POST", "/api/admin/backup-codes", "{}", owner()),
             new Probe("overview", "GET", "/api/admin/overview", null, owner()),
+            new Probe(
+                "summary",
+                "GET",
+                "/api/admin/summary",
+                null,
+                Set.of("owner", "support", "privacy", "catalog", "crawl_ops")),
             new Probe("staff", "GET", "/api/admin/staff", null, owner()),
             new Probe(
                 "invite",
@@ -618,6 +625,89 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(200, active.statusCode(), active.body());
     assertTrue(active.body().contains("Hello from naukri247"));
     assertFalse(active.body().contains(MARKER));
+  }
+
+  @Test
+  void summaryFiltersCountsByPermissionAndSessionStoresCoarseDevice() throws Exception {
+    var owner = actors.get("owner");
+    var catalog = actors.get("catalog");
+    var privacy = actors.get("privacy");
+    var crawlOps = actors.get("crawl_ops");
+
+    var ownerSummary =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/summary", owner.session, null, owner.admin).body());
+    assertTrue(ownerSummary.containsKey("approvalsWaiting"));
+    assertTrue(ownerSummary.containsKey("openReports"));
+    assertTrue(ownerSummary.containsKey("openPrivacyRequests"));
+    assertTrue(ownerSummary.containsKey("lastRunFailedBoards"));
+    assertTrue(ownerSummary.containsKey("lastRunTotalBoards"));
+    assertTrue(ownerSummary.containsKey("crawlScheduleIst"));
+
+    var catalogSummary =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/summary", catalog.session, null, catalog.admin).body());
+    assertTrue(catalogSummary.containsKey("openReports"));
+    assertFalse(catalogSummary.containsKey("approvalsWaiting"));
+    assertFalse(catalogSummary.containsKey("openPrivacyRequests"));
+    assertFalse(catalogSummary.containsKey("lastRunFailedBoards"));
+
+    var privacySummary =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/summary", privacy.session, null, privacy.admin).body());
+    assertTrue(privacySummary.containsKey("openPrivacyRequests"));
+    assertFalse(privacySummary.containsKey("approvalsWaiting"));
+    assertFalse(privacySummary.containsKey("openReports"));
+
+    var crawlSummary =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/summary", crawlOps.session, null, crawlOps.admin).body());
+    assertTrue(crawlSummary.containsKey("lastRunFailedBoards"));
+    assertFalse(crawlSummary.containsKey("approvalsWaiting"));
+
+    assertEquals(
+        "Chrome · Linux",
+        AdminGuard.coarseDevice(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"));
+    assertEquals(
+        "Safari · macOS",
+        AdminGuard.coarseDevice(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15"
+                + " Version/17.0 Safari/605.1.15"));
+    assertEquals(
+        List.of("05:30", "13:30", "21:30"),
+        Settings.crawlSchedule("21:30, 5:30, bad, 13:30"));
+
+    String secret = totp.secret();
+    db.update(
+        "UPDATE app.users SET totp_secret_enc=?, totp_enabled_at=?, last_totp_step=-1 WHERE id=?",
+        totp.encrypt(secret, "user:" + owner.id),
+        accounts.now(),
+        owner.id);
+    String otp = Totp.code(secret, clock.instant().getEpochSecond() / 30);
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/admin/session"))
+            .header("Cookie", "__Host-naukri247_session=" + owner.session)
+            .header("Origin", "https://naukri247.test")
+            .header("Content-Type", "application/json")
+            .header("X-CSRF-Token", accounts.csrf(owner.session))
+            .header("X-Naukri247-Admin", "1")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"" + otp + "\"}"))
+            .build();
+    var unlocked = http.send(request, HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, unlocked.statusCode(), unlocked.body());
+    String token =
+        unlocked.headers().firstValue("Set-Cookie").orElse("").split(";")[0].split("=", 2)[1];
+    var listed =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/sessions", owner.session, null, token).body());
+    var items = (List<?>) listed.get("items");
+    assertTrue(
+        items.stream()
+            .anyMatch(item -> "Chrome · Linux".equals(((Map<?, ?>) item).get("device"))));
 
     var recorded =
         send(
