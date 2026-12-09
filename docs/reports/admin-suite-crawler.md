@@ -8,7 +8,7 @@
 - `naukri247 controls` claims one request. A running crawl observes `graceful_stop` between boards. A scheduled run checks `crawl_scheduled` at start. A missing `admin_controls` table is not a pause.
 - Example timer is `ops/examples/naukri247-controls.timer`. It is not installed.
 - Not merged, not deployed, production untouched, Mudit's server not contacted.
-- CI: the race suite runs on the push of this branch. Local checks were `gofmt`, `go vet`, compile of the crawler tests, and the two database-free crawl tests.
+- CI run 48210404367 failed in `go test`: the migration list omitted 032, and leftover `job_closures` rows survived reset because that table has no foreign key to `jobs.jobs`. Both are fixed. The green run is recorded below once it finishes.
 
 ## What changed
 
@@ -96,6 +96,8 @@ On the laptop, from `crawler/`:
 - `go test -count=1 -timeout 60s -run 'TestScheduledRunHonorsCrawlPause|TestGracefulStopFinishesTheBoardInFlight' ./internal/crawl/` — pass
 
 The database tests are `TestNextCrawlRespectsModeration`, `TestCrawlControls`, and `TestRetryBoardWritesTheRun`. They skip without `DATABASE_URL`. They were not run on this machine. GitHub Actions runs `go vet`, `staticcheck`, `gosec`, `govulncheck`, and `go test -race` against Postgres 18.
+
+Run 48210404367 reached those linters clean and failed the race tests: `crawlerMigrationVersions` did not include 032, and `TestNextCrawlRespectsModeration` saw three old closure rows. Reset now truncates `jobs.job_closures`.
 
 ## Open points
 
