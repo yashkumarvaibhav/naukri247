@@ -1,6 +1,5 @@
 package tech.naukri247.accounts;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -16,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Owner controls and support actions. Catalog executors are registered in wave 2. */
 @Service
@@ -28,7 +28,7 @@ class AdminSuite {
   private final EmailSender sender;
   private final Settings config;
   private final Map<String, ApprovalExecutor> executors;
-  private final ObjectMapper json = new ObjectMapper();
+  private final JsonMapper json = JsonMapper.builder().build();
 
   AdminSuite(
       Accounts accounts,
@@ -96,7 +96,8 @@ class AdminSuite {
             Integer.class,
             email,
             accounts.now());
-    if (pending != null && pending > 0) failed(ctx, "staff.invite", "account", Long.toString(accountId), reason);
+    if (pending != null && pending > 0)
+      failed(ctx, "staff.invite", "account", Long.toString(accountId), reason);
     String token = accounts.crypto.token();
     UUID id = UUID.randomUUID();
     Instant expires = accounts.clock.instant().plus(Duration.ofDays(7));
@@ -141,8 +142,18 @@ class AdminSuite {
   Map<String, Object> acceptInvite(HttpServletRequest request, Map<String, Object> body) {
     if (!"1".equals(request.getHeader("X-Naukri247-Admin"))) throw new ApiError(403, "csrf");
     var session = accounts.session(Security.cookie(request, "__Host-naukri247_session"), true);
-    var ctx = new AdminContext(
-        session, null, guard.owner(session.user().id()), List.of(), java.util.Set.of(), true, null, null, null, UUID.randomUUID().toString());
+    var ctx =
+        new AdminContext(
+            session,
+            null,
+            guard.owner(session.user().id()),
+            List.of(),
+            java.util.Set.of(),
+            true,
+            null,
+            null,
+            null,
+            UUID.randomUUID().toString());
     String token = body == null || body.get("token") == null ? "" : body.get("token").toString();
     Boolean twoStep =
         accounts.db.queryForObject(
@@ -150,12 +161,20 @@ class AdminSuite {
             Boolean.class,
             session.user().id());
     if (!Boolean.TRUE.equals(twoStep)) {
-      audit.terminal(ctx, "staff.invite.accept", "account", Long.toString(session.user().id()), null, Map.of(), "failed");
+      audit.terminal(
+          ctx,
+          "staff.invite.accept",
+          "account",
+          Long.toString(session.user().id()),
+          null,
+          Map.of(),
+          "failed");
       throw new ApiError(403, "forbidden");
     }
     var rows =
         accounts.db.queryForList(
-            "SELECT * FROM jobs.admin_staff_invites WHERE token_hash=? FOR UPDATE", Crypto.hash(token));
+            "SELECT * FROM jobs.admin_staff_invites WHERE token_hash=? FOR UPDATE",
+            Crypto.hash(token));
     if (rows.isEmpty()) {
       audit.terminal(ctx, "staff.invite.accept", "staff_invite", null, null, Map.of(), "failed");
       throw new ApiError(422, "invalid");
@@ -165,7 +184,14 @@ class AdminSuite {
         || row.get("cancelled_at") != null
         || !AdminRows.instant(row.get("expires_at")).isAfter(accounts.clock.instant())
         || !session.user().email().equals(row.get("email"))) {
-      audit.terminal(ctx, "staff.invite.accept", "staff_invite", row.get("id").toString(), null, Map.of(), "failed");
+      audit.terminal(
+          ctx,
+          "staff.invite.accept",
+          "staff_invite",
+          row.get("id").toString(),
+          null,
+          Map.of(),
+          "failed");
       throw new ApiError(422, "invalid");
     }
     var roles = new LinkedHashSet<>(AdminRows.texts(row.get("roles")));
@@ -218,7 +244,8 @@ class AdminSuite {
             accountId);
     if (n != 1) failed(ctx, "staff.roles", "account", Long.toString(accountId), reason);
     AdminGuard.revokeAccount(accounts.db, accountId);
-    audit.ok(ctx, "staff.roles", "account", Long.toString(accountId), reason, Map.of("roles", roles));
+    audit.ok(
+        ctx, "staff.roles", "account", Long.toString(accountId), reason, Map.of("roles", roles));
   }
 
   void removeStaff(HttpServletRequest request, long accountId, Map<String, Object> body) {
@@ -262,13 +289,16 @@ class AdminSuite {
     var ctx = guard.authorize(request, null, false, "approvals.read");
     expireApprovals();
     var row = oneApproval(id);
-    if (!ctx.allowed("approvals.decide") && AdminRows.num(row.get("proposed_by")) != ctx.accountId())
+    if (!ctx.allowed("approvals.decide")
+        && AdminRows.num(row.get("proposed_by")) != ctx.accountId())
       guard.deny(ctx, "approvals.read", "approval", id);
     return approvalView(row);
   }
 
   void decide(HttpServletRequest request, String id, boolean approve, Map<String, Object> body) {
-    var ctx = guard.authorize(request, "approvals.decide", true, approve ? "approvals.approve" : "approvals.reject");
+    var ctx =
+        guard.authorize(
+            request, "approvals.decide", true, approve ? "approvals.approve" : "approvals.reject");
     String action = approve ? "approvals.approve" : "approvals.reject";
     String reason = guard.reason(ctx, body, action);
     var row = oneApproval(id);
@@ -297,13 +327,15 @@ class AdminSuite {
     }
     var executor = executors.get(row.get("type").toString());
     if (executor == null) {
-      audit.terminal(ctx, action, "approval", id, reason, Map.of("type", row.get("type")), "failed");
+      audit.terminal(
+          ctx, action, "approval", id, reason, Map.of("type", row.get("type")), "failed");
       throw new ApiError(409, "conflict");
     }
     try {
       executor.execute(readPayload(row.get("payload")), accounts.now());
     } catch (ApiError e) {
-      audit.terminal(ctx, action, "approval", id, reason, Map.of("type", row.get("type")), "failed");
+      audit.terminal(
+          ctx, action, "approval", id, reason, Map.of("type", row.get("type")), "failed");
       throw e;
     }
     int n =
@@ -318,7 +350,13 @@ class AdminSuite {
             reason,
             AdminRows.uuid(row.get("id")));
     if (n != 1) failed(ctx, action, "approval", id, reason);
-    audit.ok(ctx, action, "approval", id, reason, Map.of("type", row.get("type"), "sha256", row.get("payload_sha256")));
+    audit.ok(
+        ctx,
+        action,
+        "approval",
+        id,
+        reason,
+        Map.of("type", row.get("type"), "sha256", row.get("payload_sha256")));
   }
 
   Map<String, Object> controls(HttpServletRequest request) {
@@ -360,9 +398,7 @@ class AdminSuite {
     for (String key : AdminFlags.KEYS) {
       var item = new LinkedHashMap<String, Object>();
       item.put("key", key);
-      item.put(
-          "value",
-          stored.containsKey(key) ? stored.get(key) : AdminFlags.defaults().get(key));
+      item.put("value", stored.containsKey(key) ? stored.get(key) : AdminFlags.defaults().get(key));
       items.add(item);
     }
     return page(items);
@@ -395,8 +431,10 @@ class AdminSuite {
     if (!ctx.allowed("announcements.draft") && !ctx.allowed("announcements.approve"))
       guard.deny(ctx, "announcements.list", "announcement", null);
     return page(
-        accounts.db
-            .queryForList("SELECT * FROM jobs.admin_announcements ORDER BY created_at DESC LIMIT 50")
+        accounts
+            .db
+            .queryForList(
+                "SELECT * FROM jobs.admin_announcements ORDER BY created_at DESC LIMIT 50")
             .stream()
             .map(AdminSuite::announcementView)
             .toList());
@@ -426,19 +464,31 @@ class AdminSuite {
     var ctx = guard.authorize(request, "announcements.draft", false, "announcements.submit");
     String reason = guard.reason(ctx, body, "announcements.submit");
     var row = oneAnnouncement(id);
-    if (!"draft".equals(row.get("status"))) failed(ctx, "announcements.submit", "announcement", id, reason);
+    if (!"draft".equals(row.get("status")))
+      failed(ctx, "announcements.submit", "announcement", id, reason);
     var payload = new LinkedHashMap<String, Object>();
     payload.put("announcementId", id);
     payload.put("body", row.get("body"));
     payload.put("linkPath", row.get("link_path"));
-    payload.put("startsAt", row.get("starts_at") == null ? null : AdminRows.instant(row.get("starts_at")).toString());
-    payload.put("endsAt", row.get("ends_at") == null ? null : AdminRows.instant(row.get("ends_at")).toString());
+    payload.put(
+        "startsAt",
+        row.get("starts_at") == null ? null : AdminRows.instant(row.get("starts_at")).toString());
+    payload.put(
+        "endsAt",
+        row.get("ends_at") == null ? null : AdminRows.instant(row.get("ends_at")).toString());
     UUID approvalId = queue(ctx, "announcement", payload, reason);
     accounts.db.update(
-        "UPDATE jobs.admin_announcements SET status='pending', approval_id=? WHERE id=? AND status='draft'",
+        "UPDATE jobs.admin_announcements SET status='pending', approval_id=? WHERE id=? AND"
+            + " status='draft'",
         approvalId,
         AdminRows.uuid(row.get("id")));
-    audit.ok(ctx, "announcements.submit", "announcement", id, reason, Map.of("approvalId", approvalId.toString()));
+    audit.ok(
+        ctx,
+        "announcements.submit",
+        "announcement",
+        id,
+        reason,
+        Map.of("approvalId", approvalId.toString()));
   }
 
   void endAnnouncement(HttpServletRequest request, String id, Map<String, Object> body) {
@@ -486,11 +536,15 @@ class AdminSuite {
     var ctx = guard.authorize(request, "accounts.lookup", false, "accounts.lookup");
     if ((email == null) == (id == null)) failed(ctx, "accounts.lookup", "account", null, null);
     Map<String, Object> user =
-        email != null
-            ? findEmail(ctx, Accounts.email(email))
-            : findId(ctx, accountId(id, ctx));
+        email != null ? findEmail(ctx, Accounts.email(email)) : findId(ctx, accountId(id, ctx));
     guard.protect(ctx, AdminRows.num(user.get("id")), "accounts.lookup");
-    audit.ok(ctx, "accounts.lookup", "account", user.get("id").toString(), null, Map.of("email", AdminPermissions.maskEmail((String) user.get("email"))));
+    audit.ok(
+        ctx,
+        "accounts.lookup",
+        "account",
+        user.get("id").toString(),
+        null,
+        Map.of("email", AdminPermissions.maskEmail((String) user.get("email"))));
     return accountView(user);
   }
 
@@ -498,7 +552,8 @@ class AdminSuite {
     var ctx = guard.authorize(request, "accounts.lookup", false, "accounts.email_events");
     guard.protect(ctx, accountId, "accounts.email_events");
     var items =
-        accounts.db
+        accounts
+            .db
             .queryForList(
                 """
                 SELECT id, type, provider_message_id, status, at
@@ -522,7 +577,9 @@ class AdminSuite {
   }
 
   void resendVerification(HttpServletRequest request, long accountId, Map<String, Object> body) {
-    var ctx = guard.authorize(request, "accounts.verification.resend", false, "accounts.verification.resend");
+    var ctx =
+        guard.authorize(
+            request, "accounts.verification.resend", false, "accounts.verification.resend");
     String reason = guard.reason(ctx, body, "accounts.verification.resend");
     guard.protect(ctx, accountId, "accounts.verification.resend");
     var user = requireUser(accountId);
@@ -534,29 +591,41 @@ class AdminSuite {
               sender.sendText(
                   (String) user.get("email"),
                   "Your naukri247 email",
-                  "Your naukri247 account email is confirmed. If you did not ask for this, you can ignore it."));
+                  "Your naukri247 account email is confirmed. If you did not ask for this, you can"
+                      + " ignore it."));
     } catch (RuntimeException e) {
-      audit.terminal(ctx, "accounts.verification.resend", "account", Long.toString(accountId), reason, Map.of(), "failed");
+      audit.terminal(
+          ctx,
+          "accounts.verification.resend",
+          "account",
+          Long.toString(accountId),
+          reason,
+          Map.of(),
+          "failed");
       throw new ApiError(503, "email_unavailable");
     }
-    audit.ok(ctx, "accounts.verification.resend", "account", Long.toString(accountId), reason, Map.of());
+    audit.ok(
+        ctx, "accounts.verification.resend", "account", Long.toString(accountId), reason, Map.of());
   }
 
   void revokeSessions(HttpServletRequest request, long accountId, Map<String, Object> body) {
-    var ctx = guard.authorize(request, "accounts.sessions.revoke", false, "accounts.sessions.revoke");
+    var ctx =
+        guard.authorize(request, "accounts.sessions.revoke", false, "accounts.sessions.revoke");
     String reason = guard.reason(ctx, body, "accounts.sessions.revoke");
     guard.protect(ctx, accountId, "accounts.sessions.revoke");
     requireUser(accountId);
     accounts.db.update("DELETE FROM app.sessions WHERE user_id=?", accountId);
     AdminGuard.revokeAccount(accounts.db, accountId);
-    audit.ok(ctx, "accounts.sessions.revoke", "account", Long.toString(accountId), reason, Map.of());
+    audit.ok(
+        ctx, "accounts.sessions.revoke", "account", Long.toString(accountId), reason, Map.of());
   }
 
   void suspend(HttpServletRequest request, long accountId, Map<String, Object> body) {
     var ctx = guard.authorize(request, "accounts.suspend", false, "accounts.suspend");
     String reason = guard.reason(ctx, body, "accounts.suspend");
     guard.protect(ctx, accountId, "accounts.suspend");
-    if (guard.owner(accountId)) guard.deny(ctx, "accounts.suspend", "account", Long.toString(accountId));
+    if (guard.owner(accountId))
+      guard.deny(ctx, "accounts.suspend", "account", Long.toString(accountId));
     requireUser(accountId);
     Instant until = body.get("until") == null ? null : parseTime(body.get("until").toString());
     accounts.db.update(
@@ -603,8 +672,10 @@ class AdminSuite {
   Map<String, Object> invites(HttpServletRequest request) {
     guard.authorize(request, "invites.pilot", false, "invites.list");
     return page(
-        accounts.db
-            .queryForList("SELECT * FROM jobs.admin_pilot_invites ORDER BY created_at DESC LIMIT 50")
+        accounts
+            .db
+            .queryForList(
+                "SELECT * FROM jobs.admin_pilot_invites ORDER BY created_at DESC LIMIT 50")
             .stream()
             .map(
                 row -> {
@@ -628,7 +699,10 @@ class AdminSuite {
     String reason = guard.reason(ctx, body, "invites.create");
     int days;
     try {
-      days = body.get("expiresInDays") instanceof Number n ? n.intValue() : Integer.parseInt(body.get("expiresInDays").toString());
+      days =
+          body.get("expiresInDays") instanceof Number n
+              ? n.intValue()
+              : Integer.parseInt(body.get("expiresInDays").toString());
     } catch (Exception e) {
       failed(ctx, "invites.create", "pilot_invite", null, reason);
       throw new ApiError(422, "invalid");
@@ -677,10 +751,13 @@ class AdminSuite {
 
   Map<String, Object> privacy(HttpServletRequest request) {
     var ctx = guard.authorize(request, null, false, "privacy.list");
-    if (!ctx.allowed("privacy.record") && !ctx.allowed("privacy.fulfil") && !ctx.allowed("privacy.approve"))
+    if (!ctx.allowed("privacy.record")
+        && !ctx.allowed("privacy.fulfil")
+        && !ctx.allowed("privacy.approve"))
       guard.deny(ctx, "privacy.list", "privacy_request", null);
     return page(
-        accounts.db
+        accounts
+            .db
             .queryForList("SELECT * FROM jobs.privacy_requests ORDER BY recorded_at DESC LIMIT 50")
             .stream()
             .map(AdminSuite::privacyView)
@@ -809,7 +886,8 @@ class AdminSuite {
   }
 
   private Map<String, Object> oneApproval(String id) {
-    var rows = accounts.db.queryForList("SELECT * FROM jobs.admin_approvals WHERE id=?", parseId(id));
+    var rows =
+        accounts.db.queryForList("SELECT * FROM jobs.admin_approvals WHERE id=?", parseId(id));
     if (rows.isEmpty()) throw new ApiError(422, "invalid");
     return rows.getFirst();
   }
@@ -858,7 +936,8 @@ class AdminSuite {
             + token
             + ". This invite expires in 7 days. Turn on two-step first.";
     try {
-      EmailContext.run(accountId, "staff_invite", () -> sender.sendText(email, "naukri247 admin invite", text));
+      EmailContext.run(
+          accountId, "staff_invite", () -> sender.sendText(email, "naukri247 admin invite", text));
     } catch (RuntimeException e) {
       throw new ApiError(503, "email_unavailable");
     }
@@ -876,7 +955,8 @@ class AdminSuite {
   private Map<String, Object> findId(AdminContext ctx, long id) {
     var rows = accounts.db.queryForList("SELECT * FROM app.users WHERE id=?", id);
     if (rows.isEmpty()) {
-      audit.terminal(ctx, "accounts.lookup", "account", Long.toString(id), null, Map.of(), "failed");
+      audit.terminal(
+          ctx, "accounts.lookup", "account", Long.toString(id), null, Map.of(), "failed");
       throw new ApiError(404, "not_found");
     }
     return rows.getFirst();
@@ -931,7 +1011,8 @@ class AdminSuite {
       var row = invite.getFirst();
       if (row.get("used_at") != null) pilot = "used";
       else if (row.get("revoked_at") != null) pilot = "revoked";
-      else if (AdminRows.instant(row.get("expires_at")).isAfter(accounts.clock.instant())) pilot = "open";
+      else if (AdminRows.instant(row.get("expires_at")).isAfter(accounts.clock.instant()))
+        pilot = "open";
       else pilot = "expired";
     }
     var body = new LinkedHashMap<String, Object>();
@@ -964,8 +1045,14 @@ class AdminSuite {
     if (text.isEmpty() && body.get("body") != null) text = body.get("body").toString().strip();
     if (text.length() < 1 || text.length() > 280) throw new ApiError(422, "invalid");
     String link = link(body.get("link") != null ? body.get("link") : body.get("linkPath"));
-    Timestamp starts = body.get("startsAt") == null ? null : Timestamp.from(parseTime(body.get("startsAt").toString()));
-    Timestamp ends = body.get("endsAt") == null ? null : Timestamp.from(parseTime(body.get("endsAt").toString()));
+    Timestamp starts =
+        body.get("startsAt") == null
+            ? null
+            : Timestamp.from(parseTime(body.get("startsAt").toString()));
+    Timestamp ends =
+        body.get("endsAt") == null
+            ? null
+            : Timestamp.from(parseTime(body.get("endsAt").toString()));
     if (starts != null && ends != null && !ends.after(starts)) throw new ApiError(422, "invalid");
     return new Announcement(text, link, starts, ends);
   }
@@ -1009,7 +1096,8 @@ class AdminSuite {
   private static String sha256(String text) {
     try {
       return HexFormat.of()
-          .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
     } catch (Exception e) {
       throw new IllegalStateException("Digest unavailable");
     }
@@ -1031,7 +1119,8 @@ class AdminSuite {
     body.put("proposedBy", AdminRows.num(row.get("proposed_by")));
     body.put("proposedAt", AdminRows.instant(row.get("proposed_at")).toString());
     body.put("expiresAt", AdminRows.instant(row.get("expires_at")).toString());
-    body.put("decidedBy", row.get("decided_by") == null ? null : AdminRows.num(row.get("decided_by")));
+    body.put(
+        "decidedBy", row.get("decided_by") == null ? null : AdminRows.num(row.get("decided_by")));
     return body;
   }
 
@@ -1040,7 +1129,8 @@ class AdminSuite {
     body.put("key", row.get("key"));
     body.put("paused", row.get("paused"));
     body.put("reason", row.get("reason"));
-    body.put("changedBy", row.get("changed_by") == null ? null : AdminRows.num(row.get("changed_by")));
+    body.put(
+        "changedBy", row.get("changed_by") == null ? null : AdminRows.num(row.get("changed_by")));
     body.put("changedAt", AdminRows.instant(row.get("changed_at")).toString());
     return body;
   }
@@ -1051,8 +1141,12 @@ class AdminSuite {
     body.put("text", row.get("body"));
     body.put("link", row.get("link_path"));
     body.put("status", row.get("status"));
-    body.put("startsAt", row.get("starts_at") == null ? null : AdminRows.instant(row.get("starts_at")).toString());
-    body.put("endsAt", row.get("ends_at") == null ? null : AdminRows.instant(row.get("ends_at")).toString());
+    body.put(
+        "startsAt",
+        row.get("starts_at") == null ? null : AdminRows.instant(row.get("starts_at")).toString());
+    body.put(
+        "endsAt",
+        row.get("ends_at") == null ? null : AdminRows.instant(row.get("ends_at")).toString());
     return body;
   }
 

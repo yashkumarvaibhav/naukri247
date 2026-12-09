@@ -84,7 +84,8 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     String ordinaryToken = accounts.transaction(() -> accounts.issueSession(ordinary)).token();
     denied(ordinaryToken, "admin_mode_required");
     denied(get("/api/admin/overview?owner=1", ordinaryToken, ownerHeader()), "admin_mode_required");
-    denied(request("GET", "/api/admin/overview", ordinaryToken, ownerHeader()), "admin_mode_required");
+    denied(
+        request("GET", "/api/admin/overview", ordinaryToken, ownerHeader()), "admin_mode_required");
     openAdmin(owner);
 
     for (String setting : new String[] {null, "", "nope", "0", "042", Long.toString(ordinary)}) {
@@ -483,8 +484,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     else builder.method(method, HttpRequest.BodyPublishers.ofString("{}"));
     if (session != null) {
       String cookie = "__Host-naukri247_session=" + session;
-      if (adminCookies.containsKey(session))
-        cookie += "; n247_admin=" + adminCookies.get(session);
+      if (adminCookies.containsKey(session)) cookie += "; n247_admin=" + adminCookies.get(session);
       builder.header("Cookie", cookie);
     }
     headers.forEach(builder::header);
@@ -571,8 +571,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
   }
 
   void openAdmin(String session) {
-    adminCookies.computeIfAbsent(
-        session, token -> AdminTestSessions.mint(db, accounts, token));
+    adminCookies.computeIfAbsent(session, token -> AdminTestSessions.mint(db, accounts, token));
   }
 
   void cleanup() {

@@ -1,6 +1,5 @@
 package tech.naukri247.accounts;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Append-only admin audit. Successful changes share the caller's transaction. */
 @Component
@@ -18,7 +18,7 @@ class AdminAudit {
   private final JdbcTemplate db;
   private final java.time.Clock clock;
   private final TransactionTemplate independent;
-  private final ObjectMapper json = new ObjectMapper();
+  private final JsonMapper json = JsonMapper.builder().build();
 
   AdminAudit(JdbcTemplate db, java.time.Clock clock, PlatformTransactionManager tx) {
     this.db = db;
@@ -94,7 +94,10 @@ class AdminAudit {
     Instant cursorAt = null;
     if (cursor != null && !cursor.isBlank()) {
       try {
-        String raw = new String(java.util.Base64.getUrlDecoder().decode(cursor), java.nio.charset.StandardCharsets.UTF_8);
+        String raw =
+            new String(
+                java.util.Base64.getUrlDecoder().decode(cursor),
+                java.nio.charset.StandardCharsets.UTF_8);
         int split = raw.indexOf('|');
         cursorAt = Instant.ofEpochMilli(Long.parseLong(raw.substring(0, split)));
         cursorId = UUID.fromString(raw.substring(split + 1));
@@ -164,21 +167,21 @@ class AdminAudit {
 
   private static String line(Map<String, Object> row) {
     return java.util.stream.Stream.of(
-            row.get("id"),
-            row.get("at"),
-            row.get("actorAccountId"),
-            row.get("actorRoles"),
-            row.get("adminSessionId"),
-            row.get("action"),
-            row.get("targetType"),
-            row.get("targetId"),
-            row.get("reason"),
-            row.get("outcome"),
-            row.get("requestId"),
-            row.get("summary"))
-        .map(AdminAudit::cell)
-        .reduce((a, b) -> a + "," + b)
-        .orElse("")
+                row.get("id"),
+                row.get("at"),
+                row.get("actorAccountId"),
+                row.get("actorRoles"),
+                row.get("adminSessionId"),
+                row.get("action"),
+                row.get("targetType"),
+                row.get("targetId"),
+                row.get("reason"),
+                row.get("outcome"),
+                row.get("requestId"),
+                row.get("summary"))
+            .map(AdminAudit::cell)
+            .reduce((a, b) -> a + "," + b)
+            .orElse("")
         + "\n";
   }
 

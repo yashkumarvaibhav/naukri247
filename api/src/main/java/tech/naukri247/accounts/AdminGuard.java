@@ -92,7 +92,7 @@ class AdminGuard {
                   !authenticator
                       && owner(session.user().id())
                       && consumeBackup(session.user().id(), code);
-              if (!authenticator && !backup) return Opened.rejected();
+              if (!authenticator && !backup) return Opened.refused();
               limits.adminUnlockSuccess(session.user().id());
               revokeRegular(accounts.db, UUID.fromString(session.id()));
               String token = accounts.crypto.token();
@@ -138,7 +138,7 @@ class AdminGuard {
       fail(request, session, "admin.session.open", "account", Long.toString(session.user().id()));
       throw new ApiError(403, "forbidden");
     }
-    if (opened.rejected()) {
+    if (opened.refused()) {
       limits.adminUnlockFail(session.user().id(), ip);
       fail(request, session, "admin.session.open", "account", Long.toString(session.user().id()));
       throw new ApiError(422, "invalid");
@@ -148,7 +148,8 @@ class AdminGuard {
 
   Map<String, Object> stepUp(HttpServletRequest request, String code) {
     var ctx = authorize(request, null, false, "admin.step_up");
-    var user = accounts.db.queryForMap("SELECT * FROM app.users WHERE id=? FOR UPDATE", ctx.accountId());
+    var user =
+        accounts.db.queryForMap("SELECT * FROM app.users WHERE id=? FOR UPDATE", ctx.accountId());
     if (!totp.consumeAuthenticator(accounts, user, code)) {
       fail(request, ctx.session, "admin.step_up", "admin_session", ctx.adminSessionId.toString());
       throw new ApiError(422, "invalid");
@@ -168,35 +169,40 @@ class AdminGuard {
         "UPDATE jobs.admin_sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL",
         accounts.now(),
         ctx.adminSessionId);
-    audit.ok(ctx, "admin.session.close", "admin_session", ctx.adminSessionId.toString(), null, Map.of());
+    audit.ok(
+        ctx, "admin.session.close", "admin_session", ctx.adminSessionId.toString(), null, Map.of());
   }
 
   List<Map<String, Object>> sessions(HttpServletRequest request) {
     var ctx = authorize(request, "admin_sessions.manage", false, "admin.sessions.list");
-    return accounts.db
-        .queryForList(
-            """
-            SELECT id, account_id, created_at, last_seen_at, idle_expires_at, expires_at
-            FROM jobs.admin_sessions
-            WHERE revoked_at IS NULL AND expires_at>? AND idle_expires_at>?
-            ORDER BY created_at DESC
-            """,
-            accounts.now(),
-            accounts.now())
-        .stream()
-        .map(
-            row -> {
-              var item = new LinkedHashMap<String, Object>();
-              item.put("id", row.get("id").toString());
-              item.put("accountId", AdminRows.num(row.get("account_id")));
-              item.put("createdAt", AdminRows.instant(row.get("created_at")).toString());
-              item.put("lastSeenAt", AdminRows.instant(row.get("last_seen_at")).toString());
-              item.put("idleExpiresAt", AdminRows.instant(row.get("idle_expires_at")).toString());
-              item.put("expiresAt", AdminRows.instant(row.get("expires_at")).toString());
-              item.put("current", ctx.adminSessionId.equals(AdminRows.uuid(row.get("id"))));
-              return item;
-            })
-        .toList();
+    List<Map<String, Object>> items =
+        accounts
+            .db
+            .queryForList(
+                """
+                SELECT id, account_id, created_at, last_seen_at, idle_expires_at, expires_at
+                FROM jobs.admin_sessions
+                WHERE revoked_at IS NULL AND expires_at>? AND idle_expires_at>?
+                ORDER BY created_at DESC
+                """,
+                accounts.now(),
+                accounts.now())
+            .stream()
+            .map(
+                row -> {
+                  Map<String, Object> item = new LinkedHashMap<>();
+                  item.put("id", row.get("id").toString());
+                  item.put("accountId", AdminRows.num(row.get("account_id")));
+                  item.put("createdAt", AdminRows.instant(row.get("created_at")).toString());
+                  item.put("lastSeenAt", AdminRows.instant(row.get("last_seen_at")).toString());
+                  item.put(
+                      "idleExpiresAt", AdminRows.instant(row.get("idle_expires_at")).toString());
+                  item.put("expiresAt", AdminRows.instant(row.get("expires_at")).toString());
+                  item.put("current", ctx.adminSessionId.equals(AdminRows.uuid(row.get("id"))));
+                  return item;
+                })
+            .toList();
+    return items;
   }
 
   void revokeListed(HttpServletRequest request, String id, Map<String, Object> body) {
@@ -206,7 +212,8 @@ class AdminGuard {
     try {
       sessionId = UUID.fromString(id);
     } catch (Exception e) {
-      audit.terminal(ctx, "admin.sessions.revoke", "admin_session", null, reason, Map.of(), "failed");
+      audit.terminal(
+          ctx, "admin.sessions.revoke", "admin_session", null, reason, Map.of(), "failed");
       throw new ApiError(422, "invalid");
     }
     int updated =
@@ -225,7 +232,13 @@ class AdminGuard {
     var ctx = authorize(request, null, true, "admin.backup_codes");
     if (!ctx.owner) deny(ctx, "admin.backup_codes", "account", Long.toString(ctx.accountId()));
     var codes = issueBackup(ctx.accountId());
-    audit.ok(ctx, "admin.backup_codes", "account", Long.toString(ctx.accountId()), null, Map.of("count", codes.size()));
+    audit.ok(
+        ctx,
+        "admin.backup_codes",
+        "account",
+        Long.toString(ctx.accountId()),
+        null,
+        Map.of("count", codes.size()));
     return codes;
   }
 
@@ -233,7 +246,8 @@ class AdminGuard {
    * Requires an open admin session. {@code permission} null allows any open session. Step-up is the
    * five-minute TOTP window. Writes also require {@code X-Naukri247-Admin: 1}.
    */
-  AdminContext authorize(HttpServletRequest request, String permission, boolean stepUp, String action) {
+  AdminContext authorize(
+      HttpServletRequest request, String permission, boolean stepUp, String action) {
     var session = accounts.session(Security.cookie(request, "__Host-naukri247_session"), true);
     var row = find(session, Security.cookie(request, COOKIE), true);
     if (row == null) {
@@ -256,12 +270,14 @@ class AdminGuard {
         throw new ApiError(428, "step_up_required");
       }
     }
-    if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) header(request, action, ctx);
+    if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod()))
+      header(request, action, ctx);
     return ctx;
   }
 
   String reason(AdminContext ctx, Map<String, Object> body, String action) {
-    String text = body == null || body.get("reason") == null ? "" : body.get("reason").toString().strip();
+    String text =
+        body == null || body.get("reason") == null ? "" : body.get("reason").toString().strip();
     if (text.length() < 10 || text.length() > 500) {
       audit.terminal(ctx, action, null, null, null, Map.of(), "failed");
       throw new ApiError(422, "invalid");
@@ -343,7 +359,8 @@ class AdminGuard {
     if (raw == null || !raw.matches("[A-Za-z0-9_-]{43}")) return null;
     var rows =
         accounts.db.queryForList(
-            "SELECT * FROM jobs.admin_sessions WHERE token_hash=? AND revoked_at IS NULL FOR UPDATE",
+            "SELECT * FROM jobs.admin_sessions WHERE token_hash=? AND revoked_at IS NULL FOR"
+                + " UPDATE",
             Crypto.hash(raw));
     if (rows.isEmpty()) return null;
     var row = rows.getFirst();
@@ -413,7 +430,8 @@ class AdminGuard {
   private List<String> roles(long accountId, boolean owner) {
     if (owner) return List.of("owner");
     var rows =
-        accounts.db.queryForList("SELECT roles FROM jobs.admin_grants WHERE account_id=?", accountId);
+        accounts.db.queryForList(
+            "SELECT roles FROM jobs.admin_grants WHERE account_id=?", accountId);
     if (rows.isEmpty()) return List.of();
     return AdminRows.texts(rows.getFirst().get("roles"));
   }
@@ -442,11 +460,11 @@ class AdminGuard {
   }
 
   record Opened(String token, Map<String, Object> body) {
-    static Opened rejected() {
+    static Opened refused() {
       return new Opened(null, null);
     }
 
-    boolean rejected() {
+    boolean refused() {
       return token == null;
     }
   }

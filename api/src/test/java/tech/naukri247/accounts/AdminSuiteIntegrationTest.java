@@ -36,7 +36,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   @Autowired AlertPublisher publisher;
   @Autowired UsageActivity usage;
   final Map<String, Object> ownerProperties = new HashMap<>();
-  final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+  final HttpClient http =
+      HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
   final Map<String, Actor> actors = new LinkedHashMap<>();
   long targetId;
   UUID approvalId;
@@ -44,7 +45,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   @BeforeEach
   void prepare() {
     if (environment.getPropertySources().get("admin-suite-test") == null)
-      environment.getPropertySources().addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
+      environment
+          .getPropertySources()
+          .addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
     ownerProperties.clear();
     cleanup();
     targetId = user("target");
@@ -96,7 +99,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             new Probe("open", "POST", "/api/admin/session", "{\"code\":\"000000\"}", all()),
             new Probe("step", "POST", "/api/admin/session/step-up", "{\"code\":\"000000\"}", all()),
             new Probe("sessions", "GET", "/api/admin/sessions", null, owner()),
-            new Probe("revoke-admin", "DELETE", "/api/admin/sessions/" + UUID.randomUUID(), json, owner()),
+            new Probe(
+                "revoke-admin",
+                "DELETE",
+                "/api/admin/sessions/" + UUID.randomUUID(),
+                json,
+                owner()),
             new Probe("backup", "POST", "/api/admin/backup-codes", "{}", owner()),
             new Probe("overview", "GET", "/api/admin/overview", null, owner()),
             new Probe("staff", "GET", "/api/admin/staff", null, owner()),
@@ -108,8 +116,18 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                     + REASON
                     + "\"}",
                 owner()),
-            new Probe("cancel-invite", "DELETE", "/api/admin/staff/invites/" + UUID.randomUUID(), json, owner()),
-            new Probe("accept", "POST", "/api/admin/staff/invites/accept", "{\"token\":\"missing-token\"}", all()),
+            new Probe(
+                "cancel-invite",
+                "DELETE",
+                "/api/admin/staff/invites/" + UUID.randomUUID(),
+                json,
+                owner()),
+            new Probe(
+                "accept",
+                "POST",
+                "/api/admin/staff/invites/accept",
+                "{\"token\":\"missing-token\"}",
+                all()),
             new Probe(
                 "roles",
                 "PUT",
@@ -121,7 +139,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             new Probe("export", "GET", "/api/admin/audit/export.csv", null, owner()),
             new Probe("approvals", "GET", "/api/admin/approvals", null, all()),
             new Probe("approval", "GET", "/api/admin/approvals/" + approvalId, null, owner()),
-            new Probe("approve", "POST", "/api/admin/approvals/" + approvalId + "/approve", json, owner()),
+            new Probe(
+                "approve",
+                "POST",
+                "/api/admin/approvals/" + approvalId + "/approve",
+                json,
+                owner()),
             new Probe("controls", "GET", "/api/admin/controls", null, owner()),
             new Probe(
                 "control",
@@ -136,7 +159,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 "/api/admin/settings/digest.enabled",
                 "{\"value\":true,\"reason\":\"" + REASON + "\"}",
                 owner()),
-            new Probe("announcements", "GET", "/api/admin/announcements", null, Set.of("owner", "support")),
+            new Probe(
+                "announcements",
+                "GET",
+                "/api/admin/announcements",
+                null,
+                Set.of("owner", "support")),
             new Probe(
                 "draft",
                 "POST",
@@ -149,7 +177,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 "/api/admin/announcements/" + UUID.randomUUID() + "/submit",
                 json,
                 Set.of("owner", "support")),
-            new Probe("end", "POST", "/api/admin/announcements/" + UUID.randomUUID() + "/end", json, owner()),
+            new Probe(
+                "end",
+                "POST",
+                "/api/admin/announcements/" + UUID.randomUUID() + "/end",
+                json,
+                owner()),
             new Probe(
                 "lookup",
                 "GET",
@@ -193,7 +226,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 "/api/admin/invites",
                 "{\"expiresInDays\":7,\"reason\":\"" + REASON + "\"}",
                 Set.of("owner", "support")),
-            new Probe("revoke-pilot", "DELETE", "/api/admin/invites/" + UUID.randomUUID(), json, Set.of("owner", "support")),
+            new Probe(
+                "revoke-pilot",
+                "DELETE",
+                "/api/admin/invites/" + UUID.randomUUID(),
+                json,
+                Set.of("owner", "support")),
             new Probe(
                 "privacy",
                 "GET",
@@ -224,7 +262,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
               Set.of(200, 204, 400, 409, 422).contains(response.statusCode()),
               probe.name + " " + actor.role + " " + response.statusCode() + " " + response.body());
         else {
-          assertEquals(403, response.statusCode(), probe.name + " " + actor.role + " " + response.body());
+          assertEquals(
+              403, response.statusCode(), probe.name + " " + actor.role + " " + response.body());
           assertEquals("forbidden", code(response), probe.name + " " + actor.role);
         }
       }
@@ -250,9 +289,16 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(403, staffTarget.statusCode());
     assertEquals("forbidden", code(staffTarget));
 
-    var closed = send("DELETE", "/api/admin/session", actors.get("none").session, "{}", actors.get("none").admin);
+    var closed =
+        send(
+            "DELETE",
+            "/api/admin/session",
+            actors.get("none").session,
+            "{}",
+            actors.get("none").admin);
     assertEquals(200, closed.statusCode(), closed.body());
-    var after = send("GET", "/api/admin/staff", actors.get("none").session, null, actors.get("none").admin);
+    var after =
+        send("GET", "/api/admin/staff", actors.get("none").session, null, actors.get("none").admin);
     assertEquals(401, after.statusCode());
     assertEquals("admin_mode_required", code(after));
   }
@@ -325,7 +371,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals("admin_mode_required", code(absolute));
 
     String stepped = AdminTestSessions.mint(db, accounts, owner.session);
-    db.update("UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE token_hash=?", Crypto.hash(stepped));
+    db.update(
+        "UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE token_hash=?",
+        Crypto.hash(stepped));
     var needs =
         send(
             "PUT",
@@ -351,8 +399,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     db.update("UPDATE app.users SET totp_enabled_at=? WHERE id=?", accounts.now(), targetId);
     var target = accounts.transaction(() -> accounts.issueSession(targetId));
     for (int i = 0; i < 5; i++) {
-      var bad =
-          send("POST", "/api/admin/session", target.token(), "{\"code\":\"000000\"}", null);
+      var bad = send("POST", "/api/admin/session", target.token(), "{\"code\":\"000000\"}", null);
       assertEquals(422, bad.statusCode(), bad.body());
     }
     var locked = send("POST", "/api/admin/session", target.token(), "{\"code\":\"000000\"}", null);
@@ -365,7 +412,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(
         0,
         db.queryForObject(
-            "SELECT count(*) FROM jobs.admin_sessions WHERE token_hash=?", Integer.class, Crypto.hash(admin)));
+            "SELECT count(*) FROM jobs.admin_sessions WHERE token_hash=?",
+            Integer.class,
+            Crypto.hash(admin)));
 
     send(
         "POST",
@@ -374,7 +423,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         "{\"reason\":\"" + REASON + "\"}",
         stepped);
     var blocked =
-        assertThrows(ApiError.class, () -> accounts.transaction(() -> accounts.issueSession(targetId)));
+        assertThrows(
+            ApiError.class, () -> accounts.transaction(() -> accounts.issueSession(targetId)));
     assertEquals(403, blocked.status);
     assertEquals("account_unavailable", blocked.code);
     String raw = accounts.crypto.token();
@@ -405,14 +455,11 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   void maskingAndResponsesOmitPersonalFields() throws Exception {
     var owner = actors.get("owner");
     var lookup =
-        send(
-            "GET",
-            "/api/admin/accounts/lookup?id=" + targetId,
-            owner.session,
-            null,
-            owner.admin);
+        send("GET", "/api/admin/accounts/lookup?id=" + targetId, owner.session, null, owner.admin);
     assertEquals(200, lookup.statusCode(), lookup.body());
-    assertEquals(AdminPermissions.maskEmail("suite-target@example.test"), JSONObjectUtils.parse(lookup.body()).get("email"));
+    assertEquals(
+        AdminPermissions.maskEmail("suite-target@example.test"),
+        JSONObjectUtils.parse(lookup.body()).get("email"));
     assertFalse(lookup.body().contains("suite-target@example.test"));
     var bodies = new ArrayList<String>();
     bodies.add(lookup.body());
@@ -422,7 +469,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     bodies.add(send("GET", "/api/admin/overview", owner.session, null, owner.admin).body());
     bodies.add(send("GET", "/api/admin/privacy-requests", owner.session, null, owner.admin).body());
     bodies.add(
-        send("GET", "/api/admin/accounts/" + targetId + "/email-events", owner.session, null, owner.admin)
+        send(
+                "GET",
+                "/api/admin/accounts/" + targetId + "/email-events",
+                owner.session,
+                null,
+                owner.admin)
             .body());
     for (String body : bodies) {
       assertFalse(body.contains(MARKER), body);
@@ -514,8 +566,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             privacy.admin);
     assertEquals(204, fulfilled.statusCode(), fulfilled.body());
     assertEquals(
-        1,
-        db.queryForObject("SELECT count(*) FROM app.users WHERE id=?", Integer.class, targetId));
+        1, db.queryForObject("SELECT count(*) FROM app.users WHERE id=?", Integer.class, targetId));
     String summary =
         db.queryForObject(
             """
@@ -533,7 +584,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     setting("pilot.invite_only_signup", "true");
     String preauth = accounts.transaction(() -> accounts.newPreauth());
     UUID flow = flow(preauth, "pilotuser1", "pilot-one@example.test");
-    var denied = assertThrows(ApiError.class, () -> flows.finishSignup(preauth, flow.toString(), false, true, null));
+    var denied =
+        assertThrows(
+            ApiError.class, () -> flows.finishSignup(preauth, flow.toString(), false, true, null));
     assertEquals(403, denied.status);
     assertEquals("invite_required", denied.code);
     String invite = accounts.crypto.token();
@@ -562,12 +615,16 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertFalse(flags.enabled("jobs_activity.enabled", true));
     int before =
         db.queryForObject(
-            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?", Integer.class, targetId);
+            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?",
+            Integer.class,
+            targetId);
     usage.record(accounts.transaction(() -> accounts.issueSession(targetId)).token());
     assertEquals(
         before,
         db.queryForObject(
-            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?", Integer.class, targetId));
+            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?",
+            Integer.class,
+            targetId));
     environment.getSystemProperties().remove(UsageActivity.PROPERTY);
   }
 
@@ -577,7 +634,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     String preauth = accounts.transaction(() -> accounts.newPreauth());
     var missing =
         http.send(
-            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/jobs/" + job + "/report"))
+            HttpRequest.newBuilder(
+                    URI.create("http://127.0.0.1:" + port + "/api/jobs/" + job + "/report"))
                 .header("Cookie", "__Host-naukri247_preauth=" + preauth)
                 .header("X-CSRF-Token", accounts.csrf(preauth))
                 .header("Origin", "https://naukri247.test")
@@ -603,7 +661,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         send("POST", "/api/jobs/" + job + "/report", session.token(), "{\"reason\":\"scam\"}");
     assertEquals(429, limited.statusCode(), limited.body());
     assertEquals("rate_limited", code(limited));
-    var hidden = send("POST", "/api/jobs/999999999/report", session.token(), "{\"reason\":\"scam\"}");
+    var hidden =
+        send("POST", "/api/jobs/999999999/report", session.token(), "{\"reason\":\"scam\"}");
     assertEquals(404, hidden.statusCode());
   }
 
@@ -739,7 +798,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
           accounts.now());
     db.update("UPDATE app.users SET totp_enabled_at=? WHERE id=?", accounts.now(), id);
     var session = accounts.transaction(() -> accounts.issueSession(id));
-    return new Actor(role, id, session.token(), AdminTestSessions.mint(db, accounts, session.token()));
+    return new Actor(
+        role, id, session.token(), AdminTestSessions.mint(db, accounts, session.token()));
   }
 
   private long user(String slug) {
@@ -763,7 +823,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     ownerProperties.put(OwnerId.PROPERTY, Long.toString(id));
     System.setProperty(OwnerId.PROPERTY, Long.toString(id));
     environment.getPropertySources().remove("admin-suite-test");
-    environment.getPropertySources().addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
+    environment
+        .getPropertySources()
+        .addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
   }
 
   private void cleanup() {
@@ -775,18 +837,41 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         DELETE FROM jobs.admin_settings
         WHERE key IN ('pilot.invite_only_signup', 'jobs_activity.enabled', 'announcements.enabled', 'digest.enabled')
         """);
-    db.update("DELETE FROM jobs.admin_approvals WHERE proposed_by IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.admin_announcements WHERE created_by IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.privacy_requests WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test') OR recorded_by IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.admin_grants WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.admin_sessions WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_approvals WHERE proposed_by IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_announcements WHERE created_by IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.privacy_requests WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test') OR recorded_by IN (SELECT id FROM app.users"
+            + " WHERE email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_grants WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_sessions WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
     db.update("DELETE FROM jobs.admin_staff_invites WHERE email LIKE 'suite-%@example.test'");
-    db.update("DELETE FROM jobs.admin_pilot_invites WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test'");
-    db.update("DELETE FROM jobs.admin_suspensions WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.admin_backup_codes WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM jobs.job_reports WHERE account_id IN (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test')");
-    db.update("DELETE FROM app.auth_flows WHERE email LIKE 'pilot-%@example.test' OR email LIKE 'suite-%@example.test'");
-    db.update("DELETE FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test'");
+    db.update(
+        "DELETE FROM jobs.admin_pilot_invites WHERE email LIKE 'suite-%@example.test' OR email LIKE"
+            + " 'pilot-%@example.test'");
+    db.update(
+        "DELETE FROM jobs.admin_suspensions WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_backup_codes WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.job_reports WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM app.auth_flows WHERE email LIKE 'pilot-%@example.test' OR email LIKE"
+            + " 'suite-%@example.test'");
+    db.update(
+        "DELETE FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE"
+            + " 'pilot-%@example.test'");
   }
 
   private MockHttpServletRequest adminRequest(String method, String path, Actor actor) {
@@ -798,7 +883,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     return request;
   }
 
-  private HttpResponse<String> send(String method, String path, String session, String json) throws Exception {
+  private HttpResponse<String> send(String method, String path, String session, String json)
+      throws Exception {
     return send(method, path, session, json, null);
   }
 

@@ -317,26 +317,30 @@ class AccountSettings {
     bundle.put(
         "profile",
         a.db.queryForList(
-            "SELECT version, document::text AS document, updated_at FROM app.profiles WHERE user_id=?",
+            "SELECT version, document::text AS document, updated_at FROM app.profiles WHERE"
+                + " user_id=?",
             id));
     bundle.put(
         "searches",
         a.db.queryForList(
-            "SELECT id::text AS id, name, filters::text AS filters FROM app.search_preferences WHERE user_id=?",
+            "SELECT id::text AS id, name, filters::text AS filters FROM app.search_preferences"
+                + " WHERE user_id=?",
             id));
     bundle.put(
         "applications",
         a.db.queryForList(
-            "SELECT id::text AS id, status, title, company, notes FROM app.applications WHERE user_id=?",
+            "SELECT id::text AS id, status, title, company, notes FROM app.applications WHERE"
+                + " user_id=?",
             id));
     bundle.put(
         "resumes",
         a.db.queryForList(
-            "SELECT id::text AS id, object_key, media_type, size_bytes FROM app.resume_uploads WHERE user_id=?",
+            "SELECT id::text AS id, object_key, media_type, size_bytes FROM app.resume_uploads"
+                + " WHERE user_id=?",
             id));
     String text;
     try {
-      text = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(bundle);
+      text = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(bundle);
     } catch (Exception e) {
       throw new ApiError(422, "invalid");
     }

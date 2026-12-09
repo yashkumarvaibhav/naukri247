@@ -41,20 +41,30 @@ class AdminApi {
 
   @PostMapping("/session")
   ResponseEntity<Map<String, Object>> open(
-      HttpServletRequest request, HttpServletResponse response, @RequestBody Map<String, Object> body) {
-    var opened = guard.unlock(request, body.get("code") == null ? null : body.get("code").toString(), ip(request));
+      HttpServletRequest request,
+      HttpServletResponse response,
+      @RequestBody Map<String, Object> body) {
+    var opened =
+        guard.unlock(
+            request, body.get("code") == null ? null : body.get("code").toString(), ip(request));
     cookie(response, opened.token(), AdminGuard.ABSOLUTE.toSeconds());
     return json(opened.body());
   }
 
   @PostMapping("/session/step-up")
   Map<String, Object> stepUp(HttpServletRequest request, @RequestBody Map<String, Object> body) {
-    return tx(() -> guard.stepUp(request, body.get("code") == null ? null : body.get("code").toString()));
+    return tx(
+        () -> guard.stepUp(request, body.get("code") == null ? null : body.get("code").toString()));
   }
 
   @DeleteMapping("/session")
-  ResponseEntity<Map<String, Object>> close(HttpServletRequest request, HttpServletResponse response) {
-    tx(() -> { guard.close(request); return null; });
+  ResponseEntity<Map<String, Object>> close(
+      HttpServletRequest request, HttpServletResponse response) {
+    tx(
+        () -> {
+          guard.close(request);
+          return null;
+        });
     cookie(response, "", 0);
     return json(Map.of("mode", "locked"));
   }
@@ -71,7 +81,11 @@ class AdminApi {
   @DeleteMapping("/sessions/{id}")
   ResponseEntity<Void> revokeSession(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { guard.revokeListed(request, id, body); return null; });
+    tx(
+        () -> {
+          guard.revokeListed(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -93,7 +107,11 @@ class AdminApi {
   @DeleteMapping("/staff/invites/{id}")
   ResponseEntity<Void> cancelInvite(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.cancelInvite(request, id, body); return null; });
+    tx(
+        () -> {
+          suite.cancelInvite(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -104,15 +122,27 @@ class AdminApi {
 
   @PutMapping("/staff/{accountId}/roles")
   ResponseEntity<Void> roles(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.setRoles(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.setRoles(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @DeleteMapping("/staff/{accountId}")
   ResponseEntity<Void> remove(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.removeStaff(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.removeStaff(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -128,7 +158,8 @@ class AdminApi {
     return tx(
         () -> {
           guard.authorize(request, "audit.read", false, "audit.read");
-          return this.audit.page(actorId(actor), blank(action), blank(target), time(from), time(to), cursor);
+          return this.audit.page(
+              actorId(actor), blank(action), blank(target), time(from), time(to), cursor);
         });
   }
 
@@ -144,7 +175,8 @@ class AdminApi {
         tx(
             () -> {
               guard.authorize(request, "audit.read", true, "audit.export");
-              return this.audit.csv(actorId(actor), blank(action), blank(target), time(from), time(to));
+              return this.audit.csv(
+                  actorId(actor), blank(action), blank(target), time(from), time(to));
             });
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=utf-8")
@@ -153,7 +185,8 @@ class AdminApi {
   }
 
   @GetMapping("/approvals")
-  Map<String, Object> approvals(HttpServletRequest request, @RequestParam(required = false) String status) {
+  Map<String, Object> approvals(
+      HttpServletRequest request, @RequestParam(required = false) String status) {
     return tx(() -> suite.approvals(request, status));
   }
 
@@ -165,14 +198,22 @@ class AdminApi {
   @PostMapping("/approvals/{id}/approve")
   ResponseEntity<Void> approve(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.decide(request, id, true, body); return null; });
+    tx(
+        () -> {
+          suite.decide(request, id, true, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/approvals/{id}/reject")
   ResponseEntity<Void> reject(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.decide(request, id, false, body); return null; });
+    tx(
+        () -> {
+          suite.decide(request, id, false, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -184,7 +225,11 @@ class AdminApi {
   @PutMapping("/controls/{key}")
   ResponseEntity<Void> control(
       HttpServletRequest request, @PathVariable String key, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.setControl(request, key, body); return null; });
+    tx(
+        () -> {
+          suite.setControl(request, key, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -196,7 +241,11 @@ class AdminApi {
   @PutMapping("/settings/{key:.+}")
   ResponseEntity<Void> setting(
       HttpServletRequest request, @PathVariable String key, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.setSetting(request, key, body); return null; });
+    tx(
+        () -> {
+          suite.setSetting(request, key, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -213,14 +262,22 @@ class AdminApi {
   @PostMapping("/announcements/{id}/submit")
   ResponseEntity<Void> submit(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.submitAnnouncement(request, id, body); return null; });
+    tx(
+        () -> {
+          suite.submitAnnouncement(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/announcements/{id}/end")
   ResponseEntity<Void> end(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.endAnnouncement(request, id, body); return null; });
+    tx(
+        () -> {
+          suite.endAnnouncement(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -239,29 +296,53 @@ class AdminApi {
 
   @PostMapping("/accounts/{accountId}/verification/resend")
   ResponseEntity<Void> resend(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.resendVerification(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.resendVerification(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/accounts/{accountId}/sessions/revoke")
   ResponseEntity<Void> revokeOrdinary(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.revokeSessions(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.revokeSessions(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/accounts/{accountId}/suspend")
   ResponseEntity<Void> suspend(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.suspend(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.suspend(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/accounts/{accountId}/restore")
   ResponseEntity<Void> restore(
-      HttpServletRequest request, @PathVariable long accountId, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.restore(request, accountId, body); return null; });
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestBody Map<String, Object> body) {
+    tx(
+        () -> {
+          suite.restore(request, accountId, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -271,14 +352,19 @@ class AdminApi {
   }
 
   @PostMapping("/invites")
-  Map<String, Object> createInvite(HttpServletRequest request, @RequestBody Map<String, Object> body) {
+  Map<String, Object> createInvite(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
     return tx(() -> suite.createInvite(request, body));
   }
 
   @DeleteMapping("/invites/{id}")
   ResponseEntity<Void> revokeInvite(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.revokeInvite(request, id, body); return null; });
+    tx(
+        () -> {
+          suite.revokeInvite(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -288,14 +374,19 @@ class AdminApi {
   }
 
   @PostMapping("/privacy-requests")
-  Map<String, Object> recordPrivacy(HttpServletRequest request, @RequestBody Map<String, Object> body) {
+  Map<String, Object> recordPrivacy(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
     return tx(() -> suite.recordPrivacy(request, body));
   }
 
   @PostMapping("/privacy-requests/{id}/fulfil")
   ResponseEntity<Void> fulfil(
       HttpServletRequest request, @PathVariable String id, @RequestBody Map<String, Object> body) {
-    tx(() -> { suite.fulfil(request, id, body); return null; });
+    tx(
+        () -> {
+          suite.fulfil(request, id, body);
+          return null;
+        });
     return ResponseEntity.noContent().build();
   }
 
@@ -374,7 +465,8 @@ class AdminErrors {
             .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
             .header(HttpHeaders.VARY, "Cookie")
             .header("Referrer-Policy", "no-referrer");
-    if (error.retryAfter > 0) builder.header(HttpHeaders.RETRY_AFTER, Long.toString(error.retryAfter));
+    if (error.retryAfter > 0)
+      builder.header(HttpHeaders.RETRY_AFTER, Long.toString(error.retryAfter));
     if (error.retryAfter > 0)
       return builder.body(Map.of("code", error.code, "retryAfter", error.retryAfter));
     return builder.body(Map.of("code", error.code));
