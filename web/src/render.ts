@@ -943,7 +943,7 @@ export function renderAdminSuite(
         ${!meta.owner && meta.roles.length > 0 ? `<div class="adm-drawer-role">${escapeHtml(adminRoleText(meta.roles))} · <a href="/jobs">Jobs site</a></div>` : ""}
         <div class="adm-drawer-nav">${meta.drawerHtml}</div>
         <div class="adm-drawer-foot">
-          <a class="adm-btn" href="/accounts">Account</a>
+          <a class="adm-btn" href="/accounts">Account settings</a>
           <button type="button" class="adm-btn" data-admin-signout>Sign out</button>
           <form method="post" action="/theme" class="adm-drawer-theme">
             <input type="hidden" name="next" value="${escapeHtml(chrome.returnTo)}">
@@ -975,7 +975,7 @@ export function renderAdminSuite(
     </div>
     <div class="adm-top-actions">
       ${statusLine}
-      <a class="adm-top-link adm-top-account" href="/accounts">Account</a>
+      <a class="adm-top-link adm-top-account" href="/accounts">Account settings</a>
       <button type="button" id="header-signout" class="adm-top-btn adm-top-signout">Sign out</button>
       <form method="post" action="/theme" class="adm-theme-form">
         <input type="hidden" name="next" value="${escapeHtml(chrome.returnTo)}">
