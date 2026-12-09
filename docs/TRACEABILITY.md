@@ -5,26 +5,49 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## catalog-relevance-repair — publication holds and per-posting scope
 
+Audit follow-up on `task/catalog-relevance-repair`. Finding-to-test coverage:
+
+- **Outage fallback.** `OutageCatalog.latest` serves a digest-bound `publication-fence` when the jobs
+  revision read fails, and withholds a mixed revision/file pair, an interrupted fence, and a restarted
+  reader. A crawler eligibility change bumps the same revision. Tests:
+  `JobsIntegrationTest.outageFallbackServesAFenceBoundExportWhenJobsReadsFail` and
+  `publicationHoldHidesEverySurfaceUntilACleanExport`.
+- **Deduped scope.** One source decision cannot erase another. Identical repeats and HTTP 304 do not
+  rewrite canonical labels or bump the revision. The last source still expires; a remaining rejection
+  unpublishes without deleting the job. Tests: `TestDedupedScopeAndRepeatDoNotChurn`,
+  `TestLastSourceDisappearanceStillExpires`, `TestPresentSourceDoesNotAccrueAbsence`,
+  `TestScopeUpdateUnpublishesWithoutDeleting`.
+- **Hold and relabel.** Relabel-only stays published under the reviewed domain. A stale basis fails
+  before a write. An exact retry does not bump the revision. `jobs.published_role_evidence` is the
+  read-only Stage 2 projection, including legacy rows. Tests: `TestRelabelStaysPublishedAndRejectsAStaleBasis`,
+  `TestPublicationHoldPlanApplyRollback`, the API-role allowlist, and `ops/verify-api-role.sql`.
+- **Incident evidence.** The 13 fixtures use production-shaped titles and duties, including the aerospace
+  tool list and the ASML false India label. Neighbors are a separate contrast set. The holdout stays an
+  author-split synthetic regression. Tests: `TestCatalogIncidentFixtures`, `TestCatalogNeighbors`,
+  `TestCatalogHoldout`.
+
 - **CR-5.** Explicit on-site evidence in a non-India country is dropped before a company-India or
-  `location_unknown` keep. Two-letter codes that collide with a foreign abbreviation (CT, TN, UT) do not
-  count as India when the text names that country and no India city. A fetched description can apply the
-  same gate. `crawler/internal/filter/location.go`. Tests: `TestLocationTable` (`wilton ct`) and
-  `GateOverseas`.
+  `location_unknown` keep. A bare India label with no city does not outrank an on-site workplace named
+  only in the description. A named India city stays. Two-letter codes that collide with a foreign
+  abbreviation (CT, TN, UT) do not count as India when the text names that country and no India city.
+  `crawler/internal/filter/location.go`. Tests: `TestLocationTable` (`wilton ct`, bare India, Bengaluru).
 - **CR-6.** Scope is the main duties and mandatory qualifications. Weak department placeholders do not keep
-  an ambiguous title. Contrary duties overturn a weak keep. Decisions record reason, evidence strength, and
-  typed primary, co-primary, and secondary role labels. `crawler/internal/filter/tech.go`. A co-op in the
-  role title is an internship even when structured employment says full-time. `crawler/internal/parse/parse.go`.
+  an ambiguous title. Contrary duties overturn a weak keep. Generic or preferred tools do not outvote
+  those duties. Decisions record reason, evidence strength, and typed primary, co-primary, and secondary
+  role labels. `crawler/internal/filter/tech.go`. A co-op in the role title is an internship even when
+  structured employment says full-time. `crawler/internal/parse/parse.go`.
   Tests: `TestTaxonomyTitles`, `TestScopeExclusionsAndEvidence`, `TestLabeledBenchmark`,
-  `TestCatalogIncidentFixtures`, `TestCatalogHoldout`, and the job-type cases in `parse_test.go`.
-  Fixtures: `crawler/internal/filter/testdata/catalog_relevance/`.
-- **CR-9.** A source that remains in a complete response does not accrue an absence miss when it is rejected
-  or held. Scope updates unpublish in place. `crawler/internal/store/apply.go`,
-  `crawler/internal/crawl/run.go`. Tests: `TestPresentSourceDoesNotAccrueAbsence`,
-  `TestScopeUpdateUnpublishesWithoutDeleting`. HTTP 304 still confirms the board and does not reclassify.
-- **CR-12.** `publication-holds plan|apply|rollback`. Migration `029_publication_holds.sql` adds the hold
-  table, the revision, and the `published_jobs` exclusion. The API receives `published_hold_revision` only.
-  Tests: `TestPublicationHoldPlanApplyRollback`, `JobsIntegrationTest.publicationHoldHidesEverySurfaceUntilACleanExport`,
-  `ops/verify-api-role.sql`. The outage file stays schema version 1; `hold-revision` is a sidecar.
+  `TestCatalogIncidentFixtures`, `TestCatalogNeighbors`, `TestCatalogHoldout`, and the job-type cases in
+  `parse_test.go`. Fixtures: `crawler/internal/filter/testdata/catalog_relevance/`.
+- **CR-8 / CR-9.** Source presence and the source's scope decision are separate. Canonical labels are
+  chosen from live source evidence. `crawler/internal/store/scope.go` and `apply.go`. A source that
+  remains in a complete response does not accrue an absence miss. HTTP 304 confirms the board and does
+  not reclassify. Two genuine absences still expire the last source.
+- **CR-12.** `publication-holds plan|apply|rollback` supports hold-only and relabel-only. Migration
+  `029_publication_holds.sql` adds the hold table, per-source scope columns, the revision, the
+  `published_jobs` exclusion, and `published_role_evidence`. The API may select the revision view and
+  the role-evidence view. It may not select the hold table or its identity sequence. The outage file
+  stays schema version 1. The publication fence binds the revision to the payload digest.
   [Task report](reports/catalog-relevance-repair.md)
 
 ## admin-live-dau-mau — Jobs activity
