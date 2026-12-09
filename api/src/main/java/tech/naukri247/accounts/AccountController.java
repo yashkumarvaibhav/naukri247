@@ -209,7 +209,8 @@ public class AccountController {
   @PostMapping("/auth/signup/totp/finish")
   ResponseEntity<?> finish(
       @RequestBody Finish body, HttpServletRequest req, HttpServletResponse res) {
-    return result(flows.finishSignup(preauth(req), body.flowId, body.saved, false, body.invite), res);
+    return result(
+        flows.finishSignup(preauth(req), body.flowId, body.saved, false, body.invite), res);
   }
 
   @PostMapping("/auth/signup/totp/skip")

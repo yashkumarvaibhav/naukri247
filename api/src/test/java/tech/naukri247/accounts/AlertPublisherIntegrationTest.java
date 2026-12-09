@@ -499,7 +499,14 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         job(2, "Bengaluru", clock.instant(), STRONG, List.of());
         dispatch(
             new AlertPublisher(
-                accounts, alerts, searches, read, matching, settings, laterMail, new AdminFlags(db)));
+                accounts,
+                alerts,
+                searches,
+                read,
+                matching,
+                settings,
+                laterMail,
+                new AdminFlags(db)));
         assertEquals(List.of(BASE + 2), laterMail.ids(0));
       } finally {
         gate.release.countDown();

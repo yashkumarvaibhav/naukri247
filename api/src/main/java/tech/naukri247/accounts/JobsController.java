@@ -85,13 +85,15 @@ public class JobsController {
         .body(copy.payload());
   }
 
-  /** A signed-in report. The body is a reason and an optional note. Nothing from the posting is read. */
+  /**
+   * A signed-in report. The body is a reason and an optional note. Nothing from the posting is
+   * read.
+   */
   @PostMapping("/{slug}/report")
   Map<String, Object> report(
       HttpServletRequest req, @PathVariable String slug, @RequestBody Map<String, Object> body) {
     long user =
-        jobs.a.transaction(
-            () -> jobs.a.session(AccountController.session(req), true).user().id());
+        jobs.a.transaction(() -> jobs.a.session(AccountController.session(req), true).user().id());
     admitReport(user);
     if (!slug.matches("[1-9][0-9]{0,17}")) throw new ApiError(422, "invalid");
     long jobId = Long.parseLong(slug);
@@ -124,7 +126,9 @@ public class JobsController {
         reports.compute(
             user,
             (key, old) ->
-                old == null || old[0] != minute ? new long[] {minute, 1} : new long[] {minute, old[1] + 1});
+                old == null || old[0] != minute
+                    ? new long[] {minute, 1}
+                    : new long[] {minute, old[1] + 1});
     if (window[1] > 10) throw new ApiError(429, "rate_limited", 60 - Math.floorMod(now, 60));
   }
 

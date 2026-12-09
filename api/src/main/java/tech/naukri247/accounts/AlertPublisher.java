@@ -214,7 +214,9 @@ final class AlertPublisher {
     }
     var result = new AlertEmailSender.Outcome[1];
     EmailContext.run(
-        claim.user(), "digest", () -> result[0] = sender.sendDigest(attempt.address, attempt.body, claim.id));
+        claim.user(),
+        "digest",
+        () -> result[0] = sender.sendDigest(attempt.address, attempt.body, claim.id));
     finish(
         attempt,
         switch (result[0]) {

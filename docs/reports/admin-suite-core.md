@@ -8,6 +8,8 @@
 - Not merged, not deployed, and not run on Mudit's server.
 - The role script looks the new tables up in the catalog. It does not resolve `jobs.*` names,
   because that admin cannot use the jobs schema. Migration 031 applies the grants.
+- JSON hashing uses the Jackson 3 mapper (`tools.jackson`). A failed unlock is `Opened.refused()`,
+  because a record cannot have a static method and an accessor with the same name.
 
 ## What changed
 
