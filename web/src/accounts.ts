@@ -109,6 +109,12 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
     return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }
 }
+/** The API limits this cookie to /api/admin. The suite document is /admin, so the browser must send it there too. */
+function documentAdminCookie(cookie: string): string {
+  if (!cookie.startsWith("n247_admin=") || /[\r\n]/.test(cookie)) return cookie;
+  return cookie.replace(/;\s*Path=\/api\/admin(?=;|$)/i, "; Path=/");
+}
+
 export async function forwardAccount(request: Request, env: AccountEnv, upstream: typeof fetch = fetch): Promise<Response> {
   const canonical = canonicalOriginResponse(request, env);
   if (canonical) return canonical;
@@ -126,7 +132,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   const methods = adminMethods ?? routes[url.pathname] ?? (tracker ? trackerMethods : /^\/api\/(?:account\/sessions|profile\/resume)\/[a-f0-9-]{36}$/.test(url.pathname) ? ["DELETE"] : []);
   if (!methods.includes(request.method)) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
   const adminMutation = adminPath && request.method !== "GET" && request.method !== "HEAD";
-  const reportMutation = request.method === "POST" && /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/report$/.test(url.pathname);
+  const reportMutation = request.method === "POST" && /^\/api\/jobs\/[1-9][0-9]{0,17}\/report$/.test(url.pathname);
   if (adminMutation || reportMutation) {
     const guard = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (request.headers.get("origin") !== url.origin) return Response.json({ code: "csrf" }, { status: 403, headers: guard });
@@ -160,7 +166,7 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       const value = response.headers.get(name);
       if (value && value.length <= 200 && !/[\r\n]/.test(value)) out.set(name, value);
     }
-    for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);
+    for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", documentAdminCookie(cookie));
     if (response.headers.has("location")) {
       const location = response.headers.get("location")!;
       if (!/^\/(?:accounts|signup|signin)(?:\?|$)/.test(location) || location.includes("\\") || /[\r\n]/.test(location)) return unavailable(callback);

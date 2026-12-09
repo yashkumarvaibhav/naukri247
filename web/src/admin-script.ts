@@ -11,12 +11,23 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(Number.isFinite(idl)&&idl<=now)return "idle";
     return "";
   }
+  function codeOf(sent){return sent&&sent.body&&typeof sent.body.code==="string"?sent.body.code:"";}
+  function retryText(sent){
+    var seconds=sent&&sent.body&&typeof sent.body.retryAfter==="number"?sent.body.retryAfter:0;
+    if(seconds>=120)return "Too many tries. Please wait "+Math.ceil(seconds/60)+" minutes before trying again.";
+    if(seconds>0)return "Too many tries. Please wait "+Math.round(seconds)+" seconds before trying again.";
+    return "Too many tries. Please wait 15 minutes before trying again.";
+  }
   function finish(sent, steppedUp){
+    var code=codeOf(sent);
     if(sent.status>=200&&sent.status<300)return {kind:"ok", message:"Saved.", status:sent.status, body:sent.body, steppedUp:steppedUp};
+    if(sent.status===401&&code==="signed_out")return {kind:"locked", message:"Sign in again to continue.", steppedUp:steppedUp};
     if(sent.status===401)return {kind:"locked", message:"Admin mode has ended. Enter a fresh authenticator code to continue.", steppedUp:steppedUp};
+    if(sent.status===403&&code==="csrf")return {kind:"rejected", message:"That request was blocked. Nothing else on the page was changed.", steppedUp:steppedUp};
     if(sent.status===403)return {kind:"rejected", message:"This action isn't available for this account.", steppedUp:steppedUp};
+    if(sent.status===409&&code==="conflict")return {kind:"degraded", message:"That changed while this page was open. What you were looking at is still here.", steppedUp:steppedUp};
     if(sent.status===409)return {kind:"degraded", message:"That changed while this page was open. What you were looking at is still here.", steppedUp:steppedUp};
-    if(sent.status===429)return {kind:"rejected", message:"Too many tries. Please wait 15 minutes before trying again.", steppedUp:steppedUp};
+    if(sent.status===429)return {kind:"rejected", message:retryText(sent), steppedUp:steppedUp};
     if(sent.status===422)return {kind:"rejected", message:"Check the details and try again. Nothing else was changed.", steppedUp:steppedUp};
     return {kind:"degraded", message:"We couldn't save that. Nothing else on the page was changed.", steppedUp:steppedUp};
   }
@@ -191,7 +202,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     }
     var result=await exchange(req,{fetch:ioFetch, askCode:askCode});
     if(result.kind==="locked"){lock("idle");say(result.message);return;}
-    if(result.kind==="ok"&&result.body&&showCodes(result.body.codes)){say("Save these backup codes now. They will not be shown again.");return;}
+    if(result.kind==="ok"&&result.body&&showCodes(result.body.backupCodes||result.body.codes)){say("Save these backup codes now. They will not be shown again.");return;}
+    if(result.kind==="ok"&&result.body&&typeof result.body.token==="string"&&result.body.token.length>=8&&result.body.token.length<=200){say("Save this token now. It is shown once: "+result.body.token);return;}
     say(result.message);
     if(result.kind==="ok"){
       var current=(location.hash||"").replace(/^#/,"");
@@ -206,9 +218,10 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(!code){if(note)note.textContent="Enter a current authenticator code or one unused recovery code.";return;}
     try{
       var result=await postJson("/api/admin/session",{code:code});
-      if(result.status===429){if(note)note.textContent="Too many tries. Please wait 15 minutes before trying again.";return;}
+      if(result.status===429){if(note)note.textContent=retryText(result);return;}
       if(result.status>=200&&result.status<300){location.reload();return;}
-      if(note)note.textContent=result.status===0?"We couldn't unlock admin mode. Try again in a moment.":"That code doesn't match. Try again.";
+      if(result.body&&result.body.code==="admin_mode_required"){if(note)note.textContent="Admin mode is still locked. Try the code again.";return;}
+      if(note)note.textContent=result.status===0?"We couldn't unlock admin mode. Try again in a moment.":result.status===403?"This action isn't available for this account.":"That code doesn't match. Try again.";
     }catch(e){if(note)note.textContent="We couldn't unlock admin mode. Try again in a moment.";}
   }
   async function acceptInvite(form){
@@ -311,9 +324,10 @@ export const ANNOUNCEMENT_SCRIPT = String.raw`(function(){
       banner.setAttribute("role","status");
       var copy=document.createElement("p");
       copy.append(document.createTextNode(text));
-      if(typeof source.href==="string"&&source.href.charAt(0)==="/"&&source.href.charAt(1)!=="/"&&source.href.indexOf("\\")<0&&source.href.indexOf("?")<0&&source.href.length<=200){
+      var href=typeof source.link==="string"?source.link:source.href;
+      if(typeof href==="string"&&href.charAt(0)==="/"&&href.charAt(1)!=="/"&&href.indexOf("\\")<0&&href.indexOf("?")<0&&href.length<=200){
         var link=document.createElement("a");
-        link.href=source.href;
+        link.href=href;
         link.textContent="Read more";
         copy.append(document.createTextNode(" "));
         copy.append(link);
@@ -332,7 +346,7 @@ export const REPORT_SCRIPT = String.raw`(function(){
     event.preventDefault();
     var status=form.querySelector("[data-report-status]");
     var id=form.getAttribute("data-job-id")||"";
-    if(!/^[A-Za-z0-9_-]{1,64}$/.test(id)){if(status)status.textContent="We couldn't send that report. The job is still here. Try again in a moment.";return;}
+    if(!/^[1-9][0-9]{0,17}$/.test(id)){if(status)status.textContent="We couldn't send that report. The job is still here. Try again in a moment.";return;}
     var data=new FormData(form);
     var reason=String(data.get("reason")||"");
     var note=String(data.get("note")||"");
@@ -343,9 +357,15 @@ export const REPORT_SCRIPT = String.raw`(function(){
     var body={reason:reason};
     if(note.trim())body.note=note.trim();
     fetch("/api/jobs/"+encodeURIComponent(id)+"/report",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify(body)})
-      .then(function(response){
-        if(status)status.textContent=response.ok?"Thanks. We received your report.":"We couldn't send that report. The job is still here. Try again in a moment.";
-        if(response.ok)form.reset();
+      .then(function(response){return response.json().catch(function(){return null;}).then(function(payload){return {ok:response.ok,status:response.status,code:payload&&payload.code};});})
+      .then(function(result){
+        var message="We couldn't send that report. The job is still here. Try again in a moment.";
+        if(result.ok)message="Thanks. We received your report.";
+        else if(result.status===429)message="Too many tries. Please wait a minute before trying again.";
+        else if(result.status===422)message="Check the reason and try again. The job is still here.";
+        else if(result.code==="not_found")message="This job isn't open any more. The page is still here.";
+        if(status)status.textContent=message;
+        if(result.ok)form.reset();
       })
       .catch(function(){if(status)status.textContent="We couldn't send that report. The job is still here. Try again in a moment.";})
       .finally(function(){if(button)button.disabled=false;});
