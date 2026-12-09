@@ -55,6 +55,7 @@ Where the API is safer than AS-8, the page follows the API:
 - The public link field is `link`, not `href`.
 - Backup regeneration has no reason field.
 - A job report id must be a positive integer.
+- The API sets the admin cookie on path `/api/admin`. The Worker keeps the name, value and flags, and stores it on path `/` so a reload of `/admin` still sends it.
 
 Catalog and crawl screens still read the AS-8 mock fields (`title`, `company`, `board`, evidence URLs, crawl progress, runs, failures, requests).
 
