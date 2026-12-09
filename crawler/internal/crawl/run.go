@@ -115,6 +115,10 @@ type Summary struct {
 	// WorkdayCurl is the curl program's version line when Workday ran (D-100).
 	WorkdayCurl       string `json:",omitempty"`
 	WebBotAuthSigning bool
+	// Paused is a scheduled run that honored crawl_scheduled and did not fetch.
+	Paused bool `json:",omitempty"`
+	// Partial is a graceful stop after in-flight boards finished.
+	Partial bool `json:",omitempty"`
 }
 
 type PlatformSummary struct {
@@ -159,6 +163,7 @@ type boardResult struct {
 	failedBoardID                 int64
 	failureStatus, failureMessage string
 	emptyJDAttachment             int
+	stopped                       bool
 }
 
 type boardOutcome struct {
@@ -175,7 +180,19 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	started := time.Now()
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	if opt.ScheduledCohorts {
+		paused, err := scheduledPaused(ctx, opt)
+		if err != nil {
+			return Summary{}, err
+		}
+		if paused {
+			fmt.Fprintln(opt.Out, "crawl_scheduled paused")
+			return Summary{Paused: true, Duration: time.Since(started)}, nil
+		}
 		boards = selectScheduledCohorts(boards, started)
+	}
+	boards, err := omitBlocked(ctx, opt, boards)
+	if err != nil {
+		return Summary{}, err
 	}
 	if len(boards) > 0 && opt.Applier != nil {
 		var err error
@@ -214,9 +231,39 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	// The lease covers this process only. A schedule slot, an empty pass, and a
 	// file-only verify never reach here with a catalog writer.
+	var stopID atomic.Int64
+	var stopMu sync.Mutex
 	endLease := beginCatalogLease(ctx, opt)
 	defer endLease()
+	defer finishGracefulStop(ctx, opt, &stopID)
 	sum := Summary{Platforms: make(map[string]PlatformSummary)}
+	var recorded []store.RunBoard
+	stopNow := func() bool {
+		if !watchesStop(opt) {
+			return false
+		}
+		stopMu.Lock()
+		defer stopMu.Unlock()
+		if stopID.Load() != 0 {
+			return true
+		}
+		claimer, ok := opt.Applier.(interface {
+			ClaimGracefulStop(context.Context) (int64, bool, error)
+		})
+		if !ok {
+			return false
+		}
+		id, claimed, err := claimer.ClaimGracefulStop(ctx)
+		if err != nil {
+			fmt.Fprintln(opt.Out, "graceful stop check failed")
+			return false
+		}
+		if !claimed {
+			return false
+		}
+		stopID.Store(id)
+		return true
+	}
 	count := func(r boardOutcome, late bool) {
 		fmt.Fprintln(opt.Out, r.line)
 		platform := sum.Platforms[r.board.Platform]
@@ -264,12 +311,24 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			sum.Truncated = append(sum.Truncated, r.name)
 		}
 		sum.Platforms[r.board.Platform] = platform
+		recorded = append(recorded, boardRecord(r))
 	}
 	var lateBoards []seed.Board
 	deferred := make(map[seed.Board]boardResult)
 	for r := range runBoardPass(boards, func(b seed.Board) boardOutcome {
+		if stopNow() {
+			return boardOutcome{board: b, boardResult: boardResult{
+				stopped: true,
+				line:    fmt.Sprintf("%s status=stopped", boardLabel(b)),
+			}}
+		}
 		return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc)}
 	}) {
+		if r.stopped {
+			sum.Partial = true
+			fmt.Fprintln(opt.Out, r.line)
+			continue
+		}
 		if !r.retryAt.IsZero() {
 			fmt.Fprintf(opt.Out, "%s status=deferred_429 reason=%s\n", boardLabel(r.board), r.failure.Reason)
 			sum.Deferred429 = append(sum.Deferred429, r.failure)
@@ -279,7 +338,12 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		}
 		count(r, false)
 	}
-	if len(lateBoards) > 0 {
+	if stopID.Load() != 0 {
+		sum.Partial = true
+		for _, b := range lateBoards {
+			count(boardOutcome{board: b, boardResult: deferred[b]}, true)
+		}
+	} else if len(lateBoards) > 0 {
 		opt.latePass = true
 		opt.Client.RecheckRateLimitedRobots()
 		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
@@ -328,19 +392,98 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.WebBotAuthSigning = opt.Client.WebBotAuthEnabled()
 		sort.Slice(sum.Robots, func(i, j int) bool { return sum.Robots[i].Host < sum.Robots[j].Host })
 	}
+	if stopID.Load() != 0 {
+		sum.Partial = true
+	}
 	if opt.Applier != nil {
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
+		notes := fmt.Sprintf("empty_jd_attachment=%d decisions=%d", sum.EmptyJDAttachment, sum.DecisionRows)
+		if sum.Partial {
+			notes += " partial=graceful_stop"
+		}
 		_ = opt.Applier.SaveRun(saveCtx, store.RunRecord{
 			Started: started, Seen: sum.Seen, Kept: sum.Kept,
 			BoardsOK: sum.BoardsOK, BoardsNotModified: sum.BoardsNotModified, BoardsFailed: sum.BoardsFailed,
 			New: sum.New, Updated: sum.Updated, Expired: sum.Expired, Bytes: sum.Bytes,
 			DropLocation: sum.DropLocation, DropTech: sum.DropTech, Duration: sum.Duration,
-			Notes:          fmt.Sprintf("empty_jd_attachment=%d decisions=%d", sum.EmptyJDAttachment, sum.DecisionRows),
-			CatalogRefresh: ctx.Err() == nil && catalogRefresh(opt, n, sum),
+			Notes:          notes,
+			CatalogRefresh: ctx.Err() == nil && !sum.Partial && catalogRefresh(opt, n, sum),
+			Partial:        sum.Partial,
+			Boards:         recorded,
 		})
 	}
 	return sum, nil
+}
+
+func watchesStop(opt Options) bool {
+	return opt.Platform == "" && opt.Board == "" && opt.Limit <= 0
+}
+
+func finishGracefulStop(ctx context.Context, opt Options, stopID *atomic.Int64) {
+	id := stopID.Load()
+	if id == 0 || opt.Applier == nil {
+		return
+	}
+	finisher, ok := opt.Applier.(interface {
+		FinishControl(context.Context, int64, string, string) error
+	})
+	if !ok {
+		return
+	}
+	finCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_ = finisher.FinishControl(finCtx, id, "done", "partial")
+}
+
+func scheduledPaused(ctx context.Context, opt Options) (bool, error) {
+	reader, ok := opt.Applier.(interface {
+		CrawlScheduledPaused(context.Context) (bool, error)
+	})
+	if !ok || opt.Applier == nil {
+		return false, nil
+	}
+	return reader.CrawlScheduledPaused(ctx)
+}
+
+func omitBlocked(ctx context.Context, opt Options, boards []seed.Board) ([]seed.Board, error) {
+	blocker, ok := opt.Applier.(interface {
+		BoardCrawlBlock(context.Context, string, string, string, string) (string, error)
+	})
+	if !ok || opt.Applier == nil {
+		return boards, nil
+	}
+	out := make([]seed.Board, 0, len(boards))
+	for _, b := range boards {
+		reason, err := blocker.BoardCrawlBlock(ctx, b.Platform, b.Token, b.Tenant, b.Site)
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			fmt.Fprintf(opt.Out, "%s status=skipped reason=%s\n", boardLabel(b), reason)
+			continue
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func boardRecord(r boardOutcome) store.RunBoard {
+	rec := store.RunBoard{
+		Company: r.board.Company, Platform: r.board.Platform, Board: boardKey(r.board),
+		Outcome: "ok", New: r.new, Updated: r.updated, Closed: r.expired,
+	}
+	if r.failure.Reason != "" {
+		rec.Outcome = "failed"
+		rec.Reason = r.failure.Reason
+		rec.New, rec.Updated, rec.Closed = 0, 0, 0
+	} else if r.notModified {
+		rec.Outcome = "not_modified"
+	}
+	if r.truncated && rec.Reason == "" {
+		rec.Reason = "truncated"
+	}
+	return rec
 }
 
 func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan boardOutcome {
