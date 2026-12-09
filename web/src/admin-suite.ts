@@ -1149,7 +1149,7 @@ function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined
     ${rows === null ? degradedBlock("Approvals", "approvals") : `<div class="adm-split">
       <div class="adm-split-form adm-list">${cards || emptyCard("Nothing in this queue", "Requests waiting for review show up here.", "No approvals")}</div>
       <div class="adm-split-main">${detailHtml}</div>
-    </div>${pager("approvals", list?.value, query)}`;
+    </div>${pager("approvals", list?.value, query)}`}`;
 }
 
 function renderControlsSection(slot: Slot | undefined, auditSlot: Slot | undefined, summary: AdminSummary | null): string {
@@ -2170,7 +2170,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
       <tbody>${tableRows || '<tr><td colspan="8" style="color:var(--muted)">No crawl runs recorded yet.</td></tr>'}</tbody>
     </table></div>
     <p class="adm-hint" style="margin-top:12px">Open a run to see each failed board, its error and a Retry button. Retries: 3 per board per day.</p>
-    ${pager("runs", runsSlot?.value, query)}`;
+    ${pager("runs", runsSlot?.value, query)}`}`;
 }
 
 function renderFailuresSection(runsSlot: Slot | undefined, session: AdminSession): string {
