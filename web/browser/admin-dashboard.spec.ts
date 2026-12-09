@@ -33,15 +33,21 @@ test("signed-out admin uses the existing sign-in and drops a query", async ({ re
   expect(query.headers()["cache-control"]).toBe("private, no-store");
 });
 
-test("an ordinary account sees no owner metrics", async ({ page, request }, info) => {
+test("an ordinary account sees the locked or denied suite, not owner metrics", async ({ page, request }, info) => {
   test.skip(!live, "Needs the connected API");
   await isolatedSession(page, request, "admin-ordinary-" + info.project.name);
   const response = await page.goto("/admin");
-  expect(response?.status()).toBe(403);
   expect(response?.headers()["cache-control"]).toBe("private, no-store");
-  await expect(page.getByRole("heading", { name: "This page isn't available" })).toBeVisible();
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect([200, 403]).toContain(response?.status());
+  expect(page.url()).not.toContain("/signin");
+  const heading = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim();
+  expect(["Admin mode is locked", "This page isn't available"]).toContain(heading);
+  if (heading === "Admin mode is locked") expect(response?.status()).toBe(200);
+  if (heading === "This page isn't available") expect(response?.status()).toBe(403);
   await expect(page.locator("main")).not.toContainText("Sign-in activity");
   await expect(page.locator("main")).not.toContainText("Published jobs");
+  await expect(page.locator("main")).not.toContainText("Daily active accounts");
   await expect(page.locator("main")).not.toContainText("Owner");
 });
 

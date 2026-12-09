@@ -3,7 +3,7 @@ import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount, readApi } from "./accounts.ts";
-import { decideAdmin } from "./admin-suite.ts";
+import { decideAdmin, renderLocked } from "./admin-suite.ts";
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
@@ -748,7 +748,17 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const upstream = await readApi(request, env, accountFetch, "/api/admin/overview");
     let view: OwnerView = { kind: "unavailable" };
     let status = 503;
-    if (upstream?.status === 401) return redirect("/signin?next=%2Fadmin", [...sessionCookies, nextCookie("/admin", secure)]);
+    if (upstream?.status === 401) {
+      let code = "";
+      try { code = ((await upstream.clone().json()) as { code?: unknown }).code === "admin_mode_required" ? "admin_mode_required" : ""; } catch { code = ""; }
+      if (code === "admin_mode_required") {
+        const locked = renderLocked({ mode: "locked", owner: false, roles: [], permissions: [], twoStepOn: true, idleExpiresAt: null, expiresAt: null, stepUpUntil: null });
+        const response = htmlResponse(renderAdminSuite(chrome, "Admin mode is locked", locked), 200, sessionCookies);
+        response.headers.set("referrer-policy", "no-referrer");
+        return response;
+      }
+      return redirect("/signin?next=%2Fadmin", [...sessionCookies, nextCookie("/admin", secure)]);
+    }
     if (upstream?.status === 403) {
       let code = "";
       try { code = ((await upstream.json()) as { code?: unknown }).code === "account_unavailable" ? "account_unavailable" : ""; } catch { code = ""; }
