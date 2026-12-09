@@ -2,7 +2,8 @@
 
 ## Progress
 
-- 2026-12-09: Web suite is on `task/admin-suite-web`. Session, owner, support, privacy, announcement and the public report follow `origin/task/admin-suite-core` (`AdminApi`, `AdminSuite`, `AdminGuard`, `AdminAudit`). Catalog and crawl screens stay on AS-8 mocks. No deploy. `api/` and `crawler/` were not touched.
+- 2026-12-09: Catalog and crawl screens follow `AdminCatalog`, `CatalogLinks` and `AdminApi` on `origin/task/admin-suite-ops-api` at `7a7d508`. Mocks are copies of those responses. No deploy. `web/src/http.ts`, `api/` and `crawler/` were not touched.
+- 2026-12-09: Web suite is on `task/admin-suite-web`. Session, owner, support, privacy, announcement and the public report follow `origin/task/admin-suite-core` (`AdminApi`, `AdminSuite`, `AdminGuard`, `AdminAudit`).
 - `GET /api/admin/session` 404 still serves the existing owner dashboard, so this branch's API keeps working.
 - `401 admin_mode_required` opens the locked suite. It does not send a signed-in account to sign-in. `401 signed_out` still does.
 - 2026-12-09, from `web/` after `npm ci`: `npm test` 158 passed, `npm run typecheck` passed.
@@ -31,7 +32,7 @@ Admin mutations are forwarded only when `Origin` matches the site and `X-Naukri2
 
 ## API shapes
 
-Session, owner, support, privacy and the public routes use the core responses. The mocks in `web/src/admin-suite.test.ts` are copies of those objects. Catalog and crawl mocks are unchanged.
+Session, owner, support, privacy, catalog, crawl and the public routes use the real responses. The mocks in `web/src/admin-suite.test.ts` are copies of those objects.
 
 - Session: `mode`, `owner`, `roles`, `permissions`, `twoStepOn`, `idleExpiresAt`, `expiresAt`, `stepUpUntil`. The owner role string is `owner`. Navigation uses `owner: true` and the permission list.
 - Staff list: `{items: [{accountId, email, roles, grantedAt}], next: null}`. Create returns `{id, expiresAt, token}` once. Cancel is `DELETE /staff/invites/{id}`.
@@ -46,6 +47,15 @@ Session, owner, support, privacy and the public routes use the core responses. T
 - Backup regenerate returns `{backupCodes: string[]}`.
 - Active announcement: `{announcement: {id, text, link} | null}`.
 - Job report: `{id, status: "received"}`.
+- Jobs: `{items: [{id, title, company, board, state}], next}`. `state` is `visible`, `hidden`, `quarantined` or `needs_review`. Detail adds `evidence: [{label, url}]`, `moderation: {hidden, reason, changedAt} | null`, `override: {url, evidenceUrl, needsReview, sourceApplyUrl} | null`, and `reports`. Page size is 50. The cursor is the last numeric id.
+- Hide and restore: `POST {reason}` → 204. Apply override: `PUT {url, evidenceUrl, reason}` → 204. Both URLs must be https, 12–2000 characters, on the employer domain or that board's hiring-system host. Anything else is 422 `invalid`. Delete is `{reason}` → 204. A missing job is 422.
+- Boards: `{id, name, company, platform, state}` with `state` of `quarantined`, `active` or `disabled`. Detail adds `verification`, `recentRuns: [{id, at, outcome, jobsNew, jobsUpdated, jobsClosed}]` and `failures: [{boardName, reason, outcome}]`. Quarantine and release are `POST {reason}` → 204.
+- Reports: `{id, jobId, reason, status, note, resolution}`. The cursor is the report UUID. Resolve is `POST {resolution, reason}` with `hidden`, `override_applied`, `duplicate_hidden` or `dismissed`. A note that contains `@` is not shown.
+- Staged sources: `{id, company, platform, url, evidenceUrl, status}`. Create accepts company, platform, evidenceUrl, and optional domain, url, token, tenant, site and wd. Success is `{id, status: "staged"}`. A duplicate identity is 409. Submit is `POST {reason}` and returns `{id, approvalId, status: "submitted"}`. Only a staged row can be submitted.
+- Bulk: `POST {action, targets, reason}`. Actions are hide, restore, quarantine and release. Targets are unique positive ids, at most 500. Success is `{id, status: "pending"}`. The change waits for approval.
+- Crawl status is one object: `{running, paused, boardsDone, boardsTotal, activity, updatedAt}`. `activity` and `updatedAt` are instants or null.
+- Runs: `{id, startedAt, finishedAt, status, published: {new, updated, closed}, failures: [{boardId, boardName, reason}]}`. `status` is `running`, `partial`, `failed` or `ok`. A missing run is 422.
+- Control requests, the latest 50: `{id, type, boardId, status, reason, at}` with `next: null`. Create is `{type, boardId?, reason}`. `retry_board` needs one enabled, unquarantined board that is not still staged. `graceful_stop` must not include a board id. A paused schedule refuses a new retry with 409 and still accepts a stop. Three counted retries for one board on an Asia/Kolkata day, or 10 queued requests, return 429 `rate_limited` with `retryAfter: 60`. Cancel is `POST {reason}` only while the request is queued.
 
 Where the API is safer than AS-8, the page follows the API:
 
@@ -55,10 +65,11 @@ Where the API is safer than AS-8, the page follows the API:
 - The public link field is `link`, not `href`.
 - Backup regeneration has no reason field.
 - A job report id must be a positive integer.
-- The API sets the admin cookie on path `/api/admin`. The Worker keeps the name, value and flags, and stores it on path `/` so a reload of `/admin` still sends it.
+- More than 500 bulk targets stay in the browser. The API refuses the same limit.
+- A staged submit shows `approvalId` once. A bulk proposal shows its approval `id` once. Neither is treated as a secret token.
+- Crawl progress shows the activity instant. It does not invent a text label.
+- The API sets the admin cookie on path `/api/admin`. The Worker keeps the name, value and flags, and stores it on path `/` so a reload of `/admin` still sends it. The ops-api change to `__Host-n247_admin` with `Path=/` is left to that branch. This change does not edit `web/src/http.ts`.
 - Every admin change also sends the account `X-CSRF-Token`. The API requires that header on every mutation.
-
-Catalog and crawl screens still read the AS-8 mock fields (`title`, `company`, `board`, evidence URLs, crawl progress, runs, failures, requests).
 
 ## How to run
 
@@ -67,4 +78,4 @@ From `web/`: `npm ci`, then `npm test` and `npm run typecheck`. Browser admin sp
 ## Open issues
 
 - This branch's API still has no `/api/admin/session`. A 404 there keeps the owner dashboard. The core branch returns a locked session for a signed-in account, and this page shows that lock.
-- Catalog and crawl HTTP routes are wave 2, so those screens are still mocked.
+- Catalog and crawl HTTP routes are on `origin/task/admin-suite-ops-api` (`7a7d508`), not on this branch, until that work is merged. The screens already send those requests.

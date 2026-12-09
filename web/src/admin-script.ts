@@ -160,7 +160,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       if(control&&control.hasAttribute("data-path")){action=action.split("{"+key+"}").join(encodeURIComponent(text));return;}
       if(control&&control.getAttribute("data-json")==="boolean"){body[key]=text==="true";return;}
       if(control&&control.getAttribute("data-json")==="number"){body[key]=Number(text);return;}
-      if(key==="targets"){body.targets=text.split(/[\s,]+/).filter(Boolean).slice(0,500);return;}
+      if(key==="targets"){body.targets=text.split(/[\s,]+/).filter(Boolean);return;}
       if(text===""&&control&&control.hasAttribute("data-optional"))return;
       if(Object.prototype.hasOwnProperty.call(body,key)){
         if(!Array.isArray(body[key]))body[key]=[body[key]];
@@ -212,6 +212,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
   async function beginWrite(form){
     var req=formRequest(form);
     if(req.url.indexOf("{")!==-1){say("Check the details and try again. Nothing else was changed.");return;}
+    if(Array.isArray(req.body.targets)&&req.body.targets.length>500){say("A bulk proposal can include at most 500 targets. Nothing was submitted.");return;}
+    if(Array.isArray(req.body.targets)&&req.body.targets.length===0){say("Enter at least one target id. Nothing was submitted.");return;}
     if(req.destructive){
       var confirmed=await askConfirm(req.confirmText||"Confirm this action");
       if(!confirmed){say("Nothing was changed.");return;}
@@ -221,6 +223,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(result.kind==="locked"){lock("idle");say(result.message);return;}
     if(result.kind==="ok"&&result.body&&showCodes(result.body.backupCodes||result.body.codes)){say("Save these backup codes now. They will not be shown again.");return;}
     if(result.kind==="ok"&&result.body&&typeof result.body.token==="string"&&result.body.token.length>=8&&result.body.token.length<=200){say("Save this token now. It is shown once: "+result.body.token);return;}
+    if(result.kind==="ok"&&result.body&&typeof result.body.approvalId==="string"){say("Submitted for approval. The approval id is shown once: "+result.body.approvalId);return;}
+    if(result.kind==="ok"&&result.body&&result.body.status==="pending"&&typeof result.body.id==="string"){say("Submitted for approval. The approval id is shown once: "+result.body.id);return;}
     say(result.message);
     if(result.kind==="ok"){
       var current=(location.hash||"").replace(/^#/,"");

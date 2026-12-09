@@ -111,7 +111,7 @@ const GET_RULES: { pattern: RegExp; keys: readonly string[] }[] = [
   { pattern: /^\/api\/admin\/catalog\/boards$/, keys: ["state", "cursor"] },
   { pattern: /^\/api\/admin\/catalog\/boards\/[A-Za-z0-9_-]{1,80}$/, keys: [] },
   { pattern: /^\/api\/admin\/catalog\/reports$/, keys: ["status", "cursor"] },
-  { pattern: /^\/api\/admin\/catalog\/staged-sources$/, keys: [] },
+  { pattern: /^\/api\/admin\/catalog\/staged-sources$/, keys: ["cursor"] },
   { pattern: /^\/api\/admin\/crawl\/status$/, keys: [] },
   { pattern: /^\/api\/admin\/crawl\/runs$/, keys: ["cursor"] },
   { pattern: /^\/api\/admin\/crawl\/runs\/[A-Za-z0-9_-]{1,80}$/, keys: [] },
@@ -193,7 +193,7 @@ function noteText(value: unknown): string {
 }
 
 function httpsUrl(value: unknown): string | null {
-  const text = clip(value, 500);
+  const text = clip(value, 2000);
   if (text === null) return null;
   try {
     const url = new URL(text);
@@ -765,6 +765,11 @@ function renderPrivacy(slot: Slot | undefined, session: AdminSession): string {
   return `<h1 class="page-title">Privacy requests</h1><p class="owner-note">Export and erasure wait for owner approval. Fulfilment needs a fresh confirmation and uses the existing export and deletion paths. Notes stay on the server.</p>${rows === null ? degraded("Privacy requests", "privacy") : table("Privacy requests", ["Id", "Account", "Type", "Channel", "Status", "Recorded"], body)}${record}${fulfil}`;
 }
 
+function recordRows(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).slice(0, 50);
+}
+
 function jobRows(rows: Record<string, unknown>[]): string[][] {
   return rows.map((item) => {
     const id = ident(item.id) ?? "";
@@ -782,9 +787,12 @@ function renderJobs(list: Slot | undefined, detail: Slot | undefined, session: A
     else {
       const item = detail.value;
       const evidence = Array.isArray(item.evidence) ? item.evidence.filter(isRecord).slice(0, 20).map((row) => `<li>${linkHtml(row.url, clip(row.label, 80) ?? "Evidence")}</li>`).join("") : "";
-      const override = isRecord(item.override) ? `<p>Apply link override ${linkHtml(item.override.url, "replacement")}. Evidence ${linkHtml(item.override.evidenceUrl, "evidence")}. ${item.override.needsReview === true ? "Needs review." : ""}</p>` : `<p>No apply-link override.</p>`;
-      const moderation = isRecord(item.moderation) ? `<p>Hidden: ${boolCell(item.moderation.hidden)}. ${esc(noteText(item.moderation.reason))}</p>` : "";
-      extra = `<h2>Job detail</h2><p>${cell(item.title)} · ${cell(item.company)}</p>${moderation}${override}${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence on this job.</p>`}${payloadBlock(item.reports)}`;
+      const override = isRecord(item.override)
+        ? `<p>Apply link override ${linkHtml(item.override.url, "replacement")}. Evidence ${linkHtml(item.override.evidenceUrl, "evidence")}. Previous apply link ${linkHtml(item.override.sourceApplyUrl, "previous")}. ${item.override.needsReview === true ? "Needs review." : "Review is clear."}</p>`
+        : `<p>No apply-link override.</p>`;
+      const moderation = isRecord(item.moderation) ? `<p>Hidden: ${boolCell(item.moderation.hidden)}. ${esc(noteText(item.moderation.reason) || "No reason stored.")} ${esc(when(item.moderation.changedAt))}</p>` : `<p>No moderation row.</p>`;
+      const reports = recordRows(item.reports).map((row) => [esc(ident(row.id) ?? "Hidden"), esc(ident(row.jobId) ?? "Hidden"), cell(row.reason), cell(row.status), cell(row.resolution), esc(noteText(row.note) || "")]);
+      extra = `<h2>Job detail</h2><p>${cell(item.title)} · ${cell(item.company)} · ${cell(item.state)}</p>${moderation}${override}${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence on this job.</p>`}${table("Reports on this job", ["Id", "Job", "Reason", "Status", "Resolution", "Note"], reports)}`;
     }
   }
   const hide = allowed(session, "catalog.jobs.hide") ? `${form({
@@ -796,12 +804,12 @@ function renderJobs(list: Slot | undefined, detail: Slot | undefined, session: A
   })}` : "";
   const override = allowed(session, "catalog.apply_override") ? `${form({
     id: "job-override", action: "/api/admin/catalog/jobs/{id}/apply-override", method: "PUT", confirm: "Replace the apply link for this job?", submit: "Save apply-link override",
-    fields: `${field("job-override-id", "Job id", input("job-override-id", "id", 'required maxlength="80" data-path="1"'))}${field("job-override-url", "Replacement URL", input("job-override-url", "url", 'type="url" required maxlength="500"'))}${field("job-override-evidence", "Evidence URL", input("job-override-evidence", "evidenceUrl", 'type="url" required maxlength="500"'))}`,
+    fields: `${field("job-override-id", "Job id", input("job-override-id", "id", 'required maxlength="80" data-path="1"'))}${field("job-override-url", "Replacement URL", input("job-override-url", "url", 'type="url" required maxlength="2000"'))}${field("job-override-evidence", "Evidence URL", input("job-override-evidence", "evidenceUrl", 'type="url" required maxlength="2000"'))}`,
   })}${form({
     id: "job-override-delete", action: "/api/admin/catalog/jobs/{id}/apply-override", method: "DELETE", confirm: "Remove this apply-link override?", submit: "Remove override",
     fields: field("job-override-delete-id", "Job id", input("job-override-delete-id", "id", 'required maxlength="80" data-path="1"')),
   })}` : "";
-  return `<h1 class="page-title">Jobs</h1><p class="owner-note">Hidden jobs leave the public site. Source ids and tracker snapshots stay. An apply-link override needs the replacement URL and an evidence URL.</p>${filters}${rows === null ? degraded("Jobs", "jobs") : table("Jobs", ["Id", "Title", "Company", "Board", "State"], jobRows(rows))}${nextLink("jobs", list?.value, query)}${extra}${hide}${override}`;
+  return `<h1 class="page-title">Jobs</h1><p class="owner-note">States are visible, hidden, quarantined or needs review. Fifty jobs at a time. An apply-link override needs two https URLs, 12 to 2000 characters, on the employer domain or that board's hiring-system host. Any other URL is refused and the job stays as it is.</p>${filters}${rows === null ? degraded("Jobs", "jobs") : table("Jobs", ["Id", "Title", "Company", "Hiring system", "State"], jobRows(rows))}${nextLink("jobs", list?.value, query)}${extra}${hide}${override}`;
 }
 
 function renderBoards(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams, section: string): string {
@@ -819,7 +827,9 @@ function renderBoards(list: Slot | undefined, detail: Slot | undefined, session:
     else {
       const item = detail.value;
       const evidence = Array.isArray(item.verification) ? item.verification.filter(isRecord).slice(0, 20).map((row) => `<li>${linkHtml(row.url, clip(row.label, 80) ?? "Evidence")}</li>`).join("") : "";
-      extra = `<h2>Verification evidence</h2>${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence stored on this board.</p>`}<h2>Recent runs</h2>${payloadBlock(item.recentRuns)}<h2>Failures</h2>${payloadBlock(item.failures)}`;
+      const runs = recordRows(item.recentRuns).map((row) => [esc(ident(row.id) ?? "Hidden"), esc(when(row.at)), cell(row.outcome), countCell(row.jobsNew), countCell(row.jobsUpdated), countCell(row.jobsClosed)]);
+      const failures = recordRows(item.failures).map((row) => [cell(row.boardName), cell(row.outcome), esc(noteText(row.reason) || "Not available")]);
+      extra = `<h2>Verification evidence</h2>${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence stored on this board.</p>`}<h2>Recent runs</h2>${table("Recent runs", ["Run", "When", "Outcome", "New", "Updated", "Closed"], runs)}<h2>Failures</h2>${table("Failures", ["Board", "Outcome", "Reason"], failures)}`;
     }
   }
   const actions = allowed(session, "catalog.boards.quarantine") ? `${form({
@@ -835,7 +845,7 @@ function renderBoards(list: Slot | undefined, detail: Slot | undefined, session:
 function renderReports(slot: Slot | undefined, query: URLSearchParams): string {
   const rows = listRows(slot);
   const filters = `<form class="admin-form" data-admin-filter data-admin-section="reports">${field("reports-status", "Status", `<select id="reports-status" name="status"><option value="">Any</option>${["open", "resolved"].map((status) => `<option value="${status}"${query.get("status") === status ? " selected" : ""}>${status}</option>`).join("")}</select>`)}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.jobId) ?? "Hidden"), cell(item.reason), cell(item.status), esc(noteText(item.note))]);
+  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.jobId) ?? "Hidden"), cell(item.reason), cell(item.status), cell(item.resolution), esc(noteText(item.note) || "")]);
   const resolve = form({
     id: "report-resolve",
     action: "/api/admin/catalog/reports/{id}/resolve",
@@ -843,7 +853,7 @@ function renderReports(slot: Slot | undefined, query: URLSearchParams): string {
     submit: "Resolve report",
     fields: `${field("report-resolve-id", "Report id", input("report-resolve-id", "id", 'required maxlength="80" data-path="1"'))}${field("report-resolution", "Resolution", `<select id="report-resolution" name="resolution" required><option value="hidden">hidden</option><option value="override_applied">override_applied</option><option value="duplicate_hidden">duplicate_hidden</option><option value="dismissed">dismissed</option></select>`)}`,
   });
-  return `<h1 class="page-title">Reports</h1><p class="owner-note">Signed-in people report a job as a scam, a duplicate, a broken link, or something else.</p>${filters}${rows === null ? degraded("Reports", "reports") : table("Reports", ["Id", "Job", "Reason", "Status", "Note"], body)}${nextLink("reports", slot?.value, query)}${resolve}`;
+  return `<h1 class="page-title">Reports</h1><p class="owner-note">Resolving uses hidden, override applied, duplicate hidden, or dismissed. A note that contains an email address is not shown. Fifty reports at a time.</p>${filters}${rows === null ? degraded("Reports", "reports") : table("Reports", ["Id", "Job", "Reason", "Status", "Resolution", "Note"], body)}${nextLink("reports", slot?.value, query)}${resolve}`;
 }
 
 function renderStaged(slot: Slot | undefined): string {
@@ -853,7 +863,7 @@ function renderStaged(slot: Slot | undefined): string {
     id: "staged-create",
     action: "/api/admin/catalog/staged-sources",
     submit: "Stage source",
-    fields: `${field("staged-company", "Company", input("staged-company", "company", 'required maxlength="120"'))}${field("staged-platform", "Hiring system", input("staged-platform", "platform", 'required maxlength="40"'))}${field("staged-url", "Board URL", input("staged-url", "url", 'type="url" required maxlength="500"'))}${field("staged-evidence", "Evidence URL", input("staged-evidence", "evidenceUrl", 'type="url" required maxlength="500"'))}`,
+    fields: `${field("staged-company", "Company", input("staged-company", "company", 'required maxlength="200"'))}${field("staged-platform", "Hiring system", input("staged-platform", "platform", 'required maxlength="40"'))}${field("staged-domain", "Employer domain", input("staged-domain", "domain", 'maxlength="200" data-optional="1"'))}${field("staged-url", "Board URL", input("staged-url", "url", 'type="url" maxlength="2000" data-optional="1"'))}${field("staged-token", "Token", input("staged-token", "token", 'maxlength="200" data-optional="1"'))}${field("staged-tenant", "Workday tenant", input("staged-tenant", "tenant", 'maxlength="80" data-optional="1"'))}${field("staged-site", "Workday site", input("staged-site", "site", 'maxlength="120" data-optional="1"'))}${field("staged-wd", "Workday cluster", input("staged-wd", "wd", 'maxlength="16" data-optional="1"'))}${field("staged-evidence", "Evidence URL", input("staged-evidence", "evidenceUrl", 'type="url" required maxlength="2000"'))}`,
   });
   const submit = form({
     id: "staged-submit",
@@ -862,7 +872,7 @@ function renderStaged(slot: Slot | undefined): string {
     submit: "Submit for enrollment",
     fields: field("staged-submit-id", "Staged source id", input("staged-submit-id", "id", 'required maxlength="80" data-path="1"')),
   });
-  return `<h1 class="page-title">Staged sources</h1><p class="owner-note">The crawler never touches a staged source. Submitting one creates a board enrollment approval.</p>${rows === null ? degraded("Staged sources", "staged") : table("Staged sources", ["Id", "Company", "Hiring system", "URL", "Evidence", "Status"], body)}${create}${submit}`;
+  return `<h1 class="page-title">Staged sources</h1><p class="owner-note">Give the company, hiring system and an https evidence URL, plus a board URL or a token. Workday also needs the tenant and cluster, such as wd5. The employer domain defaults to the evidence host. Submitting a staged row creates an enrollment approval. The crawler creates the board when a crawl reaches that identity. Fifty at a time.</p>${rows === null ? degraded("Staged sources", "staged") : table("Staged sources", ["Id", "Company", "Hiring system", "URL", "Evidence", "Status"], body)}${nextLink("staged", slot?.value, new URLSearchParams())}${create}${submit}`;
 }
 
 function renderBulk(): string {
@@ -885,7 +895,7 @@ function renderCrawl(slot: Slot | undefined): string {
     ["Paused", boolCell(item.paused)],
     ["Boards done", esc(typeof item.boardsDone === "number" ? String(item.boardsDone) : "Not available")],
     ["Boards total", esc(typeof item.boardsTotal === "number" ? String(item.boardsTotal) : "Not available")],
-    ["Activity", cell(item.activity)],
+    ["Activity", esc(item.activity == null ? "Not available" : when(item.activity))],
     ["Updated", esc(when(item.updatedAt))],
   ];
   return `<h1 class="page-title">Live progress</h1><p class="owner-note">This is the catalog lease and current activity. The admin site never contacts the crawl host.</p>${table("Live progress", ["Field", "Value"], rows.map(([label, value]) => [esc(label ?? ""), value ?? ""]))}`;
@@ -914,7 +924,7 @@ function renderFailures(slot: Slot | undefined): string {
   for (const run of rows ?? []) {
     const failures = Array.isArray(run.failures) ? run.failures.filter(isRecord) : [];
     for (const failure of failures.slice(0, 50)) {
-      flat.push([esc(ident(run.id) ?? "Hidden"), esc(ident(failure.boardId) ?? "Hidden"), cell(failure.boardName), esc(noteText(failure.reason) || cell(failure.reason))]);
+      flat.push([esc(ident(run.id) ?? "Hidden"), esc(failure.boardId == null ? "Not available" : ident(failure.boardId) ?? "Hidden"), cell(failure.boardName), esc(noteText(failure.reason) || "Not available")]);
     }
   }
   return `<h1 class="page-title">Board failures</h1><p class="owner-note">Failures recorded on the latest runs. A missing list is not a run with zero failures.</p>${rows === null ? degraded("Board failures", "failures") : table("Board failures", ["Run", "Board", "Name", "Reason"], flat)}`;
@@ -953,7 +963,7 @@ function renderRequests(slot: Slot | undefined, session: AdminSession): string {
     submit: "Cancel request",
     fields: field("crawl-cancel-id", "Request id", input("crawl-cancel-id", "id", 'required maxlength="80" data-path="1"')),
   }) : "";
-  return `<h1 class="page-title">Control requests</h1><p class="owner-note">The API only writes the request. The crawler claims it. A retry is one enrolled, verified, unquarantined board. Unclaimed requests expire after 2 hours.</p>${rows === null ? degraded("Control requests", "requests") : table("Control requests", ["Id", "Type", "Board", "Status", "Reason", "When"], body)}${retry}${stop}${cancel}`;
+  return `<h1 class="page-title">Control requests</h1><p class="owner-note">A retry names one enabled, unquarantined board that is not still waiting to be enrolled. Three counted retries are allowed for a board on one Asia/Kolkata day, and at most 10 requests can be queued. A further retry or queued request is refused for a minute. A retry is refused while scheduled crawls are paused. A graceful stop can still be queued. Cancel applies only while the request is still queued.</p>${rows === null ? degraded("Control requests", "requests") : table("Control requests", ["Id", "Type", "Board", "Status", "Reason", "When"], body)}${retry}${stop}${cancel}`;
 }
 
 function renderSection(id: string, slots: Record<string, Slot>, session: AdminSession, query: URLSearchParams): string {
@@ -1067,7 +1077,7 @@ async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): P
     if (detailId) jobs.push({ name: "detail", path: `/api/admin/catalog/boards/${detailId}` });
   }
   if (id === "reports") jobs.push({ name: "list", path: withQuery("/api/admin/catalog/reports", query, ["status", "cursor"]) });
-  if (id === "staged") jobs.push({ name: "list", path: "/api/admin/catalog/staged-sources" });
+  if (id === "staged") jobs.push({ name: "list", path: withQuery("/api/admin/catalog/staged-sources", query, ["cursor"]) });
   if (id === "crawl") jobs.push({ name: "status", path: "/api/admin/crawl/status" });
   if (id === "runs" || id === "failures" || id === "changes") jobs.push({ name: "list", path: withQuery("/api/admin/crawl/runs", query, ["cursor"]) });
   if (id === "requests") jobs.push({ name: "list", path: "/api/admin/crawl/requests" });
