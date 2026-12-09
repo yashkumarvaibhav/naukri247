@@ -1,0 +1,27 @@
+# Example only. Do not install, enable, or copy this onto a host as part of the
+# admin-suite crawler task. It is a user unit for the crawl host, run with the
+# same environment as the scheduled crawl. It does not belong on the API server.
+# The binary path follows the crawl host layout in AGENTS.md.
+
+[Unit]
+Description=naukri247 crawl control requests (one shot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Crypto_Paper_2/naukri247/app
+EnvironmentFile=-%h/Crypto_Paper_2/naukri247/config/crawler.env
+ExecStart=%h/Crypto_Paper_2/naukri247/app/naukri247 controls
+Nice=19
+TimeoutStartSec=45min
+MemoryMax=2G
+CPUQuota=200%
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
