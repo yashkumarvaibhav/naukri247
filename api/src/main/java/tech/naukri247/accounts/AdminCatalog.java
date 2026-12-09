@@ -876,7 +876,7 @@ class AdminCatalog {
     return runs.stream()
         .map(
             row -> {
-              var item = new LinkedHashMap<String, Object>();
+              Map<String, Object> item = new LinkedHashMap<>();
               long id = AdminRows.num(row.get("id"));
               item.put("id", id);
               item.put("startedAt", stamp(row.get("started_at")));
