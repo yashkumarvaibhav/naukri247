@@ -760,9 +760,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     var catalogUser = actors.get("catalog");
     var owner = actors.get("owner");
     db.update(
-        "UPDATE app.users SET profile_prompt_ack_at=? WHERE id=?",
-        accounts.now(),
-        catalogUser.id);
+        "UPDATE app.users SET profile_prompt_ack_at=? WHERE id=?", accounts.now(), catalogUser.id);
     var before = send("GET", "/api/jobs/" + job, catalogUser.session, null);
     assertEquals(200, before.statusCode(), before.body());
     assertEquals(
