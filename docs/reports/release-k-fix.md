@@ -20,4 +20,7 @@ The mobile failure on main `ad05b14` (api run 48362993985, job 148514323360) lef
 
 ## CI
 
-The API workflow on this commit, including the connected Worker step, is the check. One rerun of that same tip is the second check. Run ids are added here after those runs finish.
+Product commit `aaa67e2f3054450a2bce033b81b20f10559693ef`.
+
+- API workflow, connected Worker step included: [run 48374256526](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48374256526), attempt 1 success, rerun attempt 2 success. Same head SHA both times.
+- Web workflow: [run 48374256503](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48374256503), success. Crawler and ops paths were not changed.
