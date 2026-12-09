@@ -1119,6 +1119,7 @@ test("missing/offline backend and safe return targets fail closed without job HT
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/accounts"), "/accounts");
   assert.equal(safeJobNext("/admin"), "/admin");
+  assert.equal(safeJobNext("/admin/invite"), "/admin/invite");
   assert.equal(safeJobNext("/admin/sections/catalog"), "/admin/sections/catalog");
   assert.equal(safeJobNext("/admin/sections/../jobs"), "/jobs");
   assert.equal(safeJobNext("/admin?owner=1"), "/jobs");
