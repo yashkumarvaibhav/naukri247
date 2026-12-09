@@ -44,7 +44,8 @@ func (s *Store) reset(ctx context.Context) error {
 		TRUNCATE jobs.companies, jobs.cities, jobs.expired_jobs, jobs.crawl_runs,
 			jobs.crawl_run_boards, jobs.crawl_control_requests, jobs.staged_sources,
 			jobs.job_moderation, jobs.apply_link_overrides, jobs.board_quarantine,
-			jobs.last_checked_backfill, jobs.coverage_roster, jobs.catalog_leases
+			jobs.job_closures, jobs.last_checked_backfill, jobs.coverage_roster,
+			jobs.catalog_leases
 		RESTART IDENTITY CASCADE`)
 	return err
 }
