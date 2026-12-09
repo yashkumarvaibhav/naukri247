@@ -37,4 +37,25 @@ ALTER ROLE naukri247_api SET search_path = app, pg_catalog;
 REVOKE naukri247_api FROM CURRENT_USER GRANTED BY CURRENT_USER;
 -- The bootstrap-granted ADMIN-only membership cannot be removed by a non-superuser.
 -- It remains SET FALSE / INHERIT FALSE; the admin retains role-management authority only.
+-- Admin-suite grants. Migration 031 creates the tables and is what applies these on a
+-- first provision (this file runs before the crawler migrates). Re-running as the jobs
+-- owner after 031 applies the same boundary: the API login can insert and read the audit
+-- log and cannot update or delete it. The crawler login can read pause flags.
+DO $$
+BEGIN
+  IF to_regclass('jobs.admin_audit_events') IS NULL THEN
+    RAISE NOTICE 'admin grants wait for migration 031';
+    RETURN;
+  END IF;
+  IF NOT pg_has_role(current_user, (
+        SELECT pg_get_userbyid(c.relowner)
+        FROM pg_class c
+        WHERE c.oid = 'jobs.admin_audit_events'::regclass), 'USAGE') THEN
+    RAISE NOTICE 'jobs owner grants admin privileges from migration 031';
+    RETURN;
+  END IF;
+  EXECUTE 'GRANT SELECT, INSERT ON jobs.admin_audit_events TO naukri247_api';
+  EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON jobs.admin_audit_events FROM naukri247_api';
+  EXECUTE 'GRANT SELECT ON jobs.admin_controls TO naukri247_crawler';
+END $$;
 COMMIT;
