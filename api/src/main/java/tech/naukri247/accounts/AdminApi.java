@@ -591,7 +591,7 @@ class AdminApi {
             .httpOnly(true)
             .secure(true)
             .sameSite("Strict")
-            .path("/api/admin")
+            .path("/")
             .maxAge(seconds)
             .build()
             .toString());

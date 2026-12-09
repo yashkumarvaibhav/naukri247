@@ -27,7 +27,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## admin-suite-ops-api — AS-6, AS-7 and AS-8 (API)
 
-- **AS-6.** `AdminCatalog` hides and restores jobs, stores an apply-link override only when both URLs are https on the employer domain or that job's ATS host, quarantines and releases boards, resolves reports, stages sources and proposes bulk changes. `ops/api-catalog-grants.sql` adds security-barrier views `catalog_admin_jobs`, `catalog_admin_sources` and `catalog_admin_boards` so staff can read hidden rows without `SELECT` on `jobs.jobs`. Publication stays on `jobs.published_jobs`.
+- **AS-6.** `AdminCatalog` hides and restores jobs, stores an apply-link override only when both URLs are https on the employer domain or that job's ATS host, quarantines and releases boards, resolves reports, stages sources and proposes bulk changes. Migration `033_admin_catalog_views.sql` adds security-barrier views `catalog_admin_jobs`, `catalog_admin_sources` and `catalog_admin_boards` so staff can read hidden rows without `SELECT` on `jobs.jobs`. `ops/api-catalog-grants.sql` only grants. Publication stays on `jobs.published_jobs`.
 - **AS-7.** Crawl status, runs and control requests read the 032 tables. A retry is refused while `crawl_scheduled` is paused, after 3 counted retries of that board on the Asia/Kolkata day, or when 10 requests are already queued. The API writes the request row. It does not call the crawl host.
 - **AS-4 executors.** `CatalogBulkExecutor` and `BoardEnrollmentExecutor` run the stored payload after owner approval. Enrollment sets `staged_sources.status` to `enrolled`. `EnsureBoard` stays in the crawler; this API does not insert `companies` or `boards`.
 - **AS-8.** Catalog and crawl routes are on `AdminApi` under `/api/admin`, with the existing guard, reason, CSRF header and AS-2 permissions. Lists return `{items, next}`.
@@ -1155,7 +1155,7 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 
 ## AS — Admin suite wave 1 (API core)
 
-- **AS-1.** `AdminGuard` opens a separate `n247_admin` session (hash only) after TOTP, or an owner backup code.
+- **AS-1.** `AdminGuard` opens a separate `__Host-n247_admin` session (hash only, Path=`/`, Secure, HttpOnly, SameSite=Strict, no Domain) after TOTP, or an owner backup code.
   Idle is 15 minutes and the absolute life is 8 hours. The admin session dies with its regular session, on
   logout, revocation, password reset and account erasure. Step-up is a five-minute TOTP window.
   Five bad unlocks lock the account for 15 minutes. The owner gets ten single-use backup codes, shown once.

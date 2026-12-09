@@ -67,10 +67,11 @@ BEGIN
   EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON jobs.admin_audit_events FROM naukri247_api';
   EXECUTE 'GRANT SELECT ON jobs.admin_controls TO naukri247_crawler';
 END $$;
--- Wave 2 catalog and crawl grants (AS-6, AS-7). Migration 032 does not grant
--- the API role. This file no-ops until those tables and naukri247_api exist
--- and the current user can act as the jobs owner. CI applies the same file
--- as the crawler login after migrate. Least privilege:
+-- Wave 2 catalog and crawl grants (AS-6, AS-7). Migrations 032 and 033 do not
+-- grant the API role. This file no-ops until those tables, the 033 staff
+-- views and naukri247_api exist and the current user can act as the jobs
+-- owner. CI applies the same file as the crawler login after migrate.
+-- Least privilege:
 --   job_moderation, apply_link_overrides, board_quarantine, staged_sources:
 --     SELECT, INSERT, UPDATE, DELETE
 --   crawl_control_requests: SELECT, INSERT, UPDATE (cancel; no DELETE)

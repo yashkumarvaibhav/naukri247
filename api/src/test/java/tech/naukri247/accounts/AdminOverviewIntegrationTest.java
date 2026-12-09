@@ -484,7 +484,8 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
     else builder.method(method, HttpRequest.BodyPublishers.ofString("{}"));
     if (session != null) {
       String cookie = "__Host-naukri247_session=" + session;
-      if (adminCookies.containsKey(session)) cookie += "; n247_admin=" + adminCookies.get(session);
+      if (adminCookies.containsKey(session))
+        cookie += "; " + AdminGuard.COOKIE + "=" + adminCookies.get(session);
       builder.header("Cookie", cookie);
     }
     headers.forEach(builder::header);

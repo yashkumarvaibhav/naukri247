@@ -1066,7 +1066,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
     if (token != null) {
       String cookie = "__Host-naukri247_session=" + token;
-      if (adminCookies.containsKey(token)) cookie += "; n247_admin=" + adminCookies.get(token);
+      if (adminCookies.containsKey(token))
+        cookie += "; " + AdminGuard.COOKIE + "=" + adminCookies.get(token);
       builder.header("Cookie", cookie);
     }
     if (origin != null) builder.header("Origin", origin);

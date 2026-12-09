@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class AdminGuard {
-  static final String COOKIE = "n247_admin";
+  static final String COOKIE = "__Host-n247_admin";
   static final Duration IDLE = Duration.ofMinutes(15);
   static final Duration ABSOLUTE = Duration.ofHours(8);
   static final Duration STEP_UP = Duration.ofMinutes(5);

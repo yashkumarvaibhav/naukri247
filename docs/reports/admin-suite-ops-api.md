@@ -5,17 +5,19 @@
 - 2026-12-09. Branch `task/admin-suite-ops-api`, based on integration `43ce2fb`. Work stays in this worktree.
 - Catalog and crawl routes are on `AdminApi`. Approval executors are `catalog_bulk_change` and `board_enrollment`.
 - API role grants for migration 032 are in `ops/api-catalog-grants.sql`. Migration 032 was not edited.
+- 2026-12-09 audit fix. Staff catalog views moved to `crawler/internal/store/migrations/033_admin_catalog_views.sql`. The ops file only grants, and API CI still applies it after migrate.
+- The admin cookie is `__Host-n247_admin` with Path=`/`, Secure, HttpOnly, SameSite=Strict and no Domain. The Worker no longer rewrites `Set-Cookie`. The rewrite lived in `web/src/accounts.ts`, not `web/src/http.ts`. `admin-dashboard.spec.ts` does not name the admin cookie, so that file is unchanged.
 - Board enrollment is crawler-side. The executor sets `staged_sources.status` to `enrolled`. It does not insert `companies` or `boards`. `EnsureBoard` stays in the crawler.
 - Not merged to main, not deployed, Mudit's server not contacted.
 - 2026-12-09 CI on this branch: API [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832), ops [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502), crawler [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116). All green.
 
 ## What changed
 
-`AdminCatalog` serves the AS-8 catalog and crawl routes over the 032 tables. Staff reads go through three security-barrier views owned by the crawler login: `jobs.catalog_admin_jobs`, `jobs.catalog_admin_sources` and `jobs.catalog_admin_boards`. Those views are created in `ops/api-catalog-grants.sql`, not in a crawler migration. The public site still reads `jobs.published_jobs`, so a hide, an apply-link override and a board quarantine show up on the next public read.
+`AdminCatalog` serves the AS-8 catalog and crawl routes over the 032 tables. Staff reads go through three security-barrier views owned by the crawler login: `jobs.catalog_admin_jobs`, `jobs.catalog_admin_sources` and `jobs.catalog_admin_boards`. Migration 033 creates those views. `ops/api-catalog-grants.sql` only grants `SELECT` on them. The public site still reads `jobs.published_jobs`, so a hide, an apply-link override and a board quarantine show up on the next public read.
 
 Writes use the existing admin guard, the `X-Naukri247-Admin: 1` header, a reason of 10–500 characters, and the AS-2 permissions. Catalog and crawl writes do not require step-up. Pause (`PUT /api/admin/controls/crawl_scheduled`) still does. While that control is paused, a new `retry_board` is `409 conflict`. `graceful_stop` can still be queued.
 
-Apply-link override accepts only `https` URLs, length 12–2000, on the employer domain or the same board's ATS host. Both the replacement and the evidence URL are checked. The stored `source_apply_url` is the job's current apply URL and `needs_review` is cleared. A later crawl can set `needs_review` again. This API does not change crawler code.
+Apply-link override accepts only `https` URLs, length 12–2000, on the employer domain or the same board's ATS host. Both the replacement and the evidence URL are checked. The stored `source_apply_url` is the job's current apply URL and `needs_review` is cleared. A later crawl can set `needs_review` again. Migration 032 and the crawler crawl code are unchanged. Migration 033 only adds the staff views.
 
 Report resolution is `hidden`, `override_applied`, `duplicate_hidden` or `dismissed`. `job_reports` has no resolution column, so the resolution is stored on the audit event. `hidden` and `duplicate_hidden` also hide the job. `override_applied` requires an override row. The response does not include `account_id`.
 
@@ -34,7 +36,7 @@ Identity inserts (`staged_sources`, `crawl_control_requests`) use `OVERRIDING SY
 
 ## API role
 
-`ops/api-role.sql` includes `ops/api-catalog-grants.sql`. The include does nothing until migration 032 and `naukri247_api` exist and the current user can act as the table owner. API CI runs the grants file as `naukri247_crawler` after migrate. Grants:
+`ops/api-role.sql` includes `ops/api-catalog-grants.sql`. The include does nothing until migrations 032 and 033 and `naukri247_api` exist and the current user can act as the table owner. API CI runs the grants file as `naukri247_crawler` after migrate. Grants:
 
 | Relation | Grants |
 |---|---|
@@ -53,15 +55,15 @@ Tests run in GitHub Actions (`api-task.yml`, `ops.yml`, and `crawler-task.yml` w
 
 Git commands in this worktree only. No local database, no Maven suite, no deploy, no SSH to Mudit's server.
 
+The admin session cookie is `__Host-n247_admin`. `AdminApi` sets Path=`/`, Secure, HttpOnly and SameSite=Strict, and does not set Domain. `AdminGuard` reads only that name. `forwardAccount` copies `Set-Cookie` unchanged.
+
 ## CI
 
-| Suite | Run | Result |
-|---|---|---|
-| API | [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832) | green |
-| Ops | [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502) | green |
-| Crawler | [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116) | green |
+The audit-fix commit is checked by the api, ops, crawler and web workflows. Run IDs are written here after those runs finish.
 
-The published_jobs_facts performance change had not been pushed to the integration branch when this report was written. Migration 032 is unchanged on this branch. The crawler suite ran because `.github/workflows/crawler-task.yml` is on that workflow's path list.
+Earlier wave-2 runs, on ancestors of this branch: API [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832), ops [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502), crawler [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116).
+
+Migration 032 is unchanged. The crawler suite runs because migration 033 is on that workflow's path list.
 
 ## Open points
 

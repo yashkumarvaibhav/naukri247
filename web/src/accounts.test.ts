@@ -198,9 +198,9 @@ test("admin overview forwards only the session cookie and refuses other methods"
     headers: { origin: "https://naukri247.tech", "x-naukri247-admin": "1", "content-type": "application/json" },
   }), env, async () => new Response(JSON.stringify({ mode: "open" }), {
     status: 200,
-    headers: { "content-type": "application/json", "set-cookie": "n247_admin=opened; Path=/api/admin; Secure; HttpOnly; SameSite=Strict" },
+    headers: { "content-type": "application/json", "set-cookie": "__Host-n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict" },
   }));
-  assert.equal(unlocked.headers.getSetCookie()[0], "n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict");
+  assert.equal(unlocked.headers.getSetCookie()[0], "__Host-n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict");
   const missingHeader = await forwardAccount(new Request("https://naukri247.tech/api/admin/session", {
     method: "POST",
     body: "{}",
