@@ -130,6 +130,44 @@ public class AuthLimits {
         });
   }
 
+  /** Five failed admin unlock codes lock that account for 15 minutes. */
+  long adminUnlockRetry(long accountId) {
+    return a.transaction(
+        () -> {
+          String key = a.crypto.mac("admin-unlock:" + accountId);
+          a.lock("admin-unlock:" + key);
+          Timestamp since = Timestamp.from(a.clock.instant().minus(Duration.ofMinutes(15)));
+          var own =
+              a.db.queryForList(
+                  "SELECT attempted_at FROM app.factor_attempts WHERE identity_hash=? AND"
+                      + " attempted_at>? ORDER BY attempted_at",
+                  key,
+                  since);
+          if (own.size() < 5) return 0L;
+          return a.secondsUntil(
+              ((Timestamp) own.getFirst().get("attempted_at")).toInstant().plusSeconds(900));
+        });
+  }
+
+  void adminUnlockFail(long accountId, String ip) {
+    a.transaction(
+        () -> {
+          a.db.update(
+              "INSERT INTO app.factor_attempts VALUES (?,?,?,?)",
+              UUID.randomUUID(),
+              a.crypto.mac("admin-unlock:" + accountId),
+              a.crypto.mac("ip:" + ip),
+              a.now());
+          return null;
+        });
+  }
+
+  void adminUnlockSuccess(long accountId) {
+    a.db.update(
+        "DELETE FROM app.factor_attempts WHERE identity_hash=?",
+        a.crypto.mac("admin-unlock:" + accountId));
+  }
+
   void forget(Accounts.User user) {
     a.db.update(
         """
@@ -155,13 +193,14 @@ public class AuthLimits {
     a.db.update(
         """
         WITH removed AS (
-          DELETE FROM app.factor_attempts WHERE identity_hash IN (?,?) RETURNING ip_hash,attempted_at
+          DELETE FROM app.factor_attempts WHERE identity_hash IN (?,?,?) RETURNING ip_hash,attempted_at
         )
         INSERT INTO app.erased_account_ip_attempts
           SELECT 'factor',ip_hash,attempted_at,false FROM removed
         """,
         a.crypto.mac("factor:user:" + user.id()),
-        a.crypto.mac("factor:email:" + user.email()));
+        a.crypto.mac("factor:email:" + user.email()),
+        a.crypto.mac("admin-unlock:" + user.id()));
   }
 
   void claim(String ip) {

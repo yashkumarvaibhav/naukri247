@@ -377,7 +377,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     var member = accounts.transaction(() -> accounts.issueSession(ordinary));
 
     var denied = get("/api/admin/overview", member.token());
-    assertEquals(403, denied.statusCode());
+    assertEquals(401, denied.statusCode());
+    assertEquals("admin_mode_required", json(denied).get("code"));
     assertPrivate(denied);
     assertFalse(denied.body().contains("dauOverMau"));
     assertFalse(denied.body().contains("opt_in_jobs_open"));
@@ -387,7 +388,8 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
             "/api/admin/overview",
             member.token(),
             Map.of("X-Naukri247-Owner", Long.toString(owner)));
-    assertEquals(403, header.statusCode());
+    assertEquals(401, header.statusCode());
+    openAdmin(ownerSession.token());
     var queried = get("/api/admin/overview?owner=1", ownerSession.token());
     assertEquals(400, queried.statusCode());
     assertFalse(queried.body().contains("dauOverMau"));
@@ -397,7 +399,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     assertTrue(legacy.containsKey("accounts"));
     assertTrue(legacy.containsKey("catalog"));
     var shaped = get("/api/admin/overview", member.token(), Map.of("X-Naukri247-Overview", "2"));
-    assertEquals(403, shaped.statusCode());
+    assertEquals(401, shaped.statusCode());
     assertFalse(shaped.body().contains("dauOverMau"));
     var response =
         get("/api/admin/overview", ownerSession.token(), Map.of("X-Naukri247-Overview", "2"));
@@ -959,7 +961,14 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         Timestamp.from(end));
   }
 
+  final Map<String, String> adminCookies = new HashMap<>();
+
+  void openAdmin(String token) {
+    adminCookies.put(token, AdminTestSessions.mint(db, accounts, token));
+  }
+
   Map<String, Object> overview(String token) throws Exception {
+    openAdmin(token);
     var response = get("/api/admin/overview", token, Map.of("X-Naukri247-Overview", "2"));
     assertEquals(200, response.statusCode(), response.body());
     assertPrivate(response);
@@ -1051,7 +1060,11 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
       Map<String, String> headers)
       throws Exception {
     var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-    if (token != null) builder.header("Cookie", "__Host-naukri247_session=" + token);
+    if (token != null) {
+      String cookie = "__Host-naukri247_session=" + token;
+      if (adminCookies.containsKey(token)) cookie += "; n247_admin=" + adminCookies.get(token);
+      builder.header("Cookie", cookie);
+    }
     if (origin != null) builder.header("Origin", origin);
     if (body != null) {
       builder.header("Content-Type", "application/json");

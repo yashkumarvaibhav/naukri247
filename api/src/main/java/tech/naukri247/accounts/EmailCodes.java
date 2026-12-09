@@ -13,7 +13,7 @@ public class EmailCodes {
     this.a = a;
   }
 
-  record Issued(UUID id, String email, String code, long retry) {}
+  record Issued(UUID id, String email, String code, long retry, String purpose) {}
 
   Accounts.Result request(String preauth, UUID flowId, String ip) {
     Issued issued =
@@ -85,7 +85,7 @@ public class EmailCodes {
                   ((Timestamp) ipTimes.getFirst().get("requested_at"))
                       .toInstant()
                       .plusSeconds(3600)));
-    if (retry > 0) return new Issued(null, email, null, retry);
+    if (retry > 0) return new Issued(null, email, null, retry, purpose);
     UUID id = UUID.randomUUID();
     String code = a.crypto.code();
     a.db.update("INSERT INTO app.code_requests VALUES (?,?,?,?)", id, email, ipHash, a.now());
@@ -100,15 +100,17 @@ public class EmailCodes {
         a.crypto.mac("code:" + id + ":" + code),
         a.after(Duration.ofMinutes(10)),
         flowId);
-    return new Issued(id, email, code, 0);
+    return new Issued(id, email, code, 0, purpose);
   }
 
   Accounts.Result send(Issued issued) {
     if (issued.retry > 0)
       return new Accounts.Result(
           429, Map.of("code", "rate_limited", "retryAfter", issued.retry), null);
+    Long account = accountId(issued.email);
+    String type = "signup".equals(issued.purpose) ? "verification" : "other";
     try {
-      a.sender.send(issued.email, issued.code);
+      EmailContext.run(account, type, () -> a.sender.send(issued.email, issued.code));
     } catch (Exception e) {
       a.db.update(
           "UPDATE app.email_codes SET state='failed' WHERE request_id=? AND state='pending'",
@@ -119,6 +121,11 @@ public class EmailCodes {
         "UPDATE app.email_codes SET state='active' WHERE request_id=? AND state='pending'",
         issued.id);
     return new Accounts.Result(200, Map.of("code", "code_sent", "retryAfter", 60), null);
+  }
+
+  private Long accountId(String email) {
+    var ids = a.db.queryForList("SELECT id FROM app.users WHERE email=?", Long.class, email);
+    return ids.isEmpty() ? null : ids.getFirst();
   }
 
   // Caller locks the initiating flow in the SAME committing transaction; failures return, never
