@@ -6,6 +6,8 @@
   owner controls, support actions, public announcement and job report, and Postgres tests are in this
   branch. Catalog and crawl HTTP routes are wave 2.
 - Not merged, not deployed, and not run on Mudit's server.
+- The role script looks the new tables up in the catalog. It does not resolve `jobs.*` names,
+  because that admin cannot use the jobs schema. Migration 031 applies the grants.
 
 ## What changed
 
