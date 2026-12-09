@@ -112,11 +112,12 @@ BEGIN
     RAISE EXCEPTION 'public CREATE unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
+DO $$
 BEGIN
   UPDATE jobs.admin_audit_events SET reason='nope' WHERE false;
   RAISE EXCEPTION 'audit update unexpectedly allowed';
 EXCEPTION WHEN insufficient_privilege THEN NULL;
-END;
+END $$;
 BEGIN;
 INSERT INTO jobs.admin_audit_events(actor_roles, action, summary, outcome)
 VALUES ('{}', 'role_probe', '{}', 'ok');
