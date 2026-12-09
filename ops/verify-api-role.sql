@@ -33,8 +33,45 @@ BEGIN
      OR has_table_privilege(current_user, 'jobs.published_coverage_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR NOT has_table_privilege(current_user, 'jobs.published_job_closures', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_job_closures', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_audit_events', 'SELECT,INSERT')
+     OR has_table_privilege(current_user, 'jobs.admin_audit_events', 'UPDATE')
+     OR has_table_privilege(current_user, 'jobs.admin_audit_events', 'DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_audit_events', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.email_delivery_events', 'SELECT,INSERT')
+     OR has_table_privilege(current_user, 'jobs.email_delivery_events', 'UPDATE')
+     OR has_table_privilege(current_user, 'jobs.email_delivery_events', 'DELETE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_sessions', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_sessions', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_grants', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_grants', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_staff_invites', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_staff_invites', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_approvals', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_approvals', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_controls', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_controls', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_settings', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_settings', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_announcements', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_announcements', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_suspensions', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_suspensions', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_pilot_invites', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_pilot_invites', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.privacy_requests', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.privacy_requests', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.job_reports', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.job_reports', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'jobs.admin_backup_codes', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege(current_user, 'jobs.admin_backup_codes', 'TRUNCATE')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='jobs' AND c.relname NOT IN ('published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity', 'published_coverage_boards', 'published_job_closures') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+                WHERE n.nspname='jobs' AND c.relname NOT IN (
+                  'published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity',
+                  'published_coverage_boards', 'published_job_closures',
+                  'admin_sessions', 'admin_grants', 'admin_staff_invites', 'admin_audit_events',
+                  'admin_approvals', 'admin_controls', 'admin_settings', 'admin_announcements',
+                  'admin_suspensions', 'admin_pilot_invites', 'privacy_requests', 'job_reports',
+                  'email_delivery_events', 'admin_backup_codes') AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
                   has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE false END)
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN
@@ -75,6 +112,16 @@ BEGIN
     RAISE EXCEPTION 'public CREATE unexpectedly allowed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
+BEGIN
+  UPDATE jobs.admin_audit_events SET reason='nope' WHERE false;
+  RAISE EXCEPTION 'audit update unexpectedly allowed';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+BEGIN;
+INSERT INTO jobs.admin_audit_events(actor_roles, action, summary, outcome)
+VALUES ('{}', 'role_probe', '{}', 'ok');
+SELECT count(*) FROM jobs.admin_audit_events WHERE action='role_probe';
+ROLLBACK;
 BEGIN;
 INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at)
 VALUES ('role-proof@example.test',now(),'role-proof','Role Proof',now(),now());
