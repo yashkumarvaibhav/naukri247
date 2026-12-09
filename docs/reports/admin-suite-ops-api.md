@@ -7,7 +7,7 @@
 - API role grants for migration 032 are in `ops/api-catalog-grants.sql`. Migration 032 was not edited.
 - Board enrollment is crawler-side. The executor sets `staged_sources.status` to `enrolled`. It does not insert `companies` or `boards`. `EnsureBoard` stays in the crawler.
 - Not merged to main, not deployed, Mudit's server not contacted.
-- CI run IDs are filled in after the push is green.
+- 2026-12-09 CI on this branch: API [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832), ops [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502), crawler [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116). All green.
 
 ## What changed
 
@@ -55,10 +55,16 @@ Git commands in this worktree only. No local database, no Maven suite, no deploy
 
 ## CI
 
-Pending the green runs on this branch.
+| Suite | Run | Result |
+|---|---|---|
+| API | [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832) | green |
+| Ops | [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502) | green |
+| Crawler | [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116) | green |
+
+The published_jobs_facts performance change had not been pushed to the integration branch when this report was written. Migration 032 is unchanged on this branch. The crawler suite ran because `.github/workflows/crawler-task.yml` is on that workflow's path list.
 
 ## Open points
 
 - A newly enrolled source becomes a board only when a crawl reaches that identity and calls `EnsureBoard`. Approving enrollment does not add the company to the seed roster.
 - `job_reports` still has no resolution column. The resolution lives on `admin_audit_events.summary`.
-- The facts-view performance fix stays on the crawler worker. This branch does not edit migration 032.
+- The facts-view performance fix was not on the integration branch yet. This branch does not edit migration 032.
