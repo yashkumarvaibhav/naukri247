@@ -648,10 +648,13 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             HttpResponse.BodyHandlers.ofString());
     assertEquals(401, missing.statusCode(), missing.body());
     assertEquals("signed_out", code(missing));
-    var session = accounts.transaction(() -> accounts.issueSession(targetId));
-    var hidden =
-        send("POST", "/api/jobs/999999999/report", session.token(), "{\"reason\":\"scam\"}");
+    long invitee =
+        db.queryForObject(
+            "SELECT id FROM app.users WHERE email=?", Long.class, "suite-invitee@example.test");
+    var other = accounts.transaction(() -> accounts.issueSession(invitee));
+    var hidden = send("POST", "/api/jobs/999999999/report", other.token(), "{\"reason\":\"scam\"}");
     assertEquals(404, hidden.statusCode(), hidden.body());
+    var session = accounts.transaction(() -> accounts.issueSession(targetId));
     for (int i = 0; i < 10; i++) {
       var ok =
           send(
