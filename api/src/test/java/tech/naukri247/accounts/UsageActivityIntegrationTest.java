@@ -449,6 +449,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     String value = Long.toString(id);
     properties.put(OwnerId.PROPERTY, value);
     System.setProperty(OwnerId.PROPERTY, value);
+    environment.getPropertySources().remove("usage-activity-test");
+    environment
+        .getPropertySources()
+        .addFirst(new MapPropertySource("usage-activity-test", properties));
   }
 
   @Test
