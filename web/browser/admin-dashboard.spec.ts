@@ -84,12 +84,18 @@ async function unlockOwner(page: Page, request: APIRequestContext): Promise<stri
   let secret = "";
   if (await page.getByRole("link", { name: "Open Account settings" }).count()) {
     secret = await enrollOwnerTotp(page, request);
-    await page.goto("/admin");
   }
+  expect(secret).toMatch(/^[A-Z2-7]{16,64}$/);
+  await page.goto("/admin");
   await expect(page.getByLabel("Authenticator or recovery code")).toBeVisible();
   await page.getByLabel("Authenticator or recovery code").fill(totp(secret, await clock(request)));
   await page.getByRole("button", { name: "Unlock admin mode" }).click();
-  await expect(page.getByRole("heading", { name: "Owner dashboard", exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const title = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim() ?? "";
+    if (title === "Owner dashboard") return title;
+    const note = (await page.locator("[data-admin-unlock-status]").textContent())?.trim() ?? "";
+    return note === "" ? title : `${title} | ${note}`;
+  }, { timeout: 15_000 }).toBe("Owner dashboard");
   return "Admin suite — naukri24x7";
 }
 
