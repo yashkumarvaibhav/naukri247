@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The one guard for admin endpoints: separate session, TOTP step-up, CSRF header, permissions and
- * the support-target boundary.
+ * the support-target boundary. Migration 031 grants the audit insert and the crawler's pause read.
+ * The role script runs earlier and only notices those tables in the catalog.
  */
 @Component
 class AdminGuard {
