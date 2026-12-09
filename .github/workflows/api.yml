@@ -152,6 +152,7 @@ jobs:
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; CREATE SCHEMA jobs AUTHORIZATION naukri247_crawler; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
           (cd crawler && DATABASE_URL='postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser?sslmode=disable' go run ./cmd/naukri247 migrate)
+          PGPASSWORD=ephemeral-ci-crawler-only psql -h 127.0.0.1 -U naukri247_crawler -d naukri247_browser -X -v ON_ERROR_STOP=1 -f ops/api-catalog-grants.sql
           NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
           install -d -m 0700 "$RUNNER_TEMP/naukri247-outage-catalog"
           NAUKRI247_OUTAGE_CATALOG_ENABLED=true STATE_DIRECTORY="$RUNNER_TEMP/naukri247-outage-catalog" \

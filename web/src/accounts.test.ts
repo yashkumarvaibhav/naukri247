@@ -192,14 +192,19 @@ test("admin overview forwards only the session cookie and refuses other methods"
   assert.equal(refused.status, 404);
   assert.equal(refused.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await refused.json(), { code: "not_found" });
+  let unlockUa: string | null = null;
   const unlocked = await forwardAccount(new Request("https://naukri247.tech/api/admin/session", {
     method: "POST",
     body: "{}",
-    headers: { origin: "https://naukri247.tech", "x-naukri247-admin": "1", "content-type": "application/json" },
-  }), env, async () => new Response(JSON.stringify({ mode: "open" }), {
-    status: 200,
-    headers: { "content-type": "application/json", "set-cookie": "__Host-n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict" },
-  }));
+    headers: { origin: "https://naukri247.tech", "x-naukri247-admin": "1", "content-type": "application/json", "user-agent": "Mozilla/5.0 Chrome/131.0" },
+  }), env, async (_url, init) => {
+    unlockUa = new Headers(init?.headers).get("user-agent");
+    return new Response(JSON.stringify({ mode: "open" }), {
+      status: 200,
+      headers: { "content-type": "application/json", "set-cookie": "__Host-n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict" },
+    });
+  });
+  assert.equal(unlockUa, "Mozilla/5.0 Chrome/131.0");
   assert.equal(unlocked.headers.getSetCookie()[0], "__Host-n247_admin=opened; Path=/; Secure; HttpOnly; SameSite=Strict");
   const missingHeader = await forwardAccount(new Request("https://naukri247.tech/api/admin/session", {
     method: "POST",

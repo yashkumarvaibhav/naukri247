@@ -1809,7 +1809,8 @@ function renderBoardsSection(list: Slot | undefined, detail: Slot | undefined, s
       ? runsArr.map((r) => `<span class="adm-run-dot ${r.outcome === "failed" ? "bad" : "ok"}" title="Run ${esc(ident(r.id) ?? "")}: ${esc(String(r.outcome ?? ""))}"></span>`).join("")
       : `<span class="adm-lbl">No recent runs stored for this board yet.</span>`;
     const verify = recordRows(detailItem?.verification);
-    const boardLink = verify[0] ? `<a class="adm-btn" href="${esc(httpsUrl(verify[0].url) ?? "#")}" rel="noopener noreferrer">Open the board's site</a>` : "";
+    const verifyUrl = verify[0] ? httpsUrl(verify[0].url) : null;
+    const boardLink = verifyUrl ? `<a class="adm-btn" href="${esc(verifyUrl)}" rel="noopener noreferrer">Open the board's site</a>` : "";
     const quarAction = allowed(session, "catalog.boards.quarantine")
       ? `<button type="button" class="adm-btn" data-open-form="board-quar-form">${isQuarantined ? "Release from quarantine" : "Quarantine board…"}</button>
          ${changeForm({

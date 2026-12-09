@@ -279,9 +279,9 @@ function buildContactSheet(entries: readonly GalleryEntry[]): string {
   }).join("");
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>naukri24x7 Admin Gallery</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>naukri247 Admin Gallery</title></head>
 <body style="margin:0;padding:28px 36px;background:#101012;color:#f4f4f5;font-family:sans-serif">
-  <h1 style="margin:0 0 8px">naukri24x7 Admin UI Rebuild Gallery</h1>
+  <h1 style="margin:0 0 8px">naukri247 Admin UI Rebuild Gallery</h1>
   <p style="color:#b4b4bc;margin:0 0 24px">${entries.length} captures across 1440x900 and 390x844, dark and light themes.</p>
   ${sections}
 </body>
@@ -317,6 +317,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await switchTheme(page, "dark");
   }
 
+  let galleryCompleted = false;
   try {
     // 1. Unlock with two-step OFF (owner).
     const noTotpSeed = await seedGallery(request, "owner-no-totp");
@@ -546,17 +547,19 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     const lockSeed = await seedGallery(request, "empty");
     await setAuthSession(page, lockSeed.ownerToken);
     await page.goto("/admin");
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       await page.locator("#unlock-code").fill("111111");
       await page.getByRole("button", { name: "Unlock", exact: true }).click();
-      if (attempt < 4) await expect(page.locator("[data-admin-unlock-status]")).toContainText("doesn't match");
+      if (attempt < 5) await expect(page.locator("[data-admin-unlock-status]")).toContainText("doesn't match");
     }
     await expect(page.locator("[data-unlock-lockout]")).toBeVisible({ timeout: 10_000 });
     await captureAll("unlock-lockout", "owner");
 
     writeFileSync(join(galleryDir, "index.html"), buildContactSheet(entries));
+    galleryCompleted = true;
   } finally {
-    await seedGallery(request, "cleanup");
+    const cleanRes = await request.get(`${SEED_URL}?mode=cleanup`);
+    if (galleryCompleted) expect(cleanRes.status(), "seed mode=cleanup").toBe(200);
     await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
     await isolateFixtures(request);
   }
