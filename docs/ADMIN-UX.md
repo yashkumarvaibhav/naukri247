@@ -27,7 +27,7 @@ This file says how `/admin` looks and reads. It wins over SPEC §11a and UX-SPEC
 - **Header** (`Top.dc.html`):
   - The wordmark links to `/admin`, followed by an `ADMIN` pill.
   - Status: "Admin mode open · locks HH:MM IST, or after 15 idle minutes" with **Lock now**, or "Admin mode locked".
-  - **Account** opens account settings and **Sign out** signs out.
+  - **Account settings** opens account settings and **Sign out** signs out. The design files say "Account"; the label is "Account settings", as in AS-1b.
   - For staff, the pill is followed by their role names, and a **Jobs site** link to `/jobs`.
   - The owner never sees job-seeker links (AS-1b).
 - **Side menu** (`Nav.dc.html`):
