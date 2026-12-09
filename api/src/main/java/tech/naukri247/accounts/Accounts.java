@@ -146,8 +146,28 @@ public class Accounts {
     var rows = db.queryForList("SELECT * FROM app.users WHERE id=? FOR UPDATE", id);
     if (rows.isEmpty()) throw new ApiError(401, "signed_out");
     User user = user(rows.getFirst());
-    if (!user.status.equals("active")) throw new ApiError(403, "account_unavailable");
+    if (!user.status.equals("active") || suspended(user.id))
+      throw new ApiError(403, "account_unavailable");
     return user;
+  }
+
+  private boolean suspended(long id) {
+    try {
+      return Boolean.TRUE.equals(
+          db.queryForObject(
+              """
+              SELECT EXISTS (
+                SELECT 1 FROM jobs.admin_suspensions
+                WHERE account_id=? AND restored_at IS NULL
+                  AND ("until" IS NULL OR "until" > ?)
+              )
+              """,
+              Boolean.class,
+              id,
+              now()));
+    } catch (org.springframework.jdbc.BadSqlGrammarException e) {
+      return false;
+    }
   }
 
   Session session(String raw, boolean complete) {
@@ -290,6 +310,7 @@ public class Accounts {
     return transaction(
         () -> {
           Session s = session(raw, true);
+          AdminGuard.revokeRegular(db, sessionId);
           db.update("DELETE FROM app.sessions WHERE id=? AND user_id=?", sessionId, s.user.id);
           log(s.user.id, "session_revoked");
           return s.id.equals(id);
@@ -302,10 +323,11 @@ public class Accounts {
         () -> {
           var rows =
               db.queryForList(
-                  "SELECT user_id FROM app.sessions WHERE token_hash=?", Crypto.hash(raw));
+                  "SELECT id, user_id FROM app.sessions WHERE token_hash=?", Crypto.hash(raw));
           if (rows.isEmpty()) return null;
           long id = ((Number) rows.getFirst().get("user_id")).longValue();
           db.queryForList("SELECT id FROM app.users WHERE id=? FOR UPDATE", id);
+          AdminGuard.revokeRegular(db, (UUID) rows.getFirst().get("id"));
           // Signing out is safe even when the identity is locked, deleting or expired.
           if (db.update(
                   "DELETE FROM app.sessions WHERE token_hash=? AND user_id=?", Crypto.hash(raw), id)

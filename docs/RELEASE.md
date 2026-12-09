@@ -512,3 +512,10 @@ restore is disaster recovery into a new server, followed by separate reviewed re
   checks). Do not enable curl verbose output, shell tracing or request-body/header logging.
 - CI Postgres and fake-provider credentials: ephemeral synthetic values, never production secrets. Test screenshots
   contain only authored examples and expire with Actions artifacts. Real pilot support evidence stays private.
+
+## Admin authenticator recovery
+
+There is no API to replace a lost authenticator and a lost set of owner backup codes. An operator with the
+database administrator role deletes that account's rows in `jobs.admin_backup_codes` and sets
+`app.users.totp_secret_enc` and `totp_enabled_at` only through the existing account-recovery procedure.
+Do not add a bypass route. Record the operator action outside the product audit table.

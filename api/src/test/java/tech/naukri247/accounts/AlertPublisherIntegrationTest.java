@@ -498,7 +498,15 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         clock.advance(Duration.ofDays(1));
         job(2, "Bengaluru", clock.instant(), STRONG, List.of());
         dispatch(
-            new AlertPublisher(accounts, alerts, searches, read, matching, settings, laterMail));
+            new AlertPublisher(
+                accounts,
+                alerts,
+                searches,
+                read,
+                matching,
+                settings,
+                laterMail,
+                new AdminFlags(db)));
         assertEquals(List.of(BASE + 2), laterMail.ids(0));
       } finally {
         gate.release.countDown();
@@ -645,7 +653,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   private AlertPublisher anotherWorker() {
-    return new AlertPublisher(accounts, alerts, searches, read, matching, settings, mail);
+    return new AlertPublisher(
+        accounts, alerts, searches, read, matching, settings, mail, new AdminFlags(db));
   }
 
   private static AlertPublisher.Claim assertNotNullClaim(AlertPublisher worker) {
@@ -809,6 +818,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
           throw new AssertionError("Interrupted fake sender", e);
         }
       }
+      EmailDeliveryLog.observe(result == Outcome.ACCEPTED ? "accepted" : "failed", null);
       return result;
     }
 

@@ -69,6 +69,7 @@ public class UsageActivity {
 
   private final Accounts accounts;
   private final Environment environment;
+  private final AdminFlags adminFlags;
   private final HttpClient http =
       HttpClient.newBuilder()
           .connectTimeout(Duration.ofSeconds(3))
@@ -77,9 +78,10 @@ public class UsageActivity {
           .proxy(ProxySelector.of(null))
           .build();
 
-  UsageActivity(Accounts accounts, Environment environment) {
+  UsageActivity(Accounts accounts, Environment environment, AdminFlags adminFlags) {
     this.accounts = accounts;
     this.environment = environment;
+    this.adminFlags = adminFlags;
   }
 
   public record Preference(boolean enabled, boolean collectionEnabled) {}
@@ -137,7 +139,7 @@ public class UsageActivity {
     accounts.transaction(
         () -> {
           long id = accounts.session(token, true).user().id();
-          if (!enabled()) return null;
+          if (!enabled() || !adminFlags.enabled("jobs_activity.enabled", true)) return null;
           lockUser(id);
           LocalDate day = LocalDate.ofInstant(accounts.clock.instant(), IST);
           writeActivity(id, day);
@@ -423,6 +425,7 @@ public class UsageActivity {
               ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id
               """,
               id);
+          AdminGuard.revokeAccount(accounts.db, id);
           accounts.db.update("DELETE FROM app.sessions WHERE user_id=?", id);
           return accounts.issueSession(id);
         });

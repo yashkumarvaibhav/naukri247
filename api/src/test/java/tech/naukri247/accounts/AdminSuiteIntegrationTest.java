@@ -1,0 +1,946 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.nimbusds.jose.util.JSONObjectUtils;
+import jakarta.servlet.http.Cookie;
+import java.net.URI;
+import java.net.http.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+/**
+ * Admin suite wave 1 against Postgres. Each admin route is checked for the owner, every staff role
+ * and an account with no grant.
+ */
+class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
+  static final String MARKER = "n247marker9f3c";
+  static final String REASON = "matrix coverage reason";
+
+  @LocalServerPort int port;
+  @Autowired Accounts accounts;
+  @Autowired JdbcTemplate db;
+  @Autowired ConfigurableEnvironment environment;
+  @Autowired AdminGuard guard;
+  @Autowired AdminSuite suite;
+  @Autowired AdminFlags flags;
+  @Autowired AuthFlows flows;
+  @Autowired AlertPublisher publisher;
+  @Autowired UsageActivity usage;
+  final Map<String, Object> ownerProperties = new HashMap<>();
+  final HttpClient http =
+      HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+  final Map<String, Actor> actors = new LinkedHashMap<>();
+  long targetId;
+  UUID approvalId;
+
+  @BeforeEach
+  void prepare() {
+    if (environment.getPropertySources().get("admin-suite-test") == null)
+      environment
+          .getPropertySources()
+          .addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
+    ownerProperties.clear();
+    cleanup();
+    targetId = user("target");
+    plant(targetId);
+    long owner = user("owner");
+    own(owner);
+    actors.put("owner", actor("owner", owner, null));
+    for (String role : List.of("support", "privacy", "catalog"))
+      actors.put(role, actor(role, user(role), role));
+    actors.put("crawl_ops", actor("crawl_ops", user("crawlops"), "crawl_ops"));
+    actors.put("none", actor("none", user("none"), null));
+    user("invitee");
+    approvalId = UUID.randomUUID();
+    db.update(
+        """
+        INSERT INTO jobs.admin_approvals(id, type, payload, payload_sha256, status, proposed_by, expires_at)
+        VALUES (?, 'catalog_bulk_change', CAST(? AS jsonb), ?, 'pending', ?, ?)
+        """,
+        approvalId,
+        "{\"action\":\"hide\"}",
+        "abc",
+        owner,
+        Timestamp.from(clock.instant().plus(Duration.ofDays(7))));
+  }
+
+  @AfterEach
+  void restore() {
+    try {
+      cleanup();
+    } finally {
+      ownerProperties.clear();
+      System.clearProperty(OwnerId.PROPERTY);
+      clock.reset();
+    }
+  }
+
+  @Test
+  void permissionMatrixCoversEveryWaveOneRoute() throws Exception {
+    var signedOut = send("GET", "/api/admin/staff", null, null);
+    assertEquals(401, signedOut.statusCode());
+    assertEquals("signed_out", code(signedOut));
+
+    var noMode = send("GET", "/api/admin/overview", actors.get("owner").session, null);
+    assertEquals(401, noMode.statusCode());
+    assertEquals("admin_mode_required", code(noMode));
+
+    long missing = 9_000_000_000L;
+    String json = "{\"reason\":\"" + REASON + "\"}";
+    var probes =
+        List.of(
+            new Probe("session", "GET", "/api/admin/session", null, all()),
+            new Probe("open", "POST", "/api/admin/session", "{\"code\":\"000000\"}", all()),
+            new Probe("step", "POST", "/api/admin/session/step-up", "{\"code\":\"000000\"}", all()),
+            new Probe("sessions", "GET", "/api/admin/sessions", null, owner()),
+            new Probe(
+                "revoke-admin",
+                "DELETE",
+                "/api/admin/sessions/" + UUID.randomUUID(),
+                json,
+                owner()),
+            new Probe("backup", "POST", "/api/admin/backup-codes", "{}", owner()),
+            new Probe("overview", "GET", "/api/admin/overview", null, owner()),
+            new Probe("staff", "GET", "/api/admin/staff", null, owner()),
+            new Probe(
+                "invite",
+                "POST",
+                "/api/admin/staff/invites",
+                "{\"email\":\"suite-invitee@example.test\",\"roles\":[\"catalog\"],\"reason\":\""
+                    + REASON
+                    + "\"}",
+                owner()),
+            new Probe(
+                "cancel-invite",
+                "DELETE",
+                "/api/admin/staff/invites/" + UUID.randomUUID(),
+                json,
+                owner()),
+            new Probe(
+                "accept",
+                "POST",
+                "/api/admin/staff/invites/accept",
+                "{\"token\":\"missing-token\"}",
+                all()),
+            new Probe(
+                "roles",
+                "PUT",
+                "/api/admin/staff/" + missing + "/roles",
+                "{\"roles\":[\"support\"],\"reason\":\"" + REASON + "\"}",
+                owner()),
+            new Probe("remove", "DELETE", "/api/admin/staff/" + missing, json, owner()),
+            new Probe("audit", "GET", "/api/admin/audit", null, owner()),
+            new Probe("export", "GET", "/api/admin/audit/export.csv", null, owner()),
+            new Probe("approvals", "GET", "/api/admin/approvals", null, all()),
+            new Probe("approval", "GET", "/api/admin/approvals/" + approvalId, null, owner()),
+            new Probe(
+                "approve",
+                "POST",
+                "/api/admin/approvals/" + approvalId + "/approve",
+                json,
+                owner()),
+            new Probe("controls", "GET", "/api/admin/controls", null, owner()),
+            new Probe(
+                "control",
+                "PUT",
+                "/api/admin/controls/digest_scheduled",
+                "{\"paused\":false,\"reason\":\"" + REASON + "\"}",
+                owner()),
+            new Probe("settings", "GET", "/api/admin/settings", null, owner()),
+            new Probe(
+                "setting",
+                "PUT",
+                "/api/admin/settings/digest.enabled",
+                "{\"value\":true,\"reason\":\"" + REASON + "\"}",
+                owner()),
+            new Probe(
+                "announcements",
+                "GET",
+                "/api/admin/announcements",
+                null,
+                Set.of("owner", "support")),
+            new Probe(
+                "draft",
+                "POST",
+                "/api/admin/announcements",
+                "{\"text\":\"Suite notice\",\"reason\":\"" + REASON + "\"}",
+                Set.of("owner", "support")),
+            new Probe(
+                "submit",
+                "POST",
+                "/api/admin/announcements/" + UUID.randomUUID() + "/submit",
+                json,
+                Set.of("owner", "support")),
+            new Probe(
+                "end",
+                "POST",
+                "/api/admin/announcements/" + UUID.randomUUID() + "/end",
+                json,
+                owner()),
+            new Probe(
+                "lookup",
+                "GET",
+                "/api/admin/accounts/lookup?email=suite-target@example.test",
+                null,
+                Set.of("owner", "support")),
+            new Probe(
+                "events",
+                "GET",
+                "/api/admin/accounts/" + targetId + "/email-events",
+                null,
+                Set.of("owner", "support")),
+            new Probe(
+                "resend",
+                "POST",
+                "/api/admin/accounts/" + targetId + "/verification/resend",
+                json,
+                Set.of("owner", "support")),
+            new Probe(
+                "revoke",
+                "POST",
+                "/api/admin/accounts/" + targetId + "/sessions/revoke",
+                json,
+                Set.of("owner", "support")),
+            new Probe(
+                "suspend",
+                "POST",
+                "/api/admin/accounts/" + targetId + "/suspend",
+                json,
+                Set.of("owner", "support")),
+            new Probe(
+                "restore",
+                "POST",
+                "/api/admin/accounts/" + targetId + "/restore",
+                json,
+                Set.of("owner", "support")),
+            new Probe("invites", "GET", "/api/admin/invites", null, Set.of("owner", "support")),
+            new Probe(
+                "pilot",
+                "POST",
+                "/api/admin/invites",
+                "{\"expiresInDays\":7,\"reason\":\"" + REASON + "\"}",
+                Set.of("owner", "support")),
+            new Probe(
+                "revoke-pilot",
+                "DELETE",
+                "/api/admin/invites/" + UUID.randomUUID(),
+                json,
+                Set.of("owner", "support")),
+            new Probe(
+                "privacy",
+                "GET",
+                "/api/admin/privacy-requests",
+                null,
+                Set.of("owner", "support", "privacy")),
+            new Probe(
+                "record",
+                "POST",
+                "/api/admin/privacy-requests",
+                "{\"accountId\":"
+                    + targetId
+                    + ",\"type\":\"other\",\"channel\":\"email\",\"note\":\"a note\",\"reason\":\""
+                    + REASON
+                    + "\"}",
+                Set.of("owner", "support")),
+            new Probe(
+                "fulfil",
+                "POST",
+                "/api/admin/privacy-requests/" + UUID.randomUUID() + "/fulfil",
+                json,
+                Set.of("owner", "privacy")));
+    for (var probe : probes)
+      for (var actor : actors.values()) {
+        var response = send(probe.method, probe.path, actor.session, probe.json, actor.admin);
+        if (probe.allowed.contains(actor.role))
+          assertTrue(
+              Set.of(200, 204, 400, 409, 422).contains(response.statusCode()),
+              probe.name + " " + actor.role + " " + response.statusCode() + " " + response.body());
+        else {
+          assertEquals(
+              403, response.statusCode(), probe.name + " " + actor.role + " " + response.body());
+          assertEquals("forbidden", code(response), probe.name + " " + actor.role);
+        }
+      }
+
+    var owner = actors.get("owner");
+    var self =
+        send(
+            "PUT",
+            "/api/admin/staff/" + owner.id + "/roles",
+            owner.session,
+            "{\"roles\":[\"support\"],\"reason\":\"" + REASON + "\"}",
+            owner.admin);
+    assertEquals(403, self.statusCode());
+    assertEquals("forbidden", code(self));
+    var support = actors.get("support");
+    var staffTarget =
+        send(
+            "POST",
+            "/api/admin/accounts/" + owner.id + "/suspend",
+            support.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            support.admin);
+    assertEquals(403, staffTarget.statusCode());
+    assertEquals("forbidden", code(staffTarget));
+
+    var closed =
+        send(
+            "DELETE",
+            "/api/admin/session",
+            actors.get("none").session,
+            "{}",
+            actors.get("none").admin);
+    assertEquals(200, closed.statusCode(), closed.body());
+    var after =
+        send("GET", "/api/admin/staff", actors.get("none").session, null, actors.get("none").admin);
+    assertEquals(401, after.statusCode());
+    assertEquals("admin_mode_required", code(after));
+  }
+
+  @Test
+  void auditRollsBackWithTheChangeAndKeepsDenials() {
+    var owner = actors.get("owner");
+    String reason = "rollback this settings write now";
+    var request = adminRequest("PUT", "/api/admin/settings/announcements.enabled", owner);
+    assertThrows(
+        RuntimeException.class,
+        () ->
+            accounts.transaction(
+                () -> {
+                  suite.setSetting(
+                      request, "announcements.enabled", Map.of("value", false, "reason", reason));
+                  throw new RuntimeException("rollback");
+                }));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.admin_settings WHERE key='announcements.enabled'",
+            Integer.class));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.admin_audit_events WHERE reason=? AND outcome='ok'",
+            Integer.class,
+            reason));
+
+    var denied = adminRequest("GET", "/api/admin/staff", owner);
+    denied.setCookies(new Cookie("__Host-naukri247_session", owner.session));
+    assertThrows(
+        ApiError.class,
+        () ->
+            accounts.transaction(
+                () -> {
+                  guard.authorize(denied, "staff.manage", false, "staff.list.rollback-probe");
+                  return null;
+                }));
+    assertEquals(
+        1,
+        db.queryForObject(
+            """
+            SELECT count(*) FROM jobs.admin_audit_events
+            WHERE actor_account_id=? AND action='staff.list.rollback-probe' AND outcome='denied'
+            """,
+            Integer.class,
+            owner.id));
+  }
+
+  @Test
+  void timeoutsStepUpLockoutCascadeAndSuspension() throws Exception {
+    var owner = actors.get("owner");
+    db.update(
+        "UPDATE jobs.admin_sessions SET idle_expires_at=? WHERE token_hash=?",
+        Timestamp.from(clock.instant().minusSeconds(5)),
+        Crypto.hash(owner.admin));
+    var idle = send("GET", "/api/admin/staff", owner.session, null, owner.admin);
+    assertEquals(401, idle.statusCode());
+    assertEquals("admin_mode_required", code(idle));
+
+    String fresh = AdminTestSessions.mint(db, accounts, owner.session);
+    db.update(
+        "UPDATE jobs.admin_sessions SET expires_at=? WHERE token_hash=?",
+        Timestamp.from(clock.instant().minusSeconds(5)),
+        Crypto.hash(fresh));
+    var absolute = send("GET", "/api/admin/staff", owner.session, null, fresh);
+    assertEquals(401, absolute.statusCode());
+    assertEquals("admin_mode_required", code(absolute));
+
+    String stepped = AdminTestSessions.mint(db, accounts, owner.session);
+    db.update(
+        "UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE token_hash=?",
+        Crypto.hash(stepped));
+    var needs =
+        send(
+            "PUT",
+            "/api/admin/settings/digest.enabled",
+            owner.session,
+            "{\"value\":true,\"reason\":\"" + REASON + "\"}",
+            stepped);
+    assertEquals(428, needs.statusCode());
+    assertEquals("step_up_required", code(needs));
+    db.update(
+        "UPDATE jobs.admin_sessions SET step_up_until=? WHERE token_hash=?",
+        Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))),
+        Crypto.hash(stepped));
+    var steppedOk =
+        send(
+            "PUT",
+            "/api/admin/settings/digest.enabled",
+            owner.session,
+            "{\"value\":true,\"reason\":\"" + REASON + "\"}",
+            stepped);
+    assertEquals(204, steppedOk.statusCode(), steppedOk.body());
+
+    db.update("UPDATE app.users SET totp_enabled_at=? WHERE id=?", accounts.now(), targetId);
+    var target = accounts.transaction(() -> accounts.issueSession(targetId));
+    for (int i = 0; i < 5; i++) {
+      var bad = send("POST", "/api/admin/session", target.token(), "{\"code\":\"000000\"}", null);
+      assertEquals(422, bad.statusCode(), bad.body());
+    }
+    var locked = send("POST", "/api/admin/session", target.token(), "{\"code\":\"000000\"}", null);
+    assertEquals(429, locked.statusCode(), locked.body());
+    assertEquals("rate_limited", code(locked));
+
+    var member = accounts.transaction(() -> accounts.issueSession(actors.get("none").id));
+    String admin = AdminTestSessions.mint(db, accounts, member.token());
+    accounts.logout(member.token());
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM jobs.admin_sessions WHERE token_hash=?",
+            Integer.class,
+            Crypto.hash(admin)));
+
+    send(
+        "POST",
+        "/api/admin/accounts/" + targetId + "/suspend",
+        owner.session,
+        "{\"reason\":\"" + REASON + "\"}",
+        stepped);
+    var blocked =
+        assertThrows(
+            ApiError.class, () -> accounts.transaction(() -> accounts.issueSession(targetId)));
+    assertEquals(403, blocked.status);
+    assertEquals("account_unavailable", blocked.code);
+    String raw = accounts.crypto.token();
+    db.update(
+        """
+        INSERT INTO app.sessions(token_hash,id,user_id,created_at,last_seen_at,expires_at)
+        VALUES (?,?::uuid,?,?,?,?)
+        """,
+        Crypto.hash(raw),
+        UUID.randomUUID(),
+        targetId,
+        accounts.now(),
+        accounts.now(),
+        Timestamp.from(clock.instant().plus(Duration.ofDays(1))));
+    var still =
+        assertThrows(ApiError.class, () -> accounts.transaction(() -> accounts.session(raw, true)));
+    assertEquals("account_unavailable", still.code);
+    send(
+        "POST",
+        "/api/admin/accounts/" + targetId + "/restore",
+        owner.session,
+        "{\"reason\":\"" + REASON + "\"}",
+        stepped);
+    assertDoesNotThrow(() -> accounts.transaction(() -> accounts.issueSession(targetId)));
+  }
+
+  @Test
+  void maskingAndResponsesOmitPersonalFields() throws Exception {
+    var owner = actors.get("owner");
+    var lookup =
+        send("GET", "/api/admin/accounts/lookup?id=" + targetId, owner.session, null, owner.admin);
+    assertEquals(200, lookup.statusCode(), lookup.body());
+    assertEquals(
+        AdminPermissions.maskEmail("suite-target@example.test"),
+        JSONObjectUtils.parse(lookup.body()).get("email"));
+    assertFalse(lookup.body().contains("suite-target@example.test"));
+    var bodies = new ArrayList<String>();
+    bodies.add(lookup.body());
+    bodies.add(send("GET", "/api/admin/staff", owner.session, null, owner.admin).body());
+    bodies.add(send("GET", "/api/admin/audit", owner.session, null, owner.admin).body());
+    bodies.add(send("GET", "/api/admin/audit/export.csv", owner.session, null, owner.admin).body());
+    bodies.add(send("GET", "/api/admin/overview", owner.session, null, owner.admin).body());
+    bodies.add(send("GET", "/api/admin/privacy-requests", owner.session, null, owner.admin).body());
+    bodies.add(
+        send(
+                "GET",
+                "/api/admin/accounts/" + targetId + "/email-events",
+                owner.session,
+                null,
+                owner.admin)
+            .body());
+    for (String body : bodies) {
+      assertFalse(body.contains(MARKER), body);
+      for (String key :
+          List.of(
+              "\"document\"",
+              "\"filters\"",
+              "\"notes\"",
+              "\"object_key\"",
+              "\"objectKey\"",
+              "\"resume\"",
+              "\"savedSearch\"",
+              "\"matchScore\"",
+              "\"tracker\"")) assertFalse(body.contains(key), key + " " + body);
+    }
+  }
+
+  @Test
+  void announcementAndPrivacyUseTheRegisteredExecutors() throws Exception {
+    var owner = actors.get("owner");
+    var support = actors.get("support");
+    var privacy = actors.get("privacy");
+    var drafted =
+        send(
+            "POST",
+            "/api/admin/announcements",
+            support.session,
+            "{\"text\":\"Hello from naukri247\",\"link\":\"/jobs\",\"reason\":\"" + REASON + "\"}",
+            support.admin);
+    assertEquals(200, drafted.statusCode(), drafted.body());
+    String announcement = (String) JSONObjectUtils.parse(drafted.body()).get("id");
+    assertEquals(
+        204,
+        send(
+                "POST",
+                "/api/admin/announcements/" + announcement + "/submit",
+                support.session,
+                "{\"reason\":\"" + REASON + "\"}",
+                support.admin)
+            .statusCode());
+    String approval =
+        db.queryForObject(
+            "SELECT approval_id::text FROM jobs.admin_announcements WHERE id=?::uuid",
+            String.class,
+            announcement);
+    assertEquals(
+        204,
+        send(
+                "POST",
+                "/api/admin/approvals/" + approval + "/approve",
+                owner.session,
+                "{\"reason\":\"" + REASON + "\"}",
+                owner.admin)
+            .statusCode());
+    var active = send("GET", "/api/announcements/active", null, null);
+    assertEquals(200, active.statusCode(), active.body());
+    assertTrue(active.body().contains("Hello from naukri247"));
+    assertFalse(active.body().contains(MARKER));
+
+    var recorded =
+        send(
+            "POST",
+            "/api/admin/privacy-requests",
+            support.session,
+            "{\"accountId\":"
+                + targetId
+                + ",\"type\":\"export\",\"channel\":\"email\",\"reason\":\""
+                + REASON
+                + "\"}",
+            support.admin);
+    assertEquals(200, recorded.statusCode(), recorded.body());
+    String request = (String) JSONObjectUtils.parse(recorded.body()).get("id");
+    String privacyApproval = (String) JSONObjectUtils.parse(recorded.body()).get("approvalId");
+    assertEquals(
+        204,
+        send(
+                "POST",
+                "/api/admin/approvals/" + privacyApproval + "/approve",
+                owner.session,
+                "{\"reason\":\"" + REASON + "\"}",
+                owner.admin)
+            .statusCode());
+    var fulfilled =
+        send(
+            "POST",
+            "/api/admin/privacy-requests/" + request + "/fulfil",
+            privacy.session,
+            "{\"reason\":\"" + REASON + "\"}",
+            privacy.admin);
+    assertEquals(204, fulfilled.statusCode(), fulfilled.body());
+    assertEquals(
+        1, db.queryForObject("SELECT count(*) FROM app.users WHERE id=?", Integer.class, targetId));
+    String summary =
+        db.queryForObject(
+            """
+            SELECT summary::text FROM jobs.admin_audit_events
+            WHERE action='privacy.fulfil' AND target_id=? AND outcome='ok'
+            """,
+            String.class,
+            request);
+    assertFalse(summary.contains(MARKER));
+    assertTrue(summary.contains("sha256"));
+  }
+
+  @Test
+  void pilotGateDigestPauseAndActivityFlag() throws Exception {
+    setting("pilot.invite_only_signup", "true");
+    String preauth = accounts.transaction(() -> accounts.newPreauth());
+    UUID flow = flow(preauth, "pilotuser1", "pilot-one@example.test");
+    var denied =
+        assertThrows(
+            ApiError.class, () -> flows.finishSignup(preauth, flow.toString(), false, true, null));
+    assertEquals(403, denied.status);
+    assertEquals("invite_required", denied.code);
+    String invite = accounts.crypto.token();
+    db.update(
+        """
+        INSERT INTO jobs.admin_pilot_invites(token_hash, email, expires_at, created_by)
+        VALUES (?,?,?,?)
+        """,
+        Crypto.hash(invite),
+        "pilot-one@example.test",
+        Timestamp.from(clock.instant().plus(Duration.ofDays(2))),
+        actors.get("owner").id);
+    var joined = flows.finishSignup(preauth, flow.toString(), false, true, invite);
+    assertEquals(200, joined.status());
+    setting("pilot.invite_only_signup", "false");
+
+    db.update("UPDATE jobs.admin_controls SET paused=true WHERE key='digest_scheduled'");
+    assertFalse(flags.digestAllowed());
+    publisher.tick();
+    db.update("UPDATE jobs.admin_controls SET paused=false WHERE key='digest_scheduled'");
+    assertTrue(flags.digestAllowed());
+
+    setting("jobs_activity.enabled", "false");
+    environment.getSystemProperties().put(UsageActivity.PROPERTY, "true");
+    assertTrue(usage.enabled());
+    assertFalse(flags.enabled("jobs_activity.enabled", true));
+    int before =
+        db.queryForObject(
+            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?",
+            Integer.class,
+            targetId);
+    usage.record(accounts.transaction(() -> accounts.issueSession(targetId)).token());
+    assertEquals(
+        before,
+        db.queryForObject(
+            "SELECT count(*) FROM app.usage_activity_days WHERE user_id=?",
+            Integer.class,
+            targetId));
+    environment.getSystemProperties().remove(UsageActivity.PROPERTY);
+  }
+
+  @Test
+  void signedInJobReportIsRateLimited() throws Exception {
+    long job = publishedJob();
+    String preauth = accounts.transaction(() -> accounts.newPreauth());
+    var missing =
+        http.send(
+            HttpRequest.newBuilder(
+                    URI.create("http://127.0.0.1:" + port + "/api/jobs/" + job + "/report"))
+                .header("Cookie", "__Host-naukri247_preauth=" + preauth)
+                .header("X-CSRF-Token", accounts.csrf(preauth))
+                .header("Origin", "https://naukri247.test")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"reason\":\"scam\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(401, missing.statusCode(), missing.body());
+    assertEquals("signed_out", code(missing));
+    long invitee =
+        db.queryForObject(
+            "SELECT id FROM app.users WHERE email=?", Long.class, "suite-invitee@example.test");
+    var other = accounts.transaction(() -> accounts.issueSession(invitee));
+    var hidden = send("POST", "/api/jobs/999999999/report", other.token(), "{\"reason\":\"scam\"}");
+    assertEquals(404, hidden.statusCode(), hidden.body());
+    var session = accounts.transaction(() -> accounts.issueSession(targetId));
+    for (int i = 0; i < 10; i++) {
+      var ok =
+          send(
+              "POST",
+              "/api/jobs/" + job + "/report",
+              session.token(),
+              "{\"reason\":\"other\",\"note\":\"looks wrong\"}");
+      assertEquals(200, ok.statusCode(), ok.body());
+      assertEquals("received", JSONObjectUtils.parse(ok.body()).get("status"));
+      assertFalse(ok.body().contains(MARKER));
+    }
+    var limited =
+        send("POST", "/api/jobs/" + job + "/report", session.token(), "{\"reason\":\"scam\"}");
+    assertEquals(429, limited.statusCode(), limited.body());
+    assertEquals("rate_limited", code(limited));
+  }
+
+  private void deleteFixtureJob() {
+    if (System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") == null) return;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.execute("DELETE FROM jobs.job_sources WHERE job_id=88011");
+      s.execute("DELETE FROM jobs.jobs WHERE id=88011");
+      s.execute(
+          """
+          DELETE FROM jobs.boards WHERE token LIKE 'ci-%' AND company_id IN
+            (SELECT id FROM jobs.companies WHERE domain='adminreportco.example')
+          """);
+      s.execute("DELETE FROM jobs.companies WHERE domain='adminreportco.example'");
+    } catch (Exception ignored) {
+      // The fixture is absent on a database that has not seeded it.
+    }
+  }
+
+  private long publishedJob() throws Exception {
+    deleteFixtureJob();
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.insert(
+          c,
+          new HashMap<>(),
+          new JobSeed.Job(
+              88011,
+              "admin report fixture",
+              "Admin Report Co",
+              new String[] {"software_it"},
+              new String[] {"Bengaluru"},
+              new String[] {"IN"},
+              "",
+              "full-time",
+              null,
+              null,
+              "2026-12-01T00:00:00Z",
+              "https://example.test/apply",
+              "A public role."));
+    }
+    var ids = db.queryForList("SELECT id FROM jobs.published_jobs WHERE id=88011", Long.class);
+    assertFalse(ids.isEmpty(), "seeded job was not published");
+    return ids.getFirst();
+  }
+
+  private UUID flow(String preauth, String username, String email) {
+    UUID id = UUID.randomUUID();
+    var expiry = Timestamp.from(clock.instant().plus(Duration.ofMinutes(20)));
+    db.update(
+        """
+        INSERT INTO app.auth_flows(
+          id, preauth_hash, kind, stage, username, full_name, email, created_at, expires_at)
+        VALUES (?,?, 'signup', 'totp', ?, 'Pilot User', ?, ?, ?)
+        """,
+        id,
+        Crypto.hash(preauth),
+        username,
+        email,
+        accounts.now(),
+        expiry);
+    db.update(
+        "INSERT INTO app.username_claims(username, flow_id, expires_at) VALUES (?,?,?)",
+        username,
+        id,
+        expiry);
+    return id;
+  }
+
+  private void setting(String key, String json) {
+    db.update(
+        """
+        INSERT INTO jobs.admin_settings(key, value) VALUES (?, CAST(? AS jsonb))
+        ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value
+        """,
+        key,
+        json);
+  }
+
+  private void plant(long id) {
+    db.update(
+        """
+        INSERT INTO app.profiles(user_id, version, document, updated_at)
+        VALUES (?, 1, CAST(? AS jsonb), ?)
+        """,
+        id,
+        "{\"kind\":\"" + MARKER + "\"}",
+        accounts.now());
+    db.update(
+        """
+        INSERT INTO app.search_preferences(user_id, name, filters)
+        VALUES (?, ?, CAST(? AS jsonb))
+        """,
+        id,
+        "marked",
+        "{\"q\":\"" + MARKER + "\"}");
+    db.update(
+        """
+        INSERT INTO app.applications(
+          id, user_id, job_id, status, title, company, location, job_link, description, notes, updated_at)
+        VALUES (?, ?, 1, 'saved', ?, 'Co', 'Bengaluru', 'https://example.test/j', ?, ?, ?)
+        """,
+        UUID.randomUUID(),
+        id,
+        MARKER,
+        MARKER,
+        MARKER,
+        accounts.now());
+    db.update(
+        """
+        INSERT INTO app.resume_uploads(
+          id, user_id, object_key, media_type, size_bytes, profile_version, created_at, state)
+        VALUES (?, ?, ?, 'application/pdf', 12, 1, ?, 'stored')
+        """,
+        UUID.randomUUID(),
+        id,
+        "resume/" + MARKER,
+        accounts.now());
+    db.update(
+        "INSERT INTO app.job_actions(user_id, job_id, visibility) VALUES (?, 1, 'hidden')", id);
+  }
+
+  private Actor actor(String role, long id, String grant) {
+    if (grant != null)
+      db.update(
+          """
+          INSERT INTO jobs.admin_grants(account_id, roles, granted_by, granted_at)
+          VALUES (?, string_to_array(?, ','), ?, ?)
+          """,
+          id,
+          grant,
+          actors.get("owner").id,
+          accounts.now());
+    db.update("UPDATE app.users SET totp_enabled_at=? WHERE id=?", accounts.now(), id);
+    var session = accounts.transaction(() -> accounts.issueSession(id));
+    return new Actor(
+        role, id, session.token(), AdminTestSessions.mint(db, accounts, session.token()));
+  }
+
+  private long user(String slug) {
+    db.update(
+        """
+        INSERT INTO app.users(
+          email, email_verified_at, username, full_name, created_at, last_login_at, status)
+        VALUES (?,?,?,?,?,?, 'active')
+        """,
+        "suite-" + slug + "@example.test",
+        accounts.now(),
+        "suite." + slug,
+        "Suite " + slug,
+        accounts.now(),
+        accounts.now());
+    return db.queryForObject(
+        "SELECT id FROM app.users WHERE email=?", Long.class, "suite-" + slug + "@example.test");
+  }
+
+  private void own(long id) {
+    ownerProperties.put(OwnerId.PROPERTY, Long.toString(id));
+    System.setProperty(OwnerId.PROPERTY, Long.toString(id));
+    environment.getPropertySources().remove("admin-suite-test");
+    environment
+        .getPropertySources()
+        .addFirst(new MapPropertySource("admin-suite-test", ownerProperties));
+  }
+
+  private void cleanup() {
+    db.update("UPDATE jobs.admin_controls SET paused=false");
+    deleteFixtureJob();
+    environment.getSystemProperties().remove(UsageActivity.PROPERTY);
+    db.update(
+        """
+        DELETE FROM jobs.admin_settings
+        WHERE key IN ('pilot.invite_only_signup', 'jobs_activity.enabled', 'announcements.enabled', 'digest.enabled')
+        """);
+    db.update(
+        "DELETE FROM jobs.admin_approvals WHERE proposed_by IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_announcements WHERE created_by IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.privacy_requests WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test') OR recorded_by IN (SELECT id FROM app.users"
+            + " WHERE email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_grants WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_sessions WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
+    db.update("DELETE FROM jobs.admin_staff_invites WHERE email LIKE 'suite-%@example.test'");
+    db.update(
+        "DELETE FROM jobs.admin_pilot_invites WHERE email LIKE 'suite-%@example.test' OR email LIKE"
+            + " 'pilot-%@example.test'");
+    db.update(
+        "DELETE FROM jobs.admin_suspensions WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.admin_backup_codes WHERE account_id IN (SELECT id FROM app.users WHERE"
+            + " email LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM jobs.job_reports WHERE account_id IN (SELECT id FROM app.users WHERE email"
+            + " LIKE 'suite-%@example.test')");
+    db.update(
+        "DELETE FROM app.auth_flows WHERE email LIKE 'pilot-%@example.test' OR email LIKE"
+            + " 'suite-%@example.test'");
+    db.update(
+        """
+        DELETE FROM app.sessions WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.recovery_codes WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.security_log WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        "DELETE FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE"
+            + " 'pilot-%@example.test'");
+  }
+
+  private MockHttpServletRequest adminRequest(String method, String path, Actor actor) {
+    var request = new MockHttpServletRequest(method, path);
+    request.setCookies(
+        new Cookie("__Host-naukri247_session", actor.session),
+        new Cookie(AdminGuard.COOKIE, actor.admin));
+    request.addHeader("X-Naukri247-Admin", "1");
+    return request;
+  }
+
+  private HttpResponse<String> send(String method, String path, String session, String json)
+      throws Exception {
+    return send(method, path, session, json, null);
+  }
+
+  private HttpResponse<String> send(
+      String method, String path, String session, String json, String admin) throws Exception {
+    var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+    if (session != null) {
+      String cookie = "__Host-naukri247_session=" + session;
+      if (admin != null) cookie += "; " + AdminGuard.COOKIE + "=" + admin;
+      builder.header("Cookie", cookie);
+      if (json != null) builder.header("X-CSRF-Token", accounts.csrf(session));
+    }
+    if (json != null) {
+      builder.header("Origin", "https://naukri247.test");
+      builder.header("Content-Type", "application/json");
+      builder.header("X-Naukri247-Admin", "1");
+      builder.method(method, HttpRequest.BodyPublishers.ofString(json));
+    } else if (method.equals("GET")) builder.GET();
+    else builder.method(method, HttpRequest.BodyPublishers.noBody());
+    return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static String code(HttpResponse<String> response) throws Exception {
+    return (String) JSONObjectUtils.parse(response.body()).get("code");
+  }
+
+  private static Set<String> all() {
+    return Set.of("owner", "support", "privacy", "catalog", "crawl_ops", "none");
+  }
+
+  private static Set<String> owner() {
+    return Set.of("owner");
+  }
+
+  record Actor(String role, long id, String session, String admin) {}
+
+  record Probe(String name, String method, String path, String json, Set<String> allowed) {}
+}

@@ -3,7 +3,6 @@ package tech.naukri247.accounts;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,28 +12,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin")
 class AdminController {
   private final AdminOverview admin;
+  private final AdminGuard guard;
+  private final Accounts accounts;
 
-  AdminController(AdminOverview admin) {
+  AdminController(AdminOverview admin, AdminGuard guard, Accounts accounts) {
     this.admin = admin;
+    this.guard = guard;
+    this.accounts = accounts;
   }
 
   @GetMapping("/overview")
   ResponseEntity<Map<String, Object>> overview(HttpServletRequest request) {
+    accounts.transaction(
+        () -> {
+          guard.authorize(request, "dashboard.read", false, "dashboard.read");
+          return null;
+        });
     boolean usageShape = "2".equals(request.getHeader("X-Naukri247-Overview"));
     var body =
         admin.overview(
             AccountController.session(request), request.getQueryString() != null, usageShape);
     return privateJson(200).body(body);
-  }
-
-  @ExceptionHandler(ApiError.class)
-  ResponseEntity<Map<String, Object>> expected(ApiError error) {
-    return privateJson(error.status).body(Map.of("code", error.code));
-  }
-
-  @ExceptionHandler(Exception.class)
-  ResponseEntity<Map<String, Object>> unexpected() {
-    return privateJson(503).body(Map.of("code", "admin_unavailable"));
   }
 
   private static ResponseEntity.BodyBuilder privateJson(int status) {

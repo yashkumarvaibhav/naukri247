@@ -210,6 +210,7 @@ class AccountSettings {
           (SELECT id FROM app.sessions WHERE user_id=? AND id<>?)
         """,
         s.user().id(), AccountStepUp.id(s));
+    AdminGuard.revokeAccountExcept(a.db, s.user().id(), UUID.fromString(s.id()));
     a.db.update(
         "DELETE FROM app.sessions WHERE user_id=? AND id<>?", s.user().id(), AccountStepUp.id(s));
   }
@@ -245,52 +246,115 @@ class AccountSettings {
           if (!s.user().username().equals(username))
             throw new ApiError(400, "username_confirmation");
           stepUp.consume(s, "delete");
-          var u = s.user();
-          a.db.update(
-              """
-              INSERT INTO app.resume_delete_queue(object_key,requested_at,next_attempt_at)
-                SELECT object_key,?,CASE WHEN state='pending' THEN CAST(? AS timestamptz) ELSE CAST(? AS timestamptz) END
-                  FROM app.resume_uploads WHERE user_id=?
-                ON CONFLICT (object_key) DO NOTHING
-              """,
-              a.now(),
-              a.after(java.time.Duration.ofMinutes(1)),
-              a.now(),
-              u.id());
-          a.db.update(
-              """
-              DELETE FROM app.preauth WHERE token_hash IN
-                (SELECT preauth_hash FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?)
-              """,
-              u.id(),
-              u.email(),
-              u.googleSub());
-          a.db.update(
-              """
-              DELETE FROM app.google_flows WHERE preauth_hash IN
-                (SELECT preauth_hash FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?)
-              """,
-              u.id(),
-              u.email(),
-              u.googleSub());
-          a.db.update(
-              "DELETE FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?",
-              u.id(),
-              u.email(),
-              u.googleSub());
-          a.db.update("DELETE FROM app.email_codes WHERE email=?", u.email());
-          a.db.update("DELETE FROM app.recovery_codes WHERE user_id=?", u.id());
-          a.db.update("DELETE FROM app.security_log WHERE user_id=?", u.id());
-          a.db.update("DELETE FROM app.sessions WHERE user_id=?", u.id());
           limits.success(admission.id());
-          limits.forget(u);
-          // Hold the account until its activity rows are gone, then remove the user. A concurrent
-          // Jobs open waits on this lock and cannot insert after the delete.
-          a.db.queryForObject("SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, u.id());
-          usage.deleteAccount(u.id());
-          // User-owned tracker entries, snapshots, history and job actions cascade here.
-          a.db.update("DELETE FROM app.users WHERE id=?", u.id());
+          eraseAccount(s.user().id());
           return null;
         });
   }
+
+  /** Shared deletion path for self-service delete and an approved privacy erasure. */
+  void eraseAccount(long id) {
+    var row = a.db.queryForMap("SELECT * FROM app.users WHERE id=? FOR UPDATE", id);
+    var u = a.user(row);
+    a.db.update(
+        """
+        INSERT INTO app.resume_delete_queue(object_key,requested_at,next_attempt_at)
+          SELECT object_key,?,CASE WHEN state='pending' THEN CAST(? AS timestamptz) ELSE CAST(? AS timestamptz) END
+            FROM app.resume_uploads WHERE user_id=?
+          ON CONFLICT (object_key) DO NOTHING
+        """,
+        a.now(),
+        a.after(java.time.Duration.ofMinutes(1)),
+        a.now(),
+        u.id());
+    a.db.update(
+        """
+        DELETE FROM app.preauth WHERE token_hash IN
+          (SELECT preauth_hash FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?)
+        """,
+        u.id(),
+        u.email(),
+        u.googleSub());
+    a.db.update(
+        """
+        DELETE FROM app.google_flows WHERE preauth_hash IN
+          (SELECT preauth_hash FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?)
+        """,
+        u.id(),
+        u.email(),
+        u.googleSub());
+    a.db.update(
+        "DELETE FROM app.auth_flows WHERE user_id=? OR email=? OR google_sub=?",
+        u.id(),
+        u.email(),
+        u.googleSub());
+    a.db.update("DELETE FROM app.email_codes WHERE email=?", u.email());
+    a.db.update("DELETE FROM app.recovery_codes WHERE user_id=?", u.id());
+    a.db.update("DELETE FROM app.security_log WHERE user_id=?", u.id());
+    AdminGuard.revokeAccount(a.db, u.id());
+    a.db.update("DELETE FROM app.sessions WHERE user_id=?", u.id());
+    a.db.update("DELETE FROM jobs.admin_grants WHERE account_id=?", u.id());
+    a.db.update("DELETE FROM jobs.admin_backup_codes WHERE account_id=?", u.id());
+    a.db.update("DELETE FROM jobs.admin_suspensions WHERE account_id=?", u.id());
+    a.db.update("DELETE FROM jobs.admin_staff_invites WHERE email=?", u.email());
+    a.db.update(
+        "DELETE FROM jobs.admin_pilot_invites WHERE used_by=? OR email=?", u.id(), u.email());
+    // Delivery rows store no address. The API login can insert that log, not update or delete it.
+    a.db.update("DELETE FROM jobs.job_reports WHERE account_id=?", u.id());
+    limits.forget(u);
+    usage.deleteAccount(u.id());
+    a.db.update("DELETE FROM app.users WHERE id=?", u.id());
+  }
+
+  /** Hash of the account export. The bytes never leave this method. */
+  ExportReceipt exportAccount(long id) {
+    a.db.queryForObject("SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, id);
+    var bundle = new LinkedHashMap<String, Object>();
+    bundle.put(
+        "user",
+        a.db.queryForMap(
+            "SELECT id, email, username, full_name, created_at FROM app.users WHERE id=?", id));
+    bundle.put(
+        "profile",
+        a.db.queryForList(
+            "SELECT version, document::text AS document, updated_at FROM app.profiles WHERE"
+                + " user_id=?",
+            id));
+    bundle.put(
+        "searches",
+        a.db.queryForList(
+            "SELECT id::text AS id, name, filters::text AS filters FROM app.search_preferences"
+                + " WHERE user_id=?",
+            id));
+    bundle.put(
+        "applications",
+        a.db.queryForList(
+            "SELECT id::text AS id, status, title, company, notes FROM app.applications WHERE"
+                + " user_id=?",
+            id));
+    bundle.put(
+        "resumes",
+        a.db.queryForList(
+            "SELECT id::text AS id, object_key, media_type, size_bytes FROM app.resume_uploads"
+                + " WHERE user_id=?",
+            id));
+    String text;
+    try {
+      text = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(bundle);
+    } catch (Exception e) {
+      throw new ApiError(422, "invalid");
+    }
+    try {
+      String sha =
+          java.util.HexFormat.of()
+              .formatHex(
+                  java.security.MessageDigest.getInstance("SHA-256")
+                      .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+      return new ExportReceipt(sha, text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+    } catch (Exception e) {
+      throw new IllegalStateException("Digest unavailable");
+    }
+  }
+
+  record ExportReceipt(String sha256, int bytes) {}
 }

@@ -125,11 +125,11 @@ public class AccountController {
   record Credentials(
       String flowId, String fullName, String email, String password, String confirmation) {}
 
-  record Flow(String flowId) {}
+  record Flow(String flowId, String invite) {}
 
   record Code(String flowId, String code) {}
 
-  record Finish(String flowId, boolean saved) {}
+  record Finish(String flowId, boolean saved, String invite) {}
 
   record GoogleOnboard(String flowId, String username, String fullName) {}
 
@@ -209,12 +209,13 @@ public class AccountController {
   @PostMapping("/auth/signup/totp/finish")
   ResponseEntity<?> finish(
       @RequestBody Finish body, HttpServletRequest req, HttpServletResponse res) {
-    return result(flows.finishSignup(preauth(req), body.flowId, body.saved, false), res);
+    return result(
+        flows.finishSignup(preauth(req), body.flowId, body.saved, false, body.invite), res);
   }
 
   @PostMapping("/auth/signup/totp/skip")
   ResponseEntity<?> skip(@RequestBody Flow body, HttpServletRequest req, HttpServletResponse res) {
-    return result(flows.finishSignup(preauth(req), body.flowId, false, true), res);
+    return result(flows.finishSignup(preauth(req), body.flowId, false, true, body.invite), res);
   }
 
   @PostMapping("/auth/password")
