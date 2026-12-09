@@ -71,7 +71,10 @@ public class Accounts {
     this.environment = environment;
   }
 
-  /** Configured owner id, or {@code 0} when the setting is missing or not canonical. No account uses 0. */
+  /**
+   * Configured owner id, or {@code 0} when the setting is missing or not canonical. No account uses
+   * 0.
+   */
   long excludedOwner() {
     Long owner = OwnerId.parse(environment.getProperty(OwnerId.PROPERTY));
     return owner == null ? 0L : owner;

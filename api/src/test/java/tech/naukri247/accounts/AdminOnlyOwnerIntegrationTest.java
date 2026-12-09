@@ -16,7 +16,9 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** AS-1b: the configured owner is refused by job-seeker routes and left out of the dashboard counts. */
+/**
+ * AS-1b: the configured owner is refused by job-seeker routes and left out of the dashboard counts.
+ */
 class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
   private static final String ORIGIN = "https://naukri247.test";
 
@@ -185,7 +187,8 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
         db.queryForObject(
             "SELECT profile_prompt_ack_at FROM app.users WHERE id=?", Timestamp.class, owner.id));
 
-    var deleted = send("DELETE", "/api/account", owner.token, "{\"username\":\"" + owner.username + "\"}");
+    var deleted =
+        send("DELETE", "/api/account", owner.token, "{\"username\":\"" + owner.username + "\"}");
     assertEquals(403, deleted.statusCode(), deleted.body());
     assertEquals("owner_account", code(deleted));
     assertEquals(
@@ -250,7 +253,8 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
               - ((Number) beforeAccounts.get("alerts")).longValue());
       var beforeUsage = usage(before);
       var afterUsage = usage(after);
-      assertEquals("measured", afterUsage.get("dau") instanceof Map<?, ?> dau ? dau.get("status") : null);
+      assertEquals(
+          "measured", afterUsage.get("dau") instanceof Map<?, ?> dau ? dau.get("status") : null);
       assertEquals(2, countOf(afterUsage, "dau") - countOf(beforeUsage, "dau"));
       assertEquals(2, countOf(afterUsage, "mau") - countOf(beforeUsage, "mau"));
       String todayKey = today.toString();
@@ -370,7 +374,8 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
   private static Map<String, Long> days(Map<String, Object> body) {
     var rows = (List<Map<String, Object>>) accountsOf(body).get("signupsByDay");
     var counts = new LinkedHashMap<String, Long>();
-    for (var row : rows) counts.put((String) row.get("date"), ((Number) row.get("count")).longValue());
+    for (var row : rows)
+      counts.put((String) row.get("date"), ((Number) row.get("count")).longValue());
     return counts;
   }
 
@@ -432,7 +437,8 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
         accounts.now());
     long id = db.queryForObject("SELECT id FROM app.users WHERE email=?", Long.class, email);
     db.update(
-        "INSERT INTO app.profiles(user_id, version, document, updated_at) VALUES (?,1,'{}'::jsonb,?)",
+        "INSERT INTO app.profiles(user_id, version, document, updated_at) VALUES"
+            + " (?,1,'{}'::jsonb,?)",
         id,
         accounts.now());
     String token = accounts.transaction(() -> accounts.issueSession(id)).token();
