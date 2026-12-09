@@ -3,7 +3,7 @@ import { isolatedSession } from "./auth-fixture.ts";
 import { expect, test } from "./ci-test.ts";
 
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1";
-// The Worker only routes. These checks follow the API's adminOnly flag.
+// The Worker only routes. These checks follow the API's adminOnly flag. Signed-out pages stay public.
 
 async function ownerCookie(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext): Promise<void> {
   await isolateFixtures(request);

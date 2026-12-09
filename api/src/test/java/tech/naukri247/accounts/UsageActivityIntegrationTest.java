@@ -507,17 +507,19 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
   void failedIntakeDoesNotCloseADayAsMeasuredZero() throws Exception {
     enableCollection();
     clock.instant = Instant.parse("2026-12-08T10:00:00Z");
-    long owner = insert("intake");
+    long owner = insert("intakeowner");
     setOwner(owner);
     var session = accounts.transaction(() -> accounts.issueSession(owner));
-    assertEquals(200, put(session.token(), Map.of("enabled", true)).statusCode());
+    long person = insert("intake");
+    var subject = accounts.transaction(() -> accounts.issueSession(person));
+    assertEquals(200, put(subject.token(), Map.of("enabled", true)).statusCode());
     db.update("DELETE FROM app.usage_collection_beats");
     UsageActivity.beforeWrite =
         () -> {
           throw new DataRetrievalFailureException("collector");
         };
     try {
-      assertEquals(204, post(session.token(), "{}", Map.of()).statusCode());
+      assertEquals(204, post(subject.token(), "{}", Map.of()).statusCode());
       usage.heartbeat();
       assertEquals(
           0, db.queryForObject("SELECT count(*) FROM app.usage_collection_beats", Integer.class));
@@ -526,7 +528,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
     } finally {
       UsageActivity.beforeWrite = null;
     }
-    assertEquals(0, days(owner));
+    assertEquals(0, days(person));
     clock.instant = Instant.parse("2026-12-08T18:40:00Z");
     cover(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9));
     usage.maintain();
@@ -680,10 +682,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
           peopleIn("last_login_at", today.minusDays(29), today, false),
           num(obj(accounts.get("signInActivity")).get("days30")));
       assertEquals(
-          peopleIn("email_verified_at", today.minusDays(6), today, false) - 1,
+          peopleIn("email_verified_at", today.minusDays(6), today, false),
           num(obj(accounts.get("newVerified")).get("days7")));
       assertEquals(
-          peopleIn("email_verified_at", today.minusDays(29), today, false) - 1,
+          peopleIn("email_verified_at", today.minusDays(29), today, false),
           num(obj(accounts.get("newVerified")).get("days30")));
       assertEquals(
           peopleIn("last_login_at", today.minusDays(6), today, true),
@@ -693,10 +695,10 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
           num(obj(accounts.get("signInActivity")).get("days30")) + 1);
       assertEquals(
           peopleIn("email_verified_at", today.minusDays(6), today, true),
-          num(obj(accounts.get("newVerified")).get("days7")) + 2);
+          num(obj(accounts.get("newVerified")).get("days7")) + 1);
       assertEquals(
           peopleIn("email_verified_at", today.minusDays(29), today, true),
-          num(obj(accounts.get("newVerified")).get("days30")) + 2);
+          num(obj(accounts.get("newVerified")).get("days30")) + 1);
     } finally {
       worker.stop(0);
     }

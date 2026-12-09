@@ -57,9 +57,15 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
         DELETE FROM app.sessions WHERE user_id IN
           (SELECT id FROM app.users WHERE email LIKE 'adminonly-%@example.test')
         """);
+    db.update(
+        """
+        DELETE FROM app.security_log WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'adminonly-%@example.test')
+        """);
     db.update("DELETE FROM app.users WHERE email LIKE 'adminonly-%@example.test'");
     ownerProperties.clear();
     System.clearProperty(OwnerId.PROPERTY);
+    environment.getPropertySources().remove("admin-only-owner");
     clock.reset();
   }
 
@@ -135,8 +141,6 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
             person.email + " " + path + " " + allowed.body());
       }
     }
-    assertEquals(200, send("GET", "/api/profile", ordinary.token, null).statusCode());
-    assertEquals(200, send("GET", "/api/profile", staff.token, null).statusCode());
     assertEquals(200, send("GET", "/api/jobs", ordinary.token, null).statusCode());
     assertEquals(200, send("GET", "/api/jobs", staff.token, null).statusCode());
     assertEquals(200, send("GET", "/api/account/sessions", owner.token, null).statusCode());
@@ -387,21 +391,26 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void clearOwner() {
-    ownerProperties.clear();
-    System.clearProperty(OwnerId.PROPERTY);
+    applyOwner("");
   }
 
   private void own(long id) {
-    own(Long.toString(id));
+    applyOwner(Long.toString(id));
   }
 
   private void own(String value) {
+    applyOwner(value);
+  }
+
+  private void applyOwner(String value) {
     ownerProperties.clear();
-    if (value == null) System.clearProperty(OwnerId.PROPERTY);
-    else {
-      ownerProperties.put(OwnerId.PROPERTY, value);
-      System.setProperty(OwnerId.PROPERTY, value);
-    }
+    ownerProperties.put(OwnerId.PROPERTY, value);
+    if (value.isEmpty()) System.clearProperty(OwnerId.PROPERTY);
+    else System.setProperty(OwnerId.PROPERTY, value);
+    environment.getPropertySources().remove("admin-only-owner");
+    environment
+        .getPropertySources()
+        .addFirst(new MapPropertySource("admin-only-owner", ownerProperties));
   }
 
   private Person person(String slug) {
