@@ -31,6 +31,35 @@ email announcements (banner only), Resend webhooks.
   an operator action on the API server (documented in `docs/RELEASE.md`), never an API endpoint.
 - **CSRF.** Every admin write also requires header `X-Naukri247-Admin: 1`. Reuse the gateway's origin checks.
 
+### AS-1b Admin-only owner account (amended 2026-12-10)
+
+The owner account (`NAUKRI247_OWNER_ACCOUNT_ID`) is used only to run the site. It is not a job seeker. Staff
+accounts do not change: they keep the job-seeker product and open admin mode as in AS-1.
+
+- **Identity flag.** `GET /api/auth/me` returns `adminOnly: true` for the owner and `false` for everyone else. The
+  Worker uses the flag for routing only. The API enforces the rules below.
+- **Landing.** After sign-in (password, Google or the two-step step) the owner lands on `/admin`. Any `next` that
+  is not an `/admin` path is ignored. A signed-in owner who opens `/` or `/accounts/welcome` gets 303 to `/admin`.
+  The owner never sees the profile prompt.
+- **Job-seeker pages.** A signed-in owner who requests `/jobs`, `/jobs/<slug>`, `/profile`, `/tracker` or any other
+  signed-in job-seeker page gets 303 to `/admin`, with `private, no-store`. Signed-out pages, including the public
+  single-job preview, do not change.
+- **Header.** The owner's header shows Admin, Account settings and Sign out. It shows no Jobs, Profile or Tracker
+  link.
+- **Account settings.** The owner keeps sign-in and security settings: password, two-step and backup codes,
+  sessions, and sign out. The job-seeker sections are hidden: email alerts, usage activity, and résumé or profile
+  data. Account deletion is refused for the owner (403 `owner_account`). The page says that ownership moves on the
+  server (`docs/RELEASE.md`).
+- **API.** Job-seeker endpoints answer 403 `admin_only_account` for the owner and write nothing. These are
+  `/api/profile` (with the résumé endpoints), `/api/search` preferences and saved searches, `/api/matching/jobs`,
+  `/api/jobs` list and job actions, `/api/tracker`, `/api/account/email-alerts`, `/api/account/usage-activity`
+  and `/account/profile-prompt`. The email-alert sender skips the owner.
+- **Metrics.** Account and activity KPIs on the admin dashboard leave out the owner account. These are signups,
+  DAU and MAU, profile and alert counts.
+- **Owner change.** If `NAUKRI247_OWNER_ACCOUNT_ID` changes, the previous owner becomes an ordinary account at the
+  next request. No data moves. The new owner's existing job-seeker data stays stored but is not served while it is
+  the owner.
+
 ## AS-2 Roles and permissions
 
 Roles and permissions are fixed in code. The database stores only grants.
