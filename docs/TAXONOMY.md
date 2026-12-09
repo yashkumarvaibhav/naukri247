@@ -29,7 +29,11 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when
-   the department/team is a tech org; then tagged with that org's domain and `*_general`.
+   the department/team is a specific tech org; then tagged with that org's domain and `*_general`. A weak
+   placeholder (bare platform, engineering, helpdesk, analytics, security, or AI) does not keep that title.
+   The description has to corroborate it. Clear contrary duties overturn a weak keep. Generic or
+   preferred tools (Python, SQL, NumPy, pandas and the like) do not outvote those duties. Stable subdomain IDs
+   do not change. A proven hybrid title keeps every specific role it names.
 5. Anything in the **Excluded** list is dropped unless the title clearly names a kept sub-domain
    ("Finance Systems Engineer" → kept as `it_systems`; "Mechanical Engineer" → dropped).
 

@@ -228,6 +228,9 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	keep := false
 	reason := "drop_location"
 	unknown := false
+	if ExplicitOverseasOnsite(joinedLocText(locs)) && !indiaNamed(locs, cities) {
+		return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
+	}
 	switch {
 	case anyIndia:
 		keep = true
@@ -355,8 +358,118 @@ func readLoc(loc Loc) signal {
 	if s.remote {
 		s.scope = remoteScope(low, structured, s.countries)
 	}
+	suppressAmbiguousIndia(low, s.countries, s.cities)
 	return s
 }
+
+// suppressAmbiguousIndia drops an India inference that came only from a
+// two-letter state code which is also a foreign abbreviation (CT, TN, UT)
+// when the same text names a non-India country and no India city.
+func suppressAmbiguousIndia(low string, countries map[string]bool, cities []string) {
+	if !countries["IN"] || len(cities) > 0 || containsTerm(low, "india") || containsTerm(low, "bharat") {
+		return
+	}
+	foreign := false
+	for code := range countries {
+		if code != "IN" {
+			foreign = true
+			break
+		}
+	}
+	if !foreign || explicitIndiaState(low) {
+		return
+	}
+	delete(countries, "IN")
+}
+
+func explicitIndiaState(low string) bool {
+	for name := range indianStates {
+		if len(name) <= 2 {
+			continue
+		}
+		if containsTerm(low, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func joinedLocText(locs []Loc) string {
+	var b strings.Builder
+	for _, loc := range locs {
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(loc.Text)
+		b.WriteByte(' ')
+		b.WriteString(loc.City)
+		b.WriteByte(' ')
+		b.WriteString(loc.Region)
+		b.WriteByte(' ')
+		b.WriteString(loc.Country)
+	}
+	return b.String()
+}
+
+func indiaNamed(locs []Loc, cities []string) bool {
+	if len(cities) > 0 {
+		return true
+	}
+	for _, loc := range locs {
+		if canonicalCountry(loc.Country) == "IN" {
+			return true
+		}
+		low := strings.ToLower(loc.Text + " " + loc.City + " " + loc.Region)
+		if containsTerm(low, "india") || containsTerm(low, "bharat") || len(findCities(low)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// ExplicitOverseasOnsite reports an on-site place that names a non-India
+// country and does not name India. It is checked before a missing location is
+// treated as India-eligible.
+func ExplicitOverseasOnsite(text string) bool {
+	low := strings.ToLower(text)
+	if strings.TrimSpace(low) == "" || !onsiteWord.MatchString(low) {
+		return false
+	}
+	if containsTerm(low, "india") || containsTerm(low, "bharat") || len(findCities(low)) > 0 {
+		return false
+	}
+	countries := findCountries(low)
+	if structured := canonicalCountry(text); structured != "" && structured != "IN" {
+		countries = append(countries, structured)
+	}
+	if len(countries) == 0 {
+		return false
+	}
+	for _, c := range countries {
+		if c == "IN" {
+			return false
+		}
+	}
+	if hasRemoteWord(workplaceRemote(low)) && remoteScope(low, "", map[string]bool{}) >= 2 {
+		return false
+	}
+	return true
+}
+
+// GateOverseas drops a keep when the description says the work is on-site in
+// another country. A bare India label, an unknown location, or a company-India
+// guess does not outrank that sentence. A structured India city still stays.
+func GateOverseas(p Place, text string) Place {
+	if !p.Keep || !ExplicitOverseasOnsite(text) {
+		return p
+	}
+	if p.Reason == "india" && len(p.Cities) > 0 {
+		return p
+	}
+	return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
+}
+
+var onsiteWord = regexp.MustCompile(`(?i)\b(on[- ]?site|onsite|in[- ]office|work from (?:the |our )?office)\b`)
 
 func remoteScope(low, structured string, countries map[string]bool) int {
 	// 4 india, 3 apac, 2 worldwide, 1 unspecified, -1 foreign-only

@@ -9,6 +9,7 @@ import (
 
 var (
 	internWord  = regexp.MustCompile(`(?i)\bintern(?:ship|s)?\b`)
+	coopWord    = regexp.MustCompile(`(?i)\bco-?op\b`)
 	regularWord = regexp.MustCompile(`(?i)\bregular\b`)
 	payWord     = regexp.MustCompile(`(?i)\bpay\b`)
 )
@@ -19,6 +20,14 @@ var (
 // A structured employment value wins over the title, so a full-time
 // "Internship Program Manager" stays full-time.
 func JobType(employment, title, text string) string {
+	// A co-op in the role title is an internship even when the board's employment
+	// field only says full-time. A full-time title that merely mentions a program
+	// ("Internship Program Manager") still follows the structured value.
+	if coopWord.MatchString(title) {
+		if t := classifyType(employment); t == "" || t == "full-time" {
+			return "internship"
+		}
+	}
 	if t := classifyType(employment); t != "" {
 		return t
 	}

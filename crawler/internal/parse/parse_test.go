@@ -68,6 +68,12 @@ func TestExperience(t *testing.T) {
 	if JobType("Full-time", "Internship Program Manager", "") != "full-time" {
 		t.Fatal("api employment wins")
 	}
+	if JobType("Full-time", "Optical Co-op", "") != "internship" {
+		t.Fatal("co-op title is an internship")
+	}
+	if JobType("", "Optical Co-op", "") != "internship" {
+		t.Fatal("co-op without employment")
+	}
 	e18 := ParseExperience("", "minimum of 18 months of experience")
 	if n, known := e18.MinimumMonths(); !known || n != 18 || e18.HasTwoYearMinimum {
 		t.Fatalf("18-month minimum %+v", e18)

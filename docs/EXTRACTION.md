@@ -68,10 +68,10 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 ### Role
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
-| EX-1 | `domains[]`, `subdomains[]` | Per `docs/TAXONOMY.md` (title → department → JD requirements) | filters, matching, card |
+| EX-1 | `domains[]`, `subdomains[]` | Per `docs/TAXONOMY.md`. Duties and mandatory qualifications decide scope. Weak department placeholders are supporting evidence. A refetched posting also stores `details.role_evidence` (version 1): decision, reason, evidence strength, and primary, co-primary, and secondary labels. Absent evidence is a legacy flat label. | filters, matching, card |
 | EX-2 | `seniority` | intern · entry · mid · senior · lead/staff · principal · manager · director+ (role-qualified title, else years). Lead generation, growth/sales/marketing/business lead, project or group leader, and generic support staff are not title evidence | filter, matching |
 | EX-3 | `department`, `team` | API fields (EX-F4) | classification, job page |
-| EX-4 | `job_type` | full-time · internship · contract · part-time · apprenticeship; internship `duration_months` | filter |
+| EX-4 | `job_type` | full-time · internship · contract · part-time · apprenticeship; internship `duration_months`. A co-op in the role title is an internship even when the structured employment value says full-time. | filter |
 | EX-5 | `work_mode`, `office_days` | onsite · hybrid · remote (EX-F1); "3 days a week in office" → 3 | filter, card |
 | EX-6 | `shift` | day · night · US shift · UK shift · rotational · flexible | filter, job page |
 | EX-7 | `openings` | "5 positions", "multiple openings" | job page |

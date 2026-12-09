@@ -23,15 +23,49 @@ const (
 	StageJD         = "jd"
 )
 
+// RoleLabel is one typed role for Stage 2. Provenance is title, department,
+// duties, qualifications, or legacy. Strength is strong, corroborated,
+// supporting, contrary, or legacy.
+type RoleLabel struct {
+	ID         string `json:"id"`
+	Provenance string `json:"provenance"`
+	Strength   string `json:"strength"`
+}
+
+// RoleEvidence is the Stage 2 contract stored on a posting. Version is 1.
+// Primary is the deciding role. CoPrimary holds an additional role of the same
+// strength, such as a hybrid title. Secondary holds a later refinement.
+// LegacyFlat means the labels were read from an older flat subdomains array
+// and are lower-confidence than strong or corroborated evidence.
+type RoleEvidence struct {
+	Version          int         `json:"version"`
+	Decision         string      `json:"decision"`
+	Reason           string      `json:"reason"`
+	EvidenceStrength string      `json:"evidence_strength"`
+	Primary          []RoleLabel `json:"primary"`
+	CoPrimary        []RoleLabel `json:"co_primary"`
+	Secondary        []RoleLabel `json:"secondary"`
+	LegacyFlat       bool        `json:"legacy_flat"`
+}
+
 // Decision is one keep or drop. NeedsJD means the title and department did not decide.
+// Weak is a keep that clear contrary duties may overturn.
 type Decision struct {
-	Keep       bool
-	Unsure     bool
-	NeedsJD    bool
-	Domains    []string
-	Subdomains []string
-	Stage      string
-	DropReason string
+	Keep              bool
+	Unsure            bool
+	NeedsJD           bool
+	Weak              bool
+	Domains           []string
+	Subdomains        []string
+	Stage             string
+	DropReason        string
+	Reason            string
+	EvidenceStrength  string
+	Primary           []RoleLabel
+	CoPrimary         []RoleLabel
+	Secondary         []RoleLabel
+	Added             []string
+	DepartmentSupport []string
 }
 
 type titleRule struct {
@@ -99,6 +133,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(ams|analog|mixed[- ]signal)\b.{0,40}\bverification\b`), "analog_mixed_signal", true},
 	{rx(`(?i)\b(ams|analog|mixed[- ]signal)\b.{0,40}\bverification\b`), "design_verification", true},
 	{rx(`(?i)\b(post[- ]silicon|silicon validation|silicon bring[- ]up)\b`), "post_silicon_validation", true},
+	{rx(`(?i)\b(soc|chip|silicon)\b.{0,40}\b((?:functional |post-silicon |silicon )?)validation\b|\bfunctional validation\b.{0,40}\b(soc|chip|silicon)\b`), "post_silicon_validation", true},
 	{rx(`(?i)\bfpga\b`), "fpga", true},
 	{rx(`(?i)\b(firmware|embedded)\b`), "embedded_firmware", true},
 	{rx(`(?i)\b(pcb|board design|board level|signal integrity|power integrity|power delivery|power electronics|electronics design|hardware design|schematic capture)\b|\bhw eng`), "board_hardware", true},
@@ -138,6 +173,7 @@ var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory
 var deptRules = []titleRule{
 	{rx(`(?i)\b(security|infosec|cyber)\b`), "security", true},
 	{rx(`(?i)\b(machine learning|data science|\bai\b)\b`), "ai_ml", true},
+	{rx(`(?i)\b(data science|data engineering|business intelligence)\b`), "data_analytics", true},
 	{rx(`(?i)\b(data|analytics)\b`), "data_analytics", true},
 	{rx(`(?i)\b(qa|quality engineering|quality assurance)\b`), "qa_test", true},
 	{rx(`(?i)\b(ux|ui|user experience|product design)\b`), "ui_ux", true},
@@ -215,38 +251,57 @@ func dictionary() *skills.Dictionary {
 	return techDict
 }
 
-// Classify decides from the title, then the department, then the JD text.
-// An empty jd on an unclear title returns NeedsJD so the crawler can fetch it.
+// Classify decides from the title, then a specific department, then the main
+// duties and mandatory qualifications. A weak department label is supporting
+// evidence and cannot admit a posting by itself.
 func Classify(title, department, plain string) Decision {
 	title = strings.TrimSpace(title)
 	department = strings.TrimSpace(department)
+	support := departmentSupportLabels(department)
 	if title == "" && department == "" {
-		return Decision{Stage: StageTitle, DropReason: "empty"}
+		return finish(Decision{Stage: StageTitle, DropReason: "empty"})
 	}
 	if d, ok := fromTitle(title); ok {
+		d.DepartmentSupport = support
 		if d.Keep && strings.TrimSpace(plain) != "" {
 			d = refine(d, plain)
+			d = overturnWeak(d, plain)
 		}
-		return d
+		return finish(d)
 	}
 	if d, ok := fromDepartment(department); ok {
+		d.DepartmentSupport = support
+		if d.Keep {
+			d.Weak = true
+		}
 		if d.Keep && strings.TrimSpace(plain) != "" {
 			d = refine(d, plain)
+			d = overturnWeak(d, plain)
 		}
-		return d
+		return finish(d)
 	}
 	text := skillText(plain)
 	if text == "" {
 		if strings.TrimSpace(plain) == "" {
-			return Decision{NeedsJD: true}
+			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 		}
-		return Decision{Stage: StageJD, DropReason: "no_description"}
+		return finish(Decision{Stage: StageJD, DropReason: "no_description", DepartmentSupport: support})
 	}
-	return fromJD(text)
+	d := fromJD(text)
+	d.DepartmentSupport = support
+	if d.Keep {
+		d.Weak = true
+	}
+	d = overturnWeak(d, plain)
+	return finish(d)
 }
 
+var physicalTradeTitle = rx(`(?i)\b(physical security|security guard|\bgsoc\b)\b`)
+
+var contraryDuty = rx(`(?i)\b(patients?|bedside|nursing care|pharmacy dispensing|clinical (?:care|consultation|practice)|insulation|pipe ?fitter|\bfitter\b|aerodynamic|cfd annotation|data annotation|physical security|security guard|badge access|cctv|closed[- ]circuit|\bgsoc\b|debt collection|collections consulting|merchant settlement|settlement operations|payment operations)\b`)
+
 func fromTitle(title string) (Decision, bool) {
-	if hardDropTitle.MatchString(title) {
+	if physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	var roles, addons []string
@@ -269,7 +324,9 @@ func fromTitle(title string) (Decision, bool) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if len(addons) > 0 {
-		return kept(StageTitle, unique(addons), false), true
+		d := kept(StageTitle, unique(addons), false)
+		d.Weak = true
+		return d, true
 	}
 	return Decision{}, false
 }
@@ -297,7 +354,7 @@ func fromDepartment(department string) (Decision, bool) {
 		return Decision{Stage: StageDepartment, DropReason: "non_tech_department"}, true
 	}
 	for _, r := range deptRules {
-		if r.re.MatchString(department) {
+		if r.re.MatchString(department) && !weakDepartmentRule(department, r.sub) {
 			unsure := r.sub == "software_general" || r.sub == "hardware_general"
 			return kept(StageDepartment, []string{r.sub}, unsure), true
 		}
@@ -306,6 +363,55 @@ func fromDepartment(department string) (Decision, bool) {
 		return Decision{Stage: StageDepartment, DropReason: "non_tech_department"}, true
 	}
 	return Decision{}, false
+}
+
+// weakDepartmentRule is a board placeholder. It can support a later decision
+// and cannot admit the posting on its own.
+func weakDepartmentRule(department, sub string) bool {
+	switch sub {
+	case "software_general":
+		if rx(`(?i)\b(software|technology|developer|sre|devops|infrastructure)\b`).MatchString(department) {
+			return false
+		}
+		return rx(`(?i)\b(engineering|platform)\b`).MatchString(department)
+	case "security":
+		return !rx(`(?i)\b(cyber|infosec|appsec|information security|\bsiem\b)\b`).MatchString(department)
+	case "data_analytics":
+		return !rx(`(?i)\b(data science|data engineering|business intelligence|\bbi\b)\b`).MatchString(department)
+	case "it_systems":
+		return rx(`(?i)\bhelp ?desk\b`).MatchString(department) &&
+			!rx(`(?i)\b(information technology|tech support|enterprise systems)\b`).MatchString(department)
+	case "ai_ml":
+		return !rx(`(?i)\b(machine learning|data science)\b`).MatchString(department)
+	default:
+		return false
+	}
+}
+
+func departmentSupportLabels(department string) []string {
+	if strings.TrimSpace(department) == "" {
+		return nil
+	}
+	var out []string
+	if rx(`(?i)\bplatform\b`).MatchString(department) {
+		out = append(out, "platform")
+	}
+	if rx(`(?i)\bengineering\b`).MatchString(department) {
+		out = append(out, "engineering")
+	}
+	if rx(`(?i)\bhelp ?desk\b`).MatchString(department) {
+		out = append(out, "helpdesk")
+	}
+	if rx(`(?i)\banalytics\b`).MatchString(department) {
+		out = append(out, "analytics")
+	}
+	if rx(`(?i)\bsecurity\b`).MatchString(department) {
+		out = append(out, "security")
+	}
+	if rx(`(?i)\bai\b`).MatchString(department) {
+		out = append(out, "ai")
+	}
+	return out
 }
 
 func fromJD(text string) Decision {
@@ -320,6 +426,50 @@ func fromJD(text string) Decision {
 	return kept(StageJD, subs, false)
 }
 
+// supportingTool is a generic or preferred tool. It can support a real duty,
+// and it cannot keep a weak decision whose duties point elsewhere.
+var supportingTool = map[string]bool{
+	"Python": true, "SQL": true, "NumPy": true, "Pandas": true,
+	"C": true, "C++": true, "R": true, "MATLAB": true, "Excel": true,
+}
+
+func overturnWeak(d Decision, plain string) Decision {
+	if !d.Keep || !d.Weak {
+		return d
+	}
+	text := skillText(plain)
+	if text == "" || !contraryDuty.MatchString(text) {
+		return d
+	}
+	if corroboratingWork(text) {
+		return d
+	}
+	return Decision{
+		Stage: StageJD, DropReason: "contrary_duties", Reason: "contrary_duties",
+		EvidenceStrength: "contrary", DepartmentSupport: d.DepartmentSupport,
+	}
+}
+
+// corroboratingWork is a duty the posting actually performs: a role phrase or
+// a non-generic skill family. Python, SQL, NumPy, pandas and similar tools do
+// not qualify, including when they are listed beside contrary duties.
+func corroboratingWork(text string) bool {
+	for _, p := range phrases {
+		if p.re.MatchString(text) {
+			return true
+		}
+	}
+	for _, n := range dictionary().Extract(text) {
+		if supportingTool[n] || weakSkill[n] {
+			continue
+		}
+		if skillFamily[n] != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func refine(d Decision, plain string) Decision {
 	text := skillText(plain)
 	if text == "" {
@@ -330,7 +480,17 @@ func refine(d Decision, plain string) Decision {
 	if len(extra) == 0 {
 		return d
 	}
-	d.Subdomains = dropBareHardware(unique(append(d.Subdomains, extra...)))
+	merged := dropBareHardware(unique(append(d.Subdomains, extra...)))
+	before := map[string]struct{}{}
+	for _, s := range d.Subdomains {
+		before[s] = struct{}{}
+	}
+	for _, s := range merged {
+		if _, ok := before[s]; !ok {
+			d.Added = append(d.Added, s)
+		}
+	}
+	d.Subdomains = merged
 	d.Domains = domainsOf(d.Subdomains)
 	if specific(d.Subdomains) {
 		d.Unsure = false
@@ -392,6 +552,8 @@ var phrases = []phrase{
 	{"tw", rx(`(?i)\b(technical writing|technical publications|\bdita\b)\b`), "devrel_techwriting"},
 	{"qa_phrase", rx(`(?i)\b(test automation|software testing|verification and validation)\b`), "qa_test"},
 	{"bi", rx(`(?i)\b(power bi|tableau|looker)\b`), "data_analytics"},
+	{"credit_model", rx(`(?i)\b(credit[- ]risk (?:analytics|models?|scorecards?)|risk scorecards?)\b`), "data_analytics"},
+	{"credit_param", rx(`(?i)\b(probability of default|\blgd\b|loss given default)\b`), "data_analytics"},
 }
 
 func signals(text string) (distinct int, count map[string]int, non int) {
@@ -657,4 +819,115 @@ func without(ss []string, drop string) []string {
 		}
 	}
 	return out
+}
+
+func finish(d Decision) Decision {
+	if d.Reason == "" {
+		switch {
+		case d.DropReason != "":
+			d.Reason = d.DropReason
+		case d.NeedsJD:
+			d.Reason = "needs_description"
+		case d.Keep:
+			d.Reason = d.Stage + "_role"
+		}
+	}
+	if d.EvidenceStrength == "" {
+		switch {
+		case d.DropReason == "contrary_duties":
+			d.EvidenceStrength = "contrary"
+		case d.NeedsJD:
+			d.EvidenceStrength = "weak"
+		case d.Keep && !d.Weak && d.Stage == StageTitle:
+			d.EvidenceStrength = "strong"
+		case d.Keep && d.Stage == StageJD:
+			d.EvidenceStrength = "corroborated"
+		case d.Keep:
+			d.EvidenceStrength = "supporting"
+		default:
+			d.EvidenceStrength = "strong"
+		}
+	}
+	if d.Keep {
+		d.Primary, d.CoPrimary, d.Secondary = splitRoles(d)
+	}
+	return d
+}
+
+func splitRoles(d Decision) (primary, co, secondary []RoleLabel) {
+	prov := "title"
+	switch d.Stage {
+	case StageDepartment:
+		prov = "department"
+	case StageJD:
+		prov = "duties"
+	}
+	added := map[string]struct{}{}
+	for _, s := range d.Added {
+		added[s] = struct{}{}
+	}
+	var core, extra []string
+	for _, s := range d.Subdomains {
+		if _, ok := added[s]; ok {
+			extra = append(extra, s)
+		} else {
+			core = append(core, s)
+		}
+	}
+	if len(core) == 0 && len(extra) > 0 {
+		core = append(core, extra[0])
+		extra = extra[1:]
+	}
+	for i, s := range core {
+		label := RoleLabel{ID: s, Provenance: prov, Strength: d.EvidenceStrength}
+		if i == 0 {
+			primary = append(primary, label)
+		} else {
+			co = append(co, label)
+		}
+	}
+	for _, s := range extra {
+		secondary = append(secondary, RoleLabel{ID: s, Provenance: "duties", Strength: "supporting"})
+	}
+	return labelsOrEmpty(primary), labelsOrEmpty(co), labelsOrEmpty(secondary)
+}
+
+func labelsOrEmpty(in []RoleLabel) []RoleLabel {
+	if in == nil {
+		return []RoleLabel{}
+	}
+	return in
+}
+
+// Evidence is the typed role contract for a decision.
+func (d Decision) Evidence() RoleEvidence {
+	decision := "drop"
+	if d.Keep {
+		decision = "keep"
+	}
+	return RoleEvidence{
+		Version: 1, Decision: decision, Reason: d.Reason,
+		EvidenceStrength: d.EvidenceStrength,
+		Primary:          labelsOrEmpty(d.Primary),
+		CoPrimary:        labelsOrEmpty(d.CoPrimary),
+		Secondary:        labelsOrEmpty(d.Secondary),
+	}
+}
+
+// LegacyFlatEvidence reads an older flat subdomains array as lower-confidence
+// evidence. Stage 2 uses this when role_evidence is absent.
+func LegacyFlatEvidence(subs []string) RoleEvidence {
+	sec := make([]RoleLabel, 0, len(subs))
+	for _, s := range unique(subs) {
+		sec = append(sec, RoleLabel{ID: s, Provenance: "legacy", Strength: "legacy"})
+	}
+	decision := "drop"
+	if len(sec) > 0 {
+		decision = "keep"
+	}
+	return RoleEvidence{
+		Version: 1, Decision: decision, Reason: "legacy_flat",
+		EvidenceStrength: "legacy", LegacyFlat: true,
+		Primary: []RoleLabel{}, CoPrimary: []RoleLabel{}, Secondary: sec,
+	}
 }

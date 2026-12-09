@@ -9,7 +9,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
-const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024,026,027,028,031,032,033"
+const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024,026,027,028,029,031,032,033"
 
 func TestFreshExtractionMigration(t *testing.T) {
 	s := testStore(t)

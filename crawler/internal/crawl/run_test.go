@@ -38,6 +38,7 @@ type fakeApply struct {
 	effortN   int
 	effortFor time.Duration
 	postings  []store.Posting
+	last      store.ApplyInput
 	run       store.RunRecord
 	runs      int
 	ladder    *extract.CompanyLadder
@@ -76,6 +77,7 @@ func (f *fakeApply) ApplyBoard(_ context.Context, in store.ApplyInput) (store.Ap
 		return store.ApplyResult{}, errors.New("missing run company ladder")
 	}
 	f.postings = append(f.postings, in.Postings...)
+	f.last = in
 	f.excluded = in.ListExcluded
 	return store.ApplyResult{New: len(in.Postings)}, nil
 }
@@ -320,7 +322,7 @@ func TestDetailDepartmentReclassifies(t *testing.T) {
 			return
 		}
 		if strings.Contains(r.URL.Path, "/jobs/") && !strings.HasSuffix(r.URL.Path, "/jobs") {
-			_, _ = w.Write([]byte(`{"id":9,"title":"Analyst","content":"<p>Systems work in Bengaluru</p>","departments":[{"name":"Engineering"}]}`))
+			_, _ = w.Write([]byte(`{"id":9,"title":"Analyst","content":"<h2>Requirements</h2><p>Java, Go, and Kubernetes.</p>","departments":[{"name":"Engineering"}]}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"jobs":[{"id":9,"title":"Analyst","absolute_url":"https://example.com/9","location":{"name":"Bengaluru"}}]}`))
@@ -335,8 +337,11 @@ func TestDetailDepartmentReclassifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := fake.postings[0]
-	if len(fake.postings) != 1 || !got.TechUnsure || got.Department != "Engineering" || !hasSub(got.Subdomains, "software_general") {
+	if len(fake.postings) != 1 || got.Department != "Engineering" || !hasSub(got.Subdomains, "backend") {
 		t.Fatalf("%+v", fake.postings)
+	}
+	if len(fake.last.PresentSourceIDs) == 0 {
+		t.Fatal("kept posting was not recorded present")
 	}
 }
 

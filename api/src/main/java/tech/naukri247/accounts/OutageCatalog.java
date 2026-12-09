@@ -26,6 +26,7 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -66,17 +67,24 @@ final class OutageCatalog {
              experience_min,experience_max,last_checked_at
       FROM jobs.published_jobs ORDER BY id LIMIT ?
       """;
+  private static final String HOLD_REVISION_SQL =
+      "SELECT revision FROM jobs.published_hold_revision";
+  private static final String PUBLICATION_FENCE = "publication-fence";
 
   private final JdbcTemplate sql;
   private final TransactionTemplate read;
-  private final Path directory;
-  private final boolean enabled;
-  private Copy cached;
+  private final TransactionTemplate revisionRead;
+  Path directory;
+  boolean enabled;
+  Copy cached;
+
+  private record Fence(long revision, String digest) {}
 
   record Copy(
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
-  private record Export(Instant refreshedAt, int count, ByteArrayOutputStream rows) {}
+  private record Export(
+      Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
 
   private record SavedJob(
       String id,
@@ -103,6 +111,12 @@ final class OutageCatalog {
     read.setReadOnly(true);
     read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     read.setTimeout(10);
+    // A failed revision read must not abort the caller's transaction. Tracker
+    // hide runs inside one, and the fence-bound file is still eligible.
+    revisionRead = new TransactionTemplate(manager);
+    revisionRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+    revisionRead.setReadOnly(true);
+    revisionRead.setTimeout(10);
   }
 
   @Scheduled(
@@ -145,7 +159,15 @@ final class OutageCatalog {
   private Export export(Copy current) {
     Instant refreshedAt =
         sql.queryForObject(Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
-    if (refreshedAt == null || (current != null && !refreshedAt.isAfter(current.refreshedAt())))
+    long revision = holdRevision();
+    Fence fence = readFence();
+    long stamped = fence == null ? -1L : fence.revision();
+    // A file written before the fence existed remains usable only while the
+    // publication revision is still zero. A later revision withholds it.
+    boolean legacy = revision == 0 && fence == null;
+    boolean holdMoved = current != null && !legacy && stamped != revision;
+    if (refreshedAt == null
+        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved))
       return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
@@ -162,7 +184,7 @@ final class OutageCatalog {
         rows.writeBytes(bytes);
       }
     }
-    return new Export(refreshedAt, count, rows);
+    return new Export(refreshedAt, count, rows, revision);
   }
 
   private static SavedJob savedJob(ResultSet row) throws SQLException {
@@ -259,33 +281,100 @@ final class OutageCatalog {
       try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
         parent.force(true);
       }
+      writeFence(export.holdRevision(), digest);
     } finally {
       Files.deleteIfExists(temp);
     }
+  }
+
+  // The fence names the digest of the payload just written. A reader that sees
+  // only one of the two files withholds the catalog, including after a restart.
+  private void writeFence(long revision, String digest) throws IOException {
+    Path temp =
+        Files.createTempFile(
+            directory, "fence-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
+    try {
+      try (var file = new FileOutputStream(temp.toFile())) {
+        file.write((revision + "\n" + digest + "\n").getBytes(StandardCharsets.US_ASCII));
+        file.getFD().sync();
+      }
+      Files.move(
+          temp,
+          directory.resolve(PUBLICATION_FENCE),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING);
+      try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
+        parent.force(true);
+      }
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  private Fence readFence() {
+    try {
+      String text = Files.readString(directory.resolve(PUBLICATION_FENCE));
+      String[] lines = text.split("\n", -1);
+      if (lines.length < 2 || !lines[0].matches("[0-9]{1,18}") || !lines[1].matches("[0-9a-f]{64}"))
+        return null;
+      return new Fence(Long.parseLong(lines[0]), lines[1]);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  private long holdRevision() {
+    Long value = sql.queryForObject(HOLD_REVISION_SQL, Long.class);
+    return value == null ? 0L : value;
+  }
+
+  private long visibleRevision() {
+    Long value = revisionRead.execute(status -> sql.queryForObject(HOLD_REVISION_SQL, Long.class));
+    return value == null ? 0L : value;
   }
 
   synchronized Copy latest() {
     if (!enabled) return null;
     try {
       requirePrivateDirectory();
-      Path file = directory.resolve(FILE);
-      var attrs = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-      if (!attrs.isRegularFile()
-          || !attrs.permissions().equals(FILE_MODE)
-          || attrs.size() <= HEADER_BYTES
-          || attrs.size() > HEADER_BYTES + MAX_BYTES) return null;
-      try (var in =
-          new BufferedInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))) {
-        byte[] header = in.readNBytes(HEADER_BYTES);
-        if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
-        String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
-        if (cached != null && cached.digest().equals(sha))
-          return matches(in, cached.payload()) ? cached : null;
-        cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
-        return cached;
+      Copy copy = readCopy();
+      if (copy == null) return null;
+      Fence fence = readFence();
+      if (fence == null) {
+        try {
+          return visibleRevision() == 0 ? copy : null;
+        } catch (DataAccessException ignored) {
+          return null;
+        }
       }
+      if (!fence.digest().equals(copy.digest())) return null;
+      try {
+        if (visibleRevision() != fence.revision()) return null;
+      } catch (DataAccessException ignored) {
+        // The jobs read failed. The fence-bound file is the last committed export.
+        return copy;
+      }
+      return copy;
     } catch (Exception e) {
       return null;
+    }
+  }
+
+  private Copy readCopy() throws IOException {
+    Path file = directory.resolve(FILE);
+    var attrs = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    if (!attrs.isRegularFile()
+        || !attrs.permissions().equals(FILE_MODE)
+        || attrs.size() <= HEADER_BYTES
+        || attrs.size() > HEADER_BYTES + MAX_BYTES) return null;
+    try (var in = new BufferedInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))) {
+      byte[] header = in.readNBytes(HEADER_BYTES);
+      if (header.length != HEADER_BYTES || header[HEADER_BYTES - 1] != '\n') return null;
+      String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
+      if (cached != null && cached.digest().equals(sha))
+        return matches(in, cached.payload()) ? cached : null;
+      cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
+      return cached;
     }
   }
 

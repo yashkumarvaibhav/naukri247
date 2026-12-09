@@ -18,6 +18,8 @@ BEGIN
   PERFORM refreshed_at FROM jobs.catalog_status;
   PERFORM live_until, activity_at FROM jobs.catalog_activity;
   PERFORM count(*) FROM jobs.published_coverage_boards;
+  PERFORM revision FROM jobs.published_hold_revision;
+  PERFORM id, role_evidence FROM jobs.published_role_evidence LIMIT 1;
   PERFORM closed_at, kept_until FROM jobs.published_job_closures;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
@@ -88,10 +90,15 @@ BEGIN
      OR NOT has_table_privilege(current_user, 'jobs.catalog_admin_boards', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.catalog_admin_boards', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR has_table_privilege(current_user, 'jobs.jobs', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.published_hold_revision', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_hold_revision', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+     OR NOT has_table_privilege(current_user, 'jobs.published_role_evidence', 'SELECT')
+     OR has_table_privilege(current_user, 'jobs.published_role_evidence', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='jobs' AND c.relname NOT IN (
                   'published_jobs', 'published_matching_jobs', 'catalog_status', 'catalog_activity',
-                  'published_coverage_boards', 'published_job_closures',
+                  'published_coverage_boards', 'published_job_closures', 'published_hold_revision',
+                  'published_role_evidence',
                   'admin_sessions', 'admin_grants', 'admin_staff_invites', 'admin_audit_events',
                   'admin_approvals', 'admin_controls', 'admin_settings', 'admin_announcements',
                   'admin_suspensions', 'admin_pilot_invites', 'privacy_requests', 'job_reports',

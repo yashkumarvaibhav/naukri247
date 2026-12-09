@@ -160,6 +160,27 @@ type ApplyInput struct {
 	// ConfirmedPartialIDs are individually validated postings in a near-complete
 	// Phenom pass. They can refresh without confirming the board or any absence.
 	ConfirmedPartialIDs []string
+	// PresentSourceIDs were in this complete response, including postings that
+	// failed scope. They must not accrue absence misses. Nil leaves miss
+	// behaviour unchanged for callers that only pass Postings.
+	PresentSourceIDs []string
+	// ScopeUpdates rewrite eligibility for a source that is still present.
+	// They do not insert or delete the canonical job.
+	ScopeUpdates []ScopeUpdate
+}
+
+// ScopeUpdate is an in-place eligibility change for a source that remained present.
+type ScopeUpdate struct {
+	SourceJobID      string
+	Domains          []string
+	Subdomains       []string
+	Unsure           bool
+	RoleEvidence     []byte
+	ReplaceGeography bool
+	CountryCodes     []string
+	RemoteScope      string
+	LocationUnknown  bool
+	WorkMode         string
 }
 
 // ApplyResult counts writes.

@@ -160,7 +160,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		res.New++
 	}
+	if err := s.applyScopeUpdates(ctx, tx, in); err != nil {
+		return ApplyResult{}, err
+	}
 	if !in.Truncated {
+		for _, id := range in.PresentSourceIDs {
+			if id != "" {
+				seen[id] = struct{}{}
+			}
+		}
+		if err := acknowledgePresent(ctx, tx, in.BoardID, in.PresentSourceIDs); err != nil {
+			return ApplyResult{}, err
+		}
 		n, err := s.missUnseen(ctx, tx, in, existing, seen)
 		if err != nil {
 			return ApplyResult{}, err
@@ -306,8 +317,13 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.job_sources SET
-			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6
-		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
+			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6,
+			scope_decision = 'keep', scope_domains = $7, scope_subdomains = $8, scope_unsure = $9,
+			scope_evidence = $10::jsonb, scope_country_codes = $11, scope_remote_scope = $12,
+			scope_location_unknown = $13, scope_work_mode = $14, scope_geo = false
+		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
+		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode)
 	if err != nil {
 		return false, err
 	}
@@ -374,8 +390,13 @@ func (s *Store) skillIDs(names []string) []int32 {
 }
 
 func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
-	var curLocs, curCodes []string
-	if err := tx.QueryRow(ctx, `SELECT locations, country_codes FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes); err != nil {
+	var curLocs, curCodes, curDomains, curSubs []string
+	var curUnsure, curUnknown bool
+	var curRemote string
+	if err := tx.QueryRow(ctx, `
+		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown
+		FROM jobs.jobs WHERE id = $1`, jobID).Scan(
+		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown); err != nil {
 		return err
 	}
 	locs := unionStrings(curLocs, p.Locations)
@@ -402,6 +423,12 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion)
 	if err != nil {
 		return err
+	}
+	if !sameSet(curDomains, p.Domains) || !sameSet(curSubs, p.Subdomains) || curUnsure != p.TechUnsure ||
+		curUnknown != p.LocationUnknown || curRemote != p.RemoteScope || !sameSet(curCodes, codes) {
+		if _, err := bumpHoldRevision(ctx, tx); err != nil {
+			return err
+		}
 	}
 	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
 		return err
@@ -533,9 +560,14 @@ func noteApplyOverride(ctx context.Context, tx pgx.Tx, jobID int64, sourceURL st
 
 func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, sum []byte) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_sources (job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature)
+		INSERT INTO jobs.job_sources (
+			job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature,
+			scope_decision, scope_domains, scope_subdomains, scope_unsure, scope_evidence,
+			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'keep',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,false)`,
+		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
+		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode)
 	return err
 }
 
@@ -666,6 +698,17 @@ func cityIDs(ctx context.Context, tx pgx.Tx, names []string, cache map[string]in
 	return out, nil
 }
 
+func acknowledgePresent(ctx context.Context, tx pgx.Tx, boardID int64, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE jobs.job_sources
+		SET missed_runs = 0
+		WHERE board_id = $1 AND source_job_id = ANY($2) AND missed_runs <> 0`, boardID, ids)
+	return err
+}
+
 func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource, seen map[string]struct{}) (int, error) {
 	var doomed []existingSource
 	for _, ex := range existing {
@@ -748,6 +791,7 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	}
 	var dying []int64
 	var dyingSources []existingSource
+	var survivors []int64
 	for jobID, sources := range byJob {
 		var left int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE job_id = $1`, jobID).Scan(&left); err != nil {
@@ -756,9 +800,20 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 		if left == 0 {
 			dying = append(dying, jobID)
 			dyingSources = append(dyingSources, sources...)
+			continue
 		}
+		survivors = append(survivors, jobID)
+	}
+	changed, err := reconcileJobs(ctx, tx, survivors)
+	if err != nil {
+		return 0, err
 	}
 	if len(dying) == 0 {
+		if changed {
+			if _, err = bumpHoldRevision(ctx, tx); err != nil {
+				return 0, err
+			}
+		}
 		return 0, nil
 	}
 	snaps, err := loadSnapshots(ctx, tx, company, dying)
@@ -791,23 +846,27 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 			stamp = append(stamp, id)
 		}
 	}
-	if len(stamp) == 0 {
-		return len(dying), nil
+	if len(stamp) > 0 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.job_closures
+			SET catalog_at = closed_at
+			WHERE id = ANY($1) AND catalog_at IS NULL`, stamp); err != nil {
+			return 0, err
+		}
+		var recorded int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM jobs.job_closures
+			WHERE id = ANY($1) AND catalog_at IS NOT NULL`, stamp).Scan(&recorded); err != nil {
+			return 0, err
+		}
+		if recorded != len(stamp) {
+			return 0, errors.New("published closure was not recorded")
+		}
 	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE jobs.job_closures
-		SET catalog_at = closed_at
-		WHERE id = ANY($1) AND catalog_at IS NULL`, stamp); err != nil {
-		return 0, err
-	}
-	var recorded int
-	if err := tx.QueryRow(ctx, `
-		SELECT count(*) FROM jobs.job_closures
-		WHERE id = ANY($1) AND catalog_at IS NOT NULL`, stamp).Scan(&recorded); err != nil {
-		return 0, err
-	}
-	if recorded != len(stamp) {
-		return 0, errors.New("published closure was not recorded")
+	if changed || len(stamp) > 0 {
+		if _, err = bumpHoldRevision(ctx, tx); err != nil {
+			return 0, err
+		}
 	}
 	return len(dying), nil
 }

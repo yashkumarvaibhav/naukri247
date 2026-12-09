@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -45,6 +46,8 @@ func main() {
 		os.Exit(runReextract(os.Args[2:]))
 	case "reclassify":
 		os.Exit(runReclassify())
+	case "publication-holds":
+		os.Exit(runPublicationHolds(os.Args[2:]))
 	case "seeds":
 		os.Exit(runSeeds(os.Args[2:]))
 	case "controls":
@@ -65,6 +68,7 @@ func usage() {
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
   naukri247 reclassify
+  naukri247 publication-holds plan|apply|rollback --manifest PATH | --batch ID
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
   naukri247 controls
@@ -166,6 +170,82 @@ func runReclassify() int {
 	}
 	fmt.Print(res.Format())
 	return 0
+}
+
+func runPublicationHolds(args []string) int {
+	if len(args) < 1 {
+		usage()
+		return 2
+	}
+	fs := flag.NewFlagSet("publication-holds", flag.ContinueOnError)
+	manifestPath := fs.String("manifest", "", "reviewed JSON manifest")
+	batch := fs.String("batch", "", "batch id to roll back")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	defer st.Close()
+	ctx := context.Background()
+	switch args[0] {
+	case "plan":
+		m, err := readHoldManifest(*manifestPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "manifest unreadable")
+			return 1
+		}
+		plan, err := st.PlanPublicationHolds(ctx, m)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			return 1
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(plan); err != nil {
+			return 1
+		}
+	case "apply":
+		m, err := readHoldManifest(*manifestPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "manifest unreadable")
+			return 1
+		}
+		res, err := st.ApplyPublicationHolds(ctx, m)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			return 1
+		}
+		fmt.Printf("publication_holds apply batch=%s applied=%d relabeled=%d revision=%d\n", res.BatchID, res.Applied, res.Relabeled, res.Revision)
+	case "rollback":
+		res, err := st.RollbackPublicationHolds(ctx, *batch)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			return 1
+		}
+		fmt.Printf("publication_holds rollback batch=%s released=%d revision=%d\n", res.BatchID, res.Released, res.Revision)
+	default:
+		usage()
+		return 2
+	}
+	return 0
+}
+
+func readHoldManifest(path string) (store.HoldManifest, error) {
+	if path == "" {
+		return store.HoldManifest{}, errors.New("manifest required")
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- path is the operator's --manifest flag.
+	if err != nil {
+		return store.HoldManifest{}, err
+	}
+	var m store.HoldManifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return store.HoldManifest{}, err
+	}
+	return m, nil
 }
 
 func runCrawl(args []string) int {
