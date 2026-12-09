@@ -1104,3 +1104,35 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 - **RL / owner-only Worker release.** `release-worker.yml` and `approved-release.ts` pass the optional Web Bot Auth
   key through the private binding file. `approved-release.test.ts` checks file mode, cleanup, fixture value,
   and the owner gate. See the [task report](reports/02f-j-web-bot-auth.md) for CI, live probe, and BotBase steps.
+
+## AS — Admin suite wave 1 (API core)
+
+- **AS-1.** `AdminGuard` opens a separate `n247_admin` session (hash only) after TOTP, or an owner backup code.
+  Idle is 15 minutes and the absolute life is 8 hours. The admin session dies with its regular session, on
+  logout, revocation, password reset and account erasure. Step-up is a five-minute TOTP window.
+  Five bad unlocks lock the account for 15 minutes. The owner gets ten single-use backup codes, shown once.
+  Writes require `X-Naukri247-Admin: 1`. `GET /api/admin/overview` keeps the AD-1 payload and now also
+  requires admin mode plus `dashboard.read`.
+- **AS-2.** `AdminPermissions` defines support, privacy, catalog and crawl_ops. `AdminGuard.authorize` is the
+  one guard. Lookup masks email. Support actions cannot target staff or the owner, and nobody can change
+  their own grant.
+- **AS-3.** `AdminAudit` writes the success event in the caller's transaction. Denied and failed attempts
+  commit on their own. State-changing routes require a reason of 10–500 characters. `GET /api/admin/audit`
+  is filtered and cursor-paged. CSV export requires step-up. The audit table is append-only.
+- **AS-4.** `AdminSuite` invites staff by email through `EmailSender`, changes roles and removes staff while
+  revoking their admin sessions. Approvals store the payload and its SHA-256, run a registered executor, and
+  expire after 7 days. `privacy_request` and `announcement` executors are registered. `digest_scheduled`
+  pause is enforced by `AlertPublisher`. Feature settings are the allowlisted keys in `AdminFlags`.
+- **AS-5.** Masked lookup, email delivery events (no address and no body), resend verification, ordinary
+  session revocation, suspend and restore, pilot invites, and privacy export/erasure. Export and erasure
+  run only through `AccountSettings.exportAccount` and `eraseAccount`, after owner approval and step-up.
+  Signup calls the pilot gate only while `pilot.invite_only_signup` is on.
+- **AS-8 / AS-9.** Wave-1 routes live in `AdminApi` and `AdminController`. Public routes are
+  `GET /api/announcements/active` and `POST /api/jobs/{id}/report`. Tables are migration
+  `031_admin_core.sql`. The API role gets INSERT and SELECT only on `admin_audit_events`. The crawler role
+  gets SELECT on `admin_controls`. Catalog and crawl HTTP routes are wave 2.
+- **Tests.** `AdminSuiteIntegrationTest` covers the permission matrix, audit rollback, idle and absolute
+  timeouts, revocation, step-up, unlock lockout, suspension, masking, a personal-data response scan,
+  announcement publish, privacy export, the pilot gate, digest pause and the activity flag.
+  `AdminOverviewIntegrationTest` and `UsageActivityIntegrationTest` open an admin session before the
+  unchanged overview payload. See [the task report](reports/admin-suite-core.md).
