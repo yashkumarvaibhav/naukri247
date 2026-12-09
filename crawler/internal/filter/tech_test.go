@@ -125,8 +125,12 @@ func TestScopeExclusionsAndEvidence(t *testing.T) {
 		t.Fatalf("clinical consultant kept %+v", got)
 	}
 	fitter := Classify("Industrial Insulation Fitter", "ENGINEERING", "")
-	if fitter.Keep || fitter.DropReason != "excluded" {
-		t.Fatalf("fitter %+v", fitter)
+	if fitter.Keep || !fitter.NeedsJD {
+		t.Fatalf("fitter without a description %+v", fitter)
+	}
+	fitterDuties := Classify("Industrial Insulation Fitter", "ENGINEERING", "Requirements\nFit industrial insulation on piping.\n")
+	if fitterDuties.Keep {
+		t.Fatalf("fitter duties %+v", fitterDuties)
 	}
 	vague := Classify("Associate", "Software", "Requirements\nInstall industrial insulation on piping.\n")
 	if vague.Keep || vague.Reason != "contrary_duties" || vague.EvidenceStrength != "contrary" {
