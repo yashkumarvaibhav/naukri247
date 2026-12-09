@@ -72,6 +72,9 @@ Roles and permissions are fixed in code. The database stores only grants.
 - **Pause / resume.** `admin_controls` keys `crawl_scheduled` and `digest_scheduled` (paused yes/no, by, at,
   reason). The digest sender checks before each batch. The crawler checks `crawl_scheduled` at scheduled-run
   start and before claiming control requests (AS-7). A paused crawl blocks scheduled runs and retries.
+  Exact table (031, shared by API and crawler; the crawler role gets SELECT):
+  `admin_controls(key text PRIMARY KEY CHECK (key IN ('crawl_scheduled','digest_scheduled')), paused boolean NOT NULL DEFAULT false, reason text, changed_by bigint, changed_at timestamptz NOT NULL DEFAULT now())`.
+  Until 031 is applied the crawler treats a missing table as not paused.
 - **Feature settings.** A fixed allowlist in code with typed values, initially `jobs_activity.enabled`,
   `digest.enabled`, `pilot.invite_only_signup` (default off), `announcements.enabled`. Unknown keys are refused.
   No secrets ever.
