@@ -1325,8 +1325,22 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
     assertEquals(
         List.of(
+            "admin_announcements",
+            "admin_approvals",
+            "admin_audit_events",
+            "admin_backup_codes",
+            "admin_controls",
+            "admin_grants",
+            "admin_pilot_invites",
+            "admin_sessions",
+            "admin_settings",
+            "admin_staff_invites",
+            "admin_suspensions",
             "catalog_activity",
             "catalog_status",
+            "email_delivery_events",
+            "job_reports",
+            "privacy_requests",
             "published_coverage_boards",
             "published_job_closures",
             "published_jobs",
@@ -1358,6 +1372,16 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + "'TRIGGER']) AS privilege WHERE has_table_privilege(current_user,"
                 + " 'jobs.catalog_activity', privilege)",
             String.class));
+    for (String table : List.of("jobs.admin_audit_events", "jobs.email_delivery_events"))
+      assertEquals(
+          List.of(),
+          db.queryForList(
+              "SELECT privilege FROM unnest(ARRAY['UPDATE','DELETE','TRUNCATE']) AS privilege WHERE"
+                  + " has_table_privilege(current_user, '"
+                  + table
+                  + "', privilege)",
+              String.class),
+          table);
     assertEquals(
         false,
         db.queryForObject(

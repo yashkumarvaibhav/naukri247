@@ -299,7 +299,7 @@ class AccountSettings {
     a.db.update("DELETE FROM jobs.admin_staff_invites WHERE email=?", u.email());
     a.db.update(
         "DELETE FROM jobs.admin_pilot_invites WHERE used_by=? OR email=?", u.id(), u.email());
-    a.db.update("DELETE FROM jobs.email_delivery_events WHERE account_id=?", u.id());
+    // Delivery rows store no address. The API login cannot delete that append-only log.
     a.db.update("DELETE FROM jobs.job_reports WHERE account_id=?", u.id());
     limits.forget(u);
     usage.deleteAccount(u.id());

@@ -75,10 +75,13 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void restore() {
-    cleanup();
-    ownerProperties.clear();
-    System.clearProperty(OwnerId.PROPERTY);
-    clock.reset();
+    try {
+      cleanup();
+    } finally {
+      ownerProperties.clear();
+      System.clearProperty(OwnerId.PROPERTY);
+      clock.reset();
+    }
   }
 
   @Test
@@ -869,6 +872,21 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     db.update(
         "DELETE FROM app.auth_flows WHERE email LIKE 'pilot-%@example.test' OR email LIKE"
             + " 'suite-%@example.test'");
+    db.update(
+        """
+        DELETE FROM app.sessions WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.recovery_codes WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.security_log WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
     db.update(
         "DELETE FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE"
             + " 'pilot-%@example.test'");
