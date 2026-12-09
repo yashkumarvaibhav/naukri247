@@ -73,6 +73,7 @@ final class OutageCatalog {
 
   private final JdbcTemplate sql;
   private final TransactionTemplate read;
+  private final TransactionTemplate revisionRead;
   Path directory;
   boolean enabled;
   Copy cached;
@@ -110,6 +111,12 @@ final class OutageCatalog {
     read.setReadOnly(true);
     read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     read.setTimeout(10);
+    // A failed revision read must not abort the caller's transaction. Tracker
+    // hide runs inside one, and the fence-bound file is still eligible.
+    revisionRead = new TransactionTemplate(manager);
+    revisionRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+    revisionRead.setReadOnly(true);
+    revisionRead.setTimeout(10);
   }
 
   @Scheduled(
@@ -321,6 +328,11 @@ final class OutageCatalog {
     return value == null ? 0L : value;
   }
 
+  private long visibleRevision() {
+    Long value = revisionRead.execute(status -> sql.queryForObject(HOLD_REVISION_SQL, Long.class));
+    return value == null ? 0L : value;
+  }
+
   synchronized Copy latest() {
     if (!enabled) return null;
     try {
@@ -330,14 +342,14 @@ final class OutageCatalog {
       Fence fence = readFence();
       if (fence == null) {
         try {
-          return holdRevision() == 0 ? copy : null;
+          return visibleRevision() == 0 ? copy : null;
         } catch (DataAccessException ignored) {
           return null;
         }
       }
       if (!fence.digest().equals(copy.digest())) return null;
       try {
-        if (holdRevision() != fence.revision()) return null;
+        if (visibleRevision() != fence.revision()) return null;
       } catch (DataAccessException ignored) {
         // The jobs read failed. The fence-bound file is the last committed export.
         return copy;
