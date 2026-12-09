@@ -135,7 +135,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   settingsLine(details,"Email address",state.email,"Changing email comes later.");
   settingsLine(details,"Username","@"+state.username,"Your username can't be changed.");
   settingsLine(details,"Google",state.googleLinked?"Google linked":"Google isn't linked");
-  identity.append(details,link("Edit profile","/profile?edit=1"));
+  identity.append(details);if(state.adminOnly!==true)identity.append(link("Edit profile","/profile?edit=1"));
   var security=settingsSection(grid,"Sign-in and security");
   var password=el("div","",{class:"settings-action"});
   password.append(el("h3","Password"),el("p",state.hasPassword?"Changing your password signs out your other sessions.":"Set a password to sign in with your email or username.",{class:"muted"}),
@@ -147,8 +147,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
     settingButton("Turn off two-step verification",function(){prove("two_step_off",function(){securityConfirm(true);});},"btn danger"));
   }else twoStep.append(settingButton("Turn on two-step verification",verifyTotpEnrollment));
   security.append(password,twoStep);
-  alertSettings(grid,accountScreen);
-  usageSettings(grid,accountScreen);
+  if(state.adminOnly!==true){alertSettings(grid,accountScreen);usageSettings(grid,accountScreen);}
 
   var devices=settingsSection(grid,"Signed-in devices","settings-wide");
   var sessionLive=el("p","",{role:"status",class:"account-message"});
@@ -177,7 +176,8 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
   devices.append(el("p","You can sign out other sessions and keep using this one.",{class:"muted"}),sessionList,signOutOthers,sessionLive);
   loadSessions();
   var remove=settingsSection(grid,"Delete account","settings-wide settings-danger");
-  remove.append(el("p","Permanently delete your account, profile, saved searches, Jobs activity days and any private resume copies."),
+  if(state.adminOnly===true)remove.append(el("p","This account runs the site. Deleting it isn't available here. Ownership is moved on the server."));
+  else remove.append(el("p","Permanently delete your account, profile, saved searches, Jobs activity days and any private resume copies."),
    settingButton("Delete account",function(){prove("delete",deleteConfirm);},"btn danger"));
  }
  function prove(purpose,continueAction){

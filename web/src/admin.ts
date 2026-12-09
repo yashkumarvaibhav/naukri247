@@ -20,6 +20,8 @@ export interface OwnerOverview {
     newVerified: { days7: number; days30: number };
     signInActivity: { days7: number; days30: number };
     signupsByDay: { date: string; count: number }[];
+    profiles?: number;
+    alerts?: number;
   };
   catalog: OwnerCatalog | null;
   usageActivity: UsageActivity | null;
@@ -248,10 +250,18 @@ export function parseOwnerOverview(value: unknown): OwnerOverview | null {
   const days7 = windowOf(value.windows.days7);
   const days30 = windowOf(value.windows.days30);
   if (days7 === null || days30 === null || days7.start < days30.start || days7.end !== days30.end) return null;
-  if (!isRecord(value.accounts) || !keys(value.accounts, ["verified", "newVerified", "signInActivity", "signupsByDay"])) return null;
+  if (!isRecord(value.accounts)) return null;
+  const seekerCounts = "profiles" in value.accounts || "alerts" in value.accounts;
+  const accountKeys = seekerCounts
+    ? ["verified", "newVerified", "signInActivity", "signupsByDay", "profiles", "alerts"]
+    : ["verified", "newVerified", "signInActivity", "signupsByDay"];
+  if (!keys(value.accounts, accountKeys)) return null;
   const verified = count(value.accounts.verified);
   const created = pair(value.accounts.newVerified);
   const signIns = pair(value.accounts.signInActivity);
+  const profiles = seekerCounts ? count(value.accounts.profiles) : null;
+  const alerts = seekerCounts ? count(value.accounts.alerts) : null;
+  if (seekerCounts && (profiles === null || alerts === null)) return null;
   if (verified === null || created === null || signIns === null || created.days30 > verified || signIns.days30 > verified
     || !Array.isArray(value.accounts.signupsByDay) || value.accounts.signupsByDay.length !== 30) return null;
   const signupsByDay: { date: string; count: number }[] = [];
@@ -278,7 +288,13 @@ export function parseOwnerOverview(value: unknown): OwnerOverview | null {
   return {
     generatedAt: value.generatedAt,
     windows: { days7, days30 },
-    accounts: { verified, newVerified: created, signInActivity: signIns, signupsByDay },
+    accounts: {
+      verified,
+      newVerified: created,
+      signInActivity: signIns,
+      signupsByDay,
+      ...(profiles === null || alerts === null ? {} : { profiles, alerts }),
+    },
     catalog,
     usageActivity,
   };
@@ -348,6 +364,13 @@ function donut(catalog: OwnerCatalog): string {
   return `<section class="owner-panel" aria-labelledby="board-donut">${heading}<div class="owner-boards"><div class="donut"><svg class="donut-svg" viewBox="0 0 42 42" aria-hidden="true"><g transform="rotate(-90 21 21)">${circles}</g></svg><p class="donut-total"><strong>${COUNTS.format(total)}</strong><span>tracked boards</span></p></div><ul class="board-legend" aria-label="Tracked boards by hiring system" data-board-total="${total}">${legend}</ul></div><p class="owner-note">The denominator is the sum of tracked boards in the published coverage roster.</p></section>`;
 }
 
+function seekerCountNote(overview: OwnerOverview): string {
+  const profiles = overview.accounts.profiles;
+  const alerts = overview.accounts.alerts;
+  if (profiles === undefined || alerts === undefined) return "";
+  return `<p class="owner-note" id="seeker-counts" data-profiles="${profiles}" data-alerts="${alerts}">Saved profiles: ${COUNTS.format(profiles)}. Email alerts on: ${COUNTS.format(alerts)}. The account that runs the site is left out of new verified accounts, these two counts, and Jobs activity.</p>`;
+}
+
 function catalogUnavailable(): string {
   return `<section class="owner-panel owner-unavailable" aria-labelledby="catalog-unavailable"><h2 id="catalog-unavailable">Published catalog is temporarily unavailable</h2><p>Account totals above are still current. Published jobs, companies and board counts are not.</p></section>`;
 }
@@ -402,5 +425,5 @@ export function ownerDashboardMain(state: OwnerView): string {
   }
   const { overview } = state;
   const asOf = formatIst(overview.generatedAt) ?? overview.generatedAt;
-  return `<section class="owner-dashboard" data-owner-state="ready"><p class="kicker">Private</p><h1 class="page-title">Owner dashboard</h1><p class="owner-note">As of ${escapeHtml(asOf)}. Counts are aggregates only.</p><div class="owner-kpis">${kpi("kpi-verified", "Verified accounts", COUNTS.format(overview.accounts.verified), "accounts", "Current")}${kpi("kpi-new-7", "New verified accounts, 7 days", COUNTS.format(overview.accounts.newVerified.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-new-30", "New verified accounts, 30 days", COUNTS.format(overview.accounts.newVerified.days30), "accounts", rangeLabel(overview.windows.days30))}${kpi("kpi-sign-7", "Sign-in activity, 7 days", COUNTS.format(overview.accounts.signInActivity.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-sign-30", "Sign-in activity, 30 days", COUNTS.format(overview.accounts.signInActivity.days30), "accounts", rangeLabel(overview.windows.days30))}${overview.catalog ? catalogCards(overview.catalog) : ""}</div>${overview.catalog ? catalogSplit(overview.catalog) : catalogUnavailable()}<p class="owner-note" id="signin-activity-note">Sign-in activity counts current accounts by their latest recorded sign-in. It is not a session count.</p>${usageSection(overview.usageActivity)}${signupChart(overview)}${overview.catalog ? donut(overview.catalog) : ""}<section class="owner-panel" aria-labelledby="count-rules"><h2 id="count-rules">How these numbers are counted</h2><ul><li>Windows include today and the previous 6 or 29 IST calendar dates. A time uses its Asia/Kolkata date.</li><li>Verified accounts are account rows that still exist. Pending sign-up is not an account. Locked accounts, and accounts marked deleting, stay until the row is removed.</li><li>New verified accounts use the email verification time. Sign-in activity uses the latest recorded sign-in. Extra, expired or revoked sessions do not add another account. Opening this dashboard does not count as a new sign-in.</li><li>Deleting an account removes it from the current total, every signup day and sign-in activity. These totals do not keep a leftover count.</li><li>Published jobs, companies and freshness come from the published catalog. Companies tracked and boards by hiring system come from the published coverage roster, not the onboarding queue.</li></ul></section></section>`;
+  return `<section class="owner-dashboard" data-owner-state="ready"><p class="kicker">Private</p><h1 class="page-title">Owner dashboard</h1><p class="owner-note">As of ${escapeHtml(asOf)}. Counts are aggregates only.</p><div class="owner-kpis">${kpi("kpi-verified", "Verified accounts", COUNTS.format(overview.accounts.verified), "accounts", "Current")}${kpi("kpi-new-7", "New verified accounts, 7 days", COUNTS.format(overview.accounts.newVerified.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-new-30", "New verified accounts, 30 days", COUNTS.format(overview.accounts.newVerified.days30), "accounts", rangeLabel(overview.windows.days30))}${kpi("kpi-sign-7", "Sign-in activity, 7 days", COUNTS.format(overview.accounts.signInActivity.days7), "accounts", rangeLabel(overview.windows.days7))}${kpi("kpi-sign-30", "Sign-in activity, 30 days", COUNTS.format(overview.accounts.signInActivity.days30), "accounts", rangeLabel(overview.windows.days30))}${overview.catalog ? catalogCards(overview.catalog) : ""}</div>${overview.catalog ? catalogSplit(overview.catalog) : catalogUnavailable()}<p class="owner-note" id="signin-activity-note">Sign-in activity counts current accounts by their latest recorded sign-in. It is not a session count.</p>${seekerCountNote(overview)}${usageSection(overview.usageActivity)}${signupChart(overview)}${overview.catalog ? donut(overview.catalog) : ""}<section class="owner-panel" aria-labelledby="count-rules"><h2 id="count-rules">How these numbers are counted</h2><ul><li>Windows include today and the previous 6 or 29 IST calendar dates. A time uses its Asia/Kolkata date.</li><li>Verified accounts are account rows that still exist. Pending sign-up is not an account. Locked accounts, and accounts marked deleting, stay until the row is removed.</li><li>New verified accounts use the email verification time. Sign-in activity uses the latest recorded sign-in. Extra, expired or revoked sessions do not add another account. Opening this dashboard does not count as a new sign-in.</li><li>Deleting an account removes it from the current total, every signup day and sign-in activity. These totals do not keep a leftover count.</li><li>Published jobs, companies and freshness come from the published catalog. Companies tracked and boards by hiring system come from the published coverage roster, not the onboarding queue.</li></ul></section></section>`;
 }

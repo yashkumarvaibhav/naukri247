@@ -129,6 +129,22 @@ Audit follow-up on `task/catalog-relevance-repair`. Finding-to-test coverage:
   gated Jobs beacon, a broken route and a Worker delivery that does not count.
   [Task report](reports/admin-live-dau-mau.md)
 
+## owner-admin-only — AS-1b
+
+- **AS-1b.** `GET /api/auth/me` returns `adminOnly` from the existing `OwnerId` (`NAUKRI247_OWNER_ACCOUNT_ID`).
+  The owner lands on `/admin`. The Worker sends a signed-in owner from `/`, `/accounts/welcome`, `/jobs`,
+  `/jobs/<slug>`, `/profile` and `/tracker` to `/admin` (`private, no-store`). The header is Admin, Account
+  settings and Sign out. Account settings keeps security and sessions, hides email alerts, Jobs activity and
+  profile editing, and refuses delete with `403 owner_account`. Job-seeker API routes return
+  `403 admin_only_account` and write nothing. The alert sender skips the owner. Signup, DAU, MAU, profile
+  and alert counts leave the owner out. Changing the setting makes the previous owner ordinary on the next
+  request. Staff accounts are unchanged. Signed-out pages, including the public job preview, are unchanged.
+- **Tests.** `AdminOnlyOwnerIntegrationTest` covers the flag, each job-seeker route group for the owner,
+  an ordinary account and a staff account, the owner change, the KPI exclusion and the alert skip.
+  `http.test.ts`, `admin.test.ts` and `browser/owner-admin-only.spec.ts` cover landing, redirects and the
+  header. The connected browser file is in the production API workflow list.
+  [Task report](reports/owner-admin-only.md)
+
 ## admin-v1 — Owner dashboard
 
 - **AD-1 / U-20.** `OwnerId` reads optional `NAUKRI247_OWNER_ACCOUNT_ID` on each `GET /api/admin/overview`.

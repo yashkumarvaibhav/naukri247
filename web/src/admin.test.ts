@@ -91,6 +91,23 @@ test("owner overview accepts the aggregate contract and rejects extra or shifted
   assert.deepEqual(parseOwnerOverview(payload(empty))?.catalog?.systems, []);
 });
 
+test("profile and alert counts are accepted and shown", () => {
+  const overview = sample();
+  overview.accounts.profiles = 4;
+  overview.accounts.alerts = 2;
+  const parsed = parseOwnerOverview(payload(overview));
+  assert.equal(parsed?.accounts.profiles, 4);
+  assert.equal(parsed?.accounts.alerts, 2);
+  const html = ownerDashboardMain({ kind: "ready", overview: parsed! });
+  assert.match(html, /data-profiles="4"/);
+  assert.match(html, /data-alerts="2"/);
+  assert.match(html, /Saved profiles: 4/);
+  assert.match(html, /Email alerts on: 2/);
+  const one = structuredClone(payload(overview) as { accounts: Record<string, unknown> });
+  delete one.accounts.alerts;
+  assert.equal(parseOwnerOverview(one), null);
+});
+
 test("dashboard states keep exact counts and omit personal data", () => {
   const ready = ownerDashboardMain({ kind: "ready", overview: sample() });
   assert.match(ready, /data-owner-state="ready"/);

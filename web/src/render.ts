@@ -55,6 +55,7 @@ export type Chrome = {
   theme: "dark" | "light";
   returnTo: string;
   account?: boolean;
+  adminOnly?: boolean;
   jobsSession?: string;
 };
 
@@ -120,9 +121,9 @@ function shell(options: {
   <a class="skip" href="#content">Skip to content</a>
   <header class="header">
     <div class="header-inner">
-      <a class="wordmark" href="${options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
+      <a class="wordmark" href="${options.chrome.adminOnly ? "/admin" : options.chrome.account ? "/jobs" : "/"}">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
-        ${options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : home ? `<a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="/coverage">Coverage</a><a href="${escapeHtml(signInHref)}">Sign in</a><a href="${escapeHtml(signUpHref)}">Sign up</a>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/coverage"${current("coverage")}>Coverage</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
+        ${options.chrome.adminOnly ? `<a href="/admin"${current("admin")}>Admin</a><a href="/accounts"${current("accounts")}>Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p>` : options.chrome.account ? `<a href="/jobs"${current("jobs")}>Jobs</a><a href="/jobs?pane=tracker"${options.current === "jobs" ? ' id="open-tracker"' : ""}>Tracker</a><a href="/profile"${options.current === "jobs" ? ' id="open-profile"' : ""}>Profile</a><details class="account-menu"><summary class="btn tiny">Account</summary><div><a href="/accounts">Account settings</a><button type="button" id="header-signout" class="btn tiny">Sign out</button><p id="header-status" role="status"></p></div></details>` : home ? `<a href="/#serve">What we serve</a><a href="/#how">How it works</a><a href="/#years">Experience</a><a href="/coverage">Coverage</a><a href="${escapeHtml(signInHref)}">Sign in</a><a href="${escapeHtml(signUpHref)}">Sign up</a>` : `<a href="/jobs"${current("jobs")}>Browse jobs</a><a href="/coverage"${current("coverage")}>Coverage</a><a href="${escapeHtml(signInHref)}"${options.current === "accounts" && (options.chrome.returnTo.startsWith("/signin") || options.chrome.returnTo.startsWith("/reset-password")) ? ' aria-current="page"' : ""}>Sign in</a><a href="${escapeHtml(signUpHref)}"${options.current === "accounts" && options.chrome.returnTo.startsWith("/signup") ? ' aria-current="page"' : ""}>Sign up</a>`}
         ${theme}
       </nav>
     </div>

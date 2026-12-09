@@ -59,6 +59,7 @@ export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
   if (next === "/accounts" || next === "/admin") return next;
   const path = new URL(next, BASE).pathname;
+  if (/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path) && next === path) return next;
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
 }
 
@@ -502,6 +503,10 @@ function sessionReturn(path: string, url: URL): string {
   return safeJobNext(url.pathname + url.search);
 }
 
+function ownerSeekerPage(path: string): boolean {
+  return path === "/" || path === "/accounts/welcome" || path === "/jobs" || path === "/profile" || path === "/tracker" || path.startsWith("/jobs/");
+}
+
 function listQueryFrom(from: string): JobQuery {
   const parsed = new URL(from, BASE);
   if (parsed.pathname !== "/jobs") return parseJobQuery(new URL("/jobs", BASE));
@@ -706,7 +711,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (!hasSession) return redirect("/signin?next=%2Fadmin", [nextCookie("/admin", secure)]);
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const sessionCookies = check.headers.getSetCookie();
-    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string } = {};
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; adminOnly?: boolean } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true
       && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
@@ -717,6 +722,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie("/admin", secure)]);
     }
     chrome.account = true;
+    chrome.adminOnly = identity.adminOnly === true;
     const decision = await decideAdmin({
       section: adminSection,
       fragment: adminSection !== "" && request.headers.get("x-naukri247-admin-fragment") === "1",
@@ -798,7 +804,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     const destination = sessionReturn(path, url);
     const headers = new Headers({ "cache-control": "private, no-store", "vary": "Cookie", "referrer-policy": "no-referrer" });
     for (const cookie of check.headers.getSetCookie()) headers.append("set-cookie", cookie);
-    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean; sessionId?: string } = {};
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; profilePrompt?: boolean; sessionId?: string; adminOnly?: boolean } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (sessionGate && (!check.ok || identity.authenticated !== true || identity.onboarding === true || typeof identity.username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(identity.username))) {
@@ -810,13 +816,19 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
+    chrome.account = valid;
+    chrome.adminOnly = valid && identity.adminOnly === true;
+    if (chrome.adminOnly && ownerSeekerPage(path)) {
+      if (speculative) return skipPrefetch();
+      headers.set("location", "/admin");
+      return new Response(null, { status: 303, headers });
+    }
     if (sessionGate && path !== "/profile" && identity.profilePrompt !== false) {
       if (speculative) return skipPrefetch();
       headers.set("location", "/accounts/welcome?" + new URLSearchParams({ next: destination }).toString());
       headers.append("set-cookie", nextCookie(destination, secure));
       return new Response(null, { status: 303, headers });
     }
-    chrome.account = valid;
     if (sessionGate && valid && identity.profilePrompt === false && typeof identity.sessionId === "string"
       && /^[a-f0-9-]{36}$/.test(identity.sessionId)) chrome.jobsSession = identity.sessionId;
     if (!speculative) sessionCookies.push(...check.headers.getSetCookie());
@@ -825,7 +837,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   if (path === "/privacy") return respond(renderPrivacy(chrome), 200);
   if (path === "/bot") return respond(renderBot(chrome), 200);
   if (coverageRead) return respond(renderCoverage(chrome, await coverageRead, url.searchParams.get("q") ?? ""), 200);
-  if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location:"/jobs","cache-control":"private, no-store"}});
+  if (path === "/" && chrome.account) return new Response(null, {status:303,headers:{location: chrome.adminOnly ? "/admin" : "/jobs","cache-control":"private, no-store"}});
 
   if (request.method !== "GET" && request.method !== "HEAD") {
     const body = renderStatus(

@@ -1119,6 +1119,8 @@ test("missing/offline backend and safe return targets fail closed without job HT
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/accounts"), "/accounts");
   assert.equal(safeJobNext("/admin"), "/admin");
+  assert.equal(safeJobNext("/admin/sections/catalog"), "/admin/sections/catalog");
+  assert.equal(safeJobNext("/admin/sections/../jobs"), "/jobs");
   assert.equal(safeJobNext("/admin?owner=1"), "/jobs");
   assert.equal(safeJobNext("/accounts?next=https://evil.test"), "/jobs");
   assert.equal(safeJobNext("/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal"), "/jobs/soft-paypal?from=%2Fjobs%3Fq%3Dpaypal");
@@ -1510,4 +1512,43 @@ test("an interrupted owner overview body is the private unavailable page", async
   assert.equal(html.includes("secret@example.test"), false);
   assert.equal(html.includes("interrupted"), false);
   assert.equal(html.includes("Sign-in activity"), false);
+});
+
+test("a signed-in owner is sent to admin and the public job preview stays put", async () => {
+  const owner: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") {
+      return Response.json({ authenticated: true, username: "owner.ci", onboarding: false, profilePrompt: true, adminOnly: true, sessionId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" });
+    }
+    if (url.pathname.startsWith("/api/jobs")) {
+      return Response.json({ title: "SECRET TITLE", company: "SECRET CO", description: "SECRET DESCRIPTION", jobs: [], total: 0 });
+    }
+    return Response.json({ code: "not_found" }, { status: 404 });
+  };
+  for (const path of ["/", "/accounts/welcome", "/jobs", "/jobs/soft-paypal", "/profile", "/tracker"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { headers: { cookie: unitCookie } }), snapshot, apiEnv, owner);
+    assert.equal(response.status, 303, path);
+    assert.equal(response.headers.get("location"), "/admin", path);
+    assert.equal(response.headers.get("cache-control"), "private, no-store", path);
+    assert.equal(await response.text(), "", path);
+  }
+  const prefetch = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", {
+    headers: { cookie: unitCookie, "x-naukri247-panel": "1", "x-naukri247-prefetch": "1" },
+  }), snapshot, apiEnv, owner);
+  assert.equal(prefetch.status, 401);
+  assert.equal(prefetch.headers.get("cache-control"), "private, no-store");
+  assert.equal((await prefetch.text()).includes("SECRET"), false);
+  const accounts = await handleRequest(new Request("https://preview.local/accounts", { headers: { cookie: unitCookie } }), snapshot, apiEnv, owner);
+  assert.equal(accounts.status, 200);
+  const header = await accounts.text();
+  const nav = header.slice(header.indexOf("<header"), header.indexOf("</header>"));
+  assert.match(nav, /href="\/admin"[^>]*>Admin/);
+  assert.match(nav, /Account settings/);
+  assert.match(nav, /id="header-signout"/);
+  assert.equal(nav.includes(">Jobs<"), false);
+  assert.equal(nav.includes(">Profile<"), false);
+  assert.equal(nav.includes(">Tracker<"), false);
+  const signedOut = await handleRequest(new Request("https://preview.local/jobs/soft-paypal"), snapshot, apiEnv, owner);
+  assert.equal(signedOut.status, 200);
+  assert.equal(signedOut.headers.get("location"), null);
 });
