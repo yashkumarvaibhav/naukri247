@@ -53,7 +53,7 @@ jobs:
       - name: test
         run: go test -race ./...
       - name: classifier benchmark
-        run: go test -count=1 -v -run '^TestLabeledBenchmark$' ./internal/filter
+        run: go test -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures)$' ./internal/filter
       - name: extraction sample
         run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
       - name: company calibration timings
