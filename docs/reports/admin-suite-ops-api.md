@@ -9,7 +9,7 @@
 - The admin cookie is `__Host-n247_admin` with Path=`/`, Secure, HttpOnly, SameSite=Strict and no Domain. The Worker no longer rewrites `Set-Cookie`. The rewrite lived in `web/src/accounts.ts`, not `web/src/http.ts`. `admin-dashboard.spec.ts` does not name the admin cookie, so that file is unchanged.
 - Board enrollment is crawler-side. The executor sets `staged_sources.status` to `enrolled`. It does not insert `companies` or `boards`. `EnsureBoard` stays in the crawler.
 - Not merged to main, not deployed, Mudit's server not contacted.
-- 2026-12-09 CI on this branch: API [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832), ops [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502), crawler [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116). All green.
+- 2026-12-09 audit-fix CI on `8a163aa`: API [48285762367](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762367), ops [48285762502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762502), crawler [48285762312](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762312), web [48285762324](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762324). All green.
 
 ## What changed
 
@@ -59,11 +59,16 @@ The admin session cookie is `__Host-n247_admin`. `AdminApi` sets Path=`/`, Secur
 
 ## CI
 
-The audit-fix commit is checked by the api, ops, crawler and web workflows. Run IDs are written here after those runs finish.
+`8a163aa` on `task/admin-suite-ops-api`:
 
-Earlier wave-2 runs, on ancestors of this branch: API [48238673832](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48238673832), ops [48228865502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48228865502), crawler [48242818116](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48242818116).
+| Suite | Run | Result |
+|---|---|---|
+| API | [48285762367](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762367) | green |
+| Ops | [48285762502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762502) | green |
+| Crawler | [48285762312](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762312) | green |
+| Web | [48285762324](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285762324) | green |
 
-Migration 032 is unchanged. The crawler suite runs because migration 033 is on that workflow's path list.
+The same commit on `task/admin-suite-wave1-integration` finished ops [48285776807](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285776807) and crawler [48285776797](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48285776797). Its API and web runs were cancelled when the catalog screen merge `c5f437c` landed. That tip's API [48286090520](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48286090520) and web [48286090613](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48286090613) are green. Migration 032 is unchanged.
 
 ## Open points
 

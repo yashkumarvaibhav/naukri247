@@ -1,4 +1,4 @@
--- 033: staff catalog views (AS-9).
+-- 033: staff catalog views (AS-9). Grants stay in ops.
 -- The public views hide moderated rows. Staff reads use these
 -- security-barrier views. The API role is not granted here.
 -- ops/api-catalog-grants.sql grants SELECT after this migration.
