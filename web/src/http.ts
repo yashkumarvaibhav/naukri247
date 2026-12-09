@@ -3,7 +3,7 @@ import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
 import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount, readApi } from "./accounts.ts";
-import { decideAdmin, renderLocked } from "./admin-suite.ts";
+import { decideAdmin, renderLocked, type AdminHeaderMeta } from "./admin-suite.ts";
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
@@ -57,7 +57,7 @@ export function safeNext(raw: string | null, fallback: string): string {
 
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
-  if (next === "/accounts" || next === "/admin") return next;
+  if (next === "/accounts" || next === "/admin" || next === "/admin/invite") return next;
   const path = new URL(next, BASE).pathname;
   if (/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path) && next === path) return next;
   return /^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(path) ? next : "/jobs";
@@ -411,11 +411,12 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const jobsPanel = body.includes('class="jobs-shell"') ? JOB_PANEL_SCRIPT : "";
   const tracker = jobsPanel ? TRACKER_SCRIPT : "";
   const catalog = body.includes("data-catalog-refresh") ? CATALOG_REFRESH_SCRIPT : "";
-  const adminScript = body.includes("data-admin-suite") ? ADMIN_SCRIPT : "";
+  const adminScript = body.includes("data-admin-suite") || body.includes("data-admin-invite") ? ADMIN_SCRIPT : "";
   const reportScript = body.includes("data-report-job") || body.includes('class="jobs-shell"') ? REPORT_SCRIPT : "";
+  const announcement = body.includes('class="adm-page"') ? "" : ANNOUNCEMENT_SCRIPT;
   const scripts = (body.includes('class="landing-page"')
     ? PAGE_SCRIPT + LANDING_MOTION + catalog
-    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker + adminScript + reportScript) + ANNOUNCEMENT_SCRIPT;
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker + adminScript + reportScript) + announcement;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
@@ -694,44 +695,56 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   const skipPrefetch = () => new Response(null, { status: 401, headers: { "cache-control": "private, no-store", vary: "Cookie" } });
   const hasSession = cookies.has("__Host-naukri247_session");
   const readable = request.method === "GET" || request.method === "HEAD";
+  const adminInvite = path === "/admin/invite";
   const adminSection = /^\/admin\/sections\/([a-z0-9-]{1,40})$/.exec(path)?.[1] ?? "";
-  if (path === "/admin" || adminSection !== "") {
+  if (path === "/admin" || adminInvite || adminSection !== "") {
     const redirect = (location: string, extra: string[] = []) => {
       const headers = new Headers({ location, "cache-control": "private, no-store", vary: "Cookie", "referrer-policy": "no-referrer" });
       for (const cookie of extra) headers.append("set-cookie", cookie);
       return new Response(null, { status: 303, headers });
     };
-    chrome.returnTo = "/admin";
+    const returnPath = adminInvite ? "/admin/invite" : adminSection ? `/admin/sections/${adminSection}` : "/admin";
+    chrome.returnTo = returnPath;
     if (!readable) {
-      const response = respond(renderStatus(null, null, chrome, "That action isn't available", "Use the buttons on the page.", `<a class="btn primary" href="/admin">Owner dashboard</a>`), 405);
+      const response = respond(renderStatus(null, null, chrome, "That action isn't available", "Use the buttons on the page.", `<a class="btn primary" href="/admin">Admin home</a>`), 405);
       response.headers.set("referrer-policy", "no-referrer");
       return response;
     }
-    if (path === "/admin" && url.search !== "") return redirect("/admin");
-    if (!hasSession) return redirect("/signin?next=%2Fadmin", [nextCookie("/admin", secure)]);
+    if (adminSection === "roles") return redirect("/admin/sections/staff");
+    if ((path === "/admin" || adminInvite) && url.search !== "") return redirect(path);
+    if (!hasSession) {
+      const nextTarget = adminInvite ? "/admin/invite" : "/admin";
+      return redirect(`/signin?next=${encodeURIComponent(nextTarget)}`, [nextCookie(nextTarget, secure)]);
+    }
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const sessionCookies = check.headers.getSetCookie();
-    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; adminOnly?: boolean } = {};
+    let identity: { authenticated?: boolean; onboarding?: boolean; username?: string; adminOnly?: boolean; totpEnabled?: boolean; email?: string } = {};
     try { if (check.ok) identity = await check.json(); } catch { /* fail closed */ }
     const valid = check.ok && identity.authenticated === true && identity.onboarding !== true
       && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (!valid) {
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
-      const query = new URLSearchParams({ next: "/admin" });
+      const nextTarget = adminInvite ? "/admin/invite" : "/admin";
+      const query = new URLSearchParams({ next: nextTarget });
       if (notice) query.set("notice", notice);
-      return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie("/admin", secure)]);
+      return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie(nextTarget, secure)]);
     }
     chrome.account = true;
     chrome.adminOnly = identity.adminOnly === true;
     const decision = await decideAdmin({
-      section: adminSection,
+      section: adminInvite ? "invite" : adminSection,
       fragment: adminSection !== "" && request.headers.get("x-naukri247-admin-fragment") === "1",
-      query: adminSection === "" ? new URLSearchParams() : url.searchParams,
+      query: adminSection === "" || adminInvite ? new URLSearchParams() : url.searchParams,
       now: Date.now(),
       read: (pathAndQuery) => readApi(request, env, accountFetch, pathAndQuery),
+      account: {
+        email: typeof identity.email === "string" ? identity.email : "",
+        totpEnabled: identity.totpEnabled === true,
+        adminOnly: identity.adminOnly === true,
+      },
     });
     if (decision.kind === "redirect") {
-      const extra = decision.location.startsWith("/signin") ? [...sessionCookies, nextCookie("/admin", secure)] : sessionCookies;
+      const extra = decision.location.startsWith("/signin") ? [...sessionCookies, nextCookie(returnPath, secure)] : sessionCookies;
       return redirect(decision.location, extra);
     }
     if (decision.kind === "fragment") {
@@ -747,7 +760,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       return new Response(decision.html, { status: decision.status, headers });
     }
     if (decision.kind === "page") {
-      const response = htmlResponse(renderAdminSuite(chrome, decision.title, decision.main), decision.status, sessionCookies);
+      const response = htmlResponse(renderAdminSuite(chrome, decision.title, decision.main, decision.header), decision.status, sessionCookies);
       response.headers.set("referrer-policy", "no-referrer");
       return response;
     }
@@ -758,8 +771,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       let code = "";
       try { code = ((await upstream.clone().json()) as { code?: unknown }).code === "admin_mode_required" ? "admin_mode_required" : ""; } catch { code = ""; }
       if (code === "admin_mode_required") {
-        const locked = renderLocked({ mode: "locked", owner: false, roles: [], permissions: [], twoStepOn: true, idleExpiresAt: null, expiresAt: null, stepUpUntil: null });
-        const response = htmlResponse(renderAdminSuite(chrome, "Admin mode is locked", locked), 200, sessionCookies);
+        const lockedHeader: AdminHeaderMeta = { mode: "locked", owner: chrome.adminOnly === true, roles: [] };
+        const locked = renderLocked({ mode: "locked", owner: chrome.adminOnly === true, roles: [], permissions: [], twoStepOn: true, idleExpiresAt: null, expiresAt: null, stepUpUntil: null });
+        const response = htmlResponse(renderAdminSuite(chrome, "Unlock admin mode", locked, lockedHeader), 200, sessionCookies);
         response.headers.set("referrer-policy", "no-referrer");
         return response;
       }

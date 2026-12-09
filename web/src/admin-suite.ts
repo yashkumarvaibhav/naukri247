@@ -1,10 +1,8 @@
-import { ownerDashboardMain, parseOwnerOverview } from "./admin.ts";
-import { formatIst } from "./time.ts";
+import { ownerDashboardMain, parseOwnerOverview, type OwnerOverview } from "./admin.ts";
+import { agoLabel, formatIst, formatIstDay, formatIstDayTime, formatIstHeadingDate, formatIstTime } from "./time.ts";
 
 /**
- * Web contract for AS-8. List responses are `{ items, next }`.
- * Where AS-8 names a route but not the JSON fields, the parsers below keep only
- * the fields these screens show and drop everything else.
+ * Admin UI rebuild (AU-1..AU-6) on top of the AS-1..AS-9 / AS-1b backend contracts.
  */
 
 const PERMISSIONS = [
@@ -25,6 +23,11 @@ export const SETTING_KEYS = [
 
 export const CONTROL_KEYS = ["crawl_scheduled", "digest_scheduled"] as const;
 
+const STAGED_PLATFORMS = [
+  "greenhouse", "lever", "ashby", "workday", "smartrecruiters", "workable",
+  "keka", "darwinbox", "zohorecruit", "freshteam", "bamboohr", "recruitee", "pinpoint", "icims",
+] as const;
+
 export const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
   support: ["accounts.lookup", "accounts.verification.resend", "accounts.sessions.revoke", "accounts.suspend", "invites.pilot", "privacy.record", "announcements.draft"],
   privacy: ["privacy.fulfil"],
@@ -32,39 +35,73 @@ export const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
   crawl_ops: ["crawl.read", "crawl.retry", "crawl.cancel", "crawl.stop"],
 };
 
+const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string }> = {
+  support: { label: "Support", desc: "Look up an account, resend verification, end sessions, suspend, pilot invites." },
+  privacy: { label: "Privacy", desc: "Complete approved export and erasure requests. Usually given with Support." },
+  catalog: { label: "Catalog and moderation", desc: "Hide jobs, fix apply links, resolve reports, quarantine boards, propose boards." },
+  crawl_ops: { label: "Crawl operations", desc: "See runs and failures, retry a board, stop a crawl gracefully." },
+};
+
+const SETTING_META: Record<string, { label: string; desc: string; whenOn: string; whenOff: string }> = {
+  "jobs_activity.enabled": {
+    label: "Jobs activity",
+    desc: "Count daily and monthly active accounts for the dashboard. Only for people who agreed.",
+    whenOn: "Starts counting activity for accounts that agreed.",
+    whenOff: "Stops counting Jobs activity until turned back on.",
+  },
+  "digest.enabled": {
+    label: "Email digests",
+    desc: "Send job alert emails to people who turned them on.",
+    whenOn: "Starts sending scheduled job alert email digests.",
+    whenOff: "Stops all digest emails until turned back on.",
+  },
+  "pilot.invite_only_signup": {
+    label: "Sign-up by invite only",
+    desc: "New accounts need a pilot invite. Existing accounts are not affected.",
+    whenOn: "From now on, sign-up asks for a pilot invite code.",
+    whenOff: "Anyone can create a new account without a pilot invite.",
+  },
+  "announcements.enabled": {
+    label: "Announcement banner",
+    desc: "Show an approved announcement across the site.",
+    whenOn: "Shows any active approved announcement on the site.",
+    whenOff: "Hides any live announcement.",
+  },
+};
+
 export interface NavItem {
   id: string;
   label: string;
-  group: string;
+  group: "OVERVIEW" | "CATALOG" | "CRAWL" | "SUPPORT" | "OWNER";
   anyOf: readonly string[];
   ownerOnly?: boolean;
+  badge?: "reports" | "failures" | "privacy" | "approvals";
+  warnBadge?: boolean;
 }
 
 export const ADMIN_SECTIONS: readonly NavItem[] = [
-  { id: "dashboard", label: "Dashboard", group: "Overview", anyOf: ["dashboard.read"] },
-  { id: "staff", label: "Staff and invites", group: "Owner", anyOf: ["staff.manage"] },
-  { id: "roles", label: "Roles", group: "Owner", anyOf: ["staff.manage"] },
-  { id: "audit", label: "Audit trail", group: "Owner", anyOf: ["audit.read"] },
-  { id: "approvals", label: "Approvals", group: "Owner", anyOf: ["approvals.decide", "catalog.bulk.propose", "catalog.sources.stage", "privacy.record", "announcements.draft", "privacy.approve"] },
-  { id: "controls", label: "Pause and resume", group: "Owner", anyOf: ["controls.write"] },
-  { id: "settings", label: "Feature settings", group: "Owner", anyOf: ["settings.write"] },
-  { id: "announcements", label: "Announcements", group: "Owner", anyOf: ["announcements.approve", "announcements.draft"] },
-  { id: "sessions", label: "Admin sessions", group: "Owner", anyOf: ["admin_sessions.manage"] },
-  { id: "backup-codes", label: "Backup codes", group: "Owner", anyOf: [], ownerOnly: true },
-  { id: "lookup", label: "Account lookup", group: "Support", anyOf: ["accounts.lookup"] },
-  { id: "invites", label: "Pilot invites", group: "Support", anyOf: ["invites.pilot"] },
-  { id: "privacy", label: "Privacy requests", group: "Privacy", anyOf: ["privacy.record", "privacy.fulfil", "privacy.approve"] },
-  { id: "jobs", label: "Jobs", group: "Catalog", anyOf: ["catalog.read"] },
-  { id: "boards", label: "Boards", group: "Catalog", anyOf: ["catalog.read"] },
-  { id: "reports", label: "Reports", group: "Catalog", anyOf: ["catalog.reports.resolve"] },
-  { id: "quarantine", label: "Quarantine", group: "Catalog", anyOf: ["catalog.boards.quarantine", "catalog.read"] },
-  { id: "staged", label: "Staged sources", group: "Catalog", anyOf: ["catalog.sources.stage"] },
-  { id: "bulk", label: "Bulk proposals", group: "Catalog", anyOf: ["catalog.bulk.propose"] },
-  { id: "crawl", label: "Live progress", group: "Crawl", anyOf: ["crawl.read"] },
-  { id: "runs", label: "Runs", group: "Crawl", anyOf: ["crawl.read"] },
-  { id: "failures", label: "Board failures", group: "Crawl", anyOf: ["crawl.read"] },
-  { id: "changes", label: "Published changes", group: "Crawl", anyOf: ["crawl.read"] },
-  { id: "requests", label: "Control requests", group: "Crawl", anyOf: ["crawl.read", "crawl.retry", "crawl.cancel", "crawl.stop"] },
+  { id: "dashboard", label: "Dashboard", group: "OVERVIEW", anyOf: ["dashboard.read"] },
+  { id: "jobs", label: "Jobs", group: "CATALOG", anyOf: ["catalog.read"] },
+  { id: "boards", label: "Boards", group: "CATALOG", anyOf: ["catalog.read"] },
+  { id: "reports", label: "Reports", group: "CATALOG", anyOf: ["catalog.reports.resolve"], badge: "reports" },
+  { id: "quarantine", label: "Quarantine", group: "CATALOG", anyOf: ["catalog.boards.quarantine", "catalog.read"] },
+  { id: "staged", label: "Staged sources", group: "CATALOG", anyOf: ["catalog.sources.stage"] },
+  { id: "bulk", label: "Bulk changes", group: "CATALOG", anyOf: ["catalog.bulk.propose"] },
+  { id: "runs", label: "Progress and runs", group: "CRAWL", anyOf: ["crawl.read"] },
+  { id: "failures", label: "Board failures", group: "CRAWL", anyOf: ["crawl.read"], badge: "failures", warnBadge: true },
+  { id: "changes", label: "Published changes", group: "CRAWL", anyOf: ["crawl.read"] },
+  { id: "requests", label: "Control requests", group: "CRAWL", anyOf: ["crawl.read", "crawl.retry", "crawl.cancel", "crawl.stop"] },
+  { id: "lookup", label: "Account lookup", group: "SUPPORT", anyOf: ["accounts.lookup"] },
+  { id: "pilot", label: "Pilot invites", group: "SUPPORT", anyOf: ["invites.pilot"] },
+  { id: "privacy", label: "Privacy requests", group: "SUPPORT", anyOf: ["privacy.record", "privacy.fulfil", "privacy.approve"], badge: "privacy" },
+  { id: "approvals", label: "Approvals", group: "OWNER", anyOf: ["approvals.decide"], ownerOnly: true, badge: "approvals" },
+  { id: "staff", label: "Staff and roles", group: "OWNER", anyOf: ["staff.manage"], ownerOnly: true },
+  { id: "controls", label: "Pause and resume", group: "OWNER", anyOf: ["controls.write"], ownerOnly: true },
+  { id: "settings", label: "Feature settings", group: "OWNER", anyOf: ["settings.write"], ownerOnly: true },
+  { id: "announcements", label: "Announcements", group: "OWNER", anyOf: ["announcements.approve", "announcements.draft"] },
+  { id: "audit", label: "Audit trail", group: "OWNER", anyOf: ["audit.read"], ownerOnly: true },
+  { id: "sessions", label: "Admin sessions", group: "OWNER", anyOf: ["admin_sessions.manage"], ownerOnly: true },
+  { id: "backup-codes", label: "Backup codes", group: "OWNER", anyOf: [], ownerOnly: true },
 ];
 
 export interface AdminSession {
@@ -78,6 +115,25 @@ export interface AdminSession {
   stepUpUntil: string | null;
 }
 
+export interface AdminSummary {
+  approvalsWaiting?: number;
+  openReports?: number;
+  openPrivacyRequests?: number;
+  lastRunFailedBoards?: number;
+  lastRunTotalBoards?: number;
+  lastRunEndedAt?: string | null;
+  crawlScheduleIst?: string[];
+}
+
+export interface AdminHeaderMeta {
+  mode: "open" | "locked";
+  owner: boolean;
+  roles: readonly string[];
+  locksAt?: string | null;
+  drawerHtml?: string;
+  showMenu?: boolean;
+}
+
 export type AdminExpiry = "idle" | "absolute";
 
 export interface AdminRead {
@@ -87,11 +143,12 @@ export interface AdminRead {
 export type AdminDecision =
   | { kind: "legacy" }
   | { kind: "redirect"; location: string }
-  | { kind: "page"; status: number; title: string; main: string }
+  | { kind: "page"; status: number; title: string; main: string; header: AdminHeaderMeta }
   | { kind: "fragment"; status: number; html: string };
 
 const GET_RULES: { pattern: RegExp; keys: readonly string[] }[] = [
   { pattern: /^\/api\/admin\/session$/, keys: [] },
+  { pattern: /^\/api\/admin\/summary$/, keys: [] },
   { pattern: /^\/api\/admin\/sessions$/, keys: [] },
   { pattern: /^\/api\/admin\/overview$/, keys: [] },
   { pattern: /^\/api\/admin\/staff$/, keys: [] },
@@ -152,6 +209,8 @@ const WRITE_RULES: { pattern: RegExp; methods: readonly string[] }[] = [
   { pattern: /^\/api\/admin\/crawl\/requests\/[A-Za-z0-9_-]{1,80}\/cancel$/, methods: ["POST"] },
 ];
 
+const COUNTS = new Intl.NumberFormat("en-IN");
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -173,11 +232,46 @@ function ident(value: unknown, max = 80): string | null {
   return text !== null && /^[A-Za-z0-9_-]+$/.test(text) ? text : null;
 }
 
+function numVal(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000 ? value : null;
+}
+
 function when(value: unknown): string {
   const text = clip(value, 40);
-  if (text === null) return "Not available";
+  if (text === null) return "—";
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-  return formatIst(text) ?? "Not available";
+  return formatIstDayTime(text) ?? formatIst(text) ?? "—";
+}
+
+function shortDay(value: unknown): string {
+  const text = clip(value, 40);
+  if (text === null) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return formatIstDay(`${text}T00:00:00Z`) ?? text;
+  return formatIstDay(text) ?? "—";
+}
+
+function shortTime(value: unknown): string {
+  const text = clip(value, 40);
+  return text === null ? "—" : (formatIstTime(text) ?? "—");
+}
+
+function durationLabel(start: unknown, end: unknown): string {
+  const s = typeof start === "string" ? Date.parse(start) : NaN;
+  const e = typeof end === "string" ? Date.parse(end) : NaN;
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return "—";
+  const mins = Math.max(1, Math.round((e - s) / 60_000));
+  return `${mins} min`;
+}
+
+export function maskEmailAddress(raw: string): string {
+  const at = raw.indexOf("@");
+  if (at <= 0 || at === raw.length - 1) return "Signed-in account";
+  const local = raw.slice(0, at);
+  const domain = raw.slice(at + 1);
+  const dot = domain.indexOf(".");
+  const host = dot < 0 ? domain : domain.slice(0, dot);
+  const rest = dot < 0 ? "" : domain.slice(dot);
+  return `${local.slice(0, Math.min(2, local.length))}***@${host.slice(0, Math.min(1, host.length))}***${rest}`;
 }
 
 function maskedEmail(value: unknown): string {
@@ -210,9 +304,10 @@ function sitePath(value: unknown): string | null {
   return text;
 }
 
-function linkHtml(value: unknown, label: string): string {
+function linkHtml(value: unknown, label: string, cls = ""): string {
   const href = httpsUrl(value);
-  return href === null ? esc(label) : `<a href="${esc(href)}" rel="noopener noreferrer">${esc(label)}</a>`;
+  const classAttr = cls ? ` class="${esc(cls)}"` : "";
+  return href === null ? esc(label) : `<a${classAttr} href="${esc(href)}" rel="noopener noreferrer">${esc(label)}</a>`;
 }
 
 function allowed(session: AdminSession, permission: string): boolean {
@@ -290,22 +385,28 @@ export function parseAdminSession(value: unknown): AdminSession | null {
   if (value.idleExpiresAt !== null && idle === null) return null;
   if (value.expiresAt !== null && expires === null) return null;
   if (value.stepUpUntil !== null && step === null) return null;
+  return { mode: value.mode, owner: value.owner, roles, permissions, twoStepOn: value.twoStepOn, idleExpiresAt: idle, expiresAt: expires, stepUpUntil: step };
+}
+
+function parseSummary(slot: Slot | undefined): AdminSummary | null {
+  if (!slot?.ok || !isRecord(slot.value)) return null;
+  const v = slot.value;
   return {
-    mode: value.mode,
-    owner: value.owner,
-    roles,
-    permissions,
-    twoStepOn: value.twoStepOn,
-    idleExpiresAt: idle,
-    expiresAt: expires,
-    stepUpUntil: step,
+    approvalsWaiting: numVal(v.approvalsWaiting) ?? undefined,
+    openReports: numVal(v.openReports) ?? undefined,
+    openPrivacyRequests: numVal(v.openPrivacyRequests) ?? undefined,
+    lastRunFailedBoards: numVal(v.lastRunFailedBoards) ?? undefined,
+    lastRunTotalBoards: numVal(v.lastRunTotalBoards) ?? undefined,
+    lastRunEndedAt: v.lastRunEndedAt === null ? null : (instant(v.lastRunEndedAt) ?? undefined),
+    crawlScheduleIst: Array.isArray(v.crawlScheduleIst)
+      ? v.crawlScheduleIst.filter((t): t is string => typeof t === "string" && /^\d{2}:\d{2}$/.test(t))
+      : undefined,
   };
 }
 
 export function announcementFrom(value: unknown): { text: string; href: string | null } | null {
   const source = isRecord(value) && "announcement" in value ? value.announcement : value;
-  if (source === null || source === undefined) return null;
-  if (!isRecord(source)) return null;
+  if (source === null || source === undefined || !isRecord(source)) return null;
   const text = clip(source.text, 280);
   if (text === null) return null;
   return { text, href: sitePath(source.link) ?? sitePath(source.href) };
@@ -316,681 +417,1950 @@ export function jobReportForm(jobId: string): string {
   return `<section class="job-report" aria-labelledby="report-job"><h2 id="report-job">Report this job</h2><p class="meta">Signed-in reports help us check a listing. Choose a reason. A note is optional.</p><form data-report-job data-job-id="${esc(jobId)}"><div class="admin-field"><label for="report-reason">What's wrong</label><select id="report-reason" name="reason" required><option value="scam">Scam</option><option value="duplicate">Duplicate</option><option value="broken_link">Broken link</option><option value="other">Other</option></select></div><div class="admin-field"><label for="report-note">Note, optional</label><textarea id="report-note" name="note" maxlength="500" rows="3"></textarea></div><button class="btn" type="submit">Send report</button><p data-report-status role="status"></p></form></section>`;
 }
 
-function reasonField(id: string): string {
-  return `<div class="admin-field"><label for="${id}-reason">Reason</label><textarea id="${id}-reason" name="reason" required minlength="10" maxlength="500" rows="3" aria-describedby="${id}-reason-hint"></textarea><p id="${id}-reason-hint" class="owner-note">Use 10–500 characters. This is stored in the audit trail.</p></div>`;
+function sectionHref(id: string, query?: string): string {
+  const base = id === "dashboard" ? "/admin" : `/admin/sections/${encodeURIComponent(id)}`;
+  return query ? `${base}?${query}` : base;
 }
 
-function form(options: { id: string; action: string; method?: string; confirm?: string; fields: string; submit: string; reason?: boolean }): string {
-  const method = options.method ?? "POST";
-  const confirm = options.confirm ? ` data-confirm="${esc(options.confirm)}"` : "";
-  const reason = options.reason === false ? "" : reasonField(options.id);
-  return `<form class="admin-form" data-admin-write data-method="${esc(method)}" action="${esc(options.action)}"${confirm}>${options.fields}${reason}<button class="btn primary" type="submit">${esc(options.submit)}</button></form>`;
+function badgeCount(badge: NavItem["badge"], summary: AdminSummary | null): number | null {
+  if (!badge) return null;
+  if (!summary) return 0;
+  if (badge === "reports") return summary.openReports ?? null;
+  if (badge === "failures") return summary.lastRunFailedBoards ?? null;
+  if (badge === "privacy") return summary.openPrivacyRequests ?? null;
+  if (badge === "approvals") return summary.approvalsWaiting ?? null;
+  return null;
 }
 
-function field(id: string, label: string, control: string): string {
-  return `<div class="admin-field"><label for="${id}">${esc(label)}</label>${control}</div>`;
-}
-
-function input(id: string, name: string, extras = ""): string {
-  return `<input id="${id}" name="${esc(name)}" ${extras}>`;
-}
-
-function degraded(title: string, section: string): string {
-  return `<p class="owner-empty" data-admin-degraded="1">${esc(title)} is temporarily unavailable. Anything already on the page is unchanged.</p><p><a class="btn" href="/admin#${esc(section)}" data-admin-section="${esc(section)}">Try again</a></p>`;
-}
-
-function table(caption: string, headers: string[], rows: string[][]): string {
-  const head = headers.map((header) => `<th scope="col">${esc(header)}</th>`).join("");
-  const body = rows.length === 0
-    ? `<tr><td colspan="${headers.length}">Nothing to show.</td></tr>`
-    : rows.map((row) => `<tr>${row.map((cell, index) => index === 0 ? `<th scope="row">${cell}</th>` : `<td>${cell}</td>`).join("")}</tr>`).join("");
-  return `<table class="admin-table"><caption>${esc(caption)}</caption><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-}
-
-function itemsOf(value: unknown): Record<string, unknown>[] | null {
-  if (!isRecord(value) || !Array.isArray(value.items)) return null;
-  return value.items.filter(isRecord).slice(0, 100);
-}
-
-function cursorOf(value: unknown): string | null {
-  if (!isRecord(value) || typeof value.next !== "string") return null;
-  return /^[A-Za-z0-9_~.=-]{1,200}$/.test(value.next) ? value.next : null;
-}
-
-function nextLink(section: string, value: unknown, query: URLSearchParams): string {
-  const cursor = cursorOf(value);
-  if (cursor === null) return "";
-  const params = new URLSearchParams();
-  for (const [key, item] of query.entries()) {
-    if (key !== "cursor" && item.length > 0 && item.length <= 200) params.set(key, item);
+function navLinksHtml(session: AdminSession, current: string, summary: AdminSummary | null): string {
+  const items = visibleNav(session);
+  const groups: { label: string; items: NavItem[] }[] = [];
+  for (const item of items) {
+    let group = groups.find((entry) => entry.label === item.group);
+    if (!group) {
+      group = { label: item.group, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
   }
-  params.set("cursor", cursor);
-  return `<p><a href="/admin#${esc(section)}" data-admin-section="${esc(section)}" data-admin-query="${esc(params.toString())}">Next</a></p>`;
+  return groups.map((group) => {
+    const links = group.items.map((item) => {
+      const active = item.id === current;
+      const count = badgeCount(item.badge, summary);
+      const countTag = count === null
+        ? ""
+        : `<span class="adm-nav-count${item.warnBadge && count > 0 ? " warn" : ""}">${count}</span>`;
+      return `<a class="adm-nav-link" href="${sectionHref(item.id)}" data-admin-section="${esc(item.id)}"${active ? ' aria-current="page"' : ""}><span>${esc(item.label)}</span>${countTag}</a>`;
+    }).join("");
+    return `<div class="adm-nav-group"><div class="adm-nav-group-label">${esc(group.label)}</div>${links}</div>`;
+  }).join("");
+}
+
+function roleText(roles: readonly string[]): string {
+  return roles.map((r) => ROLE_DESCRIPTIONS[r]?.label ?? r).filter(Boolean).join(", ");
+}
+
+function staffBanner(session: AdminSession, current: string): string {
+  if (session.owner || session.roles.length === 0) return "";
+  const firstPermitted = visibleNav(session)[0]?.id ?? current;
+  if (current !== firstPermitted && session.roles.length > 0) return "";
+  const items = session.roles.map((r) => {
+    const info = ROLE_DESCRIPTIONS[r];
+    return info ? `<li><strong>${esc(info.label)}:</strong> ${esc(info.desc)}</li>` : "";
+  }).join("");
+  const note = session.roles.includes("catalog")
+    ? " Bulk changes and new boards go to the owner for approval."
+    : session.roles.includes("support")
+      ? " Account exports and erasures go to the owner for approval."
+      : "";
+  return `<div class="adm-card" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;padding:14px 18px;margin-bottom:24px;font-size:14px">
+    <span>You have <strong>${esc(roleText(session.roles))}</strong> access.${esc(note)}</span>
+    <button type="button" class="adm-linkbtn" style="min-height:44px" data-staff-perms-toggle aria-expanded="false" aria-controls="adm-staff-perms">What can I do?</button>
+    <div id="adm-staff-perms" hidden style="flex:1 0 100%;padding-top:10px;border-top:1px solid var(--line)"><ul style="margin:0;padding-left:18px;color:var(--muted)">${items}</ul></div>
+  </div>`;
+}
+
+function reasonControl(id: string): string {
+  return `<label class="adm-fl" for="${id}-reason">Reason (kept in the audit trail)</label>
+    <textarea id="${id}-reason" class="adm-fld adm-reason" name="reason" required minlength="10" maxlength="500" rows="3" placeholder="At least 10 characters" data-char-count="${id}-reason-count" aria-describedby="${id}-reason-count"></textarea>
+    <p id="${id}-reason-count" class="adm-char-count">0 / 500</p>`;
+}
+
+function stepUpControl(id: string): string {
+  return `<label class="adm-fl" for="${id}-code">Authenticator code</label>
+    <input id="${id}-code" class="adm-fld adm-mono" style="letter-spacing:.3em" name="stepUpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-describedby="${id}-code-hint">
+    <p id="${id}-code-hint" class="adm-hint">Asked once every 5 minutes for changes like this.</p>`;
+}
+
+function changeForm(options: {
+  id: string;
+  action: string;
+  method?: string;
+  confirm?: string;
+  undoAction?: string;
+  undoLabel?: string;
+  stepUp?: boolean;
+  reason?: boolean;
+  fields: string;
+  submit: string;
+  submitClass?: string;
+  cancelHref?: string;
+  cancelAttr?: string;
+  hidden?: boolean;
+  heading?: string;
+  effect?: string;
+  warnCard?: boolean;
+  extraButtons?: string;
+}): string {
+  const method = options.method ?? "POST";
+  const confirmAttr = options.confirm ? ` data-confirm="${esc(options.confirm)}"` : "";
+  const undoAttr = options.undoAction ? ` data-undo-action="${esc(options.undoAction)}" data-undo-label="${esc(options.undoLabel ?? "Undo")}"` : "";
+  const cls = `adm-card${options.warnCard ? " warn-card" : ""}`;
+  return `<form id="${esc(options.id)}" class="${cls}" data-admin-write data-method="${esc(method)}" action="${esc(options.action)}"${confirmAttr}${undoAttr}${options.hidden ? " hidden" : ""}>
+    ${options.heading ? `<h2 class="adm-h2">${esc(options.heading)}</h2>` : ""}
+    ${options.effect ? `<p class="adm-lbl" style="margin-top:8px;line-height:1.5">${esc(options.effect)}</p>` : ""}
+    <div data-form-alert class="adm-alert err" role="alert" hidden></div>
+    ${options.fields}
+    ${options.reason === false ? "" : reasonControl(options.id)}
+    ${options.stepUp ? stepUpControl(options.id) : ""}
+    <div class="adm-actions">
+      <button class="adm-btn ${options.submitClass ?? "pri"}" type="submit">${esc(options.submit)}</button>
+      ${options.extraButtons ?? ""}
+      ${options.cancelHref ? `<a class="adm-btn" href="${esc(options.cancelHref)}">Cancel</a>` : options.cancelAttr ? `<button type="button" class="adm-btn" ${options.cancelAttr}>Cancel</button>` : ""}
+    </div>
+  </form>`;
+}
+
+function emptyCard(heading: string, copy: string, boxLabel: string): string {
+  return `<section class="adm-card"><h2 class="adm-h2">${esc(heading)}</h2><p class="adm-lbl" style="margin-top:8px;line-height:1.5">${esc(copy)}</p><div style="margin-top:20px;padding:22px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--adm-eyebrow);font-size:14px">${esc(boxLabel)}</div></section>`;
+}
+
+function degradedBlock(title: string, section: string, detail?: string): string {
+  return `<section class="adm-card" data-admin-degraded="1">
+    <div class="adm-alert warn" role="status"><span class="adm-chip warn">Delayed</span> ${esc(title)} is temporarily unavailable. Anything already on the page is unchanged.${detail ? ` ${esc(detail)}` : ""}</div>
+    <p><a class="adm-btn" href="${sectionHref(section)}" data-admin-section="${esc(section)}">Try again</a></p>
+  </section>`;
+}
+
+function dialogs(): string {
+  return `<dialog id="admin-confirm" aria-labelledby="admin-confirm-title"><h2 id="admin-confirm-title" class="adm-h2">Confirm this change</h2><p id="admin-confirm-text" class="adm-lbl" style="margin:10px 0 18px;line-height:1.5"></p><div class="adm-actions"><button type="button" class="adm-btn pri" id="admin-confirm-yes">Confirm</button><button type="button" class="adm-btn" id="admin-confirm-no">Cancel</button></div></dialog>
+<dialog id="admin-step-up" aria-labelledby="admin-step-up-title"><h2 id="admin-step-up-title" class="adm-h2">Verify it's you</h2><p class="adm-lbl" style="margin:8px 0 14px;line-height:1.5">Enter the 6-digit code from your authenticator app. Asked once every 5 minutes for changes like this.</p><form id="admin-step-up-form"><label class="adm-fl" for="admin-step-up-code">Authenticator code</label><input id="admin-step-up-code" class="adm-code-fld" name="code" required autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="••••••"><p id="admin-step-up-status" class="adm-hint" role="alert"></p><div class="adm-actions"><button type="submit" class="adm-btn pri">Continue</button><button type="button" class="adm-btn" data-step-up-cancel>Cancel</button></div></form></dialog>`;
 }
 
 function deadlines(session: AdminSession): string {
   return `<p data-admin-deadlines hidden data-idle="${esc(session.idleExpiresAt ?? "")}" data-expires="${esc(session.expiresAt ?? "")}"></p>`;
 }
 
-function roleBoxes(id: string): string {
-  const boxes = ROLES.map((role) => `<label class="admin-check"><input type="checkbox" name="roles" value="${role}"> ${role}</label>`).join("");
-  return `<fieldset class="admin-field"><legend id="${id}-roles">Roles</legend><div aria-labelledby="${id}-roles">${boxes}</div></fieldset>`;
-}
-
-const SECRET_KEY = /password|secret|token|code|cookie|email|authorization/i;
-
-function redact(value: unknown, depth = 0): unknown {
-  if (depth > 6) return "hidden";
-  if (Array.isArray(value)) return value.slice(0, 40).map((item) => redact(item, depth + 1));
-  if (!isRecord(value)) {
-    if (typeof value === "string") {
-      if (value.includes("@") && !value.includes("*")) return "hidden";
-      return value.length > 1000 ? `${value.slice(0, 1000)}…` : value;
-    }
-    if (typeof value === "number" || typeof value === "boolean" || value === null) return value;
-    return "hidden";
-  }
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value).slice(0, 40)) out[key] = SECRET_KEY.test(key) ? "hidden" : redact(item, depth + 1);
-  return out;
-}
-
-function payloadBlock(value: unknown): string {
-  let text = "";
-  try {
-    text = JSON.stringify(redact(value), null, 2) ?? "";
-  } catch {
-    text = "";
-  }
-  if (text.length > 12_000) text = text.slice(0, 12_000);
-  return `<pre class="admin-payload" tabindex="0">${esc(text)}</pre>`;
-}
-
-function navHtml(session: AdminSession, current: string): string {
-  const groups: { label: string; items: NavItem[] }[] = [];
-  for (const item of visibleNav(session)) {
-    const last = groups.at(-1);
-    if (last === undefined || last.label !== item.group) groups.push({ label: item.group, items: [item] });
-    else last.items.push(item);
-  }
-  const blocks = groups.map((group, index) => {
-    const labelId = `admin-nav-${index}`;
-    const links = group.items.map((item) => `<li><a href="/admin#${item.id}" data-admin-section="${item.id}"${item.id === current ? ' aria-current="page"' : ""}>${esc(item.label)}</a></li>`).join("");
-    return `<div class="admin-nav-group"><p class="admin-nav-label" id="${labelId}">${esc(group.label)}</p><ul aria-labelledby="${labelId}">${links}</ul></div>`;
-  }).join("");
-  return `<nav class="admin-nav" aria-label="Admin sections">${blocks}</nav>`;
-}
-
-function dialogs(): string {
-  return `<dialog id="admin-step-up" aria-labelledby="admin-step-up-title"><h2 id="admin-step-up-title">Verify it's you</h2><p>Enter a current authenticator code or one unused recovery code.</p><form id="admin-step-up-form">${field("admin-step-up-code", "Authenticator or recovery code", input("admin-step-up-code", "code", 'autocomplete="one-time-code" required maxlength="80"'))}<button class="btn primary" type="submit">Continue</button><button class="btn" type="button" data-step-up-cancel>Cancel</button></form><p id="admin-step-up-status" role="status"></p></dialog><dialog id="admin-confirm" aria-labelledby="admin-confirm-title"><h2 id="admin-confirm-title">Confirm this action</h2><p id="admin-confirm-text"></p><button class="btn primary" type="button" id="admin-confirm-yes">Confirm</button><button class="btn" type="button" id="admin-confirm-no">Cancel</button></dialog><div id="admin-codes" hidden><h2>Save these backup codes</h2><p>These are shown once. Each code works a single time. Store them somewhere private.</p><ul id="admin-codes-list"></ul></div>`;
-}
-
-function inviteForm(): string {
-  return `<section class="owner-panel" aria-labelledby="admin-invite"><h2 id="admin-invite">Accept a staff invite</h2><p class="owner-note">Invites expire after 7 days. Two-step verification has to be on before an invite can be accepted. Paste the token from the invite email.</p><form data-admin-accept>${field("admin-invite-token", "Invite token", input("admin-invite-token", "token", 'autocomplete="off" required maxlength="200"'))}<button class="btn" type="submit">Accept invite</button><p data-admin-accept-status role="status"></p></form></section>`;
-}
-
-function unlockForm(): string {
-  return `<form data-admin-unlock>${field("admin-unlock-code", "Authenticator or recovery code", input("admin-unlock-code", "code", 'autocomplete="one-time-code" required maxlength="80"'))}<button class="btn primary" type="submit">Unlock admin mode</button><p data-admin-unlock-status role="status"></p></form>`;
-}
-
-export function renderLocked(session: AdminSession): string {
-  const setup = session.twoStepOn
-    ? `<p>Enter a current authenticator code or one unused recovery code. Admin mode stays open for 8 hours and pauses after 15 minutes without activity.</p>${unlockForm()}`
-    : `<p>Admin mode needs two-step verification. Turn it on in Account settings. We email you a code, then you confirm an authenticator and save ten recovery codes. Come back here and enter a fresh code.</p><p><a class="btn primary" href="/accounts">Open Account settings</a></p>`;
-  return `<section class="admin-suite" data-admin-suite data-admin-state="locked"><p class="kicker">Private</p><h1 class="page-title">Admin mode is locked</h1>${setup}${inviteForm()}</section>`;
-}
-
-export function renderDenied(): string {
-  return `<section class="admin-suite" data-admin-suite data-admin-state="denied"><h1 class="page-title">This page isn't available</h1><p>This page isn't available for this account.</p><p><a class="btn" href="/jobs">Browse jobs</a></p>${inviteForm()}</section>`;
-}
-
-export function renderSuiteUnavailable(): string {
-  return `<section class="owner-dashboard" data-admin-state="unavailable"><h1 class="page-title">Admin suite unavailable</h1><p>The admin suite is temporarily unavailable.</p><p><a class="btn" href="/admin">Try again</a></p></section>`;
-}
-
 function expiryCopy(kind: AdminExpiry): string {
   return kind === "absolute"
     ? "Admin mode ended after 8 hours. Enter a fresh authenticator code to continue."
-    : "Admin mode paused after 15 minutes without activity. Enter a fresh authenticator code to continue.";
+    : "You were away for 15 minutes. This page stays where it was; enter a code to carry on.";
 }
 
-export function renderOpen(session: AdminSession, current: string, panel: string, now: number): string {
-  const expiry = adminExpiry(session, now);
-  const locked = expiry === null ? "" : ' data-admin-locked="1"';
-  const body = expiry === null ? panel : `<h1 class="page-title">Admin mode is locked</h1><p>${esc(expiryCopy(expiry))}</p>${unlockForm()}`;
-  const until = session.stepUpUntil === null ? "" : `<p class="owner-note">A fresh confirmation is saved until ${esc(when(session.stepUpUntil))}.</p>`;
-  return `<section class="admin-suite" data-admin-suite data-admin-state="open" data-idle="${esc(session.idleExpiresAt ?? "")}" data-expires="${esc(session.expiresAt ?? "")}"${locked}><p class="kicker">Private</p><p class="admin-label">Admin suite</p>${until}${navHtml(session, expiry === null ? current : "")}<p id="admin-status" role="status"></p><div id="admin-panel">${deadlines(session)}${body}</div>${dialogs()}</section>`;
+function pager(section: string, value: unknown, query: URLSearchParams, label = "Next"): string {
+  if (!isRecord(value) || typeof value.next !== "string") return "";
+  const cursor = value.next;
+  if (!/^[A-Za-z0-9_~.=-]{1,200}$/.test(cursor)) return "";
+  const params = new URLSearchParams();
+  for (const [key, item] of query.entries()) {
+    if (key !== "cursor" && item.length > 0 && item.length <= 200) params.set(key, item);
+  }
+  params.set("cursor", cursor);
+  const qs = params.toString();
+  return `<p style="margin-top:14px"><a class="adm-btn" href="${sectionHref(section, qs)}" data-admin-section="${esc(section)}" data-admin-query="${esc(qs)}">${esc(label)}</a></p>`;
 }
-
-interface Slot { ok: boolean; value: unknown }
 
 function listRows(slot: Slot | undefined): Record<string, unknown>[] | null {
-  if (slot === undefined || !slot.ok) return null;
-  return itemsOf(slot.value);
+  if (!slot?.ok || !isRecord(slot.value) || !Array.isArray(slot.value.items)) return null;
+  return slot.value.items.filter(isRecord).slice(0, 100);
+}
+
+function recordRows(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter(isRecord).slice(0, 50) : [];
 }
 
 function cell(value: unknown): string {
   const text = clip(value, 180);
-  return text === null ? "Not available" : esc(text);
+  return text === null ? "—" : esc(text);
 }
 
-function boolCell(value: unknown): string {
-  return value === true ? "Yes" : value === false ? "No" : "Not available";
+function stateChip(raw: unknown): string {
+  const s = clip(raw, 40) ?? "";
+  switch (s) {
+    case "visible":
+    case "active":
+    case "ok":
+    case "done":
+    case "published":
+    case "enrolled":
+    case "approved":
+    case "fulfilled":
+    case "accepted":
+    case "resolved":
+      return `<span class="adm-chip ok">${esc(({
+        visible: "Published", active: "Active", ok: "Done", done: "Done",
+        published: "Live", enrolled: "Enrolled", approved: "Approved", fulfilled: "Done",
+        accepted: "Accepted", resolved: "Resolved",
+      } as Record<string, string>)[s] ?? s)}</span>`;
+    case "hidden":
+    case "disabled":
+    case "expired":
+    case "ended":
+    case "cancelled":
+    case "draft":
+    case "staged":
+    case "dismissed":
+    case "other":
+      return `<span class="adm-chip">${esc(({
+        hidden: "Hidden", disabled: "Disabled", expired: "Expired", ended: "Ended",
+        cancelled: "Cancelled", draft: "Draft", staged: "Draft", dismissed: "Dismissed", other: "Other",
+      } as Record<string, string>)[s] ?? s)}</span>`;
+    case "quarantined":
+    case "needs_review":
+    case "pending":
+    case "submitted":
+    case "broken_link":
+    case "denied":
+    case "claimed":
+    case "partial":
+    case "received":
+      return `<span class="adm-chip warn">${esc(({
+        quarantined: "Quarantined", needs_review: "Needs review", pending: "Waiting",
+        submitted: "Waiting approval", broken_link: "Broken link", denied: "Refused",
+        claimed: "Running", partial: "Partial", received: "Waiting",
+      } as Record<string, string>)[s] ?? s)}</span>`;
+    case "scam":
+    case "failed":
+    case "rejected":
+      return `<span class="adm-chip err">${esc(({ scam: "Scam", failed: "Failed", rejected: "Rejected" } as Record<string, string>)[s] ?? s)}</span>`;
+    case "duplicate":
+    case "queued":
+      return `<span class="adm-chip info">${esc(({ duplicate: "Duplicate", queued: "Waiting" } as Record<string, string>)[s] ?? s)}</span>`;
+    default:
+      return `<span class="adm-chip">${esc(s || "—")}</span>`;
+  }
 }
 
-function countCell(value: unknown): string {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000 ? String(value) : "Not available";
+export function renderLocked(session: AdminSession): string {
+  const eyebrow = `${session.owner ? "OWNER ACCOUNT · " : ""}ADMIN MODE LOCKED`;
+  const backupSwitch = session.owner
+    ? `<button type="button" class="adm-linkbtn" style="margin-top:8px" data-unlock-mode-toggle>Use a backup code instead</button>`
+    : "";
+  const backupFields = session.owner
+    ? `<div data-unlock-backup hidden>
+        <label class="adm-fl" for="unlock-backup">Backup code</label>
+        <p id="unlock-backup-help" class="adm-lbl" style="margin-bottom:12px">One of the 10 codes you saved when admin mode was first opened. Each works once.</p>
+        <input id="unlock-backup" class="adm-code-fld backup" name="backupCode" autocomplete="off" maxlength="40" placeholder="xxxx-xxxx" aria-describedby="unlock-backup-help" disabled>
+      </div>`
+    : "";
+  const card = session.twoStepOn
+    ? `<form class="adm-card" style="padding:28px;margin-top:24px" data-admin-unlock>
+        <div data-unlock-form-fields>
+          <div data-unlock-totp>
+            <label class="adm-fl" for="unlock-code" style="margin-top:0">Authenticator code</label>
+            <p id="unlock-code-help" class="adm-lbl" style="margin-bottom:14px">The 6-digit code from your authenticator app for naukri24x7.</p>
+            <input id="unlock-code" class="adm-code-fld" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-describedby="unlock-code-help" required>
+          </div>
+          ${backupFields}
+          <button class="adm-btn pri" style="width:100%;height:50px;margin-top:18px;font-size:16px" type="submit">Unlock</button>
+          ${backupSwitch}
+        </div>
+        <div data-unlock-lockout hidden>
+          <h2 class="adm-h2" data-lockout-heading>Unlocking is paused</h2>
+          <p class="adm-lbl" style="margin-top:8px;line-height:1.5">5 wrong codes in a row. Every attempt was recorded. If this wasn't you, sign out of every device from Account settings.</p>
+          <p class="adm-mono adm-card-warn-num" style="font-size:34px;font-weight:500;margin:18px 0 0" data-lockout-timer>15:00</p>
+          <p class="adm-hint">minutes left</p>
+        </div>
+        <p data-admin-unlock-status class="adm-hint" role="alert" style="margin-top:12px"></p>
+      </form>`
+    : `<section class="adm-card" style="padding:28px;margin-top:24px">
+        <p class="adm-lbl" style="line-height:1.5">Two-step verification is off. Turn it on in Account settings first, then come back here.</p>
+        <div class="adm-actions"><a class="adm-btn pri" href="/accounts">Open Account settings</a></div>
+      </section>`;
+  const ownerRecovery = session.owner
+    ? `<p class="adm-hint" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font-size:13px">Lost both your authenticator and your backup codes? Owner recovery is done on the API server, never on the site. See the release runbook.</p>`
+    : "";
+  return `<main id="content" class="adm-auth-main" data-admin-suite data-admin-state="locked">
+    <div class="adm-auth-narrow">
+      <p class="adm-eb">${esc(eyebrow)}</p>
+      <h1 class="adm-h1">Unlock admin mode</h1>
+      ${card}
+      <ul style="margin:24px 0 0;padding:0 0 0 18px;color:var(--muted);font-size:14px;line-height:1.6">
+        <li>Admin mode closes after 15 minutes without activity, and always after 8 hours.</li>
+        <li>Signing out of your account closes admin mode too.</li>
+        <li>5 wrong codes lock unlocking for 15 minutes. Every attempt is recorded.</li>
+      </ul>
+      ${ownerRecovery}
+    </div>
+  </main>`;
 }
 
-function renderStaff(slot: Slot | undefined, session: AdminSession): string {
+export function renderInvite(options: { email: string; twoStepOn: boolean }): string {
+  const emailDisplay = options.email ? maskEmailAddress(options.email) : "your signed-in account";
+  const twoStepBadge = options.twoStepOn
+    ? `<li style="display:flex;gap:10px;align-items:flex-start"><span class="adm-chip ok">Done</span><span>Two-step verification is on</span></li>`
+    : `<li style="display:flex;gap:10px;align-items:flex-start"><span class="adm-chip warn">Needed</span><span>Two-step verification is off. Turn it on in Account settings first.</span></li>`;
+  const setupBtn = options.twoStepOn
+    ? ""
+    : `<p style="margin:12px 0"><a class="adm-btn" href="/accounts">Open Account settings</a></p>`;
+  return `<main id="content" class="adm-auth-main" data-admin-invite>
+    <div style="max-width:520px;margin:0 auto">
+      <p class="adm-eb">STAFF INVITE</p>
+      <h1 class="adm-h1">Join the naukri24x7 team</h1>
+      <p class="adm-lead">The owner invited you to help run naukri24x7. Invites expire 7 days after they are sent.</p>
+      <form class="adm-card" style="padding:24px" data-admin-accept>
+        <ul style="list-style:none;padding:0;margin:0 0 10px;display:flex;flex-direction:column;gap:12px;font-size:14px">
+          <li style="display:flex;gap:10px;align-items:flex-start"><span class="adm-chip ok">Done</span><span>Signed in as ${esc(emailDisplay)}, the address the invite was sent to</span></li>
+          ${twoStepBadge}
+        </ul>
+        ${setupBtn}
+        <div data-invite-token-wrap hidden>
+          <label class="adm-fl" for="iv-token">Invite token</label>
+          <input id="iv-token" class="adm-fld adm-mono" name="token" maxlength="200" autocomplete="off">
+          <p class="adm-hint">Paste the invite token from your invite email if it wasn't opened from the link.</p>
+        </div>
+        <label class="adm-fl" for="iv-code">Authenticator code</label>
+        <input id="iv-code" class="adm-fld adm-mono" style="height:56px;font-size:24px;letter-spacing:.35em" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"${options.twoStepOn ? " required" : " disabled"}>
+        <button type="submit" class="adm-btn pri" style="width:100%;height:50px;margin-top:16px;font-size:16px"${options.twoStepOn ? "" : " disabled"}>Accept invite</button>
+        <button type="button" class="adm-linkbtn" style="width:100%;text-align:center;margin-top:6px" data-invite-decline>Decline</button>
+        <p data-admin-accept-status class="adm-hint" role="status" style="margin-top:10px"></p>
+      </form>
+      <p class="adm-hint" style="margin-top:16px;font-size:13px">As staff you never see résumés, profiles, saved searches or applications. Everything you do in admin is recorded with your name.</p>
+    </div>
+  </main>`;
+}
+
+export function renderDenied(session?: AdminSession | null, requiredRole?: string): string {
+  const roles = session && session.roles.length > 0 ? roleText(session.roles) : "";
+  const firstId = session ? (visibleNav(session)[0]?.id ?? "") : "";
+  const heading = requiredRole ? `This needs ${requiredRole}` : "This page isn't available";
+  const body = requiredRole && roles
+    ? `Your roles: ${roles}. Ask the owner if you need this; the attempt was recorded.`
+    : "This page isn't available for this account.";
+  const action = firstId
+    ? `<p><a class="adm-btn" href="${sectionHref(firstId)}">Back to ${esc(ADMIN_SECTIONS.find((s) => s.id === firstId)?.label ?? "Admin")}</a></p>`
+    : session?.owner
+      ? `<p><a class="adm-btn" href="/admin">Back to Dashboard</a></p>`
+      : "";
+  return `<section class="adm-card" style="max-width:600px;margin:24px auto">
+    <p class="adm-eb">ACCESS</p>
+    <h1 class="adm-h1">${esc(heading)}</h1>
+    <p class="adm-lead">${esc(body)}</p>
+    ${action}
+  </section>`;
+}
+
+export function renderSuiteUnavailable(): string {
+  return `<main id="content" class="adm-auth-main" data-admin-suite data-admin-state="unavailable">
+    <section class="adm-card">
+      <div class="adm-alert warn" role="status"><span class="adm-chip warn">Delayed</span> The admin suite is temporarily unavailable. Nothing on your account was changed.</div>
+      <h1 class="adm-h1" style="font-size:28px">Try again in a moment</h1>
+      <div class="adm-actions"><a class="adm-btn pri" href="/admin">Try again</a></div>
+    </section>
+  </main>`;
+}
+
+function renderToast(): string {
+  return `<div id="admin-toast" class="adm-toast" role="status" hidden><span data-toast-text></span><button type="button" class="adm-rowbtn" data-toast-undo hidden>Undo</button></div>
+<p id="admin-status" class="adm-lbl" role="status" style="margin-bottom:14px"></p>`;
+}
+
+export function renderOpen(session: AdminSession, current: string, panel: string, now: number, summary: AdminSummary | null = null): string {
+  const expiry = adminExpiry(session, now);
+  const locked = expiry === null ? "" : ' data-admin-locked="1"';
+  const nav = expiry === null ? `<nav class="adm-nav" aria-label="Admin sections">${navLinksHtml(session, current, summary)}</nav>` : "";
+  const body = expiry === null
+    ? `${staffBanner(session, current)}${renderToast()}<div id="admin-panel">${deadlines(session)}${panel}</div>${dialogs()}`
+    : `<section class="adm-card" style="max-width:480px;margin:24px auto"><h1 class="adm-h2">Admin mode locked</h1><p class="adm-lbl" style="margin-top:8px;line-height:1.5">${esc(expiryCopy(expiry))}</p><form data-admin-unlock><label class="adm-fl" for="admin-relock-code">Authenticator code</label><input id="admin-relock-code" class="adm-fld adm-mono" style="letter-spacing:.3em" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="40" required placeholder="••••••"><button class="adm-btn pri" style="margin-top:14px" type="submit">Unlock</button><p data-admin-unlock-status class="adm-hint" role="alert" style="margin-top:8px"></p></form></section>`;
+  if (expiry !== null) {
+    return `<main id="content" class="adm-auth-main" data-admin-suite data-admin-state="open" data-idle="${esc(session.idleExpiresAt ?? "")}" data-expires="${esc(session.expiresAt ?? "")}"${locked}>${deadlines(session)}${body}</main>`;
+  }
+  return `<div class="adm-shell">${nav}<main id="content" class="adm-main" data-admin-suite data-admin-state="open" data-idle="${esc(session.idleExpiresAt ?? "")}" data-expires="${esc(session.expiresAt ?? "")}">${body}</main></div>`;
+}
+
+interface Slot { ok: boolean; value: unknown }
+
+function nextScheduledCrawlIst(schedule: readonly string[] | undefined, now: number): string | null {
+  if (!schedule || schedule.length === 0) return null;
+  const nowIst = formatIstTime(new Date(now).toISOString());
+  if (!nowIst) return schedule[0] ?? null;
+  return schedule.find((t) => t > nowIst) ?? schedule[0] ?? null;
+}
+
+function humanAuditAction(raw: unknown): string {
+  const action = clip(raw, 80) ?? "";
+  return ({
+    "admin.session.open": "Opened admin mode",
+    "admin.session.close": "Locked admin mode",
+    "admin.step_up": "Confirmed code",
+    "admin.sessions.revoke": "Ended admin session",
+    "admin.backup_codes.regenerate": "Made new backup codes",
+    "staff.invite": "Invited staff",
+    "staff.invite.cancel": "Cancelled invite",
+    "staff.invite.accept": "Joined staff",
+    "staff.roles": "Changed staff roles",
+    "staff.remove": "Removed staff",
+    "approvals.approve": "Approved request",
+    "approvals.reject": "Rejected request",
+    "controls.write": "Changed scheduled work",
+    "settings.write": "Changed feature setting",
+    "announcements.draft": "Drafted announcement",
+    "announcements.submit": "Submitted announcement",
+    "announcements.end": "Ended announcement",
+    "accounts.lookup": "Looked up account",
+    "accounts.verification.resend": "Resent verification email",
+    "accounts.sessions.revoke": "Signed out user devices",
+    "accounts.suspend": "Suspended account",
+    "accounts.restore": "Restored account",
+    "invites.pilot.create": "Made pilot invite",
+    "invites.pilot.revoke": "Revoked pilot invite",
+    "privacy.record": "Recorded privacy request",
+    "privacy.fulfil": "Fulfilled privacy request",
+    "catalog.jobs.hide": "Hid a job",
+    "catalog.jobs.restore": "Restored a job",
+    "catalog.apply_override.set": "Fixed an apply link",
+    "catalog.apply_override.remove": "Removed apply-link override",
+    "catalog.boards.quarantine": "Quarantined a board",
+    "catalog.boards.release": "Released a board",
+    "catalog.reports.resolve": "Resolved a job report",
+    "catalog.sources.stage": "Staged a new board",
+    "catalog.sources.submit": "Submitted staged board",
+    "catalog.bulk.propose": "Proposed bulk change",
+    "crawl.retry": "Retried a board",
+    "crawl.cancel": "Cancelled crawl request",
+    "crawl.stop": "Requested crawl stop",
+    "audit.export": "Exported audit CSV",
+  } as Record<string, string>)[action] ?? action;
+}
+
+function dashboardHtml(
+  overviewSlot: Slot | undefined,
+  summarySlot: Slot | undefined,
+  runsSlot: Slot | undefined,
+  auditSlot: Slot | undefined,
+  statusSlot: Slot | undefined,
+  now: number,
+): string {
+  const overview = overviewSlot?.ok ? parseOwnerOverview(overviewSlot.value) : null;
+  const summary = parseSummary(summarySlot);
+  if (overview === null && summary === null) {
+    return degradedBlock("Dashboard figures", "dashboard", "Database reads could not be loaded.");
+  }
+  const headingDate = formatIstHeadingDate(now);
+  const updatedTime = overview?.generatedAt ? formatIstTime(overview.generatedAt) : formatIstTime(new Date(now).toISOString());
+  const runs = listRows(runsSlot) ?? [];
+  const latestRun = runs[0];
+  const audits = listRows(auditSlot)?.slice(0, 5) ?? [];
+  const crawlStatus = statusSlot?.ok && isRecord(statusSlot.value) ? statusSlot.value : null;
+
+  const approvalsWaiting = summary?.approvalsWaiting ?? 0;
+  const openReports = summary?.openReports ?? 0;
+  const openPrivacy = summary?.openPrivacyRequests ?? 0;
+  const failedBoards = summary?.lastRunFailedBoards ?? (Array.isArray(latestRun?.failures) ? latestRun.failures.length : 0);
+  const totalBoards = summary?.lastRunTotalBoards ?? 0;
+
+  const publishedJobs = overview?.catalog ? COUNTS.format(overview.catalog.jobs) : "—";
+  const verifiedAccts = overview ? COUNTS.format(overview.accounts.verified) : "—";
+  const new7 = overview ? overview.accounts.newVerified.days7 : null;
+  const nextCrawl = nextScheduledCrawlIst(summary?.crawlScheduleIst, now);
+  const paused = crawlStatus?.paused === true;
+  const thirdCardTitle = nextCrawl ? "Next scheduled crawl" : "Last crawl ended";
+  const thirdCardValue = nextCrawl ?? (summary?.lastRunEndedAt ? (formatIstTime(summary.lastRunEndedAt) ?? "—") : (latestRun?.finishedAt ? shortTime(latestRun.finishedAt) : "—"));
+  const thirdCardNote = nextCrawl
+    ? (paused ? "IST · scheduled crawls paused" : "IST · crawl is running on schedule")
+    : (latestRun?.startedAt ? `${shortDay(latestRun.startedAt)} IST` : "No completed crawl yet");
+
+  let lastCrawlCard = emptyCard("Last crawl", "Runs appear after the crawler finishes its first run.", "No crawl runs recorded yet");
+  if (latestRun) {
+    const pub = isRecord(latestRun.published) ? latestRun.published : {};
+    const nw = numVal(pub.new) ?? 0;
+    const upd = numVal(pub.updated) ?? 0;
+    const cls = numVal(pub.closed) ?? 0;
+    const failN = Array.isArray(latestRun.failures) ? latestRun.failures.length : 0;
+    const dur = durationLabel(latestRun.startedAt, latestRun.finishedAt);
+    const okBoards = totalBoards > 0 ? Math.max(0, totalBoards - failN) : null;
+    const runSub = `${dur === "—" ? "Finished" : `Finished in ${dur}`}.${okBoards !== null ? ` ${okBoards} boards OK,` : ""} ${failN} failed.`;
+    lastCrawlCard = `<section class="adm-card" style="flex:2 1 420px;min-width:0">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+        <h2 class="adm-h2">Last crawl · ${esc(when(latestRun.startedAt))}</h2>
+        <a href="/admin/sections/runs" data-admin-section="runs" style="font-size:14px">All runs →</a>
+      </div>
+      <p class="adm-lbl" style="margin-top:6px">${esc(runSub)}</p>
+      <div class="adm-tiles-3" style="margin-top:18px">
+        <div class="adm-subcard"><p class="adm-lbl">New jobs</p><p class="adm-num sm adm-card-ok-num">+${COUNTS.format(nw)}</p></div>
+        <div class="adm-subcard"><p class="adm-lbl">Updated</p><p class="adm-num sm">${COUNTS.format(upd)}</p></div>
+        <div class="adm-subcard"><p class="adm-lbl">Closed</p><p class="adm-num sm" style="color:var(--muted)">${COUNTS.format(cls)}</p></div>
+      </div>
+    </section>`;
+  }
+
+  const auditList = audits.length === 0
+    ? `<div style="margin-top:18px;padding:20px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:14px;line-height:1.5">No admin actions yet. Every change made here is recorded with who, when and why.</div>`
+    : `<ul style="list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:10px">${audits.map((row) => `<li style="padding-top:10px;border-top:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><strong style="color:var(--text)">${esc(humanAuditAction(row.action))}</strong><span style="display:block;color:var(--muted)">${esc(when(row.at))} · Account ${esc(ident(row.actorAccountId) ?? "system")}</span></div>
+        ${stateChip(row.outcome)}
+      </li>`).join("")}</ul>`;
+
+  return `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px">
+      <div>
+        <p class="adm-eb">${esc(headingDate)} · UPDATED ${esc(updatedTime ?? "—")} IST</p>
+        <h1 class="adm-h1">Dashboard</h1>
+        <p class="adm-lead" style="margin-bottom:0">Anything that needs you is at the top. Figures refresh every 5 minutes.</p>
+      </div>
+      <div class="adm-actions" style="margin-top:0">
+        <a class="adm-btn" href="/admin/sections/runs" data-admin-section="runs">Crawl progress</a>
+        <a class="adm-btn pri" href="/admin/sections/jobs" data-admin-section="jobs">Open the catalog</a>
+      </div>
+    </div>
+    <h2 class="adm-h2" style="margin-bottom:12px">Needs you</h2>
+    <div class="adm-grid-4">
+      <a class="adm-card" href="/admin/sections/approvals" data-admin-section="approvals" style="color:inherit;text-decoration:none">
+        <p class="adm-lbl">Approvals waiting</p>
+        <p class="adm-num">${approvalsWaiting}</p>
+        <p class="adm-lbl">${approvalsWaiting > 0 ? "Review queue →" : "Nothing to approve"}</p>
+      </a>
+      <a class="adm-card" href="/admin/sections/reports" data-admin-section="reports" style="color:inherit;text-decoration:none">
+        <p class="adm-lbl">Open job reports</p>
+        <p class="adm-num">${openReports}</p>
+        <p class="adm-lbl">${openReports > 0 ? "Review reports →" : "No reports from users"}</p>
+      </a>
+      <a class="adm-card" href="/admin/sections/privacy" data-admin-section="privacy" style="color:inherit;text-decoration:none">
+        <p class="adm-lbl">Privacy requests</p>
+        <p class="adm-num">${openPrivacy}</p>
+        <p class="adm-lbl">${openPrivacy > 0 ? "Open privacy queue →" : "None received"}</p>
+      </a>
+      <a class="adm-card${failedBoards > 0 ? " warn-card" : ""}" href="/admin/sections/failures" data-admin-section="failures" style="color:inherit;text-decoration:none">
+        <p class="adm-lbl">Board failures, last crawl</p>
+        <p class="adm-num${failedBoards > 0 ? " adm-card-warn-num" : ""}">${failedBoards}</p>
+        <p class="adm-lbl"${failedBoards > 0 ? ' style="color:var(--warn)"' : ""}>${failedBoards > 0 ? `${failedBoards}${totalBoards > 0 ? ` of ${totalBoards}` : ""} boards · Review →` : "All crawled boards OK"}</p>
+      </a>
+    </div>
+    <h2 class="adm-h2" style="margin-bottom:12px">Site</h2>
+    <div class="adm-grid-3">
+      <div class="adm-card"><p class="adm-lbl">Published jobs</p><p class="adm-num">${esc(publishedJobs)}</p><p class="adm-lbl">Open on the site now</p></div>
+      <div class="adm-card"><p class="adm-lbl">Verified accounts</p><p class="adm-num">${esc(verifiedAccts)}</p><p class="adm-lbl">${new7 !== null ? `<span class="adm-card-ok-num">+${new7}</span> in the last 7 days · owner not counted` : "Owner not counted"}</p></div>
+      <div class="adm-card"><p class="adm-lbl">${esc(thirdCardTitle)}</p><p class="adm-num">${esc(thirdCardValue)}</p><p class="adm-lbl">${esc(thirdCardNote)}</p></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:16px">
+      ${lastCrawlCard}
+      <section class="adm-card" style="flex:1 1 300px;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2 class="adm-h2">Recent admin actions</h2><a href="/admin/sections/audit" data-admin-section="audit" style="font-size:14px">Audit trail →</a></div>
+        ${auditList}
+      </section>
+    </div>`;
+}
+
+function renderStaffSection(slot: Slot | undefined): string {
   const rows = listRows(slot);
-  const note = rows === null ? degraded("Staff", "staff") : "";
-  const body = (rows ?? []).map((item) => {
-    const id = ident(item.accountId) ?? "";
-    const roles = Array.isArray(item.roles) ? item.roles.filter((role): role is string => typeof role === "string" && (ROLES as readonly string[]).includes(role)).join(", ") : "";
-    return [esc(id || "Hidden"), esc(maskedEmail(item.email)), esc(roles || "None"), esc(when(item.grantedAt))];
+  const count = rows ? rows.length : 0;
+  const tableRows = (rows ?? []).map((item) => {
+    const accountId = ident(item.accountId) ?? "";
+    const email = maskedEmail(item.email);
+    const rolesArr = Array.isArray(item.roles) ? item.roles.filter((r): r is string => typeof r === "string" && (ROLES as readonly string[]).includes(r)) : [];
+    const chips = rolesArr.map((r) => `<span class="adm-chip">${esc(ROLE_DESCRIPTIONS[r]?.label ?? r)}</span>`).join(" ");
+    return `<tr>
+      <td><strong style="font-weight:500">${esc(email)}</strong><span class="adm-hint" style="display:block">Account ${esc(accountId)}</span></td>
+      <td>${chips || '<span class="adm-chip">None</span>'}</td>
+      <td style="color:var(--muted)">${esc(shortDay(item.grantedAt))}</td>
+      <td class="adm-table-actions">
+        <button type="button" class="adm-rowbtn" data-staff-edit-roles data-account-id="${esc(accountId)}" data-email="${esc(email)}" data-roles="${esc(rolesArr.join(","))}">Change roles</button>
+        <button type="button" class="adm-rowbtn" data-staff-remove data-account-id="${esc(accountId)}" data-email="${esc(email)}">Remove</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  const roleCheckboxes = (prefix: string) => `<fieldset style="border:0;padding:0;margin:14px 0 0"><legend class="adm-fl" style="margin:0 0 8px">Roles</legend>${ROLES.map((r) => {
+    const d = ROLE_DESCRIPTIONS[r]!;
+    return `<label class="adm-check" style="border-top:1px solid var(--line);padding:10px 0"><input type="checkbox" name="roles" value="${esc(r)}"><span><strong style="display:block">${esc(d.label)}</strong><span style="color:var(--muted);font-size:13px">${esc(d.desc)}</span></span></label>`;
+  }).join("")}</fieldset>`;
+
+  const editPanel = changeForm({
+    id: "staff-roles-form",
+    action: "/api/admin/staff/{accountId}/roles",
+    method: "PUT",
+    confirm: "Save role changes for this staff member?",
+    submit: "Save roles",
+    stepUp: true,
+    hidden: true,
+    cancelAttr: "data-close-form=\"staff-roles-form\"",
+    heading: "Change staff roles",
+    fields: `<p class="adm-lbl" data-staff-edit-target></p><input type="hidden" name="accountId" data-path="1" value="">${roleCheckboxes("edit")}`,
   });
-  const invite = form({
-    id: "staff-invite",
-    action: "/api/admin/staff/invites",
-    confirm: "Send this staff invite?",
-    submit: "Send invite",
-    fields: `${field("staff-email", "Email of an existing verified account", input("staff-email", "email", 'type="email" required maxlength="320" autocomplete="off"'))}${roleBoxes("staff-invite")}`,
-  });
-  const remove = allowed(session, "staff.manage") ? form({
-    id: "staff-remove",
+
+  const removePanel = changeForm({
+    id: "staff-remove-form",
     action: "/api/admin/staff/{accountId}",
     method: "DELETE",
     confirm: "Remove this staff member? Their admin sessions end immediately.",
-    submit: "Remove staff",
-    fields: field("staff-remove-id", "Account id", input("staff-remove-id", "accountId", 'required maxlength="40" data-path="1"')),
-  }) : "";
-  const cancel = form({
-    id: "invite-cancel",
-    action: "/api/admin/staff/invites/{inviteId}",
-    method: "DELETE",
-    confirm: "Cancel this invite?",
-    submit: "Cancel invite",
-    fields: field("invite-cancel-id", "Invite id", input("invite-cancel-id", "inviteId", 'required maxlength="80" data-path="1"')),
+    submit: "Remove staff member",
+    submitClass: "danger",
+    stepUp: true,
+    hidden: true,
+    cancelAttr: "data-close-form=\"staff-remove-form\"",
+    heading: "Remove staff member",
+    effect: "Their admin grants are removed and any open admin sessions lock immediately. Their normal account stays.",
+    fields: `<p class="adm-lbl" data-staff-remove-target></p><input type="hidden" name="accountId" data-path="1" value="">`,
   });
-  return `<h1 class="page-title">Staff and invites</h1><p class="owner-note">The list is current grants. An invite goes to an existing verified account, lasts 7 days, and is accepted on this page after two-step verification is on. The invite token is shown once.</p>${note}${table("Staff", ["Account", "Email", "Roles", "Granted"], body)}${invite}${cancel}${remove}`;
+
+  const inviteForm = changeForm({
+    id: "staff-invite-form",
+    action: "/api/admin/staff/invites",
+    confirm: "Send this staff invite?",
+    submit: "Send invite",
+    stepUp: true,
+    heading: "Invite someone",
+    effect: "They need a verified naukri24x7 account. The invite email links to the page where they accept it.",
+    fields: `<label class="adm-fl" for="inv-email">Their account email</label>
+      <input id="inv-email" class="adm-fld" type="email" name="email" required maxlength="320" autocomplete="off" placeholder="name@example.com">
+      ${roleCheckboxes("inv")}
+      <div id="staff-invite-created" class="adm-subcard" style="margin-top:14px" hidden>
+        <p class="adm-lbl">Invite created · copy it now, it is shown once</p>
+        <p class="adm-mono" style="margin:8px 0;font-size:13px;word-break:break-all" data-created-link></p>
+        <button type="button" class="adm-rowbtn" data-copy-text="staff">Copy invite link</button>
+      </div>`,
+  });
+
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Staff and roles</h1>
+    <p class="adm-lead">Staff use their own naukri24x7 account with two-step on. You choose what each person can do. They never see résumés, profiles or saved searches.</p>
+    <div class="adm-split">
+      <section class="adm-split-main">
+        <h2 class="adm-h2" style="margin-bottom:12px">Staff · ${count}</h2>
+        ${rows === null ? degradedBlock("Staff list", "staff") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">PERSON</th><th scope="col">ROLES</th><th scope="col">SINCE</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="4" style="color:var(--muted)">No staff members added yet.</td></tr>'}</tbody>
+        </table></div>`}
+        <div style="margin-top:18px;display:grid;gap:14px">${editPanel}${removePanel}</div>
+      </section>
+      <aside class="adm-split-side" aria-label="Invite staff">${inviteForm}</aside>
+    </div>`;
 }
 
-function renderRoles(slot: Slot | undefined): string {
-  const matrix = Object.entries(ROLE_PERMISSIONS).map(([role, permissions]) => [esc(role), esc(permissions.join(", "))]);
+function renderAuditSection(slot: Slot | undefined, query: URLSearchParams): string {
   const rows = listRows(slot);
-  const people = (rows ?? []).map((item) => {
-    const id = ident(item.accountId) ?? "";
-    const roles = Array.isArray(item.roles) ? item.roles.filter((role): role is string => typeof role === "string").join(", ") : "";
-    return [esc(id || "Hidden"), esc(maskedEmail(item.email)), esc(roles || "None")];
-  });
-  const change = form({
-    id: "roles-change",
-    action: "/api/admin/staff/{accountId}/roles",
-    method: "PUT",
-    confirm: "Change roles for this account?",
-    submit: "Save roles",
-    fields: `${field("roles-account", "Account id", input("roles-account", "accountId", 'required maxlength="40" data-path="1"'))}${roleBoxes("roles-change")}`,
-  });
-  return `<h1 class="page-title">Roles</h1><p class="owner-note">Roles are fixed. The database stores only grants. A staff member cannot change their own grants.</p>${rows === null ? degraded("Current grants", "roles") : ""}${table("Fixed roles", ["Role", "Permissions"], matrix)}${table("Current grants", ["Account", "Email", "Roles"], people)}${change}`;
-}
-
-function renderAudit(slot: Slot | undefined, query: URLSearchParams): string {
-  const rows = listRows(slot);
-  const filters = `<form class="admin-form" data-admin-filter data-admin-section="audit">${field("audit-actor", "Actor", input("audit-actor", "actor", `maxlength="40" value="${esc(query.get("actor") ?? "")}"`))}${field("audit-action", "Action", input("audit-action", "action", `maxlength="80" value="${esc(query.get("action") ?? "")}"`))}${field("audit-target", "Target", input("audit-target", "target", `maxlength="80" value="${esc(query.get("target") ?? "")}"`))}${field("audit-from", "From (ISO time)", input("audit-from", "from", `maxlength="40" value="${esc(query.get("from") ?? "")}"`))}${field("audit-to", "To (ISO time)", input("audit-to", "to", `maxlength="40" value="${esc(query.get("to") ?? "")}"`))}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => {
-    const roles = Array.isArray(item.actorRoles) ? item.actorRoles.filter((role): role is string => typeof role === "string" && role !== "owner" && (ROLES as readonly string[]).includes(role)).join(", ") : "";
-    return [
-      esc(when(item.at)),
-      esc(ident(item.actorAccountId) ?? "Hidden"),
-      esc(roles || (Array.isArray(item.actorRoles) && item.actorRoles.includes("owner") ? "owner" : "None")),
-      cell(item.action),
-      cell(item.targetType),
-      cell(item.targetId),
-      cell(item.outcome),
-      esc(noteText(item.reason) || "Hidden"),
-    ];
-  });
-  const exportQuery = ["actor", "action", "target", "from", "to"].flatMap((key) => {
-    const value = query.get(key);
-    return value ? [`${encodeURIComponent(key)}=${encodeURIComponent(value)}`] : [];
+  const exportQuery = ["actor", "action", "target", "from", "to"].flatMap((k) => {
+    const v = query.get(k);
+    return v ? [`${encodeURIComponent(k)}=${encodeURIComponent(v)}`] : [];
   }).join("&");
-  return `<h1 class="page-title">Audit trail</h1><p class="owner-note">Newest first, 50 at a time. The export needs a fresh confirmation. Full email addresses are not shown.</p>${filters}${rows === null ? degraded("Audit trail", "audit") : table("Audit events", ["When", "Actor", "Roles", "Action", "Target type", "Target", "Outcome", "Reason"], body)}${nextLink("audit", slot?.value, query)}<p><button class="btn" type="button" data-admin-export data-admin-query="${esc(exportQuery)}">Download CSV</button></p>`;
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.actorAccountId);
+    const rolesArr = Array.isArray(item.actorRoles) ? item.actorRoles.filter((r): r is string => typeof r === "string") : [];
+    const who = id ? (rolesArr.includes("owner") ? `Account ${id} (owner)` : `Account ${id}`) : "System";
+    return `<tr>
+      <td class="adm-mono" style="white-space:nowrap">${esc(when(item.at))}</td>
+      <td>${esc(who)}</td>
+      <td>${esc(humanAuditAction(item.action))}</td>
+      <td style="color:var(--muted)">${cell(item.targetType)}${item.targetId ? ` #${cell(item.targetId)}` : ""}</td>
+      <td>${stateChip(item.outcome)}</td>
+      <td style="color:var(--muted);max-width:280px">${esc(noteText(item.reason) || "—")}</td>
+    </tr>`;
+  }).join("");
+
+  return `<p class="adm-eb">OWNER</p>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+      <div><h1 class="adm-h1">Audit trail</h1><p class="adm-lead" style="margin-bottom:0">Every admin action, allowed or refused, with who, when and why. Nothing here can be edited or deleted.</p></div>
+      <button type="button" class="adm-btn" data-admin-export data-admin-query="${esc(exportQuery)}">Export CSV</button>
+    </div>
+    <form class="adm-filters" style="margin-top:24px" data-admin-filter data-admin-section="audit">
+      <div class="adm-filter-item" style="flex:1 1 140px"><label class="adm-fl-sm" for="f-actor">Person (account id)</label><input id="f-actor" class="adm-fld" name="actor" maxlength="40" placeholder="Anyone" value="${esc(query.get("actor") ?? "")}"></div>
+      <div class="adm-filter-item" style="flex:1 1 160px"><label class="adm-fl-sm" for="f-action">Action</label><input id="f-action" class="adm-fld" name="action" maxlength="80" placeholder="Any action" value="${esc(query.get("action") ?? "")}"></div>
+      <div class="adm-filter-item" style="flex:1 1 140px"><label class="adm-fl-sm" for="f-from">From (IST)</label><input id="f-from" class="adm-fld" name="from" type="date" value="${esc(query.get("from")?.slice(0, 10) ?? "")}"></div>
+      <div class="adm-filter-item" style="flex:1 1 140px"><label class="adm-fl-sm" for="f-to">To (IST)</label><input id="f-to" class="adm-fld" name="to" type="date" value="${esc(query.get("to")?.slice(0, 10) ?? "")}"></div>
+      <button type="submit" class="adm-btn pri">Show</button>
+    </form>
+    ${rows === null ? degradedBlock("Audit trail", "audit") : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">WHEN (IST)</th><th scope="col">WHO</th><th scope="col">ACTION</th><th scope="col">TARGET</th><th scope="col">RESULT</th><th scope="col">REASON</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="6" style="color:var(--muted)">No matching audit events.</td></tr>'}</tbody>
+    </table></div>${pager("audit", slot?.value, query, "Older")}`}`;
 }
 
-function renderApprovals(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+function approvalKindLabel(raw: unknown): { label: string; cls: string } {
+  switch (clip(raw, 40)) {
+    case "catalog_bulk_change": return { label: "Bulk change", cls: "adm-chip warn" };
+    case "board_enrollment": return { label: "New board", cls: "adm-chip info" };
+    case "privacy_request": return { label: "Privacy", cls: "adm-chip" };
+    case "announcement": return { label: "Announcement", cls: "adm-chip info" };
+    default: return { label: "Request", cls: "adm-chip" };
+  }
+}
+
+function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
   const rows = listRows(list);
-  const filters = `<form class="admin-form" data-admin-filter data-admin-section="approvals">${field("approval-status", "Status", `<select id="approval-status" name="status"><option value="">Any</option>${["pending", "approved", "rejected", "expired"].map((status) => `<option value="${status}"${query.get("status") === status ? " selected" : ""}>${status}</option>`).join("")}</select>`)}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => {
+  const currentStatus = query.get("status") ?? "pending";
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const detailItem = pickedId && detail?.ok && isRecord(detail.value) && ident(detail.value.id) === pickedId
+    ? detail.value
+    : (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
+
+  const tabs = [["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"], ["expired", "Expired"], ["", "All"]].map(([val, label]) => {
+    const selected = currentStatus === val;
+    const qs = val === "" ? "" : `status=${encodeURIComponent(val)}`;
+    return `<a role="tab" aria-selected="${selected ? "true" : "false"}" class="adm-tab" href="${sectionHref("approvals", qs)}" data-admin-section="approvals" data-admin-query="${esc(qs)}">${esc(label)}${selected && val === "pending" && rows ? ` · ${rows.length}` : ""}</a>`;
+  }).join("");
+
+  const cards = (rows ?? []).map((item) => {
     const id = ident(item.id) ?? "";
-    const link = id === "" ? "Hidden" : `<a href="/admin#approvals" data-admin-section="approvals" data-admin-query="id=${esc(id)}">${esc(id)}</a>`;
-    return [link, cell(item.type), cell(item.status), esc(when(item.proposedAt)), esc(when(item.expiresAt)), cell(item.payloadSha256)];
-  });
-  const chosen = ident(query.get("id"));
-  let payload = "";
-  if (chosen !== null) {
-    const item = detail !== undefined && detail.ok && isRecord(detail.value) ? detail.value : null;
-    payload = item === null
-      ? degraded("Approval", "approvals")
-      : `<h2>Approval</h2><p class="owner-note">The payload stays on the server. This page shows the hash only.</p>${table("Selected approval", ["Field", "Value"], [
-        ["Id", esc(ident(item.id) ?? "Hidden")],
-        ["Type", cell(item.type)],
-        ["Status", cell(item.status)],
-        ["SHA-256", cell(item.payloadSha256)],
-        ["Proposed by", esc(ident(item.proposedBy) ?? "Hidden")],
-        ["Proposed", esc(when(item.proposedAt))],
-        ["Expires", esc(when(item.expiresAt))],
-        ["Decided by", esc(item.decidedBy === null ? "Not yet" : ident(item.decidedBy) ?? "Hidden")],
-      ])}`;
+    const k = approvalKindLabel(item.type);
+    const qs = `${currentStatus ? `status=${encodeURIComponent(currentStatus)}&` : ""}id=${encodeURIComponent(id)}`;
+    const sel = pickedId === id;
+    return `<a class="adm-list-item" href="${sectionHref("approvals", qs)}" data-admin-section="approvals" data-admin-query="${esc(qs)}"${sel ? ' data-selected="1" aria-current="true"' : ""}>
+      <span class="${k.cls}">${esc(k.label)}</span>
+      <span style="display:block;font-weight:600;font-size:15px;margin:10px 0 4px">${esc(k.label)} · #${esc(id.slice(0, 8))}</span>
+      <span style="display:block;font-size:13px;color:var(--muted)">From Account ${esc(ident(item.proposedBy) ?? "—")} · ${esc(shortDay(item.proposedAt))} · expires ${esc(shortDay(item.expiresAt))}</span>
+    </a>`;
+  }).join("");
+
+  let detailHtml = emptyCard("No approval selected", "Pick an item on the left to inspect its verification details and decide.", "Nothing queued here");
+  if (detailItem) {
+    const id = ident(detailItem.id) ?? "";
+    const k = approvalKindLabel(detailItem.type);
+    const sha = clip(detailItem.payloadSha256, 128) ?? "—";
+    const pending = detailItem.status === "pending" && allowed(session, "approvals.decide");
+    const decideBlock = pending
+      ? `${changeForm({
+        id: "approval-decide-form",
+        action: `/api/admin/approvals/${id}/approve`,
+        confirm: "Approve and execute this request?",
+        submit: "Approve and run",
+        stepUp: true,
+        fields: "",
+        extraButtons: `<button type="button" class="adm-btn" data-alt-action="/api/admin/approvals/${esc(id)}/reject" data-alt-confirm="Reject this approval request?">Reject</button>`,
+      })}`
+      : `<p class="adm-lbl" style="margin-top:16px">Decision recorded${detailItem.decidedBy ? ` by Account ${esc(ident(detailItem.decidedBy) ?? "—")}` : ""}.</p>`;
+    detailHtml = `<section class="adm-card" style="padding:24px">
+      <span class="${k.cls}">${esc(k.label)}</span>
+      <h2 class="adm-h1" style="font-size:26px;margin:12px 0 6px">${esc(k.label)} · #${esc(id.slice(0, 8))}</h2>
+      <p class="adm-lbl">From Account ${esc(ident(detailItem.proposedBy) ?? "—")} · Proposed ${esc(when(detailItem.proposedAt))} · Expires ${esc(when(detailItem.expiresAt))}</p>
+      <h3 class="adm-h3" style="margin:20px 0 10px">What will change</h3>
+      <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Request kind</span><span>${esc(k.label)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Status</span>${stateChip(detailItem.status)}</div>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;font-size:14px"><span>Proposed by</span><span>Account ${esc(ident(detailItem.proposedBy) ?? "—")}</span></div>
+      </div>
+      <p class="adm-hint" style="margin-top:10px">Exact request · SHA-256 <span class="adm-mono">${esc(sha)}</span></p>
+      <div style="margin-top:18px">${decideBlock}</div>
+    </section>`;
   }
-  const decide = allowed(session, "approvals.decide") ? `${form({
-    id: "approval-approve",
-    action: "/api/admin/approvals/{id}/approve",
-    confirm: "Approve this request and apply its payload?",
-    submit: "Approve",
-    fields: field("approval-approve-id", "Approval id", input("approval-approve-id", "id", 'required maxlength="80" data-path="1"')),
-  })}${form({
-    id: "approval-reject",
-    action: "/api/admin/approvals/{id}/reject",
-    confirm: "Reject this approval?",
-    submit: "Reject",
-    fields: field("approval-reject-id", "Approval id", input("approval-reject-id", "id", 'required maxlength="80" data-path="1"')),
-  })}` : `<p class="owner-note">You can read approvals you proposed. Decisions stay with the owner.</p>`;
-  return `<h1 class="page-title">Approvals</h1><p class="owner-note">Pending approvals expire after 7 days. Approve and reject need a fresh confirmation. The payload is not shown.</p>${filters}${rows === null ? degraded("Approvals", "approvals") : table("Approval queue", ["Id", "Type", "Status", "Proposed", "Expires", "SHA-256"], body)}${payload}${decide}`;
+
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Approvals</h1>
+    <p class="adm-lead">Changes that need your OK. Approving runs what matches the SHA-256 checksum, nothing else. Requests expire after 7 days.</p>
+    <div class="adm-tabs" role="tablist" aria-label="Approval status">${tabs}</div>
+    ${rows === null ? degradedBlock("Approvals", "approvals") : `<div class="adm-split">
+      <div class="adm-split-form adm-list">${cards || emptyCard("Nothing in this queue", "Requests waiting for review show up here.", "No approvals")}</div>
+      <div class="adm-split-main">${detailHtml}</div>
+    </div>${pager("approvals", list?.value, query)}`;
 }
 
-function renderControls(slot: Slot | undefined): string {
+function renderControlsSection(slot: Slot | undefined, auditSlot: Slot | undefined, summary: AdminSummary | null): string {
   const rows = listRows(slot);
-  const known = new Map<string, boolean>();
-  for (const item of rows ?? []) {
-    if (typeof item.key === "string" && (CONTROL_KEYS as readonly string[]).includes(item.key) && typeof item.paused === "boolean") known.set(item.key, item.paused);
+  const map = new Map<string, boolean>();
+  for (const r of rows ?? []) {
+    if (typeof r.key === "string" && typeof r.paused === "boolean") map.set(r.key, r.paused);
   }
-  const summary = CONTROL_KEYS.map((key) => {
-    const row = (rows ?? []).find((item) => item.key === key);
-    const paused = known.get(key);
-    return [esc(key), paused === undefined ? "Not available" : paused ? "Paused" : "Running", esc(noteText(row?.reason) || "None"), esc(row ? when(row.changedAt) : "Not available")];
-  });
-  const forms = CONTROL_KEYS.map((key) => form({
-    id: `control-${key}`,
-    action: `/api/admin/controls/${key}`,
+  const crawlPaused = map.get("crawl_scheduled");
+  const digestPaused = map.get("digest_scheduled");
+  const schedule = summary?.crawlScheduleIst && summary.crawlScheduleIst.length > 0
+    ? `Runs at ${summary.crawlScheduleIst.join(", ")} IST. `
+    : "Runs on the server schedule. ";
+  const historyRows = listRows(auditSlot)?.slice(0, 8) ?? [];
+
+  const editPanel = changeForm({
+    id: "control-toggle-form",
+    action: "/api/admin/controls/{key}",
     method: "PUT",
-    confirm: key === "crawl_scheduled" ? "Change scheduled crawls?" : "Change the scheduled digest?",
+    confirm: "Apply this schedule change?",
+    undoLabel: "Undo",
+    stepUp: true,
+    warnCard: true,
+    hidden: true,
+    cancelAttr: "data-close-form=\"control-toggle-form\"",
+    heading: "Change scheduled work",
+    fields: `<p class="adm-lbl" data-control-effect></p><input type="hidden" name="key" data-path="1" value=""><input type="hidden" name="paused" data-json="boolean" value="true">`,
+    submit: "Save change",
+  });
+
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Pause and resume</h1>
+    <p class="adm-lead">Stop scheduled work without touching the servers. Pausing never cuts off a run that has already started; it finishes first.</p>
+    ${rows === null ? degradedBlock("Pause and resume", "controls") : `<div class="adm-grid-2">
+      <section class="adm-card" style="padding:22px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h2 class="adm-h2">Scheduled crawls</h2><span class="adm-chip ${crawlPaused ? "warn" : "ok"}">${crawlPaused ? "Paused" : "Running"}</span></div>
+        <p class="adm-lbl" style="margin-top:8px;line-height:1.5">${esc(schedule)}While paused, scheduled runs and board retries wait.</p>
+        <button type="button" class="adm-btn" style="margin-top:16px" data-control-pick="crawl_scheduled" data-next-paused="${crawlPaused ? "false" : "true"}">${crawlPaused ? "Resume scheduled crawls" : "Pause scheduled crawls"}</button>
+      </section>
+      <section class="adm-card" style="padding:22px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h2 class="adm-h2">Email digests</h2><span class="adm-chip ${digestPaused ? "warn" : "ok"}">${digestPaused ? "Paused" : "Sending"}</span></div>
+        <p class="adm-lbl" style="margin-top:8px;line-height:1.5">Job alert emails go out in batches. While paused, no batch starts; nothing already sent changes.</p>
+        <button type="button" class="adm-btn" style="margin-top:16px" data-control-pick="digest_scheduled" data-next-paused="${digestPaused ? "false" : "true"}">${digestPaused ? "Resume email digests" : "Pause email digests"}</button>
+      </section>
+    </div>
+    <div style="max-width:640px">${editPanel}</div>
+    <h2 class="adm-h2" style="margin:28px 0 12px">History</h2>
+    ${historyRows.length === 0 ? `<div class="adm-card" style="border-style:dashed;color:var(--muted);font-size:14px">Nothing has been paused yet.</div>` : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">WHEN (IST)</th><th scope="col">CONTROL</th><th scope="col">RESULT</th><th scope="col">REASON</th></tr></thead>
+      <tbody>${historyRows.map((h) => `<tr><td class="adm-mono">${esc(when(h.at))}</td><td>${h.targetId === "crawl_scheduled" ? "Scheduled crawls" : "Email digests"}</td><td>${stateChip(h.outcome)}</td><td style="color:var(--muted)">${esc(noteText(h.reason) || "—")}</td></tr>`).join("")}</tbody>
+    </table></div>`}`}`;
+}
+
+function renderSettingsSection(slot: Slot | undefined): string {
+  const rows = listRows(slot);
+  const values = new Map<string, boolean>();
+  for (const r of rows ?? []) {
+    if (typeof r.key === "string" && typeof r.value === "boolean") values.set(r.key, r.value);
+  }
+  const listHtml = SETTING_KEYS.map((key) => {
+    const meta = SETTING_META[key]!;
+    const on = values.get(key) === true;
+    const actionLabel = on ? "Turn off" : "Turn on";
+    return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:18px 22px;border-bottom:1px solid var(--line)">
+      <div style="flex:1 1 360px;min-width:0"><p style="margin:0;font-weight:600">${esc(meta.label)}</p><p class="adm-lbl" style="margin-top:4px;line-height:1.5">${esc(meta.desc)}</p></div>
+      <div style="display:flex;align-items:center;gap:12px"><span class="adm-chip ${on ? "ok" : ""}">${on ? "On" : "Off"}</span><button type="button" class="adm-btn" data-setting-pick="${esc(key)}" data-setting-next="${on ? "false" : "true"}" data-setting-label="${esc(`${actionLabel}: ${meta.label}`)}" data-setting-effect="${esc(on ? meta.whenOff : meta.whenOn)}">${esc(actionLabel)}</button></div>
+    </div>`;
+  }).join("");
+
+  const editPanel = changeForm({
+    id: "setting-toggle-form",
+    action: "/api/admin/settings/{key}",
+    method: "PUT",
+    confirm: "Save this feature setting?",
+    stepUp: true,
+    hidden: true,
+    cancelAttr: "data-close-form=\"setting-toggle-form\"",
+    heading: "Change setting",
+    fields: `<p class="adm-lbl" data-setting-effect-text></p><input type="hidden" name="key" data-path="1" value=""><input type="hidden" name="value" data-json="boolean" value="true">`,
     submit: "Save",
-    fields: field(`control-${key}-paused`, `${key} paused`, `<select id="control-${key}-paused" name="paused" data-json="boolean" required><option value="true">Paused</option><option value="false">Running</option></select>`),
-  })).join("");
-  return `<h1 class="page-title">Pause and resume</h1><p class="owner-note">Pausing scheduled crawls blocks scheduled runs and retries. Pausing the digest stops the next batch. Both need a fresh confirmation.</p>${rows === null ? degraded("Pause and resume", "controls") : table("Controls", ["Control", "State", "Reason", "Changed"], summary)}${forms}`;
-}
-
-function renderSettings(slot: Slot | undefined): string {
-  const rows = listRows(slot);
-  const known = new Map<string, boolean>();
-  for (const item of rows ?? []) {
-    if (typeof item.key === "string" && (SETTING_KEYS as readonly string[]).includes(item.key) && typeof item.value === "boolean") known.set(item.key, item.value);
-  }
-  const summary = SETTING_KEYS.map((key) => [esc(key), known.has(key) ? (known.get(key) ? "On" : "Off") : "Not available"]);
-  const forms = SETTING_KEYS.map((key) => form({
-    id: `setting-${key.replaceAll(".", "-")}`,
-    action: `/api/admin/settings/${key}`,
-    method: "PUT",
-    confirm: `Change ${key}?`,
-    submit: "Save setting",
-    fields: field(`setting-${key.replaceAll(".", "-")}-value`, key, `<select id="setting-${key.replaceAll(".", "-")}-value" name="value" data-json="boolean" required><option value="true">On</option><option value="false">Off</option></select>`),
-  })).join("");
-  return `<h1 class="page-title">Feature settings</h1><p class="owner-note">Only these keys can be changed. Unknown keys are refused. Nothing here is a secret.</p>${rows === null ? degraded("Feature settings", "settings") : table("Settings", ["Key", "Value"], summary)}${forms}`;
-}
-
-function renderAnnouncements(slot: Slot | undefined, session: AdminSession): string {
-  const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(clip(item.text, 280) ?? "Hidden"), esc(sitePath(item.link) ?? "None"), cell(item.status), esc(when(item.startsAt)), esc(when(item.endsAt))]);
-  const draft = allowed(session, "announcements.draft") || allowed(session, "announcements.approve") ? form({
-    id: "announcement-draft",
-    action: "/api/admin/announcements",
-    submit: "Save draft",
-    fields: `${field("announcement-text", "Banner text", `<textarea id="announcement-text" name="text" required maxlength="280" rows="3"></textarea>`)}${field("announcement-link", "Optional naukri247 path", input("announcement-link", "link", 'maxlength="200" data-optional="1" placeholder="/jobs"'))}${field("announcement-start", "Starts (ISO time, optional)", input("announcement-start", "startsAt", 'maxlength="40" data-optional="1"'))}${field("announcement-end", "Ends (ISO time, optional)", input("announcement-end", "endsAt", 'maxlength="40" data-optional="1"'))}`,
-  }) : "";
-  const submit = form({
-    id: "announcement-submit",
-    action: "/api/admin/announcements/{id}/submit",
-    submit: "Submit for approval",
-    fields: field("announcement-submit-id", "Announcement id", input("announcement-submit-id", "id", 'required maxlength="80" data-path="1"')),
   });
-  const end = allowed(session, "announcements.approve") ? form({
-    id: "announcement-end",
-    action: "/api/admin/announcements/{id}/end",
-    confirm: "End this announcement now?",
-    submit: "End announcement",
-    fields: field("announcement-end-id", "Announcement id", input("announcement-end-id", "id", 'required maxlength="80" data-path="1"')),
-  }) : "";
-  return `<h1 class="page-title">Announcements</h1><p class="owner-note">Text only, up to 280 characters, with an optional link to a path on this site. Owner approval publishes it. The public site shows at most one.</p>${rows === null ? degraded("Announcements", "announcements") : table("Announcements", ["Id", "Text", "Link", "Status", "Starts", "Ends"], body)}${draft}${submit}${end}`;
+
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Feature settings</h1>
+    <p class="adm-lead">A short, fixed list of switches. Each change needs a reason and a code, and shows in the audit trail. No passwords or keys are ever stored here.</p>
+    ${rows === null ? degradedBlock("Feature settings", "settings") : `<div class="adm-card" style="padding:0;max-width:860px">${listHtml}</div><div style="margin-top:20px;max-width:640px">${editPanel}</div>`}`;
 }
 
-function renderSessions(slot: Slot | undefined): string {
+function renderAnnouncementsSection(slot: Slot | undefined, session: AdminSession): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), item.current === true ? "Yes" : "No", esc(when(item.createdAt)), esc(when(item.lastSeenAt)), esc(when(item.idleExpiresAt)), esc(when(item.expiresAt))]);
-  const revoke = form({
-    id: "session-revoke",
+  const canDraft = allowed(session, "announcements.draft") || allowed(session, "announcements.approve");
+  const canEnd = allowed(session, "announcements.approve");
+  const listHtml = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const status = clip(item.status, 30) ?? "";
+    const windowText = item.startsAt || item.endsAt ? `${shortDay(item.startsAt)} – ${shortDay(item.endsAt)}` : "Unscheduled";
+    const actionBtn = status === "draft" && canDraft
+      ? `<button type="button" class="adm-rowbtn" data-ann-submit-pick="${esc(id)}">Submit</button>`
+      : status === "published" && canEnd
+        ? `<button type="button" class="adm-rowbtn" data-ann-end-pick="${esc(id)}">End now</button>`
+        : "";
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)">
+      <div style="min-width:0"><p style="margin:0;font-weight:500">${esc(clip(item.text, 280) ?? "—")}</p><p class="adm-lbl" style="margin-top:4px">${esc(windowText)}${sitePath(item.link) ? ` · ${esc(sitePath(item.link)!)}` : ""}</p></div>
+      <div style="display:flex;gap:8px;align-items:center;flex:none">${stateChip(status)}${actionBtn}</div>
+    </div>`;
+  }).join("");
+
+  const draftForm = canDraft ? changeForm({
+    id: "announcement-form",
+    action: "/api/admin/announcements",
+    submit: "Submit for approval",
+    heading: "New announcement",
+    extraButtons: `<button type="button" class="adm-btn" data-ann-save-draft>Save draft</button>`,
+    fields: `<label class="adm-fl" for="an-text">Message</label>
+      <textarea id="an-text" class="adm-fld" name="text" required maxlength="280" rows="3" data-char-count="an-text-count" data-ann-preview-input placeholder="Short notice for visitors (up to 280 characters)"></textarea>
+      <p id="an-text-count" class="adm-char-count">0 / 280</p>
+      <label class="adm-fl" for="an-link">Link (optional, a page on naukri24x7)</label>
+      <input id="an-link" class="adm-fld" name="link" maxlength="200" data-optional="1" placeholder="/privacy">
+      <div class="adm-grid-2" style="margin-bottom:0;gap:10px">
+        <div><label class="adm-fl" for="an-from">Show from</label><input id="an-from" class="adm-fld" name="startsAt" type="datetime-local" data-optional="1" data-iso-local="1"></div>
+        <div><label class="adm-fl" for="an-to">Until</label><input id="an-to" class="adm-fld" name="endsAt" type="datetime-local" data-optional="1" data-iso-local="1"></div>
+      </div>`,
+  }) : "";
+
+  const endPanel = canEnd ? changeForm({
+    id: "announcement-end-form",
+    action: "/api/admin/announcements/{id}/end",
+    confirm: "End this live announcement right now?",
+    submit: "End announcement",
+    stepUp: true,
+    hidden: true,
+    cancelAttr: "data-close-form=\"announcement-end-form\"",
+    heading: "End announcement",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
+  }) : "";
+
+  const submitPanel = canDraft ? changeForm({
+    id: "announcement-submit-form",
+    action: "/api/admin/announcements/{id}/submit",
+    confirm: "Submit this draft for owner approval?",
+    submit: "Submit for approval",
+    hidden: true,
+    cancelAttr: "data-close-form=\"announcement-submit-form\"",
+    heading: "Submit draft for approval",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
+  }) : "";
+
+  return `<p class="adm-eb">${session.owner ? "OWNER" : "SUPPORT"}</p>
+    <h1 class="adm-h1">Announcements</h1>
+    <p class="adm-lead">One short banner across the site, for planned work or news. Support can draft; the owner approves before it goes live.</p>
+    <div class="adm-split">
+      <section class="adm-split-form">${draftForm}</section>
+      <section class="adm-split-main">
+        <h2 class="adm-h2" style="margin-bottom:12px">Preview on the site</h2>
+        <div style="border:1px solid var(--line);border-radius:16px;overflow:hidden">
+          <div class="adm-banner-preview" data-ann-preview-banner>Your announcement text appears here when live on the site.</div>
+          <div style="padding:16px 18px;background:var(--bg)"><span class="adm-wordmark" style="font-size:18px">naukri<span>24x7</span></span><div class="adm-skeleton-row" style="width:60%;margin-top:14px"></div><div class="adm-skeleton-row" style="width:40%"></div></div>
+        </div>
+        <h2 class="adm-h2" style="margin:28px 0 12px">All announcements</h2>
+        ${rows === null ? degradedBlock("Announcements", "announcements") : `<div class="adm-card" style="padding:0">${listHtml || '<div style="padding:18px;color:var(--muted)">No announcements yet.</div>'}</div>`}
+        <div style="margin-top:18px;display:grid;gap:14px">${endPanel}${submitPanel}</div>
+      </section>
+    </div>`;
+}
+
+function renderSessionsSection(slot: Slot | undefined): string {
+  const rows = listRows(slot);
+  const others = (rows ?? []).filter((r) => r.current !== true).map((r) => ident(r.id)).filter((id): id is string => id !== null);
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const cur = item.current === true;
+    const idleMs = Date.parse(String(item.idleExpiresAt ?? ""));
+    const absMs = Date.parse(String(item.expiresAt ?? ""));
+    const idleFirst = Number.isFinite(idleMs) && (!Number.isFinite(absMs) || idleMs < absMs);
+    const locksAt = idleFirst ? `${shortTime(item.idleExpiresAt)} <span class="adm-chip warn">idle</span>` : esc(shortTime(item.expiresAt));
+    return `<tr${cur ? ' data-selected="1"' : ""}>
+      <td><strong style="font-weight:500">${cur ? "You" : `Account ${esc(ident(item.accountId) ?? "—")}`}</strong> ${cur ? '<span class="adm-chip info">This device</span>' : ""}</td>
+      <td>${esc(clip(item.device, 80) ?? "Unknown")}</td>
+      <td class="adm-mono">${esc(shortTime(item.createdAt))}</td>
+      <td class="adm-mono">${esc(shortTime(item.lastSeenAt))}</td>
+      <td class="adm-mono">${locksAt}</td>
+      <td class="adm-table-actions">${cur ? '<button type="button" class="adm-rowbtn" data-admin-lock-now>Lock now</button>' : `<button type="button" class="adm-rowbtn" data-session-revoke-pick="${esc(id)}">End session</button>`}</td>
+    </tr>`;
+  }).join("");
+
+  const revokeOne = changeForm({
+    id: "session-revoke-one",
     action: "/api/admin/sessions/{id}",
     method: "DELETE",
-    confirm: "Revoke this admin session?",
-    submit: "Revoke session",
-    fields: field("session-revoke-id", "Admin session id", input("session-revoke-id", "id", 'required maxlength="80" data-path="1"')),
+    confirm: "End this admin session?",
+    submit: "End session",
+    hidden: true,
+    cancelAttr: "data-close-form=\"session-revoke-one\"",
+    heading: "End admin session",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
   });
-  return `<h1 class="page-title">Admin sessions</h1><p class="owner-note">Idle timeout is 15 minutes. Absolute timeout is 8 hours. Ending the regular session ends admin mode.</p>${rows === null ? degraded("Admin sessions", "sessions") : table("Admin sessions", ["Session", "Account", "Current", "Created", "Last seen", "Idle until", "Ends"], body)}${revoke}`;
+
+  const revokeOthers = others.length > 0 ? `<form id="sessions-end-others" class="adm-card" style="margin-top:24px;max-width:640px;padding:22px" data-end-other-sessions="${esc(others.join(","))}">
+      <h2 class="adm-h2">End every other admin session</h2>
+      <p class="adm-lbl" style="margin-top:8px;line-height:1.5">Use this if a device was lost or someone left the team. Yours stays open.</p>
+      <div data-form-alert class="adm-alert err" role="alert" hidden></div>
+      ${reasonControl("sessions-others")}
+      <div class="adm-actions"><button type="submit" class="adm-btn pri">End other sessions (${others.length})</button></div>
+    </form>` : "";
+
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Admin sessions</h1>
+    <p class="adm-lead">Who has admin mode open right now. Ending a session locks admin mode for that person at once; their normal sign-in stays.</p>
+    ${rows === null ? degradedBlock("Admin sessions", "sessions") : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">PERSON</th><th scope="col">DEVICE</th><th scope="col">OPENED</th><th scope="col">LAST ACTIVE</th><th scope="col">LOCKS AT</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="6" style="color:var(--muted)">No open admin sessions found.</td></tr>'}</tbody>
+    </table></div>
+    <p class="adm-hint" style="margin-top:12px">Admin mode closes after 15 idle minutes and always after 8 hours. Signing out of the account closes it too.</p>
+    <div style="margin-top:16px;max-width:640px">${revokeOne}</div>
+    ${revokeOthers}`}`;
 }
 
-function renderBackup(): string {
-  return `<h1 class="page-title">Backup codes</h1><p class="owner-note">The first unlock issues 10 single-use codes. Regenerating replaces them and needs a fresh confirmation. The new codes are shown once on this page.</p>${form({
-    id: "backup-codes",
-    action: "/api/admin/backup-codes",
-    confirm: "Replace the current backup codes? The old codes stop working.",
-    submit: "Regenerate backup codes",
-    reason: false,
-    fields: "",
-  })}`;
+function renderBackupSection(): string {
+  return `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">Backup codes</h1>
+    <p class="adm-lead">Use one if your authenticator is not at hand. Each works once. If you lose both your authenticator and these codes, recovery happens on the API server, not on the site.</p>
+    <div class="adm-split">
+      <section class="adm-split-form">
+        ${changeForm({
+          id: "backup-codes-form",
+          action: "/api/admin/backup-codes",
+          confirm: "Replace your current backup codes? Old unused codes stop working immediately.",
+          submit: "Make 10 new codes",
+          reason: false,
+          stepUp: true,
+          heading: "Make new codes",
+          effect: "Your old codes stop working the moment new ones are made.",
+          fields: "",
+        })}
+      </section>
+      <section id="admin-codes" class="adm-split-main adm-card" style="border-color:var(--accent);padding:22px" aria-label="New backup codes" hidden>
+        <p class="adm-eb" style="color:var(--accent)">SHOWN ONCE</p>
+        <h2 class="adm-h1" style="font-size:26px">Save these 10 codes now</h2>
+        <p class="adm-lbl" style="margin-top:8px;line-height:1.5">Put them in your password manager. We only keep a scrambled copy, so we can never show them again.</p>
+        <div id="admin-codes-list" class="adm-codes-grid"></div>
+        <div class="adm-actions">
+          <button type="button" class="adm-btn" data-backup-copy>Copy all</button>
+          <button type="button" class="adm-btn" data-backup-download>Download as text</button>
+        </div>
+        <label class="adm-check" style="margin-top:14px"><input type="checkbox" id="backup-saved-check"> <span>I saved these codes somewhere safe</span></label>
+        <button type="button" class="adm-btn pri" style="margin-top:10px" id="backup-done-btn" disabled>Done</button>
+      </section>
+    </div>`;
 }
 
-function renderLookup(account: Slot | undefined, events: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
-  const search = `<form class="admin-form" data-admin-filter data-admin-section="lookup">${field("lookup-email", "Exact email", input("lookup-email", "email", `type="email" maxlength="320" autocomplete="off" value="${esc(query.get("email") ?? "")}"`))}${field("lookup-id", "Exact account id", input("lookup-id", "id", `maxlength="40" value="${esc(query.get("id") ?? "")}"`))}<button class="btn" type="submit">Look up</button></form>`;
-  let result = `<p class="owner-note">Lookup is an exact email or an exact account id. There is no list and no partial search.</p>`;
-  if (query.get("email") || query.get("id")) {
-    if (account === undefined || !account.ok || !isRecord(account.value)) result += degraded("Account lookup", "lookup");
-    else {
-      const item = account.value;
-      const suspension = isRecord(item.suspension) ? item.suspension : null;
-      const suspended = suspension === null ? "Not available" : suspension.active === true ? `Yes${suspension.until === null ? "" : `, until ${when(suspension.until)}`}` : suspension.active === false ? "No" : "Not available";
-      const pilot = item.pilotInvite === "none" || item.pilotInvite === "open" || item.pilotInvite === "used" || item.pilotInvite === "revoked" || item.pilotInvite === "expired" ? item.pilotInvite : "Not available";
-      result += table("Account", ["Field", "Value"], [
-        ["Account id", esc(ident(item.accountId) ?? "Hidden")],
-        ["Email", esc(maskedEmail(item.email))],
-        ["Created", esc(when(item.created))],
-        ["Verified", boolCell(item.verified)],
-        ["Two-step", boolCell(item.twoStep)],
-        ["Last sign-in", esc(when(item.lastSignIn))],
-        ["Active sessions", esc(typeof item.activeSessions === "number" ? String(item.activeSessions) : "Not available")],
-        ["Suspended", esc(suspended)],
-        ["Pilot invite", esc(pilot)],
-      ].map(([label, value]) => [esc(label ?? ""), value ?? ""]));
+function renderLookupSection(accountSlot: Slot | undefined, eventsSlot: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+  const searched = query.get("email") || query.get("id") || "";
+  const searchForm = `<form class="adm-filters" style="max-width:720px;margin-bottom:24px" data-admin-lookup data-admin-section="lookup">
+    <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="lk-term">Exact email or account id</label><input id="lk-term" class="adm-fld" name="term" maxlength="320" placeholder="Exact email or account id" value="${esc(searched)}" autocomplete="off"></div>
+    <button type="submit" class="adm-btn pri">Look up</button>
+  </form>`;
+
+  let content = emptyCard("Enter an exact email or account id", "There is no list and no partial search, on purpose. You never see résumés, profiles, saved searches or applications.", "Nothing loaded yet");
+  if (searched) {
+    if (!accountSlot?.ok || !isRecord(accountSlot.value)) {
+      content = degradedBlock("Account lookup", "lookup", "No matching non-staff account was found, or the lookup could not be loaded.");
+    } else {
+      const item = accountSlot.value;
+      const acctId = ident(item.accountId) ?? "";
+      const email = maskedEmail(item.email);
+      const susp = isRecord(item.suspension) ? item.suspension : null;
+      const isSuspended = susp?.active === true;
+      const evRows = listRows(eventsSlot);
+      const tiles = [
+        ["Created", shortDay(item.created)],
+        ["Email verified", item.verified === true ? "Yes" : "No"],
+        ["Two-step", item.twoStep === true ? "On" : "Off"],
+        ["Last sign-in", shortDay(item.lastSignIn)],
+        ["Signed-in devices", typeof item.activeSessions === "number" ? String(item.activeSessions) : "—"],
+        ["Pilot invite", clip(item.pilotInvite, 40) ?? "—"],
+      ].map(([k, v]) => `<div class="adm-subcard"><p class="adm-lbl">${esc(k!)}</p><p style="margin:6px 0 0;font-weight:500">${esc(v!)}</p></div>`).join("");
+
+      const eventsHtml = evRows === null
+        ? `<p class="adm-hint">Delivery events could not be loaded.</p>`
+        : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">WHEN (IST)</th><th scope="col">TYPE</th><th scope="col">RESULT</th></tr></thead>
+          <tbody>${evRows.map((ev) => `<tr><td class="adm-mono">${esc(when(ev.at))}</td><td>${cell(ev.type)}</td><td>${stateChip(ev.status)}</td></tr>`).join("") || '<tr><td colspan="3" style="color:var(--muted)">No emails recorded.</td></tr>'}</tbody>
+        </table></div>`;
+
+      const resendBtn = allowed(session, "accounts.verification.resend")
+        ? `<button type="button" class="adm-btn" style="justify-content:flex-start"${item.verified === true ? ' disabled' : ""} data-lookup-form="lookup-resend">${item.verified === true ? "Resend verification email · already verified" : "Resend verification email"}</button>`
+        : "";
+      const revokeBtn = allowed(session, "accounts.sessions.revoke")
+        ? `<button type="button" class="adm-btn" style="justify-content:flex-start" data-lookup-form="lookup-revoke">Sign out of every device</button>`
+        : "";
+      const suspBtn = allowed(session, "accounts.suspend")
+        ? (isSuspended
+          ? `<button type="button" class="adm-btn" style="justify-content:flex-start" data-lookup-form="lookup-restore">Restore account</button>`
+          : `<button type="button" class="adm-btn" style="justify-content:flex-start" data-lookup-form="lookup-suspend">Suspend account</button>`)
+        : "";
+
+      const formsHtml = `<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:12px">
+        ${allowed(session, "accounts.verification.resend") ? changeForm({
+          id: "lookup-resend", action: `/api/admin/accounts/${acctId}/verification/resend`,
+          submit: "Resend verification", hidden: true, cancelAttr: 'data-close-form="lookup-resend"',
+          heading: `Resend verification · ${email}`, fields: "",
+        }) : ""}
+        ${allowed(session, "accounts.sessions.revoke") ? changeForm({
+          id: "lookup-revoke", action: `/api/admin/accounts/${acctId}/sessions/revoke`,
+          confirm: "Sign this account out of every device?", submit: "Revoke sessions", hidden: true,
+          cancelAttr: 'data-close-form="lookup-revoke"', heading: `Sign out ${email}`,
+          effect: "All active sessions are ended. They can sign in again.", fields: "",
+        }) : ""}
+        ${allowed(session, "accounts.suspend") ? `${changeForm({
+          id: "lookup-suspend", action: `/api/admin/accounts/${acctId}/suspend`,
+          confirm: "Suspend this account? They are signed out and cannot sign in.",
+          submit: "Suspend", hidden: !isSuspended && true, cancelAttr: 'data-close-form="lookup-suspend"',
+          heading: `Suspend ${email}`, effect: "They are signed out and cannot sign in. Their public data does not change.",
+          fields: `<label class="adm-fl" for="sus-until">Until (optional)</label><input id="sus-until" class="adm-fld" name="until" type="date" data-optional="1" data-iso-date="1">`,
+        })}${changeForm({
+          id: "lookup-restore", action: `/api/admin/accounts/${acctId}/restore`,
+          confirm: "Restore this suspended account?", submit: "Restore account", hidden: true,
+          cancelAttr: 'data-close-form="lookup-restore"', heading: `Restore ${email}`, fields: "",
+        })}` : ""}
+      </div>`;
+
+      content = `<div class="adm-split">
+        <section class="adm-card adm-split-main" style="padding:24px">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start">
+            <div><p class="adm-lbl">Account ${esc(acctId)}</p><h2 class="adm-h1" style="font-size:26px;margin:6px 0 0">${esc(email)}</h2></div>
+            <span class="adm-chip ${isSuspended ? "warn" : "ok"}">${isSuspended ? "Suspended" : "Active"}</span>
+          </div>
+          ${isSuspended && susp?.until ? `<p class="adm-hint" style="margin-top:8px">Suspended until ${esc(when(susp.until))}</p>` : ""}
+          <div class="adm-facts-grid" style="margin-top:20px">${tiles}</div>
+          <h3 class="adm-h3" style="margin:24px 0 10px">Emails we sent · last 20</h3>
+          ${eventsHtml}
+          <p class="adm-hint" style="margin-top:8px">We keep whether an email was accepted, never its text or the address.</p>
+        </section>
+        <aside class="adm-card adm-split-side" aria-label="Account actions" style="padding:22px">
+          <h2 class="adm-h2">Actions</h2>
+          <div style="display:flex;flex-direction:column;gap:8px;margin:14px 0 6px">${resendBtn}${revokeBtn}${suspBtn}</div>
+          ${formsHtml}
+        </aside>
+      </div>`;
     }
   }
-  const eventRows = listRows(events);
-  const eventTable = query.get("email") || query.get("id")
-    ? (eventRows === null ? degraded("Email events", "lookup") : table("Email events", ["When", "Type", "Status", "Provider id"], eventRows.map((item) => [esc(when(item.at)), cell(item.type), cell(item.status), cell(item.providerMessageId)])))
-    : "";
-  const accountField = (id: string) => field(id, "Account id", input(id, "accountId", 'required maxlength="40" data-path="1"'));
-  const actions = [
-    allowed(session, "accounts.verification.resend") ? form({ id: "lookup-resend", action: "/api/admin/accounts/{accountId}/verification/resend", submit: "Resend verification", fields: accountField("lookup-resend-account") }) : "",
-    allowed(session, "accounts.sessions.revoke") ? form({ id: "lookup-revoke", action: "/api/admin/accounts/{accountId}/sessions/revoke", confirm: "Sign this account out of every device?", submit: "Revoke sessions", fields: accountField("lookup-revoke-account") }) : "",
-    allowed(session, "accounts.suspend") ? form({ id: "lookup-suspend", action: "/api/admin/accounts/{accountId}/suspend", confirm: "Suspend this account? They will be signed out.", submit: "Suspend", fields: `${accountField("lookup-suspend-account")}${field("lookup-until", "Optional end (ISO time)", input("lookup-until", "until", 'maxlength="40" data-optional="1"'))}` }) : "",
-    allowed(session, "accounts.suspend") ? form({ id: "lookup-restore", action: "/api/admin/accounts/{accountId}/restore", submit: "Restore", fields: accountField("lookup-restore-account") }) : "",
-  ].join("");
-  return `<h1 class="page-title">Account lookup</h1>${search}${result}<h2>Email events</h2><p class="owner-note">The last deliveries. The address and the message body are not stored here.</p>${eventTable}${actions}`;
+  return `<p class="adm-eb">SUPPORT</p>
+    <h1 class="adm-h1">Account lookup</h1>
+    <p class="adm-lead">Find one account by its exact email or account id. There is no list and no partial search, on purpose. You never see résumés, profiles, saved searches or applications.</p>
+    ${searchForm}${content}`;
 }
 
-function renderInvites(slot: Slot | undefined): string {
+function renderPilotSection(slot: Slot | undefined): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), item.email === null ? "None" : esc(maskedEmail(item.email)), esc(when(item.expiresAt)), boolCell(item.used), boolCell(item.revoked)]);
-  const create = form({
-    id: "pilot-create",
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const status = item.revoked === true ? "Revoked" : item.used === true ? "Used" : (Date.parse(String(item.expiresAt ?? "")) <= Date.now() ? "Expired" : "Unused");
+    const chipCls = status === "Unused" ? "adm-chip info" : status === "Used" ? "adm-chip ok" : "adm-chip";
+    return `<tr>
+      <td class="adm-mono">${esc(id.slice(0, 8))}…</td>
+      <td>${item.email === null ? "Anyone" : esc(maskedEmail(item.email))}</td>
+      <td style="color:var(--muted)">${esc(shortDay(item.expiresAt))}</td>
+      <td><span class="${chipCls}">${status}</span></td>
+      <td class="adm-table-actions">${status === "Unused" ? `<button type="button" class="adm-rowbtn" data-pilot-revoke-pick="${esc(id)}">Revoke</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const createForm = changeForm({
+    id: "pilot-create-form",
     action: "/api/admin/invites",
-    submit: "Create pilot invite",
-    fields: `${field("pilot-email", "Optional email binding", input("pilot-email", "email", 'type="email" maxlength="320" data-optional="1" autocomplete="off"'))}${field("pilot-days", "Expires in days (1–7)", input("pilot-days", "expiresInDays", 'type="number" required min="1" max="7" data-json="number" value="7"'))}`,
+    submit: "Make invite",
+    heading: "New invite",
+    fields: `<label class="adm-fl" for="pi-mail">Only for this email (optional)</label>
+      <input id="pi-mail" class="adm-fld" name="email" type="email" maxlength="320" data-optional="1" autocomplete="off" placeholder="Anyone with the link">
+      <label class="adm-fl" for="pi-exp">Expires after</label>
+      <select id="pi-exp" class="adm-fld" name="expiresInDays" data-json="number"><option value="7">7 days</option><option value="3">3 days</option><option value="1">1 day</option></select>
+      <div id="pilot-invite-created" class="adm-subcard" style="margin-top:16px" hidden>
+        <p class="adm-lbl">Made just now · copy it now, it is shown once</p>
+        <p class="adm-mono" style="margin:8px 0;font-size:13px;word-break:break-all" data-created-link></p>
+        <button type="button" class="adm-rowbtn" data-copy-text="pilot">Copy link</button>
+      </div>`,
   });
-  const revoke = form({
-    id: "pilot-revoke",
+
+  const revokePanel = changeForm({
+    id: "pilot-revoke-form",
     action: "/api/admin/invites/{id}",
     method: "DELETE",
     confirm: "Revoke this pilot invite?",
     submit: "Revoke invite",
-    fields: field("pilot-revoke-id", "Invite id", input("pilot-revoke-id", "id", 'required maxlength="80" data-path="1"')),
+    hidden: true,
+    cancelAttr: 'data-close-form="pilot-revoke-form"',
+    heading: "Revoke pilot invite",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
   });
-  return `<h1 class="page-title">Pilot invites</h1><p class="owner-note">Single use, 1 to 7 days, optionally bound to one email. The token is shown once. Signup asks for one only when pilot invite-only signup is on.</p>${rows === null ? degraded("Pilot invites", "invites") : table("Pilot invites", ["Id", "Email", "Expires", "Used", "Revoked"], body)}${create}${revoke}`;
+
+  return `<p class="adm-eb">SUPPORT</p>
+    <h1 class="adm-h1">Pilot invites</h1>
+    <p class="adm-lead">Single-use invites for the pilot. They matter only while Sign-up by invite only is turned on.</p>
+    <div class="adm-split">
+      <section class="adm-split-main">
+        ${rows === null ? degradedBlock("Pilot invites", "pilot") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">INVITE</th><th scope="col">FOR</th><th scope="col">EXPIRES</th><th scope="col">STATUS</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="5" style="color:var(--muted)">No pilot invites made yet.</td></tr>'}</tbody>
+        </table></div>`}
+        <div style="margin-top:16px">${revokePanel}</div>
+      </section>
+      <aside class="adm-split-side" aria-label="New pilot invite">${createForm}</aside>
+    </div>`;
 }
 
-function renderPrivacy(slot: Slot | undefined, session: AdminSession): string {
+function renderPrivacySection(slot: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.accountId) ?? "Hidden"), cell(item.type), cell(item.channel), cell(item.status), esc(when(item.recordedAt))]);
-  const record = allowed(session, "privacy.record") ? form({
-    id: "privacy-record",
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const picked = (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
+
+  const cards = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const sel = pickedId === id;
+    const typeLabel = ({ export: "Export", erasure: "Erasure", correction: "Correction", other: "Other" } as Record<string, string>)[String(item.type)] ?? "Request";
+    return `<a class="adm-list-item" href="${sectionHref("privacy", `id=${encodeURIComponent(id)}`)}" data-admin-section="privacy" data-admin-query="id=${esc(id)}"${sel ? ' data-selected="1" aria-current="true"' : ""}>
+      <span style="display:flex;justify-content:space-between;gap:10px;align-items:center"><strong style="font-weight:600">${esc(typeLabel)} · Account ${esc(ident(item.accountId) ?? "—")}</strong>${stateChip(item.status)}</span>
+      <span style="display:block;font-size:13px;color:var(--muted);margin-top:6px">By ${cell(item.channel)} · ${esc(shortDay(item.recordedAt))}</span>
+    </a>`;
+  }).join("");
+
+  let detailHtml = emptyCard("No privacy requests", "Requests logged by Support show here.", "Nothing recorded yet");
+  if (picked) {
+    const id = ident(picked.id) ?? "";
+    const reqType = String(picked.type ?? "");
+    const typeLabel = ({ export: "Export", erasure: "Erasure", correction: "Correction", other: "Other" } as Record<string, string>)[reqType] ?? "Request";
+    const status = String(picked.status ?? "");
+    const needsApproval = reqType === "export" || reqType === "erasure";
+    const s1 = "done";
+    const s2 = !needsApproval ? "done" : status === "approved" || status === "fulfilled" ? "done" : status === "received" ? "now" : "todo";
+    const s3 = status === "fulfilled" ? "done" : (status === "approved" || (!needsApproval && status === "received")) ? "now" : "todo";
+    const readyFulfil = (status === "approved" || (!needsApproval && status === "received")) && allowed(session, "privacy.fulfil");
+
+    let nextHtml = `<p class="adm-lbl" style="margin-top:14px">${status === "fulfilled" ? "Closed — request completed." : status === "rejected" ? "Closed — approval rejected." : ""}</p>`;
+    if (needsApproval && status === "received") {
+      nextHtml = `<div style="border-top:1px solid var(--line);margin-top:20px;padding-top:14px">
+        <p style="font-weight:600;margin:0 0 4px">${session.owner ? "Waiting for your approval" : "Waiting for owner approval"}</p>
+        <p class="adm-lbl">Export and erasure requests need owner approval before fulfilment.</p>
+        ${session.owner ? `<div class="adm-actions"><a class="adm-btn pri" href="/admin/sections/approvals" data-admin-section="approvals">Open in Approvals</a></div>` : ""}
+      </div>`;
+    } else if (readyFulfil) {
+      nextHtml = `<div style="border-top:1px solid var(--line);margin-top:20px;padding-top:14px">
+        ${changeForm({
+          id: "privacy-fulfil-form",
+          action: `/api/admin/privacy-requests/${id}/fulfil`,
+          confirm: "Fulfil this privacy request? Export and erasure run through the existing account paths.",
+          submit: "Fulfil request",
+          stepUp: true,
+          heading: reqType === "export" ? "Prepare and send export" : reqType === "erasure" ? "Complete account erasure" : "Fulfil request",
+          effect: "Runs the account's standard privacy action and marks this request fulfilled.",
+          fields: "",
+        })}
+      </div>`;
+    }
+
+    detailHtml = `<section class="adm-card" style="padding:24px">
+      <h2 class="adm-h1" style="font-size:26px">${esc(typeLabel)} · Account ${esc(ident(picked.accountId) ?? "—")}</h2>
+      <p class="adm-lbl" style="margin-top:6px">By ${cell(picked.channel)} · ${esc(shortDay(picked.recordedAt))}</p>
+      <ol class="adm-steps" aria-label="Progress">
+        <li data-step="${s1}"><span class="adm-mono" style="font-size:12px">1</span><strong style="display:block;margin-top:4px">Received</strong><span style="display:block;font-size:12px">${esc(shortDay(picked.recordedAt))}</span></li>
+        <li data-step="${s2}"><span class="adm-mono" style="font-size:12px">2</span><strong style="display:block;margin-top:4px">Approved</strong><span style="display:block;font-size:12px">${!needsApproval ? "Not needed" : status === "approved" || status === "fulfilled" ? "Approved" : "Waiting"}</span></li>
+        <li data-step="${s3}"><span class="adm-mono" style="font-size:12px">3</span><strong style="display:block;margin-top:4px">Done</strong><span style="display:block;font-size:12px">${status === "fulfilled" ? "Completed" : status === "rejected" ? "Rejected" : "Pending"}</span></li>
+      </ol>
+      ${nextHtml}
+    </section>`;
+  }
+
+  const recordForm = allowed(session, "privacy.record") ? changeForm({
+    id: "privacy-record-form",
     action: "/api/admin/privacy-requests",
     submit: "Record request",
-    fields: `${field("privacy-account", "Account id", input("privacy-account", "accountId", 'required maxlength="40"'))}${field("privacy-type", "Type", `<select id="privacy-type" name="type" required><option value="export">export</option><option value="erasure">erasure</option><option value="correction">correction</option><option value="other">other</option></select>`)}${field("privacy-channel", "Channel", input("privacy-channel", "channel", 'required maxlength="40"'))}${field("privacy-note", "Note", `<textarea id="privacy-note" name="note" maxlength="500" rows="3"></textarea>`)}`,
+    hidden: true,
+    cancelAttr: 'data-close-form="privacy-record-form"',
+    heading: "Record a new request",
+    fields: `<label class="adm-fl" for="pv-acct">Account id</label><input id="pv-acct" class="adm-fld" name="accountId" required maxlength="40" inputmode="numeric">
+      <label class="adm-fl" for="pv-type">Type</label><select id="pv-type" class="adm-fld" name="type"><option value="export">Export</option><option value="erasure">Erasure</option><option value="correction">Correction</option><option value="other">Other</option></select>
+      <label class="adm-fl" for="pv-ch">Channel</label><input id="pv-ch" class="adm-fld" name="channel" required maxlength="40" placeholder="email">
+      <label class="adm-fl" for="pv-note">Note</label><textarea id="pv-note" class="adm-fld" name="note" maxlength="500" rows="3"></textarea>`,
   }) : "";
-  const fulfil = allowed(session, "privacy.fulfil") ? form({
-    id: "privacy-fulfil",
-    action: "/api/admin/privacy-requests/{id}/fulfil",
-    confirm: "Fulfil this privacy request? Export and erasure run through the existing account paths.",
-    submit: "Fulfil",
-    fields: field("privacy-fulfil-id", "Request id", input("privacy-fulfil-id", "id", 'required maxlength="80" data-path="1"')),
-  }) : "";
-  return `<h1 class="page-title">Privacy requests</h1><p class="owner-note">Export and erasure wait for owner approval. Fulfilment needs a fresh confirmation and uses the existing export and deletion paths. Notes stay on the server.</p>${rows === null ? degraded("Privacy requests", "privacy") : table("Privacy requests", ["Id", "Account", "Type", "Channel", "Status", "Recorded"], body)}${record}${fulfil}`;
+
+  return `<p class="adm-eb">PRIVACY</p>
+    <h1 class="adm-h1">Privacy requests</h1>
+    <p class="adm-lead">Requests that arrive by email or the privacy form. Support records them, exports and erasures need owner approval, and the Privacy role completes them.</p>
+    ${rows === null ? degradedBlock("Privacy requests", "privacy") : `<div class="adm-split">
+      <section class="adm-split-form adm-list">
+        ${cards}
+        ${allowed(session, "privacy.record") ? '<button type="button" class="adm-btn" data-open-form="privacy-record-form">Record a new request</button>' : ""}
+        ${recordForm}
+      </section>
+      <section class="adm-split-main">${detailHtml}</section>
+    </div>`}`;
 }
 
-function recordRows(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).slice(0, 50);
-}
-
-function jobRows(rows: Record<string, unknown>[]): string[][] {
-  return rows.map((item) => {
-    const id = ident(item.id) ?? "";
-    const link = id === "" ? "Hidden" : `<a href="/admin#jobs" data-admin-section="jobs" data-admin-query="${esc(`id=${id}`)}">${esc(id)}</a>`;
-    return [link, cell(item.title), cell(item.company), cell(item.board), cell(item.state)];
-  });
-}
-
-function renderJobs(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
-  const rows = listRows(list);
-  const filters = `<form class="admin-form" data-admin-filter data-admin-section="jobs">${field("jobs-q", "Search", input("jobs-q", "q", `maxlength="80" value="${esc(query.get("q") ?? "")}"`))}${field("jobs-company", "Company", input("jobs-company", "company", `maxlength="80" value="${esc(query.get("company") ?? "")}"`))}${field("jobs-board", "Board", input("jobs-board", "board", `maxlength="80" value="${esc(query.get("board") ?? "")}"`))}${field("jobs-state", "State", input("jobs-state", "state", `maxlength="40" value="${esc(query.get("state") ?? "")}"`))}<button class="btn" type="submit">Apply filters</button></form>`;
-  let extra = "";
-  if (ident(query.get("id")) !== null) {
-    if (detail === undefined || !detail.ok || !isRecord(detail.value)) extra = degraded("Job detail", "jobs");
-    else {
-      const item = detail.value;
-      const evidence = Array.isArray(item.evidence) ? item.evidence.filter(isRecord).slice(0, 20).map((row) => `<li>${linkHtml(row.url, clip(row.label, 80) ?? "Evidence")}</li>`).join("") : "";
-      const override = isRecord(item.override)
-        ? `<p>Apply link override ${linkHtml(item.override.url, "replacement")}. Evidence ${linkHtml(item.override.evidenceUrl, "evidence")}. Previous apply link ${linkHtml(item.override.sourceApplyUrl, "previous")}. ${item.override.needsReview === true ? "Needs review." : "Review is clear."}</p>`
-        : `<p>No apply-link override.</p>`;
-      const moderation = isRecord(item.moderation) ? `<p>Hidden: ${boolCell(item.moderation.hidden)}. ${esc(noteText(item.moderation.reason) || "No reason stored.")} ${esc(when(item.moderation.changedAt))}</p>` : `<p>No moderation row.</p>`;
-      const reports = recordRows(item.reports).map((row) => [esc(ident(row.id) ?? "Hidden"), esc(ident(row.jobId) ?? "Hidden"), cell(row.reason), cell(row.status), cell(row.resolution), esc(noteText(row.note) || "")]);
-      extra = `<h2>Job detail</h2><p>${cell(item.title)} · ${cell(item.company)} · ${cell(item.state)}</p>${moderation}${override}${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence on this job.</p>`}${table("Reports on this job", ["Id", "Job", "Reason", "Status", "Resolution", "Note"], reports)}`;
-    }
+function renderApplyLinkSection(detail: Slot | undefined, jobId: string): string {
+  if (!detail?.ok || !isRecord(detail.value)) {
+    return `<p class="adm-eb"><a href="/admin/sections/jobs" data-admin-section="jobs">CATALOG · JOBS</a> / APPLY LINK</p><h1 class="adm-h1">Fix an apply link</h1>${degradedBlock("Job details", "jobs")}`;
   }
-  const hide = allowed(session, "catalog.jobs.hide") ? `${form({
-    id: "job-hide", action: "/api/admin/catalog/jobs/{id}/hide", confirm: "Hide this job from the public site?", submit: "Hide job",
-    fields: field("job-hide-id", "Job id", input("job-hide-id", "id", 'required maxlength="80" data-path="1"')),
-  })}${form({
-    id: "job-restore", action: "/api/admin/catalog/jobs/{id}/restore", submit: "Restore job",
-    fields: field("job-restore-id", "Job id", input("job-restore-id", "id", 'required maxlength="80" data-path="1"')),
-  })}` : "";
-  const override = allowed(session, "catalog.apply_override") ? `${form({
-    id: "job-override", action: "/api/admin/catalog/jobs/{id}/apply-override", method: "PUT", confirm: "Replace the apply link for this job?", submit: "Save apply-link override",
-    fields: `${field("job-override-id", "Job id", input("job-override-id", "id", 'required maxlength="80" data-path="1"'))}${field("job-override-url", "Replacement URL", input("job-override-url", "url", 'type="url" required maxlength="2000"'))}${field("job-override-evidence", "Evidence URL", input("job-override-evidence", "evidenceUrl", 'type="url" required maxlength="2000"'))}`,
-  })}${form({
-    id: "job-override-delete", action: "/api/admin/catalog/jobs/{id}/apply-override", method: "DELETE", confirm: "Remove this apply-link override?", submit: "Remove override",
-    fields: field("job-override-delete-id", "Job id", input("job-override-delete-id", "id", 'required maxlength="80" data-path="1"')),
-  })}` : "";
-  return `<h1 class="page-title">Jobs</h1><p class="owner-note">States are visible, hidden, quarantined or needs review. Fifty jobs at a time. An apply-link override needs two https URLs, 12 to 2000 characters, on the employer domain or that board's hiring-system host. Any other URL is refused and the job stays as it is.</p>${filters}${rows === null ? degraded("Jobs", "jobs") : table("Jobs", ["Id", "Title", "Company", "Hiring system", "State"], jobRows(rows))}${nextLink("jobs", list?.value, query)}${extra}${hide}${override}`;
+  const job = detail.value;
+  const ov = isRecord(job.override) ? job.override : null;
+  const evidArr = Array.isArray(job.evidence) ? job.evidence.filter(isRecord) : [];
+  const sourceUrl = (ov ? httpsUrl(ov.sourceApplyUrl) : null) ?? (evidArr[0] ? httpsUrl(evidArr[0].url) : null);
+
+  const removeForm = ov ? `<div style="margin-top:16px">${changeForm({
+    id: "apply-override-remove",
+    action: `/api/admin/catalog/jobs/${jobId}/apply-override`,
+    method: "DELETE",
+    confirm: "Remove this apply-link override and fall back to the source link?",
+    submit: "Remove override",
+    heading: "Current override",
+    effect: ov.needsReview === true ? "Marked Needs review because the source changed." : "Replaces the source link on the site.",
+    fields: `<p class="adm-mono" style="font-size:12px;word-break:break-all;margin:8px 0">${esc(httpsUrl(ov.url) ?? "—")}</p>`,
+  })}</div>` : "";
+
+  return `<p class="adm-eb"><a href="/admin/sections/jobs" data-admin-section="jobs">CATALOG · JOBS</a> / APPLY LINK</p>
+    <h1 class="adm-h1">Fix an apply link</h1>
+    <p class="adm-lead">Point a job's Apply button at the right page when the source link is broken or wrong. The new link must be on the employer's own site or the same hiring-system board.</p>
+    <div class="adm-split">
+      <section class="adm-card adm-split-form" style="padding:22px">
+        <p class="adm-lbl">Job #${esc(jobId)}</p>
+        <h2 class="adm-h1" style="font-size:24px;margin:6px 0 6px">${cell(job.title)}</h2>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><span class="adm-lbl">${cell(job.company)}</span>${stateChip(job.state)}</div>
+        <p class="adm-fl">Apply link from the source</p>
+        <p class="adm-subcard adm-mono" style="font-size:13px;word-break:break-all">${esc(sourceUrl ?? "Not stored")}</p>
+        ${removeForm}
+      </section>
+      <section class="adm-split-main">
+        ${changeForm({
+          id: "apply-override-form",
+          action: `/api/admin/catalog/jobs/${jobId}/apply-override`,
+          method: "PUT",
+          confirm: "Replace the apply link for this job?",
+          submit: "Use this link",
+          cancelHref: sectionHref("jobs", `id=${encodeURIComponent(jobId)}`),
+          heading: "New apply link",
+          fields: `<label class="adm-fl" for="al-url">Apply link</label>
+            <input id="al-url" class="adm-fld" name="url" type="url" required maxlength="2000" placeholder="https://company.com/careers/role" value="${esc(ov ? (httpsUrl(ov.url) ?? "") : "")}" data-apply-check-url>
+            <label class="adm-fl" for="al-ev">Evidence: page where you found it</label>
+            <input id="al-ev" class="adm-fld" name="evidenceUrl" type="url" required maxlength="2000" placeholder="https://company.com/careers" value="${esc(ov ? (httpsUrl(ov.evidenceUrl) ?? "") : "")}" data-apply-check-ev>
+            <ul style="list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:8px;font-size:14px" data-apply-checks>
+              <li style="display:flex;gap:10px;align-items:center"><span class="adm-chip" data-apply-host-chip>Check</span><span>Both links must be https URLs (12–2000 chars) on the employer site or board host</span></li>
+              <li style="display:flex;gap:10px;align-items:center"><span class="adm-chip warn">Note</span><span>If the source link changes later, we keep your link and mark it "Needs review"</span></li>
+            </ul>`,
+        })}
+      </section>
+    </div>`;
 }
 
-function renderBoards(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams, section: string): string {
-  const rows = listRows(list);
-  const title = section === "quarantine" ? "Quarantine" : "Boards";
-  const filters = `<form class="admin-form" data-admin-filter data-admin-section="${esc(section)}">${field(`${section}-state`, "State", input(`${section}-state`, "state", `maxlength="40" value="${esc(query.get("state") ?? (section === "quarantine" ? "quarantined" : ""))}"`))}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => {
-    const id = ident(item.id) ?? "";
-    const link = id === "" ? "Hidden" : `<a href="/admin#${esc(section)}" data-admin-section="${esc(section)}" data-admin-query="${esc(`id=${id}`)}">${esc(id)}</a>`;
-    return [link, cell(item.name), cell(item.company), cell(item.platform), cell(item.state)];
-  });
-  let extra = "";
-  if (ident(query.get("id")) !== null) {
-    if (detail === undefined || !detail.ok || !isRecord(detail.value)) extra = degraded("Board detail", section);
-    else {
-      const item = detail.value;
-      const evidence = Array.isArray(item.verification) ? item.verification.filter(isRecord).slice(0, 20).map((row) => `<li>${linkHtml(row.url, clip(row.label, 80) ?? "Evidence")}</li>`).join("") : "";
-      const runs = recordRows(item.recentRuns).map((row) => [esc(ident(row.id) ?? "Hidden"), esc(when(row.at)), cell(row.outcome), countCell(row.jobsNew), countCell(row.jobsUpdated), countCell(row.jobsClosed)]);
-      const failures = recordRows(item.failures).map((row) => [cell(row.boardName), cell(row.outcome), esc(noteText(row.reason) || "Not available")]);
-      extra = `<h2>Verification evidence</h2>${evidence ? `<ul>${evidence}</ul>` : `<p>No verification evidence stored on this board.</p>`}<h2>Recent runs</h2>${table("Recent runs", ["Run", "When", "Outcome", "New", "Updated", "Closed"], runs)}<h2>Failures</h2>${table("Failures", ["Board", "Outcome", "Reason"], failures)}`;
-    }
+function renderJobsSection(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+  if (query.get("panel") === "apply-link") {
+    const jobId = ident(query.get("job")) ?? ident(query.get("id")) ?? "";
+    if (jobId) return renderApplyLinkSection(detail, jobId);
   }
-  const actions = allowed(session, "catalog.boards.quarantine") ? `${form({
-    id: `${section}-quarantine`, action: "/api/admin/catalog/boards/{id}/quarantine", confirm: "Quarantine this board? Its jobs leave the public site.", submit: "Quarantine board",
-    fields: field(`${section}-quarantine-id`, "Board id", input(`${section}-quarantine-id`, "id", 'required maxlength="80" data-path="1"')),
-  })}${form({
-    id: `${section}-release`, action: "/api/admin/catalog/boards/{id}/release", confirm: "Release this board from quarantine?", submit: "Release board",
-    fields: field(`${section}-release-id`, "Board id", input(`${section}-release-id`, "id", 'required maxlength="80" data-path="1"')),
-  })}` : "";
-  return `<h1 class="page-title">${esc(title)}</h1><p class="owner-note">${section === "quarantine" ? "A quarantined board is skipped by the crawler and its jobs stay off the public site until release." : "Board detail includes verification evidence, recent runs and failures."}</p>${filters}${rows === null ? degraded(title, section) : table(title, ["Id", "Name", "Company", "Hiring system", "State"], body)}${nextLink(section, list?.value, query)}${extra}${actions}`;
-}
+  const rows = listRows(list);
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const detailItem = pickedId && detail?.ok && isRecord(detail.value) && ident(detail.value.id) === pickedId
+    ? detail.value
+    : (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
 
-function renderReports(slot: Slot | undefined, query: URLSearchParams): string {
-  const rows = listRows(slot);
-  const filters = `<form class="admin-form" data-admin-filter data-admin-section="reports">${field("reports-status", "Status", `<select id="reports-status" name="status"><option value="">Any</option>${["open", "resolved"].map((status) => `<option value="${status}"${query.get("status") === status ? " selected" : ""}>${status}</option>`).join("")}</select>`)}<button class="btn" type="submit">Apply filters</button></form>`;
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), esc(ident(item.jobId) ?? "Hidden"), cell(item.reason), cell(item.status), cell(item.resolution), esc(noteText(item.note) || "")]);
-  const resolve = form({
-    id: "report-resolve",
-    action: "/api/admin/catalog/reports/{id}/resolve",
-    confirm: "Resolve this report?",
-    submit: "Resolve report",
-    fields: `${field("report-resolve-id", "Report id", input("report-resolve-id", "id", 'required maxlength="80" data-path="1"'))}${field("report-resolution", "Resolution", `<select id="report-resolution" name="resolution" required><option value="hidden">hidden</option><option value="override_applied">override_applied</option><option value="duplicate_hidden">duplicate_hidden</option><option value="dismissed">dismissed</option></select>`)}`,
+  const currentQueryBase = ["q", "state"].flatMap((k) => {
+    const v = query.get(k);
+    return v ? [`${encodeURIComponent(k)}=${encodeURIComponent(v)}`] : [];
   });
-  return `<h1 class="page-title">Reports</h1><p class="owner-note">Resolving uses hidden, override applied, duplicate hidden, or dismissed. A note that contains an email address is not shown. Fifty reports at a time.</p>${filters}${rows === null ? degraded("Reports", "reports") : table("Reports", ["Id", "Job", "Reason", "Status", "Resolution", "Note"], body)}${nextLink("reports", slot?.value, query)}${resolve}`;
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const qs = [...currentQueryBase, `id=${encodeURIComponent(id)}`].join("&");
+    const isHidden = item.state === "hidden";
+    const selected = pickedId === id;
+    return `<tr${selected ? ' data-selected="1"' : ""}>
+      <td><input type="checkbox" name="bulkPick" value="${esc(id)}" aria-label="Select ${cell(item.title)}" data-bulk-pick></td>
+      <td><a href="${sectionHref("jobs", qs)}" data-admin-section="jobs" data-admin-query="${esc(qs)}" style="color:var(--text);font-weight:500">${cell(item.title)}</a></td>
+      <td style="color:var(--muted)">${cell(item.company)}</td>
+      <td>${stateChip(item.state)}</td>
+      <td class="adm-table-actions">
+        <a class="adm-rowbtn" href="${sectionHref("jobs", qs)}" data-admin-section="jobs" data-admin-query="${esc(qs)}">${isHidden ? "Restore" : "Hide"}</a>
+        ${allowed(session, "catalog.apply_override") ? `<a class="adm-rowbtn" href="${sectionHref("jobs", `job=${encodeURIComponent(id)}&panel=apply-link`)}" data-admin-section="jobs" data-admin-query="${esc(`job=${id}&panel=apply-link`)}">Apply link</a>` : ""}
+      </td>
+    </tr>`;
+  }).join("");
+
+  let sideHtml = emptyCard("Select a job", "Pick a row to hide or restore it, or inspect reports and apply links.", "No job picked");
+  if (detailItem) {
+    const id = ident(detailItem.id) ?? "";
+    const isHidden = detailItem.state === "hidden";
+    const mod = isRecord(detailItem.moderation) ? detailItem.moderation : null;
+    const hideBtn = allowed(session, "catalog.jobs.hide")
+      ? changeForm({
+        id: "job-mod-form",
+        action: `/api/admin/catalog/jobs/${id}/${isHidden ? "restore" : "hide"}`,
+        confirm: isHidden ? "Restore this job to the public site?" : "Hide this job from the public site?",
+        undoAction: `/api/admin/catalog/jobs/${id}/${isHidden ? "hide" : "restore"}`,
+        undoLabel: "Undo",
+        submit: isHidden ? "Restore job" : "Hide job",
+        fields: `<p class="adm-eb" style="margin-bottom:8px">${isHidden ? "RESTORE JOB" : "HIDE JOB"}</p>
+          <h2 class="adm-h1" style="font-size:22px;line-height:1.2">${cell(detailItem.title)}</h2>
+          <p class="adm-lbl" style="margin:6px 0 14px">${cell(detailItem.company)}</p>
+          <p class="adm-subcard" style="font-size:14px;line-height:1.5">${isHidden ? "It returns to Browse, For you, its job page and alerts if the job is still open." : "It leaves Browse, For you, its job page, alerts and the outage copy. Trackers keep their saved snapshot. You can restore it any time."}</p>
+          ${mod?.reason ? `<p class="adm-hint" style="margin-top:8px">Last reason: ${esc(noteText(mod.reason) || "Recorded")}</p>` : ""}`,
+        extraButtons: allowed(session, "catalog.apply_override")
+          ? `<a class="adm-btn" href="${sectionHref("jobs", `job=${encodeURIComponent(id)}&panel=apply-link`)}" data-admin-section="jobs" data-admin-query="${esc(`job=${id}&panel=apply-link`)}">Apply link</a>`
+          : "",
+      })
+      : `<section class="adm-card"><h2 class="adm-h1" style="font-size:22px">${cell(detailItem.title)}</h2><p class="adm-lbl" style="margin-top:6px">${cell(detailItem.company)}</p></section>`;
+    sideHtml = hideBtn;
+  }
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Jobs</h1>
+    <p class="adm-lead">Hide a job, restore it, or point its Apply button at the right page.</p>
+    <div class="adm-split">
+      <section class="adm-split-main">
+        <form class="adm-filters" data-admin-filter data-admin-section="jobs">
+          <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="jq">Search jobs</label><input id="jq" class="adm-fld" name="q" maxlength="80" placeholder="Search by title or company" value="${esc(query.get("q") ?? "")}"></div>
+          <div class="adm-filter-item"><label class="adm-fl-sm" for="jst">Status</label><select id="jst" class="adm-fld" name="state">${[["", "All statuses"], ["visible", "Published"], ["hidden", "Hidden"], ["quarantined", "Quarantined"], ["needs_review", "Needs review"]].map(([v, l]) => `<option value="${v}"${(query.get("state") ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+          <button type="submit" class="adm-btn pri">Show</button>
+        </form>
+        ${rows === null ? degradedBlock("Jobs", "jobs") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col"><span class="adm-sr">Select</span></th><th scope="col">JOB</th><th scope="col">COMPANY</th><th scope="col">STATUS</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="5" style="color:var(--muted)">No matching jobs.</td></tr>'}</tbody>
+        </table></div>
+        <div class="adm-actions" style="justify-content:space-between;margin-top:12px">
+          <p class="adm-hint" style="margin:0">Showing ${rows.length} jobs · tick rows to propose a bulk change.</p>
+          ${allowed(session, "catalog.bulk.propose") ? '<button type="button" class="adm-btn" data-bulk-send hidden>Use in Bulk changes</button>' : ""}
+        </div>${pager("jobs", list?.value, query)}`}
+      </section>
+      <aside class="adm-split-side" aria-label="Hide or restore job">${sideHtml}</aside>
+    </div>`;
 }
 
-function renderStaged(slot: Slot | undefined): string {
+function renderBoardsSection(list: Slot | undefined, detail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+  const rows = listRows(list);
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const detailItem = pickedId && detail?.ok && isRecord(detail.value) && ident(detail.value.id) === pickedId ? detail.value : null;
+  const listRow = (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const qs = `${query.get("state") ? `state=${encodeURIComponent(query.get("state")!)}&` : ""}id=${encodeURIComponent(id)}`;
+    const sel = pickedId === id;
+    return `<tr${sel ? ' data-selected="1"' : ""} data-board-filter-row="${esc(`${String(item.company ?? "")} ${String(item.name ?? "")} ${String(item.platform ?? "")}`.toLowerCase())}">
+      <td><a href="${sectionHref("boards", qs)}" data-admin-section="boards" data-admin-query="${esc(qs)}" style="color:var(--text);font-weight:500">${cell(item.company)}</a><span class="adm-hint" style="display:block">${cell(item.name)}</span></td>
+      <td style="color:var(--muted)">${cell(item.platform)}</td>
+      <td>${stateChip(item.state)}</td>
+    </tr>`;
+  }).join("");
+
+  let sideHtml = emptyCard("Select a board", "Pick a board on the left to inspect its last runs or quarantine state.", "No board selected");
+  if (listRow || detailItem) {
+    const src = detailItem ?? listRow!;
+    const id = ident(src.id) ?? "";
+    const isQuarantined = src.state === "quarantined";
+    const runsArr = recordRows(detailItem?.recentRuns).slice(0, 6).reverse();
+    const bars = runsArr.length > 0
+      ? runsArr.map((r) => `<span class="adm-run-dot ${r.outcome === "failed" ? "bad" : "ok"}" title="Run ${esc(ident(r.id) ?? "")}: ${esc(String(r.outcome ?? ""))}"></span>`).join("")
+      : `<span class="adm-lbl">No recent runs stored for this board yet.</span>`;
+    const verify = recordRows(detailItem?.verification);
+    const boardLink = verify[0] ? `<a class="adm-btn" href="${esc(httpsUrl(verify[0].url) ?? "#")}" rel="noopener noreferrer">Open the board's site</a>` : "";
+    const quarAction = allowed(session, "catalog.boards.quarantine")
+      ? `<button type="button" class="adm-btn" data-open-form="board-quar-form">${isQuarantined ? "Release from quarantine" : "Quarantine board…"}</button>
+         ${changeForm({
+           id: "board-quar-form",
+           action: `/api/admin/catalog/boards/${id}/${isQuarantined ? "release" : "quarantine"}`,
+           confirm: isQuarantined ? "Release this board from quarantine?" : "Quarantine this board? Its jobs leave the site.",
+           undoAction: `/api/admin/catalog/boards/${id}/${isQuarantined ? "quarantine" : "release"}`,
+           submit: isQuarantined ? "Release board" : "Quarantine board",
+           hidden: true,
+           cancelAttr: 'data-close-form="board-quar-form"',
+           fields: "",
+         })}`
+      : "";
+    sideHtml = `<section class="adm-card" style="padding:22px">
+      <p class="adm-lbl">${cell(src.platform)}</p>
+      <h2 class="adm-h1" style="font-size:24px;margin:6px 0 6px">${cell(src.company)}</h2>
+      ${stateChip(src.state)}
+      <p class="adm-fl">Last 6 runs</p>
+      <div class="adm-run-dots">${bars}</div>
+      <p class="adm-hint">Oldest to newest · orange = failed</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:18px">
+        ${allowed(session, "crawl.retry") ? `<a class="adm-btn" href="/admin/sections/requests?boardId=${esc(id)}" data-admin-section="requests" data-admin-query="boardId=${esc(id)}">Retry this board</a>` : ""}
+        ${quarAction}
+        ${boardLink}
+      </div>
+    </section>`;
+  }
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Boards</h1>
+    <p class="adm-lead">Every hiring-system board we crawl. Pick one to see its recent runs or quarantine it.</p>
+    <div class="adm-filters">
+      <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="bq">Search loaded boards</label><input id="bq" class="adm-fld" data-board-client-filter placeholder="Filter by company or board name"></div>
+      <form class="adm-filters" style="margin:0" data-admin-filter data-admin-section="boards">
+        <div class="adm-filter-item"><label class="adm-fl-sm" for="bst">Status</label><select id="bst" class="adm-fld" name="state">${[["", "Any status"], ["active", "Active"], ["disabled", "Disabled"], ["quarantined", "Quarantined"]].map(([v, l]) => `<option value="${v}"${(query.get("state") ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+        <button type="submit" class="adm-btn pri">Show</button>
+      </form>
+    </div>
+    ${rows === null ? degradedBlock("Boards", "boards") : `<div class="adm-split">
+      <section class="adm-split-main"><div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th scope="col">COMPANY</th><th scope="col">HIRING SYSTEM</th><th scope="col">STATUS</th></tr></thead>
+        <tbody>${tableRows || '<tr><td colspan="3" style="color:var(--muted)">No matching boards.</td></tr>'}</tbody>
+      </table></div>${pager("boards", list?.value, query)}</section>
+      <aside class="adm-split-side" aria-label="Board detail">${sideHtml}</aside>
+    </div>`}`;
+}
+
+function renderReportsSection(list: Slot | undefined, jobDetail: Slot | undefined, query: URLSearchParams): string {
+  const rows = listRows(list);
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const picked = (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
+  const jobInfo = jobDetail?.ok && isRecord(jobDetail.value) ? jobDetail.value : null;
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const jobId = ident(item.jobId) ?? "—";
+    const qs = `${query.get("status") ? `status=${encodeURIComponent(query.get("status")!)}&` : ""}id=${encodeURIComponent(id)}`;
+    return `<tr${pickedId === id ? ' data-selected="1"' : ""}>
+      <td>${stateChip(item.reason)}</td>
+      <td><a href="${sectionHref("reports", qs)}" data-admin-section="reports" data-admin-query="${esc(qs)}" style="color:var(--text);font-weight:500">Job #${esc(jobId)}</a></td>
+      <td>${stateChip(item.status)}</td>
+    </tr>`;
+  }).join("");
+
+  let sideHtml = emptyCard("No open reports", "When a user reports a job, it shows here with their reason. You get a count in the menu.", "Nothing to review");
+  if (picked) {
+    const id = ident(picked.id) ?? "";
+    const jobId = ident(picked.jobId) ?? "";
+    const note = noteText(picked.note);
+    const title = jobInfo && ident(jobInfo.id) === jobId ? cell(jobInfo.title) : `Job #${jobId}`;
+    const company = jobInfo && ident(jobInfo.id) === jobId ? cell(jobInfo.company) : "Catalog job";
+    const outcomes = [
+      ["hidden", "Hide the job", "It leaves the site; trackers keep their snapshot."],
+      ["override_applied", "Fix the apply link", "Use after updating the apply link override."],
+      ["duplicate_hidden", "Hide as a duplicate", "Hides this duplicate copy."],
+      ["dismissed", "Dismiss", "Nothing changes on the site."],
+    ].map(([val, t, d], idx) => `<label class="adm-radio-card"><input type="radio" name="resolution" value="${val}"${idx === 0 ? " checked" : ""}><span><strong style="display:block">${t}</strong><span style="color:var(--muted);font-size:13px">${d}</span></span></label>`).join("");
+
+    sideHtml = `<section class="adm-card" style="padding:22px">
+      ${stateChip(picked.reason)}
+      <h2 class="adm-h1" style="font-size:22px;margin:10px 0 4px">${esc(title)}</h2>
+      <p class="adm-lbl">${esc(company)} · <a href="/admin/sections/jobs?id=${esc(jobId)}" data-admin-section="jobs" data-admin-query="id=${esc(jobId)}">Open in Jobs</a>${jobId ? ` · <a href="/admin/sections/jobs?job=${esc(jobId)}&panel=apply-link" data-admin-section="jobs" data-admin-query="job=${esc(jobId)}&panel=apply-link">Apply link</a>` : ""}</p>
+      ${note ? `<p class="adm-subcard" style="margin-top:14px;font-size:14px">“${esc(note)}”</p>` : ""}
+      ${picked.status === "open" ? `<div style="margin-top:14px">${changeForm({
+        id: "report-resolve-form",
+        action: `/api/admin/catalog/reports/${id}/resolve`,
+        confirm: "Resolve this report with the chosen outcome?",
+        submit: "Resolve",
+        fields: `<fieldset style="border:0;padding:0;margin:0"><legend class="adm-fl" style="margin:0 0 8px">Outcome</legend>${outcomes}</fieldset>`,
+      })}</div>` : `<p class="adm-lbl" style="margin-top:14px">Resolved as ${cell(picked.resolution)}</p>`}
+    </section>`;
+  }
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Reports</h1>
+    <p class="adm-lead">Jobs that users flagged. Pick one, check the job, and resolve it. The user is not told who resolved it.</p>
+    <form class="adm-filters" data-admin-filter data-admin-section="reports">
+      <div class="adm-filter-item"><label class="adm-fl-sm" for="rep-st">Status</label><select id="rep-st" class="adm-fld" name="status">${[["", "Any status"], ["open", "Open"], ["resolved", "Resolved"]].map(([v, l]) => `<option value="${v}"${(query.get("status") ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <button type="submit" class="adm-btn pri">Show</button>
+    </form>
+    ${rows === null ? degradedBlock("Reports", "reports") : `<div class="adm-split">
+      <section class="adm-split-main"><div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th scope="col">REASON</th><th scope="col">JOB</th><th scope="col">STATUS</th></tr></thead>
+        <tbody>${tableRows || '<tr><td colspan="3" style="color:var(--muted)">No reports in this queue.</td></tr>'}</tbody>
+      </table></div>${pager("reports", list?.value, query)}</section>
+      <aside class="adm-split-side" aria-label="Resolve report">${sideHtml}</aside>
+    </div>`}`;
+}
+
+function renderQuarantineSection(list: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+  const rows = listRows(list);
+  const pickedId = ident(query.get("id")) ?? (rows && rows[0] ? ident(rows[0].id) : null);
+  const picked = (rows ?? []).find((r) => ident(r.id) === pickedId) ?? null;
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const qs = `id=${encodeURIComponent(id)}`;
+    return `<tr${pickedId === id ? ' data-selected="1"' : ""}>
+      <td><strong style="font-weight:500">${cell(item.company)}</strong><span class="adm-hint" style="display:block">${cell(item.platform)} · ${cell(item.name)}</span></td>
+      <td>${stateChip(item.state)}</td>
+      <td class="adm-table-actions">${allowed(session, "catalog.boards.quarantine") ? `<a class="adm-rowbtn" href="${sectionHref("quarantine", qs)}" data-admin-section="quarantine" data-admin-query="${esc(qs)}">Release</a>` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const releasePanel = picked && allowed(session, "catalog.boards.quarantine")
+    ? changeForm({
+      id: "quarantine-release-form",
+      action: `/api/admin/catalog/boards/${ident(picked.id) ?? ""}/release`,
+      confirm: "Release this board from quarantine?",
+      undoAction: `/api/admin/catalog/boards/${ident(picked.id) ?? ""}/quarantine`,
+      submit: "Release board",
+      heading: `Release ${cell(picked.company)} · ${cell(picked.platform)}?`,
+      effect: "The next crawl reads this board again. Its held-back jobs return only if they are still open and pass the usual checks.",
+      fields: "",
+    })
+    : "";
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Quarantine</h1>
+    <p class="adm-lead">Boards we skip on purpose. The crawler leaves them alone and their jobs stay off the site until you release them.</p>
+    ${rows === null ? degradedBlock("Quarantine", "quarantine") : rows.length === 0 ? emptyCard("No quarantined boards", "All active boards are being crawled normally.", "Nothing in quarantine") : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">BOARD</th><th scope="col">STATUS</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+      <tbody>${tableRows}</tbody>
+    </table></div>${pager("quarantine", list?.value, query)}<div style="margin-top:20px;max-width:640px">${releasePanel}</div>`}`;
+}
+
+function renderStagedSection(slot: Slot | undefined): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), cell(item.company), cell(item.platform), linkHtml(item.url, "Source"), linkHtml(item.evidenceUrl, "Evidence"), cell(item.status)]);
-  const create = form({
-    id: "staged-create",
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const status = String(item.status ?? "");
+    const statusHtml = status === "submitted"
+      ? `<a href="/admin/sections/approvals" data-admin-section="approvals" class="adm-chip warn">Waiting approval</a>`
+      : stateChip(status);
+    return `<tr>
+      <td style="font-weight:500">${cell(item.company)}</td>
+      <td style="color:var(--muted)">${cell(item.platform)} · ${linkHtml(item.url, "Board")}</td>
+      <td>${statusHtml}</td>
+      <td class="adm-table-actions">${status === "staged" ? `<button type="button" class="adm-rowbtn" data-staged-submit-pick="${esc(id)}">Send for approval</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const proposeForm = changeForm({
+    id: "staged-create-form",
     action: "/api/admin/catalog/staged-sources",
-    submit: "Stage source",
-    fields: `${field("staged-company", "Company", input("staged-company", "company", 'required maxlength="200"'))}${field("staged-platform", "Hiring system", input("staged-platform", "platform", 'required maxlength="40"'))}${field("staged-domain", "Employer domain", input("staged-domain", "domain", 'maxlength="200" data-optional="1"'))}${field("staged-url", "Board URL", input("staged-url", "url", 'type="url" maxlength="2000" data-optional="1"'))}${field("staged-token", "Token", input("staged-token", "token", 'maxlength="200" data-optional="1"'))}${field("staged-tenant", "Workday tenant", input("staged-tenant", "tenant", 'maxlength="80" data-optional="1"'))}${field("staged-site", "Workday site", input("staged-site", "site", 'maxlength="120" data-optional="1"'))}${field("staged-wd", "Workday cluster", input("staged-wd", "wd", 'maxlength="16" data-optional="1"'))}${field("staged-evidence", "Evidence URL", input("staged-evidence", "evidenceUrl", 'type="url" required maxlength="2000"'))}`,
+    submit: "Send for approval",
+    heading: "Propose a board",
+    extraButtons: `<button type="button" class="adm-btn" data-staged-save-draft>Save draft</button>`,
+    fields: `<label class="adm-fl" for="sg-co">Company</label><input id="sg-co" class="adm-fld" name="company" required maxlength="200">
+      <label class="adm-fl" for="sg-sys">Hiring system</label><select id="sg-sys" class="adm-fld" name="platform" data-staged-platform>${STAGED_PLATFORMS.map((p) => `<option value="${p}">${p}</option>`).join("")}</select>
+      <label class="adm-fl" for="sg-board">Board address</label><input id="sg-board" class="adm-fld" name="url" type="url" maxlength="2000" data-optional="1" placeholder="https://boards.greenhouse.io/company">
+      <label class="adm-fl" for="sg-ev">Evidence: the company's careers page that links to it</label><input id="sg-ev" class="adm-fld" name="evidenceUrl" type="url" required maxlength="2000" placeholder="https://company.com/careers">
+      <details style="margin-top:12px"><summary class="adm-linkbtn" style="display:inline-flex;align-items:center">Workday / token fields (when needed)</summary>
+        <label class="adm-fl" for="sg-tok">Token</label><input id="sg-tok" class="adm-fld" name="token" maxlength="200" data-optional="1">
+        <label class="adm-fl" for="sg-dom">Employer domain (optional)</label><input id="sg-dom" class="adm-fld" name="domain" maxlength="200" data-optional="1">
+        <label class="adm-fl" for="sg-ten">Workday tenant</label><input id="sg-ten" class="adm-fld" name="tenant" maxlength="80" data-optional="1">
+        <label class="adm-fl" for="sg-site">Workday site</label><input id="sg-site" class="adm-fld" name="site" maxlength="120" data-optional="1">
+        <label class="adm-fl" for="sg-wd">Workday cluster</label><input id="sg-wd" class="adm-fld" name="wd" maxlength="16" data-optional="1" placeholder="wd5">
+      </details>`,
   });
-  const submit = form({
-    id: "staged-submit",
+
+  const submitExistingPanel = changeForm({
+    id: "staged-submit-form",
     action: "/api/admin/catalog/staged-sources/{id}/submit",
-    confirm: "Submit this source for owner approval?",
-    submit: "Submit for enrollment",
-    fields: field("staged-submit-id", "Staged source id", input("staged-submit-id", "id", 'required maxlength="80" data-path="1"')),
+    confirm: "Send this staged source to Approvals for owner review?",
+    submit: "Send for approval",
+    hidden: true,
+    cancelAttr: 'data-close-form="staged-submit-form"',
+    heading: "Submit draft board for approval",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
   });
-  return `<h1 class="page-title">Staged sources</h1><p class="owner-note">Give the company, hiring system and an https evidence URL, plus a board URL or a token. Workday also needs the tenant and cluster, such as wd5. The employer domain defaults to the evidence host. Submitting a staged row creates an enrollment approval. The crawler creates the board when a crawl reaches that identity. Fifty at a time.</p>${rows === null ? degraded("Staged sources", "staged") : table("Staged sources", ["Id", "Company", "Hiring system", "URL", "Evidence", "Status"], body)}${nextLink("staged", slot?.value, new URLSearchParams())}${create}${submit}`;
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Staged sources</h1>
+    <p class="adm-lead">Propose a new hiring-system board for a company we miss. The crawler never touches it until the owner approves it.</p>
+    <div class="adm-split">
+      <section class="adm-split-form">${proposeForm}</section>
+      <section class="adm-split-main">
+        <h2 class="adm-h2" style="margin-bottom:12px">Proposed boards</h2>
+        ${rows === null ? degradedBlock("Staged sources", "staged") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">COMPANY</th><th scope="col">BOARD</th><th scope="col">STATUS</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="4" style="color:var(--muted)">No staged sources yet.</td></tr>'}</tbody>
+        </table></div>`}
+        <div style="margin-top:16px">${submitExistingPanel}</div>
+      </section>
+    </div>`;
 }
 
-function renderBulk(): string {
-  return `<h1 class="page-title">Bulk proposals</h1><p class="owner-note">Hide, restore, quarantine or release up to 500 targets. This creates an approval. It does not change the catalog by itself.</p>${form({
-    id: "bulk",
-    action: "/api/admin/catalog/bulk",
-    confirm: "Submit this bulk change for owner approval?",
-    submit: "Propose bulk change",
-    fields: `${field("bulk-action", "Action", `<select id="bulk-action" name="action" required><option value="hide">hide</option><option value="restore">restore</option><option value="quarantine">quarantine</option><option value="release">release</option></select>`)}${field("bulk-targets", "Targets, one id per line", `<textarea id="bulk-targets" name="targets" required rows="6" maxlength="20000" aria-describedby="bulk-targets-hint"></textarea><p id="bulk-targets-hint" class="owner-note">Up to 500 ids.</p>`)}`,
-  })}`;
+function renderBulkSection(query: URLSearchParams): string {
+  const preTargets = query.get("targets") ?? "";
+  const preAction = query.get("action") ?? "hide";
+  const acts = [
+    ["hide", "Hide jobs"],
+    ["restore", "Restore hidden jobs"],
+    ["quarantine", "Quarantine boards"],
+    ["release", "Release boards"],
+  ].map(([val, label]) => `<label class="adm-check"><input type="radio" name="action" value="${val}"${preAction === val ? " checked" : ""}><span>${label}</span></label>`).join("");
+
+  return `<p class="adm-eb">CATALOG</p>
+    <h1 class="adm-h1">Bulk changes</h1>
+    <p class="adm-lead">Change up to 500 jobs or boards at once. You see what will be queued first; the owner approves before anything runs.</p>
+    <form id="bulk-form" class="adm-split" data-admin-write data-method="POST" action="/api/admin/catalog/bulk" data-confirm="Send these changes to Approvals for owner review?">
+      <section class="adm-card adm-split-form" style="padding:22px">
+        <div data-form-alert class="adm-alert err" role="alert" hidden></div>
+        <fieldset style="border:0;padding:0;margin:0"><legend class="adm-h2" style="font-size:15px;margin-bottom:6px">1 · What to do</legend>${acts}</fieldset>
+        <label class="adm-fl" for="bk-list" style="font-size:15px;margin-top:18px">2 · Which jobs or boards</label>
+        <textarea id="bk-list" class="adm-fld adm-mono" style="min-height:120px;font-size:13px" name="targets" required maxlength="20000" placeholder="Paste job URLs or numeric ids, one per line" data-bulk-input>${esc(preTargets)}</textarea>
+        <p class="adm-hint">One link or numeric id per line, or <a href="/admin/sections/jobs" data-admin-section="jobs">pick rows in Jobs</a>.</p>
+        ${reasonControl("bk")}
+      </section>
+      <section class="adm-card adm-split-main" style="padding:24px">
+        <h2 class="adm-h2">3 · Check before sending</h2>
+        <div class="adm-tiles-3" style="margin:16px 0">
+          <div class="adm-subcard"><p class="adm-lbl">Valid targets</p><p class="adm-num sm" data-bulk-valid>0</p></div>
+          <div class="adm-subcard"><p class="adm-lbl">Duplicates skipped</p><p class="adm-num sm" style="color:var(--muted)" data-bulk-dup>0</p></div>
+          <div class="adm-subcard"><p class="adm-lbl">Unrecognized</p><p class="adm-num sm adm-card-warn-num" data-bulk-bad>0</p></div>
+        </div>
+        <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px" data-bulk-preview>
+          <div style="padding:12px 14px;color:var(--muted)">Paste links or ids on the left to preview the request.</div>
+        </div>
+        <button type="submit" class="adm-btn pri" style="margin-top:18px" data-bulk-submit>Send changes for approval</button>
+        <p class="adm-hint" style="margin-top:8px">The owner sees this exact list in Approvals.</p>
+      </section>
+    </form>`;
 }
 
-function renderCrawl(slot: Slot | undefined): string {
-  if (slot === undefined || !slot.ok || !isRecord(slot.value)) {
-    return `<h1 class="page-title">Live progress</h1>${degraded("Live progress", "crawl")}`;
+function renderRunDetail(runSlot: Slot | undefined, runId: string): string {
+  if (!runSlot?.ok || !isRecord(runSlot.value)) {
+    return `<p class="adm-eb"><a href="/admin/sections/runs" data-admin-section="runs">PROGRESS AND RUNS</a> / RUN ${esc(runId)}</p><h1 class="adm-h1">Run ${esc(runId)}</h1>${degradedBlock(`Run ${runId}`, "runs")}`;
   }
-  const item = slot.value;
-  const rows = [
-    ["Running", boolCell(item.running)],
-    ["Paused", boolCell(item.paused)],
-    ["Boards done", esc(typeof item.boardsDone === "number" ? String(item.boardsDone) : "Not available")],
-    ["Boards total", esc(typeof item.boardsTotal === "number" ? String(item.boardsTotal) : "Not available")],
-    ["Activity", esc(item.activity == null ? "Not available" : when(item.activity))],
-    ["Updated", esc(when(item.updatedAt))],
-  ];
-  return `<h1 class="page-title">Live progress</h1><p class="owner-note">This is the catalog lease and current activity. The admin site never contacts the crawl host.</p>${table("Live progress", ["Field", "Value"], rows.map(([label, value]) => [esc(label ?? ""), value ?? ""]))}`;
+  const run = runSlot.value;
+  const pub = isRecord(run.published) ? run.published : {};
+  const nw = numVal(pub.new) ?? 0;
+  const upd = numVal(pub.updated) ?? 0;
+  const cls = numVal(pub.closed) ?? 0;
+  const boards = recordRows(run.boards);
+  const failuresMeta = recordRows(run.failures);
+  const failByName = new Map<string, string>();
+  for (const f of failuresMeta) {
+    const id = ident(f.boardId);
+    const name = clip(f.boardName, 160);
+    if (id && name) failByName.set(name.toLowerCase(), id);
+  }
+  const failedBoards = boards.filter((b) => b.outcome === "failed");
+  const okBoards = boards.filter((b) => b.outcome !== "failed").length;
+  const dur = durationLabel(run.startedAt, run.finishedAt);
+
+  const failRows = failedBoards.map((b) => {
+    const label = `${String(b.company ?? "")} ${String(b.board ?? "")}`.trim().toLowerCase();
+    const bid = failByName.get(label) ?? "";
+    const retryCell = bid
+      ? `<a class="adm-rowbtn" href="/admin/sections/requests?boardId=${esc(bid)}" data-admin-section="requests" data-admin-query="boardId=${esc(bid)}">Retry</a>`
+      : `<a class="adm-rowbtn" href="/admin/sections/requests" data-admin-section="requests">Retry</a>`;
+    return `<tr>
+      <td><strong style="font-weight:500">${cell(b.company || b.board)}</strong><span class="adm-hint" style="display:block">${cell(b.platform)}</span></td>
+      <td style="max-width:420px">${esc(noteText(b.reason) || "No error text recorded.")}</td>
+      <td class="adm-table-actions">${retryCell}</td>
+    </tr>`;
+  }).join("");
+
+  return `<p class="adm-eb"><a href="/admin/sections/runs" data-admin-section="runs">PROGRESS AND RUNS</a> / RUN ${esc(runId)}</p>
+    <h1 class="adm-h1">Run ${esc(runId)} · ${esc(when(run.startedAt))}</h1>
+    <p class="adm-lead">Finished ${esc(when(run.finishedAt))}${dur !== "—" ? ` after ${dur}` : ""}. Status: ${cell(run.status)}.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;margin-bottom:24px">
+      <div class="adm-subcard"><p class="adm-lbl">Boards OK</p><p class="adm-num sm">${okBoards}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">Failed</p><p class="adm-num sm${failedBoards.length > 0 ? " adm-card-warn-num" : ""}">${failedBoards.length}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">New jobs</p><p class="adm-num sm adm-card-ok-num">+${nw}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">Updated</p><p class="adm-num sm">${upd}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">Closed</p><p class="adm-num sm" style="color:var(--muted)">${cls}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">Took</p><p class="adm-num sm">${esc(dur)}</p></div>
+    </div>
+    <div class="adm-tabs" role="tablist" aria-label="Run details">
+      <button type="button" role="tab" aria-selected="true" class="adm-tab">Failed boards · ${failedBoards.length}</button>
+      <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=new" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=new">New · ${nw}</a>
+      <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=updated" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=updated">Updated · ${upd}</a>
+      <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=closed" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=closed">Closed · ${cls}</a>
+    </div>
+    <div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">BOARD</th><th scope="col">WHAT WENT WRONG</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+      <tbody>${failRows || '<tr><td colspan="3" style="color:var(--muted)">No failed boards in this run.</td></tr>'}</tbody>
+    </table></div>
+    <p class="adm-hint" style="margin-top:12px">A failed board never removes its jobs. Jobs close only when a good run no longer lists them.</p>`;
 }
 
-function runRows(rows: Record<string, unknown>[]): string[][] {
-  return rows.map((item) => {
+function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefined, summary: AdminSummary | null, session: AdminSession, query: URLSearchParams, runDetail: Slot | undefined): string {
+  const requestedRun = ident(query.get("run"));
+  if (requestedRun) return renderRunDetail(runDetail, requestedRun);
+
+  const st = statusSlot?.ok && isRecord(statusSlot.value) ? statusSlot.value : null;
+  const runs = listRows(runsSlot);
+  const running = st?.running === true;
+  const paused = st?.paused === true;
+  const scheduleLine = summary?.crawlScheduleIst && summary.crawlScheduleIst.length > 0
+    ? `Crawls run at ${summary.crawlScheduleIst.join(", ")} IST on the crawl server. `
+    : "The crawler runs on schedule on the crawl server. ";
+  const next = nextScheduledCrawlIst(summary?.crawlScheduleIst, Date.now());
+  const stateHeading = running
+    ? `Running · ${numVal(st?.boardsDone) ?? 0} of ${numVal(st?.boardsTotal) ?? 0} boards`
+    : paused
+      ? "Paused · scheduled crawls are off"
+      : next
+        ? `Idle · next crawl at ${next} IST`
+        : "Idle";
+  const lastEnd = st?.updatedAt ? `Last run update ${shortTime(st.updatedAt)} IST · ` : "";
+
+  const tableRows = (runs ?? []).map((item) => {
     const id = ident(item.id) ?? "";
-    const published = isRecord(item.published)
-      ? `${countCell(item.published.new)} new · ${countCell(item.published.updated)} updated · ${countCell(item.published.closed)} closed`
-      : "Not available";
-    const failures = Array.isArray(item.failures) ? String(item.failures.length) : "Not available";
-    const link = id === "" ? "Hidden" : esc(id);
-    return [link, esc(when(item.startedAt)), esc(when(item.finishedAt)), cell(item.status), esc(published), esc(failures)];
-  });
+    const pub = isRecord(item.published) ? item.published : {};
+    const nw = numVal(pub.new) ?? 0;
+    const upd = numVal(pub.updated) ?? 0;
+    const cls = numVal(pub.closed) ?? 0;
+    const fails = Array.isArray(item.failures) ? item.failures.length : 0;
+    return `<tr>
+      <td><a href="/admin/sections/runs?run=${esc(id)}" data-admin-section="runs" data-admin-query="run=${esc(id)}" class="adm-mono">#${esc(id)}</a></td>
+      <td>${esc(when(item.startedAt))}</td>
+      <td class="adm-mono">${esc(durationLabel(item.startedAt, item.finishedAt))}</td>
+      <td class="adm-mono${fails > 0 ? " adm-card-warn-num" : ""}" style="${fails > 0 ? "font-weight:600" : "color:var(--muted)"}">${fails}</td>
+      <td class="adm-mono adm-card-ok-num">+${COUNTS.format(nw)}</td>
+      <td class="adm-mono">${COUNTS.format(upd)}</td>
+      <td class="adm-mono" style="color:var(--muted)">${COUNTS.format(cls)}</td>
+      <td>${stateChip(item.status)}</td>
+    </tr>`;
+  }).join("");
+
+  return `<p class="adm-eb">CRAWL</p>
+    <h1 class="adm-h1">Progress and runs</h1>
+    <p class="adm-lead">${esc(scheduleLine)}Requests you make here wait for the crawler to pick them up.</p>
+    ${st === null ? degradedBlock("Live crawl status", "runs") : `<section class="adm-card" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding:22px 24px;margin-bottom:28px">
+      <div>
+        <p class="adm-h2">${esc(stateHeading)}</p>
+        <p class="adm-lbl" style="margin-top:4px">${esc(lastEnd)}${paused ? "Scheduled crawls are paused" : "Scheduled crawls are on"}</p>
+      </div>
+      <div class="adm-actions" style="margin-top:0">
+        ${allowed(session, "crawl.retry") ? '<a class="adm-btn" href="/admin/sections/requests" data-admin-section="requests">Retry one board</a>' : ""}
+        ${allowed(session, "crawl.stop") ? (running ? '<a class="adm-btn" href="/admin/sections/requests?type=graceful_stop" data-admin-section="requests" data-admin-query="type=graceful_stop">Stop gracefully</a>' : '<button type="button" class="adm-btn" disabled>Stop gracefully</button>') : ""}
+        ${allowed(session, "controls.write") ? `<a class="adm-btn" href="/admin/sections/controls" data-admin-section="controls">${paused ? "Resume scheduled crawls" : "Pause scheduled crawls"}</a>` : ""}
+      </div>
+    </section>`}
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px"><h2 class="adm-h2">Recent runs</h2><span class="adm-hint">Times in IST</span></div>
+    ${runs === null ? degradedBlock("Crawl runs", "runs") : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">RUN</th><th scope="col">STARTED</th><th scope="col">TOOK</th><th scope="col">FAILED</th><th scope="col">NEW</th><th scope="col">UPDATED</th><th scope="col">CLOSED</th><th scope="col">STATUS</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="8" style="color:var(--muted)">No crawl runs recorded yet.</td></tr>'}</tbody>
+    </table></div>
+    <p class="adm-hint" style="margin-top:12px">Open a run to see each failed board, its error and a Retry button. Retries: 3 per board per day.</p>
+    ${pager("runs", runsSlot?.value, query)}`;
 }
 
-function renderRuns(slot: Slot | undefined, query: URLSearchParams): string {
-  const rows = listRows(slot);
-  return `<h1 class="page-title">Runs</h1><p class="owner-note">Each run records published changes and board failures.</p>${rows === null ? degraded("Runs", "runs") : table("Crawl runs", ["Id", "Started", "Finished", "Status", "Published", "Failures"], runRows(rows))}${nextLink("runs", slot?.value, query)}`;
-}
-
-function renderFailures(slot: Slot | undefined): string {
-  const rows = listRows(slot);
-  const flat: string[][] = [];
-  for (const run of rows ?? []) {
-    const failures = Array.isArray(run.failures) ? run.failures.filter(isRecord) : [];
-    for (const failure of failures.slice(0, 50)) {
-      flat.push([esc(ident(run.id) ?? "Hidden"), esc(failure.boardId == null ? "Not available" : ident(failure.boardId) ?? "Hidden"), cell(failure.boardName), esc(noteText(failure.reason) || "Not available")]);
+function renderFailuresSection(runsSlot: Slot | undefined, session: AdminSession): string {
+  const runs = (listRows(runsSlot) ?? []).slice(0, 6);
+  const byBoard = new Map<string, { boardId: string; boardName: string; reason: string; dots: boolean[]; count: number }>();
+  const chronological = [...runs].reverse();
+  for (let i = 0; i < chronological.length; i++) {
+    const run = chronological[i]!;
+    const fails = recordRows(run.failures);
+    for (const f of fails) {
+      const id = ident(f.boardId) ?? "";
+      const name = clip(f.boardName, 160) ?? (id ? `Board #${id}` : "Unknown board");
+      const key = id || name;
+      let entry = byBoard.get(key);
+      if (!entry) {
+        entry = { boardId: id, boardName: name, reason: noteText(f.reason) || "Timed out or failed", dots: chronological.map(() => false), count: 0 };
+        byBoard.set(key, entry);
+      }
+      entry.dots[i] = true;
+      entry.count++;
+      entry.reason = noteText(f.reason) || entry.reason;
     }
   }
-  return `<h1 class="page-title">Board failures</h1><p class="owner-note">Failures recorded on the latest runs. A missing list is not a run with zero failures.</p>${rows === null ? degraded("Board failures", "failures") : table("Board failures", ["Run", "Board", "Name", "Reason"], flat)}`;
+  const sorted = [...byBoard.values()].sort((a, b) => b.count - a.count);
+  const rowsHtml = sorted.map((b) => `<tr>
+    <td style="font-weight:500">${esc(b.boardName)}</td>
+    <td><div class="adm-run-dots">${b.dots.map((failed) => `<span class="adm-run-dot ${failed ? "bad" : "ok"}" title="${failed ? "Failed" : "OK"}"></span>`).join("")}</div></td>
+    <td style="max-width:360px;color:var(--muted)">${esc(b.reason)}</td>
+    <td class="adm-table-actions">
+      ${allowed(session, "crawl.retry") && b.boardId ? `<a class="adm-rowbtn" href="/admin/sections/requests?boardId=${esc(b.boardId)}" data-admin-section="requests" data-admin-query="boardId=${esc(b.boardId)}">Retry</a>` : ""}
+      ${allowed(session, "catalog.boards.quarantine") && b.boardId ? `<a class="adm-rowbtn" href="/admin/sections/quarantine?id=${esc(b.boardId)}" data-admin-section="quarantine" data-admin-query="id=${esc(b.boardId)}">Quarantine</a>` : ""}
+    </td>
+  </tr>`).join("");
+
+  return `<p class="adm-eb">CRAWL</p>
+    <h1 class="adm-h1">Board failures</h1>
+    <p class="adm-lead">Boards that failed in any of the last ${Math.max(1, runs.length)} runs, worst first. One bad run is normal; a board failing again and again needs a look.</p>
+    ${runsSlot === undefined || !runsSlot.ok ? degradedBlock("Board failures", "failures") : sorted.length === 0 ? emptyCard("No recent board failures", "All boards in recent crawl runs finished cleanly.", "Zero failures") : `<div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">BOARD</th><th scope="col">LAST ${runs.length} RUNS</th><th scope="col">LAST ERROR</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table></div>
+    <p class="adm-hint" style="margin-top:12px">Orange = failed in that run, green = OK, oldest on the left. Retries: 3 per board per day, 10 waiting at most.</p>`}`;
 }
 
-function renderChanges(slot: Slot | undefined): string {
-  const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => {
-    const published = isRecord(item.published) ? item.published : {};
-    return [esc(ident(item.id) ?? "Hidden"), esc(countCell(published.new)), esc(countCell(published.updated)), esc(countCell(published.closed))];
+function renderChangesSection(runsSlot: Slot | undefined, runDetail: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
+  const runs = listRows(runsSlot);
+  const selectedId = ident(query.get("run")) ?? (runs && runs[0] ? ident(runs[0].id) : null);
+  const activeRun = runDetail?.ok && isRecord(runDetail.value) ? runDetail.value : (runs ?? []).find((r) => ident(r.id) === selectedId) ?? null;
+  const tab = query.get("tab") === "updated" ? "updated" : query.get("tab") === "closed" ? "closed" : "new";
+
+  const pub = activeRun && isRecord(activeRun.published) ? activeRun.published : {};
+  const nw = numVal(pub.new) ?? 0;
+  const upd = numVal(pub.updated) ?? 0;
+  const cls = numVal(pub.closed) ?? 0;
+  const boards = recordRows(activeRun?.boards).filter((b) => {
+    const val = tab === "new" ? numVal(b.jobsNew) : tab === "updated" ? numVal(b.jobsUpdated) : numVal(b.jobsClosed);
+    return (val ?? 0) > 0;
   });
-  return `<h1 class="page-title">Published changes</h1><p class="owner-note">New, updated and closed jobs recorded for each run.</p>${rows === null ? degraded("Published changes", "changes") : table("Published changes", ["Run", "New", "Updated", "Closed"], body)}`;
+
+  const optionsHtml = (runs ?? []).map((r) => {
+    const id = ident(r.id) ?? "";
+    return `<option value="${esc(id)}"${selectedId === id ? " selected" : ""}>Run #${esc(id)} · ${esc(when(r.startedAt))}</option>`;
+  }).join("");
+
+  const tabsHtml = [["new", `New · ${nw}`], ["updated", `Updated · ${upd}`], ["closed", `Closed · ${cls}`]].map(([k, l]) => {
+    const sel = tab === k;
+    const qs = `run=${encodeURIComponent(selectedId ?? "")}&tab=${k}`;
+    return `<a role="tab" aria-selected="${sel ? "true" : "false"}" class="adm-tab" href="${sectionHref("changes", qs)}" data-admin-section="changes" data-admin-query="${esc(qs)}">${esc(l)}</a>`;
+  }).join("");
+
+  const boardRows = boards.map((b) => {
+    const count = tab === "new" ? numVal(b.jobsNew) : tab === "updated" ? numVal(b.jobsUpdated) : numVal(b.jobsClosed);
+    return `<tr><td style="font-weight:500">${cell(b.company || b.board)}</td><td style="color:var(--muted)">${cell(b.platform)}</td><td class="adm-mono">${count ?? 0}</td></tr>`;
+  }).join("");
+
+  return `<p class="adm-eb">CRAWL</p>
+    <h1 class="adm-h1">Published changes</h1>
+    <p class="adm-lead">What each run changed on the site: jobs that appeared, changed, or closed. Per-run individual job rows are not stored.</p>
+    ${runs === null ? degradedBlock("Published changes", "changes") : `<div class="adm-filters" style="align-items:center">
+      <form class="adm-filters" style="margin:0" data-admin-filter data-admin-section="changes">
+        <div class="adm-filter-item"><label class="adm-fl-sm" for="ch-run">Run</label><select id="ch-run" class="adm-fld" name="run">${optionsHtml || '<option value="">No runs</option>'}</select></div>
+        <input type="hidden" name="tab" value="${esc(tab)}">
+        <button type="submit" class="adm-btn">Load run</button>
+      </form>
+      <div class="adm-tabs" style="margin:0" role="tablist" aria-label="Change type">${tabsHtml}</div>
+    </div>
+    <div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th scope="col">COMPANY / BOARD</th><th scope="col">HIRING SYSTEM</th><th scope="col">${tab === "new" ? "NEW" : tab === "updated" ? "UPDATED" : "CLOSED"}</th></tr></thead>
+      <tbody>${boardRows || `<tr><td colspan="3" style="color:var(--muted)">Totals for Run #${esc(selectedId ?? "—")}: ${nw} new · ${upd} updated · ${cls} closed.</td></tr>`}</tbody>
+    </table></div>
+    ${allowed(session, "catalog.read") ? `<p style="margin-top:14px"><a class="adm-btn" href="/admin/sections/jobs" data-admin-section="jobs">Browse published jobs</a></p>` : ""}`}`;
 }
 
-function renderRequests(slot: Slot | undefined, session: AdminSession): string {
+function renderRequestsSection(slot: Slot | undefined, runsSlot: Slot | undefined, session: AdminSession, query: URLSearchParams): string {
   const rows = listRows(slot);
-  const body = (rows ?? []).map((item) => [esc(ident(item.id) ?? "Hidden"), cell(item.type), esc(ident(item.boardId) ?? ""), cell(item.status), esc(noteText(item.reason)), esc(when(item.at))]);
-  const retry = allowed(session, "crawl.retry") ? form({
-    id: "crawl-retry",
-    action: "/api/admin/crawl/requests",
-    confirm: "Queue a retry for this board?",
-    submit: "Queue retry",
-    fields: `${field("crawl-retry-type", "Type", `<input id="crawl-retry-type" name="type" value="retry_board" readonly>`)}${field("crawl-retry-board", "Board id", input("crawl-retry-board", "boardId", 'required maxlength="80"'))}`,
-  }) : "";
-  const stop = allowed(session, "crawl.stop") ? form({
-    id: "crawl-stop",
-    action: "/api/admin/crawl/requests",
-    confirm: "Ask the crawler to stop after the boards already in flight?",
-    submit: "Request graceful stop",
-    fields: field("crawl-stop-type", "Type", `<input id="crawl-stop-type" name="type" value="graceful_stop" readonly>`),
-  }) : "";
-  const cancel = allowed(session, "crawl.cancel") ? form({
-    id: "crawl-cancel",
+  const runs = listRows(runsSlot) ?? [];
+  const preBoardId = ident(query.get("boardId")) ?? "";
+  const preType = query.get("type") === "graceful_stop" ? "graceful_stop" : "retry_board";
+
+  const seenBoards = new Map<string, string>();
+  for (const r of runs) {
+    for (const f of recordRows(r.failures)) {
+      const id = ident(f.boardId);
+      const name = clip(f.boardName, 160);
+      if (id && !seenBoards.has(id)) seenBoards.set(id, `${name ?? `Board #${id}`} (failed in run #${ident(r.id) ?? ""})`);
+    }
+  }
+  if (preBoardId && !seenBoards.has(preBoardId)) seenBoards.set(preBoardId, `Board #${preBoardId}`);
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.id) ?? "";
+    const status = String(item.status ?? "");
+    const what = item.type === "graceful_stop"
+      ? "Stop crawl gracefully"
+      : `Retry board #${esc(ident(item.boardId) ?? "—")}`;
+    return `<tr>
+      <td style="font-weight:500">${what}</td>
+      <td class="adm-mono" style="color:var(--muted)">${esc(when(item.at))}</td>
+      <td>${stateChip(status)}</td>
+      <td class="adm-table-actions">${status === "queued" && allowed(session, "crawl.cancel") ? `<button type="button" class="adm-rowbtn" data-req-cancel-pick="${esc(id)}">Cancel</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const cancelPanel = allowed(session, "crawl.cancel") ? changeForm({
+    id: "crawl-cancel-form",
     action: "/api/admin/crawl/requests/{id}/cancel",
-    confirm: "Cancel this queued request?",
+    confirm: "Cancel this queued crawl request?",
     submit: "Cancel request",
-    fields: field("crawl-cancel-id", "Request id", input("crawl-cancel-id", "id", 'required maxlength="80" data-path="1"')),
+    hidden: true,
+    cancelAttr: 'data-close-form="crawl-cancel-form"',
+    heading: "Cancel queued request",
+    fields: `<input type="hidden" name="id" data-path="1" value="">`,
   }) : "";
-  return `<h1 class="page-title">Control requests</h1><p class="owner-note">A retry names one enabled, unquarantined board that is not still waiting to be enrolled. Three counted retries are allowed for a board on one Asia/Kolkata day, and at most 10 requests can be queued. A further retry or queued request is refused for a minute. A retry is refused while scheduled crawls are paused. A graceful stop can still be queued. Cancel applies only while the request is still queued.</p>${rows === null ? degraded("Control requests", "requests") : table("Control requests", ["Id", "Type", "Board", "Status", "Reason", "When"], body)}${retry}${stop}${cancel}`;
+
+  const newReqForm = allowed(session, "crawl.retry") || allowed(session, "crawl.stop") ? changeForm({
+    id: "crawl-request-form",
+    action: "/api/admin/crawl/requests",
+    submit: "Send to the crawler",
+    heading: "New request",
+    fields: `<fieldset style="border:0;padding:0;margin:10px 0 0"><legend class="adm-sr">Request type</legend>
+        ${allowed(session, "crawl.retry") ? `<label class="adm-check"><input type="radio" name="type" value="retry_board"${preType === "retry_board" ? " checked" : ""} data-crawl-req-type>Retry one board</label>` : ""}
+        ${allowed(session, "crawl.stop") ? `<label class="adm-check"><input type="radio" name="type" value="graceful_stop"${preType === "graceful_stop" ? " checked" : ""} data-crawl-req-type>Stop the running crawl gracefully</label>` : ""}
+      </fieldset>
+      <div data-crawl-board-wrap${preType === "graceful_stop" ? " hidden" : ""}>
+        ${seenBoards.size > 0 ? `<label class="adm-fl" for="rq-board-pick">Recent failed boards</label><select id="rq-board-pick" class="adm-fld" data-crawl-board-pick><option value="">Enter board id below…</option>${[...seenBoards.entries()].map(([bid, label]) => `<option value="${esc(bid)}"${bid === preBoardId ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>` : ""}
+        <label class="adm-fl" for="rq-board-id">Board id</label>
+        <input id="rq-board-id" class="adm-fld adm-mono" name="boardId" maxlength="40" inputmode="numeric" value="${esc(preBoardId)}" data-optional="1" placeholder="Numeric board id">
+      </div>`,
+  }) : "";
+
+  return `<p class="adm-eb">CRAWL</p>
+    <h1 class="adm-h1">Control requests</h1>
+    <p class="adm-lead">Ask the crawler to retry a board or stop gracefully. The crawler picks requests up itself; the website never reaches the crawl server. Unclaimed requests expire after 2 hours.</p>
+    <div class="adm-split">
+      <section class="adm-split-main">
+        ${rows === null ? degradedBlock("Control requests", "requests") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">REQUEST</th><th scope="col">ASKED</th><th scope="col">STATUS</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="4" style="color:var(--muted)">No control requests yet.</td></tr>'}</tbody>
+        </table></div>
+        <p class="adm-hint" style="margin-top:12px">Limits: 3 counted retries per board per Asia/Kolkata day, 10 queued requests in total. A retry is refused for a minute after hitting a limit, or while scheduled crawls are paused.</p>
+        <div style="margin-top:16px">${cancelPanel}</div>`}
+      </section>
+      <aside class="adm-split-side" aria-label="New request">${newReqForm}</aside>
+    </div>`;
 }
 
-function renderSection(id: string, slots: Record<string, Slot>, session: AdminSession, query: URLSearchParams): string {
-  const slot = slots.list;
-  if (id === "staff") return renderStaff(slot, session);
-  if (id === "roles") return renderRoles(slot);
-  if (id === "audit") return renderAudit(slot, query);
-  if (id === "approvals") return renderApprovals(slot, slots.detail, session, query);
-  if (id === "controls") return renderControls(slot);
-  if (id === "settings") return renderSettings(slot);
-  if (id === "announcements") return renderAnnouncements(slot, session);
-  if (id === "sessions") return renderSessions(slot);
-  if (id === "backup-codes") return renderBackup();
-  if (id === "lookup") return renderLookup(slots.account, slots.events, session, query);
-  if (id === "invites") return renderInvites(slot);
-  if (id === "privacy") return renderPrivacy(slot, session);
-  if (id === "jobs") return renderJobs(slot, slots.detail, session, query);
-  if (id === "boards" || id === "quarantine") return renderBoards(slot, slots.detail, session, query, id);
-  if (id === "reports") return renderReports(slot, query);
-  if (id === "staged") return renderStaged(slot);
-  if (id === "bulk") return renderBulk();
-  if (id === "crawl") return renderCrawl(slots.status);
-  if (id === "runs") return renderRuns(slot, query);
-  if (id === "failures") return renderFailures(slot);
-  if (id === "changes") return renderChanges(slot);
-  if (id === "requests") return renderRequests(slot, session);
-  return degraded("This section", "dashboard");
+function renderSection(id: string, slots: Record<string, Slot>, session: AdminSession, query: URLSearchParams, summary: AdminSummary | null, now: number): string {
+  if (id === "dashboard") return dashboardHtml(slots.overview, slots.summary, slots.runs, slots.audit, slots.status, now);
+  if (id === "staff") return renderStaffSection(slots.list);
+  if (id === "audit") return renderAuditSection(slots.list, query);
+  if (id === "approvals") return renderApprovalsSection(slots.list, slots.detail, session, query);
+  if (id === "controls") return renderControlsSection(slots.list, slots.audit, summary);
+  if (id === "settings") return renderSettingsSection(slots.list);
+  if (id === "announcements") return renderAnnouncementsSection(slots.list, session);
+  if (id === "sessions") return renderSessionsSection(slots.list);
+  if (id === "backup-codes") return renderBackupSection();
+  if (id === "lookup") return renderLookupSection(slots.account, slots.events, session, query);
+  if (id === "pilot") return renderPilotSection(slots.list);
+  if (id === "privacy") return renderPrivacySection(slots.list, session, query);
+  if (id === "jobs") return renderJobsSection(slots.list, slots.detail, session, query);
+  if (id === "boards") return renderBoardsSection(slots.list, slots.detail, session, query);
+  if (id === "reports") return renderReportsSection(slots.list, slots.detail, query);
+  if (id === "quarantine") return renderQuarantineSection(slots.list, session, query);
+  if (id === "staged") return renderStagedSection(slots.list);
+  if (id === "bulk") return renderBulkSection(query);
+  if (id === "runs") return renderRunsSection(slots.status, slots.list, summary, session, query, slots.detail);
+  if (id === "failures") return renderFailuresSection(slots.list, session);
+  if (id === "changes") return renderChangesSection(slots.list, slots.detail, session, query);
+  if (id === "requests") return renderRequestsSection(slots.list, slots.runs, session, query);
+  return degradedBlock("This section", "dashboard");
 }
 
 function withQuery(path: string, query: URLSearchParams, keys: readonly string[]): string {
@@ -1017,7 +2387,7 @@ async function take(response: Response | null): Promise<{ status: number; value:
     try {
       const parsed: unknown = JSON.parse(text);
       if (isRecord(parsed) && typeof parsed.code === "string") return { status: response.status, value: { code: parsed.code.slice(0, 80) } };
-    } catch { /* an error body is never rendered */ }
+    } catch { /* ignore */ }
     return { status: response.status, value: null };
   }
   try {
@@ -1034,76 +2404,120 @@ async function readJson(read: AdminRead, path: string): Promise<Slot> {
 }
 
 async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): Promise<Record<string, Slot>> {
-  if (id === "backup-codes" || id === "bulk") return {};
-  if (id === "lookup") {
-    const params = new URLSearchParams();
-    const accountId = ident(query.get("id"), 40);
-    const email = clip(query.get("email"), 320);
-    if (accountId) params.set("id", accountId);
-    else if (email) params.set("email", email);
-    if ([...params.keys()].length === 0) return {};
-    const path = `/api/admin/accounts/lookup?${params.toString()}`;
-    const account = await readJson(read, path);
-    let events: Slot = { ok: false, value: null };
-    if (account.ok && isRecord(account.value)) {
-      const found = ident(account.value.accountId, 40);
-      if (found) events = await readJson(read, `/api/admin/accounts/${found}/email-events`);
-    }
-    return { account, events };
-  }
-  const jobs: { name: string; path: string }[] = [];
-  const detailId = ident(query.get("id"));
-  if (id === "dashboard") jobs.push({ name: "overview", path: "/api/admin/overview" });
-  if (id === "staff" || id === "roles") jobs.push({ name: "list", path: "/api/admin/staff" });
-  if (id === "audit") jobs.push({ name: "list", path: withQuery("/api/admin/audit", query, ["actor", "action", "target", "from", "to", "cursor"]) });
-  if (id === "approvals") {
-    jobs.push({ name: "list", path: withQuery("/api/admin/approvals", query, ["status", "cursor"]) });
-    if (detailId) jobs.push({ name: "detail", path: `/api/admin/approvals/${detailId}` });
-  }
-  if (id === "controls") jobs.push({ name: "list", path: "/api/admin/controls" });
-  if (id === "settings") jobs.push({ name: "list", path: "/api/admin/settings" });
-  if (id === "announcements") jobs.push({ name: "list", path: "/api/admin/announcements" });
-  if (id === "sessions") jobs.push({ name: "list", path: "/api/admin/sessions" });
-  if (id === "invites") jobs.push({ name: "list", path: "/api/admin/invites" });
-  if (id === "privacy") jobs.push({ name: "list", path: "/api/admin/privacy-requests" });
-  if (id === "jobs") {
-    jobs.push({ name: "list", path: withQuery("/api/admin/catalog/jobs", query, ["q", "company", "board", "state", "cursor"]) });
-    if (detailId) jobs.push({ name: "detail", path: `/api/admin/catalog/jobs/${detailId}` });
-  }
-  if (id === "boards" || id === "quarantine") {
-    const boardQuery = new URLSearchParams(query);
-    if (id === "quarantine" && boardQuery.get("state") === null) boardQuery.set("state", "quarantined");
-    jobs.push({ name: "list", path: withQuery("/api/admin/catalog/boards", boardQuery, ["state", "cursor"]) });
-    if (detailId) jobs.push({ name: "detail", path: `/api/admin/catalog/boards/${detailId}` });
-  }
-  if (id === "reports") jobs.push({ name: "list", path: withQuery("/api/admin/catalog/reports", query, ["status", "cursor"]) });
-  if (id === "staged") jobs.push({ name: "list", path: withQuery("/api/admin/catalog/staged-sources", query, ["cursor"]) });
-  if (id === "crawl") jobs.push({ name: "status", path: "/api/admin/crawl/status" });
-  if (id === "runs" || id === "failures" || id === "changes") jobs.push({ name: "list", path: withQuery("/api/admin/crawl/runs", query, ["cursor"]) });
-  if (id === "requests") jobs.push({ name: "list", path: "/api/admin/crawl/requests" });
   const slots: Record<string, Slot> = {};
-  await Promise.all(jobs.map(async (job) => { slots[job.name] = await readJson(read, job.path); }));
+  const reads: { name: string; path: string }[] = [{ name: "summary", path: "/api/admin/summary" }];
+  const detailId = ident(query.get("id"));
+  const jobParam = ident(query.get("job"));
+  const runParam = ident(query.get("run"));
+
+  if (id === "dashboard") {
+    reads.push({ name: "overview", path: "/api/admin/overview" });
+    reads.push({ name: "runs", path: "/api/admin/crawl/runs" });
+    reads.push({ name: "audit", path: "/api/admin/audit" });
+    reads.push({ name: "status", path: "/api/admin/crawl/status" });
+  } else if (id === "staff") reads.push({ name: "list", path: "/api/admin/staff" });
+  else if (id === "audit") reads.push({ name: "list", path: withQuery("/api/admin/audit", query, ["actor", "action", "target", "from", "to", "cursor"]) });
+  else if (id === "approvals") {
+    const q = new URLSearchParams(query);
+    if (!q.has("status")) q.set("status", "pending");
+    reads.push({ name: "list", path: withQuery("/api/admin/approvals", q, ["status", "cursor"]) });
+    if (detailId) reads.push({ name: "detail", path: `/api/admin/approvals/${detailId}` });
+  } else if (id === "controls") {
+    reads.push({ name: "list", path: "/api/admin/controls" });
+    reads.push({ name: "audit", path: "/api/admin/audit?action=controls.write" });
+  } else if (id === "settings") reads.push({ name: "list", path: "/api/admin/settings" });
+  else if (id === "announcements") reads.push({ name: "list", path: "/api/admin/announcements" });
+  else if (id === "sessions") reads.push({ name: "list", path: "/api/admin/sessions" });
+  else if (id === "pilot") reads.push({ name: "list", path: "/api/admin/invites" });
+  else if (id === "privacy") reads.push({ name: "list", path: "/api/admin/privacy-requests" });
+  else if (id === "jobs") {
+    reads.push({ name: "list", path: withQuery("/api/admin/catalog/jobs", query, ["q", "company", "board", "state", "cursor"]) });
+    if (query.get("panel") === "apply-link" && (jobParam || detailId)) {
+      reads.push({ name: "detail", path: `/api/admin/catalog/jobs/${jobParam ?? detailId}` });
+    } else if (detailId) {
+      reads.push({ name: "detail", path: `/api/admin/catalog/jobs/${detailId}` });
+    }
+  } else if (id === "boards" || id === "quarantine") {
+    const bq = new URLSearchParams(query);
+    if (id === "quarantine" && !bq.get("state")) bq.set("state", "quarantined");
+    reads.push({ name: "list", path: withQuery("/api/admin/catalog/boards", bq, ["state", "cursor"]) });
+    if (detailId) reads.push({ name: "detail", path: `/api/admin/catalog/boards/${detailId}` });
+  } else if (id === "reports") {
+    const rq = new URLSearchParams(query);
+    if (!rq.has("status")) rq.set("status", "open");
+    reads.push({ name: "list", path: withQuery("/api/admin/catalog/reports", rq, ["status", "cursor"]) });
+  } else if (id === "staged") reads.push({ name: "list", path: withQuery("/api/admin/catalog/staged-sources", query, ["cursor"]) });
+  else if (id === "runs") {
+    if (runParam) reads.push({ name: "detail", path: `/api/admin/crawl/runs/${runParam}` });
+    else {
+      reads.push({ name: "status", path: "/api/admin/crawl/status" });
+      reads.push({ name: "list", path: withQuery("/api/admin/crawl/runs", query, ["cursor"]) });
+    }
+  } else if (id === "failures") reads.push({ name: "list", path: withQuery("/api/admin/crawl/runs", query, ["cursor"]) });
+  else if (id === "changes") {
+    reads.push({ name: "list", path: withQuery("/api/admin/crawl/runs", query, ["cursor"]) });
+    if (runParam) reads.push({ name: "detail", path: `/api/admin/crawl/runs/${runParam}` });
+  } else if (id === "requests") {
+    reads.push({ name: "list", path: "/api/admin/crawl/requests" });
+    reads.push({ name: "runs", path: "/api/admin/crawl/runs" });
+  } else if (id === "lookup") {
+    const lp = new URLSearchParams();
+    const acctId = ident(query.get("id"), 40);
+    const email = clip(query.get("email"), 320);
+    if (acctId) lp.set("id", acctId);
+    else if (email) lp.set("email", email);
+    if ([...lp.keys()].length > 0) {
+      const accountSlot = await readJson(read, `/api/admin/accounts/lookup?${lp.toString()}`);
+      slots.account = accountSlot;
+      if (accountSlot.ok && isRecord(accountSlot.value)) {
+        const found = ident(accountSlot.value.accountId, 40);
+        if (found) slots.events = await readJson(read, `/api/admin/accounts/${found}/email-events`);
+      }
+    }
+  }
+
+  await Promise.all(reads.map(async (entry) => { slots[entry.name] = await readJson(read, entry.path); }));
+
+  // Auto-load first item detail when list returned rows and no explicit detail was requested yet.
+  if (!slots.detail && !detailId && slots.list?.ok) {
+    const rows = listRows(slots.list);
+    const first = rows?.[0];
+    if (first) {
+      if (id === "jobs" && ident(first.id)) slots.detail = await readJson(read, `/api/admin/catalog/jobs/${ident(first.id)!}`);
+      else if (id === "boards" && ident(first.id)) slots.detail = await readJson(read, `/api/admin/catalog/boards/${ident(first.id)!}`);
+      else if (id === "approvals" && ident(first.id)) slots.detail = await readJson(read, `/api/admin/approvals/${ident(first.id)!}`);
+      else if (id === "changes" && !runParam && ident(first.id)) slots.detail = await readJson(read, `/api/admin/crawl/runs/${ident(first.id)!}`);
+    }
+  }
+  if (id === "reports" && slots.list?.ok) {
+    const rows = listRows(slots.list);
+    const picked = (detailId ? rows?.find((r) => ident(r.id) === detailId) : rows?.[0]) ?? null;
+    const jid = picked ? ident(picked.jobId) : null;
+    if (jid) slots.detail = await readJson(read, `/api/admin/catalog/jobs/${jid}`);
+  }
   return slots;
 }
 
 function sectionFailed(id: string, slots: Record<string, Slot>, query: URLSearchParams): boolean {
   if (id === "backup-codes" || id === "bulk") return false;
   if (id === "lookup") return (query.get("email") !== null || query.get("id") !== null) && slots.account?.ok !== true;
-  if (id === "crawl") return slots.status?.ok !== true;
-  if (id === "dashboard") {
-    const overview = slots.overview;
-    if (overview === undefined || !overview.ok) return true;
-    return parseOwnerOverview(overview.value) === null;
-  }
-  if ((id === "approvals" || id === "jobs" || id === "boards" || id === "quarantine") && query.get("id") !== null && slots.detail?.ok !== true) return true;
+  if (id === "dashboard") return slots.overview?.ok !== true && slots.summary?.ok !== true;
+  if (id === "runs" && query.get("run")) return slots.detail?.ok !== true;
+  if (id === "jobs" && query.get("panel") === "apply-link") return slots.detail?.ok !== true;
   return slots.list?.ok !== true;
 }
 
-function dashboardPanel(slot: Slot | undefined): string {
-  if (slot === undefined || !slot.ok) return ownerDashboardMain({ kind: "unavailable" });
-  const parsed = parseOwnerOverview(slot.value);
-  if (parsed === null) return ownerDashboardMain({ kind: "unavailable" });
-  return ownerDashboardMain({ kind: "ready", overview: parsed });
+function headerForOpen(session: AdminSession, section: string, summary: AdminSummary | null, now: number): AdminHeaderMeta {
+  const expired = adminExpiry(session, now) !== null;
+  const locksAt = session.expiresAt ? formatIstTime(session.expiresAt) : null;
+  return {
+    mode: expired ? "locked" : "open",
+    owner: session.owner,
+    roles: session.roles,
+    locksAt,
+    showMenu: !expired && (session.owner || visibleNav(session).length > 0),
+    drawerHtml: expired ? "" : navLinksHtml(session, section, summary),
+  };
 }
 
 export async function decideAdmin(input: {
@@ -1112,68 +2526,108 @@ export async function decideAdmin(input: {
   query: URLSearchParams;
   now: number;
   read: AdminRead;
+  account?: { email?: string; totpEnabled?: boolean; adminOnly?: boolean };
 }): Promise<AdminDecision> {
   const sessionGot = await take(await input.read("/api/admin/session"));
   if (sessionGot.status === 404) {
     return input.section === "" ? { kind: "legacy" } : { kind: "redirect", location: "/admin" };
   }
+  const lockedHeader: AdminHeaderMeta = {
+    mode: "locked",
+    owner: input.account?.adminOnly === true,
+    roles: [],
+  };
   if (sessionGot.status === 0) {
     return input.fragment
       ? { kind: "fragment", status: 503, html: renderSuiteUnavailable() }
-      : { kind: "page", status: 503, title: "Admin suite unavailable", main: renderSuiteUnavailable() };
+      : { kind: "page", status: 503, title: "Admin suite unavailable", main: renderSuiteUnavailable(), header: lockedHeader };
   }
   const code = isRecord(sessionGot.value) && typeof sessionGot.value.code === "string" ? sessionGot.value.code : "";
+  if (input.section === "invite") {
+    const email = input.account?.email ?? "";
+    const twoStepOn = input.account?.totpEnabled === true;
+    return {
+      kind: "page",
+      status: 200,
+      title: "Accept a staff invite",
+      main: renderInvite({ email, twoStepOn }),
+      header: lockedHeader,
+    };
+  }
   if (sessionGot.status === 401 && code === "admin_mode_required") {
-    const main = renderLocked({ mode: "locked", owner: false, roles: [], permissions: [], twoStepOn: true, idleExpiresAt: null, expiresAt: null, stepUpUntil: null });
+    const sess: AdminSession = {
+      mode: "locked",
+      owner: input.account?.adminOnly === true,
+      roles: [],
+      permissions: [],
+      twoStepOn: input.account?.totpEnabled ?? true,
+      idleExpiresAt: null,
+      expiresAt: null,
+      stepUpUntil: null,
+    };
+    const main = renderLocked(sess);
     return input.fragment
       ? { kind: "fragment", status: 401, html: main }
-      : { kind: "page", status: 200, title: "Admin mode is locked", main };
+      : { kind: "page", status: 200, title: "Unlock admin mode", main, header: lockedHeader };
   }
   if (sessionGot.status === 401) return { kind: "redirect", location: "/signin?next=%2Fadmin" };
   if (code === "account_unavailable") return { kind: "redirect", location: "/signin?next=%2Fadmin&notice=account_unavailable" };
   if (sessionGot.status === 403) {
+    const denied = `<main id="content" class="adm-auth-main" data-admin-suite>${renderDenied(null)}</main>`;
     return input.fragment
-      ? { kind: "fragment", status: 403, html: renderDenied() }
-      : { kind: "page", status: 403, title: "This page isn't available", main: renderDenied() };
+      ? { kind: "fragment", status: 403, html: renderDenied(null) }
+      : { kind: "page", status: 403, title: "This page isn't available", main: denied, header: lockedHeader };
   }
   const session = sessionGot.status === 200 ? parseAdminSession(sessionGot.value) : null;
   if (session === null) {
     return input.fragment
       ? { kind: "fragment", status: 503, html: renderSuiteUnavailable() }
-      : { kind: "page", status: 503, title: "Admin suite unavailable", main: renderSuiteUnavailable() };
+      : { kind: "page", status: 503, title: "Admin suite unavailable", main: renderSuiteUnavailable(), header: lockedHeader };
   }
   if (session.mode === "locked") {
+    const hdr: AdminHeaderMeta = { mode: "locked", owner: session.owner, roles: session.roles };
     const main = renderLocked(session);
     return input.fragment
       ? { kind: "fragment", status: 401, html: main }
-      : { kind: "page", status: 200, title: "Admin mode is locked", main };
-  }
-  const expiry = adminExpiry(session, input.now);
-  if (!session.owner && visibleNav(session).length === 0) {
-    const main = renderDenied();
-    return input.fragment
-      ? { kind: "fragment", status: 403, html: main }
-      : { kind: "page", status: 403, title: "This page isn't available", main };
+      : { kind: "page", status: 200, title: "Unlock admin mode", main, header: hdr };
   }
   const nav = visibleNav(session);
-  const requested = input.section === "" ? (nav.find((item) => item.id === "dashboard")?.id ?? nav[0]?.id ?? "") : input.section;
-  if (requested === "" || !canSee(session, requested)) {
+  if (!session.owner && nav.length === 0) {
+    const denied = `<main id="content" class="adm-auth-main" data-admin-suite>${renderDenied(session)}</main>`;
     return input.fragment
-      ? { kind: "fragment", status: 403, html: `<p>This section isn't available for this account.</p>` }
-      : { kind: "page", status: 403, title: "This page isn't available", main: renderDenied() };
+      ? { kind: "fragment", status: 403, html: renderDenied(session) }
+      : { kind: "page", status: 403, title: "This page isn't available", main: denied, header: { mode: "open", owner: false, roles: [] } };
   }
+  const canonicalSection = input.section === "crawl" ? "runs" : input.section === "invites" ? "pilot" : input.section === "roles" ? "staff" : input.section;
+  const requested = canonicalSection === "" ? (nav.find((item) => item.id === "dashboard")?.id ?? nav[0]?.id ?? "") : canonicalSection;
+  if (requested === "" || !canSee(session, requested)) {
+    const item = ADMIN_SECTIONS.find((s) => s.id === requested);
+    const reqRole = item?.group === "OWNER" ? "Owner access" : item?.group === "CRAWL" ? "Crawl operations" : item?.group === "CATALOG" ? "Catalog and moderation" : item?.group === "SUPPORT" ? "Support" : "another role";
+    const hdr = headerForOpen(session, nav[0]?.id ?? "", null, input.now);
+    if (input.fragment) return { kind: "fragment", status: 403, html: renderDenied(session, reqRole) };
+    return { kind: "page", status: 403, title: "This page isn't available", main: renderOpen(session, nav[0]?.id ?? "", renderDenied(session, reqRole), input.now), header: hdr };
+  }
+  const expiry = adminExpiry(session, input.now);
   if (expiry !== null) {
+    const hdr = headerForOpen(session, requested, null, input.now);
     const main = renderOpen(session, requested, "", input.now);
     return input.fragment
-      ? { kind: "fragment", status: 401, html: `<h1>Admin mode is locked</h1><p>${esc(expiryCopy(expiry))}</p>` }
-      : { kind: "page", status: 200, title: "Admin mode is locked", main };
+      ? { kind: "fragment", status: 401, html: `<h2>Admin mode locked</h2><p>${esc(expiryCopy(expiry))}</p>` }
+      : { kind: "page", status: 200, title: "Admin mode locked", main, header: hdr };
   }
   const slots = await loadSlots(requested, input.query, input.read);
+  const summary = parseSummary(slots.summary);
   if (input.fragment && sectionFailed(requested, slots, input.query)) {
-    return { kind: "fragment", status: 503, html: `<p>This section is temporarily unavailable. What you were looking at is still here.</p>` };
+    return { kind: "fragment", status: 503, html: degradedBlock("This section", requested) };
   }
-  const panel = requested === "dashboard" ? dashboardPanel(slots.overview) : renderSection(requested, slots, session, input.query);
-  const html = `${deadlines(session)}${panel}`;
-  if (input.fragment) return { kind: "fragment", status: 200, html };
-  return { kind: "page", status: 200, title: "Admin suite", main: renderOpen(session, requested, panel, input.now) };
+  const panel = renderSection(requested, slots, session, input.query, summary, input.now);
+  const sectionTitle = ADMIN_SECTIONS.find((s) => s.id === requested)?.label ?? "Admin";
+  if (input.fragment) return { kind: "fragment", status: 200, html: `${deadlines(session)}${panel}` };
+  return {
+    kind: "page",
+    status: 200,
+    title: sectionTitle,
+    main: renderOpen(session, requested, panel, input.now, summary),
+    header: headerForOpen(session, requested, summary, input.now),
+  };
 }

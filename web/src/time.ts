@@ -32,6 +32,53 @@ export function formatIstDate(iso: string): string | null {
   return full === null ? null : full.slice(0, 10);
 }
 
+/** `HH:MM`, or null when the input is not a time. */
+export function formatIstTime(iso: string): string | null {
+  const full = formatIst(iso);
+  return full === null ? null : full.slice(11, 16);
+}
+
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+});
+
+const weekdayDay = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+});
+
+const weekdayShortDay = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+/** `9 Dec`, or null when invalid. */
+export function formatIstDay(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return shortDay.format(date);
+}
+
+/** `9 Dec, 21:30 IST`, or null when invalid. */
+export function formatIstDayTime(iso: string): string | null {
+  const day = formatIstDay(iso);
+  const time = formatIstTime(iso);
+  return day && time ? `${day}, ${time} IST` : null;
+}
+
+/** `THURSDAY 10 DEC`, or short `THU 10 DEC`. */
+export function formatIstHeadingDate(now: number, compact = false): string {
+  const date = new Date(now);
+  if (Number.isNaN(date.getTime())) return "";
+  return (compact ? weekdayShortDay : weekdayDay).format(date).toUpperCase();
+}
+
 /** "5 minutes ago", "3 hours ago", "2 days ago" for the saved-list notice (WE-1). */
 export function agoLabel(iso: string, now: number = Date.now()): string {
   const then = Date.parse(iso);

@@ -188,7 +188,7 @@ export const ACCOUNT_MAIN = `<section class="account-page">
 // Browser state is restored from the API; routes and client fields never authorize a transition.
 export const ACCOUNT_SCRIPT = String.raw`(function(){
  var panel=document.getElementById("account-panel");if(!panel)return;
- var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);var adminPath=target.pathname==="/admin"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(target.pathname);if(target.origin!==location.origin||target.hash||(!adminPath&&nextPath!=="/accounts"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";else if(adminPath)nextPath=target.pathname;}catch(e){nextPath="/jobs";}
+ var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);var adminPath=target.pathname==="/admin"||target.pathname==="/admin/invite"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(target.pathname);if(target.origin!==location.origin||target.hash||(!adminPath&&nextPath!=="/accounts"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";else if(adminPath)nextPath=target.pathname;}catch(e){nextPath="/jobs";}
  var csrf="",state={},timer=null,lastUsername="",recoveryCodes=[];
  function el(tag,text,attrs){var node=document.createElement(tag);if(text)node.textContent=text;Object.entries(attrs||{}).forEach(function(p){node.setAttribute(p[0],p[1]);});return node;}
  function button(text,action,cls){var node=el("button",text,{type:"button",class:cls||"btn primary"});node.addEventListener("click",action);return node;}
@@ -211,8 +211,8 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  function submit(form,label,handler){var control=el("button",label,{type:"submit",class:"btn primary"});form.append(control);form.addEventListener("submit",async function(event){event.preventDefault();control.disabled=true;try{await handler();}finally{control.disabled=false;}});return control;}
  function link(label,path){return el("a",label,{href:path,class:"account-link"});}
  function needsProfilePrompt(){return state.adminOnly!==true&&state.profilePrompt&&nextPath!=="/accounts";}
- function adminDestination(path){return path==="/admin"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path);}
- function landingPath(){if(state.adminOnly===true)return adminDestination(nextPath)?nextPath:"/admin";return needsProfilePrompt()?"/accounts/welcome?next="+encodeURIComponent(nextPath):nextPath;}
+ function adminDestination(path){return path==="/admin"||path==="/admin/invite"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path);}
+ function landingPath(){if(state.adminOnly===true)return adminDestination(nextPath)?nextPath:"/admin";var dest=needsProfilePrompt()?"/accounts/welcome?next="+encodeURIComponent(nextPath):nextPath;if(nextPath==="/admin/invite"&&/^#[A-Za-z0-9_-]{8,200}$/.test(location.hash))return nextPath+location.hash;return dest;}
  function update(data){if(data.csrf)csrf=data.csrf;state=data;if(state.authenticated){location.assign(landingPath());return;}show();}
  function flowData(extra){return Object.assign({flowId:state.flowId},extra||{});}
  async function action(path,extra){var result=await api(path,flowData(extra));if(result.ok)update(result.data);else status(message(result.data));return result;}

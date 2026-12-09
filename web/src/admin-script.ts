@@ -1,4 +1,4 @@
-/** Browser behaviour for the admin suite. The exchange function is the step-up and degrade contract. */
+/** Browser behaviour for the admin suite (AU-1..AU-6). */
 export const ADMIN_SCRIPT = String.raw`(function(){
   function reasonOk(value){
     var text=String(value==null?"":value).trim();
@@ -25,7 +25,6 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(sent.status===401)return {kind:"locked", message:"Admin mode has ended. Enter a fresh authenticator code to continue.", steppedUp:steppedUp};
     if(sent.status===403&&code==="csrf")return {kind:"rejected", message:"That request was blocked. Nothing else on the page was changed.", steppedUp:steppedUp};
     if(sent.status===403)return {kind:"rejected", message:"This action isn't available for this account.", steppedUp:steppedUp};
-    if(sent.status===409&&code==="conflict")return {kind:"degraded", message:"That changed while this page was open. What you were looking at is still here.", steppedUp:steppedUp};
     if(sent.status===409)return {kind:"degraded", message:"That changed while this page was open. What you were looking at is still here.", steppedUp:steppedUp};
     if(sent.status===429)return {kind:"rejected", message:retryText(sent), steppedUp:steppedUp};
     if(sent.status===422)return {kind:"rejected", message:"Check the details and try again. Nothing else was changed.", steppedUp:steppedUp};
@@ -53,14 +52,165 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     return finish(again||{status:0}, true);
   }
   if(globalThis.NAUKRI247_ADMIN_TEST==="1")globalThis.naukri247Admin={reasonOk:reasonOk,expiryKind:expiryKind,exchange:exchange};
+  if(typeof document==="undefined")return;
+
   var csrf="";
-  var root=typeof document==="undefined"?null:document.querySelector("[data-admin-suite]");
+  async function accountCsrf(){
+    if(csrf)return csrf;
+    try{
+      var me=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}});
+      var data=await me.json();
+      if(data&&typeof data.csrf==="string")csrf=data.csrf;
+    }catch(e){csrf="";}
+    return csrf;
+  }
+  async function ioFetch(url, init){
+    var headers={};
+    var supplied=(init&&init.headers)||{};
+    for(var key in supplied)headers[key]=supplied[key];
+    if(init&&init.method&&init.method!=="GET"&&init.method!=="HEAD"){
+      var token=await accountCsrf();
+      if(token)headers["x-csrf-token"]=token;
+    }
+    var response=await fetch(url,{method:(init&&init.method)||"GET",credentials:"same-origin",cache:"no-store",headers:headers,body:init?init.body:undefined});
+    var payload=null;
+    try{payload=await response.json();}catch(e){payload=null;}
+    return {status:response.status, body:payload};
+  }
+  async function postJson(url, body){
+    return ioFetch(url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify(body)});
+  }
+
+  // Handle /admin/invite#<token> fragment stripping and invite acceptance outside [data-admin-suite].
+  var inviteRoot=document.querySelector("[data-admin-invite]");
+  if(inviteRoot){
+    var fragmentToken="";
+    var h=(location.hash||"").replace(/^#/,"").trim();
+    if(/^[A-Za-z0-9_-]{8,200}$/.test(h)){
+      fragmentToken=h;
+      if(history.replaceState)history.replaceState(null,"","/admin/invite");
+    }else{
+      var wrap=inviteRoot.querySelector("[data-invite-token-wrap]");
+      if(wrap)wrap.hidden=false;
+    }
+    inviteRoot.addEventListener("click",function(event){
+      var decline=event.target.closest&&event.target.closest("[data-invite-decline]");
+      if(!decline)return;
+      fragmentToken="";
+      var tokenField=inviteRoot.querySelector('[name="token"]');
+      if(tokenField)tokenField.value="";
+      var codeField=inviteRoot.querySelector('[name="code"]');
+      if(codeField)codeField.value="";
+      var st=inviteRoot.querySelector("[data-admin-accept-status]");
+      if(st)st.textContent="Invite declined. Nothing on your account was changed.";
+    });
+    inviteRoot.addEventListener("submit",async function(event){
+      var form=event.target;
+      if(!form||!form.hasAttribute("data-admin-accept"))return;
+      event.preventDefault();
+      var note=form.querySelector("[data-admin-accept-status]");
+      var tokenField=form.querySelector('[name="token"]');
+      var token=fragmentToken||(tokenField?String(tokenField.value||"").trim():"");
+      if(token.length<8||token.length>200){
+        if(note)note.textContent="Paste the invite token from your invite email.";
+        if(tokenField&&!tokenField.closest("[hidden]"))tokenField.focus();
+        return;
+      }
+      var codeField=form.querySelector('[name="code"]');
+      var code=codeField?String(codeField.value||"").trim():"";
+      if(!/^[0-9]{6}$/.test(code)){
+        if(note)note.textContent="Enter the 6-digit authenticator code.";
+        if(codeField)codeField.focus();
+        return;
+      }
+      var btn=form.querySelector('button[type="submit"]');
+      if(btn)btn.disabled=true;
+      try{
+        var acc=await postJson("/api/admin/staff/invites/accept",{token:token});
+        if(acc.status<200||acc.status>=300){
+          if(note)note.textContent=acc.status===422?"Turn on two-step verification in Account settings or check that your invite is still valid.":"We couldn't accept that invite. Nothing else was changed.";
+          return;
+        }
+        fragmentToken="";
+        if(tokenField)tokenField.value="";
+        var unlocked=await postJson("/api/admin/session",{code:code});
+        if(codeField)codeField.value="";
+        if(unlocked.status>=200&&unlocked.status<300){location.assign("/admin");return;}
+        if(note)note.textContent="Invite accepted. Opening the unlock screen…";
+        location.assign("/admin");
+      }catch(e){
+        if(note)note.textContent="We couldn't reach our servers right now. Try again in a moment.";
+      }finally{
+        if(btn)btn.disabled=false;
+      }
+    });
+    return;
+  }
+
+  // Global topbar / drawer listeners.
+  document.addEventListener("click",async function(event){
+    var lockBtn=event.target.closest&&event.target.closest("[data-admin-lock-now]");
+    if(lockBtn){
+      lockBtn.disabled=true;
+      try{await ioFetch("/api/admin/session",{method:"DELETE",headers:{"x-naukri247-admin":"1"}});}catch(e){}
+      location.assign("/admin");
+      return;
+    }
+    var signoutMirror=event.target.closest&&event.target.closest("[data-admin-signout]");
+    if(signoutMirror){
+      var realSignout=document.getElementById("header-signout");
+      if(realSignout)realSignout.click();
+      return;
+    }
+    var menuBtn=event.target.closest&&event.target.closest(".adm-menu-btn[aria-controls='adm-drawer']");
+    if(menuBtn){
+      var drawer=document.getElementById("adm-drawer");
+      if(drawer){
+        drawer.hidden=false;
+        menuBtn.setAttribute("aria-expanded","true");
+        var closeBtn=drawer.querySelector("[data-adm-drawer-close]");
+        if(closeBtn&&closeBtn.focus)closeBtn.focus();
+      }
+      return;
+    }
+    var closeDrawer=event.target.closest&&event.target.closest("[data-adm-drawer-close]");
+    if(closeDrawer){
+      var d=document.getElementById("adm-drawer");
+      if(d)d.hidden=true;
+      var opener=document.querySelector(".adm-menu-btn[aria-controls='adm-drawer']");
+      if(opener){opener.setAttribute("aria-expanded","false");opener.focus();}
+    }
+  });
+  document.addEventListener("keydown",function(event){
+    if(event.key==="Escape"){
+      var d=document.getElementById("adm-drawer");
+      if(d&&!d.hidden){
+        d.hidden=true;
+        var opener=document.querySelector(".adm-menu-btn[aria-controls='adm-drawer']");
+        if(opener){opener.setAttribute("aria-expanded","false");opener.focus();}
+      }
+    }
+  });
+
+  var root=document.querySelector("[data-admin-suite]");
   if(!root)return;
   var panel=document.getElementById("admin-panel");
   var status=document.getElementById("admin-status");
-  var confirmWait=null;
-  var codeWait=null;
-  function say(text){if(status)status.textContent=text;}
+  var confirmWait=null, codeWait=null, toastTimer=null, lockoutTimer=null, lastUndo=null;
+
+  function say(text){if(status)status.textContent=text||"";}
+  function showToast(text, undoCfg){
+    var box=document.getElementById("admin-toast");
+    var msg=box&&box.querySelector("[data-toast-text]");
+    var btn=box&&box.querySelector("[data-toast-undo]");
+    if(!box||!msg){say(text);return;}
+    msg.textContent=text;
+    lastUndo=undoCfg||null;
+    if(btn)btn.hidden=!undoCfg;
+    box.hidden=false;
+    if(toastTimer)clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){box.hidden=true;lastUndo=null;},8000);
+  }
   function showDialog(id){var box=document.getElementById(id);if(!box)return null;if(box.showModal)box.showModal();else box.setAttribute("open","");return box;}
   function closeDialog(id){var box=document.getElementById(id);if(!box)return;if(box.close)box.close();else box.removeAttribute("open");}
   function askConfirm(message){
@@ -87,34 +237,47 @@ export const ADMIN_SCRIPT = String.raw`(function(){
   function lock(kind){
     if(root.getAttribute("data-admin-locked")==="1")return;
     root.setAttribute("data-admin-locked","1");
-    var message=kind==="absolute"?"Admin mode ended after 8 hours. Enter a fresh authenticator code to continue.":"Admin mode paused after 15 minutes without activity. Enter a fresh authenticator code to continue.";
+    var message=kind==="absolute"?"Admin mode ended after 8 hours. Enter a fresh authenticator code to continue.":"You were away for 15 minutes. This page stays where it was; enter a code to carry on.";
     if(!panel)return;
     panel.replaceChildren();
-    var heading=document.createElement("h1");
-    heading.className="page-title";
-    heading.textContent="Admin mode is locked";
+    var card=document.createElement("section");
+    card.className="adm-card";
+    card.style.maxWidth="480px";
+    var heading=document.createElement("h2");
+    heading.className="adm-h2";
+    heading.textContent="Admin mode locked";
     var copy=document.createElement("p");
+    copy.className="adm-lbl";
+    copy.style.marginTop="8px";
     copy.textContent=message;
     var form=document.createElement("form");
     form.setAttribute("data-admin-unlock","");
     var label=document.createElement("label");
+    label.className="adm-fl";
     label.htmlFor="admin-relock-code";
-    label.textContent="Authenticator or recovery code";
+    label.textContent="Authenticator code";
     var field=document.createElement("input");
+    field.className="adm-fld adm-mono";
+    field.style.letterSpacing=".3em";
     field.id="admin-relock-code";
     field.name="code";
+    field.inputMode="numeric";
     field.autocomplete="one-time-code";
     field.required=true;
-    field.maxLength=80;
+    field.maxLength=40;
+    field.placeholder="••••••";
     var button=document.createElement("button");
-    button.className="btn primary";
+    button.className="adm-btn pri";
+    button.style.marginTop="14px";
     button.type="submit";
-    button.textContent="Unlock admin mode";
+    button.textContent="Unlock";
     var note=document.createElement("p");
+    note.className="adm-hint";
     note.setAttribute("data-admin-unlock-status","");
-    note.setAttribute("role","status");
+    note.setAttribute("role","alert");
     form.append(label,field,button,note);
-    panel.append(heading,copy,form);
+    card.append(heading,copy,form);
+    panel.append(card);
     heading.tabIndex=-1;
     heading.focus();
   }
@@ -124,13 +287,87 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(kind)lock(kind);
   }
   setInterval(tick,15000);
-  async function load(id, query){
+
+  function sectionUrl(id, query){
+    var base=id==="dashboard"?"/admin":"/admin/sections/"+encodeURIComponent(id);
+    return query?base+"?"+query:base;
+  }
+  function parseBulkTargets(raw){
+    var lines=String(raw||"").split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean);
+    var seen={}, valid=[], dups=0, bad=0;
+    lines.forEach(function(line){
+      var m=/^[1-9][0-9]{0,17}$/.exec(line)||/\/jobs\/([1-9][0-9]{0,17})(?:[?#].*)?$/.exec(line);
+      if(!m){bad++;return;}
+      var id=m[1]||m[0];
+      if(seen[id]){dups++;return;}
+      seen[id]=true;
+      valid.push(id);
+    });
+    return {valid:valid.slice(0,500), over:valid.length>500?valid.length-500:0, dups:dups, bad:bad};
+  }
+  function refreshBulkPreview(){
+    var input=root.querySelector("[data-bulk-input]");
+    if(!input)return;
+    var parsed=parseBulkTargets(input.value);
+    var v=root.querySelector("[data-bulk-valid]"), d=root.querySelector("[data-bulk-dup]"), b=root.querySelector("[data-bulk-bad]"), p=root.querySelector("[data-bulk-preview]"), sub=root.querySelector("[data-bulk-submit]");
+    if(v)v.textContent=String(parsed.valid.length);
+    if(d)d.textContent=String(parsed.dups);
+    if(b)b.textContent=String(parsed.bad);
+    if(sub)sub.textContent=parsed.valid.length?"Send "+parsed.valid.length+" changes for approval":"Send changes for approval";
+    if(p){
+      p.replaceChildren();
+      if(parsed.valid.length===0){
+        var emp=document.createElement("div");
+        emp.style.padding="12px 14px";
+        emp.style.color="var(--muted)";
+        emp.textContent="Paste links or ids on the left to preview the request.";
+        p.append(emp);
+      }else{
+        parsed.valid.slice(0,10).forEach(function(id){
+          var row=document.createElement("div");
+          row.style.cssText="display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)";
+          var left=document.createElement("span");
+          left.textContent="Target #"+id;
+          var right=document.createElement("span");
+          right.style.color="var(--muted)";
+          right.textContent="Queued for approval";
+          row.append(left,right);
+          p.append(row);
+        });
+        if(parsed.valid.length>10){
+          var more=document.createElement("div");
+          more.style.cssText="padding:10px 14px;color:var(--muted)";
+          more.textContent="+ "+(parsed.valid.length-10)+" more";
+          p.append(more);
+        }
+      }
+    }
+  }
+  function hydrate(){
+    root.querySelectorAll("[data-char-count]").forEach(function(el){
+      var target=document.getElementById(el.getAttribute("data-char-count"));
+      if(target)target.textContent=String(el.value.length)+" / "+String(el.maxLength||500);
+    });
+    refreshBulkPreview();
+    var annInput=root.querySelector("[data-ann-preview-input]");
+    var annBanner=root.querySelector("[data-ann-preview-banner]");
+    if(annInput&&annBanner)annBanner.textContent=annInput.value.trim()||"Your announcement text appears here when live on the site.";
+  }
+
+  async function load(id, query, push){
     if(!/^[a-z0-9-]{1,40}$/.test(id||""))return;
     var kind=expiryKind(root.getAttribute("data-idle"), root.getAttribute("data-expires"), Date.now());
     if(kind){lock(kind);return;}
     if(root.getAttribute("data-admin-locked")==="1"||!panel)return;
+    var skelTimer=setTimeout(function(){
+      if(!panel)return;
+      panel.setAttribute("aria-busy","true");
+      panel.innerHTML='<section class="adm-card" style="padding:22px"><p class="adm-lbl" role="status">Loading…</p><div class="adm-skeleton-row" style="width:80%"></div><div class="adm-skeleton-row" style="width:62%"></div><div class="adm-skeleton-row" style="width:74%"></div></section>';
+    },300);
     try{
       var response=await fetch("/admin/sections/"+encodeURIComponent(id)+(query?"?"+query:""),{headers:{"x-naukri247-admin-fragment":"1",accept:"text/html"},credentials:"same-origin",cache:"no-store"});
+      clearTimeout(skelTimer);
+      panel.removeAttribute("aria-busy");
       if(response.status===401){lock(expiryKind(root.getAttribute("data-idle"), root.getAttribute("data-expires"), Date.now())||"idle");return;}
       if(!response.ok){say("This section is temporarily unavailable. What you were looking at is still here.");return;}
       var html=await response.text();
@@ -141,126 +378,205 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         root.setAttribute("data-idle", deadlines.getAttribute("data-idle")||"");
         root.setAttribute("data-expires", deadlines.getAttribute("data-expires")||"");
       }
-      if(history.replaceState)history.replaceState(null,"","/admin#"+id);
-      root.querySelectorAll("a[data-admin-section]").forEach(function(link){
-        if(link.getAttribute("data-admin-section")===id&&!link.hasAttribute("data-admin-query"))link.setAttribute("aria-current","page");
+      if(push!==false&&history.pushState)history.pushState({section:id,query:query||""},"",sectionUrl(id,query));
+      document.querySelectorAll("a[data-admin-section]").forEach(function(link){
+        if(link.getAttribute("data-admin-section")===id&&!link.hasAttribute("data-admin-query")&&link.classList.contains("adm-nav-link"))link.setAttribute("aria-current","page");
         else link.removeAttribute("aria-current");
       });
+      var d=document.getElementById("adm-drawer");
+      if(d&&!d.hidden){d.hidden=true;var m=document.querySelector(".adm-menu-btn[aria-controls='adm-drawer']");if(m)m.setAttribute("aria-expanded","false");}
+      hydrate();
       var heading=panel.querySelector("h1");
       if(heading){heading.setAttribute("tabindex","-1");heading.focus();}
-    }catch(e){say("This section is temporarily unavailable. What you were looking at is still here.");}
+    }catch(e){
+      clearTimeout(skelTimer);
+      panel.removeAttribute("aria-busy");
+      say("This section is temporarily unavailable. What you were looking at is still here.");
+    }
   }
-  function formRequest(form){
+  window.addEventListener("popstate",function(){
+    var m=/^\/admin\/sections\/([a-z0-9-]{1,40})$/.exec(location.pathname);
+    var id=m?m[1]:(location.pathname==="/admin"?"dashboard":"");
+    if(id)load(id, location.search.replace(/^\?/,""), false);
+  });
+
+  function currentSectionAndQuery(){
+    var m=/^\/admin\/sections\/([a-z0-9-]{1,40})$/.exec(location.pathname);
+    return {id:m?m[1]:"dashboard", query:location.search.replace(/^\?/,"")};
+  }
+
+  function formRequest(form, overrideAction, overrideConfirm){
     var data=new FormData(form);
-    var action=form.getAttribute("action")||"";
-    var body={};
+    var action=overrideAction||form.getAttribute("action")||"";
+    var body={}, inlineCode="", roleList=[];
+    form.querySelectorAll('input[type="checkbox"][name="roles"]:checked').forEach(function(box){roleList.push(box.value);});
     data.forEach(function(value, key){
       var text=String(value);
       var control=form.querySelector('[name="'+CSS.escape(key)+'"]');
+      if(key==="stepUpCode"){inlineCode=text.trim();return;}
+      if(key==="roles"){return;}
       if(control&&control.hasAttribute("data-path")){action=action.split("{"+key+"}").join(encodeURIComponent(text));return;}
       if(control&&control.getAttribute("data-json")==="boolean"){body[key]=text==="true";return;}
       if(control&&control.getAttribute("data-json")==="number"){body[key]=Number(text);return;}
-      if(key==="targets"){body.targets=text.split(/[\s,]+/).filter(Boolean);return;}
+      if(key==="targets"){body.targets=parseBulkTargets(text).valid;return;}
       if(text===""&&control&&control.hasAttribute("data-optional"))return;
-      if(Object.prototype.hasOwnProperty.call(body,key)){
-        if(!Array.isArray(body[key]))body[key]=[body[key]];
-        body[key].push(text);
-      }else body[key]=text;
+      if(control&&control.hasAttribute("data-iso-local")&&text){
+        var dt=new Date(text+"+05:30");
+        if(!Number.isNaN(dt.getTime()))body[key]=dt.toISOString();
+        return;
+      }
+      if(control&&control.hasAttribute("data-iso-date")&&text){
+        body[key]=text+"T23:59:59+05:30";
+        return;
+      }
+      body[key]=text;
     });
-    if(typeof body.roles==="string")body.roles=[body.roles];
-    return {url:action,method:(form.getAttribute("data-method")||form.getAttribute("method")||"POST").toUpperCase(),body:body,reasonRequired:!!form.querySelector('[name="reason"]'),reason:body.reason||"",destructive:form.hasAttribute("data-confirm"),confirmed:false,confirmText:form.getAttribute("data-confirm")||""};
+    if(form.querySelector('input[type="checkbox"][name="roles"]'))body.roles=roleList;
+    return {
+      url:action,
+      method:(form.getAttribute("data-method")||form.getAttribute("method")||"POST").toUpperCase(),
+      body:body,
+      inlineCode:inlineCode,
+      reasonRequired:!!form.querySelector('[name="reason"]'),
+      reason:body.reason||"",
+      destructive:!!(overrideConfirm||form.hasAttribute("data-confirm")),
+      confirmed:false,
+      confirmText:overrideConfirm||form.getAttribute("data-confirm")||"",
+    };
   }
-  async function postJson(url, body){
-    return ioFetch(url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify(body)});
+
+  function setFormError(form, message){
+    var alertBox=form.querySelector("[data-form-alert]");
+    if(alertBox){alertBox.textContent=message;alertBox.hidden=false;}else say(message);
+    var focusTarget=form.querySelector('[name="reason"], [name="url"], [name="code"], input, textarea');
+    if(focusTarget&&focusTarget.focus)focusTarget.focus();
   }
-  async function accountCsrf(){
-    if(csrf)return csrf;
-    try{
-      var me=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}});
-      var data=await me.json();
-      if(data&&typeof data.csrf==="string")csrf=data.csrf;
-    }catch(e){csrf="";}
-    return csrf;
+  function clearFormError(form){
+    var alertBox=form.querySelector("[data-form-alert]");
+    if(alertBox){alertBox.textContent="";alertBox.hidden=true;}
   }
-  async function ioFetch(url, init){
-    var headers={};
-    var supplied=init.headers||{};
-    for(var key in supplied)headers[key]=supplied[key];
-    if(init.method&&init.method!=="GET"&&init.method!=="HEAD"){
-      var token=await accountCsrf();
-      if(token)headers["x-csrf-token"]=token;
-    }
-    var response=await fetch(url,{method:init.method,credentials:"same-origin",cache:"no-store",headers:headers,body:init.body});
-    var payload=null;
-    try{payload=await response.json();}catch(e){payload=null;}
-    return {status:response.status, body:payload};
-  }
-  function showCodes(codes){
-    var box=document.getElementById("admin-codes");
-    var list=document.getElementById("admin-codes-list");
+  function showBackupCodes(codes){
+    var box=document.getElementById("admin-codes"), list=document.getElementById("admin-codes-list");
     if(!box||!list||!Array.isArray(codes))return false;
     list.replaceChildren();
     codes.slice(0,10).forEach(function(code){
       if(typeof code!=="string"||code.length<4||code.length>80)return;
-      var item=document.createElement("li");
+      var item=document.createElement("div");
+      item.className="adm-code-pill";
       item.textContent=code;
       list.append(item);
     });
+    var chk=document.getElementById("backup-saved-check"), done=document.getElementById("backup-done-btn");
+    if(chk)chk.checked=false;
+    if(done)done.disabled=true;
     box.hidden=false;
+    box.setAttribute("data-codes-text",codes.join("\n"));
     return true;
   }
-  async function beginWrite(form){
-    var req=formRequest(form);
-    if(req.url.indexOf("{")!==-1){say("Check the details and try again. Nothing else was changed.");return;}
-    if(Array.isArray(req.body.targets)&&req.body.targets.length>500){say("A bulk proposal can include at most 500 targets. Nothing was submitted.");return;}
-    if(Array.isArray(req.body.targets)&&req.body.targets.length===0){say("Enter at least one target id. Nothing was submitted.");return;}
+
+  async function beginWrite(form, extra){
+    extra=extra||{};
+    clearFormError(form);
+    var req=formRequest(form, extra.action, extra.confirm);
+    if(req.url.indexOf("{")!==-1){setFormError(form,"Check the details and try again. Nothing else was changed.");return;}
+    if(Array.isArray(req.body.targets)&&req.body.targets.length>500){setFormError(form,"At most 500 targets allowed. Nothing was sent.");return;}
+    if(Array.isArray(req.body.targets)&&req.body.targets.length===0){setFormError(form,"Enter at least one valid job link or numeric id.");return;}
+    if(req.reasonRequired&&!reasonOk(req.reason)){setFormError(form,"Enter a reason of 10–500 characters.");return;}
     if(req.destructive){
       var confirmed=await askConfirm(req.confirmText||"Confirm this action");
       if(!confirmed){say("Nothing was changed.");return;}
       req.confirmed=true;
     }
-    var result=await exchange(req,{fetch:ioFetch, askCode:askCode});
-    if(result.kind==="locked"){lock("idle");say(result.message);return;}
-    if(result.kind==="ok"&&result.body&&showCodes(result.body.backupCodes||result.body.codes)){say("Save these backup codes now. They will not be shown again.");return;}
-    if(result.kind==="ok"&&result.body&&typeof result.body.token==="string"&&result.body.token.length>=8&&result.body.token.length<=200){say("Save this token now. It is shown once: "+result.body.token);return;}
-    if(result.kind==="ok"&&result.body&&typeof result.body.approvalId==="string"){say("Submitted for approval. The approval id is shown once: "+result.body.approvalId);return;}
-    if(result.kind==="ok"&&result.body&&result.body.status==="pending"&&typeof result.body.id==="string"){say("Submitted for approval. The approval id is shown once: "+result.body.id);return;}
-    say(result.message);
-    if(result.kind==="ok"){
-      var current=(location.hash||"").replace(/^#/,"");
-      if(/^[a-z0-9-]{1,40}$/.test(current))load(current,"");
+    var btn=form.querySelector('button[type="submit"]');
+    if(btn)btn.disabled=true;
+    try{
+      if(req.inlineCode&&/^[0-9]{6}$/.test(req.inlineCode)){
+        var up=await postJson("/api/admin/session/step-up",{code:req.inlineCode});
+        if(up.status<200||up.status>=300){setFormError(form,"That authenticator code didn't match. Try again.");return;}
+      }
+      var result=await exchange(req,{fetch:ioFetch, askCode:askCode});
+      if(result.kind==="locked"){lock("idle");say(result.message);return;}
+      if(result.kind!=="ok"){setFormError(form,result.message);return;}
+
+      // Follow-up submit when staged/announcement asked for immediate approval submission.
+      if(extra.andSubmitUrl&&result.body&&result.body.id!=null){
+        var subUrl=extra.andSubmitUrl.replace("{id}",encodeURIComponent(String(result.body.id)));
+        var subRes=await ioFetch(subUrl,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:req.reason})});
+        if(subRes.status<200||subRes.status>=300){setFormError(form,"Saved draft, but sending for approval failed. You can submit it from the list.");return;}
+      }
+
+      if(result.body&&showBackupCodes(result.body.backupCodes||result.body.codes)){showToast("New backup codes created.");return;}
+      if(result.body&&typeof result.body.token==="string"){
+        var isPilot=req.url==="/api/admin/invites";
+        var boxId=isPilot?"pilot-invite-created":"staff-invite-created";
+        var box=document.getElementById(boxId);
+        if(box){
+          var linkText=(location.origin)+(isPilot?"/signup?invite=":"/admin/invite#")+result.body.token;
+          var target=box.querySelector("[data-created-link]");
+          if(target)target.textContent=linkText;
+          box.hidden=false;
+          showToast(isPilot?"Pilot invite created. Copy the link below now.":"Staff invite created. Copy the link below now.");
+          return;
+        }
+      }
+      var undoUrl=form.getAttribute("data-undo-action");
+      var undoCfg=undoUrl?{url:undoUrl, reason:req.reason}:null;
+      showToast(extra.toastText||result.message, undoCfg);
+      var cur=currentSectionAndQuery();
+      if(!undoCfg)load(cur.id, cur.query, false);
+      else load(cur.id, cur.query, false);
+    }finally{
+      if(btn)btn.disabled=false;
     }
   }
+
   async function unlock(form){
     var note=form.querySelector("[data-admin-unlock-status]");
-    var field=form.querySelector('[name="code"]');
+    var useBackup=form.querySelector("[data-unlock-backup]")&&!form.querySelector("[data-unlock-backup]").hidden;
+    var field=useBackup?form.querySelector("#unlock-backup"):form.querySelector('[name="code"]');
     var code=field?String(field.value||"").trim():"";
     if(field)field.value="";
-    if(!code){if(note)note.textContent="Enter a current authenticator code or one unused recovery code.";return;}
+    if(!code){if(note)note.textContent="Enter a current code.";if(field)field.focus();return;}
     try{
       var result=await postJson("/api/admin/session",{code:code});
-      if(result.status===429){if(note)note.textContent=retryText(result);return;}
+      if(result.status===429){
+        var secs=(result.body&&typeof result.body.retryAfter==="number")?result.body.retryAfter:900;
+        var fieldsBox=form.querySelector("[data-unlock-form-fields]");
+        var lockBox=form.querySelector("[data-unlock-lockout]");
+        if(fieldsBox&&lockBox){
+          fieldsBox.hidden=true;
+          lockBox.hidden=false;
+          var deadline=Date.now()+secs*1000;
+          var hd=lockBox.querySelector("[data-lockout-heading]");
+          if(hd){
+            var dt=new Date(deadline);
+            var istStr=dt.toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+            hd.textContent="Unlocking is paused until "+istStr+" IST";
+          }
+          var timerEl=lockBox.querySelector("[data-lockout-timer]");
+          function paintTimer(){
+            var left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+            if(timerEl)timerEl.textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");
+            if(left===0&&lockoutTimer){clearInterval(lockoutTimer);lockoutTimer=null;}
+          }
+          paintTimer();
+          if(lockoutTimer)clearInterval(lockoutTimer);
+          lockoutTimer=setInterval(paintTimer,1000);
+          return;
+        }
+        if(note)note.textContent=retryText(result);
+        return;
+      }
       if(result.status>=200&&result.status<300){location.reload();return;}
-      if(result.body&&result.body.code==="admin_mode_required"){if(note)note.textContent="Admin mode is still locked. Try the code again.";return;}
       if(note)note.textContent=result.status===0?"We couldn't unlock admin mode. Try again in a moment.":result.status===403?"This action isn't available for this account.":"That code doesn't match. Try again.";
+      if(field)field.focus();
     }catch(e){if(note)note.textContent="We couldn't unlock admin mode. Try again in a moment.";}
   }
-  async function acceptInvite(form){
-    var note=form.querySelector("[data-admin-accept-status]");
-    var field=form.querySelector('[name="token"]');
-    var token=field?String(field.value||"").trim():"";
-    if(field)field.value="";
-    if(token.length<8||token.length>200){if(note)note.textContent="Paste the invite token from the email.";return;}
-    try{
-      var result=await postJson("/api/admin/staff/invites/accept",{token:token});
-      if(note)note.textContent=result.status>=200&&result.status<300?"Invite accepted. Unlock admin mode to continue.":(result.status===422?"Two-step verification has to be on before an invite can be accepted.":"We couldn't accept that invite. Nothing else was changed.");
-    }catch(e){if(note)note.textContent="We couldn't accept that invite. Nothing else was changed.";}
-  }
+
   async function downloadCsv(button){
     var query=button.getAttribute("data-admin-query")||"";
     async function pull(){
-      var response=await fetch("/api/admin/audit/export.csv"+(query?"?"+query:""),{headers:{"x-naukri247-admin":"1",accept:"text/csv"},credentials:"same-origin",cache:"no-store"});
-      return response;
+      return fetch("/api/admin/audit/export.csv"+(query?"?"+query:""),{headers:{"x-naukri247-admin":"1",accept:"text/csv"},credentials:"same-origin",cache:"no-store"});
     }
     try{
       var response=await pull();
@@ -270,7 +586,6 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         var up=await postJson("/api/admin/session/step-up",{code:code});
         if(up.status<200||up.status>=300){say("That code doesn't match. Try again.");return;}
         response=await pull();
-        if(response.status===428){say("Verify it's you again to continue.");return;}
       }
       if(!response.ok){say("The audit export is temporarily unavailable. The trail on this page is unchanged.");return;}
       var blob=await response.blob();
@@ -280,27 +595,253 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       link.download="naukri247-audit.csv";
       link.click();
       URL.revokeObjectURL(url);
-      say("Audit export downloaded.");
+      showToast("Audit export downloaded.");
     }catch(e){say("The audit export is temporarily unavailable. The trail on this page is unchanged.");}
   }
-  root.addEventListener("click",function(event){
-    var confirmYes=event.target.closest&&event.target.closest("#admin-confirm-yes");
-    var confirmNo=event.target.closest&&event.target.closest("#admin-confirm-no");
-    if(confirmYes||confirmNo){
-      closeDialog("admin-confirm");
-      if(confirmWait){var fn=confirmWait;confirmWait=null;fn(!!confirmYes);} 
+
+  root.addEventListener("input",function(event){
+    var el=event.target;
+    if(!el)return;
+    if(el.hasAttribute("data-char-count")){
+      var out=document.getElementById(el.getAttribute("data-char-count"));
+      if(out)out.textContent=String(el.value.length)+" / "+String(el.maxLength||500);
+    }
+    if(el.hasAttribute("data-ann-preview-input")){
+      var b=root.querySelector("[data-ann-preview-banner]");
+      if(b)b.textContent=el.value.trim()||"Your announcement text appears here when live on the site.";
+    }
+    if(el.hasAttribute("data-bulk-input"))refreshBulkPreview();
+    if(el.hasAttribute("data-board-client-filter")){
+      var q=el.value.trim().toLowerCase();
+      root.querySelectorAll("[data-board-filter-row]").forEach(function(row){
+        row.hidden=q!==""&&(row.getAttribute("data-board-filter-row")||"").indexOf(q)===-1;
+      });
+    }
+    if(el.hasAttribute("data-apply-check-url")||el.hasAttribute("data-apply-check-ev")){
+      var u=(root.querySelector("[data-apply-check-url]")||{}).value||"";
+      var ev=(root.querySelector("[data-apply-check-ev]")||{}).value||"";
+      var chip=root.querySelector("[data-apply-host-chip]");
+      if(chip){
+        var ok=false;
+        try{ok=new URL(u).protocol==="https:"&&new URL(ev).protocol==="https:";}catch(e){ok=false;}
+        chip.className="adm-chip "+(ok?"ok":"warn");
+        chip.textContent=ok?"Pass":"Check";
+      }
+    }
+  });
+
+  root.addEventListener("change",function(event){
+    var el=event.target;
+    if(!el)return;
+    if(el.hasAttribute("data-bulk-pick")){
+      var count=root.querySelectorAll("[data-bulk-pick]:checked").length;
+      var btn=root.querySelector("[data-bulk-send]");
+      if(btn){btn.hidden=count===0;btn.textContent="Use "+count+" selected in Bulk changes";}
+    }
+    if(el.hasAttribute("data-crawl-req-type")){
+      var wrap=root.querySelector("[data-crawl-board-wrap]");
+      if(wrap)wrap.hidden=el.value==="graceful_stop";
+    }
+    if(el.hasAttribute("data-crawl-board-pick")&&el.value){
+      var fld=document.getElementById("rq-board-id");
+      if(fld)fld.value=el.value;
+    }
+    if(el.id==="backup-saved-check"){
+      var done=document.getElementById("backup-done-btn");
+      if(done)done.disabled=!el.checked;
+    }
+  });
+
+  root.addEventListener("click",async function(event){
+    var t=event.target;
+    if(!t||!t.closest)return;
+
+    var confirmYes=t.closest("#admin-confirm-yes"), confirmNo=t.closest("#admin-confirm-no");
+    if(confirmYes||confirmNo){closeDialog("admin-confirm");if(confirmWait){var fn=confirmWait;confirmWait=null;fn(!!confirmYes);}return;}
+    var cancel=t.closest("[data-step-up-cancel]");
+    if(cancel){closeDialog("admin-step-up");if(codeWait){var stop=codeWait;codeWait=null;stop("");}return;}
+
+    var undoBtn=t.closest("[data-toast-undo]");
+    if(undoBtn&&lastUndo){
+      var cfg=lastUndo; lastUndo=null;
+      var box=document.getElementById("admin-toast"); if(box)box.hidden=true;
+      var res=await ioFetch(cfg.url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:cfg.reason})});
+      if(res.status>=200&&res.status<300){showToast("Undone.");var c=currentSectionAndQuery();load(c.id,c.query,false);}
+      else say("Could not undo that automatically. Nothing else changed.");
       return;
     }
-    var cancel=event.target.closest&&event.target.closest("[data-step-up-cancel]");
-    if(cancel){closeDialog("admin-step-up");if(codeWait){var stop=codeWait;codeWait=null;stop("");}return;}
-    var exporter=event.target.closest&&event.target.closest("[data-admin-export]");
+
+    var modeToggle=t.closest("[data-unlock-mode-toggle]");
+    if(modeToggle){
+      var totpWrap=root.querySelector("[data-unlock-totp]"), bakWrap=root.querySelector("[data-unlock-backup]");
+      if(totpWrap&&bakWrap){
+        var showBak=bakWrap.hidden;
+        bakWrap.hidden=!showBak; totpWrap.hidden=showBak;
+        var ti=document.getElementById("unlock-code"), bi=document.getElementById("unlock-backup");
+        if(ti){ti.disabled=showBak;ti.required=!showBak;}
+        if(bi){bi.disabled=!showBak;bi.required=showBak;}
+        modeToggle.textContent=showBak?"Use your authenticator code instead":"Use a backup code instead";
+        (showBak?bi:ti)?.focus();
+      }
+      return;
+    }
+
+    var permsBtn=t.closest("[data-staff-perms-toggle]");
+    if(permsBtn){
+      var pbox=document.getElementById("adm-staff-perms");
+      if(pbox){var ex=pbox.hidden;pbox.hidden=!ex;permsBtn.setAttribute("aria-expanded",ex?"true":"false");}
+      return;
+    }
+
+    var openBtn=t.closest("[data-open-form]"), closeBtn=t.closest("[data-close-form]");
+    if(openBtn){var f=document.getElementById(openBtn.getAttribute("data-open-form"));if(f){f.hidden=false;f.querySelector("input:not([type=hidden]),textarea")?.focus();}return;}
+    if(closeBtn){var cf=document.getElementById(closeBtn.getAttribute("data-close-form"));if(cf)cf.hidden=true;return;}
+
+    var bulkSend=t.closest("[data-bulk-send]");
+    if(bulkSend){
+      var picked=[];
+      root.querySelectorAll("[data-bulk-pick]:checked").forEach(function(b){picked.push(b.value);});
+      if(picked.length)load("bulk","action=hide&targets="+encodeURIComponent(picked.join("\n")));
+      return;
+    }
+
+    var editStaff=t.closest("[data-staff-edit-roles]");
+    if(editStaff){
+      var ef=document.getElementById("staff-roles-form"), rf=document.getElementById("staff-remove-form");
+      if(rf)rf.hidden=true;
+      if(ef){
+        ef.hidden=false;
+        ef.querySelector('[name="accountId"]').value=editStaff.getAttribute("data-account-id")||"";
+        var cur=(editStaff.getAttribute("data-roles")||"").split(",");
+        ef.querySelectorAll('input[type="checkbox"][name="roles"]').forEach(function(cb){cb.checked=cur.indexOf(cb.value)!==-1;});
+        var tgt=ef.querySelector("[data-staff-edit-target]");
+        if(tgt)tgt.textContent="Person: "+(editStaff.getAttribute("data-email")||"");
+        ef.querySelector("textarea")?.focus();
+      }
+      return;
+    }
+    var remStaff=t.closest("[data-staff-remove]");
+    if(remStaff){
+      var rmf=document.getElementById("staff-remove-form"), edf=document.getElementById("staff-roles-form");
+      if(edf)edf.hidden=true;
+      if(rmf){
+        rmf.hidden=false;
+        rmf.querySelector('[name="accountId"]').value=remStaff.getAttribute("data-account-id")||"";
+        var rt=rmf.querySelector("[data-staff-remove-target]");
+        if(rt)rt.textContent="Person: "+(remStaff.getAttribute("data-email")||"");
+        rmf.querySelector("textarea")?.focus();
+      }
+      return;
+    }
+
+    var ctrlPick=t.closest("[data-control-pick]");
+    if(ctrlPick){
+      var cfrm=document.getElementById("control-toggle-form");
+      if(cfrm){
+        cfrm.hidden=false;
+        var key=ctrlPick.getAttribute("data-control-pick")||"";
+        var nextPaused=ctrlPick.getAttribute("data-next-paused")==="true";
+        cfrm.querySelector('[name="key"]').value=key;
+        cfrm.querySelector('[name="paused"]').value=nextPaused?"true":"false";
+        var h2=cfrm.querySelector("h2"), eff=cfrm.querySelector("[data-control-effect]"), sb=cfrm.querySelector('button[type="submit"]');
+        var what=key==="crawl_scheduled"?"scheduled crawls":"email digests";
+        if(h2)h2.textContent=(nextPaused?"Pause ":"Resume ")+what+"?";
+        if(eff)eff.textContent=nextPaused?(key==="crawl_scheduled"?"Scheduled runs and board retries will wait. Active runs finish first.":"No new digest batch will start."):"Scheduled work resumes on its normal cadence.";
+        if(sb)sb.textContent=(nextPaused?"Pause ":"Resume ")+what;
+        cfrm.querySelector("textarea")?.focus();
+      }
+      return;
+    }
+
+    var setPick=t.closest("[data-setting-pick]");
+    if(setPick){
+      var sf=document.getElementById("setting-toggle-form");
+      if(sf){
+        sf.hidden=false;
+        sf.querySelector('[name="key"]').value=setPick.getAttribute("data-setting-pick")||"";
+        sf.querySelector('[name="value"]').value=setPick.getAttribute("data-setting-next")||"false";
+        var sh2=sf.querySelector("h2"), sef=sf.querySelector("[data-setting-effect-text]");
+        if(sh2)sh2.textContent=setPick.getAttribute("data-setting-label")||"Change setting";
+        if(sef)sef.textContent=setPick.getAttribute("data-setting-effect")||"";
+        sf.querySelector("textarea")?.focus();
+      }
+      return;
+    }
+
+    var lookupBtn=t.closest("[data-lookup-form]");
+    if(lookupBtn){
+      var targetId=lookupBtn.getAttribute("data-lookup-form");
+      ["lookup-resend","lookup-revoke","lookup-suspend","lookup-restore"].forEach(function(fid){
+        var f=document.getElementById(fid);
+        if(f)f.hidden=fid!==targetId;
+      });
+      document.getElementById(targetId)?.querySelector("textarea")?.focus();
+      return;
+    }
+
+    function openWithId(attrName, formId){
+      var btn=t.closest("["+attrName+"]");
+      if(!btn)return false;
+      var form=document.getElementById(formId);
+      if(form){form.hidden=false;form.querySelector('[name="id"]').value=btn.getAttribute(attrName)||"";form.querySelector("textarea")?.focus();}
+      return true;
+    }
+    if(openWithId("data-pilot-revoke-pick","pilot-revoke-form"))return;
+    if(openWithId("data-req-cancel-pick","crawl-cancel-form"))return;
+    if(openWithId("data-session-revoke-pick","session-revoke-one"))return;
+    if(openWithId("data-staged-submit-pick","staged-submit-form"))return;
+    if(openWithId("data-ann-end-pick","announcement-end-form"))return;
+    if(openWithId("data-ann-submit-pick","announcement-submit-form"))return;
+
+    var altBtn=t.closest("[data-alt-action]");
+    if(altBtn){beginWrite(altBtn.closest("form"),{action:altBtn.getAttribute("data-alt-action"),confirm:altBtn.getAttribute("data-alt-confirm")});return;}
+    var draftBtn=t.closest("[data-ann-save-draft]");
+    if(draftBtn){beginWrite(draftBtn.closest("form"),{toastText:"Announcement draft saved."});return;}
+    var stagedDraftBtn=t.closest("[data-staged-save-draft]");
+    if(stagedDraftBtn){beginWrite(stagedDraftBtn.closest("form"),{toastText:"Board staged as draft."});return;}
+
+    var copyBtn=t.closest("[data-copy-text]");
+    if(copyBtn){
+      var box=copyBtn.closest(".adm-subcard");
+      var text=box&&box.querySelector("[data-created-link]")?.textContent||"";
+      if(text&&navigator.clipboard)navigator.clipboard.writeText(text).then(function(){showToast("Link copied to clipboard.");});
+      return;
+    }
+    var bakCopy=t.closest("[data-backup-copy]"), bakDl=t.closest("[data-backup-download]"), bakDone=t.closest("#backup-done-btn");
+    var codesBox=document.getElementById("admin-codes");
+    if(bakCopy&&codesBox&&navigator.clipboard){navigator.clipboard.writeText(codesBox.getAttribute("data-codes-text")||"").then(function(){showToast("Backup codes copied.");});return;}
+    if(bakDl&&codesBox){
+      var blob=new Blob([codesBox.getAttribute("data-codes-text")||""],{type:"text/plain"});
+      var u=URL.createObjectURL(blob), a=document.createElement("a");
+      a.href=u;a.download="naukri247-backup-codes.txt";a.click();URL.revokeObjectURL(u);return;
+    }
+    if(bakDone&&codesBox){
+      codesBox.hidden=true;codesBox.removeAttribute("data-codes-text");
+      var cl=document.getElementById("admin-codes-list");if(cl)cl.replaceChildren();
+      showToast("Backup codes saved. This page no longer displays them.");return;
+    }
+
+    var exporter=t.closest("[data-admin-export]");
     if(exporter){event.preventDefault();downloadCsv(exporter);return;}
-    var link=event.target.closest&&event.target.closest("a[data-admin-section]");
-    if(!link||!root.contains(link))return;
-    event.preventDefault();
-    load(link.getAttribute("data-admin-section"), link.getAttribute("data-admin-query")||"");
+    var link=t.closest("a[data-admin-section]");
+    if(link&&document.body.contains(link)){
+      event.preventDefault();
+      load(link.getAttribute("data-admin-section"), link.getAttribute("data-admin-query")||"");
+    }
   });
-  root.addEventListener("submit",function(event){
+
+  // Also wire drawer nav links (drawer sits beside root, not inside it)
+  var drawerEl=document.getElementById("adm-drawer");
+  if(drawerEl){
+    drawerEl.addEventListener("click",function(event){
+      var link=event.target.closest&&event.target.closest("a[data-admin-section]");
+      if(!link)return;
+      event.preventDefault();
+      load(link.getAttribute("data-admin-section"), link.getAttribute("data-admin-query")||"");
+    });
+  }
+
+  root.addEventListener("submit",async function(event){
     var form=event.target;
     if(!form||!form.getAttribute)return;
     if(form.id==="admin-step-up-form"){
@@ -309,23 +850,59 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       var code=field?String(field.value||"").trim():"";
       if(field)field.value="";
       closeDialog("admin-step-up");
-      if(codeWait){var resume=codeWait;codeWait=null;resume(code);} 
+      if(codeWait){var resume=codeWait;codeWait=null;resume(code);}
       return;
     }
     if(form.hasAttribute("data-admin-unlock")){event.preventDefault();unlock(form);return;}
-    if(form.hasAttribute("data-admin-accept")){event.preventDefault();acceptInvite(form);return;}
+    if(form.hasAttribute("data-admin-lookup")){
+      event.preventDefault();
+      var term=(form.querySelector('[name="term"]')||{}).value||"";
+      term=term.trim();
+      if(!term)return;
+      var q=term.indexOf("@")!==-1?"email="+encodeURIComponent(term):"id="+encodeURIComponent(term);
+      load("lookup",q);
+      return;
+    }
     if(form.hasAttribute("data-admin-filter")){
       event.preventDefault();
-      var params=new URLSearchParams(new FormData(form));
-      load(form.getAttribute("data-admin-section"), params.toString());
+      var sec=form.getAttribute("data-admin-section");
+      var fd=new FormData(form), params=new URLSearchParams();
+      fd.forEach(function(val,k){
+        var s=String(val||"").trim();
+        if(!s)return;
+        if(sec==="audit"&&k==="from")params.set("from",s+"T00:00:00+05:30");
+        else if(sec==="audit"&&k==="to")params.set("to",s+"T23:59:59+05:30");
+        else params.set(k,s);
+      });
+      load(sec,params.toString());
+      return;
+    }
+    if(form.hasAttribute("data-end-other-sessions")){
+      event.preventDefault();
+      clearFormError(form);
+      var reason=((form.querySelector('[name="reason"]')||{}).value||"").trim();
+      if(!reasonOk(reason)){setFormError(form,"Enter a reason of 10–500 characters.");return;}
+      var ids=(form.getAttribute("data-end-other-sessions")||"").split(",").filter(Boolean);
+      if(!ids.length)return;
+      var ok=await askConfirm("End "+ids.length+" other admin session(s)?");
+      if(!ok)return;
+      var count=0;
+      for(var i=0;i<ids.length;i++){
+        var r=await ioFetch("/api/admin/sessions/"+encodeURIComponent(ids[i]),{method:"DELETE",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:reason})});
+        if(r.status>=200&&r.status<300)count++;
+      }
+      showToast("Ended "+count+" other admin session(s).");
+      load("sessions","",false);
       return;
     }
     if(!form.hasAttribute("data-admin-write"))return;
     event.preventDefault();
+    if(form.id==="staged-create-form"){beginWrite(form,{andSubmitUrl:"/api/admin/catalog/staged-sources/{id}/submit",toastText:"Proposed board sent to Approvals."});return;}
+    if(form.id==="announcement-form"){beginWrite(form,{andSubmitUrl:"/api/admin/announcements/{id}/submit",toastText:"Announcement submitted for approval."});return;}
     beginWrite(form);
   });
-  var hash=(location.hash||"").replace(/^#/,"");
-  if(/^[a-z0-9-]{1,40}$/.test(hash)&&root.querySelector('a[data-admin-section="'+hash+'"]'))load(hash,"");
+
+  hydrate();
   tick();
 })();`;
 

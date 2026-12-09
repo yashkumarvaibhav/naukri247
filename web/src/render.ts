@@ -9,7 +9,7 @@ import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { ownerDashboardMain } from "./admin.ts";
-import { jobReportForm } from "./admin-suite.ts";
+import { jobReportForm, type AdminHeaderMeta } from "./admin-suite.ts";
 import type { OwnerView } from "./admin.ts";
 import { ADMIN_CSS, COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
@@ -898,15 +898,99 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
   });
 }
 
-export function renderAdminSuite(chrome: Chrome, title: string, main: string): string {
-  return shell({
-    title: `${title} — naukri24x7`,
-    chrome,
-    current: "admin",
-    snapshot: null,
-    meta: null,
-    main,
-  });
+const ADMIN_ROLE_LABELS: Record<string, string> = {
+  support: "Support",
+  privacy: "Privacy",
+  catalog: "Catalog and moderation",
+  crawl_ops: "Crawl operations",
+};
+
+function adminRoleText(roles: readonly string[]): string {
+  return roles.map((role) => ADMIN_ROLE_LABELS[role] ?? role).filter(Boolean).join(", ");
+}
+
+export function renderAdminSuite(
+  chrome: Chrome,
+  title: string,
+  main: string,
+  adminHeader?: AdminHeaderMeta,
+): string {
+  const meta = adminHeader ?? { mode: "locked" as const, owner: chrome.adminOnly === true, roles: [] };
+  const open = meta.mode === "open";
+  const showMenu = Boolean(open && meta.showMenu && meta.drawerHtml);
+  const locksAt = meta.locksAt ? escapeHtml(meta.locksAt) : "";
+  const lockCopy = locksAt ? `locks ${locksAt} IST, or after 15 idle minutes` : "active";
+  const themeColor = chrome.theme === "light" ? "#f4f4f5" : "#101012";
+  const themeValue = chrome.theme === "dark" ? "light" : "dark";
+  const themeLabel = chrome.theme === "dark" ? "Light theme" : "Dark theme";
+  const staffRoleLine = !meta.owner && meta.roles.length > 0
+    ? `<span class="adm-role-label">${escapeHtml(adminRoleText(meta.roles))}</span><a class="adm-top-site" href="/jobs">Jobs site</a>`
+    : "";
+  const statusLine = open
+    ? `<span class="adm-status-text"><span class="adm-dot ok" aria-hidden="true"></span><span>Admin mode open · ${lockCopy}</span></span><button type="button" class="adm-btn adm-lock-btn" data-admin-lock-now>Lock now</button>`
+    : `<span class="adm-status-text"><span class="adm-dot" aria-hidden="true"></span><span>Admin mode locked</span></span>`;
+  const mobileStrip = showMenu
+    ? `<div class="adm-mobile-strip"><span><span class="adm-dot ok" aria-hidden="true"></span><span>Open${locksAt ? ` · locks ${locksAt} IST` : ""}</span></span><button type="button" class="adm-strip-lock" data-admin-lock-now>Lock now</button></div>`
+    : "";
+  const drawer = showMenu
+    ? `<div id="adm-drawer" class="adm-drawer" hidden role="dialog" aria-modal="true" aria-label="Admin sections">
+      <div class="adm-drawer-backdrop" data-adm-drawer-close></div>
+      <div class="adm-drawer-panel">
+        <div class="adm-drawer-head">
+          <div class="adm-brand"><span class="adm-wordmark">naukri<span>24x7</span></span><span class="adm-pill">ADMIN</span></div>
+          <button type="button" class="adm-menu-btn adm-drawer-close" aria-label="Close admin menu" data-adm-drawer-close><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"></path></svg></button>
+        </div>
+        ${!meta.owner && meta.roles.length > 0 ? `<div class="adm-drawer-role">${escapeHtml(adminRoleText(meta.roles))} · <a href="/jobs">Jobs site</a></div>` : ""}
+        <div class="adm-drawer-nav">${meta.drawerHtml}</div>
+        <div class="adm-drawer-foot">
+          <a class="adm-btn" href="/accounts">Account</a>
+          <button type="button" class="adm-btn" data-admin-signout>Sign out</button>
+          <form method="post" action="/theme" class="adm-drawer-theme">
+            <input type="hidden" name="next" value="${escapeHtml(chrome.returnTo)}">
+            <button class="adm-btn" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
+          </form>
+        </div>
+      </div>
+    </div>`
+    : "";
+  return `<!DOCTYPE html>
+<html lang="en" data-theme="${chrome.theme}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="${themeColor}">
+  <meta name="robots" content="noindex">
+  <title>${escapeHtml(title)} — naukri24x7</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>${SITE_CSS}${ADMIN_CSS}</style>
+</head>
+<body class="adm-page" data-has-menu="${showMenu ? "1" : "0"}">
+  ${WAIT_TEMPLATE}
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="adm-header">
+    <div class="adm-brand">
+      <a class="adm-wordmark" href="/admin">naukri<span>24x7</span></a>
+      <span class="adm-pill">ADMIN</span>
+      ${staffRoleLine}
+    </div>
+    <div class="adm-top-actions">
+      ${statusLine}
+      <a class="adm-top-link adm-top-account" href="/accounts">Account</a>
+      <button type="button" id="header-signout" class="adm-top-btn adm-top-signout">Sign out</button>
+      <form method="post" action="/theme" class="adm-theme-form">
+        <input type="hidden" name="next" value="${escapeHtml(chrome.returnTo)}">
+        <button class="adm-btn adm-tiny" type="submit" name="theme" value="${themeValue}">${themeLabel}</button>
+        <p id="theme-status" class="theme-status" role="status"></p>
+      </form>
+      ${showMenu ? `<button type="button" class="adm-menu-btn" aria-label="Open admin menu" aria-expanded="false" aria-controls="adm-drawer"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"></path></svg></button>` : ""}
+    </div>
+    <p id="header-status" role="status" class="adm-header-status"></p>
+  </header>
+  ${mobileStrip}
+  ${drawer}
+  ${main}
+</body>
+</html>`;
 }
 
 export function renderOwnerDashboard(chrome: Chrome, state: OwnerView): string {
