@@ -7,12 +7,18 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -339,7 +345,7 @@ class AdminSuite {
                 ctx.accountId(),
                 blank(status),
                 blank(status));
-    return page(rows.stream().map(AdminSuite::approvalView).toList());
+    return page(rows.stream().map(this::approvalView).toList());
   }
 
   Map<String, Object> approval(HttpServletRequest request, String id) {
@@ -1172,19 +1178,485 @@ class AdminSuite {
     return body;
   }
 
-  private static Map<String, Object> approvalView(Map<String, Object> row) {
+  private static final int APPROVAL_CHANGE_PREVIEW_LIMIT = 20;
+  private static final DateTimeFormatter APPROVAL_IST_FORMAT =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'IST'", Locale.ROOT).withZone(AdminGuard.IST);
+  private static final Pattern EMAIL_IN_TEXT =
+      Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+
+  private Map<String, Object> approvalView(Map<String, Object> row) {
+    String id = row.get("id").toString();
+    String type = str(row.get("type"));
+    String status = str(row.get("status"));
+    long proposedBy = AdminRows.num(row.get("proposed_by"));
     var body = new LinkedHashMap<String, Object>();
-    body.put("id", row.get("id").toString());
-    body.put("type", row.get("type"));
-    body.put("status", row.get("status"));
+    body.put("id", id);
+    body.put("type", type);
+    body.put("status", status);
     body.put("payloadSha256", row.get("payload_sha256"));
-    body.put("proposedBy", AdminRows.num(row.get("proposed_by")));
+    body.put("proposedBy", proposedBy);
+    body.put("proposedByEmail", maskedEmailOf(proposedBy));
     body.put("proposedAt", AdminRows.instant(row.get("proposed_at")).toString());
     body.put("expiresAt", AdminRows.instant(row.get("expires_at")).toString());
     body.put(
         "decidedBy", row.get("decided_by") == null ? null : AdminRows.num(row.get("decided_by")));
+    ApprovalPreview preview = approvalPreview(id, type, status, row.get("payload"));
+    body.put("summary", preview.summary());
+    body.put("changes", preview.changes());
+    body.put("reason", preview.reason());
     return body;
   }
+
+  private ApprovalPreview approvalPreview(
+      String id, String type, String status, Object rawPayload) {
+    Map<String, Object> payload = Map.of();
+    if (rawPayload != null) {
+      try {
+        payload = readPayload(rawPayload);
+      } catch (ApiError ignored) {
+        payload = Map.of();
+      }
+    }
+    return switch (type) {
+      case "catalog_bulk_change" -> bulkPreview(id, status, payload);
+      case "board_enrollment" -> enrollmentPreview(id, status, payload);
+      case "privacy_request" -> privacyPreview(id, status, payload);
+      case "announcement" -> announcementPreview(id, status, payload);
+      default -> new ApprovalPreview("Approval request", List.of(), null);
+    };
+  }
+
+  private ApprovalPreview bulkPreview(
+      String approvalId, String status, Map<String, Object> payload) {
+    String action = str(payload.get("action"));
+    var rawTargets = new ArrayList<String>();
+    if (payload.get("targets") instanceof List<?> list) {
+      for (Object item : list) {
+        if (item != null) rawTargets.add(item.toString().strip());
+      }
+    }
+    boolean boardAction = "quarantine".equals(action) || "release".equals(action);
+    var ids = new ArrayList<Long>();
+    for (String raw : rawTargets) {
+      Long parsed = longOrNull(raw);
+      if (parsed != null) ids.add(parsed);
+    }
+    var byId = new LinkedHashMap<Long, Map<String, Object>>();
+    if (!ids.isEmpty()) {
+      String csv = String.join(",", ids.stream().map(String::valueOf).toList());
+      String sql =
+          boardAction
+              ? "SELECT id, company, platform, quarantined FROM jobs.catalog_admin_boards"
+                  + " WHERE id = ANY(string_to_array(?, ',')::bigint[])"
+              : "SELECT id, title, company, hidden FROM jobs.catalog_admin_jobs"
+                  + " WHERE id = ANY(string_to_array(?, ',')::bigint[])";
+      for (var row : accounts.db.queryForList(sql, csv)) {
+        byId.put(AdminRows.num(row.get("id")), row);
+      }
+    }
+    var companies = new LinkedHashSet<String>();
+    for (Long id : ids) {
+      var row = byId.get(id);
+      if (row != null) {
+        String company = str(row.get("company"));
+        if (!company.isBlank()) companies.add(company);
+      }
+    }
+    String targetState =
+        switch (action) {
+          case "hide" -> "Hidden";
+          case "restore" -> "Live";
+          case "quarantine" -> "Quarantined";
+          case "release" -> "Active";
+          default -> "Updated";
+        };
+    String assumedBefore =
+        switch (action) {
+          case "hide" -> "Live";
+          case "restore" -> "Hidden";
+          case "quarantine" -> "Active";
+          case "release" -> "Quarantined";
+          default -> "Current";
+        };
+    boolean pending = "pending".equals(status);
+    int limit = Math.min(APPROVAL_CHANGE_PREVIEW_LIMIT, rawTargets.size());
+    var changes = new ArrayList<Map<String, String>>();
+    for (int i = 0; i < limit; i++) {
+      String raw = rawTargets.get(i);
+      Long id = longOrNull(raw);
+      Map<String, Object> target = id == null ? null : byId.get(id);
+      String what;
+      String before = assumedBefore;
+      if (boardAction) {
+        if (target != null) {
+          String company = str(target.get("company"));
+          String platform = platformLabel(str(target.get("platform")));
+          if (company.isBlank()) what = "Board #" + raw;
+          else what = platform.isBlank() ? company : company + " · " + platform;
+          if (pending && target.get("quarantined") != null) {
+            before = Boolean.TRUE.equals(target.get("quarantined")) ? "Quarantined" : "Active";
+          }
+        } else {
+          what = "Board #" + raw;
+        }
+      } else {
+        if (target != null) {
+          String title = str(target.get("title"));
+          String company = str(target.get("company"));
+          if (title.isBlank()) what = "Job #" + raw;
+          else what = company.isBlank() ? title : title + " · " + company;
+          if (pending && target.get("hidden") != null) {
+            before = Boolean.TRUE.equals(target.get("hidden")) ? "Hidden" : "Live";
+          }
+        } else {
+          what = "Job #" + raw;
+        }
+      }
+      changes.add(changeRow(maskEmailsInText(what), before + " → " + targetState));
+    }
+    if (rawTargets.size() > APPROVAL_CHANGE_PREVIEW_LIMIT) {
+      int remaining = rawTargets.size() - APPROVAL_CHANGE_PREVIEW_LIMIT;
+      changes.add(
+          changeRow(remaining + " more " + unit(boardAction, remaining), "→ " + targetState));
+    }
+    String verb =
+        switch (action) {
+          case "hide" -> "Hide";
+          case "restore" -> "Restore";
+          case "quarantine" -> "Quarantine";
+          case "release" -> "Release";
+          default -> "Update";
+        };
+    int count = rawTargets.size();
+    String noun = unit(boardAction, count);
+    String summary;
+    if (companies.size() == 1) {
+      summary = verb + " " + count + " " + noun + " from " + companies.iterator().next();
+    } else if (companies.size() > 1) {
+      summary = verb + " " + count + " " + noun + " across " + companies.size() + " companies";
+    } else {
+      summary = verb + " " + count + " " + noun;
+    }
+    String reason = str(payload.get("reason"));
+    if (reason.isBlank())
+      reason = auditReason("catalog.bulk.propose", "approval", approvalId, approvalId);
+    else reason = maskEmailsInText(reason);
+    return new ApprovalPreview(
+        maskEmailsInText(summary), Collections.unmodifiableList(changes), blank(reason));
+  }
+
+  private ApprovalPreview enrollmentPreview(
+      String approvalId, String status, Map<String, Object> payload) {
+    Long stagedId = longOrNull(payload.get("stagedSourceId"));
+    String company = str(payload.get("company"));
+    String domain = str(payload.get("domain"));
+    String platform = str(payload.get("platform"));
+    String token = str(payload.get("token"));
+    String tenant = str(payload.get("tenant"));
+    String site = str(payload.get("site"));
+    String wd = str(payload.get("wd"));
+    String evidenceUrl = str(payload.get("evidenceUrl"));
+    String stagedStatus = "";
+    String stagedReason = "";
+    if (stagedId != null) {
+      var rows =
+          accounts.db.queryForList(
+              """
+              SELECT company, domain, platform, token, tenant, site, wd, evidence_url, status, reason
+              FROM jobs.staged_sources WHERE id=?
+              """,
+              stagedId);
+      if (!rows.isEmpty()) {
+        var row = rows.getFirst();
+        if (company.isBlank()) company = str(row.get("company"));
+        if (domain.isBlank()) domain = str(row.get("domain"));
+        if (platform.isBlank()) platform = str(row.get("platform"));
+        if (token.isBlank()) token = str(row.get("token"));
+        if (tenant.isBlank()) tenant = str(row.get("tenant"));
+        if (site.isBlank()) site = str(row.get("site"));
+        if (wd.isBlank()) wd = str(row.get("wd"));
+        if (evidenceUrl.isBlank()) evidenceUrl = str(row.get("evidence_url"));
+        stagedStatus = str(row.get("status"));
+        stagedReason = str(row.get("reason"));
+      }
+    }
+    String platformName = platformLabel(platform);
+    String summary;
+    if (!company.isBlank() && !platformName.isBlank()) {
+      summary = "Enrol " + company + " (" + platformName + ")";
+    } else if (!company.isBlank()) {
+      summary = "Enrol " + company + " career board";
+    } else {
+      summary = "Board enrollment request";
+    }
+    var changes = new ArrayList<Map<String, String>>();
+    String boardLabel =
+        (company.isBlank() ? "Career board" : company)
+            + (platformName.isBlank() ? "" : " · " + platformName);
+    String before =
+        "pending".equals(status) && !stagedStatus.isBlank()
+            ? "Staged (" + stagedStatus + ")"
+            : "Staged";
+    changes.add(changeRow(maskEmailsInText(boardLabel), before + " → Active board"));
+    if (!domain.isBlank()) changes.add(changeRow("Company domain", maskEmailsInText(domain)));
+    String boardUrl = CatalogLinks.boardUrl(platform, token, tenant, site, wd);
+    if (boardUrl != null && !boardUrl.isBlank()) {
+      changes.add(changeRow("Board URL", maskEmailsInText(boardUrl)));
+    }
+    if (!evidenceUrl.isBlank())
+      changes.add(changeRow("Evidence link", maskEmailsInText(evidenceUrl)));
+    String reason =
+        auditReason(
+            "catalog.staged.submit",
+            "staged_source",
+            stagedId == null ? null : Long.toString(stagedId),
+            approvalId);
+    if (reason == null && !stagedReason.isBlank()) reason = maskEmailsInText(stagedReason);
+    return new ApprovalPreview(
+        maskEmailsInText(summary), Collections.unmodifiableList(changes), blank(reason));
+  }
+
+  private ApprovalPreview privacyPreview(
+      String approvalId, String status, Map<String, Object> payload) {
+    String requestId = str(payload.get("privacyRequestId"));
+    Long accountId = longOrNull(payload.get("accountId"));
+    String requestType = str(payload.get("requestType"));
+    String channel = "";
+    String note = "";
+    String requestStatus = "";
+    UUID uuid = parseUuidOrNull(requestId);
+    if (uuid != null) {
+      var rows =
+          accounts.db.queryForList(
+              """
+              SELECT account_id, type, channel, note, status
+              FROM jobs.privacy_requests WHERE id=?
+              """,
+              uuid);
+      if (!rows.isEmpty()) {
+        var row = rows.getFirst();
+        if (accountId == null) accountId = longOrNull(row.get("account_id"));
+        if (requestType.isBlank()) requestType = str(row.get("type"));
+        channel = str(row.get("channel"));
+        note = str(row.get("note"));
+        requestStatus = str(row.get("status"));
+      }
+    }
+    String maskedEmail = maskedEmailOf(accountId);
+    String kindLabel =
+        switch (requestType) {
+          case "erasure" -> "Account erasure";
+          case "export" -> "Data export";
+          default -> requestType.isBlank() ? "Privacy request" : capitalize(requestType);
+        };
+    String accountLabel;
+    if (accountId == null) accountLabel = "Unknown account";
+    else if (maskedEmail == null) accountLabel = "Account #" + accountId;
+    else accountLabel = maskedEmail + " (Account #" + accountId + ")";
+    String summary = kindLabel + " for " + accountLabel;
+    var changes = new ArrayList<Map<String, String>>();
+    String before =
+        "pending".equals(status) && !requestStatus.isBlank()
+            ? capitalize(requestStatus)
+            : "Received";
+    changes.add(changeRow(kindLabel + " status", before + " → Approved"));
+    if (accountId != null) changes.add(changeRow("Account", accountLabel));
+    if (!channel.isBlank()) changes.add(changeRow("Request channel", maskEmailsInText(channel)));
+    if (!note.isBlank())
+      changes.add(changeRow("Request note", clipText(maskEmailsInText(note), 140)));
+    String reason =
+        auditReason("privacy.record", "privacy_request", blank(requestId), approvalId);
+    return new ApprovalPreview(summary, Collections.unmodifiableList(changes), blank(reason));
+  }
+
+  private ApprovalPreview announcementPreview(
+      String approvalId, String status, Map<String, Object> payload) {
+    String announcementId = str(payload.get("announcementId"));
+    String text = str(payload.get("body"));
+    String linkPath = str(payload.get("linkPath"));
+    String startsAt = str(payload.get("startsAt"));
+    String endsAt = str(payload.get("endsAt"));
+    String annStatus = "";
+    UUID uuid = parseUuidOrNull(announcementId);
+    if (uuid != null) {
+      var rows =
+          accounts.db.queryForList(
+              """
+              SELECT body, link_path, starts_at, ends_at, status
+              FROM jobs.admin_announcements WHERE id=?
+              """,
+              uuid);
+      if (!rows.isEmpty()) {
+        var row = rows.getFirst();
+        if (text.isBlank()) text = str(row.get("body"));
+        if (linkPath.isBlank()) linkPath = str(row.get("link_path"));
+        if (startsAt.isBlank() && row.get("starts_at") != null) {
+          startsAt = AdminRows.instant(row.get("starts_at")).toString();
+        }
+        if (endsAt.isBlank() && row.get("ends_at") != null) {
+          endsAt = AdminRows.instant(row.get("ends_at")).toString();
+        }
+        annStatus = str(row.get("status"));
+      }
+    }
+    String maskedBody = maskEmailsInText(text);
+    String summary =
+        maskedBody.isBlank()
+            ? "Publish site announcement"
+            : "Publish announcement: \"" + clipText(maskedBody, 72) + "\"";
+    var changes = new ArrayList<Map<String, String>>();
+    String before =
+        "pending".equals(status) && !annStatus.isBlank()
+            ? capitalize(annStatus)
+            : "Pending approval";
+    changes.add(changeRow("Announcement banner", before + " → Published"));
+    if (!maskedBody.isBlank()) changes.add(changeRow("Banner text", clipText(maskedBody, 180)));
+    changes.add(changeRow("Link path", linkPath.isBlank() ? "None" : maskEmailsInText(linkPath)));
+    if (!startsAt.isBlank() || !endsAt.isBlank()) {
+      changes.add(changeRow("Schedule (IST)", scheduleWindowIst(startsAt, endsAt)));
+    }
+    String reason =
+        auditReason("announcements.submit", "announcement", blank(announcementId), approvalId);
+    if (reason == null && payload.get("reason") != null) {
+      reason = blank(maskEmailsInText(str(payload.get("reason"))));
+    }
+    return new ApprovalPreview(summary, Collections.unmodifiableList(changes), blank(reason));
+  }
+
+  private String maskedEmailOf(Long accountId) {
+    if (accountId == null) return null;
+    var rows = accounts.db.queryForList("SELECT email FROM app.users WHERE id=?", accountId);
+    if (rows.isEmpty() || rows.getFirst().get("email") == null) return null;
+    return AdminPermissions.maskEmail(rows.getFirst().get("email").toString());
+  }
+
+  private String auditReason(
+      String action, String targetType, String targetId, String approvalId) {
+    if (action == null || action.isBlank()) return null;
+    List<Map<String, Object>> rows = List.of();
+    if (targetId != null && !targetId.isBlank()) {
+      rows =
+          accounts.db.queryForList(
+              """
+              SELECT reason FROM jobs.admin_audit_events
+              WHERE action=? AND target_type=? AND target_id=?
+                AND outcome='ok' AND reason IS NOT NULL
+              ORDER BY at DESC LIMIT 1
+              """,
+              action,
+              targetType,
+              targetId);
+    }
+    if (rows.isEmpty() && approvalId != null && !approvalId.isBlank()) {
+      rows =
+          accounts.db.queryForList(
+              """
+              SELECT reason FROM jobs.admin_audit_events
+              WHERE action=? AND summary->>'approvalId'=?
+                AND outcome='ok' AND reason IS NOT NULL
+              ORDER BY at DESC LIMIT 1
+              """,
+              action,
+              approvalId);
+    }
+    if (rows.isEmpty() || rows.getFirst().get("reason") == null) return null;
+    return blank(maskEmailsInText(rows.getFirst().get("reason").toString()));
+  }
+
+  private static Map<String, String> changeRow(String what, String effect) {
+    var row = new LinkedHashMap<String, String>();
+    row.put("what", what);
+    row.put("effect", effect);
+    return Collections.unmodifiableMap(row);
+  }
+
+  private static String unit(boolean boardAction, int count) {
+    if (boardAction) return count == 1 ? "board" : "boards";
+    return count == 1 ? "job" : "jobs";
+  }
+
+  private static String platformLabel(String platform) {
+    return switch (platform) {
+      case "greenhouse" -> "Greenhouse";
+      case "lever" -> "Lever";
+      case "ashby" -> "Ashby";
+      case "smartrecruiters" -> "SmartRecruiters";
+      case "workday" -> "Workday";
+      case "workable" -> "Workable";
+      case "keka" -> "Keka";
+      case "darwinbox" -> "Darwinbox";
+      case "zoho_recruit" -> "Zoho Recruit";
+      case "custom" -> "Custom";
+      default -> capitalize(platform.replace('_', ' '));
+    };
+  }
+
+  private static String scheduleWindowIst(String startsAt, String endsAt) {
+    String start = formatIst(startsAt);
+    String end = formatIst(endsAt);
+    if (!start.isBlank() && !end.isBlank()) return start + " – " + end;
+    if (!start.isBlank()) return "Starts " + start;
+    if (!end.isBlank()) return "Ends " + end;
+    return "Immediate";
+  }
+
+  private static String formatIst(String raw) {
+    if (raw == null || raw.isBlank()) return "";
+    try {
+      return APPROVAL_IST_FORMAT.format(Instant.parse(raw));
+    } catch (Exception e) {
+      return raw;
+    }
+  }
+
+  private static String capitalize(String value) {
+    if (value == null || value.isBlank()) return "";
+    if (value.length() == 1) return value.toUpperCase(Locale.ROOT);
+    return Character.toUpperCase(value.charAt(0)) + value.substring(1);
+  }
+
+  private static String clipText(String value, int max) {
+    if (value == null || value.length() <= max) return value == null ? "" : value;
+    return value.substring(0, max - 1) + "…";
+  }
+
+  private static String maskEmailsInText(String text) {
+    if (text == null || text.isEmpty() || !text.contains("@")) return text == null ? "" : text;
+    Matcher matcher = EMAIL_IN_TEXT.matcher(text);
+    var sb = new StringBuilder();
+    while (matcher.find()) {
+      String masked = AdminPermissions.maskEmail(matcher.group());
+      matcher.appendReplacement(sb, Matcher.quoteReplacement(masked));
+    }
+    matcher.appendTail(sb);
+    return sb.toString();
+  }
+
+  private static String str(Object value) {
+    return value == null ? "" : value.toString().strip();
+  }
+
+  private static Long longOrNull(Object value) {
+    if (value == null) return null;
+    if (value instanceof Number n) return n.longValue();
+    try {
+      return Long.parseLong(value.toString().strip());
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  private static UUID parseUuidOrNull(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    try {
+      return UUID.fromString(raw.strip());
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  private record ApprovalPreview(
+      String summary, List<Map<String, String>> changes, String reason) {}
 
   private static Map<String, Object> controlView(Map<String, Object> row) {
     var body = new LinkedHashMap<String, Object>();

@@ -132,6 +132,7 @@ additions allowed:
 3. A coarse device label (browser family · OS family, no IP, no version) stored on admin sessions only. If this
    needs a column, use crawler migration 034 and say why in the report.
 4. The `/admin/invite` route.
+5. `GET /api/admin/approvals` and `GET /api/admin/approvals/{id}` include `summary`, `changes` (`{what, effect}`, first 20 plus an `N more` row), `reason`, and masked `proposedByEmail` built from existing payloads and rows (emails masked per AS-2, no new tables or columns).
 
 If per-run job rows for New, Updated or Closed are not stored, Published changes shows the counts. It links to
 Jobs filtered by the run's time window, rather than adding storage.

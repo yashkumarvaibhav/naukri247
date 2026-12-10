@@ -754,6 +754,243 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void approvalViewsIncludeSummaryChangesReasonAndMaskedEmails() throws Exception {
+    var owner = actors.get("owner");
+    var catalog = actors.get("catalog");
+    var support = actors.get("support");
+    long privTarget = user("privtarget");
+
+    deleteApprovalFixture();
+    try {
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+        var companies = new HashMap<String, Long>();
+        for (int i = 1; i <= 22; i++) {
+          JobSeed.insert(
+              c,
+              companies,
+              new JobSeed.Job(
+                  88100L + i,
+                  "Nimbus Role " + i,
+                  "Nimbus Staffing",
+                  new String[] {"software_it"},
+                  new String[] {"Bengaluru"},
+                  new String[] {"IN"},
+                  "",
+                  "full-time",
+                  null,
+                  null,
+                  "2026-12-01T00:00:00Z",
+                  "https://example.test/apply/" + i,
+                  "Fixture job " + i));
+        }
+      }
+
+      var targetIds = new ArrayList<String>();
+      for (int i = 1; i <= 22; i++) targetIds.add("\"" + (88100 + i) + "\"");
+      var bulkRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"hide\",\"targets\":["
+                  + String.join(",", targetIds)
+                  + "],\"reason\":\"Hide 22 roles after nimbus.contact@example.test review\"}",
+              catalog.admin);
+      assertEquals(200, bulkRes.statusCode(), bulkRes.body());
+      String bulkId = JSONObjectUtils.parse(bulkRes.body()).get("id").toString();
+
+      var bulkDetailRes =
+          send("GET", "/api/admin/approvals/" + bulkId, owner.session, null, owner.admin);
+      assertEquals(200, bulkDetailRes.statusCode(), bulkDetailRes.body());
+      assertFalse(bulkDetailRes.body().contains("nimbus.contact@example.test"));
+      assertFalse(bulkDetailRes.body().contains("suite-catalog@example.test"));
+      var bulkDetail = JSONObjectUtils.parse(bulkDetailRes.body());
+      assertFalse(bulkDetail.containsKey("payload"));
+      assertEquals(
+          AdminPermissions.maskEmail("suite-catalog@example.test"),
+          bulkDetail.get("proposedByEmail"));
+      assertEquals("Hide 22 jobs from Nimbus Staffing", bulkDetail.get("summary"));
+      assertEquals(
+          "Hide 22 roles after " + AdminPermissions.maskEmail("nimbus.contact@example.test")
+              + " review",
+          bulkDetail.get("reason"));
+      var bulkChanges = (List<?>) bulkDetail.get("changes");
+      assertEquals(21, bulkChanges.size());
+      var firstChange = (Map<?, ?>) bulkChanges.getFirst();
+      assertEquals("Nimbus Role 1 · Nimbus Staffing", firstChange.get("what"));
+      assertEquals("Live → Hidden", firstChange.get("effect"));
+      var overflowChange = (Map<?, ?>) bulkChanges.get(20);
+      assertEquals("2 more jobs", overflowChange.get("what"));
+      assertEquals("→ Hidden", overflowChange.get("effect"));
+
+      var stagedRes =
+          send(
+              "POST",
+              "/api/admin/catalog/staged-sources",
+              catalog.session,
+              "{\"company\":\"Approval Preview"
+                  + " Co\",\"platform\":\"ashby\","
+                  + "\"url\":\"https://jobs.ashbyhq.com/approvalpreview\","
+                  + "\"evidenceUrl\":\"https://approvalpreview.example/jobs\",\"reason\":\""
+                  + REASON
+                  + "\"}",
+              catalog.admin);
+      assertEquals(200, stagedRes.statusCode(), stagedRes.body());
+      long stagedId = ((Number) JSONObjectUtils.parse(stagedRes.body()).get("id")).longValue();
+      var submitStageRes =
+          send(
+              "POST",
+              "/api/admin/catalog/staged-sources/" + stagedId + "/submit",
+              catalog.session,
+              "{\"reason\":\"Verified India hiring page on approvalpreview.example\"}",
+              catalog.admin);
+      assertEquals(200, submitStageRes.statusCode(), submitStageRes.body());
+      String enrollId = JSONObjectUtils.parse(submitStageRes.body()).get("approvalId").toString();
+
+      var enrollDetailRes =
+          send("GET", "/api/admin/approvals/" + enrollId, owner.session, null, owner.admin);
+      assertEquals(200, enrollDetailRes.statusCode(), enrollDetailRes.body());
+      var enrollDetail = JSONObjectUtils.parse(enrollDetailRes.body());
+      assertFalse(enrollDetail.containsKey("payload"));
+      assertEquals("Enrol Approval Preview Co (Ashby)", enrollDetail.get("summary"));
+      assertEquals(
+          "Verified India hiring page on approvalpreview.example", enrollDetail.get("reason"));
+      var enrollChanges = (List<?>) enrollDetail.get("changes");
+      assertTrue(
+          enrollChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Approval Preview Co · Ashby".equals(((Map<?, ?>) row).get("what"))
+                          && "Staged (submitted) → Active board"
+                              .equals(((Map<?, ?>) row).get("effect"))));
+      assertTrue(
+          enrollChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Board URL".equals(((Map<?, ?>) row).get("what"))
+                          && "https://jobs.ashbyhq.com/approvalpreview"
+                              .equals(((Map<?, ?>) row).get("effect"))));
+
+      var privacyRes =
+          send(
+              "POST",
+              "/api/admin/privacy-requests",
+              support.session,
+              "{\"accountId\":"
+                  + privTarget
+                  + ",\"type\":\"export\",\"channel\":\"Support email\","
+                  + "\"note\":\"Reply via suite-privtarget@example.test\","
+                  + "\"reason\":\"Verified suite-privtarget@example.test by email\"}",
+              support.admin);
+      assertEquals(200, privacyRes.statusCode(), privacyRes.body());
+      String privApprovalId =
+          JSONObjectUtils.parse(privacyRes.body()).get("approvalId").toString();
+
+      var privDetailRes =
+          send("GET", "/api/admin/approvals/" + privApprovalId, owner.session, null, owner.admin);
+      assertEquals(200, privDetailRes.statusCode(), privDetailRes.body());
+      assertFalse(privDetailRes.body().contains("suite-privtarget@example.test"));
+      assertFalse(privDetailRes.body().contains("suite-support@example.test"));
+      var privDetail = JSONObjectUtils.parse(privDetailRes.body());
+      assertFalse(privDetail.containsKey("payload"));
+      String maskedTarget = AdminPermissions.maskEmail("suite-privtarget@example.test");
+      assertEquals(
+          "Data export for " + maskedTarget + " (Account #" + privTarget + ")",
+          privDetail.get("summary"));
+      assertEquals("Verified " + maskedTarget + " by email", privDetail.get("reason"));
+      var privChanges = (List<?>) privDetail.get("changes");
+      assertTrue(
+          privChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Data export status".equals(((Map<?, ?>) row).get("what"))
+                          && "Received → Approved".equals(((Map<?, ?>) row).get("effect"))));
+      String expectedNote = "Reply via " + maskedTarget;
+      assertTrue(
+          privChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Request note".equals(((Map<?, ?>) row).get("what"))
+                          && expectedNote.equals(((Map<?, ?>) row).get("effect"))));
+
+      var draftRes =
+          send(
+              "POST",
+              "/api/admin/announcements",
+              support.session,
+              "{\"text\":\"Scheduled maintenance Friday 23:00 IST\",\"link\":\"/coverage\","
+                  + "\"reason\":\""
+                  + REASON
+                  + "\"}",
+              support.admin);
+      assertEquals(200, draftRes.statusCode(), draftRes.body());
+      String annId = JSONObjectUtils.parse(draftRes.body()).get("id").toString();
+      var submitAnnRes =
+          send(
+              "POST",
+              "/api/admin/announcements/" + annId + "/submit",
+              support.session,
+              "{\"reason\":\"Approved maintenance window notice\"}",
+              support.admin);
+      assertEquals(204, submitAnnRes.statusCode(), submitAnnRes.body());
+      String annApprovalId =
+          db.queryForObject(
+              "SELECT approval_id::text FROM jobs.admin_announcements WHERE id=?::uuid",
+              String.class,
+              annId);
+
+      var listRes =
+          send("GET", "/api/admin/approvals?status=pending", owner.session, null, owner.admin);
+      assertEquals(200, listRes.statusCode(), listRes.body());
+      var listItems = (List<?>) JSONObjectUtils.parse(listRes.body()).get("items");
+      var annDetail =
+          listItems.stream()
+              .map(item -> (Map<?, ?>) item)
+              .filter(item -> annApprovalId.equals(item.get("id")))
+              .findFirst()
+              .orElseThrow();
+      assertFalse(annDetail.containsKey("payload"));
+      assertEquals(
+          "Publish announcement: \"Scheduled maintenance Friday 23:00 IST\"",
+          annDetail.get("summary"));
+      assertEquals("Approved maintenance window notice", annDetail.get("reason"));
+      var annChanges = (List<?>) annDetail.get("changes");
+      assertTrue(
+          annChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Announcement banner".equals(((Map<?, ?>) row).get("what"))
+                          && "Pending → Published".equals(((Map<?, ?>) row).get("effect"))));
+      assertTrue(
+          annChanges.stream()
+              .anyMatch(
+                  row ->
+                      "Link path".equals(((Map<?, ?>) row).get("what"))
+                          && "/coverage".equals(((Map<?, ?>) row).get("effect"))));
+    } finally {
+      deleteApprovalFixture();
+    }
+  }
+
+  private void deleteApprovalFixture() {
+    if (System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") == null) return;
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      s.execute("DELETE FROM jobs.staged_sources WHERE company='Approval Preview Co'");
+      s.execute("DELETE FROM jobs.job_sources WHERE job_id BETWEEN 88101 AND 88122");
+      s.execute("DELETE FROM jobs.jobs WHERE id BETWEEN 88101 AND 88122");
+      s.execute(
+          """
+          DELETE FROM jobs.boards WHERE company_id IN
+            (SELECT id FROM jobs.companies WHERE domain='nimbusstaffing.example')
+          """);
+      s.execute("DELETE FROM jobs.companies WHERE domain='nimbusstaffing.example'");
+    } catch (Exception ignored) {
+      // Fixture rows are absent when cleanup runs cleanly.
+    }
+  }
+
+  @Test
   void pilotGateDigestPauseAndActivityFlag() throws Exception {
     setting("pilot.invite_only_signup", "true");
     String preauth = accounts.transaction(() -> accounts.newPreauth());
