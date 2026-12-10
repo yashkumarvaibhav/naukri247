@@ -74,7 +74,7 @@ Roles and permissions are fixed in code. The database stores only grants.
 | `crawl_ops` | `crawl.read`, `crawl.retry`, `crawl.cancel`, `crawl.stop` |
 
 - A staff member cannot change their own grants. Support actions never target staff or the owner.
-- **Data boundary.** No admin view returns résumé files or text, profile text, saved searches, search
+- **Data boundary.** Except the owner profile view in AS-10, no admin view returns résumé files or text, profile text, saved searches, search
   preferences, match results, tracker entries or applications. Account lookup is by exact email or exact
   account id only, never a list or partial search.
 - **Masking.** Email shows as `ya***@g***.com`. Lookup returns: account id, masked email, created date,
@@ -213,3 +213,38 @@ Public: `GET /api/announcements/active`, `POST /api/jobs/{id}/report` `{reason, 
 | 2 | `task/admin-suite-ops-api` | API endpoints for AS-6/AS-7 over 032, approval executors, end-to-end wiring | `033_admin_catalog_views.sql` (staff read views over moderated rows; grants stay in `ops/`) |
 
 Migration numbers 029 and 030 stay reserved for catalog relevance and matching. Releases apply them in order.
+
+## AS-10 Owner profile view (D-168, 2026-12-10)
+
+The owner can read users' saved profiles to run the pilot: answer support requests, check safety and abuse, and check
+job matches. This changes the privacy promise, so the notice ships first and the feature stays off until the owner
+turns it on.
+
+- **Who.** Owner only, through a new permission `profiles.read` that belongs to the owner and cannot be granted to any
+  staff role. Staff get 403 `forbidden` (and a `denied` audit event) on every endpoint below, and never see the menu
+  item. The owner account itself and staff accounts are not listed.
+- **Switch.** Admin setting `owner_profile_view`, default off, shown in Feature settings. Turning it on or off needs
+  step-up and a reason (AS-3). While it is off, every endpoint below returns 409 `profile_view_off` for everyone, and
+  the section explains that the setting is off.
+- **List.** `GET /api/admin/profiles?q=&cursor=`: 25 per page, newest account first. Each row: account id, username,
+  first name, masked email (AS-2), created day, verified yes/no, profile completeness (sections filled out of total),
+  up to 5 skills. `q` matches username, name or skill (case-insensitive, at least 2 characters). No export, CSV or
+  bulk endpoint.
+- **Detail.** `GET /api/admin/profiles/{accountId}?reason=`: the saved profile as the user entered it: name,
+  username, contact details (email and phone shown in full), education, work, projects, skills and profile
+  preferences, with each section's last update day. `reason` is required: `support`, `safety`, `matching` or
+  `other:<10–200 chars>`.
+- **Never returned.** Résumé files or text (including retained R2 copies), tracker entries, saved searches and For you
+  filters, match results and scores, jobs activity, sessions and security events, two-step data. AS-2 still applies to
+  everything not listed here.
+- **Audit.** Each list page writes `profiles.list` (query length and page size, not the text if it looks like an
+  email). Each detail writes `profiles.view` with the target account id and reason. Owner reads with the AS-3 filters.
+- **UI.** New OWNER menu item "User profiles" (after Approvals): list with search and paging, detail panel per AU-2
+  (stacks under the list below 1024 px). The detail first asks for the reason (one select + optional text), then
+  shows the profile. Read-only: no edit, message or delete buttons here (account actions stay in Account lookup).
+- **Privacy notice.** `/privacy` replaces "Your profile is private to your account in this pilot." with: "The site
+  owner can view your saved profile, including your contact details, to run this pilot: answering support requests,
+  checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or
+  share it." Update the "Updated" date. The tracker sentence stays as it is.
+- **No migration.** The setting uses `jobs.admin_settings`; profiles are read from the existing app tables.
+
