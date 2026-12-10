@@ -1,6 +1,7 @@
 package crawl
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -32,6 +33,7 @@ type fakeApply struct {
 	failed    []string
 	failMsg   []string
 	applyErr  error
+	saveErr   error
 	known     map[string]store.SourceInfo
 	excluded  []string
 	applied   int
@@ -100,7 +102,7 @@ func (f *fakeApply) SaveRun(_ context.Context, r store.RunRecord) error {
 	defer f.mu.Unlock()
 	f.run = r
 	f.runs++
-	return nil
+	return f.saveErr
 }
 
 func testClient() *httpclient.Client {
@@ -161,6 +163,34 @@ func TestApplyErrorIsRecorded(t *testing.T) {
 	}
 	if fake.effortN < 2 {
 		t.Fatalf("requests=%d duration=%s", fake.effortN, fake.effortFor)
+	}
+}
+
+func TestSaveRunErrorIsLoggedAndReturned(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Bengaluru"}}]}`))
+	}))
+	defer srv.Close()
+	saveErr := errors.New("run record unavailable")
+	fake := &fakeApply{saveErr: saveErr}
+	var log bytes.Buffer
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: &log,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}},
+	})
+	if !errors.Is(err, saveErr) {
+		t.Fatalf("Run error = %v, want %v", err, saveErr)
+	}
+	if !strings.Contains(log.String(), "save crawl run: "+saveErr.Error()) {
+		t.Fatalf("crawl log lacks the save error: %s", log.String())
+	}
+	if fake.runs != 1 || fake.applied != 1 || sum.BoardsOK != 1 || sum.BoardsFailed != 0 {
+		t.Fatalf("sum=%s applied=%d save attempts=%d", sum, fake.applied, fake.runs)
 	}
 }
 

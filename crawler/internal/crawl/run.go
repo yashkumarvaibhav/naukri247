@@ -39,6 +39,9 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
+// Leave room for database work over the ~115 ms India-to-Azure round trip.
+const saveRunTimeout = 60 * time.Second
+
 // Applier is the jobs schema. A nil applier means JSONL-only, with no database writes.
 type Applier interface {
 	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
@@ -396,13 +399,11 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Partial = true
 	}
 	if opt.Applier != nil {
-		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
 		notes := fmt.Sprintf("empty_jd_attachment=%d decisions=%d", sum.EmptyJDAttachment, sum.DecisionRows)
 		if sum.Partial {
 			notes += " partial=graceful_stop"
 		}
-		_ = opt.Applier.SaveRun(saveCtx, store.RunRecord{
+		record := store.RunRecord{
 			Started: started, Seen: sum.Seen, Kept: sum.Kept,
 			BoardsOK: sum.BoardsOK, BoardsNotModified: sum.BoardsNotModified, BoardsFailed: sum.BoardsFailed,
 			New: sum.New, Updated: sum.Updated, Expired: sum.Expired, Bytes: sum.Bytes,
@@ -411,7 +412,14 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			CatalogRefresh: ctx.Err() == nil && !sum.Partial && catalogRefresh(opt, n, sum),
 			Partial:        sum.Partial,
 			Boards:         recorded,
-		})
+		}
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveRunTimeout)
+		defer cancel()
+		if err := opt.Applier.SaveRun(saveCtx, record); err != nil {
+			err = fmt.Errorf("save crawl run: %w", err)
+			fmt.Fprintln(opt.Out, err)
+			return sum, err
+		}
 	}
 	return sum, nil
 }

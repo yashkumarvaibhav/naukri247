@@ -452,15 +452,17 @@ func (s *Store) SaveRun(ctx context.Context, r RunRecord) error {
 	if err != nil {
 		return err
 	}
+	rows := make([][]any, 0, len(r.Boards))
 	for _, b := range r.Boards {
 		if b.Outcome != "ok" && b.Outcome != "not_modified" && b.Outcome != "failed" {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO jobs.crawl_run_boards (
-				run_id, company, platform, board, outcome, reason, jobs_new, jobs_updated, jobs_closed)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			id, b.Company, b.Platform, b.Board, b.Outcome, b.Reason, b.New, b.Updated, b.Closed); err != nil {
+		rows = append(rows, []any{id, b.Company, b.Platform, b.Board, b.Outcome, b.Reason, b.New, b.Updated, b.Closed})
+	}
+	if len(rows) > 0 {
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"jobs", "crawl_run_boards"},
+			[]string{"run_id", "company", "platform", "board", "outcome", "reason", "jobs_new", "jobs_updated", "jobs_closed"},
+			pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
 	}
