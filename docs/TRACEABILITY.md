@@ -1261,3 +1261,25 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
   announcement publish, privacy export, the pilot gate, digest pause and the activity flag.
   `AdminOverviewIntegrationTest` and `UsageActivityIntegrationTest` open an admin session before the
   unchanged overview payload. See [the task report](reports/admin-suite-core.md).
+
+## AS-10 — Owner profile view (`D-168`, `admin-profiles`)
+
+- **Permission & switch.** `AdminPermissions.OWNER_ONLY` adds `"profiles.read"` (not grantable to staff roles);
+  `AdminFlags` adds `"owner_profile_view"` (default `false`), toggled in Feature settings with step-up and reason
+  and returning `409 profile_view_off` on profile endpoints while off. No DB migration added.
+- **API routes & data boundary.** `AdminProfiles` (`GET /api/admin/profiles?q=&cursor=`,
+  `GET /api/admin/profiles/{accountId}?reason=`) excludes owner and staff (`jobs.admin_grants`) accounts, pages
+  newest-first at 25/page, masks emails on list rows (`AdminPermissions.maskEmail`), searches username/name/skills
+  (`>= 2` chars), enforces `support` / `safety` / `matching` / `other:<10-200 chars>` reasons on detail views,
+  shows full contact details and whitelisted saved profile sections with section update days, never returns résumés,
+  tracker rows, saved searches, For you filters, matches, activity, sessions, or two-step data, and audits
+  `profiles.list` (`qLength`, `pageSize`) and `profiles.view` (`targetId`, `reason`).
+- **UI & privacy notice.** `web/src/admin-suite.ts` / `admin-script.ts` / `styles.ts` add the owner-only
+  `"User profiles"` section (`profiles`), `"Owner profile view"` switch, off-state card, masked list, AU-2 reason
+  prompt, and read-only detail view; `web/src/render.ts` updates `/privacy` to the `AS-10` owner profile view
+  wording (`Updated 2026-12-11`) while preserving the tracker sentence.
+- **Tests & gallery.** `AdminSuiteIntegrationTest.ownerProfileViewEnforcesSwitchMaskingReasonBoundaryAndAudit`,
+  `web/src/admin-suite.test.ts`, `web/src/profile.test.ts`, `web/browser/privacy.spec.ts`, `CiServer.java`, and
+  `web/browser/admin-gallery.spec.ts` (`profiles-off`, `profiles`, `profiles-reason`, `profiles-detail`,
+  `profiles-no-permission` across dark/light and 1440/390). See [the task report](reports/admin-profiles.md).
+
