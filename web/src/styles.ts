@@ -1362,8 +1362,8 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
 .adm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 24px; }
 .adm-tiles-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .adm-facts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.adm-split { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.adm-split-main { flex: 999 1 520px; min-width: 0; }
+.adm-split { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; width: 100%; min-width: 0; max-width: 100%; }
+.adm-split-main { flex: 999 1 520px; min-width: 0; max-width: 100%; }
 .adm-split-side { flex: 1 1 320px; max-width: 420px; min-width: 0; }
 .adm-split-form { flex: 1 1 360px; max-width: 460px; min-width: 0; }
 .adm-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 14px; }
@@ -1372,10 +1372,11 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
 .adm-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
 
 .adm-table-wrap {
-  overflow-x: auto; max-width: 100%; border: 1px solid var(--line);
+  display: block; width: 100%; max-width: 100%; min-width: 0;
+  overflow-x: auto; border: 1px solid var(--line);
   border-radius: 16px; background: var(--surface);
 }
-.adm-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14px; }
+.adm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .adm-table th {
   font: 500 12px "DM Mono", ui-monospace, monospace; letter-spacing: 0.06em;
   color: var(--adm-eyebrow); text-align: left; padding: 10px 14px;
@@ -1480,6 +1481,12 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
   .adm-split-side, .adm-split-form { max-width: none; }
 }
 @media (max-width: 720px) {
+  .adm-table thead { display: none; }
+  .adm-table, .adm-table tbody, .adm-table tr, .adm-table td { display: block; width: 100%; min-width: 0; }
+  .adm-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .adm-table td { border: 0; padding: 4px 14px; }
+  .adm-table-actions { white-space: normal; text-align: left; }
+  .adm-table-actions .adm-rowbtn { margin: 4px 8px 4px 0; }
   .adm-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .adm-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .adm-grid-2, .adm-facts-grid, .adm-steps, .adm-codes-grid { grid-template-columns: minmax(0, 1fr); }

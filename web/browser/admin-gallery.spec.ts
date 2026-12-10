@@ -295,7 +295,7 @@ function buildContactSheet(entries: readonly GalleryEntry[]): string {
 }
 
 test("AU-5 admin gallery captures every screen and state across roles, themes and viewports", async ({ page, request }, info) => {
-  test.setTimeout(2_100_000);
+  test.setTimeout(1_800_000);
   test.skip(!live || !galleryEnabled || info.project.name !== "desktop-1280", "Runs in connected production Worker gallery step");
 
   const galleryDir = join(process.cwd(), "test-results/admin-gallery/gallery");
@@ -373,7 +373,9 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
           const box = page.locator("[data-bulk-input]");
           if (await box.count()) {
             await box.fill(`${seed.sampleJobId}\nhttps://naukri247.tech/jobs/${seed.hiddenJobId}\n${seed.sampleJobId}\ninvalid-row`);
-            await page.getByRole("button", { name: "Check links" }).click();
+            await expect(page.locator("[data-bulk-valid]")).toHaveText("2");
+            await expect(page.locator("[data-bulk-dup]")).toHaveText("1");
+            await expect(page.locator("[data-bulk-bad]")).toHaveText("1");
           }
         },
       },
