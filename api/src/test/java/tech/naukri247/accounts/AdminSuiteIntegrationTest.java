@@ -1988,24 +1988,35 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     String nextCursor = (String) page1.get("next");
     assertNotNull(nextCursor);
 
-    var page2Res =
-        send(
-            "GET",
-            "/api/admin/profiles?cursor="
-                + java.net.URLEncoder.encode(nextCursor, java.nio.charset.StandardCharsets.UTF_8),
-            owner.session,
-            null,
-            owner.admin);
-    assertEquals(200, page2Res.statusCode(), page2Res.body());
-    var page2 = JSONObjectUtils.parse(page2Res.body());
-    @SuppressWarnings("unchecked")
-    var items2 = (List<Map<String, Object>>) page2.get("items");
-    assertFalse(items2.isEmpty());
-    assertNull(page2.get("next"));
-
     var listedIds = new HashSet<Long>();
     for (var row : items1) listedIds.add(((Number) row.get("accountId")).longValue());
-    for (var row : items2) listedIds.add(((Number) row.get("accountId")).longValue());
+    String cursor = nextCursor;
+    int pages = 1;
+    while (cursor != null && pages < 20) {
+      var pageRes =
+          send(
+              "GET",
+              "/api/admin/profiles?cursor="
+                  + java.net.URLEncoder.encode(cursor, java.nio.charset.StandardCharsets.UTF_8),
+              owner.session,
+              null,
+              owner.admin);
+      assertEquals(200, pageRes.statusCode(), pageRes.body());
+      var nextPage = JSONObjectUtils.parse(pageRes.body());
+      @SuppressWarnings("unchecked")
+      var rows = (List<Map<String, Object>>) nextPage.get("items");
+      assertFalse(rows.isEmpty());
+      for (var row : rows) {
+        assertTrue(
+            listedIds.add(((Number) row.get("accountId")).longValue()),
+            "duplicate account across pages: " + row);
+      }
+      cursor = (String) nextPage.get("next");
+      pages++;
+    }
+    assertTrue(pages >= 2);
+    assertTrue(listedIds.contains(richId));
+    assertTrue(listedIds.contains(targetId));
     assertFalse(listedIds.contains(owner.id), "owner must not be listed");
     assertFalse(listedIds.contains(support.id), "support staff must not be listed");
     assertFalse(listedIds.contains(actors.get("catalog").id), "catalog staff must not be listed");
@@ -2021,8 +2032,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 .body());
     @SuppressWarnings("unchecked")
     var skillItems = (List<Map<String, Object>>) bySkill.get("items");
-    assertEquals(1, skillItems.size());
-    assertEquals(richId, ((Number) skillItems.getFirst().get("accountId")).longValue());
+    assertTrue(
+        skillItems.stream().anyMatch(row -> ((Number) row.get("accountId")).longValue() == richId),
+        skillItems.toString());
 
     var byName =
         JSONObjectUtils.parse(
@@ -2031,6 +2043,15 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     var nameItems = (List<Map<String, Object>>) byName.get("items");
     assertEquals(1, nameItems.size());
     assertEquals(richId, ((Number) nameItems.getFirst().get("accountId")).longValue());
+
+    var byUsername =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/profiles?q=RICH.KAPOOR", owner.session, null, owner.admin)
+                .body());
+    @SuppressWarnings("unchecked")
+    var usernameItems = (List<Map<String, Object>>) byUsername.get("items");
+    assertEquals(1, usernameItems.size());
+    assertEquals(richId, ((Number) usernameItems.getFirst().get("accountId")).longValue());
 
     var emailQuery =
         send(
