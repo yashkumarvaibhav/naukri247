@@ -885,8 +885,12 @@ function dashboardHtml(
   const approvalsWaiting = summary?.approvalsWaiting ?? 0;
   const openReports = summary?.openReports ?? 0;
   const openPrivacy = summary?.openPrivacyRequests ?? 0;
-  const failedBoards = summary?.lastRunFailedBoards ?? (Array.isArray(latestRun?.failures) ? latestRun.failures.length : 0);
-  const totalBoards = summary?.lastRunTotalBoards ?? 0;
+  const failedBoards = summary?.lastRunFailedBoards ?? runFailureCount(latestRun);
+  const totalBoards = summary?.lastRunTotalBoards ?? (
+    latestRun && (numVal(latestRun.boardsOk) !== null || numVal(latestRun.boardsFailed) !== null)
+      ? (numVal(latestRun.boardsOk) ?? 0) + (numVal(latestRun.boardsFailed) ?? 0)
+      : 0
+  );
 
   const publishedJobs = overview?.catalog && overview.catalog.jobs !== null ? COUNTS.format(overview.catalog.jobs) : "—";
   const verifiedAccts = overview ? COUNTS.format(overview.accounts.verified) : "—";
@@ -905,9 +909,9 @@ function dashboardHtml(
     const nw = numVal(pub.new) ?? 0;
     const upd = numVal(pub.updated) ?? 0;
     const cls = numVal(pub.closed) ?? 0;
-    const failN = Array.isArray(latestRun.failures) ? latestRun.failures.length : 0;
+    const failN = summary?.lastRunFailedBoards ?? runFailureCount(latestRun);
     const dur = durationLabel(latestRun.startedAt, latestRun.finishedAt);
-    const okBoards = totalBoards > 0 ? Math.max(0, totalBoards - failN) : null;
+    const okBoards = runOkCount(latestRun, totalBoards);
     const runSub = `${dur === "—" ? "Finished" : `Finished in ${dur}`}.${okBoards !== null ? ` ${okBoards} boards OK,` : ""} ${failN} failed.`;
     lastCrawlCard = `<section class="adm-card" style="flex:2 1 420px;min-width:0">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
@@ -2238,6 +2242,30 @@ function renderBulkSection(query: URLSearchParams, slots: Record<string, Slot> =
     </form>`;
 }
 
+function runFailureCount(run: Record<string, unknown> | undefined): number {
+  if (!run) return 0;
+  const listCount = Array.isArray(run.failures) ? run.failures.length : 0;
+  const boardCount = recordRows(run.boards).filter((b) => b.outcome === "failed").length;
+  const recorded = numVal(run.boardsFailed);
+  return Math.max(recorded ?? 0, listCount, boardCount);
+}
+
+function runOkCount(run: Record<string, unknown> | undefined, summaryTotal = 0): number | null {
+  if (!run) return null;
+  const failN = runFailureCount(run);
+  if (summaryTotal > 0) return Math.max(0, summaryTotal - failN);
+  const directOk = numVal(run.boardsOk);
+  if (directOk !== null) return directOk;
+  const boards = recordRows(run.boards);
+  return boards.length > 0 ? boards.filter((b) => b.outcome !== "failed").length : null;
+}
+
+function unrecordedFailureMessage(run: Record<string, unknown>, count: number): string {
+  const label = when(run.startedAt);
+  const prefix = label !== "—" ? `The ${label} run` : `Run #${ident(run.id) ?? "—"}`;
+  return `${prefix} had ${count} ${count === 1 ? "failed board" : "failed boards"}; this crawler version didn't record which ${count === 1 ? "one" : "ones"}.`;
+}
+
 function renderRunDetail(runSlot: Slot | undefined, runId: string): string {
   if (!runSlot?.ok || !isRecord(runSlot.value)) {
     return `<p class="adm-eb"><a href="/admin/sections/runs" data-admin-section="runs">PROGRESS AND RUNS</a> / RUN ${esc(runId)}</p><h1 class="adm-h1">Run ${esc(runId)}</h1>${degradedBlock(`Run ${runId}`, "runs")}`;
@@ -2256,7 +2284,8 @@ function renderRunDetail(runSlot: Slot | undefined, runId: string): string {
     if (id && name) failByName.set(name.toLowerCase(), id);
   }
   const failedBoards = boards.filter((b) => b.outcome === "failed");
-  const okBoards = boards.filter((b) => b.outcome !== "failed").length;
+  const failCount = runFailureCount(run);
+  const okBoards = runOkCount(run) ?? 0;
   const dur = durationLabel(run.startedAt, run.finishedAt);
 
   const failRows = failedBoards.map((b) => {
@@ -2271,27 +2300,30 @@ function renderRunDetail(runSlot: Slot | undefined, runId: string): string {
       <td class="adm-table-actions">${retryCell}</td>
     </tr>`;
   }).join("");
+  const emptyFailRow = failCount > 0
+    ? `<tr><td colspan="3" style="color:var(--muted)">${esc(unrecordedFailureMessage(run, failCount))}</td></tr>`
+    : '<tr><td colspan="3" style="color:var(--muted)">No failed boards in this run.</td></tr>';
 
   return `<p class="adm-eb"><a href="/admin/sections/runs" data-admin-section="runs">PROGRESS AND RUNS</a> / RUN ${esc(runId)}</p>
     <h1 class="adm-h1">Run ${esc(runId)} · ${esc(when(run.startedAt))}</h1>
     <p class="adm-lead">Finished ${esc(when(run.finishedAt))}${dur !== "—" ? ` after ${dur}` : ""}. Status: ${cell(run.status)}.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;margin-bottom:24px">
       <div class="adm-subcard"><p class="adm-lbl">Boards OK</p><p class="adm-num sm">${okBoards}</p></div>
-      <div class="adm-subcard"><p class="adm-lbl">Failed</p><p class="adm-num sm${failedBoards.length > 0 ? " adm-card-warn-num" : ""}">${failedBoards.length}</p></div>
+      <div class="adm-subcard"><p class="adm-lbl">Failed</p><p class="adm-num sm${failCount > 0 ? " adm-card-warn-num" : ""}">${failCount}</p></div>
       <div class="adm-subcard"><p class="adm-lbl">New jobs</p><p class="adm-num sm adm-card-ok-num">+${nw}</p></div>
       <div class="adm-subcard"><p class="adm-lbl">Updated</p><p class="adm-num sm">${upd}</p></div>
       <div class="adm-subcard"><p class="adm-lbl">Closed</p><p class="adm-num sm" style="color:var(--muted)">${cls}</p></div>
       <div class="adm-subcard"><p class="adm-lbl">Took</p><p class="adm-num sm">${esc(dur)}</p></div>
     </div>
     <div class="adm-tabs" role="tablist" aria-label="Run details">
-      <button type="button" role="tab" aria-selected="true" class="adm-tab">Failed boards · ${failedBoards.length}</button>
+      <button type="button" role="tab" aria-selected="true" class="adm-tab">Failed boards · ${failCount}</button>
       <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=new" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=new">New · ${nw}</a>
       <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=updated" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=updated">Updated · ${upd}</a>
       <a role="tab" aria-selected="false" class="adm-tab" href="/admin/sections/changes?run=${esc(runId)}&tab=closed" data-admin-section="changes" data-admin-query="run=${esc(runId)}&tab=closed">Closed · ${cls}</a>
     </div>
     <div class="adm-table-wrap"><table class="adm-table">
       <thead><tr><th scope="col">BOARD</th><th scope="col">WHAT WENT WRONG</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
-      <tbody>${failRows || '<tr><td colspan="3" style="color:var(--muted)">No failed boards in this run.</td></tr>'}</tbody>
+      <tbody>${failRows || emptyFailRow}</tbody>
     </table></div>
     <p class="adm-hint" style="margin-top:12px">A failed board never removes its jobs. Jobs close only when a good run no longer lists them.</p>`;
 }
@@ -2323,7 +2355,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
     const nw = numVal(pub.new) ?? 0;
     const upd = numVal(pub.updated) ?? 0;
     const cls = numVal(pub.closed) ?? 0;
-    const fails = Array.isArray(item.failures) ? item.failures.length : 0;
+    const fails = runFailureCount(item);
     return `<tr>
       <td><a href="/admin/sections/runs?run=${esc(id)}" data-admin-section="runs" data-admin-query="run=${esc(id)}" class="adm-mono">#${esc(id)}</a></td>
       <td>${esc(when(item.startedAt))}</td>
@@ -2363,9 +2395,20 @@ function renderFailuresSection(runsSlot: Slot | undefined, session: AdminSession
   const runs = (listRows(runsSlot) ?? []).slice(0, 6);
   const byBoard = new Map<string, { boardId: string; boardName: string; reason: string; dots: boolean[]; count: number }>();
   const chronological = [...runs].reverse();
+  const unrecordedRuns: Array<{ id: string; message: string; count: number }> = [];
+  const unrecordedIdx = new Set<number>();
   for (let i = 0; i < chronological.length; i++) {
     const run = chronological[i]!;
     const fails = recordRows(run.failures);
+    const totalFail = runFailureCount(run);
+    if (fails.length === 0 && totalFail > 0) {
+      unrecordedIdx.add(i);
+      unrecordedRuns.push({
+        id: ident(run.id) ?? "",
+        message: unrecordedFailureMessage(run, totalFail),
+        count: totalFail,
+      });
+    }
     for (const f of fails) {
       const id = ident(f.boardId) ?? "";
       const name = clip(f.boardName, 160) ?? (id ? `Board #${id}` : "Unknown board");
@@ -2383,7 +2426,7 @@ function renderFailuresSection(runsSlot: Slot | undefined, session: AdminSession
   const sorted = [...byBoard.values()].sort((a, b) => b.count - a.count);
   const rowsHtml = sorted.map((b) => `<tr>
     <td style="font-weight:500">${esc(b.boardName)}</td>
-    <td><div class="adm-run-dots">${b.dots.map((failed) => `<span class="adm-run-dot ${failed ? "bad" : "ok"}" title="${failed ? "Failed" : "OK"}"></span>`).join("")}</div></td>
+    <td><div class="adm-run-dots">${b.dots.map((failed, i) => failed ? '<span class="adm-run-dot bad" title="Failed"></span>' : unrecordedIdx.has(i) ? '<span class="adm-run-dot" title="Per-board details not recorded"></span>' : '<span class="adm-run-dot ok" title="OK"></span>').join("")}</div></td>
     <td style="max-width:360px;color:var(--muted)">${esc(b.reason)}</td>
     <td class="adm-table-actions">
       ${allowed(session, "crawl.retry") && b.boardId ? `<a class="adm-rowbtn" href="/admin/sections/requests?boardId=${esc(b.boardId)}" data-admin-section="requests" data-admin-query="boardId=${esc(b.boardId)}">Retry</a>` : ""}
@@ -2391,10 +2434,27 @@ function renderFailuresSection(runsSlot: Slot | undefined, session: AdminSession
     </td>
   </tr>`).join("");
 
+  const totalUnrecorded = unrecordedRuns.reduce((sum, item) => sum + item.count, 0);
+  const unrecordedItemsHtml = [...unrecordedRuns].reverse().map((item) => {
+    const link = item.id ? ` <a href="/admin/sections/runs?run=${esc(item.id)}" data-admin-section="runs" data-admin-query="run=${esc(item.id)}">Open run #${esc(item.id)} →</a>` : "";
+    return `<li style="margin-top:6px">${esc(item.message)}${link}</li>`;
+  }).join("");
+  const unrecordedCard = `<section class="adm-card warn-card">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+      <h2 class="adm-h2">Per-board failure details unavailable</h2>
+      <span class="adm-chip warn">${totalUnrecorded} ${totalUnrecorded === 1 ? "failure" : "failures"}</span>
+    </div>
+    <ul style="margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.5">${unrecordedItemsHtml}</ul>
+    <p class="adm-actions"><a class="adm-btn" href="/admin/sections/runs" data-admin-section="runs">View all runs</a></p>
+  </section>`;
+  const unrecordedNotice = unrecordedRuns.length > 0
+    ? `<div class="adm-alert warn" role="status"><ul style="margin:0;padding-left:18px;line-height:1.5">${unrecordedItemsHtml}</ul></div>`
+    : "";
+
   return `<p class="adm-eb">CRAWL</p>
     <h1 class="adm-h1">Board failures</h1>
     <p class="adm-lead">Boards that failed in any of the last ${Math.max(1, runs.length)} runs, worst first. One bad run is normal; a board failing again and again needs a look.</p>
-    ${runsSlot === undefined || !runsSlot.ok ? degradedBlock("Board failures", "failures") : sorted.length === 0 ? emptyCard("No recent board failures", "All boards in recent crawl runs finished cleanly.", "Zero failures") : `<div class="adm-table-wrap"><table class="adm-table">
+    ${runsSlot === undefined || !runsSlot.ok ? degradedBlock("Board failures", "failures") : sorted.length === 0 ? (unrecordedRuns.length > 0 ? unrecordedCard : emptyCard("No recent board failures", "All boards in recent crawl runs finished cleanly.", "Zero failures")) : `${unrecordedNotice}<div class="adm-table-wrap"><table class="adm-table">
       <thead><tr><th scope="col">BOARD</th><th scope="col">LAST ${runs.length} RUNS</th><th scope="col">LAST ERROR</th><th scope="col"><span class="adm-sr">Actions</span></th></tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table></div>

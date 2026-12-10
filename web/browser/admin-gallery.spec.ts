@@ -344,6 +344,49 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     for (const problem of found) qualityProblems.push(`${label}: ${problem}`);
   }
 
+  async function assertLockedHeaderFits(label: string, expectStaffJobs: boolean): Promise<void> {
+    for (const width of [360, 390] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      const problems = await page.evaluate((staffExpected) => {
+        const out: string[] = [];
+        if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+          out.push(`sideways overflow at ${window.innerWidth}px: ${document.documentElement.scrollWidth}`);
+        }
+        const header = document.querySelector(".adm-header");
+        const strip = document.querySelector(".adm-mobile-strip");
+        if (!header || !strip) return ["missing header or mobile strip"];
+        const hRect = header.getBoundingClientRect();
+        const sRect = strip.getBoundingClientRect();
+        if (hRect.height > 72) out.push(`header wrapped too tall (${Math.round(hRect.height)}px)`);
+        if (sRect.height > 60) out.push(`mobile strip wrapped too tall (${Math.round(sRect.height)}px)`);
+        for (const sel of [".adm-wordmark", ".adm-pill", '.adm-theme-form button[name="theme"]', ".adm-mobile-strip .adm-strip-link"]) {
+          for (const el of document.querySelectorAll(sel)) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 2 || rect.height < 2) {
+              out.push(`hidden control ${sel}`);
+              continue;
+            }
+            if ((sel.includes("button") || sel.includes("strip-link")) && rect.height < 44) {
+              out.push(`${sel} height ${Math.round(rect.height)} < 44`);
+            }
+            if (rect.height > 54) {
+              out.push(`${sel} wrapped across lines (height=${Math.round(rect.height)})`);
+            }
+          }
+        }
+        if (staffExpected) {
+          const staffBox = document.querySelector(".adm-unlock-staff");
+          const jobsLink = document.querySelector('.adm-unlock-staff a[href="/jobs"]');
+          if (!staffBox || staffBox.getBoundingClientRect().height < 2) out.push("missing staff role info on unlock");
+          if (!jobsLink || jobsLink.getBoundingClientRect().height < 44) out.push("missing 44px Jobs site link on staff unlock");
+        }
+        return out;
+      }, expectStaffJobs);
+      for (const p of problems) qualityProblems.push(`${label} (${width}px): ${p}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+
   async function captureAll(screen: string, role: string, preparePerVariant?: () => Promise<void>): Promise<void> {
     const combos: Array<{ theme: "dark" | "light"; width: 1440 | 390; height: number }> = [
       { theme: "dark", width: 1440, height: 900 },
@@ -371,6 +414,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await setAuthSession(page, noTotpSeed.ownerToken);
     await page.goto("/admin");
     await expect(page.getByText("Two-step verification is off")).toBeVisible();
+    await assertLockedHeaderFits("unlock-totp-off-owner", false);
     await captureAll("unlock-totp-off", "owner");
 
     // 2. Staff invite acceptance screen via /admin/invite#<token> with URL fragment removal.
@@ -379,6 +423,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await page.goto(`/admin/invite#${seed.staffInviteToken}`);
     await expect(page.getByRole("heading", { name: "Join the naukri24x7 team" })).toBeVisible();
     expect(page.url()).not.toContain("#");
+    await assertLockedHeaderFits("invite-catalog", false);
     await captureAll("invite", "catalog");
 
     // 3. Owner locked screen + full open suite screens + interactive states.
@@ -387,6 +432,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await expect(page.getByRole("heading", { name: "Unlock admin mode" })).toBeVisible();
     await expect(page.locator('a[href="/jobs"]')).toHaveCount(0);
     await expect(page.locator("[data-admin-suite]")).not.toContainText("invite");
+    await assertLockedHeaderFits("unlock-owner", false);
     await captureAll("unlock", "owner");
 
     await unlockAccount(page, request, seed.ownerSecret);
@@ -565,6 +611,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await setAuthSession(page, freshCatalogSeed.catalogToken);
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Unlock admin mode" })).toBeVisible();
+    await assertLockedHeaderFits("unlock-catalog", true);
     await captureAll("unlock", "catalog");
     await unlockAccount(page, request, freshCatalogSeed.catalogSecret);
     await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
@@ -592,6 +639,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await setAuthSession(page, freshSupportSeed.supportToken);
     await page.goto("/admin");
     await expect(page.getByRole("heading", { name: "Unlock admin mode" })).toBeVisible();
+    await assertLockedHeaderFits("unlock-support-privacy", true);
     await captureAll("unlock", "support-privacy");
     await unlockAccount(page, request, freshSupportSeed.supportSecret);
     await expect(page.getByRole("heading", { name: "Account lookup", exact: true })).toBeVisible();
@@ -622,6 +670,21 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       await captureAll(screen, "owner");
     }
 
+    const unrecordedSeed = await seedGallery(request, "unrecorded-failures");
+    await setAuthSession(page, unrecordedSeed.ownerToken);
+    await unlockAccount(page, request, unrecordedSeed.ownerSecret);
+    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+    await expect(page.locator("main")).toContainText("1062 boards OK, 1 failed.");
+    await expect(page.locator("main")).toContainText("1 of 1063 boards");
+    await page.goto("/admin/sections/failures");
+    await expect(page.getByRole("heading", { name: "Board failures", exact: true })).toBeVisible();
+    await expect(page.locator("main")).toContainText("had 1 failed board; this crawler version didn't record which one");
+    await expect(page.locator("main")).not.toContainText("finished cleanly");
+    await captureAll("failures-unrecorded", "owner");
+    await page.goto(`/admin/sections/runs?run=${unrecordedSeed.sampleRunId}`);
+    await expect(page.locator("main")).toContainText("1062");
+    await expect(page.locator("main")).toContainText("had 1 failed board; this crawler version didn't record which one");
+
     const lockSeed = await seedGallery(request, "empty");
     await setAuthSession(page, lockSeed.ownerToken);
     await page.goto("/admin");
@@ -631,6 +694,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       if (attempt < 5) await expect(page.locator("[data-admin-unlock-status]")).toContainText("doesn't match");
     }
     await expect(page.locator("[data-unlock-lockout]")).toBeVisible({ timeout: 10_000 });
+    await assertLockedHeaderFits("unlock-lockout-owner", false);
     await captureAll("unlock-lockout", "owner");
     galleryCompleted = true;
   } finally {

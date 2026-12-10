@@ -377,6 +377,76 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
   }
 });
 
+test("board failures, dashboard, runs and run detail agree when a run has no crawl_run_boards rows", async () => {
+  const unrecordedRoutes: Record<string, Response> = {
+    "/api/admin/session": open([], true),
+    "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0, lastRunFailedBoards: 1, lastRunTotalBoards: 1063, lastRunEndedAt: IDLE, crawlScheduleIst: ["05:30", "13:30", "21:30"] }),
+    "/api/admin/overview": json({
+      generatedAt: IDLE, timezone: "Asia/Kolkata",
+      windows: { days7: { start: "2026-12-03", end: "2026-12-09" }, days30: { start: "2026-11-10", end: "2026-12-09" } },
+      accounts: { verified: 3, newVerified: { days7: 1, days30: 3 }, signInActivity: { days7: 2, days30: 3 }, signupsByDay: [] },
+      catalog: { jobs: 10707, companies: 250, freshness: IDLE, boards: 1063, platforms: [] },
+      usageActivity: null,
+    }),
+    "/api/admin/audit": json({ items: [], next: null }),
+    "/api/admin/crawl/status": json({ running: false, paused: false, boardsDone: 1063, boardsTotal: 1063, activity: IDLE, updatedAt: IDLE }),
+    "/api/admin/crawl/runs": json({
+      items: [{
+        id: 124,
+        startedAt: "2026-12-09T16:00:00.000Z",
+        finishedAt: "2026-12-09T16:28:00.000Z",
+        status: "ok",
+        boardsOk: 1062,
+        boardsFailed: 1,
+        published: { new: 123, updated: 192, closed: 67 },
+        failures: [],
+      }],
+      next: null,
+    }),
+    "/api/admin/crawl/runs/124": json({
+      id: 124,
+      startedAt: "2026-12-09T16:00:00.000Z",
+      finishedAt: "2026-12-09T16:28:00.000Z",
+      status: "ok",
+      boardsOk: 1062,
+      boardsFailed: 1,
+      published: { new: 123, updated: 192, closed: 67 },
+      failures: [],
+      boards: [],
+    }),
+  };
+
+  const dash = await decideAdmin({ section: "dashboard", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(unrecordedRoutes) });
+  assert.equal(dash.kind, "page");
+  if (dash.kind === "page") {
+    assert.match(dash.main, /Board failures, last crawl[\s\S]*?>1<\/p>[\s\S]*?1 of 1063 boards/);
+    assert.match(dash.main, /1062 boards OK, 1 failed\./);
+  }
+
+  const failures = await decideAdmin({ section: "failures", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(unrecordedRoutes) });
+  assert.equal(failures.kind, "page");
+  if (failures.kind === "page") {
+    assert.match(failures.main, /The 9 Dec, 21:30 IST run had 1 failed board; this crawler version didn&#39;t record which one\./);
+    assert.equal(failures.main.includes("finished cleanly"), false);
+    assert.equal(failures.main.includes("Zero failures"), false);
+  }
+
+  const runs = await decideAdmin({ section: "runs", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(unrecordedRoutes) });
+  assert.equal(runs.kind, "page");
+  if (runs.kind === "page") {
+    assert.match(runs.main, /#124[\s\S]*?adm-card-warn-num[^>]*>1<\/td>/);
+  }
+
+  const runDetail124 = await decideAdmin({ section: "runs", fragment: false, query: new URLSearchParams("run=124"), now: NOW, read: reader(unrecordedRoutes) });
+  assert.equal(runDetail124.kind, "page");
+  if (runDetail124.kind === "page") {
+    assert.match(runDetail124.main, /Boards OK<\/p><p class="adm-num sm">1062<\/p>/);
+    assert.match(runDetail124.main, /Failed<\/p><p class="adm-num sm adm-card-warn-num">1<\/p>/);
+    assert.match(runDetail124.main, /Failed boards · 1/);
+    assert.match(runDetail124.main, /The 9 Dec, 21:30 IST run had 1 failed board; this crawler version didn&#39;t record which one\./);
+  }
+});
+
 test("step-up retries the write once and a second 428 stops", async () => {
   globalThis.NAUKRI247_ADMIN_TEST = "1";
   const ask = globalThis as { naukri247Admin?: { exchange: (req: { url: string; method: string; body: unknown; reasonRequired: boolean; reason: string; destructive: boolean; confirmed: boolean }, io: { fetch: (url: string, init: { method: string }) => Promise<{ status: number; body: unknown }>; askCode: () => Promise<string> }) => Promise<{ kind: string; message: string; steppedUp: boolean }>; bulkPreviewSummary: (action: string, validIds: string[], known: Record<string, { label: string; state: string }>) => { rows: Array<{ label: string; effect: string }>; changeCount: number; noOpCount: number; submitLabel: string; summaryHint: string } } };
