@@ -241,7 +241,10 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
     "/api/admin/accounts/42/email-events": json({ items: [{ id: "9c0b1a22-3d4e-4f5a-8b6c-7d8e9f0a1b2c", type: "verification", providerMessageId: "msg-1", status: "accepted", at: IDLE }], next: null }),
     "/api/admin/invites": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", email: "ya***@g***.com", expiresAt: ABSOLUTE, used: false, revoked: false }], next: null }),
     "/api/admin/privacy-requests": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", accountId: 42, type: "export", channel: "email", status: "received", recordedAt: IDLE, note: "hidden@example.test" }], next: null }),
-    "/api/admin/catalog/jobs": json({ items: [{ id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible" }], next: "1042" }),
+    "/api/admin/catalog/jobs": json({ items: [
+      { id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible" },
+      { id: 1043, title: "Junior tester", company: "Fresh Co", board: "greenhouse", state: "hidden" },
+    ], next: "1043" }),
     "/api/admin/catalog/jobs/1042": json({
       id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "needs_review",
       evidence: [{ label: "Apply link (greenhouse)", url: "https://boards.greenhouse.io/example/jobs/1042" }],
@@ -250,7 +253,10 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
       reports: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", jobId: 1042, reason: "broken_link", status: "open", note: "hidden@example.test", resolution: null }],
     }),
     "/api/admin/catalog/boards?state=quarantined": json({ items: [{ id: 7, name: "example", company: "Example", platform: "greenhouse", state: "quarantined" }], next: null }),
-    "/api/admin/catalog/boards": json({ items: [{ id: 7, name: "example", company: "Example", platform: "greenhouse", state: "active" }], next: null }),
+    "/api/admin/catalog/boards": json({ items: [
+      { id: 7, name: "example", company: "Example", platform: "greenhouse", state: "active" },
+      { id: 8, name: "paused", company: "Paused Co", platform: "lever", state: "quarantined" },
+    ], next: null }),
     "/api/admin/catalog/boards/7": json({
       id: 7, name: "example", company: "Example", platform: "greenhouse", state: "active",
       verification: [{ label: "Board (greenhouse)", url: "https://boards.greenhouse.io/example" }],
@@ -309,6 +315,38 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
   if (bulkPre.kind === "page") {
     assert.match(bulkPre.main, /Platform engineer · Example/);
     assert.match(bulkPre.main, /Live → Hidden/);
+    assert.match(bulkPre.main, /Send 1 change for approval/);
+  }
+
+  const bulkMixed = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams("action=hide&targets=1042%0A1043"), now: NOW, read: reader(routes) });
+  assert.equal(bulkMixed.kind, "page");
+  if (bulkMixed.kind === "page") {
+    assert.match(bulkMixed.main, /Live → Hidden/);
+    assert.match(bulkMixed.main, /Already hidden · no change/);
+    assert.equal(bulkMixed.main.includes("Hidden → Hidden"), false);
+    assert.match(bulkMixed.main, /Send 1 change for approval/);
+    assert.match(bulkMixed.main, /1 will change · 1 already hidden/);
+  }
+
+  const bulkRestoreNoOp = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams("action=restore&targets=1042"), now: NOW, read: reader(routes) });
+  assert.equal(bulkRestoreNoOp.kind, "page");
+  if (bulkRestoreNoOp.kind === "page") {
+    assert.match(bulkRestoreNoOp.main, /Already live · no change/);
+    assert.match(bulkRestoreNoOp.main, /Send request \(no changes\)/);
+  }
+
+  const bulkQuarNoOp = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams("action=quarantine&targets=8"), now: NOW, read: reader(routes) });
+  assert.equal(bulkQuarNoOp.kind, "page");
+  if (bulkQuarNoOp.kind === "page") {
+    assert.match(bulkQuarNoOp.main, /Already quarantined · no change/);
+    assert.match(bulkQuarNoOp.main, /Send request \(no changes\)/);
+  }
+
+  const bulkReleaseNoOp = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams("action=release&targets=7"), now: NOW, read: reader(routes) });
+  assert.equal(bulkReleaseNoOp.kind, "page");
+  if (bulkReleaseNoOp.kind === "page") {
+    assert.match(bulkReleaseNoOp.main, /Already active · no change/);
+    assert.match(bulkReleaseNoOp.main, /Send request \(no changes\)/);
   }
 
   const supportRoutes = {
@@ -341,7 +379,7 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
 
 test("step-up retries the write once and a second 428 stops", async () => {
   globalThis.NAUKRI247_ADMIN_TEST = "1";
-  const ask = globalThis as { naukri247Admin?: { exchange: (req: { url: string; method: string; body: unknown; reasonRequired: boolean; reason: string; destructive: boolean; confirmed: boolean }, io: { fetch: (url: string, init: { method: string }) => Promise<{ status: number; body: unknown }>; askCode: () => Promise<string> }) => Promise<{ kind: string; message: string; steppedUp: boolean }> } };
+  const ask = globalThis as { naukri247Admin?: { exchange: (req: { url: string; method: string; body: unknown; reasonRequired: boolean; reason: string; destructive: boolean; confirmed: boolean }, io: { fetch: (url: string, init: { method: string }) => Promise<{ status: number; body: unknown }>; askCode: () => Promise<string> }) => Promise<{ kind: string; message: string; steppedUp: boolean }>; bulkPreviewSummary: (action: string, validIds: string[], known: Record<string, { label: string; state: string }>) => { rows: Array<{ label: string; effect: string }>; changeCount: number; noOpCount: number; submitLabel: string; summaryHint: string } } };
   eval(ADMIN_SCRIPT);
   const exchange = ask.naukri247Admin?.exchange;
   assert.equal(typeof exchange, "function");
@@ -383,6 +421,21 @@ test("step-up retries the write once and a second 428 stops", async () => {
     },
   });
   assert.equal(again.message, "Verify it's you again to continue.");
+  const liveBulk = ask.naukri247Admin?.bulkPreviewSummary("hide", ["1042", "1043"], {
+    "job:1042": { label: "Platform engineer · Example", state: "Live" },
+    "job:1043": { label: "Junior tester · Fresh Co", state: "Hidden" },
+  });
+  assert.equal(liveBulk?.changeCount, 1);
+  assert.equal(liveBulk?.noOpCount, 1);
+  assert.equal(liveBulk?.rows[1]?.effect, "Already hidden · no change");
+  assert.equal(liveBulk?.submitLabel, "Send 1 change for approval");
+  assert.match(liveBulk?.summaryHint ?? "", /1 will change · 1 already hidden/);
+  const liveRel = ask.naukri247Admin?.bulkPreviewSummary("release", ["7"], {
+    "board:7": { label: "Example · greenhouse", state: "Active" },
+  });
+  assert.equal(liveRel?.changeCount, 0);
+  assert.equal(liveRel?.rows[0]?.effect, "Already active · no change");
+  assert.equal(liveRel?.submitLabel, "Send request (no changes)");
   delete ask.naukri247Admin;
   delete globalThis.NAUKRI247_ADMIN_TEST;
 });

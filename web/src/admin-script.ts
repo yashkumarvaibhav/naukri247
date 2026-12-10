@@ -51,7 +51,47 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(again&&again.status===428)return {kind:"rejected", message:"Verify it's you again to continue.", steppedUp:true};
     return finish(again||{status:0}, true);
   }
-  if(globalThis.NAUKRI247_ADMIN_TEST==="1")globalThis.naukri247Admin={reasonOk:reasonOk,expiryKind:expiryKind,exchange:exchange};
+  function bulkTargetOutcome(action, state, fallbackBefore, targetState){
+    if(action==="hide"&&state==="Hidden")return {effect:"Already hidden · no change",noOp:true,noOpKind:"already hidden"};
+    if(action==="restore"&&(state==="Live"||state==="Quarantined")){
+      return state==="Quarantined"?{effect:"Not hidden · no change",noOp:true,noOpKind:"not hidden"}:{effect:"Already live · no change",noOp:true,noOpKind:"already live"};
+    }
+    if(action==="quarantine"&&state==="Quarantined")return {effect:"Already quarantined · no change",noOp:true,noOpKind:"already quarantined"};
+    if(action==="release"&&(state==="Active"||state==="Disabled")){
+      return state==="Disabled"?{effect:"Not quarantined · no change",noOp:true,noOpKind:"not quarantined"}:{effect:"Already active · no change",noOp:true,noOpKind:"already active"};
+    }
+    return {effect:(state||fallbackBefore)+" → "+targetState,noOp:false,noOpKind:""};
+  }
+  function bulkPreviewSummary(action, validIds, knownMap){
+    var isBoard=action==="quarantine"||action==="release";
+    var kind=isBoard?"board":"job";
+    var targetState=action==="hide"?"Hidden":action==="restore"?"Live":action==="quarantine"?"Quarantined":"Active";
+    var fallbackBefore=action==="hide"?"Live":action==="restore"?"Hidden":action==="quarantine"?"Active":"Quarantined";
+    var noOpCount=0, remainingNoOp=0, noOpKinds={};
+    var rows=[];
+    for(var i=0;i<validIds.length;i++){
+      var id=validIds[i];
+      var info=knownMap?knownMap[kind+":"+id]:null;
+      var out=bulkTargetOutcome(action, info&&info.state?info.state:"", fallbackBefore, targetState);
+      if(out.noOp){
+        noOpCount++;
+        noOpKinds[out.noOpKind]=true;
+        if(i>=10)remainingNoOp++;
+      }
+      if(i<10){
+        rows.push({id:id,label:(info&&info.label)?info.label:(isBoard?"Board #"+id:"Job #"+id),effect:out.effect,known:!!info});
+      }
+    }
+    var changeCount=validIds.length-noOpCount;
+    var submitLabel=validIds.length===0?"Send changes for approval":changeCount===0?"Send request (no changes)":"Send "+changeCount+" "+(changeCount===1?"change":"changes")+" for approval";
+    var kindKeys=Object.keys(noOpKinds);
+    var noOpPhrase=kindKeys.length===1?kindKeys[0]:"no change";
+    var summaryHint=validIds.length>0&&noOpCount>0
+      ?(changeCount+" will change · "+noOpCount+" "+noOpPhrase+". The owner sees this exact list in Approvals.")
+      :"The owner sees this exact list in Approvals.";
+    return {rows:rows,changeCount:changeCount,noOpCount:noOpCount,remainingNoOp:remainingNoOp,submitLabel:submitLabel,summaryHint:summaryHint};
+  }
+  if(globalThis.NAUKRI247_ADMIN_TEST==="1")globalThis.naukri247Admin={reasonOk:reasonOk,expiryKind:expiryKind,exchange:exchange,bulkPreviewSummary:bulkPreviewSummary};
   if(typeof document==="undefined")return;
 
   var csrf="";
@@ -374,14 +414,14 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     var action=actEl?actEl.value:"hide";
     var isBoard=action==="quarantine"||action==="release";
     var kind=isBoard?"board":"job";
-    var targetState=action==="hide"?"Hidden":action==="restore"?"Live":action==="quarantine"?"Quarantined":"Active";
-    var fallbackBefore=action==="hide"?"Live":action==="restore"?"Hidden":action==="quarantine"?"Active":"Quarantined";
     var parsed=parseBulkTargets(input.value);
-    var v=root.querySelector("[data-bulk-valid]"), d=root.querySelector("[data-bulk-dup]"), b=root.querySelector("[data-bulk-bad]"), p=root.querySelector("[data-bulk-preview]"), sub=root.querySelector("[data-bulk-submit]");
+    var summary=bulkPreviewSummary(action, parsed.valid, bulkKnown);
+    var v=root.querySelector("[data-bulk-valid]"), d=root.querySelector("[data-bulk-dup]"), b=root.querySelector("[data-bulk-bad]"), p=root.querySelector("[data-bulk-preview]"), sub=root.querySelector("[data-bulk-submit]"), sumNote=root.querySelector("[data-bulk-summary]");
     if(v)v.textContent=String(parsed.valid.length);
     if(d)d.textContent=String(parsed.dups);
     if(b)b.textContent=String(parsed.bad);
-    if(sub)sub.textContent=parsed.valid.length?"Send "+parsed.valid.length+" changes for approval":"Send changes for approval";
+    if(sub)sub.textContent=summary.submitLabel;
+    if(sumNote)sumNote.textContent=summary.summaryHint;
     if(p){
       p.replaceChildren();
       if(parsed.valid.length===0){
@@ -391,25 +431,26 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         emp.textContent="Paste links or ids on the left to preview the request.";
         p.append(emp);
       }else{
-        parsed.valid.slice(0,10).forEach(function(id,idx){
-          var info=bulkKnown[kind+":"+id];
-          if(!info)fetchBulkTarget(kind,id);
+        summary.rows.forEach(function(item,idx){
+          if(!item.known)fetchBulkTarget(kind,item.id);
           var row=document.createElement("div");
           row.style.cssText="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:11px 14px;font-size:14px";
           if(idx>0)row.style.borderTop="1px solid var(--line)";
           var left=document.createElement("span");
-          left.textContent=(info&&info.label)?info.label:(isBoard?"Board #"+id:"Job #"+id);
+          left.textContent=item.label;
           var right=document.createElement("span");
           right.className="adm-mono";
           right.style.cssText="font-size:12px;color:var(--muted)";
-          right.textContent=((info&&info.state)?info.state:fallbackBefore)+" → "+targetState;
+          right.textContent=item.effect;
           row.append(left,right);
           p.append(row);
         });
         if(parsed.valid.length>10){
+          var remaining=parsed.valid.length-10;
+          var remainingChanged=remaining-summary.remainingNoOp;
           var more=document.createElement("div");
           more.style.cssText="padding:11px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px";
-          more.textContent=(parsed.valid.length-10)+" more queued targets";
+          more.textContent=remaining+" more queued targets"+(summary.remainingNoOp>0?(remainingChanged===0?" (no change)":" ("+remainingChanged+" will change, "+summary.remainingNoOp+" no change)"):"");
           p.append(more);
         }
       }

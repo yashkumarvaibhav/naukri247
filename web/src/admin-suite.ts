@@ -2122,6 +2122,31 @@ function buildBulkKnownMap(slots: Record<string, Slot>): Record<string, BulkKnow
   return known;
 }
 
+function bulkTargetOutcome(
+  action: string,
+  state: string,
+  fallbackBefore: string,
+  targetState: string,
+): { effect: string; noOp: boolean; noOpKind: string } {
+  if (action === "hide" && state === "Hidden") {
+    return { effect: "Already hidden · no change", noOp: true, noOpKind: "already hidden" };
+  }
+  if (action === "restore" && (state === "Live" || state === "Quarantined")) {
+    return state === "Quarantined"
+      ? { effect: "Not hidden · no change", noOp: true, noOpKind: "not hidden" }
+      : { effect: "Already live · no change", noOp: true, noOpKind: "already live" };
+  }
+  if (action === "quarantine" && state === "Quarantined") {
+    return { effect: "Already quarantined · no change", noOp: true, noOpKind: "already quarantined" };
+  }
+  if (action === "release" && (state === "Active" || state === "Disabled")) {
+    return state === "Disabled"
+      ? { effect: "Not quarantined · no change", noOp: true, noOpKind: "not quarantined" }
+      : { effect: "Already active · no change", noOp: true, noOpKind: "already active" };
+  }
+  return { effect: `${state || fallbackBefore} → ${targetState}`, noOp: false, noOpKind: "" };
+}
+
 function renderBulkSection(query: URLSearchParams, slots: Record<string, Slot> = {}): string {
   const preTargets = query.get("targets") ?? "";
   const preAction = query.get("action") ?? "hide";
@@ -2149,14 +2174,41 @@ function renderBulkSection(query: URLSearchParams, slots: Record<string, Slot> =
   const isBoardAction = preAction === "quarantine" || preAction === "release";
   const targetState = preAction === "hide" ? "Hidden" : preAction === "restore" ? "Live" : preAction === "quarantine" ? "Quarantined" : "Active";
   const fallbackBefore = preAction === "hide" ? "Live" : preAction === "restore" ? "Hidden" : preAction === "quarantine" ? "Active" : "Quarantined";
-  const initialPreview = validIds.length > 0
-    ? `${validIds.slice(0, 10).map((tid, idx) => {
-      const entry = known[`${isBoardAction ? "board" : "job"}:${tid}`];
+  let noOpCount = 0;
+  let remainingNoOp = 0;
+  const noOpKinds = new Set<string>();
+  const previewRows: string[] = [];
+  validIds.forEach((tid, idx) => {
+    const entry = known[`${isBoardAction ? "board" : "job"}:${tid}`];
+    const outcome = bulkTargetOutcome(preAction, entry?.state ?? "", fallbackBefore, targetState);
+    if (outcome.noOp) {
+      noOpCount++;
+      noOpKinds.add(outcome.noOpKind);
+      if (idx >= 10) remainingNoOp++;
+    }
+    if (idx < 10) {
       const left = entry?.label ?? `${isBoardAction ? "Board" : "Job"} #${tid}`;
-      const effect = `${entry?.state || fallbackBefore} → ${targetState}`;
-      return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:11px 14px;${idx > 0 ? "border-top:1px solid var(--line);" : ""}font-size:14px"><span>${esc(left)}</span><span class="adm-mono" style="font-size:12px;color:var(--muted)">${esc(effect)}</span></div>`;
-    }).join("")}${validIds.length > 10 ? `<div style="padding:11px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px">${validIds.length - 10} more queued targets</div>` : ""}`
+      previewRows.push(`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:11px 14px;${idx > 0 ? "border-top:1px solid var(--line);" : ""}font-size:14px"><span>${esc(left)}</span><span class="adm-mono" style="font-size:12px;color:var(--muted)">${esc(outcome.effect)}</span></div>`);
+    }
+  });
+  const changeCount = validIds.length - noOpCount;
+  const remaining = validIds.length > 10 ? validIds.length - 10 : 0;
+  const remainingChanged = remaining - remainingNoOp;
+  const moreLine = remaining > 0
+    ? `<div style="padding:11px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px">${remaining} more queued targets${remainingNoOp > 0 ? (remainingChanged === 0 ? " (no change)" : ` (${remainingChanged} will change, ${remainingNoOp} no change)`) : ""}</div>`
+    : "";
+  const initialPreview = validIds.length > 0
+    ? `${previewRows.join("")}${moreLine}`
     : `<div style="padding:12px 14px;color:var(--muted)">Paste links or ids on the left to preview the request.</div>`;
+  const submitLabel = validIds.length === 0
+    ? "Send changes for approval"
+    : changeCount === 0
+      ? "Send request (no changes)"
+      : `Send ${changeCount} ${changeCount === 1 ? "change" : "changes"} for approval`;
+  const noOpPhrase = noOpKinds.size === 1 ? [...noOpKinds][0]! : "no change";
+  const summaryHint = validIds.length > 0 && noOpCount > 0
+    ? `${changeCount} will change · ${noOpCount} ${noOpPhrase}. The owner sees this exact list in Approvals.`
+    : "The owner sees this exact list in Approvals.";
 
   return `<p class="adm-eb">CATALOG</p>
     <h1 class="adm-h1">Bulk changes</h1>
@@ -2180,8 +2232,8 @@ function renderBulkSection(query: URLSearchParams, slots: Record<string, Slot> =
         <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px" data-bulk-preview>
           ${initialPreview}
         </div>
-        <button type="submit" class="adm-btn pri" style="margin-top:18px" data-bulk-submit>Send changes for approval</button>
-        <p class="adm-hint" style="margin-top:8px">The owner sees this exact list in Approvals.</p>
+        <button type="submit" class="adm-btn pri" style="margin-top:18px" data-bulk-submit>${esc(submitLabel)}</button>
+        <p class="adm-hint" style="margin-top:8px" data-bulk-summary>${esc(summaryHint)}</p>
       </section>
     </form>`;
 }
