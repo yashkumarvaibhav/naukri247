@@ -1228,10 +1228,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
       var mixedChanges = (List<?>) mixed.get("changes");
       assertEquals(21, mixedChanges.size());
       assertEquals("Live → Hidden", ((Map<?, ?>) mixedChanges.get(0)).get("effect"));
-      assertEquals(
-          "Already hidden · no change", ((Map<?, ?>) mixedChanges.get(1)).get("effect"));
-      assertEquals(
-          "Already hidden · no change", ((Map<?, ?>) mixedChanges.get(20)).get("effect"));
+      assertEquals("Already hidden · no change", ((Map<?, ?>) mixedChanges.get(1)).get("effect"));
+      assertEquals("Already hidden · no change", ((Map<?, ?>) mixedChanges.get(20)).get("effect"));
 
       // Approved bulk hide must NOT treat already-hidden target as no-op.
       var approvedItem = byId.get(approvedBulkId);
@@ -1255,8 +1253,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
       assertEquals(
           "Already quarantined · no change", ((Map<?, ?>) quarChanges.get(1)).get("effect"));
 
-      assertEquals(
-          "No change · 1 board already active", byId.get(bulkReleaseId).get("summary"));
+      assertEquals("No change · 1 board already active", byId.get(bulkReleaseId).get("summary"));
       assertEquals(
           "Already active · no change",
           ((Map<?, ?>) ((List<?>) byId.get(bulkReleaseId).get("changes")).getFirst())
@@ -1265,7 +1262,9 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
       // Enrollments, privacy requests, and announcements in the same batched page match single
       // GET.
       for (int i = 0; i < 2; i++) {
-        assertEquals("Enrol Approval Preview Co " + (i + 1) + " (Lever)", byId.get(enrollIds.get(i)).get("summary"));
+        assertEquals(
+            "Enrol Approval Preview Co " + (i + 1) + " (Lever)",
+            byId.get(enrollIds.get(i)).get("summary"));
         assertEquals("Submitted staged board " + (i + 1), byId.get(enrollIds.get(i)).get("reason"));
         assertEquals(
             "Publish announcement: \"Maintenance window " + (i + 1) + "\"",

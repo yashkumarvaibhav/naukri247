@@ -79,7 +79,7 @@ async function clockEpoch(request: APIRequestContext): Promise<number> {
   return body.epoch;
 }
 
-async function seedGallery(request: APIRequestContext, mode: "populated" | "empty" | "owner-no-totp" | "cleanup"): Promise<SeedData> {
+async function seedGallery(request: APIRequestContext, mode: "populated" | "empty" | "owner-no-totp" | "unrecorded-failures" | "cleanup"): Promise<SeedData> {
   const res = await request.get(`${SEED_URL}?mode=${mode}`);
   expect(res.status(), `seed mode=${mode}`).toBe(200);
   return (await res.json()) as SeedData;

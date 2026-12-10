@@ -882,8 +882,7 @@ class AdminCatalog {
               item.put("startedAt", stamp(row.get("started_at")));
               item.put("finishedAt", stamp(row.get("finished_at")));
               item.put("status", runStatus(row));
-              item.put(
-                  "boardsOk", num(row.get("boards_ok")) + num(row.get("boards_not_modified")));
+              item.put("boardsOk", num(row.get("boards_ok")) + num(row.get("boards_not_modified")));
               item.put("boardsFailed", num(row.get("boards_failed")));
               var published = new LinkedHashMap<String, Object>();
               published.put("new", num(row.get("jobs_new")));

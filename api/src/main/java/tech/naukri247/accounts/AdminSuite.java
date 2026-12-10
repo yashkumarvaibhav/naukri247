@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1327,8 +1328,7 @@ class AdminSuite {
             userIds.toArray(Long[]::new))) {
       if (row.get("email") != null) {
         maskedEmails.put(
-            AdminRows.num(row.get("id")),
-            AdminPermissions.maskEmail(row.get("email").toString()));
+            AdminRows.num(row.get("id")), AdminPermissions.maskEmail(row.get("email").toString()));
       }
     }
 
@@ -1351,8 +1351,7 @@ class AdminSuite {
                         """);
                 ps.setArray(1, con.createArrayOf("text", auditActions.toArray(String[]::new)));
                 ps.setArray(2, con.createArrayOf("text", auditTargetIds.toArray(String[]::new)));
-                ps.setArray(
-                    3, con.createArrayOf("text", auditApprovalIds.toArray(String[]::new)));
+                ps.setArray(3, con.createArrayOf("text", auditApprovalIds.toArray(String[]::new)));
                 return ps;
               },
               new ColumnMapRowMapper());
@@ -1432,13 +1431,11 @@ class AdminSuite {
 
   private ApprovalPreview approvalPreview(ParsedApproval item, ApprovalLookup lookup) {
     return switch (item.type()) {
-      case "catalog_bulk_change" ->
-          bulkPreview(item.id(), item.status(), item.payload(), lookup);
+      case "catalog_bulk_change" -> bulkPreview(item.id(), item.status(), item.payload(), lookup);
       case "board_enrollment" ->
           enrollmentPreview(item.id(), item.status(), item.payload(), lookup);
       case "privacy_request" -> privacyPreview(item.id(), item.status(), item.payload(), lookup);
-      case "announcement" ->
-          announcementPreview(item.id(), item.status(), item.payload(), lookup);
+      case "announcement" -> announcementPreview(item.id(), item.status(), item.payload(), lookup);
       default -> new ApprovalPreview("Approval request", List.of(), null);
     };
   }
@@ -1483,7 +1480,9 @@ class AdminSuite {
       String raw = rawTargets.get(i);
       Long id = longOrNull(raw);
       Map<String, Object> target =
-          id == null ? null : (boardAction ? lookup.boardsById().get(id) : lookup.jobsById().get(id));
+          id == null
+              ? null
+              : (boardAction ? lookup.boardsById().get(id) : lookup.jobsById().get(id));
       String company = target == null ? "" : str(target.get("company"));
       if (!company.isBlank()) allCompanies.add(company);
 
