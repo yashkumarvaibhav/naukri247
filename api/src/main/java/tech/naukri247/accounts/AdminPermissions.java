@@ -39,7 +39,8 @@ final class AdminPermissions {
           "privacy.approve",
           "announcements.approve",
           "dashboard.read",
-          "admin_sessions.manage");
+          "admin_sessions.manage",
+          "profiles.read");
 
   private AdminPermissions() {}
 

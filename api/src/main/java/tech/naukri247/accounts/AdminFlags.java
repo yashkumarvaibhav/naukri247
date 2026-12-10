@@ -14,7 +14,8 @@ class AdminFlags {
           "jobs_activity.enabled",
           "digest.enabled",
           "pilot.invite_only_signup",
-          "announcements.enabled");
+          "announcements.enabled",
+          "owner_profile_view");
 
   private final JdbcTemplate db;
 
@@ -54,6 +55,10 @@ class AdminFlags {
     return enabled("announcements.enabled", true);
   }
 
+  boolean ownerProfileViewEnabled() {
+    return enabled("owner_profile_view", false);
+  }
+
   static boolean bool(Object value, boolean fallback) {
     if (value instanceof Boolean flag) return flag;
     if (value == null) return fallback;
@@ -76,6 +81,8 @@ class AdminFlags {
         "pilot.invite_only_signup",
         false,
         "announcements.enabled",
-        true);
+        true,
+        "owner_profile_view",
+        false);
   }
 }

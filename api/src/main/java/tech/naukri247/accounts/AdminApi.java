@@ -27,18 +27,21 @@ class AdminApi {
   private final AdminSuite suite;
   private final AdminAudit audit;
   private final AdminCatalog catalog;
+  private final AdminProfiles profiles;
 
   AdminApi(
       Accounts accounts,
       AdminGuard guard,
       AdminSuite suite,
       AdminAudit audit,
-      AdminCatalog catalog) {
+      AdminCatalog catalog,
+      AdminProfiles profiles) {
     this.accounts = accounts;
     this.guard = guard;
     this.suite = suite;
     this.audit = audit;
     this.catalog = catalog;
+    this.profiles = profiles;
   }
 
   @GetMapping("/session")
@@ -575,6 +578,22 @@ class AdminApi {
           return null;
         });
     return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/profiles")
+  ResponseEntity<Map<String, Object>> profiles(
+      HttpServletRequest request,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String cursor) {
+    return json(tx(() -> profiles.list(request, blank(q), blank(cursor))));
+  }
+
+  @GetMapping("/profiles/{accountId}")
+  ResponseEntity<Map<String, Object>> profile(
+      HttpServletRequest request,
+      @PathVariable long accountId,
+      @RequestParam(required = false) String reason) {
+    return json(tx(() -> profiles.detail(request, accountId, blank(reason))));
   }
 
   private <T> T tx(Supplier<T> work) {

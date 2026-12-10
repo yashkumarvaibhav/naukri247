@@ -345,7 +345,14 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                 "POST",
                 "/api/admin/crawl/requests/9000000001/cancel",
                 json,
-                crawlOps()));
+                crawlOps()),
+            new Probe("profiles", "GET", "/api/admin/profiles", null, owner()),
+            new Probe(
+                "profile-detail",
+                "GET",
+                "/api/admin/profiles/" + targetId + "?reason=support",
+                null,
+                owner()));
     for (var probe : probes)
       for (var actor : actors.values()) {
         var response = send(probe.method, probe.path, actor.session, probe.json, actor.admin);
@@ -1468,7 +1475,6 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(429, limited.statusCode(), limited.body());
     assertEquals("rate_limited", code(limited));
   }
-
   @Test
   void catalogAndCrawlWritesFollowPublicationAndApproval() throws Exception {
     long job = opsJob();
@@ -1720,6 +1726,470 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals("rate_limited", code(limited));
   }
 
+  @Test
+  void ownerProfileViewEnforcesSwitchMaskingReasonBoundaryAndAudit() throws Exception {
+    var owner = actors.get("owner");
+    var support = actors.get("support");
+    String enableReason = "enable owner profile view for support checks";
+
+    @SuppressWarnings("unchecked")
+    var settingsBefore =
+        (List<Map<String, Object>>)
+            JSONObjectUtils.parse(
+                    send("GET", "/api/admin/settings", owner.session, null, owner.admin).body())
+                .get("items");
+    assertTrue(
+        settingsBefore.stream()
+            .anyMatch(
+                item ->
+                    "owner_profile_view".equals(item.get("key"))
+                        && Boolean.FALSE.equals(item.get("value"))),
+        settingsBefore.toString());
+
+    @SuppressWarnings("unchecked")
+    var ownerSession =
+        (List<Object>)
+            JSONObjectUtils.parse(
+                    send("GET", "/api/admin/session", owner.session, null, owner.admin).body())
+                .get("permissions");
+    assertTrue(ownerSession.contains("profiles.read"));
+    @SuppressWarnings("unchecked")
+    var supportSession =
+        (List<Object>)
+            JSONObjectUtils.parse(
+                    send("GET", "/api/admin/session", support.session, null, support.admin).body())
+                .get("permissions");
+    assertFalse(supportSession.contains("profiles.read"));
+
+    var offList = send("GET", "/api/admin/profiles", owner.session, null, owner.admin);
+    assertEquals(409, offList.statusCode(), offList.body());
+    assertEquals("profile_view_off", code(offList));
+
+    var offDetail =
+        send(
+            "GET",
+            "/api/admin/profiles/" + targetId + "?reason=support",
+            owner.session,
+            null,
+            owner.admin);
+    assertEquals(409, offDetail.statusCode(), offDetail.body());
+    assertEquals("profile_view_off", code(offDetail));
+
+    var offStaff = send("GET", "/api/admin/profiles", support.session, null, support.admin);
+    assertEquals(403, offStaff.statusCode(), offStaff.body());
+    assertEquals("forbidden", code(offStaff));
+    assertTrue(
+        countAudit("profiles.list", support.id, "denied") >= 1,
+        "expected denied audit row for staff list attempt");
+
+    String unstepped = AdminTestSessions.mint(db, accounts, owner.session);
+    db.update(
+        "UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE token_hash=?",
+        Crypto.hash(unstepped));
+    var needsStepUp =
+        send(
+            "PUT",
+            "/api/admin/settings/owner_profile_view",
+            owner.session,
+            "{\"value\":true,\"reason\":\"" + enableReason + "\"}",
+            unstepped);
+    assertEquals(428, needsStepUp.statusCode(), needsStepUp.body());
+    assertEquals("step_up_required", code(needsStepUp));
+
+    var shortReason =
+        send(
+            "PUT",
+            "/api/admin/settings/owner_profile_view",
+            owner.session,
+            "{\"value\":true,\"reason\":\"short\"}",
+            owner.admin);
+    assertEquals(422, shortReason.statusCode(), shortReason.body());
+
+    var enabled =
+        send(
+            "PUT",
+            "/api/admin/settings/owner_profile_view",
+            owner.session,
+            "{\"value\":true,\"reason\":\"" + enableReason + "\"}",
+            owner.admin);
+    assertEquals(204, enabled.statusCode(), enabled.body());
+
+    var onStaffList = send("GET", "/api/admin/profiles", support.session, null, support.admin);
+    assertEquals(403, onStaffList.statusCode(), onStaffList.body());
+    assertEquals("forbidden", code(onStaffList));
+    var onStaffDetail =
+        send(
+            "GET",
+            "/api/admin/profiles/" + targetId + "?reason=support",
+            support.session,
+            null,
+            support.admin);
+    assertEquals(403, onStaffDetail.statusCode(), onStaffDetail.body());
+    assertEquals("forbidden", code(onStaffDetail));
+    assertTrue(
+        countAudit("profiles.view", support.id, "denied") >= 1,
+        "expected denied audit row for staff detail attempt");
+
+    Instant base = clock.instant();
+    long richId = userAt("rich.kapoor", "Rohan Kapoor", base.plusSeconds(120), true);
+    plant(richId);
+    db.update(
+        "UPDATE app.users SET totp_enabled_at=?, totp_secret_enc=? WHERE id=?",
+        accounts.now(),
+        "enc-secret-value",
+        richId);
+    var richSession = accounts.transaction(() -> accounts.issueSession(richId));
+    assertNotNull(richSession);
+    String richDoc =
+        """
+        {
+          "basics": {
+            "name": "Rohan Kapoor",
+            "headline": "Backend Systems Engineer",
+            "city": "Bengaluru",
+            "contactEmail": "rohan.contact@example.test",
+            "phone": "+91-9876543210",
+            "links": [{"label": "GitHub", "url": "https://github.com/rohan"}]
+          },
+          "summary": "Builds low-latency services in Java and Go.",
+          "education": [{
+            "institute": "IIIT Delhi",
+            "degree": "B.Tech",
+            "branch": "CSE",
+            "start": "2020-08",
+            "end": "2024-05",
+            "expectedGraduation": false,
+            "grade": "9.1 CGPA",
+            "coursework": ["Distributed Systems", "Databases"]
+          }],
+          "experience": [{
+            "company": "Acme Cloud",
+            "role": "Software Engineer",
+            "type": "full_time",
+            "start": "2024-06",
+            "ongoing": true,
+            "location": "Bengaluru",
+            "workMode": "hybrid",
+            "skills": [{"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2}],
+            "bullets": ["Reduced p99 API latency by 40%"]
+          }],
+          "projects": [{
+            "title": "Naukri Search Indexer",
+            "oneLiner": "Full-text job pipeline",
+            "role": "Author",
+            "teamSize": 2,
+            "start": "2024-01",
+            "end": "2024-04",
+            "links": [{"label": "Repo", "url": "https://github.com/rohan/indexer"}],
+            "skills": [{"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1}],
+            "bullets": ["Processed 50k postings/day"]
+          }],
+          "skills": [
+            {"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 3},
+            {"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 2},
+            {"name": "PostgreSQL", "custom": false, "group": "databases", "level": "advanced", "years": 3},
+            {"name": "TypeScript", "custom": false, "group": "languages", "level": "intermediate", "years": 2},
+            {"name": "Docker", "custom": false, "group": "cloud_devops", "level": "intermediate", "years": 2},
+            {"name": "Kubernetes", "custom": false, "group": "cloud_devops", "level": "beginner", "years": 1},
+            {"name": "Redis", "custom": false, "group": "databases", "level": "intermediate", "years": 2}
+          ],
+          "achievements": [{"title": "ICPC Regionalist", "issuer": "ICPC", "date": "2023-12", "description": "Top 10 team", "link": "https://icpc.global"}],
+          "certifications": [{"title": "CKAD", "issuer": "CNCF", "date": "2025-01", "expiry": "2028-01", "credentialId": "LF-12345", "description": "Kubernetes Dev", "link": "https://cncf.io"}],
+          "publications": [{"title": "Async Queues", "publisher": "SysConf", "authors": "Rohan Kapoor", "date": "2024-09", "description": "Paper on queue fairness", "link": "https://example.test/paper"}],
+          "availability": {"noticeDays": 30, "earliestJoining": "2026-12-20", "graduation": "2024-05"},
+          "preferences": {
+            "roles": ["backend", "systems"],
+            "jobTypes": ["full_time"],
+            "workModes": ["remote", "hybrid"],
+            "locations": ["Bengaluru", "Pune"],
+            "relocate": true,
+            "remoteIndia": true,
+            "salaryMin": 1800000,
+            "salaryMax": 2800000,
+            "companyTypes": ["product", "startup"]
+          },
+          "experienceOverride": 2.5
+        }
+        """;
+    db.update(
+        """
+        INSERT INTO app.profiles(user_id, version, document, updated_at)
+        VALUES (?, 2, CAST(? AS jsonb), ?)
+        ON CONFLICT (user_id) DO UPDATE
+          SET version=EXCLUDED.version, document=EXCLUDED.document, updated_at=EXCLUDED.updated_at
+        """,
+        richId,
+        richDoc,
+        Timestamp.from(base));
+
+    for (int i = 1; i <= 26; i++) {
+      userAt(
+          "pv-" + String.format("%02d", i), "Pilot Member " + i, base.plusSeconds(i), i % 2 == 0);
+    }
+
+    var shortQuery = send("GET", "/api/admin/profiles?q=a", owner.session, null, owner.admin);
+    assertEquals(422, shortQuery.statusCode(), shortQuery.body());
+
+    var page1Res = send("GET", "/api/admin/profiles", owner.session, null, owner.admin);
+    assertEquals(200, page1Res.statusCode(), page1Res.body());
+    assertFalse(
+        page1Res.body().contains("suite-rich.kapoor@example.test"),
+        "list leaked raw email: " + page1Res.body());
+    assertFalse(page1Res.body().contains(MARKER));
+    var page1 = JSONObjectUtils.parse(page1Res.body());
+    @SuppressWarnings("unchecked")
+    var items1 = (List<Map<String, Object>>) page1.get("items");
+    assertEquals(25, items1.size());
+    assertEquals(richId, ((Number) items1.getFirst().get("accountId")).longValue());
+    assertEquals("suite.rich.kapoor", items1.getFirst().get("username"));
+    assertEquals("Rohan", items1.getFirst().get("firstName"));
+    assertEquals(
+        AdminPermissions.maskEmail("suite-rich.kapoor@example.test"),
+        items1.getFirst().get("email"));
+    assertEquals(Boolean.TRUE, items1.getFirst().get("verified"));
+    @SuppressWarnings("unchecked")
+    var comp1 = (Map<String, Object>) items1.getFirst().get("completeness");
+    assertEquals(11L, ((Number) comp1.get("filled")).longValue());
+    assertEquals(11L, ((Number) comp1.get("total")).longValue());
+    @SuppressWarnings("unchecked")
+    var topSkills = (List<String>) items1.getFirst().get("skills");
+    assertEquals(5, topSkills.size());
+
+    String nextCursor = (String) page1.get("next");
+    assertNotNull(nextCursor);
+
+    var page2Res =
+        send(
+            "GET",
+            "/api/admin/profiles?cursor="
+                + java.net.URLEncoder.encode(nextCursor, java.nio.charset.StandardCharsets.UTF_8),
+            owner.session,
+            null,
+            owner.admin);
+    assertEquals(200, page2Res.statusCode(), page2Res.body());
+    var page2 = JSONObjectUtils.parse(page2Res.body());
+    @SuppressWarnings("unchecked")
+    var items2 = (List<Map<String, Object>>) page2.get("items");
+    assertFalse(items2.isEmpty());
+    assertNull(page2.get("next"));
+
+    var listedIds = new HashSet<Long>();
+    for (var row : items1) listedIds.add(((Number) row.get("accountId")).longValue());
+    for (var row : items2) listedIds.add(((Number) row.get("accountId")).longValue());
+    assertFalse(listedIds.contains(owner.id), "owner must not be listed");
+    assertFalse(listedIds.contains(support.id), "support staff must not be listed");
+    assertFalse(listedIds.contains(actors.get("catalog").id), "catalog staff must not be listed");
+
+    var bySkill =
+        JSONObjectUtils.parse(
+            send(
+                    "GET",
+                    "/api/admin/profiles?q=kUbErNeTeS",
+                    owner.session,
+                    null,
+                    owner.admin)
+                .body());
+    @SuppressWarnings("unchecked")
+    var skillItems = (List<Map<String, Object>>) bySkill.get("items");
+    assertEquals(1, skillItems.size());
+    assertEquals(richId, ((Number) skillItems.getFirst().get("accountId")).longValue());
+
+    var byName =
+        JSONObjectUtils.parse(
+            send("GET", "/api/admin/profiles?q=Kapoor", owner.session, null, owner.admin).body());
+    @SuppressWarnings("unchecked")
+    var nameItems = (List<Map<String, Object>>) byName.get("items");
+    assertEquals(1, nameItems.size());
+    assertEquals(richId, ((Number) nameItems.getFirst().get("accountId")).longValue());
+
+    var emailQuery =
+        send(
+            "GET",
+            "/api/admin/profiles?q=suite-rich.kapoor@example.test",
+            owner.session,
+            null,
+            owner.admin);
+    assertEquals(200, emailQuery.statusCode(), emailQuery.body());
+    var listAudits =
+        db.queryForList(
+            """
+            SELECT summary::text FROM jobs.admin_audit_events
+            WHERE action='profiles.list' AND outcome='ok' AND actor_account_id=?
+            """,
+            owner.id);
+    assertTrue(listAudits.size() >= 5);
+    for (var auditRow : listAudits) {
+      String summary = auditRow.get("summary").toString();
+      assertTrue(summary.contains("\"qLength\""), summary);
+      assertTrue(summary.contains("\"pageSize\""), summary);
+      assertFalse(summary.contains("suite-rich.kapoor@example.test"), summary);
+    }
+
+    assertEquals(
+        422,
+        send("GET", "/api/admin/profiles/" + richId, owner.session, null, owner.admin)
+            .statusCode());
+    assertEquals(
+        422,
+        send(
+                "GET",
+                "/api/admin/profiles/" + richId + "?reason=curious",
+                owner.session,
+                null,
+                owner.admin)
+            .statusCode());
+    assertEquals(
+        422,
+        send(
+                "GET",
+                "/api/admin/profiles/" + richId + "?reason=other:too%20short",
+                owner.session,
+                null,
+                owner.admin)
+            .statusCode());
+    assertEquals(
+        422,
+        send(
+                "GET",
+                "/api/admin/profiles/" + richId + "?reason=other:" + "x".repeat(201),
+                owner.session,
+                null,
+                owner.admin)
+            .statusCode());
+
+    assertEquals(
+        403,
+        send(
+                "GET",
+                "/api/admin/profiles/" + owner.id + "?reason=support",
+                owner.session,
+                null,
+                owner.admin)
+            .statusCode());
+    assertEquals(
+        403,
+        send(
+                "GET",
+                "/api/admin/profiles/" + support.id + "?reason=support",
+                owner.session,
+                null,
+                owner.admin)
+            .statusCode());
+
+    String customReason = "other:Investigating duplicate applications";
+    var detailRes =
+        send(
+            "GET",
+            "/api/admin/profiles/"
+                + richId
+                + "?reason="
+                + java.net.URLEncoder.encode(customReason, java.nio.charset.StandardCharsets.UTF_8),
+            owner.session,
+            null,
+            owner.admin);
+    assertEquals(200, detailRes.statusCode(), detailRes.body());
+    String detailBody = detailRes.body();
+    assertFalse(detailBody.contains(MARKER), detailBody);
+    for (String forbidden :
+        List.of(
+            "\"document\"",
+            "\"filters\"",
+            "\"notes\"",
+            "\"object_key\"",
+            "\"objectKey\"",
+            "\"resume\"",
+            "\"savedSearch\"",
+            "\"matchScore\"",
+            "\"tracker\"",
+            "\"activeSessions\"",
+            "\"twoStep\"",
+            "\"totp\"",
+            "\"recoveryCodes\"",
+            "\"passwordHash\"",
+            "enc-secret-value")) {
+      assertFalse(detailBody.contains(forbidden), forbidden + " leaked in " + detailBody);
+    }
+
+    var detail = JSONObjectUtils.parse(detailBody);
+    assertEquals(richId, ((Number) detail.get("accountId")).longValue());
+    assertEquals("suite.rich.kapoor", detail.get("username"));
+    @SuppressWarnings("unchecked")
+    var contact = (Map<String, Object>) detail.get("contact");
+    assertEquals("suite-rich.kapoor@example.test", contact.get("email"));
+    assertEquals("rohan.contact@example.test", contact.get("contactEmail"));
+    assertEquals("+91-9876543210", contact.get("phone"));
+    @SuppressWarnings("unchecked")
+    var sectionDays = (Map<String, Object>) detail.get("sectionUpdatedDays");
+    assertNotNull(sectionDays.get("education"));
+    assertNotNull(sectionDays.get("preferences"));
+
+    var targetDetail =
+        send(
+            "GET",
+            "/api/admin/profiles/" + targetId + "?reason=safety",
+            owner.session,
+            null,
+            owner.admin);
+    assertEquals(200, targetDetail.statusCode(), targetDetail.body());
+    assertFalse(targetDetail.body().contains(MARKER), targetDetail.body());
+
+    var viewAudits =
+        db.queryForList(
+            """
+            SELECT target_type, target_id, reason FROM jobs.admin_audit_events
+            WHERE action='profiles.view' AND outcome='ok' AND actor_account_id=? AND target_id=?
+            ORDER BY at DESC
+            """,
+            owner.id,
+            Long.toString(richId));
+    assertEquals(1, viewAudits.size());
+    assertEquals("account", viewAudits.getFirst().get("target_type"));
+    assertEquals(customReason, viewAudits.getFirst().get("reason"));
+
+    var disabled =
+        send(
+            "PUT",
+            "/api/admin/settings/owner_profile_view",
+            owner.session,
+            "{\"value\":false,\"reason\":\"turn owner profile view back off now\"}",
+            owner.admin);
+    assertEquals(204, disabled.statusCode(), disabled.body());
+    assertEquals(
+        409,
+        send("GET", "/api/admin/profiles", owner.session, null, owner.admin).statusCode());
+  }
+
+  private long userAt(String slug, String fullName, Instant createdAt, boolean verified) {
+    String email = "suite-" + slug + "@example.test";
+    db.update(
+        """
+        INSERT INTO app.users(
+          email, email_verified_at, username, full_name, created_at, last_login_at, status)
+        VALUES (?,?,?,?,?,?, 'active')
+        """,
+        email,
+        verified ? Timestamp.from(createdAt) : null,
+        "suite." + slug,
+        fullName,
+        Timestamp.from(createdAt),
+        Timestamp.from(createdAt));
+    return db.queryForObject("SELECT id FROM app.users WHERE email=?", Long.class, email);
+  }
+
+  private int countAudit(String action, long actorId, String outcome) {
+    Integer n =
+        db.queryForObject(
+            """
+            SELECT count(*) FROM jobs.admin_audit_events
+            WHERE action=? AND actor_account_id=? AND outcome=?
+            """,
+            Integer.class,
+            action,
+            actorId,
+            outcome);
+    return n == null ? 0 : n;
+  }
+
   private long opsJob() throws Exception {
     deleteOpsFixture();
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
@@ -1936,7 +2406,12 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     db.update(
         """
         DELETE FROM jobs.admin_settings
-        WHERE key IN ('pilot.invite_only_signup', 'jobs_activity.enabled', 'announcements.enabled', 'digest.enabled')
+        WHERE key IN (
+          'pilot.invite_only_signup',
+          'jobs_activity.enabled',
+          'announcements.enabled',
+          'digest.enabled',
+          'owner_profile_view')
         """);
     db.update(
         "DELETE FROM jobs.admin_approvals WHERE proposed_by IN (SELECT id FROM app.users WHERE"
@@ -1984,6 +2459,11 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     db.update(
         """
         DELETE FROM app.security_log WHERE user_id IN
+          (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
+        """);
+    db.update(
+        """
+        DELETE FROM app.profiles WHERE user_id IN
           (SELECT id FROM app.users WHERE email LIKE 'suite-%@example.test' OR email LIKE 'pilot-%@example.test')
         """);
     db.update(
