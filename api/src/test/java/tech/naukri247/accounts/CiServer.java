@@ -532,6 +532,143 @@ public class CiServer {
                     lookupSecret);
 
             if (!emptyMode && !ownerNoTotp && !unrecordedFailures) {
+              String kavyaSecret = totp.secret();
+              long kavyaId =
+                  insertGalleryUser(
+                      db,
+                      totp,
+                      ts1h,
+                      "kavya.rao@example.test",
+                      "kavya.rao",
+                      "Kavya Rao",
+                      kavyaSecret);
+              String aaravProfileJson =
+                  """
+                  {
+                    "basics": {
+                      "name": "Aarav Mehta",
+                      "headline": "Backend & Distributed Systems Engineer",
+                      "city": "Bengaluru",
+                      "contactEmail": "aarav.contact@example.test",
+                      "phone": "+91-9811100222",
+                      "links": [{"label": "GitHub", "url": "https://github.com/aarav-mehta"}]
+                    },
+                    "summary": "Builds low-latency Java and Go backend services for job indexing.",
+                    "education": [{
+                      "institute": "IIIT Delhi",
+                      "degree": "B.Tech",
+                      "branch": "CSE",
+                      "start": "2020-08",
+                      "end": "2024-05",
+                      "expectedGraduation": false,
+                      "grade": "8.9 CGPA",
+                      "coursework": ["Distributed Systems", "Operating Systems", "Databases"]
+                    }],
+                    "experience": [{
+                      "company": "Acme Payments",
+                      "role": "Backend Engineer",
+                      "type": "full_time",
+                      "start": "2024-06",
+                      "ongoing": true,
+                      "location": "Bengaluru",
+                      "workMode": "hybrid",
+                      "skills": [
+                        {"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2},
+                        {"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1}
+                      ],
+                      "bullets": [
+                        "Cut p99 search API latency from 240 ms to 75 ms across 12M postings.",
+                        "Built idempotent webhook consumers with PostgreSQL advisory locks."
+                      ]
+                    }],
+                    "projects": [{
+                      "title": "Naukri Feed Ranker",
+                      "oneLiner": "Fast ATS job indexer and near-duplicate filter",
+                      "role": "Lead builder",
+                      "teamSize": 2,
+                      "start": "2023-09",
+                      "end": "2024-02",
+                      "links": [{"label": "GitHub", "url": "https://github.com/aarav-mehta/ranker"}],
+                      "skills": [{"name": "TypeScript", "custom": false, "group": "languages", "level": "intermediate", "years": 1}],
+                      "bullets": ["Processed 40k job postings per hour with deterministic URL dedupe."]
+                    }],
+                    "skills": [
+                      {"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 3},
+                      {"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 2},
+                      {"name": "PostgreSQL", "custom": false, "group": "databases", "level": "advanced", "years": 3},
+                      {"name": "TypeScript", "custom": false, "group": "languages", "level": "intermediate", "years": 2},
+                      {"name": "Docker", "custom": false, "group": "cloud_devops", "level": "intermediate", "years": 2},
+                      {"name": "Kubernetes", "custom": false, "group": "cloud_devops", "level": "beginner", "years": 1},
+                      {"name": "Redis", "custom": false, "group": "databases", "level": "intermediate", "years": 2}
+                    ],
+                    "achievements": [{
+                      "title": "Smart India Hackathon Finalist",
+                      "issuer": "AICTE",
+                      "date": "2023-11",
+                      "description": "National finalist for civic transit routing.",
+                      "link": "https://sih.gov.in"
+                    }],
+                    "certifications": [{
+                      "title": "AWS Certified Developer",
+                      "issuer": "Amazon Web Services",
+                      "date": "2025-01",
+                      "expiry": "2028-01",
+                      "credentialId": "AWS-DEV-4091",
+                      "description": "Associate developer certification.",
+                      "link": "https://aws.amazon.com/certification/"
+                    }],
+                    "availability": {
+                      "noticeDays": 30,
+                      "earliestJoining": "2026-12-22",
+                      "graduation": "2024-05"
+                    },
+                    "preferences": {
+                      "roles": ["backend", "systems"],
+                      "jobTypes": ["full_time"],
+                      "workModes": ["remote", "hybrid"],
+                      "locations": ["Bengaluru", "Delhi NCR"],
+                      "relocate": true,
+                      "remoteIndia": true,
+                      "salaryMin": 1800000,
+                      "salaryMax": 2600000,
+                      "companyTypes": ["product", "startup"]
+                    }
+                  }
+                  """;
+              String kavyaProfileJson =
+                  """
+                  {
+                    "basics": {
+                      "name": "Kavya Rao",
+                      "headline": "Frontend Engineer",
+                      "city": "Hyderabad"
+                    },
+                    "summary": "Focuses on accessible TypeScript web interfaces.",
+                    "skills": [
+                      {"name": "TypeScript", "custom": false, "group": "languages", "level": "advanced", "years": 2},
+                      {"name": "React", "custom": false, "group": "frameworks", "level": "advanced", "years": 2},
+                      {"name": "Node.js", "custom": false, "group": "frameworks", "level": "intermediate", "years": 1}
+                    ],
+                    "preferences": {
+                      "roles": ["frontend"],
+                      "jobTypes": ["full_time"],
+                      "workModes": ["remote"],
+                      "locations": ["Hyderabad"],
+                      "remoteIndia": true
+                    }
+                  }
+                  """;
+              db.update(
+                  """
+                  INSERT INTO app.profiles(user_id, version, document, updated_at)
+                  VALUES (?, 1, CAST(? AS jsonb), ?), (?, 1, CAST(? AS jsonb), ?)
+                  """,
+                  lookupId,
+                  aaravProfileJson,
+                  ts1h,
+                  kavyaId,
+                  kavyaProfileJson,
+                  ts2d);
               var zone = java.time.ZoneId.of("Asia/Kolkata");
               var today = java.time.LocalDate.now(zone);
               for (int offset : new int[] {0, 1, 3, 8, 15, 22}) {

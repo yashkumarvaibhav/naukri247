@@ -469,6 +469,14 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       { screen: "pilot", url: "/admin/sections/pilot", checkText: "Pilot invites" },
       { screen: "privacy", url: "/admin/sections/privacy", checkText: "Privacy requests" },
       { screen: "approvals", url: `/admin/sections/approvals?status=pending&id=${seed.sampleApprovalId}`, checkText: "Approvals" },
+      {
+        screen: "profiles-off",
+        url: "/admin/sections/profiles",
+        checkText: "User profiles",
+        prep: async () => {
+          await expect(page.getByText("Owner profile view is turned off.")).toBeVisible();
+        },
+      },
       { screen: "staff", url: "/admin/sections/staff", checkText: "Staff and roles" },
       { screen: "controls", url: "/admin/sections/controls", checkText: "Pause and resume" },
       { screen: "settings", url: "/admin/sections/settings", checkText: "Feature settings" },
@@ -533,6 +541,40 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await expect(page.locator("#admin-codes-list .adm-code-pill")).toHaveCount(10, { timeout: 10_000 });
     await captureAll("backup-codes-created", "owner");
     await request.get("http://127.0.0.1:8799/advance?seconds=31");
+
+    // AS-10 Owner profile view: enable in Feature settings, then capture list, reason prompt, and detail.
+    await page.goto("/admin/sections/settings");
+    await expect(page.getByRole("heading", { name: "Feature settings", exact: true })).toBeVisible();
+    await page.locator('[data-setting-pick="owner-profiles"]').click();
+    await page.locator("#setting-toggle-form textarea[name='reason']").fill("Enable owner profile view for AS-10 gallery check.");
+    await page.locator("#setting-toggle-form button[type='submit']").click();
+    await page.locator("#admin-confirm-yes").click();
+    if (await stepDialog.isVisible()) {
+      await stepDialog.locator("#admin-step-up-code").fill(totp(seed.ownerSecret, await clockEpoch(request)));
+      await stepDialog.getByRole("button", { name: "Continue" }).click();
+    }
+    await expect(page.locator("#admin-toast")).toBeVisible({ timeout: 10_000 });
+    await request.get("http://127.0.0.1:8799/advance?seconds=31");
+
+    await page.goto("/admin/sections/profiles");
+    await expect(page.getByRole("heading", { name: "User profiles", exact: true })).toBeVisible();
+    const aaravRowLink = page.locator(`a.adm-rowbtn[data-admin-section="profiles"][data-admin-query*="id=${seed.lookupUserId}"]`).first();
+    await expect(aaravRowLink).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("main")).toContainText("aa***@e***.test");
+    await expect(page.locator("main")).not.toContainText("aarav.mehta@example.test");
+    await captureAll("profiles", "owner");
+
+    await aaravRowLink.click();
+    await expect(page.getByRole("heading", { name: "Why are you viewing Aarav?" })).toBeVisible({ timeout: 10_000 });
+    await captureAll("profiles-reason", "owner");
+
+    await page.locator("#pf-reason-kind").selectOption("other");
+    await page.locator("#pf-other-text").fill("Checking support request for profile skills.");
+    await page.locator('[data-profile-reason-form] button[type="submit"]').click();
+    await expect(page.locator("main")).toContainText("aarav.mehta@example.test", { timeout: 10_000 });
+    await expect(page.locator("main")).toContainText("+91-9811100222");
+    await expect(page.locator("main")).toContainText("Acme Payments");
+    await captureAll("profiles-detail", "owner");
 
     // State: Saved + Undo toast (hide a published job).
     await page.goto("/admin/sections/jobs?id=9001");
@@ -650,8 +692,13 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       ["privacy", "/admin/sections/privacy"],
       ["announcements", "/admin/sections/announcements"],
       ["states-no-permission", "/admin/sections/jobs"],
+      ["profiles-no-permission", "/admin/sections/profiles"],
     ] as const) {
       await page.goto(url);
+      if (screen === "profiles-no-permission") {
+        await expect(page.getByRole("heading", { name: "This needs Owner access" })).toBeVisible();
+        await expect(page.locator("main")).not.toContainText("aarav.mehta");
+      }
       await captureAll(screen, "support-privacy");
     }
 
