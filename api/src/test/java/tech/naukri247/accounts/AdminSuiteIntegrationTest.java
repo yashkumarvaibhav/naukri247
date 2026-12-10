@@ -1475,6 +1475,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     assertEquals(429, limited.statusCode(), limited.body());
     assertEquals("rate_limited", code(limited));
   }
+
   @Test
   void catalogAndCrawlWritesFollowPublicationAndApproval() throws Exception {
     long job = opsJob();
@@ -2023,12 +2024,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
 
     var bySkill =
         JSONObjectUtils.parse(
-            send(
-                    "GET",
-                    "/api/admin/profiles?q=kUbErNeTeS",
-                    owner.session,
-                    null,
-                    owner.admin)
+            send("GET", "/api/admin/profiles?q=kUbErNeTeS", owner.session, null, owner.admin)
                 .body());
     @SuppressWarnings("unchecked")
     var skillItems = (List<Map<String, Object>>) bySkill.get("items");
@@ -2206,8 +2202,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             owner.admin);
     assertEquals(204, disabled.statusCode(), disabled.body());
     assertEquals(
-        409,
-        send("GET", "/api/admin/profiles", owner.session, null, owner.admin).statusCode());
+        409, send("GET", "/api/admin/profiles", owner.session, null, owner.admin).statusCode());
   }
 
   private long userAt(String slug, String fullName, Instant createdAt) {

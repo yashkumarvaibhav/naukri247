@@ -165,8 +165,7 @@ class AdminProfiles {
 
     var sectionUpdatedDays = new LinkedHashMap<String, String>();
     for (String section : SECTIONS) {
-      sectionUpdatedDays.put(
-          section, Boolean.TRUE.equals(states.get(section)) ? updatedDay : null);
+      sectionUpdatedDays.put(section, Boolean.TRUE.equals(states.get(section)) ? updatedDay : null);
     }
 
     String accountEmail = str(user.get("email"));
@@ -507,9 +506,8 @@ class AdminProfiles {
 
   private static List<Map<String, Object>> readCertifications(JsonNode doc) {
     var out = new ArrayList<Map<String, Object>>();
-    if (doc == null
-        || doc.get("certifications") == null
-        || !doc.get("certifications").isArray()) return out;
+    if (doc == null || doc.get("certifications") == null || !doc.get("certifications").isArray())
+      return out;
     for (JsonNode node : doc.get("certifications")) {
       if (!node.isObject()) continue;
       var item = new LinkedHashMap<String, Object>();

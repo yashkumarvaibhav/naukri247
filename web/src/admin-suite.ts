@@ -1896,7 +1896,7 @@ function renderProfilesSection(list: Slot | undefined, detail: Slot | undefined,
   const listBadQuery = list?.status === 422;
   const rows = listRows(list);
   const filterForm = `<form class="adm-filters" data-admin-filter data-admin-section="profiles">
-      <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="pf-q">Search username, name, or skill</label><input id="pf-q" class="adm-fld" name="q" maxlength="100" placeholder="At least 2 characters, e.g. java or rohan" value="${esc(qVal)}" autocomplete="off" aria-describedby="pf-filter-err"></div>
+      <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="pf-q">Search username, name, or skill</label><input id="pf-q" class="adm-fld" name="q" maxlength="100" placeholder="Username, name or skill (2+ chars)" value="${esc(qVal)}" autocomplete="off" aria-describedby="pf-filter-err"></div>
       <button type="submit" class="adm-btn pri">Show</button>
       ${qVal ? `<a class="adm-btn" href="${sectionHref("profiles")}" data-admin-section="profiles">Clear</a>` : ""}
     </form>
@@ -1925,7 +1925,7 @@ function renderProfilesSection(list: Slot | undefined, detail: Slot | undefined,
         <p class="adm-hint" style="margin:0">@${esc(username)} · <span class="adm-mono">${esc(email)}</span></p>
       </td>
       <td><span class="adm-mono">${esc(shortDay(item.created))}</span><div style="margin-top:4px"><span class="adm-chip ${verified ? "ok" : ""}">${verified ? "Verified" : "Unverified"}</span></div></td>
-      <td class="adm-mono">${filled} / ${total}</td>
+      <td class="adm-mono" style="white-space:nowrap">${filled} / ${total}</td>
       <td>${skillHtml}</td>
       <td class="adm-table-actions"><a class="adm-rowbtn" href="${sectionHref("profiles", rowQs)}" data-admin-section="profiles" data-admin-query="${esc(rowQs)}">View profile</a></td>
     </tr>`;
