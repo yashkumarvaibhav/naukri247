@@ -120,9 +120,12 @@ test("AU-4 locked screen has no staff-invite form and invite screen masks email"
   assert.equal(onOwner.includes("invite"), false);
   assertNamed(onOwner);
 
-  const onStaff = renderLocked(session({ mode: "locked", owner: false }));
+  const onStaff = renderLocked(session({ mode: "locked", owner: false, roles: ["catalog"] }));
   assert.equal(onStaff.includes("Use a backup code instead"), false);
   assert.equal(onStaff.includes("invite"), false);
+  assert.match(onStaff, /Catalog and moderation/);
+  assert.match(onStaff, /href="\/jobs">Jobs site</);
+  assert.equal(onOwner.includes("adm-unlock-staff"), false);
 
   assert.equal(maskEmailAddress("neha@gmail.com"), "ne***@g***.com");
   const inv = renderInvite({ email: "neha@gmail.com", twoStepOn: true });
@@ -427,8 +430,19 @@ test("worker serves rebuilt admin shell, /admin/invite, roles redirect, and keep
   const lockedHtml = await locked.text();
   assert.match(lockedHtml, /Unlock admin mode/);
   assert.match(lockedHtml, />Account settings</);
+  assert.match(lockedHtml, /adm-mobile-strip-locked[\s\S]*>Account settings<[\s\S]*data-admin-signout>Sign out</);
   const lockedMarkup = lockedHtml.replace(/<script[\s\S]*?<\/script>/g, "");
   assert.equal(lockedMarkup.includes('href="/jobs"'), false);
+
+  const staffLocked = await handleRequest(new Request("https://preview.local/admin", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return json({ authenticated: true, username: "unit.catalog", onboarding: false, adminOnly: false, totpEnabled: true });
+    if (url.pathname === "/api/admin/session") return json(session({ mode: "locked", owner: false, roles: ["catalog"], twoStepOn: true }));
+    return json({ code: "not_found" }, 404);
+  });
+  assert.equal(staffLocked.status, 200);
+  const staffLockedHtml = await staffLocked.text();
+  assert.match(staffLockedHtml, /adm-unlock-staff[\s\S]*Catalog and moderation[\s\S]*href="\/jobs">Jobs site</);
 
   const rolesRedirect = await handleRequest(new Request("https://preview.local/admin/sections/roles", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => json({}));
   assert.equal(rolesRedirect.status, 303);

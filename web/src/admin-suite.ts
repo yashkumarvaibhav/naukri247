@@ -704,10 +704,14 @@ export function renderLocked(session: AdminSession): string {
   const ownerRecovery = session.owner
     ? `<p class="adm-hint" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font-size:13px">Lost both your authenticator and your backup codes? Owner recovery is done on the API server, never on the site. See the release runbook.</p>`
     : "";
+  const staffMeta = !session.owner && session.roles.length > 0
+    ? `<p class="adm-unlock-staff">Signed in with <strong>${esc(roleText(session.roles))}</strong> access · <a href="/jobs">Jobs site</a></p>`
+    : "";
   return `<main id="content" class="adm-auth-main" data-admin-suite data-admin-state="locked">
     <div class="adm-auth-narrow">
       <p class="adm-eb">${esc(eyebrow)}</p>
       <h1 class="adm-h1">Unlock admin mode</h1>
+      ${staffMeta}
       ${card}
       <ul style="margin:24px 0 0;padding:0 0 0 18px;color:var(--muted);font-size:14px;line-height:1.6">
         <li>Admin mode closes after 15 minutes without activity, and always after 8 hours.</li>

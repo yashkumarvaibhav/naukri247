@@ -931,7 +931,7 @@ export function renderAdminSuite(
     : `<span class="adm-status-text" data-adm-header-status><span class="adm-dot" aria-hidden="true"></span><span>Admin mode locked</span></span>`;
   const mobileStrip = showMenu
     ? `<div class="adm-mobile-strip" data-adm-mobile-strip><span><span class="adm-dot ok" aria-hidden="true"></span><span>Open${locksAt ? ` · locks ${locksAt} IST` : ""}</span></span><button type="button" class="adm-strip-lock" data-admin-lock-now>Lock now</button></div>`
-    : "";
+    : `<div class="adm-mobile-strip adm-mobile-strip-locked"><span><span class="adm-dot" aria-hidden="true"></span><span>${meta.mode === "locked" ? "Locked" : "Admin"}</span></span><span class="adm-strip-actions"><a class="adm-strip-link" href="/accounts">Account settings</a><button type="button" class="adm-strip-link" data-admin-signout>Sign out</button></span></div>`;
   const drawer = showMenu
     ? `<div id="adm-drawer" class="adm-drawer" hidden role="dialog" aria-modal="true" aria-label="Admin sections">
       <div class="adm-drawer-backdrop" data-adm-drawer-close></div>

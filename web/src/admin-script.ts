@@ -156,12 +156,6 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       location.assign("/admin");
       return;
     }
-    var signoutMirror=event.target.closest&&event.target.closest("[data-admin-signout]");
-    if(signoutMirror){
-      var realSignout=document.getElementById("header-signout");
-      if(realSignout)realSignout.click();
-      return;
-    }
     var menuBtn=event.target.closest&&event.target.closest(".adm-menu-btn[aria-controls='adm-drawer']");
     if(menuBtn){
       var drawer=document.getElementById("adm-drawer");

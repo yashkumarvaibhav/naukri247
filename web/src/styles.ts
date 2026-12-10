@@ -1196,12 +1196,13 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
 .adm-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .adm-page .adm-wordmark {
   font: 600 22px "Bricolage Grotesque", sans-serif; letter-spacing: -0.02em;
-  color: var(--text); text-decoration: none;
+  color: var(--text); text-decoration: none; white-space: nowrap;
 }
 .adm-page .adm-wordmark span { color: var(--accent); font-weight: 500; margin-left: 1px; }
 .adm-pill {
   font: 500 12px/1 "DM Mono", ui-monospace, monospace; letter-spacing: 0.06em;
   padding: 6px 10px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent);
+  white-space: nowrap;
 }
 .adm-role-label { font-size: 13px; color: var(--muted); }
 .adm-top-site {
@@ -1217,7 +1218,7 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   color: var(--adm-nav-text); background: none; border: 0; font: inherit; cursor: pointer; text-decoration: none;
 }
 .adm-page .adm-top-link:hover, .adm-page .adm-top-btn:hover { color: var(--accent); text-decoration: underline; }
-.adm-theme-form { display: flex; align-items: center; gap: 6px; margin: 0; }
+.adm-theme-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin: 0; }
 .adm-header-status:empty { display: none; }
 .adm-header-status { flex: 1 0 100%; margin: 0; color: var(--err); font-size: 13px; }
 .adm-menu-btn {
@@ -1231,7 +1232,15 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   padding: 4px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
   font-size: 12px; color: var(--muted);
 }
-.adm-mobile-strip > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.adm-mobile-strip > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.adm-strip-actions { display: inline-flex; align-items: center; gap: 12px; flex: none; }
+.adm-page .adm-strip-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+  color: var(--adm-nav-text); background: none; border: 0; font: 500 13px "DM Sans", sans-serif;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.adm-page .adm-strip-link:hover { color: var(--accent); text-decoration: underline; }
+.adm-unlock-staff { display: none; }
 .adm-strip-lock {
   background: none; border: 0; color: var(--accent); font: 600 13px "DM Sans", sans-serif;
   min-height: 44px; padding: 0 4px; cursor: pointer; white-space: nowrap;
@@ -1496,11 +1505,19 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
 
 @media (max-width: 1023px) {
   .adm-header { padding: 10px 16px; min-height: 64px; }
+  .adm-brand { flex-wrap: nowrap; }
+  .adm-page :is(.adm-role-label, .adm-top-site) { display: none; }
   .adm-page[data-has-menu="1"] .adm-header { flex-wrap: nowrap; }
-  .adm-page[data-has-menu="1"] .adm-brand { flex-wrap: nowrap; }
-  .adm-page[data-has-menu="1"] :is(.adm-role-label, .adm-top-site) { display: none; }
   .adm-page[data-has-menu="1"] .adm-top-actions > :not(.adm-menu-btn) { display: none; }
   .adm-page[data-has-menu="1"] .adm-menu-btn { display: inline-flex; }
+  .adm-page[data-has-menu="0"] .adm-top-actions > :not(.adm-theme-form) { display: none; }
+  .adm-page[data-has-menu="0"] .adm-theme-form .adm-btn { padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .adm-unlock-staff {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+    margin: 10px 0 -8px; font-size: 14px; color: var(--muted);
+  }
+  .adm-unlock-staff strong { color: var(--text); font-weight: 600; }
+  .adm-unlock-staff a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-weight: 500; }
   .adm-lock-overlay { padding: 112px 16px 24px; }
   .adm-mobile-strip { display: flex; }
   .adm-shell { display: block; }
