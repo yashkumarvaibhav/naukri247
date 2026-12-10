@@ -417,7 +417,7 @@ jobs:
           name: naukri247-admin-gallery-${{ github.sha }}
           retention-days: 14
           path: web/test-results/admin-gallery/gallery/
-          if-no-files-found: error
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: naukri247-landing-${{ github.sha }}

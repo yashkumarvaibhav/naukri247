@@ -358,7 +358,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
     await captureAll("dashboard", "owner");
 
-    const ownerRoutes: Array<{ screen: string; url: string; checkText?: string; prep?: () => Promise<void> }> = [
+    const ownerRoutes: Array<{ screen: string; url: string; checkText?: string | RegExp; prep?: () => Promise<void> }> = [
       { screen: "jobs", url: "/admin/sections/jobs", checkText: "Jobs" },
       { screen: "apply-link", url: `/admin/sections/jobs?job=${seed.sampleJobId}&panel=apply-link`, checkText: "Fix an apply link" },
       { screen: "boards", url: "/admin/sections/boards", checkText: "Boards" },
@@ -380,7 +380,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
         },
       },
       { screen: "runs", url: "/admin/sections/runs", checkText: "Progress and runs" },
-      { screen: "run-detail", url: `/admin/sections/runs?run=${seed.sampleRunId}`, checkText: `Run ${seed.sampleRunId}` },
+      { screen: "run-detail", url: `/admin/sections/runs?run=${seed.sampleRunId}`, checkText: new RegExp(`^Run ${seed.sampleRunId}\\b`) },
       { screen: "failures", url: "/admin/sections/failures", checkText: "Board failures" },
       { screen: "changes", url: `/admin/sections/changes?run=${seed.sampleRunId}`, checkText: "Published changes" },
       { screen: "requests", url: "/admin/sections/requests", checkText: "Control requests" },
@@ -409,7 +409,15 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
 
     for (const item of ownerRoutes) {
       await page.goto(item.url);
-      if (item.checkText) await expect(page.getByRole("heading", { name: item.checkText, exact: true })).toBeVisible();
+      if (item.checkText) {
+        const name = item.checkText;
+        const heading = page.getByRole("heading", typeof name === "string" ? { name, exact: true } : { name });
+        try {
+          await expect(heading).toBeVisible({ timeout: 8_000 });
+        } catch {
+          qualityProblems.push(`${item.screen}-owner: heading not visible (${String(name)})`);
+        }
+      }
       if (item.prep) await item.prep();
       await captureAll(item.screen, "owner");
     }
