@@ -1464,8 +1464,7 @@ class AdminSuite {
     if (!channel.isBlank()) changes.add(changeRow("Request channel", maskEmailsInText(channel)));
     if (!note.isBlank())
       changes.add(changeRow("Request note", clipText(maskEmailsInText(note), 140)));
-    String reason =
-        auditReason("privacy.record", "privacy_request", blank(requestId), approvalId);
+    String reason = auditReason("privacy.record", "privacy_request", blank(requestId), approvalId);
     return new ApprovalPreview(summary, Collections.unmodifiableList(changes), blank(reason));
   }
 
@@ -1530,8 +1529,7 @@ class AdminSuite {
     return AdminPermissions.maskEmail(rows.getFirst().get("email").toString());
   }
 
-  private String auditReason(
-      String action, String targetType, String targetId, String approvalId) {
+  private String auditReason(String action, String targetType, String targetId, String approvalId) {
     if (action == null || action.isBlank()) return null;
     List<Map<String, Object>> rows = List.of();
     if (targetId != null && !targetId.isBlank()) {

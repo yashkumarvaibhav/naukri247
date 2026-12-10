@@ -735,9 +735,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             .header("Content-Type", "application/json")
             .header("X-CSRF-Token", accounts.csrf(owner.session))
             .header("X-Naukri247-Admin", "1")
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36")
+            .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36")
             .POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"" + otp + "\"}"))
             .build();
     var unlocked = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -749,8 +747,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             send("GET", "/api/admin/sessions", owner.session, null, token).body());
     var items = (List<?>) listed.get("items");
     assertTrue(
-        items.stream()
-            .anyMatch(item -> "Chrome · Linux".equals(((Map<?, ?>) item).get("device"))));
+        items.stream().anyMatch(item -> "Chrome · Linux".equals(((Map<?, ?>) item).get("device"))));
   }
 
   @Test
@@ -811,7 +808,8 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
           bulkDetail.get("proposedByEmail"));
       assertEquals("Hide 22 jobs from Nimbus Staffing", bulkDetail.get("summary"));
       assertEquals(
-          "Hide 22 roles after " + AdminPermissions.maskEmail("nimbus.contact@example.test")
+          "Hide 22 roles after "
+              + AdminPermissions.maskEmail("nimbus.contact@example.test")
               + " review",
           bulkDetail.get("reason"));
       var bulkChanges = (List<?>) bulkDetail.get("changes");
@@ -883,8 +881,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
                   + "\"reason\":\"Verified suite-privtarget@example.test by email\"}",
               support.admin);
       assertEquals(200, privacyRes.statusCode(), privacyRes.body());
-      String privApprovalId =
-          JSONObjectUtils.parse(privacyRes.body()).get("approvalId").toString();
+      String privApprovalId = JSONObjectUtils.parse(privacyRes.body()).get("approvalId").toString();
 
       var privDetailRes =
           send("GET", "/api/admin/approvals/" + privApprovalId, owner.session, null, owner.admin);
