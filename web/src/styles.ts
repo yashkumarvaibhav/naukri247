@@ -1281,7 +1281,7 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
 .adm-nav-count.warn { background: var(--warn-bg); color: var(--warn); }
 
 .adm-page[data-admin-locked="1"] :is(.adm-nav, #admin-panel, [data-staff-banner]) {
-  opacity: 0.25; pointer-events: none; user-select: none;
+  opacity: 0.18; pointer-events: none; user-select: none;
 }
 .adm-page[data-admin-locked="1"] .adm-nav-link:hover {
   background: transparent; color: var(--adm-nav-text);
@@ -1293,17 +1293,15 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   position: fixed; inset: 0; z-index: 15;
   display: flex; align-items: center; justify-content: center;
   padding: 88px 20px 24px; overflow-y: auto; box-sizing: border-box;
-  background: rgba(16, 16, 18, 0.56); backdrop-filter: blur(4px);
-}
-html[data-theme="light"] .adm-lock-overlay {
-  background: rgba(244, 244, 245, 0.72);
+  background: transparent;
 }
 .adm-lock-overlay .adm-card {
   width: min(460px, 100%); padding: 26px 24px; margin: auto 0;
-  background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  background: var(--surface); border-color: var(--edge);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 html[data-theme="light"] .adm-lock-overlay .adm-card {
-  box-shadow: 0 20px 48px rgba(24, 24, 27, 0.16);
+  box-shadow: 0 20px 48px rgba(24, 24, 27, 0.18);
 }
 
 .adm-main { flex: 1 1 560px; min-width: 0; padding: 32px 40px 56px; box-sizing: border-box; overflow-wrap: anywhere; }

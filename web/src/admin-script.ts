@@ -311,8 +311,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     card.append(heading,copy,form);
     overlay.append(card);
     root.append(overlay);
-    heading.tabIndex=-1;
-    heading.focus({preventScroll:true});
+    field.focus({preventScroll:true});
   }
   function tick(){
     if(root.getAttribute("data-admin-state")!=="open")return;
