@@ -65,6 +65,13 @@ function totp(secret: string, epoch: number): string {
   return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
 }
 
+function removeOutageCatalog(): void {
+  const root = process.env.RUNNER_TEMP;
+  if (!root) return;
+  rmSync(`${root}/naukri247-outage-catalog/outage-catalog.v1`, { force: true });
+  rmSync(`${root}/naukri247-outage-catalog/publication-fence`, { force: true });
+}
+
 async function clockEpoch(request: APIRequestContext): Promise<number> {
   const res = await request.get("http://127.0.0.1:8799/clock");
   expect(res.ok()).toBe(true);
@@ -512,15 +519,17 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await page.unroute("**/admin/sections/approvals*");
 
     // State: Idle lock after 15 minutes. A reload asks the API, which has already
-    // dropped the session and shows the unlock screen. The in-place card is what
-    // the open page paints when its idle deadline has passed.
+    // dropped the session and shows the unlock screen. The in-place overlay dims
+    // the open page behind it and updates the header status to locked.
+    await page.goto("/admin/sections/jobs");
+    await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
     await request.get("http://127.0.0.1:8799/advance?seconds=960");
     await page.evaluate(() => {
       const root = document.querySelector("[data-admin-suite]");
       if (root) root.setAttribute("data-idle", new Date(Date.now() - 1000).toISOString());
+      window.dispatchEvent(new Event("focus"));
     });
-    await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: "Jobs", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Admin mode locked" })).toBeVisible();
+    await expect(page.locator("#admin-lock-overlay").getByRole("heading", { name: "Admin mode locked" })).toBeVisible();
     await captureAll("states-idle-lock", "owner");
 
     // 4. Catalog-only staff role screens + StaffView banner + no-permission state.
@@ -604,6 +613,9 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       if (galleryCompleted) expect(cleanRes.status(), "seed mode=cleanup").toBe(200);
       await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
       await isolateFixtures(request);
+      removeOutageCatalog();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      removeOutageCatalog();
     } catch (err) {
       if (galleryCompleted) throw err;
     }

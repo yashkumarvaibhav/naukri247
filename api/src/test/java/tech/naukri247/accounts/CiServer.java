@@ -2,7 +2,11 @@ package tech.naukri247.accounts;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.springframework.boot.SpringApplication;
@@ -309,6 +313,7 @@ public class CiServer {
                         + " app.users,app.sessions,app.security_log,app.preauth,app.google_flows,app.auth_flows,app.username_claims,app.pending_recovery_codes,app.recovery_codes,app.email_codes,app.code_requests,app.password_attempts,app.factor_attempts,app.claim_attempts,app.erased_account_ip_attempts"
                         + " CONTINUE IDENTITY CASCADE");
             CLOCK.offset.set(0);
+            context.getBean(Jobs.class).stats = null;
             PROVIDERS.mail.clear();
             PROVIDERS.mode = "valid";
           } finally {
@@ -377,6 +382,7 @@ public class CiServer {
       accounts.transaction(
           () -> {
             CLOCK.offset.set(0);
+            context.getBean(Jobs.class).stats = null;
             PROVIDERS.mail.clear();
             PROVIDERS.mode = "valid";
             db.execute(
@@ -645,6 +651,37 @@ public class CiServer {
                     """;
                 try (var rPs = c.prepareStatement(rSql);
                     var rbPs = c.prepareStatement(rbSql)) {
+                  long run2Id = 0;
+                  var r2Start =
+                      java.sql.Timestamp.from(instant.minus(java.time.Duration.ofHours(10)));
+                  var r2End =
+                      java.sql.Timestamp.from(instant.minus(java.time.Duration.ofMinutes(590)));
+                  rPs.setTimestamp(1, r2Start);
+                  rPs.setTimestamp(2, r2End);
+                  rPs.setTimestamp(3, r2End);
+                  rPs.setInt(4, 10);
+                  rPs.setInt(5, 0);
+                  rPs.setInt(6, 1);
+                  rPs.setInt(7, 18);
+                  rPs.setInt(8, 7);
+                  rPs.setInt(9, 3);
+                  rPs.setBoolean(10, false);
+                  rPs.setString(11, "gallery-run-2");
+                  try (var r2Rs = rPs.executeQuery()) {
+                    r2Rs.next();
+                    run2Id = r2Rs.getLong(1);
+                  }
+                  rbPs.setLong(1, run2Id);
+                  rbPs.setString(2, b3Name);
+                  rbPs.setString(3, "greenhouse");
+                  rbPs.setString(4, b3Token);
+                  rbPs.setString(5, "failed");
+                  rbPs.setString(6, "HTTP 429 rate limited by upstream board");
+                  rbPs.setInt(7, 0);
+                  rbPs.setInt(8, 0);
+                  rbPs.setInt(9, 0);
+                  rbPs.executeUpdate();
+
                   var r1Start =
                       java.sql.Timestamp.from(instant.minus(java.time.Duration.ofMinutes(132)));
                   var r1End =
@@ -692,37 +729,6 @@ public class CiServer {
                   rbPs.setString(4, b3Token);
                   rbPs.setString(5, "failed");
                   rbPs.setString(6, "HTTP 504 gateway timeout after 30s");
-                  rbPs.setInt(7, 0);
-                  rbPs.setInt(8, 0);
-                  rbPs.setInt(9, 0);
-                  rbPs.executeUpdate();
-
-                  long run2Id = 0;
-                  var r2Start =
-                      java.sql.Timestamp.from(instant.minus(java.time.Duration.ofHours(10)));
-                  var r2End =
-                      java.sql.Timestamp.from(instant.minus(java.time.Duration.ofMinutes(590)));
-                  rPs.setTimestamp(1, r2Start);
-                  rPs.setTimestamp(2, r2End);
-                  rPs.setTimestamp(3, r2End);
-                  rPs.setInt(4, 10);
-                  rPs.setInt(5, 0);
-                  rPs.setInt(6, 1);
-                  rPs.setInt(7, 18);
-                  rPs.setInt(8, 7);
-                  rPs.setInt(9, 3);
-                  rPs.setBoolean(10, false);
-                  rPs.setString(11, "gallery-run-2");
-                  try (var r2Rs = rPs.executeQuery()) {
-                    r2Rs.next();
-                    run2Id = r2Rs.getLong(1);
-                  }
-                  rbPs.setLong(1, run2Id);
-                  rbPs.setString(2, b3Name);
-                  rbPs.setString(3, "greenhouse");
-                  rbPs.setString(4, b3Token);
-                  rbPs.setString(5, "failed");
-                  rbPs.setString(6, "HTTP 429 rate limited by upstream board");
                   rbPs.setInt(7, 0);
                   rbPs.setInt(8, 0);
                   rbPs.setInt(9, 0);
@@ -834,10 +840,15 @@ public class CiServer {
                       + "\"platform\":\"lever\",\"token\":\"gallery-razorpay\","
                       + "\"evidenceUrl\":\"https://razorpay.com/jobs\"}";
               java.util.UUID approval3Id = java.util.UUID.randomUUID();
+              java.util.UUID priv1Id = java.util.UUID.randomUUID();
               String privPayload =
-                  "{\"accountId\":" + lookupId + ",\"type\":\"export\"}";
+                  "{\"privacyRequestId\":\""
+                      + priv1Id
+                      + "\",\"accountId\":"
+                      + lookupId
+                      + ",\"requestType\":\"export\"}";
               String annPayload =
-                  "{\"text\":\"Scheduled maintenance notice.\"}";
+                  "{\"body\":\"Scheduled maintenance notice.\",\"linkPath\":\"/coverage\"}";
               db.update(
                   """
                   INSERT INTO jobs.admin_approvals(
@@ -888,7 +899,7 @@ public class CiServer {
                     (?, ?, 'export', 'Support email', NULL,
                      'fulfilled', ?, ?, ?, ?, ?)
                   """,
-                  java.util.UUID.randomUUID(),
+                  priv1Id,
                   lookupId,
                   approval3Id,
                   supportId,
@@ -945,7 +956,10 @@ public class CiServer {
                     (?, ?, ARRAY['support'], 'accounts.lookup', 'account', ?,
                      'Verified user account delivery status', '{}'::jsonb, 'ok', 'req-gal-3'),
                     (?, ?, ARRAY['catalog'], 'catalog.boards.quarantine', 'board', ?,
-                     'Paused board with closed postings', '{}'::jsonb, 'ok', 'req-gal-4')
+                     'Paused board with closed postings', '{}'::jsonb, 'ok', 'req-gal-4'),
+                    (?, ?, ARRAY['support'], 'privacy.record', 'privacy_request', ?,
+                     'User requested an export of their account data by support email',
+                     '{}'::jsonb, 'ok', 'req-gal-5')
                   """,
                   ts1h,
                   SyntheticOwner.ID,
@@ -956,7 +970,10 @@ public class CiServer {
                   Long.toString(lookupId),
                   now,
                   catalogId,
-                  Long.toString(board2Id));
+                  Long.toString(board2Id),
+                  ts1h,
+                  supportId,
+                  priv1Id.toString());
             }
 
             out.put("ownerToken", ownerToken);
@@ -984,9 +1001,35 @@ public class CiServer {
             out.put("clockEpoch", instant.getEpochSecond());
             return out;
           });
+      if (cleanupMode) clearOutageCatalog(context);
       return out;
     } finally {
       lock.unlock();
+    }
+  }
+
+  private static void clearOutageCatalog(
+      org.springframework.context.ConfigurableApplicationContext context) {
+    context.getBean(Jobs.class).stats = null;
+    var outage = context.getBean(OutageCatalog.class);
+    if (!outage.enabled || !Files.isDirectory(outage.directory)) {
+      synchronized (outage) {
+        outage.cached = null;
+      }
+      return;
+    }
+    var lockPath = outage.directory.resolve("refresh.lock");
+    try (var channel =
+        FileChannel.open(lockPath, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE))) {
+      try (var fileLock = channel.lock()) {
+        synchronized (outage) {
+          outage.cached = null;
+        }
+        Files.deleteIfExists(outage.directory.resolve(OutageCatalog.FILE));
+        Files.deleteIfExists(outage.directory.resolve("publication-fence"));
+      }
+    } catch (Exception ex) {
+      throw new IllegalStateException("outage catalog cleanup failed", ex);
     }
   }
 }
