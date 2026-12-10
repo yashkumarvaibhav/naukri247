@@ -1180,6 +1180,10 @@ html[data-theme="light"] .adm-page {
   corner-shape: initial;
 }
 .adm-page [hidden] { display: none !important; }
+/* The public site fades button and link color over 170ms. Admin theme switches
+   repaint the page background immediately, so that fade leaves the previous
+   theme's text on the new background (light gray on the light header). */
+body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { transition: none; }
 .adm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .adm-header {

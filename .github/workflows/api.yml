@@ -412,6 +412,7 @@ jobs:
           path: web/test-results/production-connected/**/admin-dashboard-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: naukri247-admin-gallery-${{ github.sha }}
           retention-days: 14

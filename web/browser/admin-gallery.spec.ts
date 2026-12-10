@@ -130,9 +130,9 @@ async function unlockAccount(page: Page, request: APIRequestContext, secret: str
   await request.get("http://127.0.0.1:8799/advance?seconds=31");
 }
 
-async function assertScreenQuality(page: Page, label: string): Promise<void> {
+async function screenQualityProblems(page: Page): Promise<string[]> {
   await page.evaluate(() => document.fonts.ready);
-  const failures = await page.evaluate(() => {
+  return page.evaluate(() => {
     type RGB = [number, number, number];
     const problems: string[] = [];
 
@@ -257,7 +257,6 @@ async function assertScreenQuality(page: Page, label: string): Promise<void> {
 
     return problems;
   });
-  expect(failures, `quality issues on ${label}`).toEqual([]);
 }
 
 function buildContactSheet(entries: readonly GalleryEntry[]): string {
@@ -296,6 +295,12 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
   rmSync(galleryDir, { recursive: true, force: true });
   mkdirSync(galleryDir, { recursive: true });
   const entries: GalleryEntry[] = [];
+  const qualityProblems: string[] = [];
+
+  async function recordQuality(label: string): Promise<void> {
+    const found = await screenQualityProblems(page);
+    for (const problem of found) qualityProblems.push(`${label}: ${problem}`);
+  }
 
   async function captureAll(screen: string, role: string, preparePerVariant?: () => Promise<void>): Promise<void> {
     const combos: Array<{ theme: "dark" | "light"; width: 1440 | 390; height: number }> = [
@@ -309,7 +314,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       await switchTheme(page, combo.theme);
       if (preparePerVariant) await preparePerVariant();
       const file = `${screen}-${role}-${combo.theme}-${combo.width}.png`;
-      await assertScreenQuality(page, file);
+      await recordQuality(file);
       await page.screenshot({ path: join(galleryDir, file), fullPage: true, animations: "disabled" });
       entries.push({ file, screen, role, theme: combo.theme, width: combo.width });
     }
@@ -409,6 +414,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       await page.getByRole("button", { name: "Open admin menu" }).click();
       await expect(page.locator("#adm-drawer")).toBeVisible();
       const file = `mobile-drawer-owner-${theme}-390.png`;
+      await recordQuality(file);
       await page.screenshot({ path: join(galleryDir, file), fullPage: false, animations: "disabled" });
       entries.push({ file, screen: "mobile-drawer", role: "owner", theme, width: 390 });
       await page.getByRole("button", { name: "Close admin menu" }).click();
@@ -459,6 +465,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: /Reports/ }).click();
     await expect(page.locator(".adm-skeleton-row").first()).toBeVisible({ timeout: 2_000 });
     const skFile = "states-loading-owner-dark-1440.png";
+    await recordQuality(skFile);
     await page.screenshot({ path: join(galleryDir, skFile), fullPage: true, animations: "disabled" });
     entries.push({ file: skFile, screen: "states-loading", role: "owner", theme: "dark", width: 1440 });
     await page.unroute("**/admin/sections/reports*");
@@ -554,13 +561,14 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     }
     await expect(page.locator("[data-unlock-lockout]")).toBeVisible({ timeout: 10_000 });
     await captureAll("unlock-lockout", "owner");
-
-    writeFileSync(join(galleryDir, "index.html"), buildContactSheet(entries));
     galleryCompleted = true;
   } finally {
+    writeFileSync(join(galleryDir, "index.html"), buildContactSheet(entries));
+    writeFileSync(join(galleryDir, "problems.txt"), qualityProblems.length ? `${qualityProblems.join("\n")}\n` : "");
     const cleanRes = await request.get(`${SEED_URL}?mode=cleanup`);
     if (galleryCompleted) expect(cleanRes.status(), "seed mode=cleanup").toBe(200);
     await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
     await isolateFixtures(request);
   }
+  expect(qualityProblems, `admin gallery quality\n${qualityProblems.join("\n")}`).toEqual([]);
 });
