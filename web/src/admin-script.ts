@@ -234,16 +234,47 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       if(field)field.focus();
     });
   }
+  function markHeaderLocked(){
+    document.querySelectorAll("[data-adm-header-status]").forEach(function(el){
+      var dot=el.querySelector(".adm-dot");
+      if(dot)dot.className="adm-dot";
+      var txt=el.lastElementChild;
+      if(txt)txt.textContent="Admin mode locked";
+    });
+    document.querySelectorAll("[data-adm-mobile-strip]").forEach(function(el){
+      var dot=el.querySelector(".adm-dot");
+      if(dot)dot.className="adm-dot";
+      var wrap=el.firstElementChild;
+      var txt=wrap&&wrap.lastElementChild;
+      if(txt)txt.textContent="Admin mode locked";
+    });
+    document.querySelectorAll("[data-admin-lock-now]").forEach(function(btn){btn.hidden=true;});
+  }
   function lock(kind){
     if(root.getAttribute("data-admin-locked")==="1")return;
     root.setAttribute("data-admin-locked","1");
+    document.body.setAttribute("data-admin-locked","1");
+    markHeaderLocked();
+    var drawer=document.getElementById("adm-drawer");
+    if(drawer&&!drawer.hidden)drawer.hidden=true;
+    var sideNav=document.querySelector(".adm-shell > .adm-nav");
+    if(sideNav)sideNav.inert=true;
+    if(panel)panel.inert=true;
+    var staffBanner=root.querySelector("[data-staff-banner]");
+    if(staffBanner)staffBanner.inert=true;
     var message=kind==="absolute"?"Admin mode ended after 8 hours. Enter a fresh authenticator code to continue.":"You were away for 15 minutes. This page stays where it was; enter a code to carry on.";
-    if(!panel)return;
-    panel.replaceChildren();
+    var existing=document.getElementById("admin-lock-overlay");
+    if(existing)existing.remove();
+    var overlay=document.createElement("div");
+    overlay.id="admin-lock-overlay";
+    overlay.className="adm-lock-overlay";
+    overlay.setAttribute("role","dialog");
+    overlay.setAttribute("aria-modal","true");
+    overlay.setAttribute("aria-labelledby","admin-relock-heading");
     var card=document.createElement("section");
     card.className="adm-card";
-    card.style.maxWidth="480px";
     var heading=document.createElement("h2");
+    heading.id="admin-relock-heading";
     heading.className="adm-h2";
     heading.textContent="Admin mode locked";
     var copy=document.createElement("p");
@@ -275,11 +306,13 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     note.className="adm-hint";
     note.setAttribute("data-admin-unlock-status","");
     note.setAttribute("role","alert");
+    note.hidden=true;
     form.append(label,field,button,note);
     card.append(heading,copy,form);
-    panel.append(card);
+    overlay.append(card);
+    root.append(overlay);
     heading.tabIndex=-1;
-    heading.focus();
+    heading.focus({preventScroll:true});
   }
   function tick(){
     if(root.getAttribute("data-admin-state")!=="open")return;
@@ -287,6 +320,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(kind)lock(kind);
   }
   setInterval(tick,15000);
+  window.addEventListener("focus",tick);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)tick();});
 
   function sectionUrl(id, query){
     var base=id==="dashboard"?"/admin":"/admin/sections/"+encodeURIComponent(id);
@@ -305,9 +340,49 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     });
     return {valid:valid.slice(0,500), over:valid.length>500?valid.length-500:0, dups:dups, bad:bad};
   }
+  var bulkKnown={};
+  var bulkPending={};
+  function syncBulkKnown(){
+    var form=document.getElementById("bulk-form");
+    if(!form)return;
+    var raw=form.getAttribute("data-bulk-known");
+    if(!raw)return;
+    try{
+      var parsed=JSON.parse(raw);
+      if(parsed&&typeof parsed==="object")Object.keys(parsed).forEach(function(k){bulkKnown[k]=parsed[k];});
+    }catch(e){}
+  }
+  function fetchBulkTarget(kind,id){
+    var key=kind+":"+id;
+    if(bulkPending[key]||bulkKnown[key])return;
+    bulkPending[key]=true;
+    fetch("/api/admin/catalog/"+kind+"s/"+encodeURIComponent(id),{headers:{"x-naukri247-admin":"1",accept:"application/json"},credentials:"same-origin",cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(data){
+        if(!data||typeof data!=="object"){bulkKnown[key]={label:(kind==="board"?"Board #":"Job #")+id,state:""};return;}
+        if(kind==="board"){
+          var bl=data.company?(data.platform?data.company+" · "+data.platform:data.company):"Board #"+id;
+          var bs=data.state==="quarantined"||data.quarantined===true?"Quarantined":data.state==="disabled"?"Disabled":(data.state==="active"||data.quarantined===false)?"Active":"";
+          bulkKnown[key]={label:bl,state:bs};
+        }else{
+          var jl=data.title?(data.company?data.title+" · "+data.company:data.title):"Job #"+id;
+          var js=data.state==="hidden"||data.hidden===true?"Hidden":data.state==="quarantined"?"Quarantined":(data.state==="visible"||data.state==="needs_review"||data.hidden===false)?"Live":"";
+          bulkKnown[key]={label:jl,state:js};
+        }
+      })
+      .catch(function(){bulkKnown[key]={label:(kind==="board"?"Board #":"Job #")+id,state:""};})
+      .finally(function(){delete bulkPending[key];refreshBulkPreview();});
+  }
   function refreshBulkPreview(){
     var input=root.querySelector("[data-bulk-input]");
     if(!input)return;
+    syncBulkKnown();
+    var actEl=root.querySelector('#bulk-form input[name="action"]:checked');
+    var action=actEl?actEl.value:"hide";
+    var isBoard=action==="quarantine"||action==="release";
+    var kind=isBoard?"board":"job";
+    var targetState=action==="hide"?"Hidden":action==="restore"?"Live":action==="quarantine"?"Quarantined":"Active";
+    var fallbackBefore=action==="hide"?"Live":action==="restore"?"Hidden":action==="quarantine"?"Active":"Quarantined";
     var parsed=parseBulkTargets(input.value);
     var v=root.querySelector("[data-bulk-valid]"), d=root.querySelector("[data-bulk-dup]"), b=root.querySelector("[data-bulk-bad]"), p=root.querySelector("[data-bulk-preview]"), sub=root.querySelector("[data-bulk-submit]");
     if(v)v.textContent=String(parsed.valid.length);
@@ -323,21 +398,25 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         emp.textContent="Paste links or ids on the left to preview the request.";
         p.append(emp);
       }else{
-        parsed.valid.slice(0,10).forEach(function(id){
+        parsed.valid.slice(0,10).forEach(function(id,idx){
+          var info=bulkKnown[kind+":"+id];
+          if(!info)fetchBulkTarget(kind,id);
           var row=document.createElement("div");
-          row.style.cssText="display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)";
+          row.style.cssText="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:11px 14px;font-size:14px";
+          if(idx>0)row.style.borderTop="1px solid var(--line)";
           var left=document.createElement("span");
-          left.textContent="Target #"+id;
+          left.textContent=(info&&info.label)?info.label:(isBoard?"Board #"+id:"Job #"+id);
           var right=document.createElement("span");
-          right.style.color="var(--muted)";
-          right.textContent="Queued for approval";
+          right.className="adm-mono";
+          right.style.cssText="font-size:12px;color:var(--muted)";
+          right.textContent=((info&&info.state)?info.state:fallbackBefore)+" → "+targetState;
           row.append(left,right);
           p.append(row);
         });
         if(parsed.valid.length>10){
           var more=document.createElement("div");
-          more.style.cssText="padding:10px 14px;color:var(--muted)";
-          more.textContent="+ "+(parsed.valid.length-10)+" more";
+          more.style.cssText="padding:11px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px";
+          more.textContent=(parsed.valid.length-10)+" more queued targets";
           p.append(more);
         }
       }
@@ -388,8 +467,9 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       var d=document.getElementById("adm-drawer");
       if(d&&!d.hidden){d.hidden=true;var m=document.querySelector(".adm-menu-btn[aria-controls='adm-drawer']");if(m)m.setAttribute("aria-expanded","false");}
       hydrate();
+      if(window.scrollTo)window.scrollTo(0,0);
       var heading=panel.querySelector("h1");
-      if(heading){heading.setAttribute("tabindex","-1");heading.focus();}
+      if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
     }catch(e){
       clearTimeout(skelTimer);
       panel.removeAttribute("aria-busy");
@@ -538,7 +618,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     var field=useBackup?form.querySelector("#unlock-backup"):form.querySelector('[name="code"]');
     var code=field?String(field.value||"").trim():"";
     if(field)field.value="";
-    if(!code){if(note)note.textContent="Enter a current code.";if(field)field.focus();return;}
+    if(!code){if(note){note.hidden=false;note.textContent="Enter a current code.";}if(field)field.focus();return;}
     try{
       var result=await postJson("/api/admin/session",{code:code});
       if(result.status===429){
@@ -546,6 +626,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         var fieldsBox=form.querySelector("[data-unlock-form-fields]");
         var lockBox=form.querySelector("[data-unlock-lockout]");
         if(fieldsBox&&lockBox){
+          if(note){note.textContent="";note.hidden=true;}
           fieldsBox.hidden=true;
           lockBox.hidden=false;
           var deadline=Date.now()+secs*1000;
@@ -566,13 +647,13 @@ export const ADMIN_SCRIPT = String.raw`(function(){
           lockoutTimer=setInterval(paintTimer,1000);
           return;
         }
-        if(note)note.textContent=retryText(result);
+        if(note){note.hidden=false;note.textContent=retryText(result);}
         return;
       }
       if(result.status>=200&&result.status<300){location.reload();return;}
-      if(note)note.textContent=result.status===0?"We couldn't unlock admin mode. Try again in a moment.":result.status===403?"This action isn't available for this account.":"That code doesn't match. Try again.";
+      if(note){note.hidden=false;note.textContent=result.status===0?"We couldn't unlock admin mode. Try again in a moment.":result.status===403?"This action isn't available for this account.":"That code doesn't match. Try again.";}
       if(field)field.focus();
-    }catch(e){if(note)note.textContent="We couldn't unlock admin mode. Try again in a moment.";}
+    }catch(e){if(note){note.hidden=false;note.textContent="We couldn't unlock admin mode. Try again in a moment.";}}
   }
 
   async function downloadCsv(button){
@@ -635,6 +716,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
   root.addEventListener("change",function(event){
     var el=event.target;
     if(!el)return;
+    if(el.name==="action"&&el.closest("#bulk-form"))refreshBulkPreview();
     if(el.hasAttribute("data-bulk-pick")){
       var count=root.querySelectorAll("[data-bulk-pick]:checked").length;
       var btn=root.querySelector("[data-bulk-send]");

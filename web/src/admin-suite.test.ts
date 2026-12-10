@@ -223,10 +223,13 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
       usageActivity: null,
     }),
     "/api/admin/staff": json({ items: [{ accountId: 42, email: "ya***@g***.com", roles: ["support"], grantedAt: "2026-12-01T03:00:00.000Z" }], next: null }),
-    "/api/admin/audit": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", at: IDLE, actorAccountId: 7, actorRoles: ["support"], adminSessionId: "6b1e2a44-1c2d-4e5f-8a9b-0c1d2e3f4a5b", action: "accounts.lookup", targetType: "account", targetId: "42", reason: "Checked a support request", outcome: "ok", requestId: "req-1", summary: "{}" }], next: null }),
+    "/api/admin/audit": json({ items: [
+      { id: "3f1c2d4e-5a6b-4789-8abc-def012345678", at: IDLE, actorAccountId: 7, actorRoles: ["support"], adminSessionId: "6b1e2a44-1c2d-4e5f-8a9b-0c1d2e3f4a5b", action: "accounts.lookup", targetType: "account", targetId: "42", reason: "Checked a support request", outcome: "ok", requestId: "req-1", summary: "{}" },
+      { id: "7b2c3d4e-5a6b-4789-8abc-def012345679", at: IDLE, actorAccountId: 1, actorRoles: ["owner"], adminSessionId: "fc644918-1234-4abc-9def-0123456789ab", action: "admin.session.revoke", targetType: "admin_session", targetId: "fc644918-1234-4abc-9def-0123456789ab", reason: "Revoked idle session", outcome: "ok", requestId: "req-2", summary: "{}" },
+    ], next: null }),
     "/api/admin/audit?action=controls.write": json({ items: [], next: null }),
-    "/api/admin/approvals?status=pending": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "announcement", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null }], next: null }),
-    "/api/admin/approvals/3f1c2d4e-5a6b-4789-8abc-def012345678": json({ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "announcement", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null, payload: { note: "do-not-render" } }),
+    "/api/admin/approvals?status=pending": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "catalog_bulk_change", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedByEmail: "su***@e***.test", proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null, summary: "Hide 2 jobs from Nimbus Staffing", changes: [{ what: "Role 1 · Nimbus Staffing", effect: "Live → Hidden" }], reason: "Duplicate campus listings" }], next: null }),
+    "/api/admin/approvals/3f1c2d4e-5a6b-4789-8abc-def012345678": json({ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", type: "catalog_bulk_change", status: "pending", payloadSha256: "ab".repeat(32), proposedBy: 7, proposedByEmail: "su***@e***.test", proposedAt: IDLE, expiresAt: ABSOLUTE, decidedBy: null, summary: "Hide 2 jobs from Nimbus Staffing", changes: [{ what: "Role 1 · Nimbus Staffing", effect: "Live → Hidden" }], reason: "Duplicate campus listings", payload: { note: "do-not-render" } }),
     "/api/admin/controls": json({ items: [{ key: "crawl_scheduled", paused: false, reason: "Running", changedBy: 7, changedAt: IDLE }, { key: "digest_scheduled", paused: false, reason: "Running", changedBy: 7, changedAt: IDLE }], next: null }),
     "/api/admin/settings": json({ items: [{ key: "digest.enabled", value: false }, { key: "jobs_activity.enabled", value: true }, { key: "pilot.invite_only_signup", value: false }, { key: "announcements.enabled", value: true }], next: null }),
     "/api/admin/announcements": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", text: "Catalog checks are running late.", link: "/jobs", status: "published", startsAt: IDLE, endsAt: ABSOLUTE }], next: null }),
@@ -279,12 +282,41 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
     assertNamed(page.main);
     if (section === "sessions") assert.match(page.main, /Chrome · Linux/);
     if (section === "approvals") {
-      assert.match(page.main, new RegExp("ab".repeat(32)));
+      assert.match(page.main, /abab…abab/);
+      assert.match(page.main, /Hide 2 jobs from Nimbus Staffing/);
+      assert.match(page.main, /Role 1 · Nimbus Staffing/);
+      assert.match(page.main, /Live → Hidden/);
+      assert.match(page.main, /Duplicate campus listings/);
+      assert.match(page.main, /su\*\*\*@e\*\*\*\.test/);
       assert.equal(page.main.includes("do-not-render"), false);
+    }
+    if (section === "audit") {
+      assert.match(page.main, />#fc644918<\/span>/);
+    }
+    if (section === "bulk") {
+      assert.match(page.main, /Platform engineer · Example/);
     }
     if (section === "privacy" || section === "reports") {
       assert.equal(page.main.includes("hidden@example.test"), false);
     }
+  }
+
+  const bulkPre = await decideAdmin({ section: "bulk", fragment: false, query: new URLSearchParams("action=hide&targets=1042"), now: NOW, read: reader(routes) });
+  assert.equal(bulkPre.kind, "page");
+  if (bulkPre.kind === "page") {
+    assert.match(bulkPre.main, /Platform engineer · Example/);
+    assert.match(bulkPre.main, /Live → Hidden/);
+  }
+
+  const supportRoutes = {
+    ...routes,
+    "/api/admin/session": open([...ROLE_PERMISSIONS.support ?? [], ...ROLE_PERMISSIONS.privacy ?? []], false, ["support", "privacy"]),
+  };
+  const staffAnn = await decideAdmin({ section: "announcements", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(supportRoutes) });
+  assert.equal(staffAnn.kind, "page");
+  if (staffAnn.kind === "page") {
+    assert.equal(staffAnn.main.includes('<p class="adm-nav-group-label">OWNER</p>'), false);
+    assert.match(staffAnn.main, /<p class="adm-nav-group-label">SUPPORT<\/p>[\s\S]*Announcements/);
   }
 
   const applyLink = await decideAdmin({ section: "jobs", fragment: false, query: new URLSearchParams("job=1042&panel=apply-link"), now: NOW, read: reader(routes) });

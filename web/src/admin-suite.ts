@@ -290,6 +290,25 @@ function noteText(value: unknown): string {
   return text;
 }
 
+function approvalText(value: unknown, max = 500): string | null {
+  return clip(value, max);
+}
+
+function shortSha(value: unknown): string {
+  const s = clip(value, 128);
+  if (!s) return "—";
+  return s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s;
+}
+
+function shortAuditTargetId(value: unknown): { shown: string; full: string } | null {
+  const s = clip(value, 120);
+  if (!s) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) {
+    return { shown: s.slice(0, 8), full: s };
+  }
+  return { shown: s, full: s };
+}
+
 function httpsUrl(value: unknown): string | null {
   const text = clip(value, 2000);
   if (text === null) return null;
@@ -440,9 +459,10 @@ function navLinksHtml(session: AdminSession, current: string, summary: AdminSumm
   const items = visibleNav(session);
   const groups: { label: string; items: NavItem[] }[] = [];
   for (const item of items) {
-    let group = groups.find((entry) => entry.label === item.group);
+    const groupLabel = !session.owner && item.id === "announcements" ? "SUPPORT" : item.group;
+    let group = groups.find((entry) => entry.label === groupLabel);
     if (!group) {
-      group = { label: item.group, items: [] };
+      group = { label: groupLabel, items: [] };
       groups.push(group);
     }
     group.items.push(item);
@@ -1051,11 +1071,15 @@ function renderAuditSection(slot: Slot | undefined, query: URLSearchParams): str
     const id = ident(item.actorAccountId);
     const rolesArr = Array.isArray(item.actorRoles) ? item.actorRoles.filter((r): r is string => typeof r === "string") : [];
     const who = id ? (rolesArr.includes("owner") ? `Account ${id} (owner)` : `Account ${id}`) : "System";
+    const target = shortAuditTargetId(item.targetId);
+    const targetCell = target
+      ? (target.shown === target.full ? ` #${esc(target.shown)}` : ` <span title="${esc(target.full)}">#${esc(target.shown)}</span>`)
+      : "";
     return `<tr>
       <td class="adm-mono" style="white-space:nowrap">${esc(when(item.at))}</td>
       <td>${esc(who)}</td>
       <td>${esc(humanAuditAction(item.action))}</td>
-      <td style="color:var(--muted)">${cell(item.targetType)}${item.targetId ? ` #${cell(item.targetId)}` : ""}</td>
+      <td style="color:var(--muted)">${cell(item.targetType)}${targetCell}</td>
       <td>${stateChip(item.outcome)}</td>
       <td style="color:var(--muted);max-width:280px">${esc(noteText(item.reason) || "—")}</td>
     </tr>`;
@@ -1103,15 +1127,23 @@ function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined
     return `<a role="tab" aria-selected="${selected ? "true" : "false"}" class="adm-tab" href="${sectionHref("approvals", qs)}" data-admin-section="approvals" data-admin-query="${esc(qs)}">${esc(label)}${selected && val === "pending" && rows ? ` · ${rows.length}` : ""}</a>`;
   }).join("");
 
+  const proposerText = (item: Record<string, unknown>): string => {
+    const masked = approvalText(item.proposedByEmail, 160);
+    if (masked) return masked;
+    const pid = ident(item.proposedBy);
+    return pid ? `Account ${pid}` : "—";
+  };
+
   const cards = (rows ?? []).map((item) => {
     const id = ident(item.id) ?? "";
     const k = approvalKindLabel(item.type);
+    const title = approvalText(item.summary, 180) ?? `${k.label} · #${id.slice(0, 8)}`;
     const qs = `${currentStatus ? `status=${encodeURIComponent(currentStatus)}&` : ""}id=${encodeURIComponent(id)}`;
     const sel = pickedId === id;
     return `<a class="adm-list-item" href="${sectionHref("approvals", qs)}" data-admin-section="approvals" data-admin-query="${esc(qs)}"${sel ? ' data-selected="1" aria-current="true"' : ""}>
       <span class="${k.cls}">${esc(k.label)}</span>
-      <span style="display:block;font-weight:600;font-size:15px;margin:10px 0 4px">${esc(k.label)} · #${esc(id.slice(0, 8))}</span>
-      <span style="display:block;font-size:13px;color:var(--muted)">From Account ${esc(ident(item.proposedBy) ?? "—")} · ${esc(shortDay(item.proposedAt))} · expires ${esc(shortDay(item.expiresAt))}</span>
+      <span style="display:block;font-weight:600;font-size:15px;margin:10px 0 4px">${esc(title)}</span>
+      <span style="display:block;font-size:13px;color:var(--muted)">From ${esc(proposerText(item))} · ${esc(shortDay(item.proposedAt))} · expires ${esc(shortDay(item.expiresAt))}</span>
     </a>`;
   }).join("");
 
@@ -1119,7 +1151,26 @@ function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined
   if (detailItem) {
     const id = ident(detailItem.id) ?? "";
     const k = approvalKindLabel(detailItem.type);
-    const sha = clip(detailItem.payloadSha256, 128) ?? "—";
+    const fullSha = clip(detailItem.payloadSha256, 128) ?? "—";
+    const summaryTitle = approvalText(detailItem.summary, 200) ?? `${k.label} · #${id.slice(0, 8)}`;
+    const reasonText = approvalText(detailItem.reason, 500);
+    const changes: Array<{ what: string; effect: string }> = [];
+    if (Array.isArray(detailItem.changes)) {
+      for (const entry of detailItem.changes) {
+        if (!isRecord(entry)) continue;
+        const what = approvalText(entry.what, 240);
+        const effect = approvalText(entry.effect, 240);
+        if (what && effect) changes.push({ what, effect });
+      }
+    }
+    const changesHtml = changes.length > 0
+      ? changes.map((row, idx) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:11px 14px;${idx > 0 ? "border-top:1px solid var(--line);" : ""}font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${esc(row.what)}</span><span class="adm-mono" style="font-size:12px;color:var(--muted);max-width:100%;overflow-wrap:anywhere">${esc(row.effect)}</span></div>`).join("")
+      : `<div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Request kind</span><span>${esc(k.label)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Status</span>${stateChip(detailItem.status)}</div>
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;font-size:14px"><span>Proposed by</span><span>${esc(proposerText(detailItem))}</span></div>`;
+    const reasonBlock = reasonText
+      ? `<h3 class="adm-h3" style="margin:18px 0 8px">Requester's reason</h3><p class="adm-subcard" style="margin:0;padding:12px 14px;font-size:14px;line-height:1.5">${esc(reasonText)}</p>`
+      : "";
     const pending = detailItem.status === "pending" && allowed(session, "approvals.decide");
     const decideBlock = pending
       ? `${changeForm({
@@ -1133,16 +1184,13 @@ function renderApprovalsSection(list: Slot | undefined, detail: Slot | undefined
       })}`
       : `<p class="adm-lbl" style="margin-top:16px">Decision recorded${detailItem.decidedBy ? ` by Account ${esc(ident(detailItem.decidedBy) ?? "—")}` : ""}.</p>`;
     detailHtml = `<section class="adm-card" style="padding:24px">
-      <span class="${k.cls}">${esc(k.label)}</span>
-      <h2 class="adm-h1" style="font-size:26px;margin:12px 0 6px">${esc(k.label)} · #${esc(id.slice(0, 8))}</h2>
-      <p class="adm-lbl">From Account ${esc(ident(detailItem.proposedBy) ?? "—")} · Proposed ${esc(when(detailItem.proposedAt))} · Expires ${esc(when(detailItem.expiresAt))}</p>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span class="${k.cls}">${esc(k.label)}</span>${stateChip(detailItem.status)}</div>
+      <h2 class="adm-h1" style="font-size:26px;margin:12px 0 6px">${esc(summaryTitle)}</h2>
+      <p class="adm-lbl">From ${esc(proposerText(detailItem))} · Proposed ${esc(when(detailItem.proposedAt))} · Expires ${esc(when(detailItem.expiresAt))}</p>
       <h3 class="adm-h3" style="margin:20px 0 10px">What will change</h3>
-      <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">
-        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Request kind</span><span>${esc(k.label)}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px"><span>Status</span>${stateChip(detailItem.status)}</div>
-        <div style="display:flex;justify-content:space-between;gap:12px;padding:11px 14px;font-size:14px"><span>Proposed by</span><span>Account ${esc(ident(detailItem.proposedBy) ?? "—")}</span></div>
-      </div>
-      <p class="adm-hint" style="margin-top:10px">Exact request · SHA-256 <span class="adm-mono">${esc(sha)}</span></p>
+      <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${changesHtml}</div>
+      ${reasonBlock}
+      <p class="adm-hint" style="margin-top:10px">Exact request · SHA-256 <span class="adm-mono" title="${esc(fullSha)}">${esc(shortSha(fullSha))}</span></p>
       <div style="margin-top:18px">${decideBlock}</div>
     </section>`;
   }
@@ -2024,9 +2072,56 @@ function renderStagedSection(slot: Slot | undefined): string {
     </div>`;
 }
 
-function renderBulkSection(query: URLSearchParams): string {
+type BulkKnownEntry = { label: string; state: string };
+
+function buildBulkKnownMap(slots: Record<string, Slot>): Record<string, BulkKnownEntry> {
+  const known: Record<string, BulkKnownEntry> = {};
+  const addJob = (row: Record<string, unknown>) => {
+    const id = ident(row.id);
+    if (!id) return;
+    const title = clip(row.title, 140);
+    const company = clip(row.company, 120);
+    const label = title ? (company ? `${title} · ${company}` : title) : `Job #${id}`;
+    const rawState = clip(row.state, 40);
+    const state = rawState === "hidden" || row.hidden === true
+      ? "Hidden"
+      : rawState === "quarantined"
+        ? "Quarantined"
+        : (rawState === "visible" || rawState === "needs_review" || row.hidden === false)
+          ? "Live"
+          : "";
+    known[`job:${id}`] = { label, state };
+  };
+  const addBoard = (row: Record<string, unknown>) => {
+    const id = ident(row.id);
+    if (!id) return;
+    const company = clip(row.company, 120);
+    const platform = clip(row.platform, 40);
+    const label = company ? (platform ? `${company} · ${platform}` : company) : `Board #${id}`;
+    const rawState = clip(row.state, 40);
+    const state = rawState === "quarantined" || row.quarantined === true
+      ? "Quarantined"
+      : rawState === "disabled"
+        ? "Disabled"
+        : (rawState === "active" || row.quarantined === false)
+          ? "Active"
+          : "";
+    known[`board:${id}`] = { label, state };
+  };
+  for (const row of listRows(slots.jobs) ?? []) addJob(row);
+  for (const row of listRows(slots.boards) ?? []) addBoard(row);
+  for (const [k, slot] of Object.entries(slots)) {
+    if (!slot?.ok || !isRecord(slot.value)) continue;
+    if (k.startsWith("job:")) addJob(slot.value);
+    else if (k.startsWith("board:")) addBoard(slot.value);
+  }
+  return known;
+}
+
+function renderBulkSection(query: URLSearchParams, slots: Record<string, Slot> = {}): string {
   const preTargets = query.get("targets") ?? "";
   const preAction = query.get("action") ?? "hide";
+  const known = buildBulkKnownMap(slots);
   const acts = [
     ["hide", "Hide jobs"],
     ["restore", "Restore hidden jobs"],
@@ -2034,10 +2129,35 @@ function renderBulkSection(query: URLSearchParams): string {
     ["release", "Release boards"],
   ].map(([val, label]) => `<label class="adm-check"><input type="radio" name="action" value="${val}"${preAction === val ? " checked" : ""}><span>${label}</span></label>`).join("");
 
+  const rawLines = preTargets.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  const validIds: string[] = [];
+  let dupCount = 0;
+  let badCount = 0;
+  for (const line of rawLines) {
+    const m = /(?:^|\/)(\d+)(?:[/?#].*)?$/.exec(line);
+    const tid = m?.[1];
+    if (!tid) { badCount++; continue; }
+    if (seen.has(tid)) { dupCount++; continue; }
+    seen.add(tid);
+    validIds.push(tid);
+  }
+  const isBoardAction = preAction === "quarantine" || preAction === "release";
+  const targetState = preAction === "hide" ? "Hidden" : preAction === "restore" ? "Live" : preAction === "quarantine" ? "Quarantined" : "Active";
+  const fallbackBefore = preAction === "hide" ? "Live" : preAction === "restore" ? "Hidden" : preAction === "quarantine" ? "Active" : "Quarantined";
+  const initialPreview = validIds.length > 0
+    ? `${validIds.slice(0, 10).map((tid, idx) => {
+      const entry = known[`${isBoardAction ? "board" : "job"}:${tid}`];
+      const left = entry?.label ?? `${isBoardAction ? "Board" : "Job"} #${tid}`;
+      const effect = `${entry?.state || fallbackBefore} → ${targetState}`;
+      return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:11px 14px;${idx > 0 ? "border-top:1px solid var(--line);" : ""}font-size:14px"><span>${esc(left)}</span><span class="adm-mono" style="font-size:12px;color:var(--muted)">${esc(effect)}</span></div>`;
+    }).join("")}${validIds.length > 10 ? `<div style="padding:11px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px">${validIds.length - 10} more queued targets</div>` : ""}`
+    : `<div style="padding:12px 14px;color:var(--muted)">Paste links or ids on the left to preview the request.</div>`;
+
   return `<p class="adm-eb">CATALOG</p>
     <h1 class="adm-h1">Bulk changes</h1>
     <p class="adm-lead">Change up to 500 jobs or boards at once. You see what will be queued first; the owner approves before anything runs.</p>
-    <form id="bulk-form" class="adm-split" data-admin-write data-method="POST" action="/api/admin/catalog/bulk" data-confirm="Send these changes to Approvals for owner review?">
+    <form id="bulk-form" class="adm-split" data-admin-write data-method="POST" action="/api/admin/catalog/bulk" data-confirm="Send these changes to Approvals for owner review?" data-bulk-known="${esc(JSON.stringify(known))}">
       <section class="adm-card adm-split-form" style="padding:22px">
         <div data-form-alert class="adm-alert err" role="alert" hidden></div>
         <fieldset style="border:0;padding:0;margin:0"><legend class="adm-h2" style="font-size:15px;margin-bottom:6px">1 · What to do</legend>${acts}</fieldset>
@@ -2049,12 +2169,12 @@ function renderBulkSection(query: URLSearchParams): string {
       <section class="adm-card adm-split-main" style="padding:24px">
         <h2 class="adm-h2">3 · Check before sending</h2>
         <div class="adm-tiles-3" style="margin:16px 0">
-          <div class="adm-subcard"><p class="adm-lbl">Valid targets</p><p class="adm-num sm" data-bulk-valid>0</p></div>
-          <div class="adm-subcard"><p class="adm-lbl">Duplicates skipped</p><p class="adm-num sm" style="color:var(--muted)" data-bulk-dup>0</p></div>
-          <div class="adm-subcard"><p class="adm-lbl">Unrecognized</p><p class="adm-num sm adm-card-warn-num" data-bulk-bad>0</p></div>
+          <div class="adm-subcard"><p class="adm-lbl">Valid targets</p><p class="adm-num sm" data-bulk-valid>${validIds.length}</p></div>
+          <div class="adm-subcard"><p class="adm-lbl">Duplicates skipped</p><p class="adm-num sm" style="color:var(--muted)" data-bulk-dup>${dupCount}</p></div>
+          <div class="adm-subcard"><p class="adm-lbl">Unrecognized</p><p class="adm-num sm adm-card-warn-num" data-bulk-bad>${badCount}</p></div>
         </div>
         <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px" data-bulk-preview>
-          <div style="padding:12px 14px;color:var(--muted)">Paste links or ids on the left to preview the request.</div>
+          ${initialPreview}
         </div>
         <button type="submit" class="adm-btn pri" style="margin-top:18px" data-bulk-submit>Send changes for approval</button>
         <p class="adm-hint" style="margin-top:8px">The owner sees this exact list in Approvals.</p>
@@ -2365,7 +2485,7 @@ function renderSection(id: string, slots: Record<string, Slot>, session: AdminSe
   if (id === "reports") return renderReportsSection(slots.list, slots.detail, query);
   if (id === "quarantine") return renderQuarantineSection(slots.list, session, query);
   if (id === "staged") return renderStagedSection(slots.list);
-  if (id === "bulk") return renderBulkSection(query);
+  if (id === "bulk") return renderBulkSection(query, slots);
   if (id === "runs") return renderRunsSection(slots.status, slots.list, summary, session, query, slots.detail);
   if (id === "failures") return renderFailuresSection(slots.list, session);
   if (id === "changes") return renderChangesSection(slots.list, slots.detail, session, query);
@@ -2457,7 +2577,10 @@ async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): P
     if (!rq.has("status")) rq.set("status", "open");
     reads.push({ name: "list", path: withQuery("/api/admin/catalog/reports", rq, ["status", "cursor"]) });
   } else if (id === "staged") reads.push({ name: "list", path: withQuery("/api/admin/catalog/staged-sources", query, ["cursor"]) });
-  else if (id === "runs") {
+  else if (id === "bulk") {
+    reads.push({ name: "jobs", path: "/api/admin/catalog/jobs" });
+    reads.push({ name: "boards", path: "/api/admin/catalog/boards" });
+  } else if (id === "runs") {
     if (runParam) reads.push({ name: "detail", path: `/api/admin/crawl/runs/${runParam}` });
     else {
       reads.push({ name: "status", path: "/api/admin/crawl/status" });
@@ -2504,6 +2627,26 @@ async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): P
     const picked = (detailId ? rows?.find((r) => ident(r.id) === detailId) : rows?.[0]) ?? null;
     const jid = picked ? ident(picked.jobId) : null;
     if (jid) slots.detail = await readJson(read, `/api/admin/catalog/jobs/${jid}`);
+  }
+  if (id === "bulk") {
+    const preTargets = query.get("targets") ?? "";
+    const preAction = query.get("action") ?? "hide";
+    const isBoard = preAction === "quarantine" || preAction === "release";
+    const kind = isBoard ? "board" : "job";
+    const knownIds = new Set(
+      (listRows(isBoard ? slots.boards : slots.jobs) ?? [])
+        .map((r) => ident(r.id))
+        .filter((v): v is string => v !== null),
+    );
+    const missing: string[] = [];
+    for (const token of preTargets.split(/[\s,]+/)) {
+      const m = /(?:^|\/)(\d+)(?:[/?#].*)?$/.exec(token.trim());
+      const tid = m?.[1];
+      if (tid && !knownIds.has(tid) && !missing.includes(tid)) missing.push(tid);
+    }
+    await Promise.all(missing.slice(0, 10).map(async (tid) => {
+      slots[`${kind}:${tid}`] = await readJson(read, `/api/admin/catalog/${kind}s/${tid}`);
+    }));
   }
   return slots;
 }
@@ -2612,7 +2755,7 @@ export async function decideAdmin(input: {
   const requested = canonicalSection === "" ? (nav.find((item) => item.id === "dashboard")?.id ?? nav[0]?.id ?? "") : canonicalSection;
   if (requested === "" || !canSee(session, requested)) {
     const item = ADMIN_SECTIONS.find((s) => s.id === requested);
-    const reqRole = item?.group === "OWNER" ? "Owner access" : item?.group === "CRAWL" ? "Crawl operations" : item?.group === "CATALOG" ? "Catalog and moderation" : item?.group === "SUPPORT" ? "Support" : "another role";
+    const reqRole = item?.id === "announcements" ? "Support or Owner access" : item?.group === "OWNER" ? "Owner access" : item?.group === "CRAWL" ? "Crawl operations" : item?.group === "CATALOG" ? "Catalog and moderation" : item?.group === "SUPPORT" ? "Support" : "another role";
     const hdr = headerForOpen(session, nav[0]?.id ?? "", null, input.now);
     if (input.fragment) return { kind: "fragment", status: 403, html: renderDenied(session, reqRole) };
     return { kind: "page", status: 403, title: "This page isn't available", main: renderOpen(session, nav[0]?.id ?? "", renderDenied(session, reqRole), input.now), header: hdr };

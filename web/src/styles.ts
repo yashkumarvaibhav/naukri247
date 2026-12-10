@@ -1226,6 +1226,7 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   border: 1px solid var(--edge); border-radius: 12px; background: transparent; color: var(--text); cursor: pointer;
 }
 .adm-mobile-strip {
+  position: relative; z-index: 19;
   display: none; justify-content: space-between; align-items: center; gap: 10px;
   padding: 4px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
   font-size: 12px; color: var(--muted);
@@ -1278,6 +1279,32 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   background: var(--surface-2); color: var(--muted); flex: none;
 }
 .adm-nav-count.warn { background: var(--warn-bg); color: var(--warn); }
+
+.adm-page[data-admin-locked="1"] :is(.adm-nav, #admin-panel, [data-staff-banner]) {
+  opacity: 0.25; pointer-events: none; user-select: none;
+}
+.adm-page[data-admin-locked="1"] .adm-nav-link:hover {
+  background: transparent; color: var(--adm-nav-text);
+}
+.adm-page[data-admin-locked="1"] .adm-nav-link[aria-current="page"]:hover {
+  background: var(--surface-2); color: var(--text);
+}
+.adm-lock-overlay {
+  position: fixed; inset: 0; z-index: 15;
+  display: flex; align-items: center; justify-content: center;
+  padding: 88px 20px 24px; overflow-y: auto; box-sizing: border-box;
+  background: rgba(16, 16, 18, 0.56); backdrop-filter: blur(4px);
+}
+html[data-theme="light"] .adm-lock-overlay {
+  background: rgba(244, 244, 245, 0.72);
+}
+.adm-lock-overlay .adm-card {
+  width: min(460px, 100%); padding: 26px 24px; margin: auto 0;
+  background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="light"] .adm-lock-overlay .adm-card {
+  box-shadow: 0 20px 48px rgba(24, 24, 27, 0.16);
+}
 
 .adm-main { flex: 1 1 560px; min-width: 0; padding: 32px 40px 56px; box-sizing: border-box; overflow-wrap: anywhere; }
 .adm-auth-main { max-width: 560px; width: 100%; margin: 0 auto; padding: 56px 20px; box-sizing: border-box; overflow-wrap: anywhere; }
@@ -1471,8 +1498,12 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
 
 @media (max-width: 1023px) {
   .adm-header { padding: 10px 16px; min-height: 64px; }
+  .adm-page[data-has-menu="1"] .adm-header { flex-wrap: nowrap; }
+  .adm-page[data-has-menu="1"] .adm-brand { flex-wrap: nowrap; }
+  .adm-page[data-has-menu="1"] :is(.adm-role-label, .adm-top-site) { display: none; }
   .adm-page[data-has-menu="1"] .adm-top-actions > :not(.adm-menu-btn) { display: none; }
   .adm-page[data-has-menu="1"] .adm-menu-btn { display: inline-flex; }
+  .adm-lock-overlay { padding: 112px 16px 24px; }
   .adm-mobile-strip { display: flex; }
   .adm-shell { display: block; }
   .adm-shell > .adm-nav { display: none; }

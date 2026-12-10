@@ -927,10 +927,10 @@ export function renderAdminSuite(
     ? `<span class="adm-role-label">${escapeHtml(adminRoleText(meta.roles))}</span><a class="adm-top-site" href="/jobs">Jobs site</a>`
     : "";
   const statusLine = open
-    ? `<span class="adm-status-text"><span class="adm-dot ok" aria-hidden="true"></span><span>Admin mode open · ${lockCopy}</span></span><button type="button" class="adm-btn adm-lock-btn" data-admin-lock-now>Lock now</button>`
-    : `<span class="adm-status-text"><span class="adm-dot" aria-hidden="true"></span><span>Admin mode locked</span></span>`;
+    ? `<span class="adm-status-text" data-adm-header-status><span class="adm-dot ok" aria-hidden="true"></span><span>Admin mode open · ${lockCopy}</span></span><button type="button" class="adm-btn adm-lock-btn" data-admin-lock-now>Lock now</button>`
+    : `<span class="adm-status-text" data-adm-header-status><span class="adm-dot" aria-hidden="true"></span><span>Admin mode locked</span></span>`;
   const mobileStrip = showMenu
-    ? `<div class="adm-mobile-strip"><span><span class="adm-dot ok" aria-hidden="true"></span><span>Open${locksAt ? ` · locks ${locksAt} IST` : ""}</span></span><button type="button" class="adm-strip-lock" data-admin-lock-now>Lock now</button></div>`
+    ? `<div class="adm-mobile-strip" data-adm-mobile-strip><span><span class="adm-dot ok" aria-hidden="true"></span><span>Open${locksAt ? ` · locks ${locksAt} IST` : ""}</span></span><button type="button" class="adm-strip-lock" data-admin-lock-now>Lock now</button></div>`
     : "";
   const drawer = showMenu
     ? `<div id="adm-drawer" class="adm-drawer" hidden role="dialog" aria-modal="true" aria-label="Admin sections">
