@@ -164,6 +164,13 @@ async function screenQualityProblems(page: Page): Promise<string[]> {
         }
       }
     }
+    for (const cell of document.querySelectorAll(".adm-table td, .adm-table th")) {
+      if (!shown(cell)) continue;
+      const text = (cell.textContent || "").trim().replace(/\s+/g, " ");
+      if (text.length >= 12 && cell.clientWidth < 72) {
+        problems.push(`narrow table cell (${Math.round(cell.clientWidth)}px): "${text.slice(0, 32)}"`);
+      }
+    }
     for (const pill of document.querySelectorAll(".adm-chip, .adm-btn")) {
       if (!shown(pill)) continue;
       if (pill.scrollWidth > pill.clientWidth + 2) {
@@ -288,7 +295,7 @@ function buildContactSheet(entries: readonly GalleryEntry[]): string {
 }
 
 test("AU-5 admin gallery captures every screen and state across roles, themes and viewports", async ({ page, request }, info) => {
-  test.setTimeout(300_000);
+  test.setTimeout(2_100_000);
   test.skip(!live || !galleryEnabled || info.project.name !== "desktop-1280", "Runs in connected production Worker gallery step");
 
   const galleryDir = join(process.cwd(), "test-results/admin-gallery/gallery");
@@ -565,10 +572,14 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
   } finally {
     writeFileSync(join(galleryDir, "index.html"), buildContactSheet(entries));
     writeFileSync(join(galleryDir, "problems.txt"), qualityProblems.length ? `${qualityProblems.join("\n")}\n` : "");
-    const cleanRes = await request.get(`${SEED_URL}?mode=cleanup`);
-    if (galleryCompleted) expect(cleanRes.status(), "seed mode=cleanup").toBe(200);
-    await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
-    await isolateFixtures(request);
+    try {
+      const cleanRes = await request.get(`${SEED_URL}?mode=cleanup`);
+      if (galleryCompleted) expect(cleanRes.status(), "seed mode=cleanup").toBe(200);
+      await request.get("http://127.0.0.1:8799/owner-catalog-freshness?state=unavailable");
+      await isolateFixtures(request);
+    } catch (err) {
+      if (galleryCompleted) throw err;
+    }
   }
   expect(qualityProblems, `admin gallery quality\n${qualityProblems.join("\n")}`).toEqual([]);
 });

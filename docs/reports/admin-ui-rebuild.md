@@ -9,7 +9,8 @@
 - Diagnosed run `48429517501` step 32 (`admin-gallery.spec.ts`) failure (`permission denied for table job_moderation` because `ops/api-catalog-grants.sql` had only run on `naukri247_test`, not `naukri247_browser`), applied `ops/api-catalog-grants.sql` to `naukri247_browser` in `.github/workflows/api.yml`, forwarded `user-agent` solely on `POST /api/admin/session` so `device_label` populates through the Worker (`web/src/accounts.ts`, `accounts.test.ts`), tightened `boardLink` in `web/src/admin-suite.ts`, and aligned the 5-failure lockout gallery test with `AuthLimits` (`429` on next attempt) in commit `dbbee13`.
 - `dbbee13` web run `48433144040` was green. API run `48433144092` failed only in the gallery: on the first light unlock screen the "Dark theme" label had contrast 1.00 because the public 170ms color transition kept the dark-theme text color while the header background had already switched.
 - Theme controls on `.adm-page` no longer fade color. The gallery spec records quality problems for every capture and fails once at the end (`problems.txt`). The `naukri247-admin-gallery-<sha>` upload uses `if: always()`.
-- Next: push, watch the API run, download the gallery, and fix remaining visual mismatches against `docs/design/admin/*.dc.html`.
+- `1202d34`: web run `48440380826` green. API run `48440380749` reached the gallery after a rerun (first attempt died on an unrelated landing scroll flake). Contrast on the light "Dark theme" control was fixed. The gallery timed out at 5 minutes after 40 passing screenshots; tables at 390 were crushing job titles to one letter per line.
+- Next: longer gallery timeout, tables scroll inside their box from 720px, audit action `catalog.job.hide` reads "Hid a job", staged copy no longer says "token". Watch the new API run and review the full gallery.
 
 ## Summary of changes
 

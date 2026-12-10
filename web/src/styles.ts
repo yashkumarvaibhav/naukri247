@@ -1375,7 +1375,7 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
   overflow-x: auto; max-width: 100%; border: 1px solid var(--line);
   border-radius: 16px; background: var(--surface);
 }
-.adm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.adm-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14px; }
 .adm-table th {
   font: 500 12px "DM Mono", ui-monospace, monospace; letter-spacing: 0.06em;
   color: var(--adm-eyebrow); text-align: left; padding: 10px 14px;
@@ -1383,7 +1383,7 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
 }
 .adm-table td {
   padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .adm-table tbody tr:last-child td { border-bottom: 0; }
 .adm-table tr[data-selected="1"] td { background: var(--surface-2); }

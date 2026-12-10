@@ -821,6 +821,7 @@ function humanAuditAction(raw: unknown): string {
     "privacy.record": "Recorded privacy request",
     "privacy.fulfil": "Fulfilled privacy request",
     "catalog.jobs.hide": "Hid a job",
+    "catalog.job.hide": "Hid a job",
     "catalog.jobs.restore": "Restored a job",
     "catalog.apply_override.set": "Fixed an apply link",
     "catalog.apply_override.remove": "Removed apply-link override",
@@ -1983,8 +1984,8 @@ function renderStagedSection(slot: Slot | undefined): string {
       <label class="adm-fl" for="sg-sys">Hiring system</label><select id="sg-sys" class="adm-fld" name="platform" data-staged-platform>${STAGED_PLATFORMS.map((p) => `<option value="${p}">${p}</option>`).join("")}</select>
       <label class="adm-fl" for="sg-board">Board address</label><input id="sg-board" class="adm-fld" name="url" type="url" maxlength="2000" data-optional="1" placeholder="https://boards.greenhouse.io/company">
       <label class="adm-fl" for="sg-ev">Evidence: the company's careers page that links to it</label><input id="sg-ev" class="adm-fld" name="evidenceUrl" type="url" required maxlength="2000" placeholder="https://company.com/careers">
-      <details style="margin-top:12px"><summary class="adm-linkbtn" style="display:inline-flex;align-items:center">Workday / token fields (when needed)</summary>
-        <label class="adm-fl" for="sg-tok">Token</label><input id="sg-tok" class="adm-fld" name="token" maxlength="200" data-optional="1">
+      <details style="margin-top:12px"><summary class="adm-linkbtn" style="display:inline-flex;align-items:center">Extra board fields (when needed)</summary>
+        <label class="adm-fl" for="sg-tok">Board id</label><input id="sg-tok" class="adm-fld" name="token" maxlength="200" data-optional="1">
         <label class="adm-fl" for="sg-dom">Employer domain (optional)</label><input id="sg-dom" class="adm-fld" name="domain" maxlength="200" data-optional="1">
         <label class="adm-fl" for="sg-ten">Workday tenant</label><input id="sg-ten" class="adm-fld" name="tenant" maxlength="80" data-optional="1">
         <label class="adm-fl" for="sg-site">Workday site</label><input id="sg-site" class="adm-fld" name="site" maxlength="120" data-optional="1">

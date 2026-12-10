@@ -940,7 +940,7 @@ public class CiServer {
                   VALUES
                     (?, ?, ARRAY[]::text[], 'controls.write', 'control', 'crawl_scheduled',
                      'Verified evening crawl window', '{}'::jsonb, 'ok', 'req-gal-1'),
-                    (?, ?, ARRAY['catalog'], 'catalog.job.hide', 'job', '9003',
+                    (?, ?, ARRAY['catalog'], 'catalog.jobs.hide', 'job', '9003',
                      'Gallery fixture: duplicate repost removed', '{}'::jsonb, 'ok', 'req-gal-2'),
                     (?, ?, ARRAY['support'], 'accounts.lookup', 'account', ?,
                      'Verified user account delivery status', '{}'::jsonb, 'ok', 'req-gal-3'),
