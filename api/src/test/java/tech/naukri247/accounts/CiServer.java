@@ -377,6 +377,7 @@ public class CiServer {
       boolean cleanupMode = "cleanup".equals(mode);
       boolean emptyMode = "empty".equals(mode);
       boolean ownerNoTotp = "owner-no-totp".equals(mode);
+      boolean unrecordedFailures = "unrecorded-failures".equals(mode);
       var out = new java.util.LinkedHashMap<String, Object>();
 
       accounts.transaction(
@@ -530,7 +531,7 @@ public class CiServer {
                     "Aarav Mehta",
                     lookupSecret);
 
-            if (!emptyMode && !ownerNoTotp) {
+            if (!emptyMode && !ownerNoTotp && !unrecordedFailures) {
               var zone = java.time.ZoneId.of("Asia/Kolkata");
               var today = java.time.LocalDate.now(zone);
               for (int offset : new int[] {0, 1, 3, 8, 15, 22}) {
@@ -632,7 +633,35 @@ public class CiServer {
                 }
               }
 
-              if (!emptyMode && !ownerNoTotp && board3Id > 0) {
+              if (unrecordedFailures) {
+                var rSql =
+                    """
+                    INSERT INTO jobs.crawl_runs(
+                      started_at, finished_at, catalog_refreshed_at, boards_ok,
+                      boards_not_modified, boards_failed, jobs_new, jobs_updated,
+                      jobs_expired, partial, notes)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+                    """;
+                try (var rPs = c.prepareStatement(rSql)) {
+                  var rStart =
+                      java.sql.Timestamp.from(instant.minus(java.time.Duration.ofMinutes(28)));
+                  rPs.setTimestamp(1, rStart);
+                  rPs.setTimestamp(2, now);
+                  rPs.setTimestamp(3, null);
+                  rPs.setInt(4, 1000);
+                  rPs.setInt(5, 62);
+                  rPs.setInt(6, 1);
+                  rPs.setInt(7, 123);
+                  rPs.setInt(8, 192);
+                  rPs.setInt(9, 67);
+                  rPs.setBoolean(10, false);
+                  rPs.setString(11, "gallery-unrecorded-failures");
+                  try (var rRs = rPs.executeQuery()) {
+                    rRs.next();
+                    latestRunId = rRs.getLong(1);
+                  }
+                }
+              } else if (!emptyMode && !ownerNoTotp && board3Id > 0) {
                 var rSql =
                     """
                     INSERT INTO jobs.crawl_runs(
@@ -765,7 +794,7 @@ public class CiServer {
 
             java.util.UUID approval1Id = java.util.UUID.randomUUID();
             java.util.UUID erasureId = java.util.UUID.randomUUID();
-            if (!emptyMode && !ownerNoTotp && board2Id > 0) {
+            if (!emptyMode && !ownerNoTotp && !unrecordedFailures && board2Id > 0) {
               db.update(
                   "INSERT INTO jobs.job_moderation(job_id, hidden, reason, changed_at)"
                       + " VALUES (9003, true, ?, ?)",

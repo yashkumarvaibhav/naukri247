@@ -969,13 +969,406 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void approvalsListBatchesPreviewsAndMarksPendingNoOpTargets() throws Exception {
+    var owner = actors.get("owner");
+    var catalog = actors.get("catalog");
+    var support = actors.get("support");
+    long privUserA = user("privlist-a");
+    long privUserB = user("privlist-b");
+
+    deleteApprovalFixture();
+    try {
+      long boardActiveId;
+      long boardQuarantinedId;
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+        var companies = new HashMap<String, Long>();
+        for (int i = 1; i <= 23; i++) {
+          JobSeed.insert(
+              c,
+              companies,
+              new JobSeed.Job(
+                  88100L + i,
+                  "Nimbus Role " + i,
+                  "Nimbus Staffing",
+                  new String[] {"software_it"},
+                  new String[] {"Bengaluru"},
+                  new String[] {"IN"},
+                  "",
+                  "full-time",
+                  null,
+                  null,
+                  "2026-12-01T00:00:00Z",
+                  "https://example.test/apply/" + i,
+                  "Fixture job " + i));
+        }
+        try (var ps =
+            c.prepareStatement(
+                "INSERT INTO jobs.boards (company_id, platform, token)"
+                    + " VALUES (?, 'greenhouse', ?) RETURNING id")) {
+          long nimbusCompanyId = companies.get("Nimbus Staffing");
+          ps.setLong(1, nimbusCompanyId);
+          ps.setString(2, "nimbus-active-ci");
+          try (var rs = ps.executeQuery()) {
+            rs.next();
+            boardActiveId = rs.getLong(1);
+          }
+          ps.setLong(1, nimbusCompanyId);
+          ps.setString(2, "nimbus-quar-ci");
+          try (var rs = ps.executeQuery()) {
+            rs.next();
+            boardQuarantinedId = rs.getLong(1);
+          }
+        }
+      }
+
+      // Hide 88102..88122 so bulk hide sees 1 live + 21 already hidden (>20 truncation).
+      for (long jid = 88102; jid <= 88122; jid++) {
+        var hideOne =
+            send(
+                "POST",
+                "/api/admin/catalog/jobs/" + jid + "/hide",
+                catalog.session,
+                "{\"reason\":\"" + REASON + "\"}",
+                catalog.admin);
+        assertEquals(204, hideOne.statusCode(), hideOne.body());
+      }
+      var quarOne =
+          send(
+              "POST",
+              "/api/admin/catalog/boards/" + boardQuarantinedId + "/quarantine",
+              catalog.session,
+              "{\"reason\":\"" + REASON + "\"}",
+              catalog.admin);
+      assertEquals(204, quarOne.statusCode(), quarOne.body());
+
+      // 1. Approved bulk hide of 88123 (after approval it is hidden, but non-pending must keep
+      // Live -> Hidden and "Hide 1 job").
+      var approvedHideRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"hide\",\"targets\":[\"88123\"],\"reason\":\"Hide closing role\"}",
+              catalog.admin);
+      assertEquals(200, approvedHideRes.statusCode(), approvedHideRes.body());
+      String approvedBulkId = JSONObjectUtils.parse(approvedHideRes.body()).get("id").toString();
+      assertEquals(
+          204,
+          send(
+                  "POST",
+                  "/api/admin/approvals/" + approvedBulkId + "/approve",
+                  owner.session,
+                  "{\"reason\":\"" + REASON + "\"}",
+                  owner.admin)
+              .statusCode());
+
+      // 2. Pending bulk hide: 88101 (live) + 88102..88122 (already hidden).
+      var mixedIds = new ArrayList<String>();
+      for (int i = 1; i <= 22; i++) mixedIds.add("\"" + (88100 + i) + "\"");
+      var bulkMixedRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"hide\",\"targets\":["
+                  + String.join(",", mixedIds)
+                  + "],\"reason\":\"Clean up old roles\"}",
+              catalog.admin);
+      assertEquals(200, bulkMixedRes.statusCode(), bulkMixedRes.body());
+      String bulkMixedId = JSONObjectUtils.parse(bulkMixedRes.body()).get("id").toString();
+
+      // 3. Pending bulk restore with only live target 88101 (all no-op).
+      var bulkRestoreNoOpRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"restore\",\"targets\":[\"88101\"],\"reason\":\"Restore live role\"}",
+              catalog.admin);
+      assertEquals(200, bulkRestoreNoOpRes.statusCode(), bulkRestoreNoOpRes.body());
+      String bulkRestoreNoOpId =
+          JSONObjectUtils.parse(bulkRestoreNoOpRes.body()).get("id").toString();
+
+      // 4. Pending bulk quarantine (1 active + 1 already quarantined) & release (1 active).
+      var bulkQuarRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"quarantine\",\"targets\":[\""
+                  + boardActiveId
+                  + "\",\""
+                  + boardQuarantinedId
+                  + "\"],\"reason\":\"Check board status\"}",
+              catalog.admin);
+      assertEquals(200, bulkQuarRes.statusCode(), bulkQuarRes.body());
+      String bulkQuarId = JSONObjectUtils.parse(bulkQuarRes.body()).get("id").toString();
+
+      var bulkReleaseRes =
+          send(
+              "POST",
+              "/api/admin/catalog/bulk",
+              catalog.session,
+              "{\"action\":\"release\",\"targets\":[\""
+                  + boardActiveId
+                  + "\"],\"reason\":\"Release active board\"}",
+              catalog.admin);
+      assertEquals(200, bulkReleaseRes.statusCode(), bulkReleaseRes.body());
+      String bulkReleaseId = JSONObjectUtils.parse(bulkReleaseRes.body()).get("id").toString();
+
+      // 5. Two board enrollments.
+      var enrollIds = new ArrayList<String>();
+      for (int i = 1; i <= 2; i++) {
+        var st =
+            send(
+                "POST",
+                "/api/admin/catalog/staged-sources",
+                catalog.session,
+                "{\"company\":\"Approval Preview Co "
+                    + i
+                    + "\",\"platform\":\"lever\",\"url\":\"https://jobs.lever.co/apco"
+                    + i
+                    + "\",\"evidenceUrl\":\"https://apco"
+                    + i
+                    + ".example/jobs\",\"reason\":\""
+                    + REASON
+                    + "\"}",
+                catalog.admin);
+        assertEquals(200, st.statusCode(), st.body());
+        long sid = ((Number) JSONObjectUtils.parse(st.body()).get("id")).longValue();
+        var sub =
+            send(
+                "POST",
+                "/api/admin/catalog/staged-sources/" + sid + "/submit",
+                catalog.session,
+                "{\"reason\":\"Submitted staged board " + i + "\"}",
+                catalog.admin);
+        assertEquals(200, sub.statusCode(), sub.body());
+        enrollIds.add(JSONObjectUtils.parse(sub.body()).get("approvalId").toString());
+      }
+
+      // 6. Two privacy requests.
+      var privA =
+          send(
+              "POST",
+              "/api/admin/privacy-requests",
+              support.session,
+              "{\"accountId\":"
+                  + privUserA
+                  + ",\"type\":\"export\",\"channel\":\"Email\",\"note\":\"Contact"
+                  + " suite-privlist-a@example.test\",\"reason\":\"Verified user A\"}",
+              support.admin);
+      assertEquals(200, privA.statusCode(), privA.body());
+      String privApprovalA = JSONObjectUtils.parse(privA.body()).get("approvalId").toString();
+
+      var privB =
+          send(
+              "POST",
+              "/api/admin/privacy-requests",
+              support.session,
+              "{\"accountId\":"
+                  + privUserB
+                  + ",\"type\":\"erasure\",\"channel\":\"In-app\",\"note\":\"Delete"
+                  + " account\",\"reason\":\"Verified user B\"}",
+              support.admin);
+      assertEquals(200, privB.statusCode(), privB.body());
+      String privApprovalB = JSONObjectUtils.parse(privB.body()).get("approvalId").toString();
+
+      // 7. Two announcements.
+      var annApprovalIds = new ArrayList<String>();
+      for (int i = 1; i <= 2; i++) {
+        var dr =
+            send(
+                "POST",
+                "/api/admin/announcements",
+                support.session,
+                "{\"text\":\"Maintenance window "
+                    + i
+                    + "\",\"link\":\"/coverage\",\"reason\":\""
+                    + REASON
+                    + "\"}",
+                support.admin);
+        assertEquals(200, dr.statusCode(), dr.body());
+        String aid = JSONObjectUtils.parse(dr.body()).get("id").toString();
+        var sub =
+            send(
+                "POST",
+                "/api/admin/announcements/" + aid + "/submit",
+                support.session,
+                "{\"reason\":\"Notice " + i + " ready for review\"}",
+                support.admin);
+        assertEquals(204, sub.statusCode(), sub.body());
+        annApprovalIds.add(
+            db.queryForObject(
+                "SELECT approval_id::text FROM jobs.admin_announcements WHERE id=?::uuid",
+                String.class,
+                aid));
+      }
+
+      var listRes = send("GET", "/api/admin/approvals", owner.session, null, owner.admin);
+      assertEquals(200, listRes.statusCode(), listRes.body());
+      assertFalse(listRes.body().contains("suite-privlist-a@example.test"));
+      assertFalse(listRes.body().contains("suite-privlist-b@example.test"));
+      assertFalse(listRes.body().contains("suite-catalog@example.test"));
+      assertFalse(listRes.body().contains("suite-support@example.test"));
+      var items = (List<?>) JSONObjectUtils.parse(listRes.body()).get("items");
+      var byId = new LinkedHashMap<String, Map<?, ?>>();
+      for (Object item : items) {
+        var map = (Map<?, ?>) item;
+        assertFalse(map.containsKey("payload"));
+        byId.put(map.get("id").toString(), map);
+      }
+
+      // Pending mixed bulk hide: 1 real change + 21 already hidden.
+      var mixed = byId.get(bulkMixedId);
+      assertNotNull(mixed);
+      assertEquals("Hide 1 job from Nimbus Staffing (21 already hidden)", mixed.get("summary"));
+      assertEquals("Clean up old roles", mixed.get("reason"));
+      var mixedChanges = (List<?>) mixed.get("changes");
+      assertEquals(21, mixedChanges.size());
+      assertEquals("Live → Hidden", ((Map<?, ?>) mixedChanges.get(0)).get("effect"));
+      assertEquals(
+          "Already hidden · no change", ((Map<?, ?>) mixedChanges.get(1)).get("effect"));
+      assertEquals(
+          "Already hidden · no change", ((Map<?, ?>) mixedChanges.get(20)).get("effect"));
+
+      // Approved bulk hide must NOT treat already-hidden target as no-op.
+      var approvedItem = byId.get(approvedBulkId);
+      assertNotNull(approvedItem);
+      assertEquals("Hide 1 job from Nimbus Staffing", approvedItem.get("summary"));
+      var approvedChanges = (List<?>) approvedItem.get("changes");
+      assertEquals("Live → Hidden", ((Map<?, ?>) approvedChanges.getFirst()).get("effect"));
+
+      // Restore/quarantine/release no-ops while pending.
+      assertEquals("No change · 1 job already live", byId.get(bulkRestoreNoOpId).get("summary"));
+      assertEquals(
+          "Already live · no change",
+          ((Map<?, ?>) ((List<?>) byId.get(bulkRestoreNoOpId).get("changes")).getFirst())
+              .get("effect"));
+
+      assertEquals(
+          "Quarantine 1 board from Nimbus Staffing (1 already quarantined)",
+          byId.get(bulkQuarId).get("summary"));
+      var quarChanges = (List<?>) byId.get(bulkQuarId).get("changes");
+      assertEquals("Active → Quarantined", ((Map<?, ?>) quarChanges.get(0)).get("effect"));
+      assertEquals(
+          "Already quarantined · no change", ((Map<?, ?>) quarChanges.get(1)).get("effect"));
+
+      assertEquals(
+          "No change · 1 board already active", byId.get(bulkReleaseId).get("summary"));
+      assertEquals(
+          "Already active · no change",
+          ((Map<?, ?>) ((List<?>) byId.get(bulkReleaseId).get("changes")).getFirst())
+              .get("effect"));
+
+      // Enrollments, privacy requests, and announcements in the same batched page match single
+      // GET.
+      for (int i = 0; i < 2; i++) {
+        assertEquals("Enrol Approval Preview Co " + (i + 1) + " (Lever)", byId.get(enrollIds.get(i)).get("summary"));
+        assertEquals("Submitted staged board " + (i + 1), byId.get(enrollIds.get(i)).get("reason"));
+        assertEquals(
+            "Publish announcement: \"Maintenance window " + (i + 1) + "\"",
+            byId.get(annApprovalIds.get(i)).get("summary"));
+        assertEquals(
+            "Notice " + (i + 1) + " ready for review",
+            byId.get(annApprovalIds.get(i)).get("reason"));
+      }
+      assertEquals("Verified user A", byId.get(privApprovalA).get("reason"));
+      assertEquals("Verified user B", byId.get(privApprovalB).get("reason"));
+      assertTrue(byId.get(privApprovalA).get("summary").toString().startsWith("Data export for "));
+      assertTrue(
+          byId.get(privApprovalB).get("summary").toString().startsWith("Account erasure for "));
+
+      // Exact list vs detail parity across a sample of each type.
+      for (String checkId :
+          List.of(bulkMixedId, enrollIds.get(0), privApprovalA, annApprovalIds.get(1))) {
+        var singleRes =
+            send("GET", "/api/admin/approvals/" + checkId, owner.session, null, owner.admin);
+        assertEquals(200, singleRes.statusCode(), singleRes.body());
+        var single = JSONObjectUtils.parse(singleRes.body());
+        assertEquals(byId.get(checkId).get("summary"), single.get("summary"));
+        assertEquals(byId.get(checkId).get("changes"), single.get("changes"));
+        assertEquals(byId.get(checkId).get("reason"), single.get("reason"));
+        assertEquals(byId.get(checkId).get("proposedByEmail"), single.get("proposedByEmail"));
+      }
+    } finally {
+      deleteApprovalFixture();
+    }
+  }
+
+  @Test
+  void crawlRunSummaryAndListAgreeWhenPerBoardRowsAreMissing() throws Exception {
+    var owner = actors.get("owner");
+    long runId = 0;
+    try {
+      try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+          var ps =
+              c.prepareStatement(
+                  """
+                  INSERT INTO jobs.crawl_runs(
+                    started_at, finished_at, boards_ok, boards_not_modified, boards_failed,
+                    jobs_new, jobs_updated, jobs_expired, partial, notes)
+                  VALUES (now() - interval '28 minutes', now(), 1000, 62, 1, 123, 192, 67, false,
+                          'pre-release-k-suite-test')
+                  RETURNING id
+                  """);
+          var rs = ps.executeQuery()) {
+        rs.next();
+        runId = rs.getLong(1);
+      }
+
+      var summaryRes = send("GET", "/api/admin/summary", owner.session, null, owner.admin);
+      assertEquals(200, summaryRes.statusCode(), summaryRes.body());
+      var summary = JSONObjectUtils.parse(summaryRes.body());
+      assertEquals(1L, ((Number) summary.get("lastRunFailedBoards")).longValue());
+      assertEquals(1063L, ((Number) summary.get("lastRunTotalBoards")).longValue());
+
+      var runsRes = send("GET", "/api/admin/crawl/runs", owner.session, null, owner.admin);
+      assertEquals(200, runsRes.statusCode(), runsRes.body());
+      var runs = (List<?>) JSONObjectUtils.parse(runsRes.body()).get("items");
+      long expectedId = runId;
+      var found =
+          runs.stream()
+              .map(r -> (Map<?, ?>) r)
+              .filter(r -> ((Number) r.get("id")).longValue() == expectedId)
+              .findFirst()
+              .orElseThrow();
+      assertEquals(1062L, ((Number) found.get("boardsOk")).longValue());
+      assertEquals(1L, ((Number) found.get("boardsFailed")).longValue());
+      assertTrue(((List<?>) found.get("failures")).isEmpty());
+
+      var detailRes =
+          send("GET", "/api/admin/crawl/runs/" + runId, owner.session, null, owner.admin);
+      assertEquals(200, detailRes.statusCode(), detailRes.body());
+      var detail = JSONObjectUtils.parse(detailRes.body());
+      assertEquals(1062L, ((Number) detail.get("boardsOk")).longValue());
+      assertEquals(1L, ((Number) detail.get("boardsFailed")).longValue());
+      assertTrue(((List<?>) detail.get("boards")).isEmpty());
+    } finally {
+      if (runId > 0 && System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") != null) {
+        try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+            var st = c.createStatement()) {
+          st.execute("DELETE FROM jobs.crawl_runs WHERE id=" + runId);
+        }
+      }
+    }
+  }
+
   private void deleteApprovalFixture() {
     if (System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD") == null) return;
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
-      s.execute("DELETE FROM jobs.staged_sources WHERE company='Approval Preview Co'");
-      s.execute("DELETE FROM jobs.job_sources WHERE job_id BETWEEN 88101 AND 88122");
-      s.execute("DELETE FROM jobs.jobs WHERE id BETWEEN 88101 AND 88122");
+      s.execute("DELETE FROM jobs.staged_sources WHERE company LIKE 'Approval Preview Co%'");
+      s.execute("DELETE FROM jobs.job_moderation WHERE job_id BETWEEN 88101 AND 88123");
+      s.execute("DELETE FROM jobs.job_sources WHERE job_id BETWEEN 88101 AND 88123");
+      s.execute("DELETE FROM jobs.jobs WHERE id BETWEEN 88101 AND 88123");
+      s.execute(
+          """
+          DELETE FROM jobs.board_quarantine WHERE board_id IN
+            (SELECT id FROM jobs.boards WHERE company_id IN
+              (SELECT id FROM jobs.companies WHERE domain='nimbusstaffing.example'))
+          """);
       s.execute(
           """
           DELETE FROM jobs.boards WHERE company_id IN
