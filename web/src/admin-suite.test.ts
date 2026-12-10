@@ -315,8 +315,8 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
   const staffAnn = await decideAdmin({ section: "announcements", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(supportRoutes) });
   assert.equal(staffAnn.kind, "page");
   if (staffAnn.kind === "page") {
-    assert.equal(staffAnn.main.includes('<p class="adm-nav-group-label">OWNER</p>'), false);
-    assert.match(staffAnn.main, /<p class="adm-nav-group-label">SUPPORT<\/p>[\s\S]*Announcements/);
+    assert.equal(staffAnn.main.includes('<div class="adm-nav-group-label">OWNER</div>'), false);
+    assert.match(staffAnn.main, /<div class="adm-nav-group-label">SUPPORT<\/div>[\s\S]*Announcements/);
   }
 
   const applyLink = await decideAdmin({ section: "jobs", fragment: false, query: new URLSearchParams("job=1042&panel=apply-link"), now: NOW, read: reader(routes) });
