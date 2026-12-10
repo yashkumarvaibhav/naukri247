@@ -476,8 +476,13 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     // State: Slow loading skeleton (>300ms fragment delay) and Degraded (503 fragment).
     await page.goto("/admin");
     await page.route("**/admin/sections/reports*", async (route) => {
-      await new Promise((r) => setTimeout(r, 900));
-      await route.continue();
+      const fragment = route.request().headers()["x-naukri247-admin-fragment"] === "1";
+      if (fragment) await new Promise((r) => setTimeout(r, 900));
+      try {
+        await route.continue();
+      } catch {
+        // Unroute or an aborted document navigation can settle the route first.
+      }
     });
     await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: /Reports/ }).click();
     await expect(page.locator(".adm-skeleton-row").first()).toBeVisible({ timeout: 2_000 });
@@ -485,15 +490,21 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await recordQuality(skFile);
     await page.screenshot({ path: join(galleryDir, skFile), fullPage: true, animations: "disabled" });
     entries.push({ file: skFile, screen: "states-loading", role: "owner", theme: "dark", width: 1440 });
+    await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible({ timeout: 10_000 });
     await page.unroute("**/admin/sections/reports*");
-    await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
 
     await page.route("**/admin/sections/approvals*", async (route) => {
-      await route.fulfill({
-        status: 503,
-        contentType: "text/html; charset=utf-8",
-        body: '<section class="adm-card"><div class="adm-alert warn" role="status"><span class="adm-chip warn">Delayed</span><span>We can\'t reach the database right now. Changes are paused until it is back; nothing you typed is lost.</span></div><p class="adm-actions"><a class="adm-btn" href="/admin/sections/approvals">Try again</a></p></section>',
-      });
+      if (route.request().headers()["x-naukri247-admin-fragment"] !== "1") {
+        try { await route.continue(); } catch { /* aborted document navigation */ }
+        return;
+      }
+      try {
+        await route.fulfill({
+          status: 503,
+          contentType: "text/html; charset=utf-8",
+          body: '<section class="adm-card"><div class="adm-alert warn" role="status"><span class="adm-chip warn">Delayed</span><span>We can\'t reach the database right now. Changes are paused until it is back; nothing you typed is lost.</span></div><p class="adm-actions"><a class="adm-btn" href="/admin/sections/approvals">Try again</a></p></section>',
+        });
+      } catch { /* route already settled */ }
     });
     await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: /Approvals/ }).click();
     await expect(page.locator(".adm-alert.warn")).toBeVisible();
