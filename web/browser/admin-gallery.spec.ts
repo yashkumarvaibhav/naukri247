@@ -109,21 +109,32 @@ async function setAuthSession(page: Page, token: string, theme: "dark" | "light"
 async function switchTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   const current = await page.locator("html").getAttribute("data-theme");
   if (current === theme) return;
+  const focused = await page.evaluateHandle(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    if (active === document.body || active === document.documentElement) return null;
+    if (active.closest('form[action="/theme"]')) return null;
+    return active;
+  });
   const headerBtn = page.locator('header form[action="/theme"] button[name="theme"]');
   if (await headerBtn.isVisible()) {
     const stored = page.waitForResponse((r) => new URL(r.url()).pathname === "/theme" && r.request().method() === "POST");
     await headerBtn.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     expect((await stored).status()).toBe(204);
-    return;
+  } else {
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, domain: "127.0.0.1", path: "/" }]);
+    await page.evaluate((next) => {
+      document.documentElement.setAttribute("data-theme", next);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", next === "light" ? "#f4f4f5" : "#101012");
+    }, theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   }
-  await page.context().addCookies([{ name: "naukri247_theme", value: theme, domain: "127.0.0.1", path: "/" }]);
-  await page.evaluate((next) => {
-    document.documentElement.setAttribute("data-theme", next);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", next === "light" ? "#f4f4f5" : "#101012");
-  }, theme);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  await focused.evaluate((el) => {
+    if (el && el.isConnected) el.focus({ preventScroll: true });
+  });
+  await focused.dispose();
 }
 
 async function unlockAccount(page: Page, request: APIRequestContext, secret: string): Promise<void> {
@@ -266,6 +277,23 @@ async function screenQualityProblems(page: Page): Promise<string[]> {
       const score = ratio(blended, bg);
       if (score < minRatio) {
         problems.push(`contrast ${score.toFixed(2)} < ${minRatio} on "${sample || el.tagName}"`);
+      }
+    }
+
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT") && shown(active)) {
+      const st = getComputedStyle(active);
+      const outlineWidth = parseFloat(st.outlineWidth) || 0;
+      const outlineColor = parse(st.outlineColor);
+      if (st.outlineStyle === "none" || outlineWidth < 2 || !outlineColor) {
+        problems.push(`missing focus outline on active ${active.tagName.toLowerCase()}#${active.id || active.getAttribute("name") || ""}`);
+      } else {
+        const bg = active.parentElement ? backdrop(active.parentElement) : ([255, 255, 255] as RGB);
+        const fg = mix(outlineColor, bg);
+        const focusRatio = ratio(fg, bg);
+        if (focusRatio < 3.0) {
+          problems.push(`focus outline contrast ${focusRatio.toFixed(2)} < 3.0 on ${active.tagName.toLowerCase()}`);
+        }
       }
     }
 
