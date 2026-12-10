@@ -55,6 +55,13 @@ export function safeNext(raw: string | null, fallback: string): string {
   return url.pathname + url.search;
 }
 
+export function safeAdminNext(raw: string | null): string {
+  const next = safeNext(raw, "/admin");
+  if (next === "/admin" || next === "/admin/invite") return next;
+  const path = new URL(next, BASE).pathname;
+  return /^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path) && next === path ? next : "/admin";
+}
+
 export function safeJobNext(raw: string | null): string {
   const next = safeNext(raw, "/jobs");
   if (next === "/accounts" || next === "/admin" || next === "/admin/invite") return next;
@@ -704,7 +711,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       for (const cookie of extra) headers.append("set-cookie", cookie);
       return new Response(null, { status: 303, headers });
     };
-    const returnPath = adminInvite ? "/admin/invite" : adminSection ? `/admin/sections/${adminSection}` : "/admin";
+    const returnPath = safeAdminNext(adminInvite ? "/admin/invite" : adminSection ? `/admin/sections/${adminSection}` : "/admin");
     chrome.returnTo = returnPath;
     if (!readable) {
       const response = respond(renderStatus(null, null, chrome, "That action isn't available", "Use the buttons on the page.", `<a class="btn primary" href="/admin">Admin home</a>`), 405);
@@ -714,8 +721,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (adminSection === "roles") return redirect("/admin/sections/staff");
     if ((path === "/admin" || adminInvite) && url.search !== "") return redirect(path);
     if (!hasSession) {
-      const nextTarget = adminInvite ? "/admin/invite" : "/admin";
-      return redirect(`/signin?next=${encodeURIComponent(nextTarget)}`, [nextCookie(nextTarget, secure)]);
+      return redirect(`/signin?next=${encodeURIComponent(returnPath)}`, [nextCookie(returnPath, secure)]);
     }
     const check = await forwardAccount(new Request(new URL("/api/auth/me", url), { headers: request.headers }), env, accountFetch);
     const sessionCookies = check.headers.getSetCookie();
@@ -725,10 +731,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       && typeof identity.username === "string" && /^[a-z0-9._-]{3,30}$/.test(identity.username);
     if (!valid) {
       const notice = check.status === 401 ? "" : check.status === 403 ? "account_unavailable" : "unavailable";
-      const nextTarget = adminInvite ? "/admin/invite" : "/admin";
-      const query = new URLSearchParams({ next: nextTarget });
+      const query = new URLSearchParams({ next: returnPath });
       if (notice) query.set("notice", notice);
-      return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie(nextTarget, secure)]);
+      return redirect("/signin?" + query.toString(), [...sessionCookies, nextCookie(returnPath, secure)]);
     }
     chrome.account = true;
     chrome.adminOnly = identity.adminOnly === true;

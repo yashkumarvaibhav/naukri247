@@ -505,6 +505,13 @@ test("worker serves rebuilt admin shell, /admin/invite, roles redirect, and keep
   assert.equal(inviteSignedOut.status, 303);
   assert.equal(inviteSignedOut.headers.get("location"), "/signin?next=%2Fadmin%2Finvite");
 
+  const approvalsSignedOut = await handleRequest(new Request("https://preview.local/admin/sections/approvals"), snapshot, apiEnv, async () => json({}));
+  assert.equal(approvalsSignedOut.status, 303);
+  assert.equal(approvalsSignedOut.headers.get("location"), "/signin?next=%2Fadmin%2Fsections%2Fapprovals");
+
+  const approvals401 = await decideAdmin({ section: "approvals", fragment: false, query: new URLSearchParams(), now: NOW, read: reader({ "/api/admin/session": json({ code: "signed_out" }, 401) }) });
+  assert.deepEqual(approvals401, { kind: "redirect", location: "/signin?next=%2Fadmin%2Fsections%2Fapprovals" });
+
   const inviteSignedIn = await handleRequest(new Request("https://preview.local/admin/invite", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
     const url = new URL(String(input));
     if (url.pathname === "/api/auth/me") return json({ authenticated: true, username: "neha.member", onboarding: false, email: "neha@gmail.com", totpEnabled: true });

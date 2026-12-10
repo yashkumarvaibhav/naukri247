@@ -2779,8 +2779,13 @@ export async function decideAdmin(input: {
       ? { kind: "fragment", status: 401, html: main }
       : { kind: "page", status: 200, title: "Unlock admin mode", main, header: lockedHeader };
   }
-  if (sessionGot.status === 401) return { kind: "redirect", location: "/signin?next=%2Fadmin" };
-  if (code === "account_unavailable") return { kind: "redirect", location: "/signin?next=%2Fadmin&notice=account_unavailable" };
+  const signInNext = input.section === "invite"
+    ? "/admin/invite"
+    : /^[a-z0-9-]{1,40}$/.test(input.section)
+      ? `/admin/sections/${input.section === "roles" ? "staff" : input.section}`
+      : "/admin";
+  if (sessionGot.status === 401) return { kind: "redirect", location: `/signin?next=${encodeURIComponent(signInNext)}` };
+  if (code === "account_unavailable") return { kind: "redirect", location: `/signin?next=${encodeURIComponent(signInNext)}&notice=account_unavailable` };
   if (sessionGot.status === 403) {
     const denied = `<main id="content" class="adm-auth-main" data-admin-suite>${renderDenied(null)}</main>`;
     return input.fragment

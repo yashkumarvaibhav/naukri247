@@ -50,6 +50,10 @@ test("the owner lands on admin and job-seeker pages redirect", async ({ page, re
     await page.waitForURL("**/admin");
     expect(new URL(page.url()).pathname).toBe("/admin");
 
+    await page.goto("/signin?next=%2Fadmin%2Fsections%2Fapprovals");
+    await page.waitForURL("**/admin/sections/approvals");
+    expect(new URL(page.url()).pathname).toBe("/admin/sections/approvals");
+
     await page.goto("/accounts");
     const nav = page.getByRole("navigation", { name: "Primary" });
     await expect(nav.getByRole("link", { name: "Admin", exact: true })).toBeVisible();

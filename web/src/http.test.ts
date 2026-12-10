@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
-import { handleRequest, jobSignInReturn, renderFailure, safeListReturn, safeNext, safeJobNext } from "./http.ts";
+import { handleRequest, jobSignInReturn, renderFailure, safeAdminNext, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
 import { loadPreview } from "./snapshot.ts";
 import { OUTAGE_CATALOG_PATH } from "./live.ts";
@@ -1116,6 +1116,12 @@ test("missing/offline backend and safe return targets fail closed without job HT
     const response = await handleRequest(new Request("https://preview.local/jobs/soft-paypal", { headers: { cookie: unitCookie } }), snapshot, env, async () => { throw new Error("offline"); });
     assert.equal(response.status, 303); assert.match(response.headers.get("location")!, /^\/signin\?/); assert.equal(await response.text(), "");
   }
+  assert.equal(safeAdminNext("/admin"), "/admin");
+  assert.equal(safeAdminNext("/admin/invite"), "/admin/invite");
+  assert.equal(safeAdminNext("/admin/sections/approvals"), "/admin/sections/approvals");
+  for (const bad of ["https://evil.test/admin/sections/approvals", "//evil.test/admin", "/admin/sections/../jobs", "/admin/sections/approvals?x=1", "/admin/sections/approvals#frag", "/admin/sections/approvals\\x", "/jobs"]) {
+    assert.equal(safeAdminNext(bad), "/admin");
+  }
   for (const next of ["https://evil.test/jobs", "//evil.test/jobs", "/api/auth/me", "/jobs/../signin", "/jobs#fragment", "/jobs\\evil"]) assert.equal(safeJobNext(next), "/jobs");
   assert.equal(safeJobNext("/accounts"), "/accounts");
   assert.equal(safeJobNext("/admin"), "/admin");
@@ -1430,6 +1436,19 @@ test("owner dashboard is private, unlisted and fails closed", async () => {
   assert.equal(signedOut.headers.get("location"), "/signin?next=%2Fadmin");
   assert.equal(signedOut.headers.get("cache-control"), "private, no-store");
   assert.equal(signedOut.headers.get("referrer-policy"), "no-referrer");
+  const deepSignedOut = await handleRequest(new Request("https://preview.local/admin/sections/approvals"), snapshot, apiEnv, async () => { throw new Error("signed out must not call the API"); });
+  assert.equal(deepSignedOut.status, 303);
+  assert.equal(deepSignedOut.headers.get("location"), "/signin?next=%2Fadmin%2Fsections%2Fapprovals");
+  assert.match(deepSignedOut.headers.get("set-cookie") ?? "", /naukri247_next=%2Fadmin%2Fsections%2Fapprovals/);
+  const deepInvalidSession = await handleRequest(new Request("https://preview.local/admin/sections/approvals?status=pending", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/auth/me") return new Response(JSON.stringify({ code: "signed_out" }), { status: 401 });
+    return new Response(null, { status: 404 });
+  });
+  assert.equal(deepInvalidSession.status, 303);
+  assert.equal(deepInvalidSession.headers.get("location"), "/signin?next=%2Fadmin%2Fsections%2Fapprovals");
+  const deepTraversal = await handleRequest(new Request("https://preview.local/admin/sections/..%2Fjobs"), snapshot, apiEnv, async () => { throw new Error("invalid path must not call API"); });
+  assert.notEqual(deepTraversal.headers.get("location"), "/signin?next=%2Fjobs");
   const query = await handleRequest(new Request("https://preview.local/admin?owner=1", { headers: { cookie: unitCookie } }), snapshot, apiEnv, async () => { throw new Error("a query is not a privilege"); });
   assert.equal(query.status, 303);
   assert.equal(query.headers.get("location"), "/admin");
