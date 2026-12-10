@@ -1823,7 +1823,7 @@ function renderProfileDetailCard(detail: Record<string, unknown>, closeQs: strin
   const salaryMax = formatInr(pref.salaryMax);
   const salaryText = salaryMin || salaryMax ? `${salaryMin ?? "Any"} – ${salaryMax ?? "Any"}` : "";
   const stipendText = formatInr(pref.stipendMin);
-  const prefPairs: [string, string][] = [
+  const prefPairs: [string, string][] = ([
     ["Target roles", prefArr("roles")],
     ["Job types", prefArr("jobTypes")],
     ["Work modes", prefArr("workModes")],
@@ -1832,18 +1832,18 @@ function renderProfileDetailCard(detail: Record<string, unknown>, closeQs: strin
     ["Expected salary", salaryText],
     ["Min stipend", stipendText ?? ""],
     ["Experience override", typeof profile.experienceOverride === "number" ? `${profile.experienceOverride} years` : ""],
-  ].filter(([, v]) => v !== "");
+  ] as [string, string][]).filter(([, v]) => v !== "");
   if (prefPairs.length > 0) {
-    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Profile preferences", days.preferences)}<div class="adm-profile-entry">${prefPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span style="text-align:right;overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}</div></section>`);
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Profile preferences", days.preferences)}<div class="adm-profile-entry">${prefPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span style="min-width:0;max-width:100%;text-align:right;overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}</div></section>`);
   }
 
-  const availPairs: [string, string][] = [
+  const availPairs: [string, string][] = ([
     ["Notice period", typeof availability.noticeDays === "number" ? `${availability.noticeDays} days` : ""],
     ["Earliest joining", clip(availability.earliestJoining, 40) ?? ""],
     ["Graduation", clip(availability.graduation, 40) ?? ""],
-  ].filter(([, v]) => v !== "");
+  ] as [string, string][]).filter(([, v]) => v !== "");
   if (availPairs.length > 0) {
-    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Availability", days.availability)}<div class="adm-profile-entry">${availPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span>${esc(v)}</span></div>`).join("")}</div></section>`);
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Availability", days.availability)}<div class="adm-profile-entry">${availPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span style="min-width:0;max-width:100%;overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}</div></section>`);
   }
 
   const basicsLinks = profileLinksHtml(basics.links);

@@ -1831,7 +1831,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         "expected denied audit row for staff detail attempt");
 
     Instant base = clock.instant();
-    long richId = userAt("rich.kapoor", "Rohan Kapoor", base.plusSeconds(120), true);
+    long richId = userAt("rich.kapoor", "Rohan Kapoor", base.plusSeconds(120));
     db.update(
         """
         INSERT INTO app.search_preferences(user_id, name, filters)
@@ -1954,8 +1954,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         Timestamp.from(base));
 
     for (int i = 1; i <= 26; i++) {
-      userAt(
-          "pv-" + String.format("%02d", i), "Pilot Member " + i, base.plusSeconds(i), i % 2 == 0);
+      userAt("pv-" + String.format("%02d", i), "Pilot Member " + i, base.plusSeconds(i));
     }
 
     var shortQuery = send("GET", "/api/admin/profiles?q=a", owner.session, null, owner.admin);
@@ -2190,7 +2189,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         send("GET", "/api/admin/profiles", owner.session, null, owner.admin).statusCode());
   }
 
-  private long userAt(String slug, String fullName, Instant createdAt, boolean verified) {
+  private long userAt(String slug, String fullName, Instant createdAt) {
     String email = "suite-" + slug + "@example.test";
     db.update(
         """
@@ -2199,7 +2198,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         VALUES (?,?,?,?,?,?, 'active')
         """,
         email,
-        verified ? Timestamp.from(createdAt) : null,
+        Timestamp.from(createdAt),
         "suite." + slug,
         fullName,
         Timestamp.from(createdAt),
