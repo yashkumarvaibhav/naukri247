@@ -1539,6 +1539,13 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
   .adm-tiles-3 { gap: 8px; }
   .adm-num { font-size: 24px; }
 }
+
+.adm-profile-sec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.adm-profile-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin-bottom: 10px; }
+.adm-profile-entry { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
+.adm-profile-entry ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.adm-skill-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.adm-chip.adm-skill-chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; line-height: 1.3; }
 `;
 
 export const TRACKER_CSS = `

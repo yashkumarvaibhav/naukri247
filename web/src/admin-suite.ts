@@ -7,7 +7,7 @@ import { agoLabel, formatIst, formatIstDay, formatIstDayTime, formatIstHeadingDa
 
 const PERMISSIONS = [
   "staff.manage", "audit.read", "approvals.decide", "controls.write", "settings.write",
-  "privacy.approve", "announcements.approve", "dashboard.read", "admin_sessions.manage",
+  "privacy.approve", "announcements.approve", "dashboard.read", "admin_sessions.manage", "profiles.read",
   "accounts.lookup", "accounts.verification.resend", "accounts.sessions.revoke", "accounts.suspend",
   "invites.pilot", "privacy.record", "announcements.draft", "privacy.fulfil",
   "catalog.read", "catalog.jobs.hide", "catalog.apply_override", "catalog.reports.resolve",
@@ -18,7 +18,7 @@ const PERMISSIONS = [
 const ROLES = ["support", "privacy", "catalog", "crawl_ops"] as const;
 
 export const SETTING_KEYS = [
-  "jobs_activity.enabled", "digest.enabled", "pilot.invite_only_signup", "announcements.enabled",
+  "jobs_activity.enabled", "digest.enabled", "pilot.invite_only_signup", "announcements.enabled", "owner_profile_view",
 ] as const;
 
 export const CONTROL_KEYS = ["crawl_scheduled", "digest_scheduled"] as const;
@@ -71,6 +71,13 @@ const SETTING_META: Record<string, { uiKey: string; label: string; desc: string;
     whenOn: "Shows any active approved announcement on the site.",
     whenOff: "Hides any live announcement.",
   },
+  "owner_profile_view": {
+    uiKey: "owner-profiles",
+    label: "Owner profile view",
+    desc: "Let the site owner read users' saved profiles for support, safety, and checking job matches. Staff never get access.",
+    whenOn: "Turns on User profiles for the site owner. Every list page and detail open is logged.",
+    whenOff: "Stops profile reads right away. User profiles shows why it is off.",
+  },
 };
 
 export interface NavItem {
@@ -99,6 +106,7 @@ export const ADMIN_SECTIONS: readonly NavItem[] = [
   { id: "pilot", label: "Pilot invites", group: "SUPPORT", anyOf: ["invites.pilot"] },
   { id: "privacy", label: "Privacy requests", group: "SUPPORT", anyOf: ["privacy.record", "privacy.fulfil", "privacy.approve"], badge: "privacy" },
   { id: "approvals", label: "Approvals", group: "OWNER", anyOf: ["approvals.decide"], ownerOnly: true, badge: "approvals" },
+  { id: "profiles", label: "User profiles", group: "OWNER", anyOf: ["profiles.read"], ownerOnly: true },
   { id: "staff", label: "Staff and roles", group: "OWNER", anyOf: ["staff.manage"], ownerOnly: true },
   { id: "controls", label: "Pause and resume", group: "OWNER", anyOf: ["controls.write"], ownerOnly: true },
   { id: "settings", label: "Feature settings", group: "OWNER", anyOf: ["settings.write"], ownerOnly: true },
@@ -177,6 +185,8 @@ const GET_RULES: { pattern: RegExp; keys: readonly string[] }[] = [
   { pattern: /^\/api\/admin\/crawl\/runs$/, keys: ["cursor"] },
   { pattern: /^\/api\/admin\/crawl\/runs\/[A-Za-z0-9_-]{1,80}$/, keys: [] },
   { pattern: /^\/api\/admin\/crawl\/requests$/, keys: [] },
+  { pattern: /^\/api\/admin\/profiles$/, keys: ["q", "cursor"] },
+  { pattern: /^\/api\/admin\/profiles\/[1-9][0-9]{0,18}$/, keys: ["reason"] },
   { pattern: /^\/api\/announcements\/active$/, keys: [] },
 ];
 
@@ -192,7 +202,7 @@ const WRITE_RULES: { pattern: RegExp; methods: readonly string[] }[] = [
   { pattern: /^\/api\/admin\/staff\/(?!invites$)[A-Za-z0-9_-]{1,40}$/, methods: ["DELETE"] },
   { pattern: /^\/api\/admin\/approvals\/[A-Za-z0-9_-]{1,80}\/(?:approve|reject)$/, methods: ["POST"] },
   { pattern: /^\/api\/admin\/controls\/(?:crawl_scheduled|digest_scheduled)$/, methods: ["PUT"] },
-  { pattern: /^\/api\/admin\/settings\/(?:jobs_activity\.enabled|digest\.enabled|pilot\.invite_only_signup|announcements\.enabled)$/, methods: ["PUT"] },
+  { pattern: /^\/api\/admin\/settings\/(?:jobs_activity\.enabled|digest\.enabled|pilot\.invite_only_signup|announcements\.enabled|owner_profile_view)$/, methods: ["PUT"] },
   { pattern: /^\/api\/admin\/announcements$/, methods: ["POST"] },
   { pattern: /^\/api\/admin\/announcements\/[A-Za-z0-9_-]{1,80}\/(?:submit|end)$/, methods: ["POST"] },
   { pattern: /^\/api\/admin\/accounts\/[A-Za-z0-9_-]{1,40}\/verification\/resend$/, methods: ["POST"] },
@@ -374,7 +384,7 @@ export function adminGetAllowed(pathAndQuery: string): boolean {
   for (const key of keys) {
     if (!rule.keys.includes(key)) return false;
     const value = url.searchParams.get(key) ?? "";
-    const limit = key === "email" ? 320 : 200;
+    const limit = key === "email" ? 320 : key === "reason" ? 220 : 200;
     if (value.length === 0 || value.length > limit || /[\r\n<>]/.test(value)) return false;
   }
   return true;
@@ -806,7 +816,7 @@ export function renderOpen(session: AdminSession, current: string, panel: string
   return `<div class="adm-shell">${nav}<main id="content" class="adm-main" data-admin-suite data-admin-state="open" data-idle="${esc(session.idleExpiresAt ?? "")}" data-expires="${esc(session.expiresAt ?? "")}">${body}</main></div>`;
 }
 
-interface Slot { ok: boolean; value: unknown }
+interface Slot { ok: boolean; status?: number; value: unknown }
 
 function nextScheduledCrawlIst(schedule: readonly string[] | undefined, now: number): string | null {
   if (!schedule || schedule.length === 0) return null;
@@ -859,6 +869,8 @@ function humanAuditAction(raw: unknown): string {
     "crawl.cancel": "Cancelled crawl request",
     "crawl.stop": "Requested crawl stop",
     "audit.export": "Exported audit CSV",
+    "profiles.list": "Browsed user profiles list",
+    "profiles.view": "Viewed user profile",
   } as Record<string, string>)[action] ?? action;
 }
 
@@ -1556,6 +1568,431 @@ function renderLookupSection(accountSlot: Slot | undefined, eventsSlot: Slot | u
     <h1 class="adm-h1">Account lookup</h1>
     <p class="adm-lead">Find one account by its exact email or account id. There is no list and no partial search, on purpose. You never see résumés, profiles, saved searches or applications.</p>
     ${searchForm}${content}`;
+}
+
+function isProfileViewOff(slot: Slot | undefined): boolean {
+  return slot?.status === 409 || (isRecord(slot?.value) && slot.value.code === "profile_view_off");
+}
+
+function isValidProfileReason(raw: string | null): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  if (s === "support" || s === "safety" || s === "matching") return true;
+  if (s.startsWith("other:")) {
+    const detail = s.slice(6).trim();
+    return detail.length >= 10 && detail.length <= 200 && !/[<>]/.test(detail);
+  }
+  return false;
+}
+
+function profileLinkUrl(value: unknown): string | null {
+  const text = clip(value, 2048);
+  if (text === null) return null;
+  try {
+    const url = new URL(text);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username !== "" || url.password !== "") return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function humanChoice(raw: unknown): string {
+  const s = clip(raw, 80);
+  if (!s) return "";
+  return ({
+    full_time: "Full-time",
+    part_time: "Part-time",
+    internship: "Internship",
+    contract: "Contract",
+    freelance: "Freelance",
+    remote: "Remote",
+    hybrid: "Hybrid",
+    onsite: "Onsite",
+    product: "Product",
+    services: "Services",
+    gcc: "GCC",
+    startup: "Startup",
+    consulting: "Consulting",
+    languages: "Languages",
+    frameworks: "Frameworks",
+    databases: "Databases",
+    cloud_devops: "Cloud & DevOps",
+    ml_ai: "ML & AI",
+    tools: "Tools",
+    concepts: "Concepts",
+    electronics: "Electronics",
+    certifications: "Certifications",
+    other: "Other",
+  } as Record<string, string>)[s] ?? s.replaceAll("_", " ");
+}
+
+function humanProfileReason(raw: string): string {
+  const s = raw.trim();
+  if (s === "support") return "Support request";
+  if (s === "safety") return "Safety and abuse check";
+  if (s === "matching") return "Checking job matches";
+  if (s.startsWith("other:")) return `Other — ${s.slice(6).trim()}`;
+  return s;
+}
+
+function formatPeriod(start: unknown, end: unknown, ongoing?: unknown): string {
+  const s = clip(start, 20);
+  const e = clip(end, 20);
+  if (!s && !e && ongoing !== true) return "";
+  if (ongoing === true) return `${s ?? "Started"} – Present`;
+  if (s && e) return `${s} – ${e}`;
+  return s ?? e ?? "";
+}
+
+function formatInr(value: unknown): string | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return `INR ${Math.round(value).toLocaleString("en-IN")}`;
+}
+
+function profileSectionHead(title: string, updatedDay: unknown): string {
+  const day = typeof updatedDay === "string" && updatedDay ? shortDay(updatedDay) : "";
+  return `<div class="adm-profile-head"><h3 class="adm-h3">${esc(title)}</h3>${day ? `<span class="adm-hint" style="margin:0">Updated ${esc(day)}</span>` : ""}</div>`;
+}
+
+function profileSkillChips(skills: unknown, max = 50): string {
+  const rows = Array.isArray(skills) ? skills.slice(0, max) : [];
+  if (rows.length === 0) return "";
+  const items = rows.flatMap((entry) => {
+    if (typeof entry === "string") {
+      const name = clip(entry, 80);
+      return name ? [`<span class="adm-chip adm-skill-chip">${esc(name)}</span>`] : [];
+    }
+    if (!isRecord(entry)) return [];
+    const name = clip(entry.name, 80);
+    if (!name) return [];
+    const extra = [clip(entry.level, 30), typeof entry.years === "number" ? `${entry.years}y` : null].filter(Boolean).join(" · ");
+    return [`<span class="adm-chip adm-skill-chip">${esc(extra ? `${name} (${extra})` : name)}</span>`];
+  });
+  return items.length > 0 ? `<div class="adm-skill-row" style="margin-top:8px">${items.join("")}</div>` : "";
+}
+
+function profileBullets(items: unknown): string {
+  const lines = Array.isArray(items) ? items.map((v) => clip(v, 1000)).filter((v): v is string => v !== null) : [];
+  return lines.length > 0 ? `<ul>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : "";
+}
+
+function profileLinksHtml(links: unknown): string {
+  const items = Array.isArray(links) ? links.filter(isRecord) : [];
+  const tags = items.flatMap((l) => {
+    const href = profileLinkUrl(l.url);
+    const label = clip(l.label, 80) ?? href;
+    if (!label) return [];
+    return [href ? `<a class="adm-chip adm-skill-chip" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : `<span class="adm-chip adm-skill-chip">${esc(label)}</span>`];
+  });
+  return tags.length > 0 ? `<div class="adm-skill-row" style="margin-top:8px">${tags.join("")}</div>` : "";
+}
+
+function renderProfileDetailCard(detail: Record<string, unknown>, closeQs: string, reasonUsed: string): string {
+  const name = clip(detail.name, 160) || clip(detail.username, 80) || `Account #${ident(detail.accountId) ?? ""}`;
+  const username = clip(detail.username, 80) ?? "";
+  const contact = isRecord(detail.contact) ? detail.contact : {};
+  const email = clip(contact.email, 320) ?? "—";
+  const contactEmail = clip(contact.contactEmail, 320);
+  const phone = clip(contact.phone, 60);
+  const comp = isRecord(detail.completeness) ? detail.completeness : {};
+  const filled = typeof comp.filled === "number" ? comp.filled : 0;
+  const total = typeof comp.total === "number" ? comp.total : 11;
+  const days = isRecord(detail.sectionUpdatedDays) ? detail.sectionUpdatedDays : {};
+  const profile = isRecord(detail.profile) ? detail.profile : {};
+  const basics = isRecord(profile.basics) ? profile.basics : {};
+  const summary = clip(profile.summary, 5000);
+  const education = Array.isArray(profile.education) ? profile.education.filter(isRecord) : [];
+  const experience = Array.isArray(profile.experience) ? profile.experience.filter(isRecord) : [];
+  const projects = Array.isArray(profile.projects) ? profile.projects.filter(isRecord) : [];
+  const skills = Array.isArray(profile.skills) ? profile.skills.filter(isRecord) : [];
+  const achievements = Array.isArray(profile.achievements) ? profile.achievements.filter(isRecord) : [];
+  const certifications = Array.isArray(profile.certifications) ? profile.certifications.filter(isRecord) : [];
+  const publications = Array.isArray(profile.publications) ? profile.publications.filter(isRecord) : [];
+  const availability = isRecord(profile.availability) ? profile.availability : {};
+  const pref = isRecord(profile.preferences) ? profile.preferences : {};
+
+  const headline = clip(basics.headline, 160);
+  const city = clip(basics.city, 160);
+  const metaLine = [username ? `@${username}` : "", city ?? ""].filter(Boolean).join(" · ");
+
+  const contactRows: [string, string][] = [
+    ["Account email", email],
+    ...(contactEmail && contactEmail !== email ? [["Profile email", contactEmail] as [string, string]] : []),
+    ["Phone", phone || "Not provided"],
+    ["Joined", shortDay(detail.created)],
+    ["Verified", detail.verified === true ? "Yes" : "No"],
+    ["Completeness", `${filled} / ${total} sections`],
+    ["Last saved", typeof detail.updatedDay === "string" && detail.updatedDay ? shortDay(detail.updatedDay) : "Not saved yet"],
+  ];
+
+  const blocks: string[] = [];
+  if (summary) {
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Summary", days.summary)}<p style="margin:0;font-size:14px;line-height:1.55;white-space:pre-wrap">${esc(summary)}</p></section>`);
+  }
+  if (experience.length > 0) {
+    const cards = experience.map((e) => {
+      const sub = [clip(e.role, 160), humanChoice(e.type)].filter(Boolean).join(" · ");
+      const meta = [formatPeriod(e.start, e.end, e.ongoing), clip(e.location, 160), humanChoice(e.workMode)].filter(Boolean).join(" · ");
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(e.company, 160) || clip(e.role, 160) || "Role")}</p>
+        ${sub ? `<p class="adm-lbl" style="margin-top:2px">${esc(sub)}</p>` : ""}
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${profileSkillChips(e.skills)}
+        ${profileBullets(e.bullets)}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Work experience", days.experience)}${cards}</section>`);
+  }
+  if (education.length > 0) {
+    const cards = education.map((e) => {
+      const deg = [clip(e.degree, 160), clip(e.branch, 160)].filter(Boolean).join(" · ");
+      const period = formatPeriod(e.start, e.end);
+      const meta = [period ? `${e.expectedGraduation === true ? "Expected " : ""}${period}` : "", clip(e.grade, 80)].filter(Boolean).join(" · ");
+      const courses = Array.isArray(e.coursework) ? e.coursework.map((c) => clip(c, 160)).filter((c): c is string => c !== null) : [];
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(e.institute, 160) || "Education")}</p>
+        ${deg ? `<p class="adm-lbl" style="margin-top:2px">${esc(deg)}</p>` : ""}
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${courses.length > 0 ? `<p class="adm-hint">Coursework: ${esc(courses.join(", "))}</p>` : ""}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Education", days.education)}${cards}</section>`);
+  }
+  if (projects.length > 0) {
+    const cards = projects.map((p) => {
+      const size = typeof p.teamSize === "number" ? (p.teamSize === 1 ? "Solo" : `Team of ${p.teamSize}`) : "";
+      const meta = [clip(p.role, 160), size, formatPeriod(p.start, p.end)].filter(Boolean).join(" · ");
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(p.title, 160) || "Project")}</p>
+        ${clip(p.oneLiner, 1000) ? `<p class="adm-lbl" style="margin-top:2px">${esc(clip(p.oneLiner, 1000)!)}</p>` : ""}
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${profileLinksHtml(p.links)}
+        ${profileSkillChips(p.skills)}
+        ${profileBullets(p.bullets)}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Projects", days.projects)}${cards}</section>`);
+  }
+  if (skills.length > 0) {
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Skills", days.skills)}${profileSkillChips(skills, 200)}</section>`);
+  }
+  if (achievements.length > 0) {
+    const cards = achievements.map((a) => {
+      const meta = [clip(a.issuer, 160), clip(a.date, 40)].filter(Boolean).join(" · ");
+      const href = profileLinkUrl(a.link);
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(a.title, 160) || "Achievement")}</p>
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${clip(a.description, 3000) ? `<p class="adm-lbl" style="margin-top:6px;line-height:1.45">${esc(clip(a.description, 3000)!)}</p>` : ""}
+        ${href ? `<p class="adm-hint"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(href)}</a></p>` : ""}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Achievements", days.achievements)}${cards}</section>`);
+  }
+  if (certifications.length > 0) {
+    const cards = certifications.map((c) => {
+      const meta = [clip(c.issuer, 160), clip(c.date, 40), clip(c.expiry, 40) ? `Expires ${clip(c.expiry, 40)}` : "", clip(c.credentialId, 80) ? `ID ${clip(c.credentialId, 80)}` : ""].filter(Boolean).join(" · ");
+      const href = profileLinkUrl(c.link);
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(c.title, 160) || "Certification")}</p>
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${clip(c.description, 3000) ? `<p class="adm-lbl" style="margin-top:6px;line-height:1.45">${esc(clip(c.description, 3000)!)}</p>` : ""}
+        ${href ? `<p class="adm-hint"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(href)}</a></p>` : ""}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Certifications", days.certifications)}${cards}</section>`);
+  }
+  if (publications.length > 0) {
+    const cards = publications.map((p) => {
+      const meta = [clip(p.publisher, 160), clip(p.authors, 300), clip(p.date, 40)].filter(Boolean).join(" · ");
+      const href = profileLinkUrl(p.link);
+      return `<div class="adm-profile-entry">
+        <p style="margin:0;font-weight:600;font-size:14px">${esc(clip(p.title, 160) || "Publication")}</p>
+        ${meta ? `<p class="adm-hint">${esc(meta)}</p>` : ""}
+        ${clip(p.description, 3000) ? `<p class="adm-lbl" style="margin-top:6px;line-height:1.45">${esc(clip(p.description, 3000)!)}</p>` : ""}
+        ${href ? `<p class="adm-hint"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(href)}</a></p>` : ""}
+      </div>`;
+    }).join("");
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Publications", days.publications)}${cards}</section>`);
+  }
+
+  const prefArr = (k: string, map = true) =>
+    Array.isArray(pref[k]) ? pref[k].map((v) => map ? humanChoice(v) : (clip(v, 100) ?? "")).filter(Boolean).join(", ") : "";
+  const salaryMin = formatInr(pref.salaryMin);
+  const salaryMax = formatInr(pref.salaryMax);
+  const salaryText = salaryMin || salaryMax ? `${salaryMin ?? "Any"} – ${salaryMax ?? "Any"}` : "";
+  const stipendText = formatInr(pref.stipendMin);
+  const prefPairs: [string, string][] = [
+    ["Target roles", prefArr("roles")],
+    ["Job types", prefArr("jobTypes")],
+    ["Work modes", prefArr("workModes")],
+    ["Locations", [prefArr("locations", false), pref.remoteIndia === true ? "Remote in India" : "", pref.relocate === true ? "Open to relocate" : ""].filter(Boolean).join(" · ")],
+    ["Company types", prefArr("companyTypes")],
+    ["Expected salary", salaryText],
+    ["Min stipend", stipendText ?? ""],
+    ["Experience override", typeof profile.experienceOverride === "number" ? `${profile.experienceOverride} years` : ""],
+  ].filter(([, v]) => v !== "");
+  if (prefPairs.length > 0) {
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Profile preferences", days.preferences)}<div class="adm-profile-entry">${prefPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span style="text-align:right;overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}</div></section>`);
+  }
+
+  const availPairs: [string, string][] = [
+    ["Notice period", typeof availability.noticeDays === "number" ? `${availability.noticeDays} days` : ""],
+    ["Earliest joining", clip(availability.earliestJoining, 40) ?? ""],
+    ["Graduation", clip(availability.graduation, 40) ?? ""],
+  ].filter(([, v]) => v !== "");
+  if (availPairs.length > 0) {
+    blocks.push(`<section class="adm-profile-sec">${profileSectionHead("Availability", days.availability)}<div class="adm-profile-entry">${availPairs.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:4px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span>${esc(v)}</span></div>`).join("")}</div></section>`);
+  }
+
+  const basicsLinks = profileLinksHtml(basics.links);
+  const basicsHead = days.basics ? `<p class="adm-hint" style="margin-top:8px">Basics updated ${esc(shortDay(days.basics))}</p>` : "";
+
+  return `<section class="adm-card" style="padding:22px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div style="min-width:0">
+        <p class="adm-eb" style="margin-bottom:6px">SAVED PROFILE · READ ONLY</p>
+        <h2 class="adm-h1" style="font-size:24px;line-height:1.15">${esc(name)}</h2>
+        ${metaLine ? `<p class="adm-lbl" style="margin-top:4px">${esc(metaLine)}</p>` : ""}
+        ${headline ? `<p style="margin:6px 0 0;font-size:14px">${esc(headline)}</p>` : ""}
+      </div>
+      <a class="adm-rowbtn" href="${sectionHref("profiles", closeQs)}" data-admin-section="profiles" data-admin-query="${esc(closeQs)}">Close detail</a>
+    </div>
+    <p class="adm-hint" style="margin-top:10px">Logged reason: ${esc(humanProfileReason(reasonUsed))}</p>
+    <div class="adm-subcard" style="margin-top:14px">
+      ${contactRows.map(([k, v]) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:5px 0;font-size:13px"><span class="adm-lbl">${esc(k)}</span><span class="adm-mono" style="overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}
+      ${basicsLinks}${basicsHead}
+    </div>
+    ${blocks.length > 0 ? blocks.join("") : `<p class="adm-lbl" style="margin-top:16px">No profile sections have been saved yet. Account contact details are shown above.</p>`}
+  </section>`;
+}
+
+function renderProfilesSection(list: Slot | undefined, detail: Slot | undefined, query: URLSearchParams): string {
+  const header = `<p class="adm-eb">OWNER</p>
+    <h1 class="adm-h1">User profiles</h1>
+    <p class="adm-lead">Read-only view of users' saved profiles for support, safety and abuse checks, or checking job matches. Staff never see this section, and every list page and view is logged.</p>`;
+
+  if (isProfileViewOff(list) || isProfileViewOff(detail)) {
+    return `${header}<section class="adm-card" style="max-width:720px;padding:24px">
+      <div class="adm-alert warn" role="status"><span class="adm-chip warn">Off</span> Owner profile view is turned off.</div>
+      <h2 class="adm-h2" style="margin-top:4px">Turn on Owner profile view in Feature settings</h2>
+      <p class="adm-lbl" style="margin-top:8px;line-height:1.55">Profile reads are refused until you turn on Owner profile view. Turning it on asks for a reason and your authenticator code.</p>
+      <div class="adm-actions"><a class="adm-btn pri" href="/admin/sections/settings" data-admin-section="settings">Open Feature settings</a></div>
+    </section>`;
+  }
+
+  const qVal = query.get("q") ?? "";
+  const cursorVal = query.get("cursor") ?? "";
+  const pickedId = ident(query.get("id"));
+  const rawReason = clip(query.get("reason"), 220) ?? "";
+
+  const baseFilterParams = new URLSearchParams();
+  if (qVal.trim().length >= 2) baseFilterParams.set("q", qVal.trim());
+  const pagerQuery = new URLSearchParams(baseFilterParams);
+  if (cursorVal) baseFilterParams.set("cursor", cursorVal);
+  const closeDetailQs = baseFilterParams.toString();
+
+  const listBadQuery = list?.status === 422;
+  const rows = listRows(list);
+  const filterForm = `<form class="adm-filters" data-admin-filter data-admin-section="profiles">
+      <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="pf-q">Search username, name, or skill</label><input id="pf-q" class="adm-fld" name="q" maxlength="100" placeholder="At least 2 characters, e.g. java or rohan" value="${esc(qVal)}" autocomplete="off" aria-describedby="pf-filter-err"></div>
+      <button type="submit" class="adm-btn pri">Show</button>
+      ${qVal ? `<a class="adm-btn" href="${sectionHref("profiles")}" data-admin-section="profiles">Clear</a>` : ""}
+    </form>
+    <div id="pf-filter-err" data-profile-filter-error class="adm-alert err" role="alert"${listBadQuery ? "" : " hidden"}>${listBadQuery ? "Enter at least 2 characters to search by username, name, or skill." : ""}</div>`;
+
+  const tableRows = (rows ?? []).map((item) => {
+    const id = ident(item.accountId) ?? "";
+    const username = clip(item.username, 80) ?? "—";
+    const first = clip(item.firstName, 80) || username;
+    const email = maskedEmail(item.email);
+    const verified = item.verified === true;
+    const comp = isRecord(item.completeness) ? item.completeness : {};
+    const filled = typeof comp.filled === "number" ? comp.filled : 0;
+    const total = typeof comp.total === "number" ? comp.total : 11;
+    const skills = Array.isArray(item.skills) ? item.skills.slice(0, 5).map((s) => clip(s, 60)).filter((s): s is string => s !== null) : [];
+    const skillHtml = skills.length > 0
+      ? `<div class="adm-skill-row">${skills.map((sk) => `<span class="adm-chip adm-skill-chip">${esc(sk)}</span>`).join("")}</div>`
+      : `<span class="adm-lbl">No skills yet</span>`;
+    const rowParams = new URLSearchParams(baseFilterParams);
+    rowParams.set("id", id);
+    const rowQs = rowParams.toString();
+    const sel = pickedId === id;
+    return `<tr${sel ? ' data-selected="1"' : ""}>
+      <td>
+        <a class="adm-row-pick" href="${sectionHref("profiles", rowQs)}" data-admin-section="profiles" data-admin-query="${esc(rowQs)}">${esc(first)}</a>
+        <p class="adm-hint" style="margin:0">@${esc(username)} · <span class="adm-mono">${esc(email)}</span></p>
+      </td>
+      <td><span class="adm-mono">${esc(shortDay(item.created))}</span><div style="margin-top:4px"><span class="adm-chip ${verified ? "ok" : ""}">${verified ? "Verified" : "Unverified"}</span></div></td>
+      <td class="adm-mono">${filled} / ${total}</td>
+      <td>${skillHtml}</td>
+      <td class="adm-table-actions"><a class="adm-rowbtn" href="${sectionHref("profiles", rowQs)}" data-admin-section="profiles" data-admin-query="${esc(rowQs)}">View profile</a></td>
+    </tr>`;
+  }).join("");
+
+  let sideHtml = emptyCard("Select a user profile", "Pick an account from the list, then give a reason to view their saved profile. No export or bulk copy exists.", "No profile selected");
+  if (pickedId) {
+    if (detail?.ok && isRecord(detail.value) && isValidProfileReason(rawReason)) {
+      sideHtml = renderProfileDetailCard(detail.value, closeDetailQs, rawReason);
+    } else if (detail && !detail.ok && detail.status === 403) {
+      sideHtml = `<section class="adm-card" style="padding:22px"><div class="adm-alert err" role="alert">Owner and staff profiles cannot be viewed here.</div><p><a class="adm-btn" href="${sectionHref("profiles", closeDetailQs)}" data-admin-section="profiles" data-admin-query="${esc(closeDetailQs)}">Back to list</a></p></section>`;
+    } else if (detail && !detail.ok && detail.status === 404) {
+      sideHtml = `<section class="adm-card" style="padding:22px"><div class="adm-alert err" role="alert">Account not found.</div><p><a class="adm-btn" href="${sectionHref("profiles", closeDetailQs)}" data-admin-section="profiles" data-admin-query="${esc(closeDetailQs)}">Back to list</a></p></section>`;
+    } else if (detail && !detail.ok && detail.status !== 422) {
+      sideHtml = degradedBlock("Profile details", "profiles");
+    } else {
+      const pickedRow = (rows ?? []).find((r) => ident(r.accountId) === pickedId) ?? null;
+      const pickedName = pickedRow ? (clip(pickedRow.firstName, 80) || clip(pickedRow.username, 80) || `Account #${pickedId}`) : `Account #${pickedId}`;
+      const pickedUser = pickedRow && clip(pickedRow.username, 80) ? `@${clip(pickedRow.username, 80)}` : "";
+      const initialKind = rawReason === "support" || rawReason === "safety" || rawReason === "matching"
+        ? rawReason
+        : rawReason.startsWith("other:") ? "other" : "";
+      const initialOther = rawReason.startsWith("other:") ? rawReason.slice(6).trim().slice(0, 200) : "";
+      const badReason = rawReason !== "" && (!isValidProfileReason(rawReason) || detail?.status === 422);
+      sideHtml = `<form class="adm-card" style="padding:22px" data-profile-reason-form data-admin-section="profiles">
+        <p class="adm-eb" style="margin-bottom:8px">REASON REQUIRED</p>
+        <h2 class="adm-h2">Why are you viewing ${esc(pickedName)}?</h2>
+        ${pickedUser ? `<p class="adm-lbl" style="margin-top:4px">${esc(pickedUser)} · Account #${esc(pickedId)}</p>` : `<p class="adm-lbl" style="margin-top:4px">Account #${esc(pickedId)}</p>`}
+        <p class="adm-lbl" style="margin-top:10px;line-height:1.5">Full contact details are shown read-only once opened. Your reason is recorded in the audit trail.</p>
+        <div data-form-alert class="adm-alert err" role="alert"${badReason ? " style=\"margin-top:12px;margin-bottom:0\"" : " hidden style=\"margin-top:12px;margin-bottom:0\""}>${badReason ? "Choose a reason, or enter 10–200 characters for Other." : ""}</div>
+        <input type="hidden" name="id" value="${esc(pickedId)}">
+        <input type="hidden" name="q" value="${esc(qVal)}">
+        <input type="hidden" name="cursor" value="${esc(cursorVal)}">
+        <label class="adm-fl" for="pf-reason-kind">Reason</label>
+        <select id="pf-reason-kind" class="adm-fld" name="kind" data-profile-reason-kind required>
+          <option value=""${initialKind === "" ? " selected" : ""}>Choose a reason…</option>
+          <option value="support"${initialKind === "support" ? " selected" : ""}>Support request</option>
+          <option value="safety"${initialKind === "safety" ? " selected" : ""}>Safety and abuse check</option>
+          <option value="matching"${initialKind === "matching" ? " selected" : ""}>Checking job matches</option>
+          <option value="other"${initialKind === "other" ? " selected" : ""}>Other</option>
+        </select>
+        <div data-profile-other-wrap${initialKind === "other" ? "" : " hidden"}>
+          <label class="adm-fl" for="pf-other-text">Details (10–200 characters)</label>
+          <textarea id="pf-other-text" class="adm-fld" name="otherText" maxlength="200" rows="3" data-char-count="pf-other-count" placeholder="Explain why you need to open this profile"${initialKind === "other" ? " required" : " disabled"}>${esc(initialOther)}</textarea>
+          <p id="pf-other-count" class="adm-char-count">${initialOther.length} / 200</p>
+        </div>
+        <div class="adm-actions">
+          <button type="submit" class="adm-btn pri">View profile</button>
+          <a class="adm-btn" href="${sectionHref("profiles", closeDetailQs)}" data-admin-section="profiles" data-admin-query="${esc(closeDetailQs)}">Cancel</a>
+        </div>
+      </form>`;
+    }
+  }
+
+  return `${header}
+    <div class="adm-split">
+      <section class="adm-split-main">
+        ${filterForm}
+        ${rows === null && !listBadQuery ? degradedBlock("User profiles", "profiles") : `<div class="adm-table-wrap"><table class="adm-table">
+          <thead><tr><th scope="col">USER</th><th scope="col">JOINED</th><th scope="col">PROFILE</th><th scope="col">SKILLS</th><th scope="col"><span class="adm-sr">Action</span></th></tr></thead>
+          <tbody>${tableRows || `<tr><td colspan="5" style="color:var(--muted)">${listBadQuery ? "Enter at least 2 characters to search." : "No matching user profiles."}</td></tr>`}</tbody>
+        </table></div>
+        <p class="adm-hint" style="margin-top:12px">Showing ${rows?.length ?? 0} accounts · newest first · read-only, no export.</p>
+        ${pager("profiles", list?.value, pagerQuery, "Next 25")}`}
+      </section>
+      <aside class="adm-split-side" aria-label="User profile detail">${sideHtml}</aside>
+    </div>`;
 }
 
 function renderPilotSection(slot: Slot | undefined): string {
@@ -2588,6 +3025,7 @@ function renderSection(id: string, slots: Record<string, Slot>, session: AdminSe
   if (id === "staff") return renderStaffSection(slots.list);
   if (id === "audit") return renderAuditSection(slots.list, query);
   if (id === "approvals") return renderApprovalsSection(slots.list, slots.detail, session, query);
+  if (id === "profiles") return renderProfilesSection(slots.list, slots.detail, query);
   if (id === "controls") return renderControlsSection(slots.list, slots.audit, summary);
   if (id === "settings") return renderSettingsSection(slots.list);
   if (id === "announcements") return renderAnnouncementsSection(slots.list, session);
@@ -2646,7 +3084,7 @@ async function take(response: Response | null): Promise<{ status: number; value:
 async function readJson(read: AdminRead, path: string): Promise<Slot> {
   if (!adminGetAllowed(path)) return { ok: false, value: null };
   const got = await take(await read(path));
-  return { ok: got.status >= 200 && got.status < 300 && got.value !== null, value: got.value };
+  return { ok: got.status >= 200 && got.status < 300 && got.value !== null, status: got.status, value: got.value };
 }
 
 async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): Promise<Record<string, Slot>> {
@@ -2668,6 +3106,12 @@ async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): P
     if (!q.has("status")) q.set("status", "pending");
     reads.push({ name: "list", path: withQuery("/api/admin/approvals", q, ["status", "cursor"]) });
     if (detailId) reads.push({ name: "detail", path: `/api/admin/approvals/${detailId}` });
+  } else if (id === "profiles") {
+    reads.push({ name: "list", path: withQuery("/api/admin/profiles", query, ["q", "cursor"]) });
+    const rawReason = clip(query.get("reason"), 220);
+    if (detailId && isValidProfileReason(rawReason)) {
+      reads.push({ name: "detail", path: `/api/admin/profiles/${detailId}?reason=${encodeURIComponent(rawReason!.trim())}` });
+    }
   } else if (id === "controls") {
     reads.push({ name: "list", path: "/api/admin/controls" });
     reads.push({ name: "audit", path: "/api/admin/audit?action=controls.write" });
@@ -2769,6 +3213,13 @@ async function loadSlots(id: string, query: URLSearchParams, read: AdminRead): P
 
 function sectionFailed(id: string, slots: Record<string, Slot>, query: URLSearchParams): boolean {
   if (id === "backup-codes" || id === "bulk") return false;
+  if (id === "profiles") {
+    if (isProfileViewOff(slots.list) || isProfileViewOff(slots.detail)) return false;
+    if (slots.list?.status === 422) return false;
+    if (slots.list?.ok !== true) return true;
+    if (slots.detail && !slots.detail.ok && (slots.detail.status === 422 || slots.detail.status === 403 || slots.detail.status === 404)) return false;
+    return slots.detail ? slots.detail.ok !== true : false;
+  }
   if (id === "lookup") return (query.get("email") !== null || query.get("id") !== null) && slots.account?.ok !== true;
   if (id === "dashboard") return slots.overview?.ok !== true && slots.summary?.ok !== true;
   if (id === "runs" && query.get("run")) return slots.detail?.ok !== true;

@@ -764,6 +764,15 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       var fld=document.getElementById("rq-board-id");
       if(fld)fld.value=el.value;
     }
+    if(el.hasAttribute("data-profile-reason-kind")){
+      var pform=el.closest("form");
+      var ow=pform&&pform.querySelector("[data-profile-other-wrap]");
+      var ot=pform&&pform.querySelector('[name="otherText"]');
+      var isOther=el.value==="other";
+      if(ow)ow.hidden=!isOther;
+      if(ot){ot.required=isOther;ot.disabled=!isOther;}
+      if(pform)clearFormError(pform);
+    }
     if(el.id==="backup-saved-check"){
       var done=document.getElementById("backup-done-btn");
       if(done)done.disabled=!el.checked;
@@ -875,7 +884,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(setPick){
       var sf=document.getElementById("setting-toggle-form");
       if(sf){
-        var SETTING_MAP={activity:"jobs_activity.enabled",digest:"digest.enabled","invite-only":"pilot.invite_only_signup",banner:"announcements.enabled"};
+        var SETTING_MAP={activity:"jobs_activity.enabled",digest:"digest.enabled","invite-only":"pilot.invite_only_signup",banner:"announcements.enabled","owner-profiles":"owner_profile_view"};
         var pickKey=setPick.getAttribute("data-setting-pick")||"";
         sf.hidden=false;
         sf.querySelector('[name="key"]').value=SETTING_MAP[pickKey]||pickKey;
@@ -996,6 +1005,19 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       event.preventDefault();
       var sec=form.getAttribute("data-admin-section");
       var fd=new FormData(form), params=new URLSearchParams();
+      if(sec==="profiles"){
+        var pq=String(fd.get("q")||"").trim();
+        var perr=document.getElementById("pf-filter-err");
+        if(pq.length===1){
+          if(perr){perr.textContent="Enter at least 2 characters to search by username, name, or skill.";perr.hidden=false;}
+          form.querySelector('[name="q"]')?.focus();
+          return;
+        }
+        if(perr)perr.hidden=true;
+        if(pq.length>=2)params.set("q",pq);
+        load(sec,params.toString());
+        return;
+      }
       fd.forEach(function(val,k){
         var s=String(val||"").trim();
         if(!s)return;
@@ -1004,6 +1026,36 @@ export const ADMIN_SCRIPT = String.raw`(function(){
         else params.set(k,s);
       });
       load(sec,params.toString());
+      return;
+    }
+    if(form.hasAttribute("data-profile-reason-form")){
+      event.preventDefault();
+      clearFormError(form);
+      var pid=(form.querySelector('[name="id"]')||{}).value||"";
+      var kind=(form.querySelector('[name="kind"]')||{}).value||"";
+      var other=((form.querySelector('[name="otherText"]')||{}).value||"").trim();
+      var qv=(form.querySelector('[name="q"]')||{}).value||"";
+      var curv=(form.querySelector('[name="cursor"]')||{}).value||"";
+      if(["support","safety","matching","other"].indexOf(kind)===-1){
+        setFormError(form,"Choose why you are viewing this profile.");
+        form.querySelector('[name="kind"]')?.focus();
+        return;
+      }
+      var pReason=kind;
+      if(kind==="other"){
+        if(other.length<10||other.length>200||/[<>]/.test(other)){
+          setFormError(form,"Enter 10–200 characters (without < or >) explaining why.");
+          form.querySelector('[name="otherText"]')?.focus();
+          return;
+        }
+        pReason="other:"+other;
+      }
+      var prParams=new URLSearchParams();
+      if(qv)prParams.set("q",qv);
+      if(curv)prParams.set("cursor",curv);
+      prParams.set("id",pid);
+      prParams.set("reason",pReason);
+      load("profiles",prParams.toString());
       return;
     }
     if(form.hasAttribute("data-end-other-sessions")){

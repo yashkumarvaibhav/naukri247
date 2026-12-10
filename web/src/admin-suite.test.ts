@@ -85,10 +85,12 @@ test("AU-1 navigation follows permissions with Nav.dc.html groups and owner-only
     "Dashboard", "Jobs", "Boards", "Reports", "Quarantine", "Staged sources", "Bulk changes",
     "Progress and runs", "Board failures", "Published changes", "Control requests",
     "Account lookup", "Pilot invites", "Privacy requests",
-    "Approvals", "Staff and roles", "Pause and resume", "Feature settings", "Announcements", "Audit trail", "Admin sessions", "Backup codes",
+    "Approvals", "User profiles", "Staff and roles", "Pause and resume", "Feature settings", "Announcements", "Audit trail", "Admin sessions", "Backup codes",
   ]) {
     assert.ok(owner.includes(label), label);
   }
+  assert.equal(owner.indexOf("User profiles"), owner.indexOf("Approvals") + 1);
+  assert.equal(visibleNav(session({ permissions: ["profiles.read"], roles: ["support"] })).some((item) => item.id === "profiles"), false);
   assert.deepEqual(visibleNav(session({ permissions: ROLE_PERMISSIONS.support ?? [], roles: ["support"] })).map((item) => item.label), ["Account lookup", "Pilot invites", "Privacy requests", "Announcements"]);
   assert.deepEqual(visibleNav(session({ permissions: ROLE_PERMISSIONS.privacy ?? [], roles: ["privacy"] })).map((item) => item.label), ["Privacy requests"]);
   assert.deepEqual(visibleNav(session({ permissions: ROLE_PERMISSIONS.catalog ?? [], roles: ["catalog"] })).map((item) => item.group).filter((group, index, all) => all.indexOf(group) === index), ["CATALOG"]);
@@ -142,10 +144,16 @@ test("admin reads and writes stay on the AS-8 and AU-3 paths", () => {
   assert.equal(adminGetAllowed("/api/admin/overview?owner=1"), false);
   assert.equal(adminGetAllowed("/api/admin/audit?actor=12&action=invite"), true);
   assert.equal(adminGetAllowed("/api/admin/accounts/lookup?email=person@example.test"), true);
+  assert.equal(adminGetAllowed("/api/admin/profiles?q=java&cursor=abc123"), true);
+  assert.equal(adminGetAllowed("/api/admin/profiles/42?reason=support"), true);
+  assert.equal(adminGetAllowed(`/api/admin/profiles/42?reason=${encodeURIComponent(`other:${"x".repeat(200)}`)}`), true);
+  assert.equal(adminGetAllowed("/api/admin/profiles/42?extra=1"), false);
   assert.equal(adminWriteAllowed("/api/admin/session", "POST"), true);
   assert.equal(adminWriteAllowed("/api/admin/overview", "POST"), false);
   assert.equal(adminWriteAllowed("/api/admin/staff/invites", "DELETE"), false);
   assert.equal(adminWriteAllowed("/api/admin/controls/crawl_scheduled", "PUT"), true);
+  assert.equal(adminWriteAllowed("/api/admin/settings/owner_profile_view", "PUT"), true);
+  assert.equal(adminWriteAllowed("/api/admin/profiles/42", "POST"), false);
 });
 
 test("decideAdmin follows role landing, expiry, lock and degraded boundaries", async () => {
@@ -593,4 +601,153 @@ test("worker serves rebuilt admin shell, /admin/invite, roles redirect, and keep
   assert.match(invHtml, /Join the naukri24x7 team/);
   assert.match(invHtml, /ne\*\*\*@g\*\*\*\.com/);
   assert.equal(invHtml.includes("neha@gmail.com"), false);
+});
+
+test("AS-10 owner profile view enforces off state, masking, reason prompt, detail, and staff denial", async () => {
+  const offRoutes: Record<string, Response> = {
+    "/api/admin/session": open(["profiles.read", "settings.write"], true),
+    "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0 }),
+    "/api/admin/profiles": json({ code: "profile_view_off" }, 409),
+  };
+  const offPage = await decideAdmin({ section: "profiles", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(offRoutes) });
+  assert.equal(offPage.kind, "page");
+  if (offPage.kind === "page") {
+    assert.equal(offPage.status, 200);
+    assert.match(offPage.main, /Owner profile view is turned off/);
+    assert.match(offPage.main, /Open Feature settings/);
+    assert.equal(offPage.main.includes("owner_profile_view"), false);
+    assertNamed(offPage.main);
+  }
+  const offFrag = await decideAdmin({ section: "profiles", fragment: true, query: new URLSearchParams(), now: NOW, read: reader(offRoutes) });
+  assert.equal(offFrag.kind, "fragment");
+  if (offFrag.kind === "fragment") {
+    assert.equal(offFrag.status, 200);
+    assert.match(offFrag.html, /Owner profile view is turned off/);
+  }
+
+  const settingsPage = await decideAdmin({
+    section: "settings",
+    fragment: false,
+    query: new URLSearchParams(),
+    now: NOW,
+    read: reader({
+      "/api/admin/session": open(["settings.write", "profiles.read"], true),
+      "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0 }),
+      "/api/admin/settings": json({ items: [{ key: "owner_profile_view", value: false }], next: null }),
+    }),
+  });
+  assert.equal(settingsPage.kind, "page");
+  if (settingsPage.kind === "page") {
+    assert.match(settingsPage.main, /Owner profile view/);
+    assert.match(settingsPage.main, /data-setting-pick="owner-profiles"/);
+    assert.equal(settingsPage.main.includes("owner_profile_view"), false);
+  }
+
+  const staffDenied = await decideAdmin({
+    section: "profiles",
+    fragment: false,
+    query: new URLSearchParams(),
+    now: NOW,
+    read: reader({
+      "/api/admin/session": open(ROLE_PERMISSIONS.support ?? [], false, ["support"]),
+      "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0 }),
+    }),
+  });
+  assert.equal(staffDenied.kind, "page");
+  if (staffDenied.kind === "page") {
+    assert.equal(staffDenied.status, 403);
+    assert.match(staffDenied.main, /This needs Owner access/);
+    assert.equal(staffDenied.main.includes("User profiles"), false);
+  }
+
+  const listBody = {
+    items: [{
+      accountId: 42,
+      username: "rohan.kapoor",
+      firstName: "Rohan",
+      email: "ro***@e***.test",
+      created: "2026-12-08",
+      verified: true,
+      completeness: { filled: 9, total: 11 },
+      skills: ["Java", "Go", "PostgreSQL", "TypeScript", "Docker"],
+    }],
+    next: "cursor-next-25",
+  };
+  const onRoutes: Record<string, Response> = {
+    "/api/admin/session": open(["profiles.read"], true),
+    "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0 }),
+    "/api/admin/profiles": json(listBody),
+    "/api/admin/profiles/42?reason=other%3AInvestigating%20duplicate%20reports": json({
+      accountId: 42,
+      username: "rohan.kapoor",
+      name: "Rohan Kapoor",
+      accountName: "Rohan Kapoor",
+      created: "2026-12-08",
+      verified: true,
+      contact: { email: "rohan.kapoor@example.test", contactEmail: "rohan.work@example.test", phone: "+91-9876543210" },
+      completeness: { filled: 9, total: 11 },
+      hasProfile: true,
+      updatedDay: "2026-12-10",
+      sectionUpdatedDays: { basics: "2026-12-10", summary: "2026-12-10", education: "2026-12-10", experience: "2026-12-10", projects: "2026-12-10", skills: "2026-12-10", achievements: null, certifications: null, publications: null, availability: "2026-12-10", preferences: "2026-12-10" },
+      profile: {
+        basics: { name: "Rohan Kapoor", headline: "Backend Engineer", city: "Bengaluru", contactEmail: "rohan.work@example.test", phone: "+91-9876543210", links: [{ label: "GitHub", url: "https://github.com/rohan" }] },
+        summary: "Builds distributed systems.",
+        education: [{ institute: "IIIT Delhi", degree: "B.Tech", branch: "CSE", start: "2020-08", end: "2024-05", expectedGraduation: false, grade: "9.1", coursework: ["Databases"] }],
+        experience: [{ company: "Acme Cloud", role: "Software Engineer", type: "full_time", start: "2024-06", end: "", ongoing: true, location: "Bengaluru", workMode: "hybrid", skills: [{ name: "Java" }], bullets: ["Built APIs"] }],
+        projects: [{ title: "Indexer", oneLiner: "Fast search", role: "Author", teamSize: 1, start: "2024-01", end: "2024-04", links: [], skills: [], bullets: ["Indexed jobs"] }],
+        skills: [{ name: "Java", level: "advanced", years: 3 }],
+        achievements: [],
+        certifications: [],
+        publications: [],
+        availability: { noticeDays: 30, earliestJoining: "2026-12-20", graduation: "2024-05" },
+        preferences: { roles: ["backend"], jobTypes: ["full_time"], workModes: ["remote", "hybrid"], locations: ["Bengaluru"], relocate: true, remoteIndia: true, salaryMin: 1800000, salaryMax: 2400000, stipendMin: null, companyTypes: ["product"] },
+        experienceOverride: null,
+      },
+    }),
+  };
+
+  let fetchedPaths: string[] = [];
+  const trackingRead: AdminRead = async (path) => {
+    fetchedPaths.push(path);
+    return onRoutes[path] ?? json({ code: "not_found" }, 404);
+  };
+
+  const listPage = await decideAdmin({ section: "profiles", fragment: false, query: new URLSearchParams("id=42"), now: NOW, read: trackingRead });
+  assert.equal(listPage.kind, "page");
+  assert.equal(fetchedPaths.some((p) => p.includes("/api/admin/profiles/42")), false);
+  if (listPage.kind === "page") {
+    assert.match(listPage.main, /ro\*\*\*@e\*\*\*\.test/);
+    assert.equal(listPage.main.includes("rohan.kapoor@example.test"), false);
+    assert.match(listPage.main, /9 \/ 11/);
+    assert.match(listPage.main, /Next 25/);
+    assert.match(listPage.main, /Why are you viewing Rohan\?/);
+    assert.equal(listPage.main.includes("Export CSV"), false);
+    assertNamed(listPage.main);
+  }
+
+  const badReasonPage = await decideAdmin({ section: "profiles", fragment: false, query: new URLSearchParams("id=42&reason=bogus"), now: NOW, read: trackingRead });
+  assert.equal(badReasonPage.kind, "page");
+  if (badReasonPage.kind === "page") {
+    assert.match(badReasonPage.main, /Choose a reason, or enter 10–200 characters for Other/);
+    assertNamed(badReasonPage.main);
+  }
+
+  const detailPage = await decideAdmin({
+    section: "profiles",
+    fragment: false,
+    query: new URLSearchParams("id=42&reason=other%3AInvestigating+duplicate+reports"),
+    now: NOW,
+    read: trackingRead,
+  });
+  assert.equal(detailPage.kind, "page");
+  if (detailPage.kind === "page") {
+    assert.match(detailPage.main, /rohan\.kapoor@example\.test/);
+    assert.match(detailPage.main, /\+91-9876543210/);
+    assert.match(detailPage.main, /Acme Cloud/);
+    assert.match(detailPage.main, /IIIT Delhi/);
+    assert.match(detailPage.main, /Other — Investigating duplicate reports/);
+    assert.equal(detailPage.main.includes("Suspend"), false);
+    assert.equal(detailPage.main.includes("Send message"), false);
+    assertNamed(detailPage.main);
+  }
 });
