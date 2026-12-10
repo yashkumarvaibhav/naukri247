@@ -176,7 +176,9 @@ test("closing collapsed results and opening the full job tab", async ({ page, re
       expect(geometry.readingWidth).toBeLessThan(800);
       await noSidewaysScroll(tab, "Standalone job");
       await capture(tab, info, "03-standalone-dark", width);
+      const themeSaved = tab.waitForResponse((response) => new URL(response.url()).pathname === "/theme");
       await tab.getByRole("button", { name: "Light theme" }).click();
+      await themeSaved;
       await expect(tab.locator("html")).toHaveAttribute("data-theme", "light");
       await capture(tab, info, "03-standalone-light", width);
     } finally {

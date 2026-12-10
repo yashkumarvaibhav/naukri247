@@ -1963,12 +1963,16 @@ function renderStagedSection(slot: Slot | undefined): string {
   const tableRows = (rows ?? []).map((item) => {
     const id = ident(item.id) ?? "";
     const status = String(item.status ?? "");
+    const boardHref = httpsUrl(item.url);
+    const boardCell = boardHref === null
+      ? cell(item.platform)
+      : `<a href="${esc(boardHref)}" rel="noopener noreferrer">${cell(item.platform)}</a>`;
     const statusHtml = status === "submitted"
       ? `<a href="/admin/sections/approvals" data-admin-section="approvals" class="adm-chip warn">Waiting approval</a>`
       : stateChip(status);
     return `<tr>
       <td style="font-weight:500">${cell(item.company)}</td>
-      <td style="color:var(--muted)">${cell(item.platform)} · ${linkHtml(item.url, "Board")}</td>
+      <td style="color:var(--muted)">${boardCell}</td>
       <td>${statusHtml}</td>
       <td class="adm-table-actions">${status === "staged" ? `<button type="button" class="adm-rowbtn" data-staged-submit-pick="${esc(id)}">Send for approval</button>` : ""}</td>
     </tr>`;

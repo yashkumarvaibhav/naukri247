@@ -369,9 +369,11 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       clearTimeout(skelTimer);
       panel.removeAttribute("aria-busy");
       if(response.status===401){lock(expiryKind(root.getAttribute("data-idle"), root.getAttribute("data-expires"), Date.now())||"idle");return;}
-      if(!response.ok){say("This section is temporarily unavailable. What you were looking at is still here.");return;}
       var html=await response.text();
       if(html.indexOf("<script")!==-1){say("This section is temporarily unavailable. What you were looking at is still here.");return;}
+      // A section that cannot be loaded answers 503 with the delayed card. Show that card.
+      // Any other failure keeps the section that was already on screen.
+      if(!response.ok && html.indexOf("adm-alert")===-1){say("This section is temporarily unavailable. What you were looking at is still here.");return;}
       panel.innerHTML=html;
       var deadlines=panel.querySelector("[data-admin-deadlines]");
       if(deadlines){
@@ -832,7 +834,16 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     }
   });
 
-  // Also wire drawer nav links (drawer sits beside root, not inside it)
+  // Sidebar and drawer sit beside the main panel, so their links are not inside root.
+  var sideNav=document.querySelector(".adm-nav");
+  if(sideNav){
+    sideNav.addEventListener("click",function(event){
+      var link=event.target.closest&&event.target.closest("a[data-admin-section]");
+      if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return;
+      event.preventDefault();
+      load(link.getAttribute("data-admin-section"), link.getAttribute("data-admin-query")||"");
+    });
+  }
   var drawerEl=document.getElementById("adm-drawer");
   if(drawerEl){
     drawerEl.addEventListener("click",function(event){
