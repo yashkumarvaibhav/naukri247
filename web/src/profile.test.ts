@@ -26,6 +26,10 @@ test("privacy is public without snapshot, account calls or individual job data",
   assert.ok(!html.includes("move to an India region"));
   for (const value of ["Hong Kong", "Azure Database for PostgreSQL in East Asia"]) assert.ok(html.includes(value));
   for (const value of ["We read PDF and DOCX resumes in memory on the API server", "Keep a private copy of my resume", "No imported profile is saved until you confirm it", "a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured", "off by default", "without extracted text", "delete a retained copy"]) assert.ok(html.includes(value));
+  assert.ok(html.includes("Updated 2026-12-11"));
+  assert.ok(html.includes("The site owner can view your saved profile, including your contact details, to run this pilot: answering support requests, checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or share it."));
+  assert.ok(!html.includes("Your profile is private to your account in this pilot."));
+  assert.ok(html.includes("Your tracker, including application notes and referrals, is private to your account."));
   assert.ok(html.includes('href="/privacy"'));assert.ok(!html.includes("fonts.googleapis.com"));assert.ok(!html.includes("fonts.gstatic.com"));assert.ok(response.headers.get("content-security-policy")?.includes("font-src 'self'"));assert.ok(!html.includes("example.com/jobs/paypal"));
 });
 
