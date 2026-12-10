@@ -1832,7 +1832,38 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
 
     Instant base = clock.instant();
     long richId = userAt("rich.kapoor", "Rohan Kapoor", base.plusSeconds(120), true);
-    plant(richId);
+    db.update(
+        """
+        INSERT INTO app.search_preferences(user_id, name, filters)
+        VALUES (?, ?, CAST(? AS jsonb))
+        """,
+        richId,
+        "marked-rich",
+        "{\"q\":\"" + MARKER + "\"}");
+    db.update(
+        """
+        INSERT INTO app.applications(
+          id, user_id, job_id, status, title, company, location, job_link, description, notes, updated_at)
+        VALUES (?, ?, 1, 'saved', ?, 'Co', 'Bengaluru', 'https://example.test/j', ?, ?, ?)
+        """,
+        UUID.randomUUID(),
+        richId,
+        MARKER,
+        MARKER,
+        MARKER,
+        accounts.now());
+    db.update(
+        """
+        INSERT INTO app.resume_uploads(
+          id, user_id, object_key, media_type, size_bytes, profile_version, created_at, state)
+        VALUES (?, ?, ?, 'application/pdf', 12, 1, ?, 'stored')
+        """,
+        UUID.randomUUID(),
+        richId,
+        "resume/" + richId + "/" + MARKER,
+        accounts.now());
+    db.update(
+        "INSERT INTO app.job_actions(user_id, job_id, visibility) VALUES (?, 1, 'hidden')", richId);
     db.update(
         "UPDATE app.users SET totp_enabled_at=?, totp_secret_enc=? WHERE id=?",
         accounts.now(),

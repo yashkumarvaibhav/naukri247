@@ -707,9 +707,10 @@ test("AS-10 owner profile view enforces off state, masking, reason prompt, detai
   };
 
   let fetchedPaths: string[] = [];
+  const baseRead = reader(onRoutes);
   const trackingRead: AdminRead = async (path) => {
     fetchedPaths.push(path);
-    return onRoutes[path] ?? json({ code: "not_found" }, 404);
+    return baseRead(path);
   };
 
   const listPage = await decideAdmin({ section: "profiles", fragment: false, query: new URLSearchParams("id=42"), now: NOW, read: trackingRead });
