@@ -79,6 +79,10 @@ func rx(s string) *regexp.Regexp { return regexp.MustCompile(s) }
 var storageValidationTitle = rx(`(?i)\b(e?ssd|nand|nvme)\b.{0,45}\bvalidation\b|\bvalidation\b.{0,45}\b(e?ssd|nand|nvme)\b`)
 
 var titleRules = []titleRule{
+	{securityRoleTitle, "security"},
+	{cloudArchitectTitle, "solutions_architecture"},
+	{databaseEngineTitle, "backend"},
+	{aiRuntimeTitle, "ai_ml"},
 	{rx(`(?i)\b(back[- ]?end|server[- ]side)\b`), "backend"},
 	{rx(`(?i)\b(java|golang|node\.?js|python|kotlin|scala)\s+(developer|engineer)\b`), "backend"},
 	{rx(`(?i)\b(microservices|distributed systems|object storage|app platform)\b`), "backend"},
@@ -107,7 +111,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(sdet|qa engineer|quality assurance|test automation|automation testing|automation tester|software tester|test engineer|performance test|verification and validation|software v\s*&\s*v|\bv\s*&\s*v\b)\b|\bqa\b`), "qa_test"},
 	{rx(`(?i)\bfirmware test\b`), "qa_test"},
 	{rx(`(?i)\b(application security|appsec|security engineer|security architect|security analyst|cyber ?security|security compliance|penetration tester|pen tester|soc analyst|information security|infosec|network security|\bsiem\b|network and security)\b`), "security"},
-	{rx(`(?i)\b(it support|support engineer|help ?desk|service desk|technical support|desktop support|system administrator|sysadmin|database administrator|\bdba\b|business systems|information systems|enterprise systems|enterprise software|financial systems|finance systems|production support|application support|product support engineer|technical services engineer|technical solutions engineer|escalation engineer|network engineer|it operations|it infrastructure|it enterprise applications|\btse\b|salesforce|\bworkday\b|\bsap\b|servicenow|\brpa\b|uipath|ui path|\bis engineer\b)\b`), "it_systems"},
+	{rx(`(?i)\b(it support|support engineer|help ?desk|service desk|technical support|desktop support|system administrator|sysadmin|database administrator|\bdba\b|business systems|information systems|enterprise systems|enterprise software|financial systems|finance systems|production support|application support|product support engineer|technical services engineer|technical solutions engineer|escalation engineer|network engineer|network admin(?:istrator)?|it operations|it infrastructure|it enterprise applications|\btse\b|salesforce|\bworkday\b|\bsap\b|servicenow|\brpa\b|uipath|ui path|\bis engineer\b)\b`), "it_systems"},
 	{rx(`(?i)\b(systems? (?:engineer|analyst|administrator|admin|lead|architect|consultant|specialist)|system administrator)\b`), "it_systems"},
 	{rx(`(?i)\bit\b.{0,40}\boracle\b|\boracle\b.{0,30}\b(dba|database|administrator)\b`), "it_systems"},
 	{rx(`(?i)\b(architect|engineer|consultant|specialist|lead|developer|analyst|administrator)\b.{0,70}\b(hr|human resources|finance|financial)\s+applications?\b`), "it_systems"},
@@ -122,7 +126,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(engineering manager|director of engineering|head of engineering|vp of engineering|chief technology officer|\bcto\b|software manager|java manager)\b`), "engineering_management"},
 	{rx(`(?i)\b(manager|director|head)\b.{0,40}\bsoftware engineering\b|\bsoftware engineering\b.{0,40}\b(manager|director|head)\b`), "engineering_management"},
 	{rx(`(?i)\bhead of\b.{0,40}\bengineering\b|\bcloud\b.{0,50}\b(leader|head|director)\b`), "engineering_management"},
-	{rx(`(?i)\b(solutions? architect|enterprise architect|technical architect|cloud architect|software architect|integration architect|it architect|enterprise architecture|ai solutions architect)\b`), "solutions_architecture"},
+	{rx(`(?i)\b(solutions? architect|enterprise architect|technical architect|cloud architect|software architect|integration architect|it architect|enterprise architecture|platform architect|ai solutions architect)\b`), "solutions_architecture"},
 	{rx(`(?i)\b(lead|principal|staff|it|software|cloud|data|solution|solutions|integration|enterprise|technical|application|systems)\s+architect\b`), "solutions_architecture"},
 	{rx(`(?i)\b(technical writer|technical writing|documentation engineer|developer advocate|community engineer|devrel)\b`), "devrel_techwriting"},
 	{rx(`(?i)\b(software (engineer|developer|development|technology)|application development|member of technical staff|\bmts\b|\bsde\b|\bswe\b|programmer|technical lead|tech lead|principal engineer|\bdeveloper\b)\b`), "software_general"},
@@ -138,7 +142,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\bfpga\b`), "fpga"},
 	{rx(`(?i)\b(firmware|embedded)\b`), "embedded_firmware"},
 	{rx(`(?i)\b(pcb|board design|board level|signal integrity|power integrity|power delivery|power electronics|electronics design|hardware design|schematic capture)\b|\bhw eng`), "board_hardware"},
-	{rx(`(?i)\b(semiconductor|tcad|yield engineer|process integration|ic packag(?:e|ing))\b`), "semiconductor_process"},
+	{rx(`(?i)\b(semiconductor|tcad|yield engineer(?:ing)?|yield\s*[/&-]\s*integration|process integration|ic packag(?:e|ing))\b`), "semiconductor_process"},
 	{rx(`(?i)\beda\b|\bcad engineer\b|\bcad methodology\b|\bdesign methodology\b|\bpdk\b`), "cad_eda"},
 	{rx(`(?i)\bpdk\b`), "semiconductor_process"},
 	{rx(`(?i)\b(hardware engineer|electronics engineer)\b`), "hardware_general"},
@@ -170,7 +174,7 @@ var excluded = rx(`(?i)\b(` +
 // hardDept drops even when the department also says "engineering" (sales engineering).
 var hardDept = rx(`(?i)\b(sales|marketing|finance|legal|human resources|\bhr\b|recruit|talent|accounting|clinical|medical|pharmac|audit|banking|manufacturing services)\b`)
 
-var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory|facilities|communications?|commercial|operations|administration)\b`)
+var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory|facilities|communications?|commercial|operations|administration|fulfill?ment|actuarial|underwriting)\b`)
 
 var deptRules = []titleRule{
 	{rx(`(?i)\b(security|infosec|cyber)\b`), "security"},
@@ -252,11 +256,15 @@ func dictionary() *skills.Dictionary {
 // duties and mandatory qualifications. A weak department label is supporting
 // evidence and cannot admit a posting by itself.
 func Classify(title, department, plain string) Decision {
-	return ClassifyWithBoilerplate(title, department, plain, nil)
+	return classify(title, department, plain, nil, strings.TrimSpace(plain) != "")
 }
 
-// ClassifyWithBoilerplate uses an employer cohort when one is available.
+// ClassifyWithBoilerplate decides an observed posting, including an empty JD.
 func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boilerplate) Decision {
+	return classify(title, department, plain, boilerplate, true)
+}
+
+func classify(title, department, plain string, boilerplate jd.Boilerplate, observed bool) Decision {
 	title = strings.TrimSpace(title)
 	department = strings.TrimSpace(department)
 	support := departmentSupportLabels(department)
@@ -267,30 +275,41 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 	if decided && !d.Keep && !d.NeedsJD {
 		return finish(d)
 	}
-	hasDescription := strings.TrimSpace(plain) != ""
 	s := jd.Split(boilerplate.Remove(plain))
 	text, duties := s.SkillText(), s.RoleText()
-	if d.NeedsJD {
-		if hasDescription {
+	if observed {
+		if powerEquipmentWork.MatchString(duties) && !coreEngineeringTitle.MatchString(title) && !hasHardwareRole(d.Subdomains) {
+			return finish(Decision{Stage: StageJD, DropReason: "contrary_duties", DepartmentSupport: support})
+		}
+		if d.NeedsJD && commercialTitle.MatchString(title) {
 			d = commercialEngineeringDecision(title, s)
+			d.DepartmentSupport = support
+			return finish(d)
+		}
+		if !decided || d.Weak || d.NeedsJD {
+			if detailed, ok := dutyDecision(title, duties); ok {
+				detailed.DepartmentSupport = support
+				return finish(detailed)
+			}
+		}
+	}
+	if d.NeedsJD {
+		if observed {
+			d = Decision{Stage: StageTitle, DropReason: "excluded"}
 		}
 		d.DepartmentSupport = support
 		return finish(d)
 	}
-	if !decided || d.Weak {
-		if detailed, ok := dutyDecision(title, duties); ok {
-			detailed.DepartmentSupport = support
-			return finish(detailed)
-		}
-	}
 	if decided {
 		d.DepartmentSupport = support
-		if d.Weak && !hasDescription {
+		if d.Weak && !observed {
 			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 		}
 		d = overturnWeak(d, duties)
 		if d.Keep && d.Weak && !corroboratingWork(duties) && !technicalDeliveryWork.MatchString(duties) {
-			d = Decision{Stage: StageJD, DropReason: "uncorroborated_title", DepartmentSupport: support}
+			d = unsureFrom(title, department, text)
+			d.DepartmentSupport = support
+			return finish(d)
 		}
 		d = refine(d, text)
 		if d.Weak && len(d.Added) > 0 {
@@ -302,8 +321,12 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 	if d, ok := fromDepartment(department); ok {
 		d.DepartmentSupport = support
 		if !d.Keep {
-			if !hasDescription && businessAnalyticsTitle.MatchString(title) && strongAnalyticsTitle.MatchString(title) && !nonITDepartment.MatchString(department) {
+			if !observed {
 				return finish(Decision{NeedsJD: true, DepartmentSupport: support})
+			}
+			if supported := fromJD(title, department, text, duties); supported.Keep && !supported.Unsure {
+				supported.DepartmentSupport = support
+				return finish(supported)
 			}
 			return finish(d)
 		}
@@ -311,13 +334,10 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 		d = overturnWeak(d, duties)
 		return finish(refine(d, text))
 	}
-	if !hasDescription {
+	if !observed {
 		return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 	}
-	if text == "" {
-		return finish(Decision{Stage: StageJD, DropReason: "no_role_evidence", DepartmentSupport: support})
-	}
-	d = fromJD(text)
+	d = fromJD(title, department, text, duties)
 	d.DepartmentSupport = support
 	d.Weak = d.Keep
 	return finish(overturnWeak(d, duties))
@@ -325,7 +345,7 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 
 var physicalTradeTitle = rx(`(?i)\b(physical security|security guard|\bgsoc\b)\b`)
 
-var contraryDuty = rx(`(?i)\b(patients?|bedside|nursing care|pharmacy dispensing|clinical (?:care|consultation|practice)|insulation|pipe ?fitter|\bfitter\b|aerodynamic|cfd annotation|data annotation|physical security|security guard|badge access|cctv|closed[- ]circuit|\bgsoc\b|debt collection|collections consulting|merchant settlement|settlement operations|payment operations)\b`)
+var contraryDuty = rx(`(?i)\b(patient (?:care|counsell?ing|intake)|treat(?:ing)? patients|bedside|nursing care|pharmacy dispensing|clinical (?:care|consultation|practice)|insulation|pipe ?fitter|\bfitter\b|aerodynamic|cfd annotation|data annotation|physical security|security guard|badge access|cctv|closed[- ]circuit|\bgsoc\b|debt collection|collections consulting|merchant settlement|settlement operations|payment operations)\b`)
 
 func fromTitle(title, department string) (Decision, bool) {
 	switch {
@@ -333,7 +353,7 @@ func fromTitle(title, department string) (Decision, bool) {
 		return Decision{Stage: StageTitle, DropReason: "gig"}, true
 	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title) && supportDeskTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "language_support_desk"}, true
-	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
+	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechOccupation.MatchString(title) && !coreEngineeringTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if commercialTitle.MatchString(title) {
@@ -352,6 +372,9 @@ func fromTitle(title, department string) (Decision, bool) {
 		return kept(StageTitle, roles, false), true
 	}
 	if excluded.MatchString(title) && !strongAnalyticsTitle.MatchString(title) {
+		if industrialContext.MatchString(title) && technicalLeadershipTitle.MatchString(title) {
+			return Decision{NeedsJD: true}, true
+		}
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if additionalExcluded.MatchString(title) && !businessAnalyticsTitle.MatchString(title) && !dutyDependentTitle.MatchString(title) {
@@ -475,16 +498,35 @@ func departmentSupportLabels(department string) []string {
 	return out
 }
 
-func fromJD(text string) Decision {
+func fromJD(title, department, text, duties string) Decision {
 	distinct, count, non := signals(text)
+	if hasContraryWork(duties) && !credibleTechWork(duties) {
+		return Decision{Stage: StageJD, DropReason: "contrary_duties"}
+	}
 	if distinct < 3 || distinct <= non {
-		return Decision{Stage: StageJD, DropReason: "jd_not_tech"}
+		return unsureRole(title, department, count)
 	}
 	subs := subsFrom(count)
 	if len(subs) == 0 {
 		subs = []string{fallbackFrom(count)}
 	}
 	return kept(StageJD, subs, false)
+}
+
+func unsureFrom(title, department, text string) Decision {
+	_, count, _ := signals(text)
+	return unsureRole(title, department, count)
+}
+
+func unsureRole(title, department string, count map[string]int) Decision {
+	sub := fallbackFrom(count)
+	if hardwareContext.MatchString(title + " " + department) {
+		sub = "hardware_general"
+	}
+	d := kept(StageJD, []string{sub}, true)
+	d.Weak = true
+	d.Reason = "insufficient_role_evidence"
+	return d
 }
 
 // supportingTool is a generic or preferred tool. It can support a real duty,
@@ -498,10 +540,10 @@ func overturnWeak(d Decision, text string) Decision {
 	if !d.Keep || !d.Weak {
 		return d
 	}
-	if text == "" || !contraryDuty.MatchString(text) {
+	if !hasContraryWork(text) {
 		return d
 	}
-	if corroboratingWork(text) {
+	if credibleTechWork(text) {
 		return d
 	}
 	return Decision{
@@ -911,7 +953,7 @@ func finish(d Decision) Decision {
 		switch {
 		case d.DropReason == "contrary_duties":
 			d.EvidenceStrength = "contrary"
-		case d.NeedsJD:
+		case d.NeedsJD || d.Unsure:
 			d.EvidenceStrength = "weak"
 		case d.Keep && !d.Weak && d.Stage == StageTitle:
 			d.EvidenceStrength = "strong"

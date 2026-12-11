@@ -17,11 +17,17 @@ func TestReclassifyPreviewAndPlan(t *testing.T) {
 	}
 	body := "The enterprise platform applies Java, Terraform and Kubernetes in infrastructure spanning the entire customer fleet across many regions."
 	var postings []Posting
-	for i, title := range []string{"Operations Coordinator", "Backend Engineer", "ASIC Engineer"} {
+	for i, title := range []string{"Operations Coordinator", "Backend Engineer", "ASIC Engineer", "Specialist"} {
 		id := fmt.Sprint(i + 1)
 		p := sample(id, "https://preview.test/jobs/"+id, "REQ-"+id)
 		p.ApplyNorm, p.Title = p.ApplyURL, title
 		p.Plain = body + "\n\nThis posting is for " + title + "."
+		if i == 0 {
+			p.Plain += "\nResponsibilities\nProcess invoices and reconcile the general ledger."
+		}
+		if i == 3 {
+			p.Plain = ""
+		}
 		postings = append(postings, p)
 	}
 	if _, err := s.ApplyBoard(ctx, ApplyInput{
@@ -60,17 +66,18 @@ func TestReclassifyPreviewAndPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Dropped != 1 || r.Relabeled != 2 || r.before.jobs != 3 || r.after.jobs != 2 ||
-		r.after.domains["hardware_electronics"] != 1 || r.after.causes["drop/jd_not_tech"] != 1 {
+	if r.Dropped != 1 || r.Relabeled != 3 || r.before.jobs != 4 || r.after.jobs != 3 ||
+		r.after.domains["hardware_electronics"] != 1 || r.after.causes["drop/contrary_duties"] != 1 || r.after.causes["insufficient_role_evidence"] != 1 {
 		t.Fatalf("%+v\n%s", r, r.Format())
 	}
 	batches := r.Manifests(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC))
 	plan, err := s.PlanPublicationHolds(ctx, batches[0])
-	if err != nil || plan.Counts.Holds != 1 || plan.Counts.Relabels != 2 || plan.Counts.Missing != 0 {
+	if err != nil || plan.Counts.Holds != 1 || plan.Counts.Relabels != 3 || plan.Counts.Missing != 0 {
 		t.Fatalf("plan %+v, %v", plan, err)
 	}
-	if plan.Jobs[0].Reason != "jd_not_tech" || len(plan.Jobs[0].After.Domains) != 0 ||
-		!sameSet(plan.Jobs[2].After.Subdomains, []string{"asic_digital_design"}) {
+	if plan.Jobs[0].Reason != "contrary_duties" || len(plan.Jobs[0].After.Domains) != 0 ||
+		!sameSet(plan.Jobs[2].After.Subdomains, []string{"asic_digital_design"}) ||
+		plan.Jobs[3].Action != "relabel" || !plan.Jobs[3].After.Unsure {
 		t.Fatalf("plan differs from preview: %+v", plan.Jobs)
 	}
 	if before != snapshot() {

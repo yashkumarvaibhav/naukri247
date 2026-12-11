@@ -929,7 +929,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		listSignature := item.listSignature
 		info, seen := history.sources[p.SourceJobID]
 		// Detail can add a department or team the list did not have.
-		if plain != "" || d.NeedsJD {
+		if hasPlain {
 			dept := platform.JoinFields(p.Department, p.Team)
 			d = filter.ClassifyWithBoilerplate(p.Title, dept, plain, boilerplate)
 		}
@@ -1291,7 +1291,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 		}
 	}
 	plain := plainOf(p)
-	d = filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), plain)
+	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
 	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}

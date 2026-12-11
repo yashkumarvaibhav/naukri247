@@ -27,8 +27,11 @@ func commercialEngineeringDecision(title string, sections jd.Sections) Decision 
 			selling++
 		}
 	}
-	if engineering <= selling {
+	if selling > 0 && selling >= engineering {
 		return Decision{Stage: StageJD, DropReason: "no_core_engineering_duties"}
+	}
+	if engineering == 0 {
+		return unsureFrom(title, "", sections.SkillText())
 	}
 	subs := titleSubdomains(title)
 	if len(subs) == 0 {

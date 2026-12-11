@@ -1,0 +1,33 @@
+package filter
+
+var (
+	securityRoleTitle            = rx(`(?i)\b(?:threat (?:research(?:er|ing)?|hunt(?:er|ing)?|intelligence)|security (?:operations|incident respond(?:er|ing)|incident response|risk management|grc)|security\s*(?:and|&)\s*compliance|(?:technical|cyber) security consultant|vulnerability management|(?:mdr|soc) (?:analyst|engineer|lead|manager)|(?:lead|manager|head) (?:of )?(?:mdr|soc)|grc (?:engineer|analyst|specialist)|(?:engineer|analyst)\s*[-–,:]\s*grc)\b`)
+	cloudArchitectTitle          = rx(`(?i)\barchitect\b.{0,22}\b(?:cloud (?:technolog(?:y|ies)|infrastructure|platforms?)|platform engineering)\b|\b(?:cloud|platform) (?:solutions? )?architect\b`)
+	databaseEngineTitle          = rx(`(?i)\b(?:distributed databases?|database engines?|distributed storage|storage systems?)\b.{0,30}\b(?:engineer|developer|architect)\b|\b(?:engineer|developer|architect)\b.{0,28}\b(?:distributed databases?|database engines?|distributed storage|storage systems?)\b`)
+	aiRuntimeTitle               = rx(`(?i)\b(?:agent(?:ic)?|llm|model inference) (?:runtime|serving) (?:engineer|developer|architect)|ai[- ]native (?:builder|architect)\b`)
+	hardwareContext              = rx(`(?i)\b(hardware|electronics|silicon|semiconductor|chip|vlsi|electrical engineer(?:ing)?|thermal)\b`)
+	nonTechOccupation            = rx(`(?i)\b(?:trainer|training (?:consultant|instructor|specialist)|faculty|instructor|teacher|tutor|learning[- ]experience\s*[-–]?\s*designer|instructional designer|content creator|(?:proposal|bid) (?:technical )?writer|admissions? counsell?or|unpaid (?:intern|volunteer)|volunteer(?:ing)?|biostatisticians?|mechanical test engineer)\b`)
+	powerEquipmentWork           = rx(`(?i)\b(?:hvdc (?:projects?|solution line|converter stations?|transmission)|ehv substations?|type test(?:ing)?\b[^.!?\n]{0,65}\b(?:grid automation|switchgear|transformers?|protection relays?)|(?:grid automation|switchgear|transformers?|protection relays?)\b[^.!?\n]{0,65}\btype test(?:ing)?)\b`)
+	physicalTestWork             = rx(`(?i)\b(?:wind tunnel|aero[- ]?thermal|cfd|thermal (?:analysis|simulation|modelling|modeling)|mechanical (?:test|assembly|design))\b`)
+	channelPartners              = rx(`(?i)\b(?:channel partners?|resellers?|distributors?)\b`)
+	channelSalesResponsibilities = rx(`(?i)\b(?:rfps?|rfqs?|sales pipeline|opportunity management|pre[- ]?sales|win (?:deals|switching|wireless)|bids and documentation)\b`)
+	industrialContext            = rx(`(?i)\b(?:manufacturing|supply chain|warehouse|logistics)\b`)
+	technicalLeadershipTitle     = rx(`(?i)\b(?:(?:principal|staff|lead) engineer|technical (?:lead|architect))\b`)
+	enterpriseBuildWork          = rx(`(?i)\b(?:design|implement|integrat|develop|architect)\w*\b[^.!?\n]{0,95}\b(?:erp|mes|enterprise (?:applications?|systems?)|integration architecture|middleware|business systems|software)\b`)
+	technicalInternTitle         = rx(`(?i)\b(?:intern(?:ship)?\b.{0,35}\b(?:research|technology|computer science)|(?:research|technology|computer science)\b.{0,25}\bintern(?:ship)?)\b`)
+	computerScienceResearch      = rx(`(?i)\b(?:computer science|computer engineering|machine learning|artificial intelligence|software development|computational (?:imaging|graphics))\b`)
+	nonTechWork                  = rx(`(?i)\b(?:accounts? payable|general ledger|(?:review|process|adjudicat)\w* (?:insurance )?claims|(?:verify|match|process|post)\w* invoices?|clinical trials?|lab protocols?|(?:financial|statutory) (?:statements?|filings?)|(?:tax|audit) (?:filings?|reports?)|(?:ifrs|gaap|kyc|aml)|(?:conduct|handle|perform|carry out)\w*\s+(?:portfolio monitoring|customer outreach|procurement|supplier negotiations?)|industrial insulation|program enrollment|(?:prepare|write|develop)\w*\s+(?:training materials|course content|sales proposals)|deliver\w* (?:classroom|remote) train\w*|drug (?:discovery|development) assays?)\b`)
+)
+
+func hasContraryWork(duties string) bool {
+	return contraryDuty.MatchString(duties) || nonTechWork.MatchString(duties) ||
+		sellingDuty.MatchString(duties) || channelSalesWork(duties)
+}
+
+func channelSalesWork(duties string) bool {
+	return channelPartners.MatchString(duties) && channelSalesResponsibilities.MatchString(duties)
+}
+
+func credibleTechWork(duties string) bool {
+	return engineeringDuty.MatchString(duties) || enterpriseBuildWork.MatchString(duties) || corroboratingWork(duties)
+}

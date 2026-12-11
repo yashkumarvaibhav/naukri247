@@ -46,7 +46,7 @@ func TestClassificationIgnoresEmployerCohortAndRepeatedPhrases(t *testing.T) {
 		t.Fatalf("two postings accidentally met the three-posting threshold: %+v", got)
 	}
 	stored.Observe(intro)
-	if got := ClassifyWithBoilerplate("Specialist", "Technology", intro, stored); got.Keep {
+	if got := ClassifyWithBoilerplate("Specialist", "Technology", intro, stored); !got.Keep || !got.Unsure {
 		t.Fatalf("repeated employer paragraph decided relevance: %+v", got)
 	}
 	for _, body := range []string{"Experience with microservices. Microservices. Microservices.", "Experience with PCB. PCB. PCB."} {

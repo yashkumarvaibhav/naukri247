@@ -55,12 +55,14 @@ func hasHardwareRole(roles []string) bool {
 
 func dutyDecision(title, duties string) (Decision, bool) {
 	switch {
+	case weakTitle.MatchString(title) && channelSalesWork(duties):
+		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
 	case electricalTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		if boardDesignWork.MatchString(duties) && electronicsContext.MatchString(duties) &&
 			!manufacturingWork.MatchString(duties) {
 			return kept(StageJD, []string{"board_hardware"}, false), true
 		}
-		if duties != "" {
+		if manufacturingWork.MatchString(duties) || physicalSystemsWork.MatchString(duties) || physicalTestWork.MatchString(duties) {
 			return Decision{Stage: StageJD, DropReason: "non_electronics_duties"}, true
 		}
 	case weakTitle.MatchString(title) && physicalSystemsWork.MatchString(duties):
@@ -86,10 +88,11 @@ func dutyDecision(title, duties string) (Decision, bool) {
 		return kept(StageJD, []string{"product_management"}, false), true
 	}
 
-	if dutyDependentTitle.MatchString(title) {
-		if duties != "" {
-			return Decision{Stage: StageJD, DropReason: "jd_not_tech"}, true
-		}
+	if enterpriseBuildWork.MatchString(duties) && (industrialContext.MatchString(title) || weakTitle.MatchString(title)) {
+		return kept(StageJD, []string{"it_systems"}, false), true
+	}
+	if technicalInternTitle.MatchString(title) && (computerScienceResearch.MatchString(duties) || engineeringDuty.MatchString(duties)) {
+		return kept(StageJD, []string{"software_general"}, false), true
 	}
 	if labResearch.MatchString(title) && mlWork.MatchString(duties) {
 		return kept(StageJD, []string{"ai_ml"}, false), true
