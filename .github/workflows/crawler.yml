@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache-dependency-path: crawler/go.sum
       - name: install linters
         run: |
@@ -53,11 +53,11 @@ jobs:
       - name: test
         run: go test -race ./...
       - name: classifier benchmark
-        run: go test -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures)$' ./internal/filter
+        run: go test -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestRelevanceAuditRegressions)$' ./internal/filter
       - name: extraction sample
         run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
-      - name: company calibration timings
-        run: go test -count=1 -v -run '^TestCompanyLadderCost$' ./internal/store
+      - name: publication preview and company calibration
+        run: go test -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan)$' ./internal/store
       - name: build linux/amd64
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
       - name: build linux/arm64

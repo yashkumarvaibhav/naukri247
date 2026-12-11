@@ -45,7 +45,7 @@ func main() {
 	case "reextract":
 		os.Exit(runReextract(os.Args[2:]))
 	case "reclassify":
-		os.Exit(runReclassify())
+		os.Exit(runReclassify(os.Args[2:]))
 	case "publication-holds":
 		os.Exit(runPublicationHolds(os.Args[2:]))
 	case "seeds":
@@ -67,7 +67,7 @@ func usage() {
   naukri247 stats
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
-  naukri247 reclassify
+  naukri247 reclassify [--dry-run --manifest-out PATH]
   naukri247 publication-holds plan|apply|rollback --manifest PATH | --batch ID
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
@@ -143,7 +143,7 @@ func runReextract(args []string) int {
 	fmt.Printf("reextract version=%d dry_run=%t scanned=%d eligible=%d updated=%d\n",
 		extract.Version, *dryRun, result.Scanned, result.Eligible, result.Updated)
 	if *dryRun {
-		fmt.Print(result.Before.Format("before"), result.After.Format("after"))
+		fmt.Print(result.Before.Format("before"), result.After.Format("after"), result.FormatSkillChanges())
 	}
 	if *calibrationReport {
 		fmt.Print(result.FormatCalibration())
@@ -151,14 +151,41 @@ func runReextract(args []string) int {
 	return 0
 }
 
-func runReclassify() int {
+func runReclassify(args []string) int {
+	fs := flag.NewFlagSet("reclassify", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "preview changes to the published catalog")
+	manifestOut := fs.String("manifest-out", "", "path for the publication-holds plan input")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 || *dryRun != (*manifestOut != "") {
+		fmt.Fprintln(os.Stderr, "--dry-run and --manifest-out PATH must be used together")
+		return 2
+	}
 	_, st, err := openDB()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
 	defer st.Close()
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *dryRun {
+		preview, err := st.PreviewReclassify(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "reclassify preview failed:", err)
+			return 1
+		}
+		if err := writeReclassifyManifests(*manifestOut, preview.Manifests(time.Now()), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "write reclassify manifests:", err)
+			return 1
+		}
+		fmt.Print(preview.Format())
+		return 0
+	}
 	if err := st.Migrate(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "migrate failed")
 		return 1

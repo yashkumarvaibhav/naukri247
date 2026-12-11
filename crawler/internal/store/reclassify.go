@@ -93,7 +93,7 @@ func (s *Store) ReclassifyTech(ctx context.Context) (ReclassResult, error) {
 	rows.Close()
 	var deleteIDs []int64
 	for _, row := range jobs {
-		d := filter.Classify(row.title, platform.JoinFields(row.department, row.team), gunzipText(row.desc))
+		d := filter.ClassifyWithBoilerplate(row.title, platform.JoinFields(row.department, row.team), gunzipText(row.desc), nil)
 		if d.NeedsJD || !d.Keep {
 			deleteIDs = append(deleteIDs, row.id)
 			continue

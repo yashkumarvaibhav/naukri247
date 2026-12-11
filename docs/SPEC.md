@@ -472,13 +472,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `docs/TAXONOMY.md`: distinct dictionary skills and domain signals in the requirements vs non-tech signals), and
   sub-domains are refined from strong JD signals. Scope comes from the main duties and mandatory qualifications.
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
-  is supporting evidence and cannot admit an ambiguous title by itself. An ambiguous title needs corroborating
-  description evidence. Clear contrary duties overturn a weak keep. Generic or preferred tools, including
+  supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
+  `tech_unsure` with the appropriate general sub-domain. A hide requires an exclusion family, gig evidence,
+  contrary duties, or a non-tech department without technical duties. Customer-facing technical deployment,
+  integration and support are in scope. Industry terms and customer relationships alone cannot establish
+  contrary duties for an engineering or technical role. Generic or preferred tools, including
   Python, SQL, NumPy, and pandas, do not outvote those duties. Each decision records a reason and an
   evidence strength and, when the posting is refetched, writes `details.role_evidence` (version 1) with
   primary, co-primary, and secondary role labels for Stage 2. A missing object means the stored flat
   `subdomains[]` are legacy lower-confidence evidence; this rollout does not backfill them and does not use
-  the destructive `reclassify` command. `unsure` only when title, department and JD all fail to decide.
+  the destructive `reclassify` command.
   **Quality bar:** on the hand-labelled benchmark
   `crawler/internal/filter/testdata/labeled_titles.csv`: keep/drop precision ≥ 95% and recall ≥ 95%, domain accuracy
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. The same bar

@@ -5873,7 +5873,7 @@
       "Aliases": null
     },
     {
-      "Name": "Understand",
+      "Name": "Lizard",
       "Category": "tools",
       "Aliases": null
     },
@@ -5900,7 +5900,7 @@
       "Aliases": null
     },
     {
-      "Name": "Lizard",
+      "Name": "cloc",
       "Category": "tools",
       "Aliases": null
     },
@@ -5925,7 +5925,7 @@
       "Aliases": null
     },
     {
-      "Name": "cloc",
+      "Name": "scc",
       "Category": "tools",
       "Aliases": null
     },
@@ -5950,7 +5950,7 @@
       "Aliases": null
     },
     {
-      "Name": "scc",
+      "Name": "tokei",
       "Category": "tools",
       "Aliases": null
     },
@@ -5980,7 +5980,7 @@
       "Aliases": null
     },
     {
-      "Name": "tokei",
+      "Name": "sccache",
       "Category": "tools",
       "Aliases": null
     },
@@ -6010,7 +6010,7 @@
       "Aliases": null
     },
     {
-      "Name": "sccache",
+      "Name": "ccache",
       "Category": "tools",
       "Aliases": null
     },
@@ -6040,7 +6040,7 @@
       "Aliases": null
     },
     {
-      "Name": "ccache",
+      "Name": "distcc",
       "Category": "tools",
       "Aliases": null
     },
@@ -6070,7 +6070,7 @@
       "Aliases": null
     },
     {
-      "Name": "distcc",
+      "Name": "icecream",
       "Category": "tools",
       "Aliases": null
     },
@@ -6100,7 +6100,7 @@
       "Aliases": null
     },
     {
-      "Name": "icecream",
+      "Name": "Bazel remote cache",
       "Category": "tools",
       "Aliases": null
     },
@@ -6125,7 +6125,7 @@
       "Aliases": null
     },
     {
-      "Name": "Bazel remote cache",
+      "Name": "Gradle build cache",
       "Category": "tools",
       "Aliases": null
     },
@@ -6155,7 +6155,7 @@
       "Aliases": null
     },
     {
-      "Name": "Gradle build cache",
+      "Name": "Turborepo remote cache",
       "Category": "tools",
       "Aliases": null
     },
@@ -6180,7 +6180,7 @@
       "Aliases": null
     },
     {
-      "Name": "Turborepo remote cache",
+      "Name": "NX Cloud",
       "Category": "tools",
       "Aliases": null
     },
@@ -6210,7 +6210,7 @@
       "Aliases": null
     },
     {
-      "Name": "NX Cloud",
+      "Name": "Vercel",
       "Category": "tools",
       "Aliases": null
     },
@@ -6235,7 +6235,7 @@
       "Aliases": null
     },
     {
-      "Name": "Vercel",
+      "Name": "Netlify",
       "Category": "tools",
       "Aliases": null
     },
@@ -6265,7 +6265,7 @@
       "Aliases": null
     },
     {
-      "Name": "Netlify",
+      "Name": "Cloudflare Pages",
       "Category": "tools",
       "Aliases": null
     },
@@ -6295,7 +6295,7 @@
       "Aliases": null
     },
     {
-      "Name": "Cloudflare Pages",
+      "Name": "Cloudflare Workers",
       "Category": "tools",
       "Aliases": null
     },
@@ -6325,7 +6325,7 @@
       "Aliases": null
     },
     {
-      "Name": "Cloudflare Workers",
+      "Name": "Render",
       "Category": "tools",
       "Aliases": null
     },
@@ -6355,7 +6355,7 @@
       "Aliases": null
     },
     {
-      "Name": "Render",
+      "Name": "Fly.io",
       "Category": "tools",
       "Aliases": null
     },
@@ -6385,7 +6385,7 @@
       "Aliases": null
     },
     {
-      "Name": "Fly.io",
+      "Name": "Railway",
       "Category": "tools",
       "Aliases": null
     },
@@ -6415,7 +6415,7 @@
       "Aliases": null
     },
     {
-      "Name": "Railway",
+      "Name": "Heroku",
       "Category": "tools",
       "Aliases": null
     },
@@ -6445,7 +6445,7 @@
       "Aliases": null
     },
     {
-      "Name": "Heroku",
+      "Name": "DigitalOcean App Platform",
       "Category": "tools",
       "Aliases": null
     },
@@ -6475,7 +6475,7 @@
       "Aliases": null
     },
     {
-      "Name": "DigitalOcean App Platform",
+      "Name": "Platform.sh",
       "Category": "tools",
       "Aliases": null
     },
@@ -6500,7 +6500,7 @@
       "Aliases": null
     },
     {
-      "Name": "Platform.sh",
+      "Name": "Northflank",
       "Category": "tools",
       "Aliases": null
     },
@@ -6525,7 +6525,7 @@
       "Aliases": null
     },
     {
-      "Name": "Northflank",
+      "Name": "Coolify",
       "Category": "tools",
       "Aliases": null
     },
@@ -6555,7 +6555,7 @@
       "Aliases": null
     },
     {
-      "Name": "Coolify",
+      "Name": "CapRover",
       "Category": "tools",
       "Aliases": null
     },
@@ -6585,7 +6585,7 @@
       "Aliases": null
     },
     {
-      "Name": "CapRover",
+      "Name": "Dokku",
       "Category": "tools",
       "Aliases": null
     },
@@ -6615,7 +6615,7 @@
       "Aliases": null
     },
     {
-      "Name": "Dokku",
+      "Name": "Kamal",
       "Category": "tools",
       "Aliases": null
     },
@@ -6645,7 +6645,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kamal",
+      "Name": "Hatchbox",
       "Category": "tools",
       "Aliases": null
     },
@@ -6675,7 +6675,7 @@
       "Aliases": null
     },
     {
-      "Name": "Hatchbox",
+      "Name": "Forge",
       "Category": "tools",
       "Aliases": null
     },
@@ -6705,7 +6705,7 @@
       "Aliases": null
     },
     {
-      "Name": "Forge",
+      "Name": "Ploi",
       "Category": "tools",
       "Aliases": null
     },
@@ -6735,7 +6735,7 @@
       "Aliases": null
     },
     {
-      "Name": "Ploi",
+      "Name": "Laravel Vapor",
       "Category": "tools",
       "Aliases": null
     },
@@ -6765,7 +6765,7 @@
       "Aliases": null
     },
     {
-      "Name": "Laravel Vapor",
+      "Name": "GitHub Pages",
       "Category": "tools",
       "Aliases": null
     },
@@ -6795,7 +6795,7 @@
       "Aliases": null
     },
     {
-      "Name": "GitHub Pages",
+      "Name": "GitLab Pages",
       "Category": "tools",
       "Aliases": null
     },
@@ -6825,7 +6825,7 @@
       "Aliases": null
     },
     {
-      "Name": "GitLab Pages",
+      "Name": "SourceHut",
       "Category": "tools",
       "Aliases": null
     },
@@ -6855,7 +6855,7 @@
       "Aliases": null
     },
     {
-      "Name": "SourceHut",
+      "Name": "Codeberg",
       "Category": "tools",
       "Aliases": null
     },
@@ -6885,7 +6885,7 @@
       "Aliases": null
     },
     {
-      "Name": "Codeberg",
+      "Name": "Radicle",
       "Category": "tools",
       "Aliases": null
     },
@@ -6915,7 +6915,7 @@
       "Aliases": null
     },
     {
-      "Name": "Radicle",
+      "Name": "Jujutsu",
       "Category": "tools",
       "Aliases": null
     },
@@ -6945,7 +6945,7 @@
       "Aliases": null
     },
     {
-      "Name": "Jujutsu",
+      "Name": "Sapling",
       "Category": "tools",
       "Aliases": null
     },
@@ -6975,7 +6975,7 @@
       "Aliases": null
     },
     {
-      "Name": "Sapling",
+      "Name": "Fossil",
       "Category": "tools",
       "Aliases": null
     },
@@ -7005,7 +7005,7 @@
       "Aliases": null
     },
     {
-      "Name": "Fossil",
+      "Name": "Mercurial",
       "Category": "tools",
       "Aliases": null
     },
@@ -7035,7 +7035,7 @@
       "Aliases": null
     },
     {
-      "Name": "Mercurial",
+      "Name": "SVN",
       "Category": "tools",
       "Aliases": null
     },
@@ -7065,7 +7065,7 @@
       "Aliases": null
     },
     {
-      "Name": "SVN",
+      "Name": "Perforce",
       "Category": "tools",
       "Aliases": null
     },
@@ -7095,7 +7095,7 @@
       "Aliases": null
     },
     {
-      "Name": "Perforce",
+      "Name": "Plastic SCM",
       "Category": "tools",
       "Aliases": null
     },
@@ -7127,7 +7127,7 @@
       "Aliases": null
     },
     {
-      "Name": "Plastic SCM",
+      "Name": "Unity Version Control",
       "Category": "tools",
       "Aliases": null
     },
@@ -7157,7 +7157,7 @@
       "Aliases": null
     },
     {
-      "Name": "Unity Version Control",
+      "Name": "Git LFS",
       "Category": "tools",
       "Aliases": null
     },
@@ -7187,7 +7187,7 @@
       "Aliases": null
     },
     {
-      "Name": "Git LFS",
+      "Name": "Git Annex",
       "Category": "tools",
       "Aliases": null
     },
@@ -7217,7 +7217,7 @@
       "Aliases": null
     },
     {
-      "Name": "Git Annex",
+      "Name": "DVC",
       "Category": "tools",
       "Aliases": null
     },
@@ -7247,11 +7247,6 @@
       "Aliases": null
     },
     {
-      "Name": "DVC",
-      "Category": "tools",
-      "Aliases": null
-    },
-    {
       "Name": "BDA",
       "Category": "chips_electronics",
       "Aliases": null
@@ -7274,6 +7269,11 @@
     {
       "Name": "Azure SQL Database",
       "Category": "cloud",
+      "Aliases": null
+    },
+    {
+      "Name": "Pachyderm",
+      "Category": "tools",
       "Aliases": null
     },
     {
@@ -7302,7 +7302,7 @@
       "Aliases": null
     },
     {
-      "Name": "Pachyderm",
+      "Name": "Dolt",
       "Category": "tools",
       "Aliases": null
     },
@@ -7327,7 +7327,7 @@
       "Aliases": null
     },
     {
-      "Name": "Dolt",
+      "Name": "TerminusDB",
       "Category": "tools",
       "Aliases": null
     },
@@ -7357,7 +7357,7 @@
       "Aliases": null
     },
     {
-      "Name": "TerminusDB",
+      "Name": "Nessie",
       "Category": "tools",
       "Aliases": null
     },
@@ -7390,7 +7390,7 @@
       "Aliases": null
     },
     {
-      "Name": "Nessie",
+      "Name": "Iced",
       "Category": "tools",
       "Aliases": null
     },
@@ -7420,7 +7420,7 @@
       "Aliases": null
     },
     {
-      "Name": "Iced",
+      "Name": "Helix",
       "Category": "tools",
       "Aliases": null
     },
@@ -7450,7 +7450,7 @@
       "Aliases": null
     },
     {
-      "Name": "Helix",
+      "Name": "Kakoune",
       "Category": "tools",
       "Aliases": null
     },
@@ -7480,7 +7480,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kakoune",
+      "Name": "LunarVim",
       "Category": "tools",
       "Aliases": null
     },
@@ -7510,7 +7510,7 @@
       "Aliases": null
     },
     {
-      "Name": "LunarVim",
+      "Name": "AstroNvim",
       "Category": "tools",
       "Aliases": null
     },
@@ -7540,7 +7540,7 @@
       "Aliases": null
     },
     {
-      "Name": "AstroNvim",
+      "Name": "LazyVim",
       "Category": "tools",
       "Aliases": null
     },
@@ -7572,7 +7572,7 @@
       "Aliases": null
     },
     {
-      "Name": "LazyVim",
+      "Name": "NvChad",
       "Category": "tools",
       "Aliases": null
     },
@@ -7602,7 +7602,7 @@
       "Aliases": null
     },
     {
-      "Name": "NvChad",
+      "Name": "SpaceVim",
       "Category": "tools",
       "Aliases": null
     },
@@ -7632,7 +7632,7 @@
       "Aliases": null
     },
     {
-      "Name": "SpaceVim",
+      "Name": "Doom Emacs",
       "Category": "tools",
       "Aliases": null
     },
@@ -7662,7 +7662,7 @@
       "Aliases": null
     },
     {
-      "Name": "Doom Emacs",
+      "Name": "Spacemacs",
       "Category": "tools",
       "Aliases": null
     },
@@ -7692,7 +7692,7 @@
       "Aliases": null
     },
     {
-      "Name": "Spacemacs",
+      "Name": "JetBrains Gateway",
       "Category": "tools",
       "Aliases": null
     },
@@ -7722,7 +7722,7 @@
       "Aliases": null
     },
     {
-      "Name": "JetBrains Gateway",
+      "Name": "RustRover",
       "Category": "tools",
       "Aliases": null
     },
@@ -7752,7 +7752,7 @@
       "Aliases": null
     },
     {
-      "Name": "RustRover",
+      "Name": "Writerside",
       "Category": "tools",
       "Aliases": null
     },
@@ -7782,7 +7782,7 @@
       "Aliases": null
     },
     {
-      "Name": "Writerside",
+      "Name": "Qodana",
       "Category": "tools",
       "Aliases": null
     },
@@ -7807,7 +7807,7 @@
       "Aliases": null
     },
     {
-      "Name": "Qodana",
+      "Name": "YouTrack",
       "Category": "tools",
       "Aliases": null
     },
@@ -7832,7 +7832,7 @@
       "Aliases": null
     },
     {
-      "Name": "YouTrack",
+      "Name": "Upsource",
       "Category": "tools",
       "Aliases": null
     },
@@ -7862,7 +7862,7 @@
       "Aliases": null
     },
     {
-      "Name": "Upsource",
+      "Name": "Digma",
       "Category": "tools",
       "Aliases": null
     },
@@ -7892,7 +7892,7 @@
       "Aliases": null
     },
     {
-      "Name": "Digma",
+      "Name": "CodeScene",
       "Category": "tools",
       "Aliases": null
     },
@@ -7925,7 +7925,7 @@
       "Aliases": null
     },
     {
-      "Name": "CodeScene",
+      "Name": "Code Climate",
       "Category": "tools",
       "Aliases": null
     },
@@ -7955,7 +7955,7 @@
       "Aliases": null
     },
     {
-      "Name": "Code Climate",
+      "Name": "Codacy",
       "Category": "tools",
       "Aliases": null
     },
@@ -7985,7 +7985,7 @@
       "Aliases": null
     },
     {
-      "Name": "Codacy",
+      "Name": "DeepSource",
       "Category": "tools",
       "Aliases": null
     },
@@ -8015,7 +8015,7 @@
       "Aliases": null
     },
     {
-      "Name": "DeepSource",
+      "Name": "Reviewdog",
       "Category": "tools",
       "Aliases": null
     },
@@ -8045,7 +8045,7 @@
       "Aliases": null
     },
     {
-      "Name": "Reviewdog",
+      "Name": "Mergify",
       "Category": "tools",
       "Aliases": null
     },
@@ -8075,7 +8075,7 @@
       "Aliases": null
     },
     {
-      "Name": "Mergify",
+      "Name": "Graphite",
       "Category": "tools",
       "Aliases": null
     },
@@ -8105,7 +8105,7 @@
       "Aliases": null
     },
     {
-      "Name": "Graphite",
+      "Name": "Aviator",
       "Category": "tools",
       "Aliases": null
     },
@@ -8135,7 +8135,7 @@
       "Aliases": null
     },
     {
-      "Name": "Aviator",
+      "Name": "Trunk Merge",
       "Category": "tools",
       "Aliases": null
     },
@@ -8160,7 +8160,7 @@
       "Aliases": null
     },
     {
-      "Name": "Trunk Merge",
+      "Name": "GitHub Merge Queue",
       "Category": "tools",
       "Aliases": null
     },
@@ -8185,7 +8185,7 @@
       "Aliases": null
     },
     {
-      "Name": "GitHub Merge Queue",
+      "Name": "GitLab Merge Trains",
       "Category": "tools",
       "Aliases": null
     },
@@ -8210,7 +8210,7 @@
       "Aliases": null
     },
     {
-      "Name": "GitLab Merge Trains",
+      "Name": "Review Board",
       "Category": "tools",
       "Aliases": null
     },
@@ -8230,7 +8230,7 @@
       "Aliases": null
     },
     {
-      "Name": "Review Board",
+      "Name": "Crucible",
       "Category": "tools",
       "Aliases": null
     },
@@ -8250,7 +8250,7 @@
       "Aliases": null
     },
     {
-      "Name": "Crucible",
+      "Name": "FishEye",
       "Category": "tools",
       "Aliases": null
     },
@@ -8270,7 +8270,7 @@
       "Aliases": null
     },
     {
-      "Name": "FishEye",
+      "Name": "Collaborator",
       "Category": "tools",
       "Aliases": null
     },
@@ -8295,7 +8295,7 @@
       "Aliases": null
     },
     {
-      "Name": "Collaborator",
+      "Name": "RhodeCode",
       "Category": "tools",
       "Aliases": null
     },
@@ -8320,7 +8320,7 @@
       "Aliases": null
     },
     {
-      "Name": "RhodeCode",
+      "Name": "Kallithea",
       "Category": "tools",
       "Aliases": null
     },
@@ -8340,7 +8340,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kallithea",
+      "Name": "Allura",
       "Category": "tools",
       "Aliases": null
     },
@@ -8365,7 +8365,7 @@
       "Aliases": null
     },
     {
-      "Name": "Allura",
+      "Name": "Launchpad",
       "Category": "tools",
       "Aliases": null
     },
@@ -8390,7 +8390,7 @@
       "Aliases": null
     },
     {
-      "Name": "Launchpad",
+      "Name": "Savannah",
       "Category": "tools",
       "Aliases": null
     },
@@ -8410,7 +8410,7 @@
       "Aliases": null
     },
     {
-      "Name": "Savannah",
+      "Name": "SourceForge",
       "Category": "tools",
       "Aliases": null
     },
@@ -8430,7 +8430,7 @@
       "Aliases": null
     },
     {
-      "Name": "SourceForge",
+      "Name": "OSD",
       "Category": "tools",
       "Aliases": null
     },
@@ -8455,7 +8455,7 @@
       "Aliases": null
     },
     {
-      "Name": "OSD",
+      "Name": "Backstage",
       "Category": "tools",
       "Aliases": null
     },
@@ -8480,7 +8480,7 @@
       "Aliases": null
     },
     {
-      "Name": "Backstage",
+      "Name": "Port",
       "Category": "tools",
       "Aliases": null
     },
@@ -8505,7 +8505,7 @@
       "Aliases": null
     },
     {
-      "Name": "Port",
+      "Name": "Cortex IDP",
       "Category": "tools",
       "Aliases": null
     },
@@ -8530,7 +8530,7 @@
       "Aliases": null
     },
     {
-      "Name": "Cortex IDP",
+      "Name": "OpsLevel",
       "Category": "tools",
       "Aliases": null
     },
@@ -8555,7 +8555,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpsLevel",
+      "Name": "Roadie",
       "Category": "tools",
       "Aliases": null
     },
@@ -8580,7 +8580,7 @@
       "Aliases": null
     },
     {
-      "Name": "Roadie",
+      "Name": "Humanitec",
       "Category": "tools",
       "Aliases": null
     },
@@ -8605,7 +8605,7 @@
       "Aliases": null
     },
     {
-      "Name": "Humanitec",
+      "Name": "Mia-Platform",
       "Category": "tools",
       "Aliases": null
     },
@@ -8630,7 +8630,7 @@
       "Aliases": null
     },
     {
-      "Name": "Mia-Platform",
+      "Name": "Qovery",
       "Category": "tools",
       "Aliases": null
     },
@@ -8655,7 +8655,7 @@
       "Aliases": null
     },
     {
-      "Name": "Qovery",
+      "Name": "Garden.io",
       "Category": "tools",
       "Aliases": null
     },
@@ -8680,7 +8680,7 @@
       "Aliases": null
     },
     {
-      "Name": "Garden.io",
+      "Name": "Tilt.dev",
       "Category": "tools",
       "Aliases": null
     },
@@ -8705,7 +8705,7 @@
       "Aliases": null
     },
     {
-      "Name": "Tilt.dev",
+      "Name": "k9s",
       "Category": "tools",
       "Aliases": null
     },
@@ -8730,7 +8730,7 @@
       "Aliases": null
     },
     {
-      "Name": "k9s",
+      "Name": "OpenLens",
       "Category": "tools",
       "Aliases": null
     },
@@ -8755,7 +8755,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenLens",
+      "Name": "Headlamp",
       "Category": "tools",
       "Aliases": null
     },
@@ -8780,7 +8780,7 @@
       "Aliases": null
     },
     {
-      "Name": "Headlamp",
+      "Name": "Octant",
       "Category": "tools",
       "Aliases": null
     },
@@ -8805,7 +8805,7 @@
       "Aliases": null
     },
     {
-      "Name": "Octant",
+      "Name": "Kubevious",
       "Category": "tools",
       "Aliases": null
     },
@@ -8830,7 +8830,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kubevious",
+      "Name": "Kubescape",
       "Category": "tools",
       "Aliases": null
     },
@@ -8855,7 +8855,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kubescape",
+      "Name": "Popeye",
       "Category": "tools",
       "Aliases": null
     },
@@ -8880,7 +8880,7 @@
       "Aliases": null
     },
     {
-      "Name": "Popeye",
+      "Name": "kube-score",
       "Category": "tools",
       "Aliases": null
     },
@@ -8905,7 +8905,7 @@
       "Aliases": null
     },
     {
-      "Name": "kube-score",
+      "Name": "kube-linter",
       "Category": "tools",
       "Aliases": null
     },
@@ -8930,7 +8930,7 @@
       "Aliases": null
     },
     {
-      "Name": "kube-linter",
+      "Name": "Datree",
       "Category": "tools",
       "Aliases": null
     },
@@ -8955,7 +8955,7 @@
       "Aliases": null
     },
     {
-      "Name": "Datree",
+      "Name": "Polaris",
       "Category": "tools",
       "Aliases": null
     },
@@ -8980,7 +8980,7 @@
       "Aliases": null
     },
     {
-      "Name": "Polaris",
+      "Name": "Fairwinds",
       "Category": "tools",
       "Aliases": null
     },
@@ -9005,7 +9005,7 @@
       "Aliases": null
     },
     {
-      "Name": "Fairwinds",
+      "Name": "Goldilocks",
       "Category": "tools",
       "Aliases": null
     },
@@ -9030,7 +9030,7 @@
       "Aliases": null
     },
     {
-      "Name": "Goldilocks",
+      "Name": "Vertical Pod Autoscaler",
       "Category": "tools",
       "Aliases": null
     },
@@ -9050,7 +9050,7 @@
       "Aliases": null
     },
     {
-      "Name": "Vertical Pod Autoscaler",
+      "Name": "Horizontal Pod Autoscaler",
       "Category": "tools",
       "Aliases": null
     },
@@ -9075,7 +9075,7 @@
       "Aliases": null
     },
     {
-      "Name": "Horizontal Pod Autoscaler",
+      "Name": "KEDA",
       "Category": "tools",
       "Aliases": null
     },
@@ -9100,7 +9100,7 @@
       "Aliases": null
     },
     {
-      "Name": "KEDA",
+      "Name": "Knative",
       "Category": "tools",
       "Aliases": null
     },
@@ -9125,7 +9125,7 @@
       "Aliases": null
     },
     {
-      "Name": "Knative",
+      "Name": "Dapr",
       "Category": "tools",
       "Aliases": null
     },
@@ -9150,7 +9150,7 @@
       "Aliases": null
     },
     {
-      "Name": "Dapr",
+      "Name": "aws-controllers-k8s",
       "Category": "tools",
       "Aliases": null
     },
@@ -9175,7 +9175,7 @@
       "Aliases": null
     },
     {
-      "Name": "aws-controllers-k8s",
+      "Name": "azure-service-operator",
       "Category": "tools",
       "Aliases": null
     },
@@ -9200,7 +9200,7 @@
       "Aliases": null
     },
     {
-      "Name": "azure-service-operator",
+      "Name": "config-connector",
       "Category": "tools",
       "Aliases": null
     },
@@ -9220,7 +9220,7 @@
       "Aliases": null
     },
     {
-      "Name": "config-connector",
+      "Name": "external-dns",
       "Category": "tools",
       "Aliases": null
     },
@@ -9245,7 +9245,7 @@
       "Aliases": null
     },
     {
-      "Name": "external-dns",
+      "Name": "cert-manager",
       "Category": "tools",
       "Aliases": null
     },
@@ -9270,7 +9270,7 @@
       "Aliases": null
     },
     {
-      "Name": "cert-manager",
+      "Name": "ingress-nginx",
       "Category": "tools",
       "Aliases": null
     },
@@ -9295,7 +9295,7 @@
       "Aliases": null
     },
     {
-      "Name": "ingress-nginx",
+      "Name": "Contour",
       "Category": "tools",
       "Aliases": null
     },
@@ -9320,7 +9320,7 @@
       "Aliases": null
     },
     {
-      "Name": "Contour",
+      "Name": "HAProxy Ingress",
       "Category": "tools",
       "Aliases": null
     },
@@ -9340,7 +9340,7 @@
       "Aliases": null
     },
     {
-      "Name": "HAProxy Ingress",
+      "Name": "Calico",
       "Category": "tools",
       "Aliases": null
     },
@@ -9360,7 +9360,7 @@
       "Aliases": null
     },
     {
-      "Name": "Calico",
+      "Name": "Flannel",
       "Category": "tools",
       "Aliases": null
     },
@@ -9385,7 +9385,7 @@
       "Aliases": null
     },
     {
-      "Name": "Flannel",
+      "Name": "Weave Net",
       "Category": "tools",
       "Aliases": null
     },
@@ -9405,7 +9405,7 @@
       "Aliases": null
     },
     {
-      "Name": "Weave Net",
+      "Name": "Multus",
       "Category": "tools",
       "Aliases": null
     },
@@ -9425,7 +9425,7 @@
       "Aliases": null
     },
     {
-      "Name": "Multus",
+      "Name": "SR-IOV",
       "Category": "tools",
       "Aliases": null
     },
@@ -9450,7 +9450,7 @@
       "Aliases": null
     },
     {
-      "Name": "SR-IOV",
+      "Name": "MetalLB",
       "Category": "tools",
       "Aliases": null
     },
@@ -9475,7 +9475,7 @@
       "Aliases": null
     },
     {
-      "Name": "MetalLB",
+      "Name": "kube-vip",
       "Category": "tools",
       "Aliases": null
     },
@@ -9500,7 +9500,7 @@
       "Aliases": null
     },
     {
-      "Name": "kube-vip",
+      "Name": "Longhorn",
       "Category": "tools",
       "Aliases": null
     },
@@ -9525,7 +9525,7 @@
       "Aliases": null
     },
     {
-      "Name": "Longhorn",
+      "Name": "Rook",
       "Category": "tools",
       "Aliases": null
     },
@@ -9550,7 +9550,7 @@
       "Aliases": null
     },
     {
-      "Name": "Rook",
+      "Name": "Ceph",
       "Category": "tools",
       "Aliases": null
     },
@@ -9578,7 +9578,7 @@
       ]
     },
     {
-      "Name": "Ceph",
+      "Name": "OpenEBS",
       "Category": "tools",
       "Aliases": null
     },
@@ -9603,7 +9603,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenEBS",
+      "Name": "Portworx",
       "Category": "tools",
       "Aliases": null
     },
@@ -9628,7 +9628,7 @@
       "Aliases": null
     },
     {
-      "Name": "Portworx",
+      "Name": "StorageOS",
       "Category": "tools",
       "Aliases": null
     },
@@ -9648,7 +9648,7 @@
       "Aliases": null
     },
     {
-      "Name": "StorageOS",
+      "Name": "Linbit",
       "Category": "tools",
       "Aliases": null
     },
@@ -9668,7 +9668,7 @@
       "Aliases": null
     },
     {
-      "Name": "Linbit",
+      "Name": "DRBD",
       "Category": "tools",
       "Aliases": null
     },
@@ -9688,7 +9688,7 @@
       "Aliases": null
     },
     {
-      "Name": "DRBD",
+      "Name": "Velero",
       "Category": "tools",
       "Aliases": null
     },
@@ -9708,7 +9708,7 @@
       "Aliases": null
     },
     {
-      "Name": "Velero",
+      "Name": "Kasten",
       "Category": "tools",
       "Aliases": null
     },
@@ -9728,7 +9728,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kasten",
+      "Name": "Stash",
       "Category": "tools",
       "Aliases": null
     },
@@ -9748,7 +9748,7 @@
       "Aliases": null
     },
     {
-      "Name": "Stash",
+      "Name": "VolSync",
       "Category": "tools",
       "Aliases": null
     },
@@ -9768,7 +9768,7 @@
       "Aliases": null
     },
     {
-      "Name": "VolSync",
+      "Name": "Kanister",
       "Category": "tools",
       "Aliases": null
     },
@@ -9788,7 +9788,7 @@
       "Aliases": null
     },
     {
-      "Name": "Kanister",
+      "Name": "MinIO",
       "Category": "tools",
       "Aliases": null
     },
@@ -9808,7 +9808,7 @@
       "Aliases": null
     },
     {
-      "Name": "MinIO",
+      "Name": "SeaweedFS",
       "Category": "tools",
       "Aliases": null
     },
@@ -9828,7 +9828,7 @@
       "Aliases": null
     },
     {
-      "Name": "SeaweedFS",
+      "Name": "Ceph RGW",
       "Category": "tools",
       "Aliases": null
     },
@@ -9848,7 +9848,7 @@
       "Aliases": null
     },
     {
-      "Name": "Ceph RGW",
+      "Name": "OpenStack Swift",
       "Category": "tools",
       "Aliases": null
     },
@@ -9868,7 +9868,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Swift",
+      "Name": "OpenStack",
       "Category": "tools",
       "Aliases": null
     },
@@ -9888,7 +9888,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack",
+      "Name": "OpenStack Nova",
       "Category": "tools",
       "Aliases": null
     },
@@ -9903,7 +9903,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Nova",
+      "Name": "OpenStack Neutron",
       "Category": "tools",
       "Aliases": null
     },
@@ -9918,7 +9918,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Neutron",
+      "Name": "OpenStack Cinder",
       "Category": "tools",
       "Aliases": null
     },
@@ -9938,7 +9938,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Cinder",
+      "Name": "OpenStack Glance",
       "Category": "tools",
       "Aliases": null
     },
@@ -9958,7 +9958,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Glance",
+      "Name": "OpenStack Keystone",
       "Category": "tools",
       "Aliases": null
     },
@@ -9978,7 +9978,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Keystone",
+      "Name": "OpenStack Heat",
       "Category": "tools",
       "Aliases": null
     },
@@ -9998,7 +9998,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Heat",
+      "Name": "OpenStack Horizon",
       "Category": "tools",
       "Aliases": null
     },
@@ -10018,7 +10018,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Horizon",
+      "Name": "OpenStack Manila",
       "Category": "tools",
       "Aliases": null
     },
@@ -10038,7 +10038,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Manila",
+      "Name": "OpenStack Octavia",
       "Category": "tools",
       "Aliases": null
     },
@@ -10058,7 +10058,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Octavia",
+      "Name": "OpenStack Magnum",
       "Category": "tools",
       "Aliases": null
     },
@@ -10078,7 +10078,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Magnum",
+      "Name": "OpenStack Ironic",
       "Category": "tools",
       "Aliases": null
     },
@@ -10093,7 +10093,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Ironic",
+      "Name": "OpenStack Zun",
       "Category": "tools",
       "Aliases": null
     },
@@ -10113,7 +10113,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Zun",
+      "Name": "OpenStack Designate",
       "Category": "tools",
       "Aliases": null
     },
@@ -10133,7 +10133,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Designate",
+      "Name": "OpenStack Barbican",
       "Category": "tools",
       "Aliases": null
     },
@@ -10153,7 +10153,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Barbican",
+      "Name": "OpenStack Trove",
       "Category": "tools",
       "Aliases": null
     },
@@ -10168,7 +10168,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenStack Trove",
+      "Name": "CloudStack",
       "Category": "tools",
       "Aliases": null
     },
@@ -10183,7 +10183,7 @@
       "Aliases": null
     },
     {
-      "Name": "CloudStack",
+      "Name": "OpenNebula",
       "Category": "tools",
       "Aliases": null
     },
@@ -10198,7 +10198,7 @@
       "Aliases": null
     },
     {
-      "Name": "OpenNebula",
+      "Name": "Proxmox VE",
       "Category": "tools",
       "Aliases": null
     },
@@ -10218,7 +10218,7 @@
       "Aliases": null
     },
     {
-      "Name": "Proxmox VE",
+      "Name": "Harvester",
       "Category": "tools",
       "Aliases": null
     },
@@ -10238,7 +10238,7 @@
       "Aliases": null
     },
     {
-      "Name": "Harvester",
+      "Name": "KubeVirt",
       "Category": "tools",
       "Aliases": null
     },
@@ -10253,7 +10253,7 @@
       "Aliases": null
     },
     {
-      "Name": "KubeVirt",
+      "Name": "Virtink",
       "Category": "tools",
       "Aliases": null
     },
@@ -10273,7 +10273,7 @@
       "Aliases": null
     },
     {
-      "Name": "Virtink",
+      "Name": "nerdctl",
       "Category": "tools",
       "Aliases": null
     },
@@ -10293,7 +10293,7 @@
       "Aliases": null
     },
     {
-      "Name": "nerdctl",
+      "Name": "colima",
       "Category": "tools",
       "Aliases": null
     },
@@ -10313,7 +10313,7 @@
       "Aliases": null
     },
     {
-      "Name": "colima",
+      "Name": "Rancher Desktop",
       "Category": "tools",
       "Aliases": null
     },
@@ -10333,7 +10333,7 @@
       "Aliases": null
     },
     {
-      "Name": "Rancher Desktop",
+      "Name": "Docker Desktop",
       "Category": "tools",
       "Aliases": null
     },
@@ -10353,7 +10353,7 @@
       "Aliases": null
     },
     {
-      "Name": "Docker Desktop",
+      "Name": "Podman Desktop",
       "Category": "tools",
       "Aliases": null
     },
@@ -10373,7 +10373,7 @@
       "Aliases": null
     },
     {
-      "Name": "Podman Desktop",
+      "Name": "OrbStack",
       "Category": "tools",
       "Aliases": null
     },
@@ -10385,11 +10385,6 @@
     {
       "Name": "Google Cloud KMS",
       "Category": "cloud",
-      "Aliases": null
-    },
-    {
-      "Name": "OrbStack",
-      "Category": "tools",
       "Aliases": null
     },
     {
@@ -10660,6 +10655,11 @@
     {
       "Name": "Google Workflows",
       "Category": "cloud",
+      "Aliases": null
+    },
+    {
+      "Name": "Platform Designer",
+      "Category": "chips_electronics",
       "Aliases": null
     },
     {
@@ -10935,12 +10935,13 @@
   "source": "crawler/internal/skills.LoadExtraction().Skills()",
   "sources": {
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
+    "crawler/internal/skills/context.go": "e5aaf7ab8612ac1450c12728ebf4d1ebe264699ea3a4bdd20b1794393db7705f",
     "crawler/internal/skills/coverage.go": "4f037a56d20cb0dff63fe09f9aa1a99233c8c087eef07ad8b3609dc7be48c418",
     "crawler/internal/skills/extraction_catalog.go": "5d01abee0a162a4bf060874894ee55927e90f4d875733ba31a5c51871c8fb6f9",
-    "crawler/internal/skills/skills.go": "6d3d371c4191299a1eef481263abfbced5478591a1bb804c9d6f2d507ab3792a",
+    "crawler/internal/skills/skills.go": "6153525d4e96fe8147257454d6d49bb034899989798e1a19f417f7873c0e478d",
     "crawler/internal/skills/vocab_cloud.go": "1d9e76ddc08e52b706dc1782759e6cc8bd286c7cb006f17b47148f59e3ba75f1",
-    "crawler/internal/skills/vocab_rest.go": "636aff54776b73d4f68cf77490b9ada0bf9f72a463a7b826b2b1e264ef93d53e",
+    "crawler/internal/skills/vocab_rest.go": "521245c94b64159fcb9af15e64ff49c4a4ad23c6f88eb2f6544e55c0acb05333",
     "crawler/internal/skills/vocab_software.go": "244c977186f84f095a9b393b72225f2afb92d17109fba8626b684b8c25a9ed44",
-    "docs/TAXONOMY.md": "8a7c7dd037f6d26e1dff1344aaca878acd9c8a97e514a62d3852da30d26a7e4e"
+    "docs/TAXONOMY.md": "3c6ef092d2e819a996d7781f791b40e062f32207c5f84330abb601180e870c11"
   }
 }

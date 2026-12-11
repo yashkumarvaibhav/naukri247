@@ -3,6 +3,29 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## relevance-rules — 2026-12-11 (D-033, D-034, D-169)
+
+- **CR-6.** `crawler/internal/jd`, `filter/tech.go` and `filter/relevance.go` limit evidence to the
+  role, suppress repeated employer prose, require corroboration for weak titles and departments,
+  and apply the revised exclusion, electronics, AI/ML, gig, support and analytics rules.
+  Coverage includes `TestRelevanceDuties`, `TestClassificationIgnoresEmployerCohortAndRepeatedPhrases`,
+  the 354-row `TestLabeledBenchmark`, and the existing incident, neighbor and holdout suites.
+  `TestCommercialEngineeringTitleWaitsForDuties` and `TestWorkdayReadsMixedCommercialEngineeringDetail`
+  verify the mixed commercial title rule and the Workday detail fetch for JR103810.
+- **CR-6 audit fix.** `filter/scope_evidence.go` and `filter/tech.go` require affirmative non-tech
+  evidence for a hide. Sparse role evidence produces an unsure keep. The 39 labelled audit misses
+  run alongside the 28 second-audit cases in `TestRelevanceAuditRegressions`. The second fix protects
+  technical delivery for customers, separates freelance engineering from data gigs, and refines physical-work
+  exclusions. `TestCustomerTechnicalWorkAndScopeBoundaries` covers those decisions. The audit owner draws the
+  next hidden sample separately.
+- **CR-12.** `reclassify --dry-run --manifest-out` reads the visible catalog in one read-only
+  transaction and produces bounded publication-holds plan input. See `TestReclassifyPreviewAndPlan`,
+  `TestReclassifyManifestsRespectPlanLimit` and `TestReclassifyFilesUseHoldManifestFormat`.
+- **CR-7 / CR-16 / EX-F3.** Contextual aliases and extraction version 5 update skill detection.
+  `reextract --dry-run` reports the published-job count per reviewed skill before and after.
+  See `TestContextReviewedSkills` and `TestReextractReportsDictionaryChanges`.
+- [Implementation and audit report](reports/relevance-rules.md)
+
 ## admin-suite-crawler — AS-6 and AS-7
 
 - **AS-6.** Migration `032_admin_catalog_crawl.sql` adds job moderation, apply-link overrides, board

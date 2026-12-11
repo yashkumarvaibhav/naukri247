@@ -16,43 +16,63 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
      look in the responsibilities/requirements for **distinct skills from the skill dictionary** and for domain
      signals — software (Java, Python, React, AWS, Kubernetes, SQL…), chips/electronics (Verilog, SystemVerilog, UVM,
      STA, Cadence/Synopsys, PCB, Altium, firmware/RTOS…) — versus non-tech signals (patients, pharmacy, sales quotas,
-     IFRS/GAAP, KYC, lab protocols…). Keep only when the tech signals clearly win (e.g. ≥3 distinct tech skills in the
-     requirements); otherwise drop.
+     IFRS/GAAP, KYC, lab protocols…). A drop requires a clear excluded occupation, contrary work, gig evidence,
+     or a non-tech department without technical duties. Unheaded employer introductions and prose repeated
+     across at least three distinct postings from the employer are excluded from relevance evidence.
    - **Sub-domains** come from the title first, then department, then **strong JD signals** (≥2 skills of that
-     sub-domain's family in the requirements — never a single passing mention). Kept jobs always have their JD, so
-     clear-title jobs get refined too (e.g. "Software Engineer" whose JD is all PyTorch/LLMs → also `ai_ml`).
+     sub-domain's family in the requirements). Repeated occurrences of a phrase supply one signal. A clear-title job
+     can gain a specialty when its duties support it, such as model training with PyTorch and
+     TensorFlow for `ai_ml`. Bare mentions of AI, LLMs or GenAI, including department labels,
+     do not assign `ai_ml`.
    - **Attached documents:** if a posting's text is nearly empty but it links an attached JD (PDF/DOCX), count and report
      it in v1; parsing attachments comes later.
-   - **Stage 3 (now, D-036 / SPEC CR-15):** anything the rules can't decide clearly goes to a free open-source model
-     on Mudit's idle GPU in short bursts after each crawl (public job data only); each JD is labelled once and cached;
-     the model also assigns sub-domains for kept jobs. Rules-only is the fallback.
+   - **Stage 3 (deferred for this rollout, D-034 / SPEC CR-15):** D-169 starts with rules. A free model on Mudit's
+     GPU is a later option for unresolved public postings if the rules leave a large grey area.
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
-4. **`unsure`** is only for titles with no function at all ("Project Manager", "Analyst", "Associate") — kept only when
-   the department/team is a specific tech org; then tagged with that org's domain and `*_general`. A weak
-   placeholder (bare platform, engineering, helpdesk, analytics, security, or AI) does not keep that title.
-   The description has to corroborate it. Clear contrary duties overturn a weak keep. Generic or
-   preferred tools (Python, SQL, NumPy, pandas and the like) do not outvote those duties. Stable subdomain IDs
-   do not change. A proven hybrid title keeps every specific role it names.
+4. **`tech_unsure`** retains an observed posting when the title and duties provide insufficient relevant
+   evidence. A weak or empty description is eligible for this fallback. Use `software_general` or
+   `hardware_general` according to the available domain context. Engineering, Technology, R&D and similar
+   placeholders supply no specialty evidence. Non IT supplies no IT signal. Generic or preferred tools
+   (Python, SQL, NumPy, pandas and the like) do not outvote clear contrary duties. A proven hybrid title
+   keeps every specific role it names.
 5. Anything in the **Excluded** list is dropped unless the title clearly names a kept sub-domain
    ("Finance Systems Engineer" → kept as `it_systems`; "Mechanical Engineer" → dropped).
+   Electrical and thermal engineering need board, schematic, PCB or other electronics design/test duties.
+   Manufacturing, NPI and power-plant work are outside scope. Sales and customer-facing titles with a
+   specific engineering role, such as SDE or test automation, are decided from the duties. Code, test and
+   integration work can establish scope. Customer-facing configuration, deployment, technical delivery and
+   application support are in scope. An engineering or technical role protects a posting from a generic
+   contrary-duty decision. Sales quotas and prospecting establish a commercial remit when they dominate the
+   work in a mixed role. Industry terms alone do not exclude technical titles.
+   Non-tech work also includes teaching and training delivery, learning-experience design, content creation,
+   proposal and bid management, admissions, unpaid volunteering, biostatistics, mechanical testing, channel
+   sales, utility power application engineering, industrial plant projects, and manufacturing supplier quality.
+   Semiconductor metrology process development stays in scope. Cleanroom alignment and production support
+   belong to the separate physical-production family.
+6. **D-169.** AI-trainer, data-labelling, evaluation-task and language-media gigs are dropped, along with
+   language-led L1 support desks. Freelance and contract engineering jobs qualify on the same duties as other
+   engineering jobs.
+   Technical support engineering stays. Business analytics is `data_analytics` when hands-on
+   analysis is a core duty and the posting requires SQL/Python/BI tooling. Incidental mentions
+   in operations, planning or stakeholder roles do not qualify.
 
 ## Domain `software_it` — Software & IT
 
 | ID | Name | Typical titles / signals |
 |---|---|---|
 | `software_general` | Software engineering (general) | Software Engineer, SDE I/II/III, Member of Technical Staff, Programmer — no specialty stated |
-| `backend` | Backend | Backend, server-side, API, Java/Go/Node/Python developer (server), microservices |
+| `backend` | Backend | Backend, server-side, API, Java/Go/Node/Python developer (server), microservices, distributed database or storage engineering |
 | `frontend` | Frontend | Frontend, web UI, React/Angular/Vue developer |
 | `full_stack` | Full stack | Full stack, MERN/MEAN |
-| `mobile` | Mobile | Android, iOS, Flutter, React Native |
-| `ai_ml` | AI / ML | ML/AI engineer, applied scientist, LLM, NLP, computer vision, MLOps, AI research |
+| `mobile` | Mobile | Android, iOS/iPhone developer or engineer, Flutter, React Native |
+| `ai_ml` | AI / ML | ML/AI engineer, applied scientist, NLP engineer, model training or serving, agent and LLM runtime engineering, MLOps, AI research |
 | `data_science` | Data science | Data scientist, decision scientist, statistician (modelling), quant research (tech) |
 | `data_engineering` | Data engineering | Data engineer, ETL, big data, data platform, analytics engineer |
 | `data_analytics` | Data / BI analytics | Data analyst, BI developer, reporting/Power BI/Tableau, product analyst |
 | `devops_cloud` | DevOps / Cloud / SRE | DevOps, SRE, cloud, platform/infrastructure engineer, Kubernetes, release engineering |
 | `qa_test` | QA / Test | QA, SDET, test automation, performance testing |
-| `security` | Security | AppSec, cloud/network security, SOC, pentest, IAM, security GRC |
+| `security` | Security | AppSec, cloud/network security, SOC/MDR, threat research and hunting, incident response, vulnerability management, IAM, security GRC |
 | `it_systems` | IT support & enterprise systems | IT support, help desk, sysadmin, DBA, network admin, SAP/Salesforce/ERP/Workday admin & consultants, business-systems analyst |
 | `product_management` | Product management | Product manager/owner, APM, group PM |
 | `ui_ux` | UI / UX design | Product designer, UX/UI designer, UX researcher, interaction designer |
@@ -66,16 +86,16 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 | ID | Name | Typical titles / signals |
 |---|---|---|
 | `hardware_general` | Hardware / electronics (general) | Hardware engineer, electronics engineer — no specialty stated |
-| `asic_digital_design` | Digital / ASIC / RTL design | RTL, ASIC, SoC, micro-architecture, Verilog/VHDL design |
-| `design_verification` | Design verification | DV, UVM, SystemVerilog verification, formal verification, emulation (verification) |
-| `physical_design` | Physical design / STA | Physical design, place & route, STA/timing, floorplanning, layout (digital) |
+| `asic_digital_design` | Digital / ASIC / RTL design | RTL, ASIC Engineer, SoC power, chip power estimation, micro-architecture, Verilog/VHDL design |
+| `design_verification` | Design verification | DV, UVM, SystemVerilog verification, formal and pre-silicon verification, emulation |
+| `physical_design` | Physical design / STA | Physical design, place & route, STA/SoC timing, floorplanning, layout (digital) |
 | `dft` | DFT / test | DFT, ATPG, scan, MBIST |
-| `analog_mixed_signal` | Analog / mixed-signal / RF | Analog/AMS/RF IC design, PLL, SerDes (analog), analog layout |
+| `analog_mixed_signal` | Analog / mixed-signal / RF | Analog/AMS/RF IC design, PLL, SerDes (analog), analog and memory/HBM layout |
 | `post_silicon_validation` | Post-silicon validation | Silicon/system validation, bring-up, characterization, high-speed IO validation |
 | `fpga` | FPGA / prototyping | FPGA design, FPGA prototyping |
-| `embedded_firmware` | Embedded / firmware (**both domains**) | Firmware, embedded C, BSP, device drivers, bootloader, BIOS, RTOS |
+| `embedded_firmware` | Embedded / firmware (**both domains**) | Firmware, embedded C, BSP, device drivers, bootloader, BIOS, RTOS, SSD/NAND/NVMe validation (also QA) |
 | `board_hardware` | Board / electronics hardware | PCB/board design, signal/power integrity, electronics hardware, power electronics |
-| `semiconductor_process` | Semiconductor process & devices | Device modelling, process/integration/yield engineer, TCAD, packaging (semiconductor) |
+| `semiconductor_process` | Semiconductor process & devices | Device modelling, process/integration/yield engineer, TCAD, IC packaging |
 | `cad_eda` | CAD / EDA | EDA/CAD engineer, design methodology/flows |
 
 ## Excluded (dropped)
@@ -100,5 +120,5 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 ## Quality bar (CR-6)
 
 Measured on the hand-labelled benchmark `crawler/internal/filter/testdata/labeled_titles.csv` (columns: company,
-platform, title, department, keep, domains, subdomains), labelled by the orchestrator from real postings:
+platform, title, department, requirements, keep, domains, subdomains), labelled by the orchestrator from real postings:
 keep/drop **precision ≥ 95% and recall ≥ 95%**, domain accuracy ≥ 95%, sub-domain **micro-F1 ≥ 0.90**. CI runs it.

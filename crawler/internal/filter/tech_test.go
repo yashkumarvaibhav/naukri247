@@ -21,7 +21,7 @@ func TestTaxonomyTitles(t *testing.T) {
 		{"Full Stack Developer", "", true, false, false, []string{DomainSoftware}, []string{"full_stack"}, StageTitle, ""},
 		{"Data Scientist", "", true, false, false, []string{DomainSoftware}, []string{"data_science"}, StageTitle, ""},
 		{"ML Engineer - Full Stack", "", true, false, false, []string{DomainSoftware}, []string{"ai_ml", "full_stack"}, StageTitle, ""},
-		{"SDE II - Gen AI", "", true, false, false, []string{DomainSoftware}, []string{"ai_ml", "software_general"}, StageTitle, ""},
+		{"SDE II - Gen AI", "", true, false, false, []string{DomainSoftware}, []string{"software_general"}, StageTitle, ""},
 		{"Embedded Software Engineer", "", true, false, false, []string{DomainHardware, DomainSoftware}, []string{"embedded_firmware"}, StageTitle, ""},
 		{"Firmware Engineer", "", true, false, false, []string{DomainHardware, DomainSoftware}, []string{"embedded_firmware"}, StageTitle, ""},
 		{"Hardware Engineer", "", true, false, false, []string{DomainHardware}, []string{"hardware_general"}, StageTitle, ""},
@@ -72,11 +72,11 @@ func TestTaxonomyTitles(t *testing.T) {
 
 		{"Analyst", "Engineering", false, false, true, nil, nil, "", ""},
 		{"Engineer", "Data", false, false, true, nil, nil, "", ""},
-		{"Engineer", "Data Science", true, false, false, []string{DomainSoftware}, []string{"ai_ml"}, StageDepartment, ""},
-		{"Analyst", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
-		{"Solutions Engineer", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
-		{"Manager", "Human Resources", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
-		{"Specialist", "Operations", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
+		{"Engineer", "Data Science", false, false, true, nil, nil, "", ""},
+		{"Analyst", "Sales", false, false, true, nil, nil, "", ""},
+		{"Solutions Engineer", "Sales", false, false, true, nil, nil, "", ""},
+		{"Manager", "Human Resources", false, false, true, nil, nil, "", ""},
+		{"Specialist", "Operations", false, false, true, nil, nil, "", ""},
 	}
 	for _, tc := range cases {
 		d := Classify(tc.title, tc.dept, "")
@@ -94,7 +94,7 @@ func TestJDDecidesAmbiguousAndRefines(t *testing.T) {
 	if !d.Keep || d.Stage != StageJD || d.Unsure || !reflect.DeepEqual(d.Subdomains, []string{"software_general"}) && !contains(d.Subdomains, "backend") && !contains(d.Subdomains, "devops_cloud") {
 		t.Fatalf("ambiguous jd %+v", d)
 	}
-	if got := Classify("Analyst", "", "Requirements\nPython\n\nPreferred\nJava, Kubernetes, React, and SQL\n"); got.Keep {
+	if got := Classify("Analyst", "", "Requirements\nPython\n\nPreferred\nJava, Kubernetes, React, and SQL\n"); !got.Keep || !got.Unsure {
 		t.Fatalf("preferred skills kept a job: %+v", got)
 	}
 	ml := "Requirements\nBuild models in PyTorch and TensorFlow.\nPython and SQL.\n"

@@ -45,6 +45,7 @@ const saveRunTimeout = 60 * time.Second
 // Applier is the jobs schema. A nil applier means JSONL-only, with no database writes.
 type Applier interface {
 	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
+	LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64, refreshedSourceIDs []string) (jd.Boilerplate, error)
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
@@ -791,6 +792,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			scopeUpdates = append(scopeUpdates, u)
 		}
 	}
+	type pendingPosting struct {
+		posting       platform.Posting
+		place         filter.Place
+		plain         string
+		initial       filter.Decision
+		hasPlain      bool
+		wantText      bool
+		listSignature string
+	}
+	var pending []pendingPosting
+	var refreshedSourceIDs []string
 	for i := range res.Postings {
 		p := res.Postings[i]
 		if p.SourceJobID != "" {
@@ -894,10 +906,32 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		} else {
 			place = gated
 		}
+		if plain != "" {
+			refreshedSourceIDs = append(refreshedSourceIDs, p.SourceJobID)
+		}
+		pending = append(pending, pendingPosting{p, place, plain, d, hasPlain, wantText, listSignature})
+	}
+	boilerplate := jd.Boilerplate{}
+	if len(refreshedSourceIDs) > 0 && opt.Applier != nil {
+		var err error
+		boilerplate, err = opt.Applier.LoadEmployerBoilerplate(ctx, companyID, boardID, refreshedSourceIDs)
+		if err != nil {
+			return failBoard(ctx, opt, boardID, b, fmt.Errorf("employer boilerplate: %w", err))
+		}
+	}
+	for _, item := range pending {
+		if item.plain != "" {
+			boilerplate.Observe(item.plain)
+		}
+	}
+	for _, item := range pending {
+		p, place, plain, d, hasPlain := item.posting, item.place, item.plain, item.initial, item.hasPlain
+		listSignature := item.listSignature
+		info, seen := history.sources[p.SourceJobID]
 		// Detail can add a department or team the list did not have.
-		dept = platform.JoinFields(p.Department, p.Team)
-		if plain != "" || d.NeedsJD {
-			d = filter.Classify(p.Title, dept, plain)
+		if hasPlain {
+			dept := platform.JoinFields(p.Department, p.Team)
+			d = filter.ClassifyWithBoilerplate(p.Title, dept, plain, boilerplate)
 		}
 		// The list call has no description. A stored job stays as we left it,
 		// including one the JD kept and the title alone would drop. Classifying
@@ -917,7 +951,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				row.Title = info.Title
 			}
 			kept = append(kept, row)
-			if confirmPartial && !wantText && !info.DescriptionEmpty {
+			if confirmPartial && !item.wantText && !info.DescriptionEmpty {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 			continue
@@ -1257,8 +1291,8 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 		}
 	}
 	plain := plainOf(p)
-	d = filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), plain)
-	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain) {
+	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
+	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
 	return "", nil

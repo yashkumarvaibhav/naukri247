@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ type ReextractCounts struct {
 	Jobs, EmployerYears, NumericYears, EarlyCareer, Suggested, None, Legacy01, UnmarkedYears int
 	RequiredSkill, PreferredSkill, AnySkill, YearsOrSuggestion                               int
 	Fresher, FresherWithTwoYearMin, FresherWithSeniorTitle                                   int
+	skillJobs                                                                                [len(auditedSkills)]int
 }
 
 // Format produces one stable line for each side of a dry run.
@@ -36,6 +38,21 @@ type ReextractResult struct {
 	Calibration                []extract.CohortCalibration
 	SuggestionsChanged         int
 	LadderDuration             time.Duration
+}
+
+// FormatSkillChanges reports how many published jobs carry each audited
+// skill on either side of the dry run. Required and preferred count once.
+func (r ReextractResult) FormatSkillChanges() string {
+	var out strings.Builder
+	for i, name := range auditedSkills {
+		fmt.Fprintf(&out, "skill=%q before_jobs=%d after_jobs=%d\n", name, r.Before.skillJobs[i], r.After.skillJobs[i])
+	}
+	return out.String()
+}
+
+var auditedSkills = [...]string{
+	"Assembly", "C", "CDC", "Datasets", "Electron", "Express", "Go", "Hypothesis",
+	"Lean", "Linear", "Metal", "R", "Retention", "Specify", "Spring", "Teams", "Transformers", "Understand",
 }
 
 func (r ReextractResult) FormatCalibration() string {
@@ -319,6 +336,11 @@ func (c *ReextractCounts) count(title string, facts reextractFacts) {
 	}
 	_ = json.Unmarshal(facts.Details, &d)
 	c.Jobs++
+	for i, name := range auditedSkills {
+		if slices.Contains(d.Required.Value, name) || slices.Contains(d.Preferred.Value, name) {
+			c.skillJobs[i]++
+		}
+	}
 	if facts.Fresher {
 		c.Fresher++
 		if facts.Min != nil && *facts.Min >= 2 {
