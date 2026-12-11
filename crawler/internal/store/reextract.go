@@ -19,7 +19,7 @@ type ReextractCounts struct {
 	Jobs, EmployerYears, NumericYears, EarlyCareer, Suggested, None, Legacy01, UnmarkedYears int
 	RequiredSkill, PreferredSkill, AnySkill, YearsOrSuggestion                               int
 	Fresher, FresherWithTwoYearMin, FresherWithSeniorTitle                                   int
-	skillJobs                                                                                map[string]int
+	skillJobs                                                                                [len(auditedSkills)]int
 }
 
 // Format produces one stable line for each side of a dry run.
