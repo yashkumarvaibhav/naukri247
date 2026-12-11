@@ -11,8 +11,8 @@ var (
 	enterpriseIntegrationWork = rx(`(?i)\b(?:business systems|enterprise systems|enterprise applications|systems integration)\b`)
 	technicalDeliveryWork     = rx(`(?i)\b(?:software engineering|software development|software systems design|platform engineering|cloud[- ]native (?:architecture|development|solutions?))\b`)
 	mlImplementation          = rx(`(?i)\b(?:machine learning models?|generative ai (?:services?|platforms?|solutions?)|genai and computational platforms?|hands[- ]on experience integrating generative ai|(?:model|llm) inference|vector rag|mlops pipelines?)\b`)
-	gigTitle                  = rx(`(?i)\b(freelanc(?:e|er)|ai trainer|ai training|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
-	gigDepartment             = rx(`(?i)^\s*(?:freelance|ai training)(?:\s*/.*)?\s*$`)
+	gigTitle                  = rx(`(?i)\b(ai trainer|ai training|data (?:label(?:l)?er|annotator)|ai (?:rater|response evaluator)|transcriptionist|dubbing artist|(?:transcription|dubbing|annotation|data labell?ing) (?:gig|task)|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
+	gigDepartment             = rx(`(?i)^\s*(?:ai training|data labell?ing|transcription tasks?|dubbing tasks?)(?:\s*/.*)?\s*$`)
 	languageDesk              = rx(`(?i)\b(spanish|french|german|italian|japanese|portuguese|arabic|mandarin|korean|language)\b`)
 	supportDeskTitle          = rx(`(?i)\b(support|service desk|help ?desk)\b`)
 	frontlineDesk             = rx(`(?i)\b(?:l1|level[ -]1|tier[ -]1)\b`)
@@ -25,7 +25,7 @@ var (
 	aptitudeTitle             = rx(`(?i)\b(faculty|aptitude|teacher|tutor|qa[ ,/]+di[ ,/]+lr)\b`)
 	financeDelivery           = rx(`(?i)\b(f&a|i2c|finance and accounting|accounts? payable)\b`)
 	nonITDepartment           = rx(`(?i)\bnon[- ]+(?:it|tech(?:nical)?)\b`)
-	additionalExcluded        = rx(`(?i)\b(f&a|i2c|accounts? payable|ap & expenses|actuar\w*|underwrit\w*|credit risk|risk advisory|enterprise risk|strategy|strategist|operations (?:specialist|manager|lead|analyst)|growth manager|partnerships?|seo|aeo|content manager|campaign|pricing|insights|forecasting|commercial|trader|trading|mortgage|loan|benefits|talent|facilitator|faculty|teacher|tutor|sourcing|purchase|e-?commerce|compliance specialist|value engineer|gtm|go-to-market|mechatronics|optical|optics|metrology|aero|flight physics|nuclear|building engineer|remediation|power systems|vacuum|proto operations|client support agent|non-technical|fixed income|corporate actions|wealth|demand|supply|planning|export|import|clinician|mbbs|account se|enablement specialist|adoption specialist|engagement manager|publisher|studio manager|qa[ ,/]+di[ ,/]+lr|learning and workforce transformation)\b`)
+	additionalExcluded        = rx(`(?i)\b(f&a|i2c|accounts? payable|ap & expenses|actuar\w*|underwrit\w*|credit risk|risk advisory|enterprise risk|strategy|strategist|operations (?:specialist|manager|lead|analyst)|growth manager|partnerships?|seo|aeo|content manager|campaign|pricing|insights|forecasting|commercial|trader|trading|mortgage|loan|benefits|talent|facilitator|faculty|teacher|tutor|sourcing|purchase|e-?commerce|compliance specialist|value engineer|gtm|go-to-market|mechatronics|optical|optics|aero|flight physics|nuclear|building engineer|remediation|power systems|vacuum|proto operations|client support agent|non-technical|fixed income|corporate actions|wealth|demand|supply|planning|export|import|clinician|mbbs|account se|enablement specialist|adoption specialist|engagement manager|publisher|studio manager|qa[ ,/]+di[ ,/]+lr|learning and workforce transformation)\b`)
 	businessAnalyticsTitle    = rx(`(?i)\b(analyst|analytics|insights|credit risk|forecasting|engagement manager)\b`)
 	analyticsTool             = rx(`(?i)\b(sql|python|pyspark|tableau|power\s*bi|looker|qlik|alteryx|structured query language|(?:sas|r) (?:programming|scripting))\b|\bhands[- ]on (?:experience |work )?(?:with|in) bi (?:tools|and visualization|& visualization)`)
 	analyticsDuty             = rx(`(?i)\b(?:perform(?:ing)?|run(?:ning)?|conduct(?:ing)?|deliver(?:ing)?|carry(?:ing)? out)\b[^.!?]{0,65}\b(?:quantitative|statistical|predictive|commercial|root[- ]cause|scenario) (?:analysis|analytics|forecasting)|\b(?:develop|build|design|apply|train|create)\b[^.!?]{0,55}\b(?:analytics (?:solutions?|models?)|(?:predictive|statistical|credit risk|forecasting) models?|risk scorecards?)|\b(?:analy[sz]e|model|translate) (?:large |complex |market |portfolio )?data (?:to|into|for)\b|\b(?:build|develop|design)\b[^.!?]{0,45}\b(?:power\s*bi|tableau|looker|bi) (?:and |or |tableau )?(?:reports?|dashboards?)\b|\b(?:portfolio|statistical|predictive|scenario) (?:analysis|forecasting)\b|\b(?:estimate probability of default|loss given default|forecast deviations|credit[- ]risk scorecards?)\b`)
@@ -55,8 +55,15 @@ func hasHardwareRole(roles []string) bool {
 
 func dutyDecision(title, duties string) (Decision, bool) {
 	switch {
-	case weakTitle.MatchString(title) && channelSalesWork(duties):
-		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
+	case metrologyTitle.MatchString(title):
+		if semiconductorMetrology.MatchString(duties) && metrologyDevelopment.MatchString(duties) {
+			return kept(StageJD, []string{"semiconductor_process"}, false), true
+		}
+		if productionMetrology.MatchString(duties) {
+			return Decision{Stage: StageJD, DropReason: "physical_production_duties"}, true
+		}
+	case channelEngineeringTitle.MatchString(title) && !coreEngineeringTitle.MatchString(title) && channelSalesWork(duties):
+		return Decision{Stage: StageJD, DropReason: "channel_sales_duties"}, true
 	case electricalTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		if boardDesignWork.MatchString(duties) && electronicsContext.MatchString(duties) &&
 			!manufacturingWork.MatchString(duties) {
@@ -65,10 +72,10 @@ func dutyDecision(title, duties string) (Decision, bool) {
 		if manufacturingWork.MatchString(duties) || physicalSystemsWork.MatchString(duties) || physicalTestWork.MatchString(duties) {
 			return Decision{Stage: StageJD, DropReason: "non_electronics_duties"}, true
 		}
-	case weakTitle.MatchString(title) && physicalSystemsWork.MatchString(duties):
-		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
-	case labResearch.MatchString(title) && labDuties.MatchString(duties) && !mlWork.MatchString(duties):
-		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
+	case weakTitle.MatchString(title) && physicalSystemsWork.MatchString(duties) && !credibleTechWork(duties):
+		return Decision{Stage: StageJD, DropReason: "physical_production_duties"}, true
+	case labResearch.MatchString(title) && labDuties.MatchString(duties) && !mlWork.MatchString(duties) && !credibleTechWork(duties):
+		return Decision{Stage: StageJD, DropReason: "clinical_research_duties"}, true
 	}
 	if weakTitle.MatchString(title) && technicalDeliveryWork.MatchString(duties) &&
 		rx(`(?i)\b(program(?:me)?|delivery) manager\b`).MatchString(title) {
@@ -80,7 +87,7 @@ func dutyDecision(title, duties string) (Decision, bool) {
 	if hasAnalyticsTool(duties) && analyticsDuty.MatchString(duties) && !routineOperations.MatchString(duties) {
 		return kept(StageJD, []string{"data_analytics"}, false), true
 	}
-	if duties != "" && businessAnalyticsTitle.MatchString(title) &&
+	if duties != "" && businessAnalyticsTitle.MatchString(title) && !namesTechnicalRole(title) &&
 		(additionalExcluded.MatchString(title) || routineOperations.MatchString(duties)) {
 		return Decision{Stage: StageJD, DropReason: "no_core_analytics_duties"}, true
 	}

@@ -8,22 +8,38 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 )
 
+type relevanceAuditCase struct {
+	ID          int
+	Company     string
+	Title       string
+	Department  string
+	Description string
+	Label       string `json:"orchestrator_label"`
+	Before      string `json:"branch_decision"`
+}
+
 func TestRelevanceAuditRegressions(t *testing.T) {
-	type auditCase struct {
-		ID          int
-		Company     string
-		Title       string
-		Department  string
-		Description string
-		Label       string `json:"orchestrator_label"`
-		Before      string `json:"branch_decision"`
-	}
-	cases := readJSONL[auditCase](t, "testdata/catalog_relevance/audit_misses.jsonl")
-	if len(cases) != 39 {
-		t.Fatalf("expected 39 audit cases, got %d", len(cases))
-	}
-	cohorts := map[string]jd.Boilerplate{}
 	ids := map[int]bool{}
+	for _, fixture := range []struct {
+		round, path string
+		count       int
+	}{
+		{"round1", "testdata/catalog_relevance/audit_misses.jsonl", 39},
+		{"round2", "testdata/catalog_relevance/audit_round2_misses.jsonl", 28},
+	} {
+		t.Run(fixture.round, func(t *testing.T) {
+			cases := readJSONL[relevanceAuditCase](t, fixture.path)
+			if len(cases) != fixture.count {
+				t.Fatalf("expected %d audit cases, got %d", fixture.count, len(cases))
+			}
+			checkRelevanceAudit(t, fixture.round, cases, ids)
+		})
+	}
+}
+
+func checkRelevanceAudit(t *testing.T, round string, cases []relevanceAuditCase, ids map[int]bool) {
+	t.Helper()
+	cohorts := map[string]jd.Boilerplate{}
 	for _, tc := range cases {
 		if tc.ID <= 0 || ids[tc.ID] || tc.Company == "" || tc.Description == "" {
 			t.Fatalf("invalid audit case %d", tc.ID)
@@ -62,6 +78,6 @@ func TestRelevanceAuditRegressions(t *testing.T) {
 			afterDrop++
 		}
 	}
-	fmt.Printf("audit_regressions cases=%d gold_keep=%d gold_drop=%d before_correct_keep=%d before_correct_drop=%d after_correct_keep=%d after_correct_drop=%d after_unsure_keep=%d\n",
-		len(cases), goldKeep, len(cases)-goldKeep, beforeKeep, beforeDrop, afterKeep, afterDrop, unsure)
+	fmt.Printf("audit_regressions round=%s cases=%d gold_keep=%d gold_drop=%d before_correct_keep=%d before_correct_drop=%d after_correct_keep=%d after_correct_drop=%d after_unsure_keep=%d\n",
+		round, len(cases), goldKeep, len(cases)-goldKeep, beforeKeep, beforeDrop, afterKeep, afterDrop, unsure)
 }
