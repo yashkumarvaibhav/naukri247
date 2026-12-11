@@ -474,7 +474,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     var profileDetail=id==="profiles"?panel.querySelector("[data-profile-detail]"):null;
     if(isNarrow&&(profileReason||profileDetail)){
       var target=profileReason||profileDetail;
-      if(target&&target.scrollIntoView)target.scrollIntoView({block:"start"});
+      if(target&&target.scrollIntoView)target.scrollIntoView({block:"start",behavior:"instant"});
       if(profileReason){
         var kindSel=profileReason.querySelector("[data-profile-reason-kind]");
         if(kindSel)kindSel.focus({preventScroll:true});
