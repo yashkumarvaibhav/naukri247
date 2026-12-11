@@ -1,7 +1,7 @@
 package filter
 
 var (
-	securityRoleTitle            = rx(`(?i)\b(?:threat (?:research(?:er|ing)?|hunt(?:er|ing)?|intelligence)|security (?:operations|incident respond(?:er|ing)|incident response|risk management|grc)|security\s*(?:and|&)\s*compliance|(?:technical|cyber) security consultant|vulnerability management|(?:mdr|soc) (?:analyst|engineer|lead|manager)|(?:lead|manager|head) (?:of )?(?:mdr|soc)|grc (?:engineer|analyst|specialist)|(?:engineer|analyst)\s*[-–,:]\s*grc)\b`)
+	securityRoleTitle            = rx(`(?i)\b(?:threat (?:research(?:er|ing)?|hunt(?:er|ing)?|intelligence)|security (?:operations|incident respond(?:er|ing)|incident response|risk (?:management|analyst|specialist|lead|consultant)|grc)|incident response (?:analyst|engineer|specialist|lead|consultant)|security\s*(?:and|&)\s*compliance|(?:technical|cyber) security consultant|vulnerability management|(?:mdr|soc) (?:analyst|manager)|(?:mdr|(?-i:SOC)) (?:engineer|lead|specialist)|(?:lead|manager|head) of (?:mdr|soc)|grc (?:engineer|analyst|specialist)|(?:engineer|analyst)\s*[-–,:]\s*grc)\b`)
 	cloudArchitectTitle          = rx(`(?i)\barchitect\b.{0,22}\b(?:cloud (?:technolog(?:y|ies)|infrastructure|platforms?)|platform engineering)\b|\b(?:cloud|platform) (?:solutions? )?architect\b`)
 	databaseEngineTitle          = rx(`(?i)\b(?:distributed databases?|database engines?|distributed storage|storage systems?)\b.{0,30}\b(?:engineer|developer|architect)\b|\b(?:engineer|developer|architect)\b.{0,28}\b(?:distributed databases?|database engines?|distributed storage|storage systems?)\b`)
 	aiRuntimeTitle               = rx(`(?i)\b(?:agent(?:ic)?|llm|model inference) (?:runtime|serving) (?:engineer|developer|architect)|ai[- ]native (?:builder|architect)\b`)

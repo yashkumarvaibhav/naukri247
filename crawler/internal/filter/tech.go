@@ -336,6 +336,11 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		}
 		d.Weak = true
 		d = overturnWeak(d, duties)
+		if observed && d.Keep && !corroboratingWork(duties) && !credibleTechWork(duties) {
+			d = unsureFrom(title, department, text)
+			d.DepartmentSupport = support
+			return finish(d)
+		}
 		return finish(refine(d, text))
 	}
 	if !observed {
