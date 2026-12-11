@@ -87,7 +87,8 @@ func TestRemoteRelabelBatchPreservesPublicationAndMetadata(t *testing.T) {
 				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM jobs.jobs j),
 				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM jobs.job_search j),
 				(SELECT jsonb_agg(to_jsonb(h) ORDER BY h.job_id) FROM jobs.publication_holds h),
-				(SELECT revision FROM jobs.publication_hold_state)
+				(SELECT revision FROM jobs.publication_hold_state),
+				(SELECT to_jsonb(seq) FROM jobs.publication_holds_id_seq seq)
 			)::text`).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
@@ -140,5 +141,34 @@ func TestRemoteRelabelBatchPreservesPublicationAndMetadata(t *testing.T) {
 		      IS NOT DISTINCT FROM ROW(h.after_country_codes, h.after_remote_scope, h.after_location_unknown, h.after_work_mode, h.after_job_type)
 	`, manifest.BatchID).Scan(&copies); err != nil || copies != remoteCount {
 		t.Fatalf("classification-only changes=%d, err=%v", copies, err)
+	}
+
+	// Simulate a later crawl for a current receipt and the old writer for
+	// a legacy receipt. Rollback must preserve the former and repair the latter.
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs SET job_type = 'full-time' WHERE id = $1
+	`, remoteIDs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs SET country_codes = '{}', remote_scope = '', work_mode = 'unknown' WHERE id = $1
+	`, remoteIDs[1]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.publication_holds SET after_country_codes = '{}', after_remote_scope = '', after_work_mode = 'unknown'
+		WHERE batch_id = $1 AND job_id = $2
+	`, manifest.BatchID, remoteIDs[1]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RollbackPublicationHolds(ctx, manifest.BatchID); err != nil {
+		t.Fatal(err)
+	}
+	var jobType string
+	if err := s.pool.QueryRow(ctx, `SELECT job_type FROM jobs.jobs WHERE id = $1`, remoteIDs[0]).Scan(&jobType); err != nil || jobType != "full-time" {
+		t.Fatalf("rollback changed the later job type: %s, %v", jobType, err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_jobs`).Scan(&published); err != nil || published != remoteCount+1 {
+		t.Fatalf("rollback restored %d published jobs, err=%v", published, err)
 	}
 }
