@@ -31,21 +31,7 @@ func contextRE(pattern string) *regexp.Regexp {
 func (d *Dictionary) acceptAmbiguous(toks []string, hits []hit, covered []bool, i int) bool {
 	token := toks[i]
 	if cue := contextualAlias[token]; cue != nil {
-		// Anchor the match to this occurrence. An unrelated use elsewhere in
-		// the clause cannot make an ordinary word count.
-		left, right := max(0, i-5), min(len(toks), i+6)
-		prefix := strings.Join(toks[left:i], " ")
-		start := len(prefix)
-		if start > 0 {
-			start++
-		}
-		window := strings.Join(toks[left:right], " ")
-		for _, span := range cue.FindAllStringIndex(window, -1) {
-			if span[0] <= start && span[1] >= start+len(token) {
-				return true
-			}
-		}
-		return false
+		return cueAt(cue, toks, i)
 	}
 	if token == "go" || token == "c" || token == "r" {
 		return d.programmingContext(toks, i)
@@ -56,10 +42,27 @@ func (d *Dictionary) acceptAmbiguous(toks []string, hits []hit, covered []bool, 
 	return d.ambiguousOK(toks, hits, i)
 }
 
+// Anchor context to the occurrence being considered, not an unrelated use of
+// the same word elsewhere in the clause.
+func cueAt(cue *regexp.Regexp, toks []string, i int) bool {
+	left, right := max(0, i-5), min(len(toks), i+6)
+	start := len(strings.Join(toks[left:i], " "))
+	if start > 0 {
+		start++
+	}
+	window := strings.Join(toks[left:right], " ")
+	for _, span := range cue.FindAllStringIndex(window, -1) {
+		if span[0] <= start && span[1] >= start+len(toks[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 var programmingCue = contextRE(`(?:programming|coding|scripting|code (?:written|developed)) (?:languages? )?(?:in |using |with )?(?:go|c|r)|(?:go|c|r) (?:programming|language|developer|compiler|code)\b`)
 
 func (d *Dictionary) programmingContext(toks []string, i int) bool {
-	if programmingCue.MatchString(strings.Join(toks[max(0, i-4):min(len(toks), i+2)], " ")) {
+	if cueAt(programmingCue, toks, i) {
 		return true
 	}
 	if toks[i] == "go" && i > 0 && toks[i-1] == "strong" {

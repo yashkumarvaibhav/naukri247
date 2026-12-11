@@ -798,6 +798,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		plain         string
 		initial       filter.Decision
 		hasPlain      bool
+		wantText      bool
 		listSignature string
 	}
 	var pending []pendingPosting
@@ -906,7 +907,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			place = gated
 		}
 		hasEvidence = hasEvidence || plain != ""
-		pending = append(pending, pendingPosting{p, place, plain, d, hasPlain, listSignature})
+		pending = append(pending, pendingPosting{p, place, plain, d, hasPlain, wantText, listSignature})
 	}
 	boilerplate := jd.Boilerplate{}
 	if hasEvidence && opt.Applier != nil {
@@ -948,7 +949,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				row.Title = info.Title
 			}
 			kept = append(kept, row)
-			if confirmPartial && !wantText && !info.DescriptionEmpty {
+			if confirmPartial && !item.wantText && !info.DescriptionEmpty {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 			continue

@@ -93,6 +93,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(ios|iphone)\b.{0,30}\b(developer|engineer)\b|\b(developer|engineer)\b.{0,30}\b(ios|iphone)\b`), "mobile"},
 	{rx(`(?i)\b(machine learning|deep learning|mlops|ml engineer|ai engineer|ai architect|applied scientist|applied ai|ai\s*/\s*ml|ai researcher|nlp engineer|computer vision engineer)\b|\bengineer,\s*ai\b`), "ai_ml"},
 	{rx(`(?i)\bai solutions architect\b`), "ai_ml"},
+	{rx(`(?i)\b(?:gen(?:erative)?[ -]?ai|llm) (?:engineer|developer|researcher|scientist|architect)\b`), "ai_ml"},
 	{rx(`(?i)\b(data scientist|decision scientist|data science|computational biology|bioinformatics scientist)\b`), "data_science"},
 	{rx(`(?i)\b(data engineer|analytics engineer|analytics engineering|data platform|etl engineer)\b`), "data_engineering"},
 	{rx(`(?i)\b(data analyst|business intelligence|\bbi developer\b|product analyst|analytics engineer|analytics manager)\b`), "data_analytics"},
@@ -595,7 +596,12 @@ var phrases = []phrase{
 	{"sre", rx(`(?i)\bsite reliability\b`), "devops_cloud"},
 	{"incident", rx(`(?i)\bmajor incident\b`), "devops_cloud"},
 	{"rag", rx(`(?i)\bgraph\s?rag\b|\bretrieval[- ]augmented\b|\brag\b`), "ai_ml"},
-	{"agents", rx(`(?i)\bmulti-agent\b|\bagentic\b`), "ai_ml"},
+	{"agents", rx(`(?i)\bmulti[- ]agent systems?|\bagentic workflows?\b`), "ai_ml"},
+	{"ml_product", mlProductWork, "ai_ml"},
+	{"ml_implementation", mlImplementation, "ai_ml"},
+	{"ml_operations", rx(`(?i)\b(?:mlops|model (?:training|serving|monitoring)|training pipelines?)\b`), "ai_ml"},
+	{"full_stack", fullStackWork, "full_stack"},
+	{"cross_tier", rx(`(?i)\b(?:back[- ]?end and front[- ]?end|front[- ]?end and back[- ]?end) (?:coding|development|architecture|engineering)\b`), "full_stack"},
 	{"search", rx(`(?i)\bsemantic search\b`), "ai_ml"},
 	{"bio", rx(`(?i)\b(bioinformatics|computational biology)\b`), "data_science"},
 	{"seq", rx(`(?i)\bsequencing pipelines?\b`), "data_science"},
@@ -614,16 +620,13 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		if weakSkill[n] || n == "LLM" || n == "Machine Learning" && !ml {
 			continue
 		}
-		seen["s:"+n] = struct{}{}
+		seen["s:"+strings.ToLower(n)] = struct{}{}
 		if f := skillFamily[n]; f != "" && (f != "ai_ml" || ml) {
 			count[f]++
 		}
 	}
 	for _, p := range phrases {
-		if !distinctPhrase(p, text, seen) {
-			continue
-		}
-		if p.sub == "ai_ml" && !ml {
+		if p.sub == "ai_ml" && !ml || !distinctPhrase(p, text, seen) {
 			continue
 		}
 		seen["p:"+p.id] = struct{}{}
@@ -632,22 +635,12 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		}
 		count[p.sub]++
 	}
-	if mlProductWork.MatchString(text) || ml && mlImplementation.MatchString(text) {
-		count["ai_ml"] = max(2, count["ai_ml"])
-	}
-	if fullStackWork.MatchString(text) {
-		count["full_stack"] = max(2, count["full_stack"])
-	}
 	return len(seen), count, len(uniqueSignals(nonTechSignal.FindAllString(text, -1)))
 }
 
 func distinctPhrase(p phrase, text string, seen map[string]struct{}) bool {
 	for _, match := range p.re.FindAllString(text, -1) {
-		names := dictionary().Extract(match)
-		if len(names) != 1 || !strings.EqualFold(names[0], match) {
-			return true
-		}
-		if _, duplicate := seen["s:"+names[0]]; !duplicate {
+		if _, duplicate := seen["s:"+strings.ToLower(match)]; !duplicate {
 			return true
 		}
 	}

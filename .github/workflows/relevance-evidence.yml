@@ -23,4 +23,4 @@ jobs:
         continue-on-error: true
       - name: Revised rules and misses
         working-directory: crawler
-        run: BENCH_MISSES=1 go test -count=1 -v -run 'TestLabeledBenchmark|TestCatalog|TestTaxonomyTitles|TestJDDecides|TestScope' ./internal/filter
+        run: BENCH_MISSES=1 go test -count=1 -v -run 'TestLabeledBenchmark|TestCatalog|TestTaxonomyTitles|TestJDDecides|TestScope|TestRelevanceDuties|TestClassificationIgnores' ./internal/filter

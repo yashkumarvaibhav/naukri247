@@ -3,6 +3,7 @@ package filter
 import "strings"
 
 var (
+	analyticsClauses          = rx(`[•;\n]|[.!?]\s+`)
 	mlRoleTitle               = rx(`(?i)\b(machine learning|mlops|ml engineer|ai engineer|nlp engineer)\b`)
 	nonTechTradeTitle         = rx(`(?i)\b(export[- /]import|energy trading|electricity futures)\b`)
 	dutyDependentTitle        = rx(`(?i)\b(?:value engineer|engagement manager)\b`)
@@ -38,7 +39,7 @@ var (
 	physicalSystemsWork       = rx(`(?i)\b(power quality|power plants?|grid (?:integration|stability)|vacuum (?:equipment|systems?)|thermal (?:analysis|simulation|modelling|modeling)|computational fluid dynamics|hvdc|substation|turbines?)\b`)
 	mlWork                    = rx(`(?i)\b(?:train(?:ing)?|fine[- ]tun\w+|develop\w*|build\w*|architect\w*|implement\w*|deploy\w*|evaluat\w*|research\w*)\b[^.!?\n]{0,85}\b(?:models?|model training|inference|pytorch|tensorflow|generative ai (?:applications|systems|products)|genai and computational platforms?|machine learning|ai (?:products?|agents?|systems?)|multi[- ]agent systems?|agentic workflows?|llm[- ](?:powered|based) (?:systems|applications|models)|(?:rag|retrieval[- ]augmented generation) (?:systems|pipelines|workflows))\b|\b(?:model training|model serving|fine[- ]tuning|mlops|multi[- ]agent systems?|model inference|prompt engineering|ai product development)\b`)
 	mlProductWork             = rx(`(?i)\b(?:lead|own|drive)\b[^.!?\n]{0,35}\b(?:ai|machine learning) product development\b`)
-	fullStackWork             = rx(`(?i)\bfull[- ]stack (?:software |web )?(?:engineering|development|applications?|engineer|conventions)\b|\b(?:back[- ]?end and front[- ]?end|front[- ]?end and back[- ]?end) (?:coding|development|architecture|engineering)\b`)
+	fullStackWork             = rx(`(?i)\bfull[- ]stack (?:software |web )?(?:engineering|development|applications?|engineer|conventions)\b`)
 	labResearch               = rx(`(?i)\b(research (?:scientist|engineer)|research associate)\b`)
 	labDuties                 = rx(`(?i)\b(adme|dmpk|clinical trials?|in vitro|patients?|plasma (?:stability|samples)|drug discovery|wet lab|cell culture|clinical research)\b`)
 )
@@ -97,7 +98,7 @@ func dutyDecision(title, duties string) (Decision, bool) {
 }
 
 func hasAnalyticsTool(text string) bool {
-	for _, clause := range strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '•' || r == ';' }) {
+	for _, clause := range analyticsClauses.Split(text, -1) {
 		if analyticsTool.MatchString(clause) && !analyticsOptionalTool.MatchString(clause) {
 			return true
 		}

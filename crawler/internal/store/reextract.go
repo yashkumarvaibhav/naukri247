@@ -44,13 +44,13 @@ type ReextractResult struct {
 // skill on either side of the dry run. Required and preferred count once.
 func (r ReextractResult) FormatSkillChanges() string {
 	var out strings.Builder
-	for _, name := range auditedSkills {
-		fmt.Fprintf(&out, "skill=%q before_jobs=%d after_jobs=%d\n", name, r.Before.skillJobs[name], r.After.skillJobs[name])
+	for i, name := range auditedSkills {
+		fmt.Fprintf(&out, "skill=%q before_jobs=%d after_jobs=%d\n", name, r.Before.skillJobs[i], r.After.skillJobs[i])
 	}
 	return out.String()
 }
 
-var auditedSkills = []string{
+var auditedSkills = [...]string{
 	"Assembly", "C", "CDC", "Datasets", "Electron", "Express", "Go", "Hypothesis",
 	"Lean", "Linear", "Metal", "R", "Retention", "Specify", "Spring", "Teams", "Transformers", "Understand",
 }
@@ -336,12 +336,9 @@ func (c *ReextractCounts) count(title string, facts reextractFacts) {
 	}
 	_ = json.Unmarshal(facts.Details, &d)
 	c.Jobs++
-	if c.skillJobs == nil {
-		c.skillJobs = map[string]int{}
-	}
-	for _, name := range auditedSkills {
+	for i, name := range auditedSkills {
 		if slices.Contains(d.Required.Value, name) || slices.Contains(d.Preferred.Value, name) {
-			c.skillJobs[name]++
+			c.skillJobs[i]++
 		}
 	}
 	if facts.Fresher {
