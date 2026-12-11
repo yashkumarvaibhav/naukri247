@@ -153,7 +153,7 @@ var titleRules = []titleRule{
 // excluded is the taxonomy's drop list. A title that also names a kept role stays.
 var excluded = rx(`(?i)\b(` +
 	`mechanical|structural engineer|civil engineer|environmental engineer|chemical engineer` +
-	`|substation|\bhvdc\b|transformer` +
+	`|substations?|\bhvdc\b|transformer` +
 	`|manufacturing|production (?:engineer|supervisor|associate|manager)` +
 	`|\behs\b|sustainability|quality control|\bgmp\b|\bqc\b` +
 	`|financ\w*|accountants?|accounting|\bauditors?\b|\baudit\b|\btax\b|treasury|payroll` +
@@ -174,7 +174,7 @@ var excluded = rx(`(?i)\b(` +
 // hardDept drops even when the department also says "engineering" (sales engineering).
 var hardDept = rx(`(?i)\b(sales|marketing|finance|legal|human resources|\bhr\b|recruit|talent|accounting|clinical|medical|pharmac|audit|banking|manufacturing services)\b`)
 
-var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory|facilities|communications?|commercial|operations|administration|fulfill?ment|actuarial|underwriting)\b`)
+var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory|facilities|communications?|commercial|operations|administration|fulfill?ment|actuarial|underwriting|(?:provider|payer) (?:business|operations))\b`)
 
 var deptRules = []titleRule{
 	{rx(`(?i)\b(security|infosec|cyber)\b`), "security"},
@@ -459,7 +459,7 @@ func weakDepartmentRule(department, sub string) bool {
 	case "software_general":
 		return !rx(`(?i)\b(software|developer|sre|devops|infrastructure)\b`).MatchString(department)
 	case "security":
-		return !rx(`(?i)\b(cyber|infosec|appsec|information security|\bsiem\b)\b`).MatchString(department)
+		return !rx(`(?i)\b(cyber|infosec|appsec|information security|security operations|siem)\b`).MatchString(department)
 	case "data_analytics":
 		return !rx(`(?i)\b(data engineering|business intelligence|bi)\b`).MatchString(department)
 	case "it_systems":
