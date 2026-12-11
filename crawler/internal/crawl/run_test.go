@@ -1497,3 +1497,48 @@ func TestGracefulStopFinishesTheBoardInFlight(t *testing.T) {
 		t.Fatalf("lease releases=%d", ends)
 	}
 }
+
+func TestWorkdayReadsMixedCommercialEngineeringDetail(t *testing.T) {
+	var engineeringReads, sellingReads, pureSalesReads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/robots.txt":
+			w.WriteHeader(http.StatusOK)
+		case strings.HasSuffix(r.URL.Path, "JR103810"):
+			engineeringReads.Add(1)
+			_, _ = io.WriteString(w, `{"jobPostingInfo":{"jobDescription":"<h3>Responsibilities</h3><p>Build Selenium test suites and maintain regression tests. Integrate test frameworks into CI/CD pipelines.</p>","location":"Remote, India","timeType":"Full time","country":{"descriptor":"India"}}}`)
+		case strings.HasSuffix(r.URL.Path, "JR2"):
+			sellingReads.Add(1)
+			_, _ = io.WriteString(w, `{"jobPostingInfo":{"jobDescription":"<h3>Responsibilities</h3><p>Run product demos, manage client accounts, and meet sales quotas.</p>","location":"Remote, India","timeType":"Full time","country":{"descriptor":"India"}}}`)
+		case strings.HasSuffix(r.URL.Path, "JR3"):
+			pureSalesReads.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			_, _ = io.WriteString(w, `{"total":3,"jobPostings":[
+				{"title":"SDE - Customer Engineering - Automation Testing - Selenium - Pre-sales - Post-sales","externalPath":"/job/India-Remote/SDE_JR103810","locationsText":"Remote, India","postedOn":"Posted Today","bulletFields":["JR103810"]},
+				{"title":"SDE - Pre-sales","externalPath":"/job/India-Remote/SDE_JR2","locationsText":"Remote, India","postedOn":"Posted Today","bulletFields":["JR2"]},
+				{"title":"Pre-sales Solutions Engineer","externalPath":"/job/India-Remote/Sales_JR3","locationsText":"Remote, India","postedOn":"Posted Today","bulletFields":["JR3"]}
+			]}`)
+		}
+	}))
+	defer srv.Close()
+
+	fake := &fakeApply{}
+	sum, err := Run(context.Background(), Options{
+		Client: testClient(), Applier: fake, BaseURL: srv.URL, Out: io.Discard,
+		Seeds: []seed.Board{{Company: "Example", Domain: "example.test", Platform: "workday", Tenant: "example", Site: "Careers", WD: "wd5"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if engineeringReads.Load() != 1 || sellingReads.Load() != 1 || pureSalesReads.Load() != 0 ||
+		sum.DropTech != 2 || len(fake.postings) != 1 {
+		t.Fatalf("engineering=%d selling=%d pure sales=%d drop tech=%d stored=%d",
+			engineeringReads.Load(), sellingReads.Load(), pureSalesReads.Load(), sum.DropTech, len(fake.postings))
+	}
+	job := fake.postings[0]
+	if !strings.HasSuffix(job.SourceJobID, "JR103810") || !slices.Equal(job.Domains, []string{"software_it"}) ||
+		!slices.Equal(job.Subdomains, []string{"qa_test"}) {
+		t.Fatalf("unexpected stored job %s domains=%v subdomains=%v", job.SourceJobID, job.Domains, job.Subdomains)
+	}
+}

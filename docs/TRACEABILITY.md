@@ -10,6 +10,8 @@ the code is and which tests prove it. Auditors check it against the code._
   and apply the revised exclusion, electronics, AI/ML, gig, support and analytics rules.
   Coverage includes `TestRelevanceDuties`, `TestClassificationIgnoresEmployerCohortAndRepeatedPhrases`,
   the 354-row `TestLabeledBenchmark`, and the existing incident, neighbor and holdout suites.
+  `TestCommercialEngineeringTitleWaitsForDuties` and `TestWorkdayReadsMixedCommercialEngineeringDetail`
+  verify the mixed commercial title rule and the Workday detail fetch for JR103810.
 - **CR-12.** `reclassify --dry-run --manifest-out` reads the visible catalog in one read-only
   transaction and produces bounded publication-holds plan input. See `TestReclassifyPreviewAndPlan`,
   `TestReclassifyManifestsRespectPlanLimit` and `TestReclassifyFilesUseHoldManifestFormat`.

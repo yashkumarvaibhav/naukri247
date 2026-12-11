@@ -104,7 +104,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\bcloud\b.{0,50}\b(operation|operations|ops)\b`), "devops_cloud"},
 	{rx(`(?i)\bcloud\b.{0,40}\b(engineer|developer)\b|\bcloud developer\b`), "devops_cloud"},
 	{rx(`(?i)\bcloud support\b|\bapp platform\b`), "devops_cloud"},
-	{rx(`(?i)\b(sdet|qa engineer|quality assurance|test automation|automation tester|software tester|test engineer|performance test|verification and validation|software v\s*&\s*v|\bv\s*&\s*v\b)\b|\bqa\b`), "qa_test"},
+	{rx(`(?i)\b(sdet|qa engineer|quality assurance|test automation|automation testing|automation tester|software tester|test engineer|performance test|verification and validation|software v\s*&\s*v|\bv\s*&\s*v\b)\b|\bqa\b`), "qa_test"},
 	{rx(`(?i)\bfirmware test\b`), "qa_test"},
 	{rx(`(?i)\b(application security|appsec|security engineer|security architect|security analyst|cyber ?security|security compliance|penetration tester|pen tester|soc analyst|information security|infosec|network security|\bsiem\b|network and security)\b`), "security"},
 	{rx(`(?i)\b(it support|support engineer|help ?desk|service desk|technical support|desktop support|system administrator|sysadmin|database administrator|\bdba\b|business systems|information systems|enterprise systems|enterprise software|financial systems|finance systems|production support|application support|product support engineer|technical services engineer|technical solutions engineer|escalation engineer|network engineer|it operations|it infrastructure|it enterprise applications|\btse\b|salesforce|\bworkday\b|\bsap\b|servicenow|\brpa\b|uipath|ui path|\bis engineer\b)\b`), "it_systems"},
@@ -232,16 +232,11 @@ var weakSkill = map[string]bool{
 
 var nonTechSignal = rx(`(?i)\b(patients?|pharmac(?:y|ies|ist|ists)?|sales quotas?|ifrs|gaap|\bkyc\b|\baml\b|lab protocols?|general ledger|accounts payable|clinical trials?|procurement)\b`)
 
-// hardDropTitle wins even when the title also names an architect or a manager.
-// Production support is an IT role and is not in this list. Finance, HR, and tax
-// are not here either: a systems or application role beats those words.
-var hardDropTitle = rx(`(?i)` +
-	`\b(pre-?sales|technical marketing|customer success|customer support|customer service)\b` +
-	`|\bsales\b|\bmarketing\b` +
-	`|\b(production|manufacturing)\s+engineering\b` +
-	`|\b(production|manufacturing)\s+engineer\b` +
-	`|\b(content|training|course|curriculum|instructional)\s+developer\b` +
-	`|\bcommunication designer\b|\bcustomer operations\b`)
+// These title exclusions are categorical. Mixed commercial and engineering
+// titles instead go to the description in fromTitle.
+var hardDropTitle = rx(`(?i)\b(?:production|manufacturing)\s+engineer(?:ing)?\b` +
+	`|\b(?:content|training|course|curriculum|instructional)\s+developer\b` +
+	`|\bcommunication designer\b`)
 
 var enterpriseSystem = rx(`(?i)\b(sap|erp|workday|salesforce|servicenow|oracle|information systems|help ?desk|it support)\b`)
 
@@ -269,12 +264,19 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 		return finish(Decision{Stage: StageTitle, DropReason: "empty"})
 	}
 	d, decided := fromTitle(title, department)
-	if decided && !d.Keep {
+	if decided && !d.Keep && !d.NeedsJD {
 		return finish(d)
 	}
 	hasDescription := strings.TrimSpace(plain) != ""
 	s := jd.Split(boilerplate.Remove(plain))
 	text, duties := s.SkillText(), s.RoleText()
+	if d.NeedsJD {
+		if hasDescription {
+			d = commercialEngineeringDecision(title, s)
+		}
+		d.DepartmentSupport = support
+		return finish(d)
+	}
 	if !decided || d.Weak {
 		if detailed, ok := dutyDecision(title, duties); ok {
 			detailed.DepartmentSupport = support
@@ -334,13 +336,13 @@ func fromTitle(title, department string) (Decision, bool) {
 	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
-	var roles []string
-	for _, r := range titleRules {
-		if r.re.MatchString(title) {
-			roles = append(roles, r.sub)
+	if commercialTitle.MatchString(title) {
+		if coreEngineeringTitle.MatchString(businessDeveloper.ReplaceAllString(title, "")) {
+			return Decision{NeedsJD: true}, true
 		}
+		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
-	roles = collapseRoles(adjustRoles(title, roles))
+	roles := titleSubdomains(title)
 	if electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
 		return Decision{}, false
 	}
@@ -361,6 +363,16 @@ func fromTitle(title, department string) (Decision, bool) {
 		return d, true
 	}
 	return Decision{}, false
+}
+
+func titleSubdomains(title string) []string {
+	var roles []string
+	for _, rule := range titleRules {
+		if rule.re.MatchString(title) {
+			roles = append(roles, rule.sub)
+		}
+	}
+	return collapseRoles(adjustRoles(title, roles))
 }
 
 func adjustRoles(title string, roles []string) []string {

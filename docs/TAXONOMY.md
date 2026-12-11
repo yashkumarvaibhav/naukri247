@@ -40,7 +40,9 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 5. Anything in the **Excluded** list is dropped unless the title clearly names a kept sub-domain
    ("Finance Systems Engineer" → kept as `it_systems`; "Mechanical Engineer" → dropped).
    Electrical and thermal engineering need board, schematic, PCB or other electronics design/test duties.
-   Manufacturing, NPI and power-plant work are outside scope.
+   Manufacturing, NPI and power-plant work are outside scope. Sales and customer-facing titles with a
+   specific engineering role, such as SDE or test automation, are decided from the duties. Code, test and
+   integration work can establish scope. Sales quotas, demos and account management support a drop.
 6. **D-169.** Freelance AI training, paid gig tasks and language-led L1 support desks are dropped.
    Technical support engineering stays. Business analytics is `data_analytics` when hands-on
    analysis is a core duty and the posting requires SQL/Python/BI tooling. Incidental mentions

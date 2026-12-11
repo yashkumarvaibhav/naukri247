@@ -55,3 +55,35 @@ func TestClassificationIgnoresEmployerCohortAndRepeatedPhrases(t *testing.T) {
 		}
 	}
 }
+
+func TestCommercialEngineeringTitleWaitsForDuties(t *testing.T) {
+	const browserStack = "SDE - Customer Engineering - Automation Testing - Selenium - Pre-sales - Post-sales"
+	const engineering = "Responsibilities\nBuild Selenium test suites and maintain automated tests in source code. Integrate test frameworks into CI/CD pipelines."
+	const selling = "Responsibilities\nLead product demos for leads and manage customer accounts. Meet quarterly sales quotas.\nRequirements\nExperience writing automated tests is preferred."
+	for _, tc := range []struct {
+		title, description string
+		needsJD, keep      bool
+		stage              string
+		subs               []string
+	}{
+		{browserStack, engineering, true, true, StageJD, []string{"qa_test"}},
+		{"DevOps Engineer, Customer Support", "Responsibilities\nBuild deployment pipelines and automate deployments.", true, true, StageJD, []string{"devops_cloud"}},
+		{"SDE - Pre-sales", selling, true, false, StageJD, nil},
+		{"Pre-sales Solutions Engineer", selling, false, false, StageTitle, nil},
+		{"Sales Engineer", selling, false, false, StageTitle, nil},
+		{"Pre-sales Solutions Consultant", selling, false, false, StageTitle, nil},
+		{"Customer Success Manager", selling, false, false, StageTitle, nil},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			initial := Classify(tc.title, "", "")
+			if initial.Keep || initial.NeedsJD != tc.needsJD {
+				t.Fatalf("title-only decision %+v, want needsJD=%t", initial, tc.needsJD)
+			}
+			got := Classify(tc.title, "", tc.description)
+			if got.Keep != tc.keep || got.Stage != tc.stage || !sameSet(got.Subdomains, tc.subs) ||
+				tc.keep && !sameSet(got.Domains, []string{DomainSoftware}) {
+				t.Fatalf("decision %+v, want keep=%t stage=%s subs=%v", got, tc.keep, tc.stage, tc.subs)
+			}
+		})
+	}
+}

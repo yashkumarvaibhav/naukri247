@@ -1,0 +1,38 @@
+package filter
+
+import "github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+
+var (
+	commercialTitle      = rx(`(?i)\b(?:pre[- ]?sales|post[- ]?sales|sales|marketing|customer (?:success|support|service|operations))\b`)
+	coreEngineeringTitle = rx(`(?i)\b(?:sde|sdet|swe|programmer|developer|devops|sre|site reliability engineer|(?:software|data|analytics|machine learning|ml|ai|qa|quality assurance) engineer(?:ing)?|test automation|automation testing|automation tester|software tester)\b`)
+	businessDeveloper    = rx(`(?i)\bbusiness(?: development)? developer\b`)
+	commercialClauses    = rx(`[•;\n]|[.!?]\s+`)
+	engineeringDuty      = rx(`(?i)\b(?:(?:build|develop|design|implement|maintain|review|test|deploy)(?:s|ing)?|writ(?:e|es|ing)|integrat(?:e|es|ing)|debug(?:s|ging)?|ship(?:s|ping)?)\b[^.!?\n]{0,65}\b(?:source code|code|software (?:applications?|components?|services?|systems?|integrations?)|(?:web|backend|frontend|production) (?:applications?|systems?|services?)|apis?|(?:test|automation|selenium|testing) frameworks?|(?:automated|integration|regression|selenium|unit|end[- ]to[- ]end) tests?|test suites?|(?:test|automation|python) scripts?|(?:data|deployment|ci/cd) pipelines?|machine learning models?)\b|\bautomat(?:e|es|ing)\b[^.!?\n]{0,45}\b(?:tests?|testing|regression|deployments?)\b`)
+	sellingDuty          = rx(`(?i)\b(?:sell(?:ing)?|close deals|qualify leads|(?:sales|revenue) (?:quotas?|targets?)|prospect(?:ing)? for clients|account management)\b|\b(?:lead|run|give|deliver|conduct|present|prepare|own|manage|grow)\w*\b[^.!?\n]{0,55}\b(?:demos?|demonstrations?|sales pitches?|(?:sales|revenue) pipelines?|(?:customer|client|strategic|sales) accounts?|(?:customer|client) relationships?|renewals?|upsells?)\b`)
+)
+
+// Commercial titles are ambiguous only when they name a specific engineering
+// role. Check what the employee does, using responsibilities when available.
+func commercialEngineeringDecision(title string, sections jd.Sections) Decision {
+	duties := sections.Responsibilities
+	if duties == "" {
+		duties = sections.RoleText()
+	}
+	engineering, selling := 0, 0
+	for _, clause := range uniqueSignals(commercialClauses.Split(duties, -1)) {
+		if engineeringDuty.MatchString(clause) {
+			engineering++
+		}
+		if sellingDuty.MatchString(clause) {
+			selling++
+		}
+	}
+	if engineering <= selling {
+		return Decision{Stage: StageJD, DropReason: "no_core_engineering_duties"}
+	}
+	subs := titleSubdomains(title)
+	if len(subs) == 0 {
+		subs = []string{"software_general"}
+	}
+	return kept(StageJD, subs, false)
+}

@@ -5,7 +5,8 @@
 - Started `task/relevance-rules` in its own worktree at `origin/main` commit `8fd08ae`.
 - Implemented the rules-only filter, contextual skill extraction, and read-only operator previews.
 - Resynced the benchmark to the owner's corrected 114 rows. The original 240 rows are unchanged.
-- Verified the benchmark and both preview paths in GitHub Actions with its Postgres fixture. The branch is ready for the owner audit.
+- Verified the benchmark and both preview paths in GitHub Actions with its Postgres fixture.
+- Added the owner-reported pre-sales/SDE regression with a synthetic Workday detail response.
 
 ## Decision rules and examples
 
@@ -30,6 +31,12 @@
   iOS Developer stays. Clinical research without ML work, F&A delivery management, aptitude QA faculty,
   optical Front End Nights, vacuum/power systems engineering and export-import MIS no longer pick up their
   former software specialties.
+- **Mixed commercial and engineering titles.** A sales, pre-sales, customer support or marketing title
+  with a specific engineering role requests the description. BrowserStack JR103810 has SDE and automation testing
+  in the title. The mocked Workday regression fetches the detail and keeps it as `software_it` / `qa_test`
+  when the duties are writing Selenium tests and integrating test frameworks. A mixed SDE title with sales
+  quotas, demos and account management drops after detail. A plain Pre-sales Solutions Engineer still drops
+  at the title stage. The rules use role language only. The regression uses a synthetic description.
 - **Chip role families.** ASIC Engineer and chip/SoC power design use `asic_digital_design`.
   SoC timing and ASIC physical implementation use `physical_design`. Analog, memory and HBM layout use
   `analog_mixed_signal`. Pre-silicon validation uses `design_verification`, and post-silicon validation/bring-up uses
@@ -63,6 +70,10 @@ The original gate remains precision, recall and domain accuracy ≥ 95%, with su
   Keep true positives 167, false positives 0, false negatives 3. The separate 16-row synthetic holdout scored
   100.0% precision, recall and domain accuracy, with sub-domain micro-F1 1.000.
   [GitHub Actions comparison and preview fixtures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48687910037)
+
+The 354-row benchmark covers the stored-posting review and the original benchmark. JR103810 and its
+commercial neighbors are separate regression cases. Title-stage drops are never stored as jobs and skip
+detail fetch. The database therefore cannot measure the current false-drop rate for listings like JR103810.
 
 ### Remaining differences from gold
 
