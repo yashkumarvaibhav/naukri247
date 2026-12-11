@@ -108,7 +108,7 @@ func (d *Dictionary) add(alias, name string, overwrite bool) {
 		return
 	}
 	d.alias[key] = name
-	if ambiguousAlias[key] || d.extraction && coverageAmbiguous[key] {
+	if ambiguousAlias[key] || contextualAlias[key] != nil || d.extraction && coverageAmbiguous[key] {
 		d.amb[key] = true
 	}
 	n := 1 + strings.Count(key, " ")
@@ -158,9 +158,7 @@ type hit struct {
 
 func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 	toks := tokenize(line)
-	if d.extraction {
-		toks = d.splitSlash(toks)
-	}
+	toks = d.splitSlash(toks)
 	var hits []hit
 	for i := range toks {
 		for n := min(d.maxN, len(toks)-i); n >= 1; n-- {
@@ -187,7 +185,7 @@ func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 		if !h.amb || covered[h.i] {
 			continue
 		}
-		if (!d.extraction && d.ambiguousOK(toks, hits, h.i)) || (d.extraction && d.contextOK(toks, covered, h.i)) {
+		if d.acceptAmbiguous(toks, hits, covered, h.i) {
 			found[h.name] = struct{}{}
 		}
 	}

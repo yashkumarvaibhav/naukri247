@@ -20,6 +20,7 @@ type Sections struct {
 	Process          string
 	Eligibility      string
 	Other            string
+	roleOther        string
 }
 
 // SkillText is the text the classifier reads.
@@ -29,7 +30,12 @@ func (s Sections) SkillText() string {
 	if t := join(s.Requirements, s.Responsibilities); strings.TrimSpace(t) != "" {
 		return t
 	}
-	return join(s.Other, s.Preferred, s.Eligibility)
+	return join(s.roleOther, s.Eligibility)
+}
+
+// RoleText includes unheaded duty snippets alongside explicit job sections.
+func (s Sections) RoleText() string {
+	return join(s.Requirements, s.Responsibilities, s.roleOther, s.Eligibility)
 }
 
 const (
@@ -52,13 +58,16 @@ type heading struct {
 // is not swallowed by "qualifications".
 var headings = []heading{
 	{secPref, regexp.MustCompile(`(?i)^(preferred( qualifications| skills| requirements)?|nice to have|nice-to-have|good[- ]to[- ]have|desirable (qualifications|skills)|preferred experience|additional qualifications|bonus( points| skills)?|plus points|desired qualifications|what we would love)$`)},
-	{secReq, regexp.MustCompile(`(?i)^(requirements|key requirements|technical requirements|must[- ]haves?|qualifications|(required|minimum|basic|key) qualifications|basic qualifications|what you.?ll (need|bring)|what you (need|will need)|what we.?re looking for|who you are|required (skills|experience)|technical skills|skills|essential (skills|qualifications)|minimum (requirements|skills|experience)|skills and experience|skills and qualifications|experience and qualifications|your qualifications|about you|what you bring|what you will bring|what you need to succeed)$`)},
-	{secResp, regexp.MustCompile(`(?i)^(responsibilities|key responsibilities|main responsibilities|roles and responsibilities|your responsibilities|what you.?ll do|what you will do|what you.?ll work on|what you will be doing|the role|your role|job responsibilities|duties|your impact|your mission)$`)},
-	{secAbout, regexp.MustCompile(`(?i)^(about( us| the company| our company| the team| team)?|who we are|company overview|our story|about the role|role overview|job overview|about the team)$`)},
+	{secReq, regexp.MustCompile(`(?i)^(requirements|key requirements|technical requirements|must[- ]haves?|qualifications|(required|minimum|basic|key) qualifications|basic qualifications|what you.?ll (need|bring)|what you (need|will need)|what we.?re looking for|who you are|required (skills|experience)|technical skills|skills|essential (skills|qualifications)|minimum (requirements|skills|experience)|skills and experience|skills and qualifications|essential skills and experience|minimum qualifications and experience|experience and qualifications|your qualifications|about you|what you bring|what you will bring|what you need to succeed)$`)},
+	{secResp, regexp.MustCompile(`(?i)^(responsibilities|key responsibilities|main responsibilities|roles and responsibilities|your responsibilities|what you.?ll do|what you will do|what you.?ll work on|what you will be doing|the role|your role|job responsibilities|duties|your impact|your mission|about the role|role overview|job overview|role summary|job summary|position summary|the role and impact|role and responsibilities|essential responsibilities|what you will be doing|you will)$`)},
+	{secAbout, regexp.MustCompile(`(?i)^(about( us| the company| our company| the team| team)?|who we are|company overview|our story|meet the team|our mission|our purpose|who are we\??)$`)},
 	{secBenefits, regexp.MustCompile(`(?i)^(benefits|perks|what we offer|why join( us)?|why you.?ll love( it| working here)?|compensation and benefits|what.?s in it for you)$`)},
 	{secProcess, regexp.MustCompile(`(?i)^(hiring process|interview process|recruitment process|selection process|the process|how we hire)$`)},
 	{secElig, regexp.MustCompile(`(?i)^(who can apply|who should apply|eligibility|eligibility criteria)$`)},
 }
+
+var employerIntro = regexp.MustCompile(`(?i)^(?:about [^:]{2,55}:|at [^,.:]{2,50},? (?:we|our)\b|our (?:vision|mission|purpose) is\b|we (?:are (?:a|an|the) (?:global|leading|world|technology|multinational)|were founded|believe\b|unite\b|work with the world)|[^.!?:]{2,55} (?:is|are) (?:a|an|the) (?:global|leading|premier|world|trusted|frontier|full-service|enterprise software|development platform|pioneering|largest|industry-leading)\b)`)
+var employerTransition = regexp.MustCompile(`(?i)^(?:if you thrive in a fast-moving|for more information,? visit|ready to turn bold ideas|join [^.!?]{2,55}[’']s mission|equal (?:employment )?opportunity|as an equal opportunity)`)
 
 var leadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)
 
@@ -88,6 +97,7 @@ func Split(text string) Sections {
 		Process:          clean(buf[secProcess]),
 		Eligibility:      clean(buf[secElig]),
 		Other:            clean(buf[secOther]),
+		roleOther:        roleParagraphs(buf[secOther]),
 	}
 }
 
@@ -123,6 +133,23 @@ func matchHeading(s string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+func roleParagraphs(lines []string) string {
+	return clean(filterLines(lines, func(line string) bool {
+		line = strings.TrimSpace(line)
+		return !employerIntro.MatchString(line) && !employerTransition.MatchString(line)
+	}))
+}
+
+func filterLines(lines []string, keep func(string) bool) []string {
+	var out []string
+	for _, line := range lines {
+		if keep(line) {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func clean(lines []string) string {

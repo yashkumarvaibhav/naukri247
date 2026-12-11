@@ -563,7 +563,6 @@ Polyspace
 Parasoft
 PC-lint
 Axivion
-Understand
 Lizard
 cloc
 scc
