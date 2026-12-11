@@ -107,15 +107,15 @@ test("AU-7 every ADMIN_SECTIONS id has an inline outline icon and group labels h
     const svg = ADMIN_SECTION_ICONS[section.id];
     assert.ok(svg, `missing icon for ADMIN_SECTIONS id "${section.id}"`);
     assert.match(svg, /^<svg\b[^>]*class="adm-nav-icon"[^>]*>[\s\S]+<\/svg>$/);
-    assert.match(svg, /\bwidth="18"\b/);
-    assert.match(svg, /\bheight="18"\b/);
-    assert.match(svg, /\bviewBox="0 0 24 24"\b/);
-    assert.match(svg, /\bstroke="currentColor"\b/);
-    assert.match(svg, /\bstroke-width="1\.75"\b/);
-    assert.match(svg, /\bstroke-linecap="round"\b/);
-    assert.match(svg, /\bstroke-linejoin="round"\b/);
-    assert.match(svg, /\baria-hidden="true"\b/);
-    assert.match(svg, /\bfocusable="false"\b/);
+    assert.ok(svg.includes('width="18"'));
+    assert.ok(svg.includes('height="18"'));
+    assert.ok(svg.includes('viewBox="0 0 24 24"'));
+    assert.ok(svg.includes('stroke="currentColor"'));
+    assert.ok(svg.includes('stroke-width="1.75"'));
+    assert.ok(svg.includes('stroke-linecap="round"'));
+    assert.ok(svg.includes('stroke-linejoin="round"'));
+    assert.ok(svg.includes('aria-hidden="true"'));
+    assert.ok(svg.includes('focusable="false"'));
   }
   const dash = await decideAdmin({
     section: "dashboard",
