@@ -88,7 +88,7 @@ func TestRemoteRelabelBatchPreservesPublicationAndMetadata(t *testing.T) {
 				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM jobs.job_search j),
 				(SELECT jsonb_agg(to_jsonb(h) ORDER BY h.job_id) FROM jobs.publication_holds h),
 				(SELECT revision FROM jobs.publication_hold_state),
-				(SELECT to_jsonb(seq) FROM jobs.publication_holds_id_seq seq)
+				(SELECT jsonb_build_array(last_value, is_called) FROM jobs.publication_holds_id_seq)
 			)::text`).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
