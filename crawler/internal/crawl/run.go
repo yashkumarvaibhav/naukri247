@@ -45,7 +45,7 @@ const saveRunTimeout = 60 * time.Second
 // Applier is the jobs schema. A nil applier means JSONL-only, with no database writes.
 type Applier interface {
 	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
-	LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64) (jd.Boilerplate, error)
+	LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64, refreshedSourceIDs []string) (jd.Boilerplate, error)
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
 	BoardETag(ctx context.Context, boardID int64) (string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
@@ -802,7 +802,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		listSignature string
 	}
 	var pending []pendingPosting
-	hasEvidence := false
+	var refreshedSourceIDs []string
 	for i := range res.Postings {
 		p := res.Postings[i]
 		if p.SourceJobID != "" {
@@ -906,13 +906,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		} else {
 			place = gated
 		}
-		hasEvidence = hasEvidence || plain != ""
+		if plain != "" {
+			refreshedSourceIDs = append(refreshedSourceIDs, p.SourceJobID)
+		}
 		pending = append(pending, pendingPosting{p, place, plain, d, hasPlain, wantText, listSignature})
 	}
 	boilerplate := jd.Boilerplate{}
-	if hasEvidence && opt.Applier != nil {
+	if len(refreshedSourceIDs) > 0 && opt.Applier != nil {
 		var err error
-		boilerplate, err = opt.Applier.LoadEmployerBoilerplate(ctx, companyID, boardID)
+		boilerplate, err = opt.Applier.LoadEmployerBoilerplate(ctx, companyID, boardID, refreshedSourceIDs)
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("employer boilerplate: %w", err))
 		}

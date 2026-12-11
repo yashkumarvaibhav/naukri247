@@ -29,6 +29,17 @@ func TestReclassifyPreviewAndPlan(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	cohort, err := s.LoadEmployerBoilerplate(ctx, company, board, []string{"3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cohort.Remove(body) != body {
+		t.Fatal("the upcoming refresh was counted in its archived form")
+	}
+	cohort.Observe(body)
+	if cohort.Remove(body) != "" {
+		t.Fatal("unchanged listings on the same board did not supply employer evidence")
+	}
 	snapshot := func() string {
 		t.Helper()
 		var value string

@@ -97,7 +97,7 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 		return p, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	cohorts, err := readEmployerBoilerplate(ctx, tx, 0, 0)
+	cohorts, err := readEmployerBoilerplate(ctx, tx, 0, 0, nil)
 	if err != nil {
 		return p, err
 	}
@@ -144,15 +144,16 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 
 // readEmployerBoilerplate reads one company for a plan or all companies for
 // the complete preview. Each canonical published job contributes once.
-func readEmployerBoilerplate(ctx context.Context, q heldQuery, companyID, excludeBoard int64) (map[int64]jd.Boilerplate, error) {
+func readEmployerBoilerplate(ctx context.Context, q heldQuery, companyID, boardID int64, refreshedSourceIDs []string) (map[int64]jd.Boilerplate, error) {
 	rows, err := q.Query(ctx, `
 		SELECT j.company_id, j.description
 		FROM jobs.published_jobs AS published
 		JOIN jobs.jobs AS j USING (id)
 		WHERE ($1::bigint = 0 OR j.company_id = $1) AND j.description IS NOT NULL
 		AND ($2::bigint = 0 OR NOT EXISTS (
-			SELECT 1 FROM jobs.job_sources AS s WHERE s.job_id = j.id AND s.board_id = $2
-		))`, companyID, excludeBoard)
+			SELECT 1 FROM jobs.job_sources AS s
+			WHERE s.job_id = j.id AND s.board_id = $2 AND s.source_job_id = ANY($3::text[])
+		))`, companyID, boardID, refreshedSourceIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +173,10 @@ func readEmployerBoilerplate(ctx context.Context, q heldQuery, companyID, exclud
 	return cohorts, rows.Err()
 }
 
-// LoadEmployerBoilerplate indexes published jobs from the employer's other
-// boards. The caller observes the current board separately, once per posting.
-func (s *Store) LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64) (jd.Boilerplate, error) {
-	cohorts, err := readEmployerBoilerplate(ctx, s.pool, companyID, boardID)
+// LoadEmployerBoilerplate indexes archived postings that do not have a
+// refreshed description in this board pass. The caller observes new bodies.
+func (s *Store) LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64, refreshedSourceIDs []string) (jd.Boilerplate, error) {
+	cohorts, err := readEmployerBoilerplate(ctx, s.pool, companyID, boardID, refreshedSourceIDs)
 	if err != nil {
 		return nil, err
 	}

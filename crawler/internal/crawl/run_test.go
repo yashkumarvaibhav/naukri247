@@ -48,7 +48,7 @@ type fakeApply struct {
 	loads     int
 }
 
-func (f *fakeApply) LoadEmployerBoilerplate(context.Context, int64, int64) (jd.Boilerplate, error) {
+func (f *fakeApply) LoadEmployerBoilerplate(context.Context, int64, int64, []string) (jd.Boilerplate, error) {
 	return jd.Boilerplate{}, nil
 }
 
