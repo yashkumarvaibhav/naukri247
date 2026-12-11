@@ -21,7 +21,7 @@ func commercialEngineeringDecision(title string, sections jd.Sections) Decision 
 	}
 	engineering, selling := 0, 0
 	for _, clause := range uniqueSignals(commercialClauses.Split(duties, -1)) {
-		if engineeringDuty.MatchString(clause) {
+		if credibleTechWork(clause) {
 			engineering++
 		}
 		if sellingDuty.MatchString(clause) || commercialDemoDuty.MatchString(clause) {

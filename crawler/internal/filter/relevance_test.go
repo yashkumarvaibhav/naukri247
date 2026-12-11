@@ -121,6 +121,7 @@ func TestCustomerTechnicalWorkAndScopeBoundaries(t *testing.T) {
 		sub         string
 	}{
 		{"Technical Delivery Manager", "Responsibilities\nPartner with business stakeholders and manage client relationships. Deploy cloud services and configure customer environments.", true, ""},
+		{"Technical Account Manager - Pre-sales", "Responsibilities\nConfigure enterprise networks and migrate customer databases. Guide technical handovers with customer teams.", true, "software_general"},
 		{"Professional Services Consultant", "Responsibilities\nLead demos with stakeholders. Configure firewalls and migrate enterprise networks.", true, ""},
 		{"Associate", "Responsibilities\nGuide customer demonstrations and collaborate with stakeholders.", true, "software_general"},
 		{"Associate", "Responsibilities\nOwn sales quotas, qualify leads and close deals.", false, ""},
@@ -131,6 +132,7 @@ func TestCustomerTechnicalWorkAndScopeBoundaries(t *testing.T) {
 		{"Metrology Engineer", "Responsibilities\nProvide support to production processes in the cleanroom.", false, ""},
 		{"Technical Support Engineer - Type Test", "Responsibilities\nCertify protection relays and type test switchgear. Read schematics for equipment setup.", false, ""},
 		{"Embedded Software Engineer", "Responsibilities\nBuild firmware for plant equipment. Collaborate with manufacturing customers.", true, "embedded_firmware"},
+		{"Switchgear Firmware Architect", "Responsibilities\nBuild firmware for plant equipment.", true, "embedded_firmware"},
 	} {
 		got := Classify(tc.title, "", tc.desc)
 		if got.Keep != tc.keep || tc.sub != "" && !contains(got.Subdomains, tc.sub) {

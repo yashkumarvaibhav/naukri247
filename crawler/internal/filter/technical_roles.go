@@ -1,6 +1,8 @@
 package filter
 
 var (
+	clientTechnicalTitle    = rx(`(?i)\b(?:technical (?:account|delivery) manager|applications? support|technical support engineer|deployment engineer|implementation engineer|solutions? analyst)\b`)
+	softwareOrChipRole      = rx(`(?i)\b(?:firmware|embedded|rtl|asic|fpga|silicon) (?:engineer|developer|architect|designer)\b|\b(?:engineer|developer|architect|designer)\b.{0,24}\b(?:firmware|embedded systems|rtl|asic|fpga)\b`)
 	technicalRoleTitle      = rx(`(?i)\b(?:engineer(?:ing)?|developer|programmer|architect|sde|sdet|swe|dev(?:elopment)? team|tech(?:nical)? lead|technical (?:account|delivery|program|project) (?:operations )?manager|solutions? analyst|professional services consultant|(?:technical|software|application|systems?|deployment|implementation) consultant|applications? support|(?:it|security|networks?|systems?) admin(?:istrator)?|it security administrator|red team (?:specialist|analyst|operator)|information systems|is business analyst|data (?:governance|management)|metadata management|product lead)\b`)
 	clientDeliveryWork      = rx(`(?i)\b(?:deploy|configur|implement|operat|maintain|monitor|troubleshoot|migrat|administer|design)\w*\b[^.!?\n]{0,85}\b(?:network infrastructure|networks?|it infrastructure|firewalls?|vpn|security policies|servers?|endpoints?|databases?|cloud infrastructure|cloud services|service deployments?|enterprise solutions?|saas applications?|application integrations?|data platforms?|metadata catalogs?|access controls?|identity systems?|erp|crm|cpq|workday)\b|\b(?:applications? support|technical deployment|technical implementation|technical support)\b[^.!?\n]{0,55}\b(?:for|of)\b[^.!?\n]{0,30}\b(?:applications?|systems?|networks?|platforms?)\b`)
 	metrologyTitle          = rx(`(?i)\bmetrology\b`)
@@ -24,9 +26,13 @@ func namesTechnicalRole(title string) bool {
 	return technicalRoleTitle.MatchString(businessDeveloper.ReplaceAllString(title, ""))
 }
 
+func namesSoftwareOrChipRole(title string) bool {
+	return coreEngineeringTitle.MatchString(title) || softwareOrChipRole.MatchString(title)
+}
+
 // Physical and manufacturing work is a separate scope question from selling.
 func outOfScopeTechnicalWork(title, duties string, roles []string) bool {
-	if coreEngineeringTitle.MatchString(title) || boardDesignWork.MatchString(duties) && primaryBoardWork.MatchString(duties) {
+	if namesSoftwareOrChipRole(title) || boardDesignWork.MatchString(duties) && primaryBoardWork.MatchString(duties) {
 		return false
 	}
 	if physicalQualityTitle.MatchString(title) &&

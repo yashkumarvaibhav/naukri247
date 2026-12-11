@@ -129,7 +129,7 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(solutions? architect|enterprise architect|technical architect|cloud architect|software architect|integration architect|it architect|enterprise architecture|platform architect|ai solutions architect)\b`), "solutions_architecture"},
 	{rx(`(?i)\b(lead|principal|staff|it|software|cloud|data|solution|solutions|integration|enterprise|technical|application|systems)\s+architect\b`), "solutions_architecture"},
 	{rx(`(?i)\b(technical writer|technical writing|documentation engineer|developer advocate|community engineer|devrel)\b`), "devrel_techwriting"},
-	{rx(`(?i)\b(software (engineer|developer|development|technology)|gtm engineer|application development|member of technical staff|\bmts\b|\bsde\b|\bswe\b|programmer|technical lead|tech lead|principal engineer|\bdeveloper\b)\b`), "software_general"},
+	{rx(`(?i)\b(software (engineer|developer|development|technology)|(?:gtm|go[- ]to[- ]market) (?:automation |software )?engineer(?:ing)?|application development|member of technical staff|\bmts\b|\bsde\b|\bswe\b|programmer|technical lead|tech lead|principal engineer|\bdeveloper\b)\b`), "software_general"},
 	{rx(`(?i)\b(rtl|asic design|asic (?:principal |staff |design )?engineer|soc (?:design|power)|verilog|vhdl|digital design|chip (?:design|power estimation))\b`), "asic_digital_design"},
 	{rx(`(?i)\b(design verification|\bdv engineer\b|\buvm\b|systemverilog|formal verification|verification engineer|pre[- ]silicon validation|ip verification|soc verification)\b|\b(ip|soc|asic|gpu|cpu|pcie)\b.{0,24}\bverification\b`), "design_verification"},
 	{rx(`(?i)\b(physical design|place and route|place & route|static timing|\bsta\b|floor ?plan|asic layout|asic ip pd|soc timing)\b`), "physical_design"},
@@ -359,11 +359,11 @@ func fromTitle(title, department string) (Decision, bool) {
 		return Decision{Stage: StageTitle, DropReason: "gig"}, true
 	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title) && supportDeskTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "language_support_desk"}, true
-	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechOccupation.MatchString(title) && !coreEngineeringTitle.MatchString(title) || physicalRoleTitle.MatchString(title) && !metrologyTitle.MatchString(title) && !coreEngineeringTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
+	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechOccupation.MatchString(title) && !coreEngineeringTitle.MatchString(title) || physicalRoleTitle.MatchString(title) && !metrologyTitle.MatchString(title) && !namesSoftwareOrChipRole(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if commercialTitle.MatchString(title) {
-		if coreEngineeringTitle.MatchString(businessDeveloper.ReplaceAllString(title, "")) {
+		if namesSoftwareOrChipRole(businessDeveloper.ReplaceAllString(title, "")) || clientTechnicalTitle.MatchString(title) {
 			return Decision{NeedsJD: true}, true
 		}
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
