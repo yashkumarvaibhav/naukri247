@@ -166,3 +166,21 @@ Jobs filtered by the run's time window, rather than adding storage.
 
 AS-1 to AS-9 behaviour, permissions, the data boundary, masking, audit and approvals all stay. The admin API keeps
 its contract, apart from the AU-3 additions. Signed-out pages and the job-seeker product do not change.
+
+## AU-7 Sidebar icons (owner, 2026-12-11)
+
+Each section link in the sidebar and the mobile drawer starts with one line icon, in the style of the menu and crawl
+icons in the design files. Group labels have no icon.
+
+- Source: Tabler Icons (outline, MIT). The path data is inlined as SVG in the Worker bundle: no icon font, no CDN, no
+  runtime fetch, no new npm dependency. The MIT notice goes in the repo's third-party notices.
+- Drawing: 24×24 viewBox shown at 18 px, stroke 1.75, `currentColor`, round caps and joins, `aria-hidden="true"`,
+  `focusable="false"`. The link's text stays the accessible name.
+- Colour: `--muted` at rest, `--text` on hover, `--accent` on the current section. At least 3:1 against the nav
+  background in both themes. Count badges stay on the right; links stay 44 px tall; labels don't wrap at 256 px.
+- Map (section id → Tabler name): dashboard layout-dashboard · jobs briefcase · boards building · reports flag ·
+  quarantine shield-x · staged inbox · bulk list-check · runs activity · failures alert-triangle · changes history ·
+  requests refresh · lookup user-search · pilot mail-plus · privacy shield-lock · approvals circle-check ·
+  profiles id · staff users · controls player-pause · settings toggle-right · announcements speakerphone ·
+  audit file-text · sessions device-laptop · backup-codes key.
+- A new section must come with an icon (a unit test checks every `ADMIN_SECTIONS` id).
