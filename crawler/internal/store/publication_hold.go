@@ -157,7 +157,7 @@ func (s *Store) planOne(ctx context.Context, job HoldJob, cohorts map[int64]jd.B
 	text := gunzipText(stored.Evidence)
 	boilerplate, loaded := cohorts[stored.CompanyID]
 	if !loaded {
-		byCompany, err := readEmployerBoilerplate(ctx, s.pool, stored.CompanyID)
+		byCompany, err := readEmployerBoilerplate(ctx, s.pool, stored.CompanyID, 0)
 		if err != nil {
 			return HoldPlanRow{}, err
 		}

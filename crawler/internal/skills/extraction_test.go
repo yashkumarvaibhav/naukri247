@@ -65,3 +65,26 @@ func TestExtractionVocabulary(t *testing.T) {
 		}
 	}
 }
+
+func TestContextReviewedSkills(t *testing.T) {
+	prose := "Understand customer retention, teams, linear growth, hypothesis testing, specify datasets, factory assembly, power transformers, express opinions, electron microscopy, sheet metal, CDC guidance, lean manufacturing, spring 2027, and go to level C or item R."
+	want := []string{"Retention", "Teams", "Linear", "Hypothesis", "Specify", "Datasets", "Assembly", "Transformers", "Express", "Electron", "Metal", "CDC", "Lean", "Spring", "Go", "C", "R"}
+	tools := "UPF retention cells; Microsoft Teams; Linear issue tracking and Jira; pytest and Hypothesis library; Specify app; Hugging Face Datasets and neural Transformers; x86 assembly; Node.js and Express; Electron framework; Apple Metal shaders; RTL and CDC signoff; Lean theorem prover; Java and Spring framework; Go, C, R and Python"
+	d := LoadExtraction()
+	for _, name := range append(want, "Understand") {
+		for _, match := range d.Extract(prose) {
+			if match == name {
+				t.Errorf("ordinary prose matched %q", name)
+			}
+		}
+	}
+	got := map[string]bool{}
+	for _, name := range d.Extract(tools) {
+		got[name] = true
+	}
+	for _, name := range want {
+		if !got[name] {
+			t.Errorf("missing contextual %q in %v", name, got)
+		}
+	}
+}

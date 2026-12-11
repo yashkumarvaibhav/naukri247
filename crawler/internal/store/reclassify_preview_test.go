@@ -1,0 +1,128 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestReclassifyPreviewAndPlan(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Preview", "preview.test", "greenhouse", "preview", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "The enterprise platform applies Java, Terraform and Kubernetes in infrastructure spanning the entire customer fleet across many regions."
+	var postings []Posting
+	for i, title := range []string{"Operations Coordinator", "Backend Engineer", "ASIC Engineer"} {
+		id := fmt.Sprint(i + 1)
+		p := sample(id, "https://preview.test/jobs/"+id, "REQ-"+id)
+		p.ApplyNorm, p.Title = p.ApplyURL, title
+		p.Plain = body + "\n\nThis posting is for " + title + "."
+		postings = append(postings, p)
+	}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: board, CompanyID: company, Company: "Preview", Platform: "greenhouse", Postings: postings,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() string {
+		t.Helper()
+		var value string
+		if err := s.pool.QueryRow(ctx, `
+			SELECT jsonb_build_array(
+				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM jobs.jobs j),
+				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM jobs.job_search j),
+				(SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id) FROM jobs.job_sources j),
+				(SELECT revision FROM jobs.publication_hold_state),
+				(SELECT count(*) FROM jobs.publication_holds)
+			)::text`).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	before := snapshot()
+	r, err := s.PreviewReclassify(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Dropped != 1 || r.Relabeled != 2 || r.before.jobs != 3 || r.after.jobs != 2 ||
+		r.after.domains["hardware_electronics"] != 1 || r.after.causes["drop/jd_not_tech"] != 1 {
+		t.Fatalf("%+v\n%s", r, r.Format())
+	}
+	batches := r.Manifests(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC))
+	plan, err := s.PlanPublicationHolds(ctx, batches[0])
+	if err != nil || plan.Counts.Holds != 1 || plan.Counts.Relabels != 2 || plan.Counts.Missing != 0 {
+		t.Fatalf("plan %+v, %v", plan, err)
+	}
+	if plan.Jobs[0].Reason != "jd_not_tech" || len(plan.Jobs[0].After.Domains) != 0 ||
+		!sameSet(plan.Jobs[2].After.Subdomains, []string{"asic_digital_design"}) {
+		t.Fatalf("plan differs from preview: %+v", plan.Jobs)
+	}
+	if before != snapshot() {
+		t.Fatal("preview or plan changed the catalog")
+	}
+}
+
+func TestReclassifyManifestsRespectPlanLimit(t *testing.T) {
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	var p ReclassPreview
+	empty := p.Manifests(now)
+	if len(empty) != 1 || validateManifest(empty[0], false) != nil || validateManifest(empty[0], true) == nil {
+		t.Fatalf("empty manifest %+v", empty)
+	}
+	for i := 1; i <= MaxPublicationHoldBatch+1; i++ {
+		p.changes = append(p.changes, HoldJob{JobID: int64(i), Action: "hold", Reason: "excluded"})
+	}
+	batches := p.Manifests(now)
+	if len(batches) != 2 || len(batches[0].Jobs) != MaxPublicationHoldBatch || len(batches[1].Jobs) != 1 ||
+		batches[0].BatchID == batches[1].BatchID {
+		t.Fatalf("batch count %d", len(batches))
+	}
+	for _, batch := range batches {
+		if err := validateManifest(batch, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestReextractReportsDictionaryChanges(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Skills", "skills.test", "greenhouse", "dictionary", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("skills", "https://skills.test/job", "SKILLS")
+	p.ApplyNorm = p.ApplyURL
+	p.Plain = "Requirements\nUnderstand how to support customer retention and cross-functional teams.\nExperience with Python."
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: board, CompanyID: company, Company: "Skills", Platform: "greenhouse", Postings: []Posting{p},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs SET extraction_version=4, details=details ||
+			'{"skills_required":{"value":["Python","Understand","Retention","Teams"]}}'`); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.Reextract(ctx, true, false, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := preview.FormatSkillChanges()
+	for _, skill := range []string{"Understand", "Retention", "Teams"} {
+		if !strings.Contains(out, fmt.Sprintf("skill=%q before_jobs=1 after_jobs=0", skill)) {
+			t.Errorf("missing removal of %s:\n%s", skill, out)
+		}
+	}
+	if preview.Scanned != 1 || preview.Eligible != 1 || preview.Updated != 0 ||
+		preview.After.RequiredSkill != 1 {
+		t.Fatalf("preview %+v", preview)
+	}
+	t.Logf("version=5 dry_run=true scanned=%d eligible=%d updated=%d\n%s%s%s",
+		preview.Scanned, preview.Eligible, preview.Updated, preview.Before.Format("before"), preview.After.Format("after"), out)
+}

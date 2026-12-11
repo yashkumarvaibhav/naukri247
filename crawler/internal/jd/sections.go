@@ -66,7 +66,7 @@ var headings = []heading{
 	{secElig, regexp.MustCompile(`(?i)^(who can apply|who should apply|eligibility|eligibility criteria)$`)},
 }
 
-var employerIntro = regexp.MustCompile(`(?i)^(?:about [^:]{2,55}:|at [^,.:]{2,50},? (?:we|our)\b|our (?:vision|mission|purpose) is\b|we (?:are (?:a|an|the) (?:global|leading|world|technology|multinational)|were founded|believe\b|unite\b|work with the world)|[^.!?:]{2,55} (?:is|are) (?:a|an|the) (?:global|leading|premier|world|trusted|frontier|full-service|enterprise software|development platform|pioneering|largest|industry-leading)\b)`)
+var employerIntro = regexp.MustCompile(`(?i)^(?:about [^:]{2,55}:|at [^,.:]{2,50},? (?:we|our)\b|our (?:vision|mission|purpose) is\b|we (?:are (?:a|an|the) (?:global|leading|world|technology|multinational)|were founded|believe\b|unite\b|work with the world)|[^.!?:]{2,55} (?:is|are) (?:a|an|the) (?:global|leading|premier|world|trusted|frontier|full-service|enterprise software|development platform|pioneering|largest|industry-leading|agentic and advanced technology)\b)`)
 var employerTransition = regexp.MustCompile(`(?i)^(?:if you thrive in a fast-moving|for more information,? visit|ready to turn bold ideas|join [^.!?]{2,55}[’']s mission|equal (?:employment )?opportunity|as an equal opportunity)`)
 
 var leadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)

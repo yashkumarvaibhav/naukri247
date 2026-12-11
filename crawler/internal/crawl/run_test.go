@@ -22,6 +22,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -45,6 +46,10 @@ type fakeApply struct {
 	runs      int
 	ladder    *extract.CompanyLadder
 	loads     int
+}
+
+func (f *fakeApply) LoadEmployerBoilerplate(context.Context, int64, int64) (jd.Boilerplate, error) {
+	return jd.Boilerplate{}, nil
 }
 
 func (f *fakeApply) LoadCompanyLadder(_ context.Context, started time.Time) (*extract.CompanyLadder, error) {

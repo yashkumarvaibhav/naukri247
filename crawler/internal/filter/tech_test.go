@@ -72,7 +72,7 @@ func TestTaxonomyTitles(t *testing.T) {
 
 		{"Analyst", "Engineering", false, false, true, nil, nil, "", ""},
 		{"Engineer", "Data", false, false, true, nil, nil, "", ""},
-		{"Engineer", "Data Science", true, false, false, []string{DomainSoftware}, []string{"ai_ml"}, StageDepartment, ""},
+		{"Engineer", "Data Science", false, false, true, nil, nil, "", ""},
 		{"Analyst", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
 		{"Solutions Engineer", "Sales", false, false, false, nil, nil, StageDepartment, "non_tech_department"},
 		{"Manager", "Human Resources", false, false, false, nil, nil, StageDepartment, "non_tech_department"},

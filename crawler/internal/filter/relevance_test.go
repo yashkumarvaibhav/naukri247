@@ -1,0 +1,57 @@
+package filter
+
+import (
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+)
+
+func TestRelevanceDuties(t *testing.T) {
+	tests := []struct {
+		title, department, text string
+		keep                    bool
+		subs                    []string
+	}{
+		{"Specialist", "Technology", "At Acme, we build agentic AI products with PyTorch, TensorFlow and Java.\n\nReview accounts payable and match invoices.", false, nil},
+		{"Processing Associate", "Non IT Services", "Requirements\nCoordinate payments and update case fields.", false, nil},
+		{"Systems Engineer", "Technology", "Responsibilities\nSize turbines and configure power quality systems.\nPreferred\nPython and Kubernetes.", false, nil},
+		{"Electrical Engineer", "Engineering", "Responsibilities\nDesign PCB layouts and capture schematics for board-level test.", true, []string{"board_hardware"}},
+		{"Electrical Engineer", "Engineering", "Responsibilities\nLead NPI and PCB fabrication quality reviews.\nRequirements\nFamiliarity with PCB layout and schematics.", false, nil},
+		{"Software Engineer", "", "Requirements\nBuild services. Familiarity with AI, LLM, GenAI, AI and GenAI.", true, []string{"software_general"}},
+		{"Software Engineer", "", "Requirements\nBuild machine learning models with PyTorch and TensorFlow.", true, []string{"software_general", "ai_ml"}},
+		{"Software Engineer", "", "Responsibilities\nBuild software for power systems. Experience with PCB and Verilog.", true, []string{"software_general"}},
+		{"Technical Support Executive - Level 1 - Spanish", "Support", "", false, nil},
+		{"Technical Support Engineer - Spanish", "Support", "", true, []string{"it_systems"}},
+		{"Bash Developer - Freelance AI Trainer", "Coding", "", false, nil},
+		{"Data Quality Analyst", "Operations", "Responsibilities\nReview claims submissions and run SQL scripts to perform day-to-day process steps. Prepare daily dashboards and scrub input data.", false, nil},
+		{"Operations Analyst", "", "Responsibilities\nPerform statistical analysis of portfolio trends and build risk scorecards.\nRequirements\nHands-on SQL and Python.", true, []string{"data_analytics"}},
+		{"Network Operations Manager", "", "Responsibilities\nCoordinate staffing and govern dashboards for a logistics network.\nRequirements\nExcel required. SQL and Python preferred.", false, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.title, func(t *testing.T) {
+			got := Classify(tc.title, tc.department, tc.text)
+			if got.Keep != tc.keep || !sameSet(got.Subdomains, tc.subs) {
+				t.Fatalf("decision %+v, want keep=%t subs=%v", got, tc.keep, tc.subs)
+			}
+		})
+	}
+}
+
+func TestClassificationIgnoresEmployerCohortAndRepeatedPhrases(t *testing.T) {
+	intro := "The enterprise platform applies Java, Terraform and Kubernetes in infrastructure spanning the entire customer fleet across many regions."
+	stored := jd.Boilerplate{}
+	stored.Observe(intro + "\n" + intro)
+	stored.Observe(intro)
+	if got := ClassifyWithBoilerplate("Specialist", "Technology", intro, stored); !got.Keep {
+		t.Fatalf("two postings accidentally met the three-posting threshold: %+v", got)
+	}
+	stored.Observe(intro)
+	if got := ClassifyWithBoilerplate("Specialist", "Technology", intro, stored); got.Keep {
+		t.Fatalf("repeated employer paragraph decided relevance: %+v", got)
+	}
+	for _, body := range []string{"Experience with microservices. Microservices. Microservices.", "Experience with PCB. PCB. PCB."} {
+		if got := Classify("Software Engineer", "", body); !sameSet(got.Subdomains, []string{"software_general"}) {
+			t.Fatalf("one repeated skill refined the role: %+v", got)
+		}
+	}
+}

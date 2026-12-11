@@ -428,12 +428,12 @@ func weakDepartmentRule(department, sub string) bool {
 	case "security":
 		return !rx(`(?i)\b(cyber|infosec|appsec|information security|\bsiem\b)\b`).MatchString(department)
 	case "data_analytics":
-		return !rx(`(?i)\b(data science|data engineering|business intelligence|\bbi\b)\b`).MatchString(department)
+		return !rx(`(?i)\b(data engineering|business intelligence|bi)\b`).MatchString(department)
 	case "it_systems":
 		return rx(`(?i)\bhelp ?desk\b`).MatchString(department) &&
 			!rx(`(?i)\b(information technology|tech support|enterprise systems)\b`).MatchString(department)
 	case "ai_ml":
-		return !rx(`(?i)\b(machine learning|data science)\b`).MatchString(department)
+		return true
 	default:
 		return false
 	}
@@ -526,6 +526,15 @@ func refine(d Decision, text string) Decision {
 	}
 	_, count, _ := signals(text)
 	extra := filterExtra(d.Subdomains, subsFrom(count))
+	if d.Stage == StageTitle && !d.Weak && !contains(d.Domains, DomainHardware) {
+		var software []string
+		for _, sub := range extra {
+			if !hardwareSub[sub] {
+				software = append(software, sub)
+			}
+		}
+		extra = software
+	}
 	if len(extra) == 0 {
 		return d
 	}
@@ -611,7 +620,7 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		}
 	}
 	for _, p := range phrases {
-		if !p.re.MatchString(text) {
+		if !distinctPhrase(p, text, seen) {
 			continue
 		}
 		if p.sub == "ai_ml" && !ml {
@@ -630,6 +639,19 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		count["full_stack"] = max(2, count["full_stack"])
 	}
 	return len(seen), count, len(uniqueSignals(nonTechSignal.FindAllString(text, -1)))
+}
+
+func distinctPhrase(p phrase, text string, seen map[string]struct{}) bool {
+	for _, match := range p.re.FindAllString(text, -1) {
+		names := dictionary().Extract(match)
+		if len(names) != 1 || !strings.EqualFold(names[0], match) {
+			return true
+		}
+		if _, duplicate := seen["s:"+names[0]]; !duplicate {
+			return true
+		}
+	}
+	return false
 }
 
 // filterExtra keeps a JD family when the title did not already name a specialty,
