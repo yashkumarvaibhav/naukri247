@@ -53,7 +53,8 @@
   Linear (issue tracking), Hypothesis (the Python test library), Specify (design tokens), Datasets (Hugging Face),
   Assembly (x86 assembly), Transformers (neural models), Express (Node.js), Electron (desktop framework), Metal
   (Apple graphics), CDC (clock-domain crossing or change data capture), Lean (theorem prover), and Spring
-  (the Java framework). Go, C and R require programming cues or a language list. “Go to level C” supplies neither.
+  (the Java framework). Go, C and R require programming context. “We use Go and PostgreSQL” names an
+  implementation stack. “Go to level C” supplies no programming evidence.
 
 ## Benchmark
 

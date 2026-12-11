@@ -76,8 +76,18 @@ func (d *Dictionary) programmingContext(toks []string, i int) bool {
 			if word == "and" || word == "or" || word == "go" || word == "c" || word == "r" {
 				continue
 			}
-			if name := d.alias[word]; d.cat[name] == "language" && name != "SQL" && name != "HTML" && name != "CSS" {
+			name := d.alias[word]
+			category := d.cat[name]
+			if category == "language" && name != "SQL" && name != "HTML" && name != "CSS" {
 				return true
+			}
+			// "We use Go and PostgreSQL" names a language and its
+			// neighboring technology. A bare letter beside a tool does not.
+			if dir == 1 && i > 0 && (category == "database" || category == "framework") {
+				switch toks[i-1] {
+				case "use", "uses", "using":
+					return true
+				}
 			}
 			break
 		}

@@ -1,6 +1,9 @@
 package skills
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestClassifierCatalogFrozen(t *testing.T) {
 	d := Load()
@@ -71,6 +74,11 @@ func TestContextReviewedSkills(t *testing.T) {
 	want := []string{"Retention", "Teams", "Linear", "Hypothesis", "Specify", "Datasets", "Assembly", "Transformers", "Express", "Electron", "Metal", "CDC", "Lean", "Spring", "Go", "C", "R"}
 	tools := "UPF retention cells; Microsoft Teams; Linear issue tracking and Jira; pytest and Hypothesis library; Specify app; Hugging Face Datasets and neural Transformers; x86 assembly; Node.js and Express; Electron framework; Apple Metal shaders; RTL and CDC signoff; Lean theorem prover; Java and Spring framework; Go, C, R and Python"
 	d := LoadExtraction()
+	for _, dict := range []*Dictionary{Load(), d} {
+		if names := dict.Extract("We use Go and PostgreSQL."); !slices.Contains(names, "Go") {
+			t.Errorf("missing Go in the programming stack: %v", names)
+		}
+	}
 	for _, name := range append(want, "Understand") {
 		for _, match := range d.Extract(prose) {
 			if match == name {
