@@ -1,0 +1,142 @@
+# Relevance rules — 2026-12-11
+
+## Progress
+
+- Started `task/relevance-rules` in its own worktree at `origin/main` commit `8fd08ae`.
+- Implemented the rules-only filter, contextual skill extraction, and read-only operator previews.
+- Resynced the benchmark to the owner's corrected 114 rows. The original 240 rows are unchanged.
+- Verified the benchmark and both preview paths in GitHub Actions with its Postgres fixture. The branch is ready for the owner audit.
+
+## Decision rules and examples
+
+- **Employer introductions.** When headings are absent, company introductions are removed from the fallback role text.
+  The classifier also ignores normalized prose paragraphs repeated in three distinct postings from the same employer.
+  A repeated paragraph inside one JD counts once toward that threshold. The crawler combines refreshed bodies with
+  archived bodies from the same company, replacing the archive copy for each refreshed source. A Genpact introduction
+  about agentic AI cannot make an accounts-payable posting technical. The full description is still stored.
+- **Distinct specialty evidence.** Each phrase family contributes at most one hit. An exact dictionary match and
+  the same phrase count once together. Repeating “microservices” in a general software JD cannot create a backend tag.
+- **Weak titles and departments.** Engineering, Technology and R&D need duty evidence, and Non IT supplies no IT signal.
+  A bare Systems Engineer title cannot outrank power-quality and turbine duties. A technical finance-systems title can
+  still establish `it_systems`.
+- **Exclusion families.** Added coverage for F&A, AP, I2C, underwriting, actuarial and credit operations,
+  strategy, SEO, sourcing, growth, manufacturing-related titles, optics, metrology, power and training.
+  Explicit roles survive ambiguous context words. Examples include IT Operations Lead, Security Compliance Operations
+  Lead, Clinical Data Engineer and ASIC Power and Thermal Engineer.
+- **Electrical and thermal boundaries.** Design and testing of boards, schematics and PCB layouts establish
+  `board_hardware`, as in Fortive Electrical Engineering and ASML Electrical Engineer. A manufacturing or NPI remit
+  drops, as in Cisco Electrical Engineering Technical Leader. A power-plant or consultancy engineering role also drops.
+- **Misleading title tokens.** iOS/iPhone requires a developer or engineer title, so Toloka phone recordings drop and
+  iOS Developer stays. Clinical research without ML work, F&A delivery management, aptitude QA faculty,
+  optical Front End Nights, vacuum/power systems engineering and export-import MIS no longer pick up their
+  former software specialties.
+- **Chip role families.** ASIC Engineer and chip/SoC power design use `asic_digital_design`.
+  SoC timing and ASIC physical implementation use `physical_design`. Analog, memory and HBM layout use
+  `analog_mixed_signal`. Pre-silicon validation uses `design_verification`, and post-silicon validation/bring-up uses
+  `post_silicon_validation`. SSD/NAND/NVMe validation adds `embedded_firmware` and `qa_test`, while IC package
+  development uses `semiconductor_process`. A clear software title cannot gain a hardware specialty solely from its JD.
+- **AI/ML.** Model training and serving, ML development, or explicit AI engineering can establish `ai_ml`.
+  Java Technology Lead and Ad Server Engineer stay backend when AI is a tool or passing reference.
+  A clear Software Engineer title retains `software_general` when evidence does not establish a specialty.
+- **D-169 relevance.** Freelance AI-trainer projects, AI data-gathering gigs and language-led L1 support desks drop.
+  Technical Support Engineer stays. Business analytics needs a core analysis duty and working SQL, Python or BI.
+  Running SQL to process claims submissions, coordinating investigations, and managing logistics with preferred SQL
+  do not qualify. Building risk scorecards with SQL/Python and hands-on quantitative demand forecasting qualify.
+- **Dictionary.** Removed Understand. Context distinguishes Retention (UPF retention cells), Teams (Microsoft Teams),
+  Linear (issue tracking), Hypothesis (the Python test library), Specify (design tokens), Datasets (Hugging Face),
+  Assembly (x86 assembly), Transformers (neural models), Express (Node.js), Electron (desktop framework), Metal
+  (Apple graphics), CDC (clock-domain crossing or change data capture), Lean (theorem prover), and Spring
+  (the Java framework). Go, C and R require programming cues or a language list. “Go to level C” supplies neither.
+
+## Benchmark
+
+The corrected TSV contains 78 drops and 36 keeps. Posting IDs 20451, 17939 and 20218 have the revised drop labels.
+The seven uncertain rows are absent. The combined benchmark has 354 rows. Both runs below use the same labels and
+requirements excerpts. Excerpts were prepared from the plain source descriptions with the crawler's section and
+800-character decisions CSV logic, using the Go heading patterns in a lightweight data-preparation script.
+
+The original gate remains precision, recall and domain accuracy ≥ 95%, with sub-domain micro-F1 ≥ 0.90.
+
+- **Base `8fd08ae`.** Precision 80.3%, recall 93.5%, domain accuracy 89.4%, sub-domain micro-F1 0.873.
+  Keep true positives 159, false positives 39, false negatives 11.
+- **Revised rules.** Precision 100.0%, recall 98.2%, domain accuracy 98.2%, sub-domain micro-F1 0.952.
+  Keep true positives 167, false positives 0, false negatives 3. The separate 16-row synthetic holdout scored
+  100.0% precision, recall and domain accuracy, with sub-domain micro-F1 1.000.
+  [GitHub Actions comparison and preview fixtures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48687910037)
+
+### Remaining differences from gold
+
+Three keeps are missed on the clipped evidence:
+
+- **Principal Engineer (L5)** has a generic title and a Greenhouse excerpt that ends in the employer introduction.
+- **Business Analyst (Wholesale Credit Risk & Python)** names Python, and the excerpt ends before the hands-on duties.
+  The revised D-169 policy requires core analysis evidence.
+- **Vice President – Wealth Operations Analytics** has the gold `data_analytics` label. Its 800-character
+  excerpt cuts off before the SQL, Python and BI qualifications.
+
+Fifteen kept postings have different specialty sets:
+
+- **Sr. Data Scientist**, **Senior Data Scientist (Agentic Solutions)**, **Scientist III, Computational Biology**,
+  and **Engineer, IT, AI Enablement** lack the additional gold `ai_ml` tag. The first has substantive predictive
+  model development and evaluation, so this is a rule miss. The Agentic Solutions excerpt primarily asks for
+  familiarity with specific AI tooling. The AI Enablement excerpt describes low-code enterprise agent integrations.
+  Those two older `ai_ml` labels are worth review under the current duty standard. The benchmark labels remain.
+- **Cloud Software Development Engineer** gets `backend` instead of `full_stack` alongside `devops_cloud`.
+  **Software Engineer – Cloud: Azure** and **Cloud Developer – Golang** miss a gold `backend` tag.
+- **Associate / Technical Lead, Software Development** and **Associate / Specialist, Software Technology** gain
+  `backend` alongside `software_general`. **Software Development Engineer** retains a surplus `software_general`.
+- **Hardware Engineer** gets `hardware_general` with gold `board_hardware`.
+  **Staff Engineer, DDEG Design Methodology** misses `design_verification` alongside `cad_eda`.
+- **Staff Engineer, AI & Autmation** misses the gold `software_general` alongside `ai_ml`.
+  **Staff Software Engineer – AI/ML** misses `full_stack`. **Specialist IS Engineer, Commercialization Technology**
+  misses `data_engineering` alongside `it_systems`.
+
+## Audit commands
+
+Run these with the audit database configuration from the chosen audit host.
+
+```sh
+naukri247 reclassify --dry-run --manifest-out out/naukri247-relevance-holds.json
+naukri247 publication-holds plan --manifest out/naukri247-relevance-holds.json
+naukri247 reextract --dry-run
+```
+
+The relevance preview reads `jobs.published_jobs` and the supporting canonical records in one PostgreSQL
+`REPEATABLE READ READ ONLY` transaction. It prints before/after job, domain, sub-domain and cause counts. Stored
+jobs without typed role evidence count under `legacy` before the preview. Drops are counted under `drop/<reason>`
+after the preview. The preview path skips migrations. Its only file output is the requested manifest and any numbered
+siblings. Each manifest contains at most 500 jobs and can be passed to `publication-holds plan` independently.
+The first file uses the supplied path. Additional files use suffixes such as `.002.json`. Existing files are preserved
+if a path conflicts. A no-change preview writes an empty, plan-compatible manifest.
+
+Extraction version 5 makes older jobs eligible for refresh. The `reextract` preview still reports existing
+coverage counts and now prints the before/after number of published jobs that carry each reviewed skill, counting
+a job once across both required and preferred lists. In the seeded Postgres test, one affected posting became eligible,
+and the preview reported zero writes while preserving Python as a required skill:
+
+```text
+version=5 dry_run=true scanned=1 eligible=1 updated=0
+skill="Retention" before_jobs=1 after_jobs=0
+skill="Teams" before_jobs=1 after_jobs=0
+skill="Understand" before_jobs=1 after_jobs=0
+```
+
+[GitHub Actions preview evidence](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48687910037)
+
+## CI evidence and scope
+
+The temporary `.github/workflows/relevance-evidence.yml` made the base comparison reproducible without running
+builds or tests on the laptop. In GitHub Actions it copied the corrected benchmark into an archive of `8fd08ae`,
+then scored the base and candidate against that file. It also captured candidate misses and the read-only preview
+fixture output. The temporary workflow was removed after evidence collection. The standard `crawler (task)`
+workflow remains the branch gate. It runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`,
+`govulncheck ./...`, `go test -race ./...`, the benchmark, extraction and calibration checks, and Linux builds
+for amd64 and arm64. All execution used CI. The live reclassify and reextract commands, production database,
+Mudit's server and deployment were outside this run.
+
+Commit `d002529` addressed a separate blocker exposed by the crawler workflow's `govulncheck`. Run
+[48685479900](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48685479900) reported GO-2026-7052,
+GO-2026-7051, GO-2026-7049 and GO-2026-7038. It identified Go 1.27.5 and `golang.org/x/net` v0.64.0 as the patched
+releases. The Go version and checksum-pinned dependency updates, including `x/text` and `x/sync` required by
+the upgraded module graph, keep the existing gate operational. The advisory check remains enabled.
+[Go releases](https://go.dev/dl/) · [x/net v0.64.0 module](https://proxy.golang.org/golang.org/x/net/@v/v0.64.0.mod)
