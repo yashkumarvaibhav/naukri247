@@ -275,7 +275,7 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 	s := jd.Split(boilerplate.Remove(plain))
 	text, duties := s.SkillText(), s.RoleText()
 	if !decided || d.Weak {
-		if detailed, ok := dutyDecision(title, department, duties); ok {
+		if detailed, ok := dutyDecision(title, duties); ok {
 			detailed.DepartmentSupport = support
 			return finish(detailed)
 		}
@@ -299,7 +299,7 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 	if d, ok := fromDepartment(department); ok {
 		d.DepartmentSupport = support
 		if !d.Keep {
-			if !hasDescription && strongAnalyticsTitle.MatchString(title) && !nonITDepartment.MatchString(department) {
+			if !hasDescription && businessAnalyticsTitle.MatchString(title) && strongAnalyticsTitle.MatchString(title) && !nonITDepartment.MatchString(department) {
 				return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 			}
 			return finish(d)
@@ -328,7 +328,7 @@ func fromTitle(title, department string) (Decision, bool) {
 	switch {
 	case gigTitle.MatchString(title) || gigDepartment.MatchString(department) && !mlRoleTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "gig"}, true
-	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title):
+	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title) && supportDeskTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "language_support_desk"}, true
 	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
@@ -343,14 +343,15 @@ func fromTitle(title, department string) (Decision, bool) {
 	if electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
 		return Decision{}, false
 	}
-	weak := weakTitle.MatchString(title) && !explicitTechTitle.MatchString(title) && !hasHardwareRole(roles)
+	weak := !explicitTechTitle.MatchString(title) && !hasHardwareRole(roles) &&
+		(weakTitle.MatchString(title) || contains(roles, "data_analytics") && additionalExcluded.MatchString(title))
 	if len(roles) > 0 && !weak {
 		return kept(StageTitle, roles, false), true
 	}
 	if excluded.MatchString(title) && !strongAnalyticsTitle.MatchString(title) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
-	if additionalExcluded.MatchString(title) && !analyticsRole.MatchString(title) && !dutyDependentTitle.MatchString(title) {
+	if additionalExcluded.MatchString(title) && !businessAnalyticsTitle.MatchString(title) && !dutyDependentTitle.MatchString(title) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if len(roles) > 0 {
