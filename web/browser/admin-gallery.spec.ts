@@ -437,6 +437,32 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
 
     await unlockAccount(page, request, seed.ownerSecret);
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+    const navGeometryProblems = await page.evaluate(() => {
+      const problems: string[] = [];
+      const links = document.querySelectorAll(".adm-shell > .adm-nav .adm-nav-link");
+      if (links.length !== 23) problems.push(`expected 23 nav links, got ${links.length}`);
+      for (const link of links) {
+        const rect = link.getBoundingClientRect();
+        if (rect.height < 43.5) problems.push(`nav link height ${rect.height} < 44`);
+        const icon = link.querySelector("svg.adm-nav-icon");
+        const label = link.querySelector(".adm-nav-label");
+        if (!icon || !label) { problems.push("missing icon or label in nav link"); continue; }
+        const iconRect = icon.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        if (Math.round(iconRect.width) !== 18 || Math.round(iconRect.height) !== 18) {
+          problems.push(`icon size ${Math.round(iconRect.width)}x${Math.round(iconRect.height)} != 18x18`);
+        }
+        if (labelRect.height > 25) {
+          problems.push(`nav label wrapped at 256px: "${label.textContent}" (${Math.round(labelRect.height)}px)`);
+        }
+        const badge = link.querySelector(".adm-nav-count");
+        if (badge && badge.getBoundingClientRect().left < labelRect.right - 1) {
+          problems.push(`badge not on right of "${label.textContent}"`);
+        }
+      }
+      return problems;
+    });
+    for (const p of navGeometryProblems) qualityProblems.push(`nav-geometry-1440: ${p}`);
     await captureAll("dashboard", "owner");
 
     const ownerRoutes: Array<{ screen: string; url: string; checkText?: string | RegExp; prep?: () => Promise<void> }> = [
@@ -511,8 +537,23 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       await captureAll(item.screen, "owner");
     }
 
-    // Mobile drawer menu open on 390px in both dark and light themes.
+    // Mobile drawer menu open on 390px in both dark and light themes, plus 360px overflow check.
     await page.goto("/admin");
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.getByRole("button", { name: "Open admin menu" }).click();
+    await expect(page.locator("#adm-drawer")).toBeVisible();
+    const drawerOverflow360 = await page.evaluate(() => {
+      const panel = document.querySelector(".adm-drawer-panel");
+      return {
+        doc: document.documentElement.scrollWidth > window.innerWidth + 1,
+        panel: panel ? panel.scrollWidth > panel.clientWidth + 1 : true,
+      };
+    });
+    if (drawerOverflow360.doc || drawerOverflow360.panel) {
+      qualityProblems.push(`mobile-drawer-360: sideways overflow doc=${drawerOverflow360.doc} panel=${drawerOverflow360.panel}`);
+    }
+    await page.getByRole("button", { name: "Close admin menu" }).click();
+    await expect(page.locator("#adm-drawer")).toBeHidden();
     for (const theme of ["dark", "light"] as const) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await switchTheme(page, theme);
@@ -575,6 +616,28 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await expect(page.locator("main")).toContainText("+91-9811100222");
     await expect(page.locator("main")).toContainText("Acme Payments");
     await captureAll("profiles-detail", "owner");
+
+    // Phone (<1024px) pick scrolls reason box into view and focuses the reason select, then scrolls opened detail into view.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/sections/profiles");
+    await expect(aaravRowLink).toBeVisible({ timeout: 10_000 });
+    await aaravRowLink.click();
+    await expect(page.locator("#pf-reason-kind")).toBeFocused({ timeout: 10_000 });
+    const reasonInView = await page.locator("[data-profile-reason-form]").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.top < window.innerHeight;
+    });
+    if (!reasonInView) qualityProblems.push("profiles-reason-390: reason box not scrolled into view after picking profile");
+    await page.locator("#pf-reason-kind").selectOption("other");
+    await page.locator("#pf-other-text").fill("Checking support request for profile skills.");
+    await page.locator('[data-profile-reason-form] button[type="submit"]').click();
+    await expect(page.locator("[data-profile-detail]")).toBeVisible({ timeout: 10_000 });
+    const detailInView = await page.locator("[data-profile-detail]").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.top < window.innerHeight;
+    });
+    if (!detailInView) qualityProblems.push("profiles-detail-390: opened profile detail not scrolled into view");
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // State: Saved + Undo toast (hide a published job).
     await page.goto("/admin/sections/jobs?id=9001");

@@ -467,6 +467,29 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(annInput&&annBanner)annBanner.textContent=annInput.value.trim()||"Your announcement text appears here when live on the site.";
   }
 
+  function focusLoadedPanel(id, fromLoad){
+    if(!panel)return;
+    var isNarrow=window.matchMedia&&window.matchMedia("(max-width: 1023px)").matches;
+    var profileReason=id==="profiles"?panel.querySelector("[data-profile-reason-form]"):null;
+    var profileDetail=id==="profiles"?panel.querySelector("[data-profile-detail]"):null;
+    if(isNarrow&&(profileReason||profileDetail)){
+      var target=profileReason||profileDetail;
+      if(target&&target.scrollIntoView)target.scrollIntoView({block:"start"});
+      if(profileReason){
+        var kindSel=profileReason.querySelector("[data-profile-reason-kind]");
+        if(kindSel)kindSel.focus({preventScroll:true});
+      }else if(profileDetail){
+        var dh=profileDetail.querySelector("h2");
+        if(dh){dh.setAttribute("tabindex","-1");dh.focus({preventScroll:true});}
+      }
+      return;
+    }
+    if(!fromLoad)return;
+    if(window.scrollTo)window.scrollTo(0,0);
+    var heading=panel.querySelector("h1");
+    if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
+  }
+
   async function load(id, query, push){
     if(!/^[a-z0-9-]{1,40}$/.test(id||""))return;
     var kind=expiryKind(root.getAttribute("data-idle"), root.getAttribute("data-expires"), Date.now());
@@ -501,9 +524,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       var d=document.getElementById("adm-drawer");
       if(d&&!d.hidden){d.hidden=true;var m=document.querySelector(".adm-menu-btn[aria-controls='adm-drawer']");if(m)m.setAttribute("aria-expanded","false");}
       hydrate();
-      if(window.scrollTo)window.scrollTo(0,0);
-      var heading=panel.querySelector("h1");
-      if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
+      focusLoadedPanel(id, true);
     }catch(e){
       clearTimeout(skelTimer);
       panel.removeAttribute("aria-busy");
@@ -1084,6 +1105,7 @@ export const ADMIN_SCRIPT = String.raw`(function(){
   });
 
   hydrate();
+  focusLoadedPanel(currentSectionAndQuery().id, false);
   tick();
 })();`;
 

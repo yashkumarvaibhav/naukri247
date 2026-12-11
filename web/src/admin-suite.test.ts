@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT } from "./admin-script.ts";
+import { ADMIN_SECTION_ICONS } from "./admin-icons.ts";
 import {
+  ADMIN_SECTIONS,
   ROLE_PERMISSIONS,
   adminExpiry,
   adminGetAllowed,
@@ -55,7 +57,7 @@ function open(permissions: readonly string[], owner = false, roles = owner ? ["o
 }
 
 function navLabels(html: string): string[] {
-  return [...html.matchAll(/<a class="adm-nav-link"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1] ?? "");
+  return [...html.matchAll(/<a class="adm-nav-link"[^>]*>(?:<svg[\s\S]*?<\/svg>)?<span(?: class="adm-nav-label")?>([^<]+)<\/span>/g)].map((m) => m[1] ?? "");
 }
 
 function assertNamed(html: string): void {
@@ -97,6 +99,44 @@ test("AU-1 navigation follows permissions with Nav.dc.html groups and owner-only
   assert.equal(visibleNav(session({ permissions: ROLE_PERMISSIONS.catalog ?? [] })).some((item) => item.group === "OWNER"), false);
   assert.deepEqual(visibleNav(session({ permissions: ROLE_PERMISSIONS.crawl_ops ?? [], roles: ["crawl_ops"] })).map((item) => item.label), ["Progress and runs", "Board failures", "Published changes", "Control requests"]);
   assert.deepEqual(visibleNav(session()), []);
+});
+
+test("AU-7 every ADMIN_SECTIONS id has an inline outline icon and group labels have none", async () => {
+  assert.equal(Object.keys(ADMIN_SECTION_ICONS).length, ADMIN_SECTIONS.length);
+  for (const section of ADMIN_SECTIONS) {
+    const svg = ADMIN_SECTION_ICONS[section.id];
+    assert.ok(svg, `missing icon for ADMIN_SECTIONS id "${section.id}"`);
+    assert.match(svg, /^<svg\b[^>]*class="adm-nav-icon"[^>]*>[\s\S]+<\/svg>$/);
+    assert.match(svg, /\bwidth="18"\b/);
+    assert.match(svg, /\bheight="18"\b/);
+    assert.match(svg, /\bviewBox="0 0 24 24"\b/);
+    assert.match(svg, /\bstroke="currentColor"\b/);
+    assert.match(svg, /\bstroke-width="1\.75"\b/);
+    assert.match(svg, /\bstroke-linecap="round"\b/);
+    assert.match(svg, /\bstroke-linejoin="round"\b/);
+    assert.match(svg, /\baria-hidden="true"\b/);
+    assert.match(svg, /\bfocusable="false"\b/);
+  }
+  const dash = await decideAdmin({
+    section: "dashboard",
+    fragment: false,
+    query: new URLSearchParams(),
+    now: NOW,
+    read: reader({ "/api/admin/session": open([], true), "/api/admin/overview": json({ nope: true }), "/api/admin/summary": json({ nope: true }) }),
+  });
+  assert.equal(dash.kind, "page");
+  if (dash.kind === "page") {
+    const links = [...dash.main.matchAll(/<a class="adm-nav-link"[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    assert.equal(links.length, ADMIN_SECTIONS.length);
+    for (const link of links) {
+      assert.match(link, /<svg class="adm-nav-icon"/);
+      assert.match(link, /<span class="adm-nav-label">[^<]+<\/span>/);
+    }
+    const groupLabels = [...dash.main.matchAll(/<div class="adm-nav-group-label">[\s\S]*?<\/div>/g)].map((m) => m[0]);
+    assert.equal(groupLabels.length, 5);
+    for (const label of groupLabels) assert.equal(label.includes("<svg"), false);
+    assert.match(dash.header.drawerHtml ?? "", /<svg class="adm-nav-icon"/);
+  }
 });
 
 test("idle and absolute expiry are ordered", () => {
@@ -720,6 +760,8 @@ test("AS-10 owner profile view enforces off state, masking, reason prompt, detai
     assert.match(listPage.main, /ro\*\*\*@e\*\*\*\.test/);
     assert.equal(listPage.main.includes("rohan.kapoor@example.test"), false);
     assert.match(listPage.main, /9 \/ 11/);
+    assert.match(listPage.main, /<span class="adm-cell-label">Joined<\/span>/);
+    assert.match(listPage.main, /<span class="adm-cell-label">Profile<\/span>/);
     assert.match(listPage.main, /Next 25/);
     assert.match(listPage.main, /Why are you viewing Rohan\?/);
     assert.equal(listPage.main.includes("Export CSV"), false);
@@ -747,6 +789,7 @@ test("AS-10 owner profile view enforces off state, masking, reason prompt, detai
     assert.match(detailPage.main, /Acme Cloud/);
     assert.match(detailPage.main, /IIIT Delhi/);
     assert.match(detailPage.main, /Other — Investigating duplicate reports/);
+    assert.match(detailPage.main, /data-profile-detail/);
     assert.equal(detailPage.main.includes("Suspend"), false);
     assert.equal(detailPage.main.includes("Send message"), false);
     assertNamed(detailPage.main);

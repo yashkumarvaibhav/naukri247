@@ -1,4 +1,5 @@
 import { ownerDashboardMain, parseOwnerOverview, type OwnerOverview } from "./admin.ts";
+import { adminSectionIcon } from "./admin-icons.ts";
 import { agoLabel, formatIst, formatIstDay, formatIstDayTime, formatIstHeadingDate, formatIstTime } from "./time.ts";
 
 /**
@@ -484,7 +485,7 @@ function navLinksHtml(session: AdminSession, current: string, summary: AdminSumm
       const countTag = count === null
         ? ""
         : `<span class="adm-nav-count${item.warnBadge && count > 0 ? " warn" : ""}">${count}</span>`;
-      return `<a class="adm-nav-link" href="${sectionHref(item.id)}" data-admin-section="${esc(item.id)}"${active ? ' aria-current="page"' : ""}><span>${esc(item.label)}</span>${countTag}</a>`;
+      return `<a class="adm-nav-link" href="${sectionHref(item.id)}" data-admin-section="${esc(item.id)}"${active ? ' aria-current="page"' : ""}>${adminSectionIcon(item.id)}<span class="adm-nav-label">${esc(item.label)}</span>${countTag}</a>`;
     }).join("");
     return `<div class="adm-nav-group"><div class="adm-nav-group-label">${esc(group.label)}</div>${links}</div>`;
   }).join("");
@@ -1849,7 +1850,7 @@ function renderProfileDetailCard(detail: Record<string, unknown>, closeQs: strin
   const basicsLinks = profileLinksHtml(basics.links);
   const basicsHead = days.basics ? `<p class="adm-hint" style="margin-top:8px">Basics updated ${esc(shortDay(days.basics))}</p>` : "";
 
-  return `<section class="adm-card" style="padding:22px">
+  return `<section class="adm-card" style="padding:22px" data-profile-detail>
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px">
       <div style="min-width:0">
         <p class="adm-eb" style="margin-bottom:6px">SAVED PROFILE · READ ONLY</p>
@@ -1924,8 +1925,8 @@ function renderProfilesSection(list: Slot | undefined, detail: Slot | undefined,
         <a class="adm-row-pick" href="${sectionHref("profiles", rowQs)}" data-admin-section="profiles" data-admin-query="${esc(rowQs)}">${esc(first)}</a>
         <p class="adm-hint" style="margin:0">@${esc(username)} · <span class="adm-mono">${esc(email)}</span></p>
       </td>
-      <td><span class="adm-mono">${esc(shortDay(item.created))}</span><div style="margin-top:4px"><span class="adm-chip ${verified ? "ok" : ""}">${verified ? "Verified" : "Unverified"}</span></div></td>
-      <td class="adm-mono" style="white-space:nowrap">${filled} / ${total}</td>
+      <td><span class="adm-cell-label">Joined</span><span class="adm-mono">${esc(shortDay(item.created))}</span><div style="margin-top:4px"><span class="adm-chip ${verified ? "ok" : ""}">${verified ? "Verified" : "Unverified"}</span></div></td>
+      <td class="adm-mono" style="white-space:nowrap"><span class="adm-cell-label">Profile</span>${filled} / ${total}</td>
       <td>${skillHtml}</td>
       <td class="adm-table-actions"><a class="adm-rowbtn" href="${sectionHref("profiles", rowQs)}" data-admin-section="profiles" data-admin-query="${esc(rowQs)}">View profile</a></td>
     </tr>`;
