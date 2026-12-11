@@ -51,9 +51,9 @@ Web only, against the AS-8 contract in `docs/ADMIN-SUITE.md`. The API and crawle
 | AS-6 report this job for a signed-in job panel | `jobReportForm` in `renderJobPanel`, `REPORT_SCRIPT` | `web/src/admin-suite.test.ts` |
 | WE-1 no error page; a failed read keeps shown data or a calm note | fragment 503, `renderSuiteUnavailable`, client `exchange` / `load` | `web/src/admin-suite.test.ts`, `web/src/http.test.ts` |
 
-## admin-ui-rebuild — Admin UX (AU-1 to AU-6)
+## admin-ui-rebuild — Admin UX (AU-1 to AU-7)
 
-Supersedes the `/admin` visual shell and copy from wave 1 while preserving `AS-1`–`AS-9`, `AS-1b`, the `/api/admin` contract (plus `AU-3` additions), and signed-out/job-seeker pages. [Task report](reports/admin-ui-rebuild.md) · [Polish report](reports/admin-polish.md)
+Supersedes the `/admin` visual shell and copy from wave 1 while preserving `AS-1`–`AS-9`, `AS-1b`, the `/api/admin` contract (plus `AU-3` additions), and signed-out/job-seeker pages. [Task report](reports/admin-ui-rebuild.md) · [Polish report](reports/admin-polish.md) · [Icons report](reports/admin-icons.md)
 
 | ID | Where | Tests |
 |---|---|---|
@@ -63,6 +63,7 @@ Supersedes the `/admin` visual shell and copy from wave 1 while preserving `AS-1
 | AU-4 owner-only `/admin` unlock screen without staff-invite form, and `/admin/invite#<token>` client fragment extraction (`history.replaceState`), checklist + TOTP accept or paste fallback | `web/src/admin-suite.ts` (`renderLocked`, `renderInvite`), `web/src/admin-script.ts`, `web/src/http.ts` | `web/src/admin-suite.test.ts`, `web/browser/admin-dashboard.spec.ts`, `web/browser/admin-gallery.spec.ts` |
 | AU-5 screenshot gallery in connected Worker CI (`owner`, `catalog`, `support-privacy` roles; empty states; unrecorded-failures state; 1440×900 & 390×844; dark & light with focus preservation across `switchTheme`; `index.html`; `CiServer.clearOutageCatalog` resetting outage catalog after capture) + 390/360px locked-header & overflow checks, card-containment, input-label & focus/palette contrast checks (`naukri247-admin-gallery-<sha>`) | `web/browser/admin-gallery.spec.ts`, `.github/workflows/api.yml`, `api/src/test/java/tech/naukri247/accounts/CiServer.java` & `FakeProviders.java` | CI step `Production Worker admin UI rebuild gallery and assertions at 1440px and 390px` |
 | AU-6 `AS-1`–`AS-9` & `AS-1b` permissions, masking (including approval `summary`, `changes`, `reason`, `proposedByEmail` and absent raw `payload`), step-up, audit, approvals, data boundaries & job-seeker UI preserved (`Account settings` header label in `e1eca2f`) | `web/src/accounts.ts`, `web/src/render.ts`, `web/src/admin-suite.ts`, `api/` | `AdminSuiteIntegrationTest`, `AdminOnlyOwnerIntegrationTest`, `web` unit & browser suites |
+| AU-7 23 inline Tabler Icons outline SVGs (`18×18`, `stroke-width="1.75"`, `currentColor`, `aria-hidden="true"`, `focusable="false"`) in `navLinksHtml` (sidebar + mobile drawer, icon-free group labels, `--muted` rest / `--text` hover / `--accent` active, `44 px` height, right-side badges, no wrap at `256 px`, no overflow at `360/390 px`, MIT notice in `THIRD_PARTY_NOTICES.md`) | `web/src/admin-icons.ts`, `web/src/admin-suite.ts`, `web/src/styles.ts`, `THIRD_PARTY_NOTICES.md` | `web/src/admin-suite.test.ts` (`AU-7 every ADMIN_SECTIONS id...`), `web/browser/admin-gallery.spec.ts` |
 
 ## catalog-relevance-repair — publication holds and per-posting scope
 
@@ -1281,5 +1282,8 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 - **Tests & gallery.** `AdminSuiteIntegrationTest.ownerProfileViewEnforcesSwitchMaskingReasonBoundaryAndAudit`,
   `web/src/admin-suite.test.ts`, `web/src/profile.test.ts`, `web/browser/privacy.spec.ts`, `CiServer.java`, and
   `web/browser/admin-gallery.spec.ts` (`profiles-off`, `profiles`, `profiles-reason`, `profiles-detail`,
-  `profiles-no-permission` across dark/light and 1440/390). See [the task report](reports/admin-profiles.md).
+  `profiles-no-permission` across dark/light and 1440/390; plus `AU-7`/mobile follow-up in `admin-icons.md`:
+  `Joined`/`Profile` stacked `.adm-cell-label`s, `.adm-skill-chip` contrast on `--surface-2`, and `<1024 px`
+  scroll-into-view + `#pf-reason-kind` focus in `web/src/admin-script.ts`). See [the task report](reports/admin-profiles.md)
+  and [the icons report](reports/admin-icons.md).
 
