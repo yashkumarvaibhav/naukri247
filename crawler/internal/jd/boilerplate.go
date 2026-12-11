@@ -34,7 +34,7 @@ func (b Boilerplate) Remove(text string) string {
 	return strings.Join(filterLines(descriptionParagraphs(text), func(paragraph string) bool {
 		key, ok := paragraphKey(paragraph)
 		return !ok || b[key] < repeatedParagraph
-	}), "\n\n")
+	}), "\n")
 }
 
 func descriptionParagraphs(text string) []string {

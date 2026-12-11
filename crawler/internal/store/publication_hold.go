@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -99,6 +100,7 @@ type HoldResult struct {
 }
 
 type heldJob struct {
+	CompanyID               int64
 	Title, Department, Team string
 	Hash                    string
 	Locations               []string
@@ -114,8 +116,9 @@ func (s *Store) PlanPublicationHolds(ctx context.Context, m HoldManifest) (HoldP
 		return HoldPlan{}, err
 	}
 	plan := HoldPlan{BatchID: m.BatchID, DryRun: true, Jobs: make([]HoldPlanRow, 0, len(m.Jobs))}
+	cohorts := map[int64]jd.Boilerplate{}
 	for _, job := range m.Jobs {
-		row, err := s.planOne(ctx, job)
+		row, err := s.planOne(ctx, job, cohorts)
 		if err != nil {
 			return HoldPlan{}, err
 		}
@@ -136,7 +139,7 @@ func (s *Store) PlanPublicationHolds(ctx context.Context, m HoldManifest) (HoldP
 	return plan, nil
 }
 
-func (s *Store) planOne(ctx context.Context, job HoldJob) (HoldPlanRow, error) {
+func (s *Store) planOne(ctx context.Context, job HoldJob, cohorts map[int64]jd.Boilerplate) (HoldPlanRow, error) {
 	stored, ok, err := loadHeldJob(ctx, s.pool, job.JobID)
 	if err != nil {
 		return HoldPlanRow{}, err
@@ -152,7 +155,16 @@ func (s *Store) planOne(ctx context.Context, job HoldJob) (HoldPlanRow, error) {
 	row.SourceIDs = stored.Sources
 	row.Before = normalizeLabels(stored.Labels)
 	text := gunzipText(stored.Evidence)
-	d := filter.Classify(stored.Title, platform.JoinFields(stored.Department, stored.Team), text)
+	boilerplate, loaded := cohorts[stored.CompanyID]
+	if !loaded {
+		byCompany, err := readEmployerBoilerplate(ctx, s.pool, stored.CompanyID)
+		if err != nil {
+			return HoldPlanRow{}, err
+		}
+		boilerplate = byCompany[stored.CompanyID]
+		cohorts[stored.CompanyID] = boilerplate
+	}
+	d := filter.ClassifyWithBoilerplate(stored.Title, platform.JoinFields(stored.Department, stored.Team), text, boilerplate)
 	raw, err := json.Marshal(d.Evidence())
 	if err != nil {
 		return HoldPlanRow{}, err
@@ -496,13 +508,13 @@ type heldQuery interface {
 func loadHeldJob(ctx context.Context, q heldQuery, id int64) (heldJob, bool, error) {
 	var job heldJob
 	err := q.QueryRow(ctx, `
-		SELECT title, COALESCE(department, ''), COALESCE(team, ''),
+		SELECT company_id, title, COALESCE(department, ''), COALESCE(team, ''),
 		       domains, subdomains, tech_unsure, country_codes, COALESCE(remote_scope, ''),
 		       location_unknown, COALESCE(work_mode, ''), COALESCE(job_type, ''),
 		       description, encode(sha256(COALESCE(description, ''::bytea)), 'hex'),
 		       locations
 		FROM jobs.jobs WHERE id = $1`, id).Scan(
-		&job.Title, &job.Department, &job.Team,
+		&job.CompanyID, &job.Title, &job.Department, &job.Team,
 		&job.Labels.Domains, &job.Labels.Subdomains, &job.Labels.Unsure, &job.Labels.CountryCodes, &job.Labels.RemoteScope,
 		&job.Labels.LocationUnknown, &job.Labels.WorkMode, &job.Labels.JobType,
 		&job.Evidence, &job.Hash, &job.Locations)
@@ -554,7 +566,7 @@ func validateManifest(m HoldManifest, applying bool) error {
 	if !holdBatchID.MatchString(m.BatchID) {
 		return errors.New("invalid batch id")
 	}
-	if len(m.Jobs) == 0 || len(m.Jobs) > MaxPublicationHoldBatch {
+	if applying && len(m.Jobs) == 0 || len(m.Jobs) > MaxPublicationHoldBatch {
 		return fmt.Errorf("batch must contain 1 to %d jobs", MaxPublicationHoldBatch)
 	}
 	seen := map[int64]struct{}{}

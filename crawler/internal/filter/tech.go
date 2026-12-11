@@ -93,19 +93,19 @@ var titleRules = []titleRule{
 	{rx(`(?i)\b(ios|iphone)\b.{0,30}\b(developer|engineer)\b|\b(developer|engineer)\b.{0,30}\b(ios|iphone)\b`), "mobile"},
 	{rx(`(?i)\b(machine learning|deep learning|mlops|ml engineer|ai engineer|ai architect|applied scientist|applied ai|ai\s*/\s*ml|ai researcher|nlp engineer|computer vision engineer)\b|\bengineer,\s*ai\b`), "ai_ml"},
 	{rx(`(?i)\bai solutions architect\b`), "ai_ml"},
-	{rx(`(?i)\b(data scientist|decision scientist|data science)\b`), "data_science"},
+	{rx(`(?i)\b(data scientist|decision scientist|data science|computational biology|bioinformatics scientist)\b`), "data_science"},
 	{rx(`(?i)\b(data engineer|analytics engineer|analytics engineering|data platform|etl engineer)\b`), "data_engineering"},
 	{rx(`(?i)\b(data analyst|business intelligence|\bbi developer\b|product analyst|analytics engineer|analytics manager)\b`), "data_analytics"},
 	{rx(`(?i)\b(manager|director|head|lead|scientist|engineer|architect)\b.{0,80}\bdata analytics\b|\bdata analytics\b.{0,80}\b(manager|director|head|lead|scientist|engineer|architect)\b`), "data_analytics"},
 	{rx(`(?i)\b(business analyst|analyst)\b.{0,80}\b(python|sql|tableau|power bi|pyspark)\b|\b(python|sql|tableau|power bi)\b.{0,80}\b(business analyst|analyst)\b`), "data_analytics"},
-	{rx(`(?i)\b(devops|dev ops|site reliability|\bsre\b|cloud engineer|infrastructure engineer|platform engineer|release engineer|reliability engineer|\bhpc\b|high[- ]performance computing|openshift|\bkubernetes\b|\bk8s\b)\b`), "devops_cloud"},
+	{rx(`(?i)\b(devops|dev ops|site reliability|\bsre\b|cloud engineer|infrastructure engineer|platform engineer|release engineer|reliability engineer|bizops engineer|\bhpc\b|high[- ]performance computing|openshift|\bkubernetes\b|\bk8s\b)\b`), "devops_cloud"},
 	{rx(`(?i)\b(aws|azure|gcp|google cloud)\b.{0,50}\b(engineer|architect|developer|administrator|sre|support|lead|manager)\b|\b(engineer|architect|developer|administrator|sre|support|lead|manager)\b.{0,70}\b(aws|azure|gcp|google cloud)\b`), "devops_cloud"},
 	{rx(`(?i)\bcloud\b.{0,50}\b(operation|operations|ops)\b`), "devops_cloud"},
 	{rx(`(?i)\bcloud\b.{0,40}\b(engineer|developer)\b|\bcloud developer\b`), "devops_cloud"},
 	{rx(`(?i)\bcloud support\b|\bapp platform\b`), "devops_cloud"},
 	{rx(`(?i)\b(sdet|qa engineer|quality assurance|test automation|automation tester|software tester|test engineer|performance test|verification and validation|software v\s*&\s*v|\bv\s*&\s*v\b)\b|\bqa\b`), "qa_test"},
 	{rx(`(?i)\bfirmware test\b`), "qa_test"},
-	{rx(`(?i)\b(application security|appsec|security engineer|security architect|security analyst|cyber ?security|penetration tester|pen tester|soc analyst|information security|infosec|network security|\bsiem\b|network and security)\b`), "security"},
+	{rx(`(?i)\b(application security|appsec|security engineer|security architect|security analyst|cyber ?security|security compliance|penetration tester|pen tester|soc analyst|information security|infosec|network security|\bsiem\b|network and security)\b`), "security"},
 	{rx(`(?i)\b(it support|support engineer|help ?desk|service desk|technical support|desktop support|system administrator|sysadmin|database administrator|\bdba\b|business systems|information systems|enterprise systems|enterprise software|financial systems|finance systems|production support|application support|product support engineer|technical services engineer|technical solutions engineer|escalation engineer|network engineer|it operations|it infrastructure|it enterprise applications|\btse\b|salesforce|\bworkday\b|\bsap\b|servicenow|\brpa\b|uipath|ui path|\bis engineer\b)\b`), "it_systems"},
 	{rx(`(?i)\b(systems? (?:engineer|analyst|administrator|admin|lead|architect|consultant|specialist)|system administrator)\b`), "it_systems"},
 	{rx(`(?i)\bit\b.{0,40}\boracle\b|\boracle\b.{0,30}\b(dba|database|administrator)\b`), "it_systems"},
@@ -167,7 +167,7 @@ var excluded = rx(`(?i)\b(` +
 	`)\b`)
 
 // hardDept drops even when the department also says "engineering" (sales engineering).
-var hardDept = rx(`(?i)\b(sales|marketing|finance|legal|human resources|\bhr\b|recruit|talent|accounting|clinical|medical|pharmac|audit|banking)\b`)
+var hardDept = rx(`(?i)\b(sales|marketing|finance|legal|human resources|\bhr\b|recruit|talent|accounting|clinical|medical|pharmac|audit|banking|manufacturing services)\b`)
 
 var softDept = rx(`(?i)\b(customer|supply chain|procurement|logistics|regulatory|facilities|communications?|commercial|operations|administration)\b`)
 
@@ -286,15 +286,20 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 		}
 		d = overturnWeak(d, duties)
-		if d.Keep && d.Weak && !corroboratingWork(duties) {
+		if d.Keep && d.Weak && !corroboratingWork(duties) && !technicalDeliveryWork.MatchString(duties) {
 			d = Decision{Stage: StageJD, DropReason: "uncorroborated_title", DepartmentSupport: support}
 		}
-		return finish(refine(d, text))
+		d = refine(d, text)
+		if d.Weak && len(d.Added) > 0 {
+			d.Subdomains = collapseRoles(d.Subdomains)
+			d.Domains = domainsOf(d.Subdomains)
+		}
+		return finish(d)
 	}
 	if d, ok := fromDepartment(department); ok {
 		d.DepartmentSupport = support
 		if !d.Keep {
-			if !hasDescription && analyticsRole.MatchString(title) {
+			if !hasDescription && strongAnalyticsTitle.MatchString(title) && !nonITDepartment.MatchString(department) {
 				return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 			}
 			return finish(d)
@@ -321,11 +326,11 @@ var contraryDuty = rx(`(?i)\b(patients?|bedside|nursing care|pharmacy dispensing
 
 func fromTitle(title, department string) (Decision, bool) {
 	switch {
-	case gigTitle.MatchString(title) || gigDepartment.MatchString(department):
+	case gigTitle.MatchString(title) || gigDepartment.MatchString(department) && !mlRoleTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "gig"}, true
 	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "language_support_desk"}, true
-	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title):
+	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	var roles []string
@@ -342,7 +347,10 @@ func fromTitle(title, department string) (Decision, bool) {
 	if len(roles) > 0 && !weak {
 		return kept(StageTitle, roles, false), true
 	}
-	if (excluded.MatchString(title) || additionalExcluded.MatchString(title)) && !analyticsRole.MatchString(title) {
+	if excluded.MatchString(title) && !strongAnalyticsTitle.MatchString(title) {
+		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
+	}
+	if additionalExcluded.MatchString(title) && !analyticsRole.MatchString(title) && !dutyDependentTitle.MatchString(title) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	if len(roles) > 0 {
@@ -565,6 +573,7 @@ var phrases = []phrase{
 	{"memory_if", rx(`(?i)\b(ddr[0-9]|lpddr[0-9]?|hbm[0-9]?)\b`), "analog_mixed_signal"},
 	{"virtuoso", rx(`(?i)\b(virtuoso|hspice|spectre)\b`), "analog_mixed_signal"},
 	{"board", rx(`(?i)\b(pcb|board design|signal integrity|power integrity|power delivery|\bpdn\b)\b`), "board_hardware"},
+	{"board_debug", rx(`(?i)\b(?:board[- ]level (?:debug|testing)|schematics?|logic analy[sz]ers?|oscilloscopes?|board bring[- ]up|schematic capture)\b`), "board_hardware"},
 	{"digital", rx(`(?i)\bdigital design\b`), "asic_digital_design"},
 	{"cyber", rx(`(?i)\bcyber ?security\b`), "security"},
 	{"appsec", rx(`(?i)\bapplication security\b|\bappsec\b`), "security"},
@@ -588,14 +597,15 @@ var phrases = []phrase{
 }
 
 func signals(text string) (distinct int, count map[string]int, non int) {
+	ml := mlWork.MatchString(text)
 	count = map[string]int{}
 	seen := map[string]struct{}{}
 	for _, n := range dictionary().Extract(text) {
-		if weakSkill[n] || n == "LLM" || n == "Machine Learning" && !mlWork.MatchString(text) {
+		if weakSkill[n] || n == "LLM" || n == "Machine Learning" && !ml {
 			continue
 		}
 		seen["s:"+n] = struct{}{}
-		if f := skillFamily[n]; f != "" && (f != "ai_ml" || mlWork.MatchString(text)) {
+		if f := skillFamily[n]; f != "" && (f != "ai_ml" || ml) {
 			count[f]++
 		}
 	}
@@ -603,7 +613,7 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		if !p.re.MatchString(text) {
 			continue
 		}
-		if p.sub == "ai_ml" && !mlWork.MatchString(text) {
+		if p.sub == "ai_ml" && !ml {
 			continue
 		}
 		seen["p:"+p.id] = struct{}{}
@@ -612,7 +622,7 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		}
 		count[p.sub]++
 	}
-	if mlProductWork.MatchString(text) {
+	if mlProductWork.MatchString(text) || ml && mlImplementation.MatchString(text) {
 		count["ai_ml"] = max(2, count["ai_ml"])
 	}
 	if fullStackWork.MatchString(text) {
@@ -666,6 +676,10 @@ func hasSpecialty(subs []string) bool {
 func relatedSub(have []string, extra string) bool {
 	for _, h := range have {
 		switch h {
+		case "ai_ml":
+			if extra == "full_stack" {
+				return true
+			}
 		case "data_science":
 			if extra == "ai_ml" {
 				return true
@@ -683,7 +697,7 @@ func relatedSub(have []string, extra string) bool {
 				return true
 			}
 		case "devops_cloud":
-			if extra == "it_systems" || extra == "security" {
+			if extra == "it_systems" || extra == "security" || extra == "full_stack" || extra == "backend" {
 				return true
 			}
 		case "backend":

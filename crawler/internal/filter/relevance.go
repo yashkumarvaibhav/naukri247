@@ -3,34 +3,41 @@ package filter
 import "strings"
 
 var (
-	gigTitle             = rx(`(?i)\b(freelanc(?:e|er)|ai trainer|ai training|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
-	gigDepartment        = rx(`(?i)^\s*(?:freelance|ai training)(?:\s*/.*)?\s*$`)
-	languageDesk         = rx(`(?i)\b(spanish|french|german|italian|japanese|portuguese|arabic|mandarin|korean|language)\b`)
-	frontlineDesk        = rx(`(?i)\b(?:l1|level[ -]1|tier[ -]1)\b`)
-	electricalTitle      = rx(`(?i)\b(electrical engineer(?:ing)?|thermal)\b`)
-	weakTitle            = rx(`(?i)\b(principal engineer|systems? engineer|delivery manager|program(?:me)? manager|research (?:scientist|engineer)|tech(?:nical)? lead)\b`)
-	explicitTechTitle    = rx(`(?i)\b(it|enterprise applications|software|cyber ?security|information security|security (?:engineer|analyst|compliance)|(?:data|analytics) engineer(?:ing)?|data scientist|technical program|backend|full[- ]stack|devops|cloud|firmware|embedded|asic|rtl|soc|pcb|fpga)\b`)
-	explicitDigitalTitle = rx(`(?i)\b(rtl|verilog|vhdl|chip design|digital design)\b`)
-	shiftTitle           = rx(`(?i)\bfront[- ]end (?:days?|nights?|shift)\b`)
-	tradeTitle           = rx(`(?i)\b(export[- /]import|vacuum|thermal|power systems?|substation|metrology|mechatronics|optical fabrication)\b`)
-	aptitudeTitle        = rx(`(?i)\b(faculty|aptitude|teacher|tutor|qa[ ,/]+di[ ,/]+lr)\b`)
-	financeDelivery      = rx(`(?i)\b(f&a|i2c|finance and accounting|accounts? payable)\b`)
-	nonITDepartment      = rx(`(?i)\bnon[- ]+(?:it|tech(?:nical)?)\b`)
-	additionalExcluded   = rx(`(?i)\b(f&a|i2c|accounts? payable|ap & expenses|actuar\w*|underwrit\w*|credit risk|risk advisory|enterprise risk|strategy|strategist|operations (?:specialist|manager|lead|analyst)|growth manager|partnerships?|seo|aeo|content manager|campaign|pricing|insights|forecasting|commercial|trader|trading|mortgage|loan|benefits|talent|facilitator|faculty|teacher|tutor|sourcing|purchase|e-?commerce|compliance specialist|value engineer|gtm|go-to-market|mechatronics|optical|optics|metrology|aero|flight physics|nuclear|building engineer|remediation|power systems|vacuum|proto operations|client support agent|non-technical|fixed income|corporate actions|wealth|demand|supply|planning|export|import|clinician|mbbs|account se|enablement specialist|adoption specialist|engagement manager|publisher|studio manager|qa[ ,/]+di[ ,/]+lr|learning and workforce transformation)\b`)
-	analyticsRole        = rx(`(?i)\b(analyst|analytics|insights|intelligence analyst|credit risk|forecasting|growth|transformation|digital enablement)\b`)
-	analyticsTool        = rx(`(?i)\b(sql|python|pyspark|tableau|power\s*bi|looker|qlik|alteryx|structured query language|business intelligence \(pbi\)|(?:sas|r) (?:programming|scripting))\b`)
-	analyticsWork        = rx(`(?i)\b(analytics|analytical|dashboards?|data (?:analysis|manipulation|visuali[sz]ation|modell?ing)|(?:risk|statistical|forecasting|predictive) modell?ing|scorecards?|portfolio (?:analysis|health)|metrics and (?:track|report)|quantitative analysis)\b`)
-	analyticsOutput      = rx(`(?i)\b(dashboards?|scorecards?|data (?:analysis|manipulation|visuali[sz]ation|modell?ing)|(?:statistical|predictive|risk) (?:analysis|modell?ing)|reporting and analytics)\b`)
-	productOwnerWork     = rx(`(?i)\b(product (?:owner|ownership)|(?:own|define|manage|prioriti[sz]e|drive)\b.{0,45}\b(?:product (?:roadmap|backlog)|feature backlog))\b`)
-	boardDesignWork      = rx(`(?i)\b(schematics?|schematic capture|pcb (?:design|layout|development)|printed circuit board design|board[- ]level (?:design|test|debug)|electrical test bench(?:es)?|design(?:ing)? (?:and troubleshooting )?(?:pcbs?|circuits?|electronics))\b`)
-	electronicsContext   = rx(`(?i)\b(pcb|printed circuit boards?|(?:analog|digital|electronic) circuits?|circuit design|schematic capture|schematics|board[- ]level|kicad|altium|electrical test bench)\b`)
-	manufacturingWork    = rx(`(?i)\b(npi|new product introduction|design for manufactur\w*|dfm|manufacturing and design tools|pcb (?:fabrication|assembly process)|factory production|power plants?|power quality|power systems|substation|hvdc|turbines?|grid (?:integration|stability))\b`)
-	physicalSystemsWork  = rx(`(?i)\b(power quality|power plants?|grid (?:integration|stability)|vacuum (?:equipment|systems?)|thermal (?:analysis|simulation|modelling|modeling)|computational fluid dynamics|hvdc|substation|turbines?)\b`)
-	mlWork               = rx(`(?i)\b(?:train(?:ing)?|fine[- ]tun\w+|develop\w*|build\w*|architect\w*|implement\w*|deploy\w*|evaluat\w*|research\w*)\b[^.!?\n]{0,85}\b(?:models?|model training|inference|pytorch|tensorflow|generative ai (?:applications|systems|products)|machine learning|ai (?:products?|agents?|systems?)|multi[- ]agent systems?|agentic workflows?|llm[- ](?:powered|based) (?:systems|applications|models)|(?:rag|retrieval[- ]augmented generation) (?:systems|pipelines|workflows))\b|\b(?:model training|model serving|fine[- ]tuning|mlops|multi[- ]agent systems?|model inference|prompt engineering|ai product development)\b`)
-	mlProductWork        = rx(`(?i)\b(?:lead|own|drive)\b[^.!?\n]{0,35}\b(?:ai|machine learning) product development\b`)
-	fullStackWork        = rx(`(?i)\bfull[- ]stack (?:software |web )?(?:engineering|development|applications?|engineer)\b|\b(?:back[- ]?end and front[- ]?end|front[- ]?end and back[- ]?end) (?:coding|development|architecture|engineering)\b`)
-	labResearch          = rx(`(?i)\b(research (?:scientist|engineer)|research associate)\b`)
-	labDuties            = rx(`(?i)\b(adme|dmpk|clinical trials?|in vitro|patients?|plasma (?:stability|samples)|drug discovery|wet lab|cell culture|clinical research)\b`)
+	mlRoleTitle               = rx(`(?i)\b(machine learning|mlops|ml engineer|ai engineer|nlp engineer)\b`)
+	nonTechTradeTitle         = rx(`(?i)\b(export[- /]import|energy trading|electricity futures)\b`)
+	dutyDependentTitle        = rx(`(?i)\b(?:value engineer|engagement manager)\b`)
+	strongAnalyticsTitle      = rx(`(?i)\b(analytics|insights|credit risk|intelligence analyst|quantitative analyst)\b`)
+	enterpriseIntegrationWork = rx(`(?i)\b(?:business systems|enterprise systems|enterprise applications|systems integration)\b`)
+	technicalDeliveryWork     = rx(`(?i)\b(?:software engineering|software development|software systems design|platform engineering|cloud[- ]native (?:architecture|development|solutions?))\b`)
+	mlImplementation          = rx(`(?i)\b(?:machine learning models?|generative ai (?:services?|platforms?|solutions?)|genai and computational platforms?|hands[- ]on experience integrating generative ai|(?:model|llm) inference|vector rag|mlops pipelines?)\b`)
+	gigTitle                  = rx(`(?i)\b(freelanc(?:e|er)|ai trainer|ai training|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
+	gigDepartment             = rx(`(?i)^\s*(?:freelance|ai training)(?:\s*/.*)?\s*$`)
+	languageDesk              = rx(`(?i)\b(spanish|french|german|italian|japanese|portuguese|arabic|mandarin|korean|language)\b`)
+	frontlineDesk             = rx(`(?i)\b(?:l1|level[ -]1|tier[ -]1)\b`)
+	electricalTitle           = rx(`(?i)\b(electrical engineer(?:ing)?|thermal)\b`)
+	weakTitle                 = rx(`(?i)\b(principal engineer|systems? engineer|delivery manager|program(?:me)? manager|research (?:scientist|engineer)|tech(?:nical)? lead)\b`)
+	explicitTechTitle         = rx(`(?i)\b(it|enterprise applications|software|finance systems|financial systems|salesforce|sap|servicenow|workday|object storage|distributed systems|cyber ?security|information security|security (?:engineer|analyst|compliance)|(?:data|analytics) engineer(?:ing)?|data scientist|technical program|backend|full[- ]stack|devops|cloud|firmware|embedded|asic|rtl|soc|pcb|fpga)\b`)
+	explicitDigitalTitle      = rx(`(?i)\b(rtl|verilog|vhdl|chip design|digital design)\b`)
+	shiftTitle                = rx(`(?i)\bfront[- ]end (?:days?|nights?|shift)\b`)
+	tradeTitle                = rx(`(?i)\b(export[- /]import|vacuum|thermal|power systems?|substation|metrology|mechatronics|optical fabrication)\b`)
+	aptitudeTitle             = rx(`(?i)\b(faculty|aptitude|teacher|tutor|qa[ ,/]+di[ ,/]+lr)\b`)
+	financeDelivery           = rx(`(?i)\b(f&a|i2c|finance and accounting|accounts? payable)\b`)
+	nonITDepartment           = rx(`(?i)\bnon[- ]+(?:it|tech(?:nical)?)\b`)
+	additionalExcluded        = rx(`(?i)\b(f&a|i2c|accounts? payable|ap & expenses|actuar\w*|underwrit\w*|credit risk|risk advisory|enterprise risk|strategy|strategist|operations (?:specialist|manager|lead|analyst)|growth manager|partnerships?|seo|aeo|content manager|campaign|pricing|insights|forecasting|commercial|trader|trading|mortgage|loan|benefits|talent|facilitator|faculty|teacher|tutor|sourcing|purchase|e-?commerce|compliance specialist|value engineer|gtm|go-to-market|mechatronics|optical|optics|metrology|aero|flight physics|nuclear|building engineer|remediation|power systems|vacuum|proto operations|client support agent|non-technical|fixed income|corporate actions|wealth|demand|supply|planning|export|import|clinician|mbbs|account se|enablement specialist|adoption specialist|engagement manager|publisher|studio manager|qa[ ,/]+di[ ,/]+lr|learning and workforce transformation)\b`)
+	analyticsRole             = rx(`(?i)\b(analyst|analytics|insights|intelligence analyst|credit risk|forecasting|growth|transformation|digital enablement|engagement manager)\b`)
+	analyticsTool             = rx(`(?i)\b(sql|python|pyspark|tableau|power\s*bi|looker|qlik|alteryx|snowflake|databricks|bi (?:tools|and visualization|& visualization)|structured query language|business intelligence \(pbi\)|(?:sas|r) (?:programming|scripting))\b`)
+	analyticsWork             = rx(`(?i)\b(analyt(?:ics|ical|ic)|statistical techniques|dashboards?|data (?:analysis|manipulation|visuali[sz]ation|modell?ing)|(?:risk|statistical|forecasting|predictive) modell?ing|scorecards?|portfolio (?:analysis|health)|metrics and (?:track|report)|quantitative analysis)\b`)
+	analyticsOutput           = rx(`(?i)\b(dashboards?|scorecards?|data (?:analysis|manipulation|visuali[sz]ation|modell?ing)|(?:statistical|predictive|risk) (?:analysis|modell?ing)|reporting and analytics)\b`)
+	productOwnerWork          = rx(`(?i)\b(product (?:owner|ownership)|(?:own|define|manage|prioriti[sz]e|drive)\b.{0,45}\b(?:product (?:roadmap|backlog)|feature backlog))\b`)
+	boardDesignWork           = rx(`(?i)\b(schematics?|schematic capture|pcb (?:design|layout|development)|printed circuit board design|board[- ]level (?:design|test|debug)|electrical test bench(?:es)?|design(?:ing)? (?:and troubleshooting )?(?:pcbs?|circuits?|electronics))\b`)
+	electronicsContext        = rx(`(?i)\b(pcb|printed circuit boards?|(?:analog|digital|electronic) circuits?|circuit design|schematic capture|schematics|board[- ]level|kicad|altium|electrical test bench)\b`)
+	manufacturingWork         = rx(`(?i)\b(npi|new product introduction|manufacturing and design tools|pcb (?:fabrication|assembly process)|factory production|power plants?|power quality|power systems|substation|hvdc|turbines?|grid (?:integration|stability))\b`)
+	physicalSystemsWork       = rx(`(?i)\b(power quality|power plants?|grid (?:integration|stability)|vacuum (?:equipment|systems?)|thermal (?:analysis|simulation|modelling|modeling)|computational fluid dynamics|hvdc|substation|turbines?)\b`)
+	mlWork                    = rx(`(?i)\b(?:train(?:ing)?|fine[- ]tun\w+|develop\w*|build\w*|architect\w*|implement\w*|deploy\w*|evaluat\w*|research\w*)\b[^.!?\n]{0,85}\b(?:models?|model training|inference|pytorch|tensorflow|generative ai (?:applications|systems|products)|genai and computational platforms?|machine learning|ai (?:products?|agents?|systems?)|multi[- ]agent systems?|agentic workflows?|llm[- ](?:powered|based) (?:systems|applications|models)|(?:rag|retrieval[- ]augmented generation) (?:systems|pipelines|workflows))\b|\b(?:model training|model serving|fine[- ]tuning|mlops|multi[- ]agent systems?|model inference|prompt engineering|ai product development)\b`)
+	mlProductWork             = rx(`(?i)\b(?:lead|own|drive)\b[^.!?\n]{0,35}\b(?:ai|machine learning) product development\b`)
+	fullStackWork             = rx(`(?i)\bfull[- ]stack (?:software |web )?(?:engineering|development|applications?|engineer|conventions)\b|\b(?:back[- ]?end and front[- ]?end|front[- ]?end and back[- ]?end) (?:coding|development|architecture|engineering)\b`)
+	labResearch               = rx(`(?i)\b(research (?:scientist|engineer)|research associate)\b`)
+	labDuties                 = rx(`(?i)\b(adme|dmpk|clinical trials?|in vitro|patients?|plasma (?:stability|samples)|drug discovery|wet lab|cell culture|clinical research)\b`)
 )
 
 func hasHardwareRole(roles []string) bool {
@@ -57,12 +64,27 @@ func dutyDecision(title, department, duties string) (Decision, bool) {
 	case labResearch.MatchString(title) && labDuties.MatchString(duties) && !mlWork.MatchString(duties):
 		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
 	}
-	if analyticsTool.MatchString(duties) && analyticsWork.MatchString(duties) &&
-		(analyticsRole.MatchString(title+" "+department) || analyticsOutput.MatchString(duties)) {
+	if weakTitle.MatchString(title) && technicalDeliveryWork.MatchString(duties) &&
+		rx(`(?i)\b(program(?:me)?|delivery) manager\b`).MatchString(title) {
+		return kept(StageJD, []string{"technical_program"}, false), true
+	}
+	if dutyDependentTitle.MatchString(title) && enterpriseIntegrationWork.MatchString(duties) && analyticsOutput.MatchString(duties) {
+		return kept(StageJD, []string{"it_systems"}, false), true
+	}
+	if analyticsTool.MatchString(duties) &&
+		(analyticsWork.MatchString(duties) && analyticsRole.MatchString(title+" "+department) ||
+			analyticsOutput.MatchString(duties) || strongAnalyticsTitle.MatchString(title) ||
+			rx(`(?i)\bproduct growth manager\b`).MatchString(title)) {
 		return kept(StageJD, []string{"data_analytics"}, false), true
 	}
 	if productOwnerWork.MatchString(duties) && strings.Contains(strings.ToLower(duties), "software") {
 		return kept(StageJD, []string{"product_management"}, false), true
+	}
+
+	if dutyDependentTitle.MatchString(title) {
+		if duties != "" {
+			return Decision{Stage: StageJD, DropReason: "jd_not_tech"}, true
+		}
 	}
 	if labResearch.MatchString(title) && mlWork.MatchString(duties) {
 		return kept(StageJD, []string{"ai_ml"}, false), true

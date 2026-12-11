@@ -791,6 +791,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			scopeUpdates = append(scopeUpdates, u)
 		}
 	}
+	type pendingPosting struct {
+		posting       platform.Posting
+		place         filter.Place
+		plain         string
+		initial       filter.Decision
+		hasPlain      bool
+		listSignature string
+	}
+	var pending []pendingPosting
+	boilerplate := jd.Boilerplate{}
 	for i := range res.Postings {
 		p := res.Postings[i]
 		if p.SourceJobID != "" {
@@ -894,10 +904,19 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		} else {
 			place = gated
 		}
+		if plain != "" {
+			boilerplate.Observe(plain)
+		}
+		pending = append(pending, pendingPosting{p, place, plain, d, hasPlain, listSignature})
+	}
+	for _, item := range pending {
+		p, place, plain, d, hasPlain := item.posting, item.place, item.plain, item.initial, item.hasPlain
+		listSignature := item.listSignature
+		info, seen := history.sources[p.SourceJobID]
 		// Detail can add a department or team the list did not have.
-		dept = platform.JoinFields(p.Department, p.Team)
 		if plain != "" || d.NeedsJD {
-			d = filter.Classify(p.Title, dept, plain)
+			dept := platform.JoinFields(p.Department, p.Team)
+			d = filter.ClassifyWithBoilerplate(p.Title, dept, plain, boilerplate)
 		}
 		// The list call has no description. A stored job stays as we left it,
 		// including one the JD kept and the title alone would drop. Classifying
