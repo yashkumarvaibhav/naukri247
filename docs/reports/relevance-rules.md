@@ -1,5 +1,25 @@
 # Relevance rules — 2026-12-11
 
+## Plan location fix — 2026-12-11
+
+The live apply incident removed 40 remote listings when the plan tried to infer their location
+from the stored text “Remote.” The operator rolled back the batch. The relevance plan now
+copies the stored country codes, remote scope, location-unknown flag, work mode and job type.
+Apply updates domains, subdomains, unsure status and role evidence, plus the derived search
+tags. Location re-derivation belongs to a separate action with the full crawl inputs.
+
+Apply validates every pending row before writing. It rejects any relabel with changed location
+or job type and requires every relabel-only job to remain in `jobs.published_jobs`. It checks
+the actual view again before committing. Explicit holds still remove their intended jobs.
+Rollback restores location metadata for legacy receipts that recorded a metadata change.
+Current receipts roll back classification and preserve later location or job-type edits.
+
+`reclassify --dry-run` reports `location_would_change` for each proposed relabel and an
+aggregate `relabel_location_changes` count. The Postgres regression covers 20 India-remote
+and 20 worldwide-remote jobs with location text “Remote,” one explicit hold, and whole-batch
+rejection for blanked location, changed job type or an unpublished domain. The crawler CI
+runs the fixture explicitly.
+
 ## Catalog follow-up — 2026-12-11
 
 The API parity job on main `774b796` regenerated the profile catalog with
