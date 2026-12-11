@@ -1,5 +1,20 @@
 # Relevance rules — 2026-12-11
 
+## Catalog follow-up — 2026-12-11
+
+The API parity job on main `774b796` regenerated the profile catalog with
+`tools/export-profile-catalog.go` and uploaded it before failing on the committed-file diff.
+The follow-up uses that exact GitHub Actions artifact. Its embedded source hashes match the
+checkout. Artifact SHA-256 is `84a58fac76bc02b0b8ecbefc6e0a957cd2a9f555ddf5fd0965b4ea6fcc19b1bc`.
+[Main run 48699529468](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48699529468)
+
+The catalog has 2,037 canonical skills and 31 roles. It adds `Platform Designer` and removes
+`Understand`. The context rules leave every other existing skill row and lookup intact, and
+the role IDs and names are unchanged. The API reads saved profiles from the stored document,
+so an existing `Understand` value remains readable. Catalog lookup no longer recognizes it.
+If a profile save resubmits that name with `custom: false`, the API rejects the save as
+`invalid_profile`. This follow-up includes no profile migration or data deletion.
+
 ## Fix round 2 — 2026-12-11
 
 The owner’s second blind audit of `3a55d7f` measured 618 proposed hides. Among the sampled clear
