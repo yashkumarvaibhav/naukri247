@@ -422,10 +422,7 @@ func fromDepartment(department string) (Decision, bool) {
 func weakDepartmentRule(department, sub string) bool {
 	switch sub {
 	case "software_general":
-		if rx(`(?i)\b(software|developer|sre|devops|infrastructure)\b`).MatchString(department) {
-			return false
-		}
-		return rx(`(?i)\b(engineering|platform)\b`).MatchString(department)
+		return !rx(`(?i)\b(software|developer|sre|devops|infrastructure)\b`).MatchString(department)
 	case "security":
 		return !rx(`(?i)\b(cyber|infosec|appsec|information security|\bsiem\b)\b`).MatchString(department)
 	case "data_analytics":

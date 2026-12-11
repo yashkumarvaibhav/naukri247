@@ -6,6 +6,17 @@ on:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: naukri247
+          POSTGRES_PASSWORD: naukri247
+          POSTGRES_DB: naukri247
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U naukri247 -d naukri247"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,3 +35,9 @@ jobs:
       - name: Revised rules and misses
         working-directory: crawler
         run: BENCH_MISSES=1 go test -count=1 -v -run 'TestLabeledBenchmark|TestCatalog|TestTaxonomyTitles|TestJDDecides|TestScope|TestRelevanceDuties|TestClassificationIgnores' ./internal/filter
+      - name: Read-only preview fixtures
+        if: always()
+        working-directory: crawler
+        env:
+          DATABASE_URL: postgres://naukri247:naukri247@localhost:5432/naukri247?sslmode=disable
+        run: go test -count=1 -v -run 'TestReclassify|TestReextractReportsDictionaryChanges|TestContextReviewedSkills' ./internal/store ./internal/skills ./cmd/naukri247
