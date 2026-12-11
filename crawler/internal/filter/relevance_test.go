@@ -113,3 +113,28 @@ func TestInsufficientEvidenceDoesNotHideAnObservedJob(t *testing.T) {
 		t.Fatalf("non-tech department with no tech duties: %+v", nonTech)
 	}
 }
+
+func TestCustomerTechnicalWorkAndScopeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		title, desc string
+		keep        bool
+		sub         string
+	}{
+		{"Technical Delivery Manager", "Responsibilities\nPartner with business stakeholders and manage client relationships. Deploy cloud services and configure customer environments.", true, ""},
+		{"Professional Services Consultant", "Responsibilities\nLead demos with stakeholders. Configure firewalls and migrate enterprise networks.", true, ""},
+		{"Associate", "Responsibilities\nGuide customer demonstrations and collaborate with stakeholders.", true, "software_general"},
+		{"Associate", "Responsibilities\nOwn sales quotas, qualify leads and close deals.", false, ""},
+		{"Principal Engineer - Commercial Operations", "Responsibilities\nDesign enterprise systems for commercial teams.", true, "it_systems"},
+		{"Freelance LLM Engineer", "Responsibilities\nDeploy machine learning models.", true, "ai_ml"},
+		{"Freelance Data Annotator", "Responsibilities\nLabel response data.", false, ""},
+		{"Metrology Engineer", "Responsibilities\nDevelop measurement methodologies for wafer process development.", true, "semiconductor_process"},
+		{"Metrology Engineer", "Responsibilities\nProvide support to production processes in the cleanroom.", false, ""},
+		{"Technical Support Engineer - Type Test", "Responsibilities\nCertify protection relays and type test switchgear. Read schematics for equipment setup.", false, ""},
+		{"Embedded Software Engineer", "Responsibilities\nBuild firmware for plant equipment. Collaborate with manufacturing customers.", true, "embedded_firmware"},
+	} {
+		got := Classify(tc.title, "", tc.desc)
+		if got.Keep != tc.keep || tc.sub != "" && !contains(got.Subdomains, tc.sub) {
+			t.Errorf("%s: got %+v, want keep=%t sub=%q", tc.title, got, tc.keep, tc.sub)
+		}
+	}
+}

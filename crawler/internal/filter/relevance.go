@@ -11,7 +11,7 @@ var (
 	enterpriseIntegrationWork = rx(`(?i)\b(?:business systems|enterprise systems|enterprise applications|systems integration)\b`)
 	technicalDeliveryWork     = rx(`(?i)\b(?:software engineering|software development|software systems design|platform engineering|cloud[- ]native (?:architecture|development|solutions?))\b`)
 	mlImplementation          = rx(`(?i)\b(?:machine learning models?|generative ai (?:services?|platforms?|solutions?)|genai and computational platforms?|hands[- ]on experience integrating generative ai|(?:model|llm) inference|vector rag|mlops pipelines?)\b`)
-	gigTitle                  = rx(`(?i)\b(ai trainer|ai training|data (?:label(?:l)?er|annotator)|ai (?:rater|response evaluator)|transcriptionist|dubbing artist|(?:transcription|dubbing|annotation|data labell?ing) (?:gig|task)|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
+	gigTitle                  = rx(`(?i)\b(ai trainer|ai training|data (?:label(?:l)?er|annotator)|(?:ai|llm) (?:rater|response evaluator)|transcriptionist|dubbing artist|(?:transcription|dubbing|annotation|data labell?ing) (?:gig|task)|record videos? (?:at home|with your)|paid (?:survey|recording) task)\b`)
 	gigDepartment             = rx(`(?i)^\s*(?:ai training|data labell?ing|transcription tasks?|dubbing tasks?)(?:\s*/.*)?\s*$`)
 	languageDesk              = rx(`(?i)\b(spanish|french|german|italian|japanese|portuguese|arabic|mandarin|korean|language)\b`)
 	supportDeskTitle          = rx(`(?i)\b(support|service desk|help ?desk)\b`)

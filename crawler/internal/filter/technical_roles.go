@@ -7,12 +7,14 @@ var (
 	semiconductorMetrology  = rx(`(?i)\b(?:semiconductors?|wafer (?:fabrication|process(?:ing)?)|silicon (?:technology|process(?:ing)?))\b`)
 	metrologyDevelopment    = rx(`(?i)\b(?:process development|metrology recipes?|measurement methodolog\w*|process characterization)\b`)
 	productionMetrology     = rx(`(?i)\b(?:support\w* (?:to |of |for )?(?:the )?production (?:processes|lines?)|optical alignment|cleanroom (?:alignment|production))\b`)
-	physicalRoleTitle       = rx(`(?i)\b(?:mechanical(?: design| test| simulation)? engineer(?:ing)?|vacuum systems? engineer|flight physics|aero[- ]?thermal|optical (?:fabrication|alignment)|mechatronics|substations?|hvdc|power systems|nuclear engineering|building engineer|environmental remediation)\b`)
+	physicalRoleTitle       = rx(`(?i)\b(?:mechanical(?: design| test| simulation)? engineer(?:ing)?|(?:civil|chemical|structural) (?:design|engineer(?:ing)?)|manufacturing process engineer|facilities (?:cost|maintenance|plant) engineer|(?:gas[- ]insulated )?switchgear|vacuum systems? engineer|flight physics|aero[- ]?thermal|optical (?:fabrication|alignment)|mechatronics|substations?|hvdc|power systems|nuclear engineering|building engineer|environmental remediation)\b`)
 	powerApplicationTitle   = rx(`(?i)\b(?:applications?|project|power systems?) engineer(?:ing)?\b`)
-	powerApplicationWork    = rx(`(?i)\b(?:power (?:systems?|electronics?) (?:control|engineering|planning|studies|modelling|modeling|simulation)|grid (?:code compliance|integration|stability)|renewable (?:generation|integration studies)|utility systems)\b`)
-	plantProjectWork        = rx(`(?i)\b(?:conveyors?|material handling systems?|plant (?:layout|commissioning|equipment))\b`)
+	powerApplicationWork    = rx(`(?i)\b(?:power (?:systems?|electronics?) (?:control|engineering|planning|studies|modelling|modeling|simulation)|grid (?:code compliance|integration|stability)|renewable (?:generation|integration studies))\b`)
+	plantRoleTitle          = rx(`(?i)\b(?:applications?|project|repair|maintenance|plant)\b.{0,28}\bengineer(?:ing)?\b`)
+	primaryBoardWork        = rx(`(?i)\b(?:pcbs?|printed circuit boards?|board[- ]level (?:design|test|debug)|altium|kicad|electronic circuit design)\b`)
+	plantProjectWork        = rx(`(?i)\b(?:conveyors?|material handling systems?|plant (?:layout|commissioning|equipment|maintenance|production))\b`)
 	physicalQualityTitle    = rx(`(?i)\b(?:qa\s*/\s*qc|quality assurance|supplier quality|quality control)\b`)
-	physicalQualityWork     = rx(`(?i)\b(?:hvac\s*coil|hvac coil manufacturing|leak testing|pressure testing)\b`)
+	physicalQualityWork     = rx(`(?i)\b(?:hvac\s*coil|hvac (?:equipment|component) manufacturing)\b`)
 	supplierQualityWork     = rx(`(?i)\b(?:supplier qualification|supplier quality|(?:external|pharmaceutical) suppliers?)\b`)
 	pharmaManufacturing     = rx(`(?i)\b(?:pharmaceutical (?:products?|manufacturing)|cgmp|gmp compliance|drug product manufacturing)\b`)
 	channelEngineeringTitle = rx(`(?i)\b(?:systems?|solutions?) engineer\b`)
@@ -24,14 +26,15 @@ func namesTechnicalRole(title string) bool {
 
 // Physical and manufacturing work is a separate scope question from selling.
 func outOfScopeTechnicalWork(title, duties string, roles []string) bool {
-	if coreEngineeringTitle.MatchString(title) || boardDesignWork.MatchString(duties) && electronicsContext.MatchString(duties) {
+	if coreEngineeringTitle.MatchString(title) || boardDesignWork.MatchString(duties) && primaryBoardWork.MatchString(duties) {
 		return false
 	}
 	if physicalQualityTitle.MatchString(title) &&
 		(physicalQualityWork.MatchString(duties) || supplierQualityWork.MatchString(duties) && pharmaManufacturing.MatchString(duties)) {
 		return true
 	}
-	if powerApplicationTitle.MatchString(title) && (powerApplicationWork.MatchString(duties) || plantProjectWork.MatchString(duties)) {
+	if powerApplicationTitle.MatchString(title) && powerApplicationWork.MatchString(duties) ||
+		plantRoleTitle.MatchString(title) && plantProjectWork.MatchString(duties) {
 		return true
 	}
 	return powerEquipmentWork.MatchString(duties) && !hasHardwareRole(roles)
