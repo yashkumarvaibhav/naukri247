@@ -1,5 +1,50 @@
 # Relevance rules — 2026-12-11
 
+## Fix round 2 — 2026-12-11
+
+The owner’s second blind audit of `3a55d7f` measured 618 proposed hides. Among the sampled clear
+cases, 179 of 184 keeps were tech and 57 of 80 hides were non-tech. The latter result was
+71.3%, below the 90% live hide-precision target. The `contrary_duties` reason accounted for
+16 of the 23 false hides.
+
+- Client and stakeholder relationships no longer count as sales evidence. Deploying, configuring,
+  migrating, administering and supporting customer systems count as technical work. A named
+  engineering or technical role is protected from the generic contrary-duty rule. In explicitly
+  mixed commercial titles, sales duties must outweigh technical delivery to justify a drop.
+  Balanced or sparse evidence keeps the posting as `tech_unsure`.
+- Commercial, operations, GTM and industry words do not override technical roles. This covers
+  software development for insurance or sales tooling, technical program operations, and enterprise
+  systems engineering with a commercial remit. Semiconductor metrology process development maps to
+  `semiconductor_process`. Cleanroom alignment and production support can still establish a drop.
+- D-169 exclusions target AI training and evaluation tasks, data labelling and transcription/dubbing
+  gigs. Freelance or contract status supplies no reason to discard an engineering job.
+- Added scoped exclusions for utility power application engineering, industrial plant and conveyor
+  projects, bid/proposal management, HVAC manufacturing QA/QC, and supplier quality in pharmaceutical
+  manufacturing. Software development and board design retain their existing scope.
+
+### Fix-round 2 results
+
+Before is the audited `3a55d7f` run. The 354 benchmark rows and their labels are unchanged.
+
+- Keep precision **98.2% → 96.0%**, with **3 → 7** false keeps.
+- Keep recall **98.8% → 98.8%**, with **2 → 2** false drops.
+- Domain accuracy **98.8% → 98.8%**.
+- Sub-domain micro-F1 **0.954 → 0.954**.
+
+All four D-033 bars passed. The four additional benchmark keeps are Manager, Renewals, Solutions Engineer
+(Security, GSSO), Escalations Management Team, and Senior Applied Value Engineer. The stricter evidence
+requirement retains these cases on the saved excerpts.
+
+- First audit regressions **39/39 → 39/39**. All 27 tech and 12 non-tech decisions pass, with four unsure keeps.
+- Second audit regressions **0/28 → 28/28**. All 23 tech and 5 non-tech decisions pass, with one unsure keep.
+  The starting results come from the recorded branch decisions in the second audit file.
+
+The second fixture set uses the saved descriptions with contact email addresses redacted, alongside the
+first set. Both sets were selected from prior misses. The owner’s third blind sample is the next live
+measurement. CI runs both fixture sets and the read-only publication preview fixture. The temporary
+focused workflow was removed after its verification run.
+[Focused CI run 48696903868](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48696903868)
+
 ## Fix round — 2026-12-11
 
 The owner’s live audit of `ce264fa` identified 791 proposed hides out of 10,101 published jobs. The blind sample

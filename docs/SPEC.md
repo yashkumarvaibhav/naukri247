@@ -474,7 +474,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
   `tech_unsure` with the appropriate general sub-domain. A hide requires an exclusion family, gig evidence,
-  contrary duties, or a non-tech department without technical duties. Generic or preferred tools, including
+  contrary duties, or a non-tech department without technical duties. Customer-facing technical deployment,
+  integration and support are in scope. Industry terms and customer relationships alone cannot establish
+  contrary duties for an engineering or technical role. Generic or preferred tools, including
   Python, SQL, NumPy, and pandas, do not outvote those duties. Each decision records a reason and an
   evidence strength and, when the posting is refetched, writes `details.role_evidence` (version 1) with
   primary, co-primary, and secondary role labels for Stage 2. A missing object means the stored flat

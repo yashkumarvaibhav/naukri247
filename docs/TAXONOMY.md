@@ -41,11 +41,18 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
    Electrical and thermal engineering need board, schematic, PCB or other electronics design/test duties.
    Manufacturing, NPI and power-plant work are outside scope. Sales and customer-facing titles with a
    specific engineering role, such as SDE or test automation, are decided from the duties. Code, test and
-   integration work can establish scope. Sales quotas, demos and account management support a drop.
+   integration work can establish scope. Customer-facing configuration, deployment, technical delivery and
+   application support are in scope. An engineering or technical role protects a posting from a generic
+   contrary-duty decision. Sales quotas and prospecting establish a commercial remit when they dominate the
+   work in a mixed role. Industry terms alone do not exclude technical titles.
    Non-tech work also includes teaching and training delivery, learning-experience design, content creation,
-   proposal writing, admissions, unpaid volunteering, biostatistics, mechanical testing, channel sales,
-   and power-equipment testing and project delivery.
-6. **D-169.** Freelance AI training, paid gig tasks and language-led L1 support desks are dropped.
+   proposal and bid management, admissions, unpaid volunteering, biostatistics, mechanical testing, channel
+   sales, utility power application engineering, industrial plant projects, and manufacturing supplier quality.
+   Semiconductor metrology process development stays in scope. Cleanroom alignment and production support
+   belong to the separate physical-production family.
+6. **D-169.** AI-trainer, data-labelling, evaluation-task and language-media gigs are dropped, along with
+   language-led L1 support desks. Freelance and contract engineering jobs qualify on the same duties as other
+   engineering jobs.
    Technical support engineering stays. Business analytics is `data_analytics` when hands-on
    analysis is a core duty and the posting requires SQL/Python/BI tooling. Incidental mentions
    in operations, planning or stakeholder roles do not qualify.

@@ -54,3 +54,8 @@ held-out test: tune on other titles; don't add words that only fit these rows.
 hidden sample. It preserves the recorded branch decision and orchestrator label. The full
 descriptions are included with contact email addresses redacted. `TestRelevanceAuditRegressions`
 uses these cases as a regression suite alongside the original 354-row benchmark.
+
+
+The second audit adds `catalog_relevance/audit_round2_misses.jsonl` with 28 cases from a fresh
+sample that excludes the first set. It preserves the recorded branch decisions and labels, with
+contact email addresses redacted in the descriptions. The CI test reports each set separately.

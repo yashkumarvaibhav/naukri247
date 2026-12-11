@@ -14,7 +14,10 @@ the code is and which tests prove it. Auditors check it against the code._
   verify the mixed commercial title rule and the Workday detail fetch for JR103810.
 - **CR-6 audit fix.** `filter/scope_evidence.go` and `filter/tech.go` require affirmative non-tech
   evidence for a hide. Sparse role evidence produces an unsure keep. The 39 labelled audit misses
-  run in `TestRelevanceAuditRegressions`, and the live audit owner draws the next hidden sample separately.
+  run alongside the 28 second-audit cases in `TestRelevanceAuditRegressions`. The second fix protects
+  technical delivery for customers, separates freelance engineering from data gigs, and refines physical-work
+  exclusions. `TestCustomerTechnicalWorkAndScopeBoundaries` covers those decisions. The audit owner draws the
+  next hidden sample separately.
 - **CR-12.** `reclassify --dry-run --manifest-out` reads the visible catalog in one read-only
   transaction and produces bounded publication-holds plan input. See `TestReclassifyPreviewAndPlan`,
   `TestReclassifyManifestsRespectPlanLimit` and `TestReclassifyFilesUseHoldManifestFormat`.
