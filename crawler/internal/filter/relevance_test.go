@@ -121,7 +121,7 @@ func TestCustomerTechnicalWorkAndScopeBoundaries(t *testing.T) {
 		sub         string
 	}{
 		{"Technical Delivery Manager", "Responsibilities\nPartner with business stakeholders and manage client relationships. Deploy cloud services and configure customer environments.", true, ""},
-		{"Technical Account Manager - Pre-sales", "Responsibilities\nConfigure enterprise networks and migrate customer databases. Guide technical handovers with customer teams.", true, "software_general"},
+		{"Technical Account Manager - Pre-sales", "Responsibilities\nConfigure enterprise networks and migrate customer databases. Present product demos and guide technical handovers with customer teams.", true, "software_general"},
 		{"Professional Services Consultant", "Responsibilities\nLead demos with stakeholders. Configure firewalls and migrate enterprise networks.", true, ""},
 		{"Associate", "Responsibilities\nGuide customer demonstrations and collaborate with stakeholders.", true, "software_general"},
 		{"Associate", "Responsibilities\nOwn sales quotas, qualify leads and close deals.", false, ""},
