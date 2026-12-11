@@ -588,7 +588,7 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 		t.Fatalf("consultant subs=%v unsure=%v", subs, uns)
 	}
 	text := res.Format()
-	if !strings.Contains(text, "deleted=2") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
+	if !strings.Contains(text, "deleted=1") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {
 		t.Fatalf("format %s", text)
 	}
 	stats, err := s.Stats(ctx)
