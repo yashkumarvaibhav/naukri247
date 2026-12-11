@@ -1292,7 +1292,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	}
 	plain := plainOf(p)
 	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
-	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.NeedsJD && !extract.ExplicitInternalOnly(p.Title, plain) {
+	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
 	return "", nil

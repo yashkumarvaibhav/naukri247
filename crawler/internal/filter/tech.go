@@ -306,8 +306,12 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
 		}
 		d = overturnWeak(d, duties)
-		if d.Keep && d.Weak && !corroboratingWork(duties) && !technicalDeliveryWork.MatchString(duties) {
-			d = unsureFrom(title, department, text)
+		if d.Keep && d.Weak && !corroboratingWork(duties) && !credibleTechWork(duties) && !technicalDeliveryWork.MatchString(duties) {
+			if departmentDecision, ok := fromDepartment(department); ok && !departmentDecision.Keep {
+				d = departmentDecision
+			} else {
+				d = unsureFrom(title, department, text)
+			}
 			d.DepartmentSupport = support
 			return finish(d)
 		}
@@ -500,10 +504,11 @@ func departmentSupportLabels(department string) []string {
 
 func fromJD(title, department, text, duties string) Decision {
 	distinct, count, non := signals(text)
-	if hasContraryWork(duties) && !credibleTechWork(duties) {
+	technical := credibleTechWork(duties)
+	if hasContraryWork(duties) && !technical {
 		return Decision{Stage: StageJD, DropReason: "contrary_duties"}
 	}
-	if distinct < 3 || distinct <= non {
+	if !technical && (distinct < 3 || distinct <= non) {
 		return unsureRole(title, department, count)
 	}
 	subs := subsFrom(count)

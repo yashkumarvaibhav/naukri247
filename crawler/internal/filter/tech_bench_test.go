@@ -51,7 +51,7 @@ func TestLabeledBenchmark(t *testing.T) {
 		wantKeep := truth(field(row, col, "keep"))
 		wantDomains := splitSet(field(row, col, "domains"))
 		wantSubs := splitSet(field(row, col, "subdomains"))
-		got := Classify(title, dept, jd)
+		got := ClassifyWithBoilerplate(title, dept, jd, nil)
 		if os.Getenv("BENCH_MISSES") == "1" {
 			miss := (wantKeep != got.Keep) || (wantKeep && (!sameSet(got.Domains, wantDomains) || !sameSet(got.Subdomains, wantSubs)))
 			if miss {

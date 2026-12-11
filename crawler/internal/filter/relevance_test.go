@@ -88,3 +88,28 @@ func TestCommercialEngineeringTitleWaitsForDuties(t *testing.T) {
 		})
 	}
 }
+
+func TestInsufficientEvidenceDoesNotHideAnObservedJob(t *testing.T) {
+	for _, tc := range []struct {
+		title, department, description, sub string
+	}{
+		{"Specialist", "Technology", "", "software_general"},
+		{"Principal Engineer", "Technology", "Benefits\nFlexible hours.", "software_general"},
+		{"Engineer", "Silicon Engineering", "See attached description.", "hardware_general"},
+		{"SDE - Pre-sales", "", "Benefits\nFlexible hours.", "software_general"},
+	} {
+		got := ClassifyWithBoilerplate(tc.title, tc.department, tc.description, nil)
+		if !got.Keep || !got.Unsure || got.NeedsJD || got.Reason != "insufficient_role_evidence" ||
+			got.EvidenceStrength != "weak" || !sameSet(got.Subdomains, []string{tc.sub}) {
+			t.Errorf("%s (%s): %+v", tc.title, tc.department, got)
+		}
+	}
+	tech := Classify("Specialist", "Finance", "Responsibilities\nMaintain software systems for treasury.")
+	if !tech.Keep || tech.Unsure {
+		t.Fatalf("non-tech department hid actual software duties: %+v", tech)
+	}
+	nonTech := Classify("Technical Lead", "Finance", "Qualifications\nPrior team management.")
+	if nonTech.Keep || nonTech.DropReason != "non_tech_department" {
+		t.Fatalf("non-tech department with no tech duties: %+v", nonTech)
+	}
+}

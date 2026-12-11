@@ -12,6 +12,9 @@ the code is and which tests prove it. Auditors check it against the code._
   the 354-row `TestLabeledBenchmark`, and the existing incident, neighbor and holdout suites.
   `TestCommercialEngineeringTitleWaitsForDuties` and `TestWorkdayReadsMixedCommercialEngineeringDetail`
   verify the mixed commercial title rule and the Workday detail fetch for JR103810.
+- **CR-6 audit fix.** `filter/scope_evidence.go` and `filter/tech.go` require affirmative non-tech
+  evidence for a hide. Sparse role evidence produces an unsure keep. The 39 labelled audit misses
+  run in `TestRelevanceAuditRegressions`, and the live audit owner draws the next hidden sample separately.
 - **CR-12.** `reclassify --dry-run --manifest-out` reads the visible catalog in one read-only
   transaction and produces bounded publication-holds plan input. See `TestReclassifyPreviewAndPlan`,
   `TestReclassifyManifestsRespectPlanLimit` and `TestReclassifyFilesUseHoldManifestFormat`.
