@@ -68,6 +68,7 @@ func TestCommercialEngineeringTitleWaitsForDuties(t *testing.T) {
 	}{
 		{browserStack, engineering, true, true, StageJD, []string{"qa_test"}},
 		{"DevOps Engineer, Customer Support", "Responsibilities\nBuild deployment pipelines and automate deployments.", true, true, StageJD, []string{"devops_cloud"}},
+		{"Software Development Engineer - Customer Success", "Responsibilities\nDevelop and test software for customer integrations.", true, true, StageJD, []string{"software_general"}},
 		{"SDE - Pre-sales", selling, true, false, StageJD, nil},
 		{"Pre-sales Solutions Engineer", selling, false, false, StageTitle, nil},
 		{"Sales Engineer", selling, false, false, StageTitle, nil},
