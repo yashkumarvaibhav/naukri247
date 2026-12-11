@@ -43,6 +43,7 @@ type ReclassPreview struct {
 	before, after      classificationCounts
 	Dropped, Relabeled int
 	changes            []HoldJob
+	locationChanges    map[int64]bool
 }
 
 func (p ReclassPreview) Format() string {
@@ -52,6 +53,17 @@ func (p ReclassPreview) Format() string {
 	writeComparison(&b, "domain", p.before.domains, p.after.domains)
 	writeComparison(&b, "subdomain", p.before.subdomains, p.after.subdomains)
 	writeComparison(&b, "cause", p.before.causes, p.after.causes)
+	locationChanges := 0
+	for _, job := range p.changes {
+		if job.Action == "relabel" {
+			changed := p.locationChanges[job.JobID]
+			fmt.Fprintf(&b, "relabel job_id=%d location_would_change=%t\n", job.JobID, changed)
+			if changed {
+				locationChanges++
+			}
+		}
+	}
+	fmt.Fprintf(&b, "relabel_location_changes=%d\n", locationChanges)
 	return b.String()
 }
 
@@ -104,6 +116,7 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.company_id, j.title, COALESCE(j.department, ''), COALESCE(j.team, ''),
 		       j.domains, j.subdomains, j.tech_unsure, j.description,
+		       j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
 		       COALESCE(NULLIF(j.details->'role_evidence'->>'reason', ''), 'legacy')
 		FROM jobs.published_jobs AS published
 		JOIN jobs.jobs AS j USING (id)
@@ -113,13 +126,15 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	}
 	defer rows.Close()
 	p.before, p.after = newClassificationCounts(), newClassificationCounts()
+	p.locationChanges = map[int64]bool{}
 	for rows.Next() {
 		var id, companyID int64
 		var title, department, team, cause string
 		var labels HoldLabels
 		var body []byte
 		if err := rows.Scan(&id, &companyID, &title, &department, &team, &labels.Domains, &labels.Subdomains,
-			&labels.Unsure, &body, &cause); err != nil {
+			&labels.Unsure, &body, &labels.CountryCodes, &labels.RemoteScope, &labels.LocationUnknown,
+			&labels.WorkMode, &labels.JobType, &cause); err != nil {
 			return p, err
 		}
 		d := filter.ClassifyWithBoilerplate(title, platform.JoinFields(department, team), gunzipText(body), cohorts[companyID])
@@ -130,9 +145,11 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 			p.changes = append(p.changes, HoldJob{JobID: id, Action: "hold", Reason: d.Reason})
 			continue
 		}
-		p.after.add(d.Domains, d.Subdomains, d.Reason)
-		if !sameSet(d.Domains, labels.Domains) || !sameSet(d.Subdomains, labels.Subdomains) || d.Unsure != labels.Unsure {
+		after := relabelLabels(labels, d)
+		p.after.add(after.Domains, after.Subdomains, d.Reason)
+		if !labelsEqual(labels, after) {
 			p.Relabeled++
+			p.locationChanges[id] = !sameHoldLocation(labels, after)
 			p.changes = append(p.changes, HoldJob{JobID: id, Action: "relabel", Reason: d.Reason})
 		}
 	}
