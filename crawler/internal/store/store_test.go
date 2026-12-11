@@ -557,14 +557,14 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Deleted != 2 {
+	if res.Deleted != 1 || res.UnsureAfter != 1 {
 		t.Fatalf("deleted=%d\n%s", res.Deleted, res.Format())
 	}
 	var jobs, prints int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.jobs`).Scan(&jobs); err != nil {
 		t.Fatal(err)
 	}
-	if jobs != 1 {
+	if jobs != 2 {
 		t.Fatalf("jobs=%d", jobs)
 	}
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.expired_jobs`).Scan(&prints); err != nil {
@@ -580,6 +580,12 @@ func TestReclassifyAndBoardEffort(t *testing.T) {
 	}
 	if uns || len(subs) != 1 || subs[0] != "software_general" {
 		t.Fatalf("software engineer subs=%v unsure=%v", subs, uns)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT subdomains, tech_unsure FROM jobs.jobs WHERE title = 'Consultant'`).Scan(&subs, &uns); err != nil {
+		t.Fatal(err)
+	}
+	if !uns || !sameSet(subs, []string{"software_general"}) {
+		t.Fatalf("consultant subs=%v unsure=%v", subs, uns)
 	}
 	text := res.Format()
 	if !strings.Contains(text, "deleted=2") || !strings.Contains(text, "before ") || !strings.Contains(text, "after ") {

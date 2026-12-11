@@ -1,5 +1,52 @@
 # Relevance rules — 2026-12-11
 
+## Fix round — 2026-12-11
+
+The owner’s live audit of `ce264fa` identified 791 proposed hides out of 10,101 published jobs. The blind sample
+found 27 real tech jobs among 83 clear hide cases. The fix round prioritizes retaining those jobs while still
+requiring affirmative evidence before a hide.
+
+- A posting with an observed JD that supplies too little role evidence now stays visible with `tech_unsure`
+  and a general domain label. This includes empty descriptions, employer boilerplate, and weak titles.
+  A clear excluded occupation, gig, non-tech duty, or a non-tech department without technical duties can
+  support a drop. Technical work found in the JD can establish relevance in a non-tech department.
+- Added title families for threat research and hunting, incident response, SOC/MDR, vulnerability
+  management, security risk and GRC, network administration, cloud and platform architecture,
+  database and storage engineering, and agent/LLM runtime work. Computing research and technology
+  internships can qualify from their actual discipline and duties.
+- Added affirmative exclusions for teaching and training, learning-experience design, content creation,
+  proposal writing, admissions, unpaid volunteering, biostatistics, mechanical testing, channel sales,
+  and power-equipment testing and projects. Technical role and duty evidence preserves cases such as
+  an engineer developing ERP systems for a manufacturing team. A mixed commercial SDE title with
+  sparse duties also remains unsure. An unsure listing alone does not confirm a tech witness for seed
+  verification.
+- `TestReclassifyPreviewAndPlan` covers both a proposed hold with positive non-tech duties and a
+  relabel-only proposal for an empty JD. The fixture compares the stored catalog before and after
+  preview and planning. The full workflow runs the audit regressions and this fixture explicitly as
+  well as running the race suite.
+
+### Fix-round results
+
+The 354 D-033 benchmark rows and labels were kept unchanged. Before is the audited `ce264fa` run.
+
+- Precision 100.0% → 98.2% (0 → 3 false keeps).
+- Recall 98.2% → 98.8% (3 → 2 false drops).
+- Domain accuracy 98.2% → 98.8%.
+- Sub-domain micro-F1 0.952 → 0.954.
+
+All four D-033 bars passed. The three gold drops retained in the benchmark are Business Analytics
+Int Analyst, Senior Specialist, Implementation, and Ops Sup Sr Supervisor. The benchmark code now scores
+an observed listing even where the saved excerpt is empty, matching the publication preview path.
+
+The former hidden misses are now 39 visible regression fixtures. They use the full saved descriptions with
+contact email addresses redacted. The before result uses the live branch decisions stored in the audit
+file. The after result replays the fixtures offline. All 27 gold keeps are retained, including 6 unsure keeps,
+and all 12 gold drops are rejected. The input was selected for prior misses, so the 0/39 → 39/39 result
+measures correction of those cases. The owner’s new blind sample will measure live performance separately.
+No fresh live catalog totals are available from this round. The temporary focused workflow used
+to inspect the before/after cases was removed after verification.
+[Focused CI run 48693731118](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48693731118)
+
 ## Progress
 
 - Started `task/relevance-rules` in its own worktree at `origin/main` commit `8fd08ae`.

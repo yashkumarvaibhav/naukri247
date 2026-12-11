@@ -46,3 +46,11 @@ so the section splitter isn't finding the requirements there.
 
 Target (CR-6 / TAXONOMY): precision ≥ 95%, recall ≥ 95%, domain ≥ 95%, sub-domain micro-F1 ≥ 0.90. Keep this file as a
 held-out test: tune on other titles; don't add words that only fit these rows.
+
+
+## 2026-12-11 audit regressions
+
+`catalog_relevance/audit_misses.jsonl` contains the 39 labelled misses from the owner’s first
+hidden sample. It preserves the recorded branch decision and orchestrator label. The full
+descriptions are included with contact email addresses redacted. `TestRelevanceAuditRegressions`
+uses these cases as a regression suite alongside the original 354-row benchmark.

@@ -682,6 +682,7 @@ func TestVerifyRequiresTechWitnessAndReportsFailures(t *testing.T) {
 		tech               int
 	}{
 		{"nontech", `[{"id":"1","text":"Account Executive","categories":{"location":"India"}}]`, "empty", 200, 0},
+		{"unsure", `[{"id":"1","text":"Coordinator","categories":{"location":"India"}}]`, "empty", 200, 0},
 		{"tech", `[{"id":"1","text":"Software Engineer","categories":{"location":"India"}}]`, "ok", 200, 1},
 		{"foreign", `[{"id":"1","text":"Software Engineer","categories":{"location":"London"}}]`, "empty", 200, 0},
 		{"forbidden", ``, "forbidden", 403, 0},
