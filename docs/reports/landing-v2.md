@@ -1,5 +1,6 @@
 # Landing v2 — D-173
 ## Progress
+- Follow-up from 1c0ef30 — drag click isolation, username edit and retry feedback, and expanded synthetic gallery implemented. CI and new gallery review pending.
 - Done — U-1 and U-3 through U-6, traceability, connected checks and gallery review. Inherited commits through a255c1c remain intact.
 - Left — no implementation work planned. No merge or deployment authorized.
 - Runs — [web 48976663658](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663658) and [API 48976663703](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663703) passed on `5f8a47288c260f5ba818f56897dd4ec90ffded32`. The follow-up report commit is documentation only.

@@ -4,6 +4,13 @@ import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
 
+const sizes: readonly [string, number, number][] = [
+  ["390x844", 390, 844],
+  ["820x1180", 820, 1180],
+  ["1366x768", 1366, 768],
+  ["1920x1080", 1920, 1080],
+];
+
 const gallery = process.env.NAUKRI247_LANDING_V2_GALLERY === "1";
 const origin = "http://127.0.0.1:4173";
 const GALLERY_DIR = join(process.cwd(), "test-results/landing-v2-gallery");
@@ -20,12 +27,6 @@ test.skip(!gallery, "Gallery capture runs in the landing-v2-gallery job.");
 test("landing full pages at 390, 820, 1366 and 1920 in dark and light", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop-1280", "Single orchestrating project");
   test.setTimeout(420_000);
-  const sizes: readonly [string, number, number][] = [
-    ["390x844", 390, 844],
-    ["820x1180", 820, 1180],
-    ["1366x768", 1366, 768],
-    ["1920x1080", 1920, 1080],
-  ];
   for (const theme of ["dark", "light"] as const) {
     for (const [label, width, height] of sizes) {
       const mobile = width <= 880;
@@ -172,28 +173,28 @@ test("landing section shots, JS-off, reduced-motion, and how-it-works phases", a
     }
   }
 
-  // Hero with JS off and with reduced motion
-  for (const [label, width, height] of [["390x844", 390, 844], ["1366x768", 1366, 768]] as const) {
-    const jsOff = await browser.newContext({ baseURL: origin, viewport: { width, height }, javaScriptEnabled: false });
-    await onlyLoopback(jsOff);
-    try {
-      const page = await jsOff.newPage();
-      await page.goto("/");
-      await page.evaluate(() => document.fonts.ready);
-      await saveShot(page, `landing/hero-jsoff-${label}.png`);
-    } finally {
-      await jsOff.close();
-    }
-
-    const rm = await browser.newContext({ baseURL: origin, viewport: { width, height }, reducedMotion: "reduce" });
-    await onlyLoopback(rm);
-    try {
-      const page = await rm.newPage();
-      await page.goto("/");
-      await page.evaluate(() => document.fonts.ready);
-      await saveShot(page, `landing/hero-reduced-${label}.png`);
-    } finally {
-      await rm.close();
+  for (const [label, width, height] of sizes) {
+    for (const theme of ["dark", "light"]) {
+      for (const mode of ["jsoff", "reduced"]) {
+        const context = await browser.newContext({
+          baseURL: origin, viewport: { width, height }, javaScriptEnabled: mode !== "jsoff",
+          reducedMotion: mode === "reduced" ? "reduce" : "no-preference",
+        });
+        try {
+          await onlyLoopback(context);
+          await context.addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
+          const page = await context.newPage();
+          await page.goto("/");
+          await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+          if (mode === "reduced") await expect(page.locator("html")).toHaveClass(/js/);
+          await expect(page.locator("#marq")).toHaveCSS("animation-name", "none");
+          await expect(page.locator("#hero h1")).toBeInViewport();
+          if (width === 390) await expect(page.locator("#hero h1")).toHaveCSS("font-size", "40px");
+          await saveShot(page, `landing/hero-${mode}-${label}-${theme}.png`);
+        } finally {
+          await context.close();
+        }
+      }
     }
   }
 });
@@ -249,11 +250,21 @@ for (const width of [390, 1440]) {
       await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
       const dir = `accounts/${width}-${theme}`;
       let state: Record<string, unknown> = {};
+      let allowCheck!: () => void;
+      const checking = new Promise<void>(resolve => { allowCheck = resolve; });
       let release: (() => void) | undefined;
       await page.route("**/home/catalog", route => route.fulfill({ json: { jobs: 12347 } }));
       await page.route("**/api/auth/**", async route => {
         const path = new URL(route.request().url()).pathname;
-        if (path.endsWith("/bootstrap")) return route.fulfill({ json: state });
+        if (path.endsWith("/bootstrap")) return route.fulfill({ status: state.code ? 503 : 200, json: state });
+        if (path.endsWith("/credentials")) {
+          const code = route.request().postDataJSON().fullName === "X" ? "invalid_full_name" : "weak_password";
+          return route.fulfill({ status: 400, json: { code } });
+        }
+        if (new URL(route.request().url()).searchParams.get("name") === "sample.dev") {
+          await checking;
+          return route.fulfill({ json: { available: true } });
+        }
         if (path.endsWith("/username")) return route.fulfill({ json: { available: false, suggestions: ["sample.dev", "sample24"] } });
         if (path.endsWith("/setup")) return route.fulfill({ json: {
           secret: "SAMPLE-ONLY", qr: Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x * y + y + x) % 7 < 3 ? "1" : "0").join("")),
@@ -299,6 +310,10 @@ for (const width of [390, 1440]) {
       await expect(panel.locator(".account-message")).toContainText("don't match");
       await shot("signin-error");
       await open("signin-2fa", "/signin/factor", "login_factor", "login");
+      await page.locator("#account-factor").fill("000000");
+      await panel.locator("[type=submit]").click();
+      await expect(page.locator("#account-factor")).toHaveAccessibleDescription(/didn't work/);
+      await shot("wrong-factor");
       await open("forgot", "/reset-password", "", "reset");
       await page.locator("#account-email").fill("sample@example.invalid");
       await panel.locator("[type=submit]").click();
@@ -312,6 +327,12 @@ for (const width of [390, 1440]) {
       await page.locator("#account-username").fill("sample");
       await expect(panel.locator(".username-suggestions button")).toHaveCount(2);
       await shot("taken");
+      await panel.getByRole("button", { name: "sample.dev", exact: true }).click();
+      await expect(page.locator("#username-check")).toHaveText("Checking…");
+      await shot("checking");
+      allowCheck();
+      await expect(page.locator("#username-check")).toHaveText("Available ✓");
+      await shot("available");
       await open("google", "/signup/google_username", "google_username", "google");
       await open("details", "/signup/credentials", "credentials");
       for (const [index, value] of ["abc", "alongphrase", "alongphraseofwords", "AlongPhraseOfWords7"].entries()) {
@@ -319,12 +340,29 @@ for (const width of [390, 1440]) {
         await expect(panel.locator("form .filled")).toHaveCount(index + 1);
         await shot("strength-" + (index + 1));
       }
+      for (const [name, fullName, confirmation, invalid] of [
+        ["details-mismatch", "Example Person", "different-value", "#account-confirmation"],
+        ["details-name", "X", "sample-value", "#account-fullname"],
+        ["details-weak", "Example Person", "sample-value", "#account-password"],
+      ] as const) {
+        await page.locator("#account-fullname").fill(fullName);
+        await page.locator("#account-password").fill("sample-value");
+        await page.locator("#account-confirmation").fill(confirmation);
+        await panel.locator("[type=submit]").click();
+        await expect(panel.locator(invalid)).toHaveAttribute("aria-invalid", "true");
+        await expect(panel.locator(invalid)).toHaveAttribute("aria-describedby", "auth-error");
+        await shot(name);
+      }
       await open("code", "/signup/verify", "verify");
       await expect(panel.getByText(/Resend in/)).toBeVisible();
       for (let i = 1; i <= 6; i++) await page.getByLabel("Digit " + i).fill("0");
       await panel.locator("[type=submit]").click();
       await expect(panel.locator(".code-boxes [aria-invalid=true]")).toHaveCount(6);
       await shot("wrong-code");
+      state.retryAfter = 0;
+      await page.reload();
+      await expect(panel.getByRole("button", { name: "Resend code" })).toBeEnabled();
+      await shot("resend-enabled");
       await open("twostep", "/signup/totp", "totp");
       await panel.getByText("Set up authenticator").click();
       await expect(panel.locator("canvas")).toBeVisible();
@@ -340,6 +378,13 @@ for (const width of [390, 1440]) {
       await open("done", "/accounts/welcome");
       for (const name of ["Upload résumé", "Start from scratch", "Skip for now"]) {
         await expect(panel.getByRole("button", { name, exact: true })).toBeVisible();
+      }
+      for (const code of ["account_unavailable", "unavailable"]) {
+        state = { code };
+        await page.goto("/signin");
+        await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
+        await expect(panel.locator(".account-message")).toContainText(code === "unavailable" ? "can't reach" : "account is unavailable");
+        await shot(code);
       }
       if (theme === "dark") {
         await reference(page, "auth");

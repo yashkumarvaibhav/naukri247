@@ -19,4 +19,18 @@ for width in 390 1440; do
   montage "${files[@]}" -tile 6x7 -geometry '260x340+2+2' review/account-"$width".jpg
   montage accounts/"$width"-*/{*busy,taken,strength-*,wrong-code,qr,recovery-empty,saved}.png -tile 6x4 -geometry '250x340+2+2' review/states-"$width".jpg
 done
-montage landing/{hero-*,sec-*}.png -tile 5x -geometry '250x300+2+2' review/other.jpg
+montage landing/sec-*.png -tile 5x -geometry '250x300+2+2' review/other.jpg
+for width in 390 1440; do
+  files=()
+  for pair in signup:checking signup:available details:details-mismatch details:details-name details:details-weak code:resend-enabled signin-2fa:wrong-factor signin:account_unavailable signin:unavailable; do
+    files+=(mock/"$width"/"${pair%:*}".png accounts/"$width"-{dark,light}/"${pair#*:}".png)
+  done
+  montage "${files[@]}" -tile 6x5 -geometry '300x420+2+2' review/feedback-"$width".jpg
+done
+for mode in jsoff reduced; do
+  files=()
+  for width in 390 820 1366 1920; do
+    files+=(sections/"$width"-mock/hero.png landing/hero-"$mode"-"$width"x*-{dark,light}.png)
+  done
+  montage "${files[@]}" -tile 3x4 -geometry '420x420+2+2' review/hero-"$mode".jpg
+done
