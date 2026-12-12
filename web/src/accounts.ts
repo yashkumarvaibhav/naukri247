@@ -199,9 +199,10 @@ const examples = [
   ["Analog Layout Engineer", "Hyderabad · 3–6 years", 77],
   ["DevOps Engineer", "Pune · 2–4 years", 83],
 ] as const;
-const wall = ["Greenhouse", "Workday", "Lever"].map((source, column) => {
-  const cards = examples.filter((_, i) => i % 3 === column).map(([role, city, score]) =>
-    `<div>via ${source}<strong>${role}</strong>${city}<br><b class="${score >= 80 ? "strong" : "good"}">${score}% · ${score >= 80 ? "Strong" : "Good"} match</b></div>`
+const systems = ["Workday", "Greenhouse", "Keka", "Ashby", "Lever", "Company site", "Workable"];
+const wall = [0, 1, 2].map(column => {
+  const cards = examples.filter((_, i) => i % 3 === column).map(([role, city, score], row) =>
+    `<div>via ${systems[column + row]}<strong>${role}</strong>${city}<br><b class="${score >= 80 ? "strong" : "good"}">${score}% · ${score >= 80 ? "Strong" : "Good"} match</b></div>`
   ).join("");
   return `<div>${cards}${cards}</div>`;
 }).join("");
@@ -233,6 +234,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
   if(path==="/accounts")return;
   panel.classList.remove("settings-step");
   panel.dataset.view=path||"";
+  page.querySelector(".auth-caption").firstChild.textContent=path==="/signin"?"Pick up where you left off. New matches are waiting.":"Every opening from company career sites, ranked for you.";
   if(path==="/signin"||path==="/signup/username"){
    var tabs=el("nav","",{class:"auth-tabs","aria-label":"Account access"});
    var suffix="?next="+encodeURIComponent(nextPath);
@@ -286,7 +288,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
     Array.from(meter.children).forEach(function(bar,index){bar.classList.toggle("filled",index<level);});
     hint.textContent=["","Too short or too common.","Okay. Longer is stronger.","Good password.","Strong password."][level];
    }
-   field.addEventListener("input",paint);form.addEventListener("submit",function(){setTimeout(paint,0);});
+   field.addEventListener("input",paint);
    form.addEventListener("auth-settled",paint);
   }
   return field;
@@ -310,7 +312,10 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
   var divider=googleButton.previousElementSibling;
   panel.querySelector("form").before(googleButton,divider);
  }
- function signin(){clear("Sign in","/signin");panel.append(el("p","Welcome back. Use your username or verified email.",{class:"muted"}));var form=el("form");var identifier=input(form,"Username or email","text","identifier","username");var password=input(form,"Password","password","password","current-password");submit(form,"Sign in",async function(){var result=await signingIn("/api/auth/password",{identifier:identifier.value,password:password.value});password.value="";if(result.ok)update(result.data);else status(message(result.data));});panel.append(form,link("Forgot password?","/reset-password"),el("p","or",{class:"account-divider"}));google();}
+ function signin(){clear("Sign in","/signin");panel.append(el("p","Welcome back. Use your username or verified email.",{class:"muted"}));var form=el("form");var identifier=input(form,"Username or email","text","identifier","username");var password=input(form,"Password","password","password","current-password");submit(form,"Sign in",async function(){var result=await signingIn("/api/auth/password",{identifier:identifier.value,password:password.value});password.value="";if(result.ok)update(result.data);else status(message(result.data));});var row=el("div","",{class:"password-row"});
+ form.querySelector(".password-field").before(row);
+ row.append(form.querySelector("label[for=account-password]"),link("Forgot password?","/reset-password"));
+ panel.append(form,el("p","or",{class:"account-divider"}));google();}
  function privacyNotice(){var notice=el("p","Creating an account means you accept our ",{class:"muted privacy-consent"});var ending=el("span","",{class:"privacy-ending"});ending.append(link("privacy notice","/privacy"),document.createTextNode("."));notice.append(ending);panel.append(notice);}
  function username(googleFlow){clear(googleFlow?"Finish your Google signup":"Choose your username",googleFlow?"/signup/google_username":"/signup/username");privacyNotice();panel.append(el("p","Your public name on naukri24x7. It can't be changed later."));var form=el("form");var field=input(form,"Username","text","username","username");field.minLength=3;field.maxLength=30;field.value=state.username||lastUsername||(state.suggestions||[])[0]||"";form.append(el("p","3–30 lowercase letters, numbers, dots, underscores or hyphens.",{class:"muted"}));var live=el("p","",{role:"status"});var suggestions=el("div","",{class:"username-suggestions"});form.append(live,suggestions);var name=null;if(googleFlow){name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";form.append(el("p","Google has verified your email. No extra password or email code is needed.",{class:"muted"}));}
  live.id="username-check";field.setAttribute("aria-describedby",live.id);var sequence=0,delay;async function check(){var current=++sequence;if(!field.value){live.textContent="Choose a username to check availability.";return;}var result=await api("/api/auth/username?name="+encodeURIComponent(field.value));if(current!==sequence)return;live.textContent=result.ok?(result.data.available?"Available ✓":"That username is taken or isn't allowed."):message(result.data);field.setAttribute("aria-invalid",String(result.ok&&!result.data.available));live.className=result.ok?(result.data.available?"success":"taken"):"";suggestions.replaceChildren();if(result.ok)(result.data.suggestions||[]).forEach(function(value){suggestions.append(button(value,function(){field.value=value;check();},"btn tiny"));});}field.addEventListener("input",function(){clearTimeout(delay);delay=setTimeout(check,250);});check();

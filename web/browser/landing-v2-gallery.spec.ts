@@ -254,6 +254,8 @@ for (const width of [390, 1440]) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await saveShot(page, `${dir}/${name}.png`, true);
+        await panel.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations === 1).map(a => a.finished.catch(() => undefined))); });
+        expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), name).toBe(true);
         await expectPalette(page, name);
       }
       async function open(name: string, path: string, stage = "", kind = "signup"): Promise<void> {

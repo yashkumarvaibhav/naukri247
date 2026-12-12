@@ -123,6 +123,7 @@ for (const theme of ["dark", "light"] as const) {
       }
       if (motion === "reduce") {
         await expectStaticHow(page);
+        await expect(page.locator("#marq")).toHaveCSS("animation-name", "none");
       } else {
         await expect(page.locator(".how-pin")).toHaveCSS("position", desktop ? "sticky" : "relative");
       }
@@ -159,6 +160,7 @@ test("home is static and keeps native navigation, FAQ, and theme with JavaScript
     await page.goto("/");
     await expectLandingSections(page);
     await expectStaticHow(page);
+        await expect(page.locator("#marq")).toHaveCSS("animation-name", "none");
     await expect(page.locator("#pane")).toContainText("Firmware Developer");
     if (mobile) {
       await page.locator("#menuB").tap();
@@ -234,4 +236,36 @@ test("product window, how-it-works stage, feature demos and role carousel respon
   await page.keyboard.press("ArrowRight");
   await page.locator('#car a[href="/jobs?q=backend"]').click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%3Fq%3Dbackend/);
+});
+
+test("the same example merges, ranks, applies and reverses on both layouts", async ({ page }) => {
+  await page.goto("/");
+  const ring = page.locator("#ring");
+  await page.locator("#stage").scrollIntoViewIfNeeded();
+  const angle = await ring.evaluate(el => el.style.transform);
+  await expect.poll(() => ring.evaluate(el => el.style.transform)).not.toBe(angle);
+  const subject = await page.locator("#hc1").elementHandle();
+  const steps = page.locator("#steps button");
+  for (const index of [0, 1, 2, 3, 2, 1, 0]) {
+    const step = steps.nth(index);
+    await step.click();
+    await expect(step).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#hc1")).toHaveCSS("opacity", "1");
+    expect(await subject.evaluate(el => el === document.querySelector("#hc1"))).toBe(true);
+    if (index === 0) {
+      await expect(page.locator("#hsrc1")).toHaveText("Workday");
+      await expect(page.locator("#hc2")).toHaveCSS("opacity", "1");
+    } else if (index === 1) {
+      await expect(page.locator("#hc2")).toHaveCSS("opacity", "0");
+      await expect(page.locator("#hbadge")).toHaveText("1 listing · 2 sources");
+      await expect(page.locator("#hbadge")).toHaveCSS("opacity", "1");
+      await expect(page.locator(".hc-why")).toHaveCSS("opacity", "0");
+    } else if (index === 2) {
+      await expect(page.locator(".hc-why")).toHaveText("C++ matches a skill on your profile");
+      await expect(page.locator(".hc-why")).toHaveCSS("opacity", "1");
+    } else {
+      await expect(page.locator("#hemp")).toContainText("Employer careers page");
+      await expect(page.locator("#happ")).toHaveCSS("opacity", "1");
+    }
+  }
 });

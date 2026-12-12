@@ -1042,8 +1042,20 @@ body:has(.account-page:not(.settings-page)){
   & .auth-caption{position:absolute;inset:auto 0 0;padding:140px 36px 36px;background:linear-gradient(transparent,var(--bg) 55%);font:600 clamp(26px,2.3vw,34px)/1.12 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;text-wrap:balance}
   & .auth-caption small{display:block;font:400 15px/1.5 "DM Sans",sans-serif;letter-spacing:0;color:var(--muted);margin-top:14px}
   & .auth-caption small:not(:empty)::before{content:"● ";color:var(--ok)}
-  & .auth-column{display:flex;flex-direction:column;min-width:0;padding:24px clamp(20px,5vw,72px)}
+  & .auth-column{display:flex;flex-direction:column;min-width:0;overflow-x:clip;padding:24px clamp(20px,5vw,72px)}
+  & .wordmark span{font-size:inherit}
   & .auth-home{line-height:44px}
+  & .password-row{display:flex;align-items:baseline;justify-content:space-between}
+  & .password-row a{margin:0;text-decoration:none;font-size:14px}
+  & .password-toggle{color:var(--muted)}
+  & .account-panel label{font-weight:600}
+  & .account-panel h2+p{font-size:17px;color:var(--muted)}
+  & .account-panel h2+p.account-message{color:var(--err)}
+  & .account-panel .primary{corner-shape:round;border-radius:999px;margin-top:20px}
+  & .account-panel .google{font-weight:600;min-height:54px}
+  & .auth-wall>div>div{background:linear-gradient(160deg,var(--surface-2),var(--surface))}
+  & .auth-wall b.strong{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
+  & .auth-wall b.good{background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
   & .auth-links{display:flex;justify-content:center;gap:16px;flex-wrap:wrap}
   & :is(.auth-home,.auth-links a){color:var(--muted);font-size:14px;text-decoration:none}
   & .account-panel{background:none;border:none;padding:32px 0;width:100%;max-width:420px;margin:auto;box-shadow:none}

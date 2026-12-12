@@ -1310,3 +1310,7 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
   scroll-into-view + `#pf-reason-kind` focus in `web/src/admin-script.ts`). See [the task report](reports/admin-profiles.md)
   and [the icons report](reports/admin-icons.md).
 
+
+## D-173 — 2026-12-12 landing and account screens
+- U-1 — web/src/landing.ts, render.ts, stats.ts, styles.ts and http.ts. Landing, performance, walkthrough, stats-home, polish and theme-palette browser specs cover both layouts, catalog fallback, privacy and motion.
+- U-3–U-6 — web/src/accounts.ts and styles.ts, with the existing profile upload target in profile.ts. Accounts, account-unavailable, privacy, profile and resume browser specs retain D-044 transitions. landing-v2-gallery.spec.ts exercises visual states in both themes with synthetic responses. See [report](reports/landing-v2.md).

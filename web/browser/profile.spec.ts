@@ -11,7 +11,7 @@ async function known(page:Page,name:string,selected:string):Promise<void>{await 
 test("first nudge to real student profile, every section, explicit save, reload and repeated edits",async({page,request},info)=>{
   const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   await isolatedSession(page,request,"editor-"+info.project.name,false);await page.goto("/accounts/welcome");
-  await expect(page.getByRole("heading",{name:"Complete your profile for personalized job matching"})).toBeVisible();await page.getByRole("button",{name:"Build profile",exact:true}).click();await expect(page).toHaveURL(/\/profile\?edit=1$/);
+  await expect(page.getByRole("heading",{name:"Complete your profile for personalized job matching"})).toBeVisible();await expect(page.getByRole("button",{name:"Upload résumé",exact:true})).toBeVisible();await page.getByRole("button",{name:"Start from scratch",exact:true}).click();await expect(page).toHaveURL(/\/profile\?edit=1$/);
   await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Browse Fixture");await expect(page.getByLabel("Profile contact email")).toHaveValue("editor-"+info.project.name+"@example.test");await capture(page,info,"01-unsaved-basics");
   expect((await(await page.request.get("/api/profile")).json()).version).toBe(0);
   await page.getByLabel("Full name",{exact:true}).fill("Student Example");await page.getByLabel("Headline",{exact:true}).fill("Embedded systems student");await page.getByLabel("Current city").fill("Delhi NCR");await page.getByLabel("Summary",{exact:true}).fill("Synthetic student profile. <script>text only</script>");
