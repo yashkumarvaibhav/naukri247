@@ -37,6 +37,9 @@ test("home explains the product and entry paths in the first viewport", async ({
   const desktop = info.project.name === "desktop-1280";
   const signUpHero = page.locator("#hero").getByRole("link", { name: "Get my matches" });
   const seeHow = page.locator("#hero").getByRole("link", { name: "See how it works" });
+  for (const pill of [signUpHero, seeHow]) {
+    await expect(pill).toHaveCSS("border-top-left-radius", "999px");
+  }
   for (const control of [signUpHero, seeHow, page.locator("#hero .lede")]) {
     await expect(control).toBeInViewport({ ratio: 1 });
   }

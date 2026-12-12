@@ -1855,8 +1855,8 @@ html:not(.js) .landing-page .hd,
 }
 
 /* buttons */
+body.landing-page a.btn { corner-shape:round; border-radius:999px; }
 .landing-page .btn {
-  corner-shape:round;
   --mx: 0px; --my: 0px;
   position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
   gap: 12px; height: 56px; min-height: 44px; padding: 0 28px; border-radius: 999px; border: 0;
