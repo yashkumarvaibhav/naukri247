@@ -655,7 +655,7 @@ var setHow=function(p){
   if(!hs||!hb||Math.abs(p-hp)<.0005)return;
   hp=p;
   for(var i=0;i<4;i++){
-    var a=ease(seg(p,.02+i*.045,.16+i*.045));
+    var a=ease(seg(p,.02+i*.035,.14+i*.035));
     var x=lerp(SRC[FROM[i]]-36,TO[i][0],a),y=lerp(0,TO[i][1],a),o=a,s=lerp(.55,1,a);
     var m=ease(seg(p,.27,.45));
     if(i===1||i===2)x=lerp(x,110,m);

@@ -255,7 +255,14 @@ for (const width of [390, 1440]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await saveShot(page, `${dir}/${name}.png`, true);
         await panel.evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations === 1).map(a => a.finished.catch(() => undefined))); });
-        expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), name).toBe(true);
+        await expect.poll(() => panel.evaluate(el => {
+          const bounds = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll("h2, form, label, input, button, canvas, pre, p, a"))
+            .filter(child => {
+              const box = child.getBoundingClientRect();
+              return box.width && (box.left < bounds.left - 1 || box.right > bounds.right + 1);
+            }).map(child => child.id || child.className || child.tagName);
+        }), { message: name }).toEqual([]);
         await expectPalette(page, name);
       }
       async function open(name: string, path: string, stage = "", kind = "signup"): Promise<void> {

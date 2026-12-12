@@ -160,7 +160,7 @@ test("home is static and keeps native navigation, FAQ, and theme with JavaScript
     await page.goto("/");
     await expectLandingSections(page);
     await expectStaticHow(page);
-        await expect(page.locator("#marq")).toHaveCSS("animation-name", "none");
+    await expect(page.locator("#marq")).toHaveCSS("animation-name", "none");
     await expect(page.locator("#pane")).toContainText("Firmware Developer");
     if (mobile) {
       await page.locator("#menuB").tap();

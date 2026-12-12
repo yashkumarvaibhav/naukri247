@@ -1931,6 +1931,7 @@ html[data-theme="light"] .landing-page .glow { background: radial-gradient(close
 .landing-page .stats span { display: block; margin-top: var(--s1); color: var(--muted); }
 .landing-page .proof-p { margin-top: var(--s7); text-align: center; color: var(--muted); }
 .landing-page .marq { margin-top: var(--s3); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+html:not(.js) .landing-page *, html:not(.js) .landing-page *::before, html:not(.js) .landing-page *::after { animation: none !important; }
 .landing-page .marq-t { display: flex; width: max-content; animation: n247-mq 50s linear infinite; }
 .landing-page .marq:hover .marq-t { animation-play-state: paused; }
 .landing-page .marq-t span { display: flex; align-items: center; gap: var(--s4); padding-right: var(--s4); font: 500 clamp(28px, 3.4vw, 44px)/1.3 var(--fd); letter-spacing: -.03em; color: var(--muted); white-space: nowrap; transition: color .3s; }
