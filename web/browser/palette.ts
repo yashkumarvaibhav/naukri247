@@ -232,8 +232,8 @@ export async function expectPalette(page: Page, label: string): Promise<void> {
     const themeColor = document.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.toLowerCase();
     if (themeColor !== expected.bg) problems.push(`theme-color ${themeColor} not ${expected.bg}`);
     checkText(document.body, 4.5, "body");
-    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .live, .ring-note, .jc .src, .jc h3, .jc .jm, .jc .tag, .stats strong, .stats span, .proof-p, .show-c p, .ticks li, .fy .co, .fy .ti, .fy .me, .pn h4, .pn ul, .pn .ab, .steps p, .bx p, .yr-o, .peach h2, .peach p, .rc-b h3, .rc-b p, .rc-go, details summary, details p, .end p, .ft nav a, .text-button, .account-panel, .auth-wall strong, .auth-wall b, .auth-caption, .auth-caption small, .account-panel label, .account-message, .job-panel, .description, footer")) {
-      if (element.closest("a, button") && !element.matches(".rc-b h3, .rc-b p, .rc-go, .ft nav a, .fy .co, .fy .ti, .fy .me")) continue;
+    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .live, .ring-note, .jc .src, .jc h3, .jc .jm, .jc .tag, .stats strong, .stats span, .proof-p, .show-c p, .ticks li, .fy .co, .fy .ti, .fy .me, .pn h4, .pn ul, .pn .ab, .steps h3, .steps p, .bx p, .yr-o, .peach h2, .peach p, .rc-b h3, .rc-b p, .rc-go, details summary, details p, .end p, .ft nav a, .text-button, .account-panel, .auth-wall strong, .auth-wall b, .auth-caption, .auth-caption small, .account-panel label, .profile-choice small, .account-message, .job-panel, .description, footer")) {
+      if (element.closest("a, button") && !element.matches(".rc-b h3, .rc-b p, .rc-go, .ft nav a, .fy .co, .fy .ti, .fy .me, .steps h3, .steps p, .profile-choice small")) continue;
       checkText(element, 4.5, element.className || element.tagName);
     }
     const word = document.querySelector(".wordmark");

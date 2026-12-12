@@ -1022,6 +1022,7 @@ body:has([data-google-callback]) #content { padding:0; }
 .settings-page :is(.auth-home,.auth-links){display:none}
 body:has(.account-page:not(.settings-page)){
   & > .header{position:absolute;inset:24px 24px auto auto;width:auto;background:none;border:none;backdrop-filter:none;z-index:4}
+  & .header button[name=theme]{background:var(--bg)}
   & .header-inner,& .nav{width:auto;padding:0;min-height:0;margin:0}
   & .header :is(.wordmark,a),& > footer{display:none}
   &:has(.account-panel[data-view^="/reset-password"],.account-panel[data-view="/signin/factor"]) .nav a[href="/signup"]{display:inline-flex;background:var(--bg);padding:8px;border-radius:16px}
@@ -1087,8 +1088,20 @@ body:has(.account-page:not(.settings-page)){
   & .success{color:var(--ok)}
   & .recovery-codes{columns:2;text-align:center;background:var(--surface);padding:16px;border-radius:16px;line-height:2}
   & canvas{padding:12px;border-radius:16px}
-  & .profile-choice{width:100%;border-radius:16px;justify-content:space-between;padding:20px;background:var(--surface)}
-  & .profile-choice::after{content:"→";color:var(--accent)}
+  & .profile-ready{width:68px;height:68px;display:grid;place-items:center;border-radius:50%;border:3px solid var(--ok);color:var(--ok);font-size:40px;margin-bottom:24px}
+  & .profile-choice{width:100%;border-radius:16px;justify-content:start;gap:16px;padding:20px;background:var(--surface);text-align:left;white-space:normal}
+  & .profile-choice span:first-child{flex:none;display:grid;place-items:center;width:44px;height:44px;background:var(--surface-2);color:var(--accent);border-radius:12px;font-size:24px}
+  & .profile-choice small{display:block;color:var(--muted);font-size:14px}
+  & .account-panel[data-view="/accounts/welcome"]>.primary{background:none;color:var(--muted);border:none;text-decoration:underline;margin:0}
+  & .auth-note,& .account-message.success{color:var(--ok);background:color-mix(in srgb,var(--ok) 7%,var(--bg));padding:16px;border-radius:14px}
+  & .account-message:not(.success){background:color-mix(in srgb,var(--err) 6%,var(--bg))}
+  & .account-panel>.account-link{font-size:15px;color:var(--muted);text-decoration:none}
+  & .account-panel>.text-button{padding-left:0}
+  & .account-panel>.btn:not(.primary,.google,.profile-choice){width:100%}
+  & .account-panel[data-view="/signup/recovery"]>.btn:not(.primary){width:calc(50% - 4px);padding:0 6px}
+  & .recovery-codes+.btn{margin-right:8px}
+  & button[aria-busy=true]{gap:12px;opacity:1}
+  & .profile-choice:hover{border-color:var(--accent)}
   & button[aria-busy=true]::after,& .google:disabled::after{content:"";width:16px;height:16px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:auth-spin .7s linear infinite}
   @media(prefers-reduced-motion:no-preference){& .account-panel> :is(h2,form){animation:auth-in .35s both}}
   @media(max-width:960px){
@@ -1096,6 +1109,7 @@ body:has(.account-page:not(.settings-page)){
     & .account-intro{position:relative;top:auto;margin:0;height:200px;border-radius:0 0 24px 24px}
     & .auth-wall{inset:-80% -22% -90%;gap:10px}
     & .auth-caption{display:none}
+    & .account-panel[data-view="/signup/recovery"]>.btn:not(.primary){width:100%;margin:4px 0}
     & .wordmark{left:16px;top:20px;background:var(--bg);border-radius:99px;padding:12px 16px}
     & .auth-column{padding-top:8px}
     & .account-panel{padding-top:16px}
@@ -1842,6 +1856,7 @@ html:not(.js) .landing-page .hd,
 
 /* buttons */
 .landing-page .btn {
+  corner-shape:round;
   --mx: 0px; --my: 0px;
   position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
   gap: 12px; height: 56px; min-height: 44px; padding: 0 28px; border-radius: 999px; border: 0;
@@ -2017,11 +2032,11 @@ html:not(.js) .landing-page *, html:not(.js) .landing-page *::before, html:not(.
 .landing-page .how-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-areas: "h st" "s st"; grid-template-rows: auto 1fr; column-gap: var(--s6); width: 100%; }
 .landing-page .how-g > h2 { grid-area: h; align-self: end; max-width: 520px; }
 .landing-page .steps { grid-area: s; list-style: none; padding: 0; margin: var(--s5) 0 0; display: grid; gap: var(--s3); align-self: start; max-width: 480px; }
-.landing-page .steps li { position: relative; padding-left: var(--s3); opacity: .48; transition: opacity .4s; }
+.landing-page .steps li { position: relative; padding-left: var(--s3); color:var(--muted); }
 .landing-page .steps li::before, .landing-page .steps li::after { content: ""; position: absolute; left: 0; top: 4px; width: 2px; background: var(--line); }
 .landing-page .steps li::before { bottom: 4px; }
 .landing-page .steps li::after { height: calc((100% - 8px) * var(--f, 0)); background: var(--accent); }
-.landing-page .steps li.on { opacity: 1; }
+.landing-page .steps li.on, .landing-page .steps li.on p { color:var(--text); }
 .landing-page .step-btn { display: block; width: 100%; text-align: left; }
 .landing-page .steps h3 { font-size: 22px; }
 .landing-page .steps p { margin-top: 6px; color: var(--muted); font-size: 17px; }

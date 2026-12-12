@@ -50,6 +50,15 @@ test("landing full pages at 390, 820, 1366 and 1920 in dark and light", async ({
           }
           await page.evaluate(() => document.fonts.ready);
           await page.waitForTimeout(850);
+          // Tall sections contain independent reveals. Visit them as a reader would.
+          await page.evaluate(async () => {
+            for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.65) {
+              scrollTo({ top: y, behavior: "instant" });
+              await new Promise(resolve => setTimeout(resolve, 75));
+            }
+            scrollTo({ top: 0, behavior: "instant" });
+          });
+          await page.waitForTimeout(950);
           const dir = `sections/${width}-${variant}`;
           await mkdir(join(GALLERY_DIR, dir), { recursive: true });
           for (const [name, selector] of Object.entries({
@@ -61,13 +70,18 @@ test("landing full pages at 390, 820, 1366 and 1920 in dark and light", async ({
               for (const [i, phase] of ["collect", "merge", "match", "apply"].entries()) {
                 await page.locator("#steps li").nth(i).locator(variant === "mock" ? "h3" : "button").click();
                 await expect(page.locator("#steps li").nth(i)).toHaveClass(/on/);
-                await page.waitForTimeout(400);
+                if (mobile) await page.locator("#hstage").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+                await page.waitForTimeout(600);
                 await saveShot(page, dir + "/how-" + phase + ".png");
               }
             }
-            await section.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+            await section.evaluate(el => el.scrollIntoView({ block: el.id === "hero" ? "start" : "center", behavior: "instant" }));
             await page.waitForTimeout(780);
-            await section.screenshot({ path: join(GALLERY_DIR, dir, name + ".png"), animations: "disabled" });
+            await section.screenshot({
+              path: join(GALLERY_DIR, dir, name + ".png"), animations: "disabled",
+              // A fixed header otherwise lands across the middle of tall element captures.
+              style: name === "hero" ? "#hd{position:absolute!important}" : "#hd{visibility:hidden!important}",
+            });
           }
           await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
           await saveShot(page, `landing/full-${label}-${variant}.png`, true);
@@ -149,7 +163,8 @@ test("landing section shots, JS-off, reduced-motion, and how-it-works phases", a
       for (const [idx, name] of [[0, "collect"], [1, "merge"], [2, "match"], [3, "apply"]] as const) {
         await page.locator(`#steps li[data-step="${idx}"] .step-btn`).click();
         await expect(page.locator("#hstage")).toHaveAttribute("data-how-phase", name);
-        await page.waitForTimeout(200);
+        await page.locator("#hstage").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.waitForTimeout(350);
         await saveShot(page, `landing/sec-how-phone-${name}.png`);
       }
     } finally {
@@ -323,6 +338,9 @@ for (const width of [390, 1440]) {
       await expect(finish).toBeEnabled();
       await shot("saved");
       await open("done", "/accounts/welcome");
+      for (const name of ["Upload résumé", "Start from scratch", "Skip for now"]) {
+        await expect(panel.getByRole("button", { name, exact: true })).toBeVisible();
+      }
       if (theme === "dark") {
         await reference(page, "auth");
         for (const view of ["signin", "signin-error", "signin-2fa", "forgot", "reset-code", "reset-password", "signup", "google", "details", "code", "twostep", "recovery", "done"]) {
