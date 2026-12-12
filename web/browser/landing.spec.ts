@@ -272,3 +272,36 @@ test("the same example merges, ranks, applies and reverses on both layouts", asy
     }
   }
 });
+
+for (const activation of ["Enter", "tap", "click"] as const) {
+  test(`carousel drag cancels only its own click before ${activation}`, async ({ browser }, info) => {
+    const context = await browser.newContext({
+      baseURL: origin, hasTouch: true, viewport: info.project.use.viewport!,
+    });
+    await onlyLoopback(context);
+    try {
+      const page = await context.newPage();
+      await page.goto("/");
+      const card = page.locator('#car a[href="/jobs?q=backend"]');
+      await card.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      const car = page.locator("#car");
+      await expect(car).toHaveCSS("cursor", "grab");
+      const box = (await card.boundingBox())!;
+      const x = box.x + box.width * 0.7, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 75, y, { steps: 10 });
+      await expect(car).toHaveClass(/drag/);
+      expect(await car.evaluate(el => el.scrollLeft)).toBeGreaterThan(5);
+      await page.mouse.up();
+      await expect(car).not.toHaveClass(/drag/);
+      await expect(page).toHaveURL(origin + "/");
+      if (activation === "Enter") await card.press("Enter");
+      else if (activation === "tap") await card.tap();
+      else await card.click();
+      await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%3Fq%3Dbackend$/);
+    } finally {
+      await context.close();
+    }
+  });
+}

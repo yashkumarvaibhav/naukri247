@@ -2235,7 +2235,6 @@ html:not(.js) .landing-page .sk-o span { opacity: 1; scale: 1; }
 .landing-page .car { --pad: max(var(--gut), calc((100vw - var(--wrap)) / 2 + var(--gut))); display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); padding: var(--s5) var(--pad) var(--s3); scrollbar-width: none; cursor: grab; outline-offset: -3px; }
 .landing-page .car::-webkit-scrollbar { display: none; }
 .landing-page .car.drag { scroll-snap-type: none; cursor: grabbing; }
-.landing-page .car.drag .rc { pointer-events: none; }
 .landing-page .rc { --r: 24px; flex: none; width: clamp(260px, 26vw, 340px); scroll-snap-align: start; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); overflow: hidden; transition: transform .6s var(--ease), border-color .3s; -webkit-user-drag: none; }
 .landing-page .rc:hover { transform: translateY(-6px); border-color: var(--accent); }
 .landing-page .rc-art { position: relative; aspect-ratio: 1 / 0.82; display: grid; place-items: center; background: radial-gradient(circle at 50% 62%, #ff743838, transparent 62%), linear-gradient(180deg, #1d1d21, #141416); overflow: hidden; }

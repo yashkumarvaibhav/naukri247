@@ -782,12 +782,40 @@ var chipFrame=function(){
 /* role carousel */
 var car=$("#car");
 if(car){
-  var cd=false,cx0=0,sl0=0,moved=0,cvx=0,lx=0,capId=null;
-  car.addEventListener("pointerdown",function(e){if(e.pointerType!=="mouse"||e.button!==0)return;cd=true;moved=0;cx0=lx=e.clientX;sl0=car.scrollLeft;cvx=0;capId=e.pointerId;});
-  car.addEventListener("pointermove",function(e){if(!cd)return;var dx=e.clientX-cx0;moved=Math.max(moved,Math.abs(dx));if(moved>5&&!car.classList.contains("drag")){car.classList.add("drag");if(capId!==null)car.setPointerCapture(capId);}if(moved>5){car.scrollLeft=sl0-dx;cvx=e.clientX-lx;lx=e.clientX;}});
-  var carEnd=function(){if(!cd)return;cd=false;if(!car.classList.contains("drag"))return;var v=-cvx;var step=function(){if(Math.abs(v)<.6){car.classList.remove("drag");return;}car.scrollLeft+=v;v*=.93;requestAnimationFrame(step);};requestAnimationFrame(step);};
+  var capId=null,dragClick=null,cx0=0,sl0=0,cvx=0,lx=0,coast=0;
+  car.addEventListener("pointerdown",function(e){
+    dragClick=null;
+    cancelAnimationFrame(coast);
+    car.classList.remove("drag");
+    if(e.pointerType!=="mouse"||e.button!==0)return;
+    capId=e.pointerId;cx0=lx=e.clientX;sl0=car.scrollLeft;cvx=0;
+    e.target.setPointerCapture(capId);
+  });
+  car.addEventListener("pointermove",function(e){
+    if(e.pointerId!==capId)return;
+    var dx=e.clientX-cx0;
+    if(Math.abs(dx)>5)car.classList.add("drag");
+    if(car.classList.contains("drag")){car.scrollLeft=sl0-dx;cvx=e.clientX-lx;lx=e.clientX;}
+  });
+  var carEnd=function(e){
+    if(e.pointerId!==capId)return;
+    capId=null;
+    if(!car.classList.contains("drag"))return;
+    if(e.type!=="pointerup"){car.classList.remove("drag");return;}
+    dragClick=e.pointerId;
+    setTimeout(function(){dragClick=null;},0);
+    var v=-cvx;
+    var step=function(){
+      if(Math.abs(v)<.6){car.classList.remove("drag");return;}
+      car.scrollLeft+=v;v*=.93;coast=requestAnimationFrame(step);
+    };
+    coast=requestAnimationFrame(step);
+  };
   car.addEventListener("pointerup",carEnd);car.addEventListener("pointercancel",carEnd);
-  car.addEventListener("click",function(e){if(moved>5){e.preventDefault();e.stopPropagation();}},true);
+  car.addEventListener("click",function(e){
+    if(dragClick===null||!e.detail||e.pointerId!==dragClick)return;
+    dragClick=null;e.preventDefault();e.stopPropagation();
+  },true);
   var stepW=function(){var c=$(".rc",car);return c?c.getBoundingClientRect().width+24:300;};
   var prev=$("#prev"),next=$("#next");
   if(prev)prev.addEventListener("click",function(){car.scrollBy({left:-stepW(),behavior:RM.matches?"auto":"smooth"});});
