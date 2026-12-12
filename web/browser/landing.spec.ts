@@ -8,7 +8,12 @@ async function expectLandingSections(page: Page): Promise<void> {
   await expect(page.locator("#hero .lede")).toContainText(/company career sites.*merge the duplicates.*rank every opening.*employer’s own site/);
   await expect(page.locator("#ring .jc")).toHaveCount(18);
   await expect(page.locator(".proof .stats strong")).toHaveCount(3);
-  await expect(page.locator("#marq > span")).toHaveCount(26);
+  const systems = (await page.locator("#marq > span").allTextContents()).map(name => name.trim());
+  const half = systems.length / 2;
+  expect(half).toBeGreaterThanOrEqual(1);
+  expect(systems).not.toContain("");
+  expect(new Set(systems).size).toBe(half);
+  expect(systems.slice(half)).toEqual(systems.slice(0, half));
   await expect(page.locator("#product-title")).toHaveText("Your list, ranked. With reasons.");
   await expect(page.locator("#list .fy")).toHaveCount(5);
   await expect(page.locator("#how-title")).toHaveText("From career page to your list.");
