@@ -299,7 +299,10 @@ for (const activation of ["Enter", "tap", "click"] as const) {
       if (activation === "Enter") await card.press("Enter");
       else if (activation === "tap") await card.tap();
       else await card.click();
-      await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%3Fq%3Dbackend$/);
+      const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
+      const notice = connected ? "" : "&notice=unavailable";
+      await expect(page).toHaveURL(origin + "/signin?next=%2Fjobs%3Fq%3Dbackend" + notice);
+      await expect(page.locator("#account-panel")).toHaveAttribute("data-next", "/jobs?q=backend");
     } finally {
       await context.close();
     }

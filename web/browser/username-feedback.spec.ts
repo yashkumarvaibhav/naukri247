@@ -85,3 +85,32 @@ test("username edits, suggestions and retries own their feedback", async ({ page
   await expect(chips).toHaveCount(0);
   await expect(error).toHaveCount(0);
 });
+
+test("an old response cannot win during the replacement debounce", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-12T10:00:00Z") });
+  await page.route("**/api/auth/bootstrap", route => route.fulfill({ json: {} }));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/auth/username?*", async route => {
+    if (route.request().url().endsWith("name=old")) {
+      await held;
+      return route.fulfill({ json: { available: false, suggestions: ["stale"] } });
+    }
+    return route.fulfill({ json: { available: true } });
+  });
+  await page.goto("/signup");
+  const field = page.locator("#account-username");
+  const requested = page.waitForRequest("**/api/auth/username?name=old");
+  await field.fill("old");
+  await requested;
+  await page.clock.pauseAt(new Date("2026-12-12T10:01:00Z"));
+  await field.fill("replacement");
+  const response = page.waitForResponse("**/api/auth/username?name=old");
+  release();
+  await (await response).finished();
+  await page.clock.runFor(200);
+  await expect(field).toHaveAccessibleDescription("Checking…");
+  await expect(page.locator(".username-suggestions button")).toHaveCount(0);
+  await page.clock.runFor(51);
+  await expect(field).toHaveAccessibleDescription("Available ✓");
+});
