@@ -11,6 +11,8 @@ test("missing or stopped API fails closed without exposing job data", async ({ p
   await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/);
   await expect(page.getByRole("heading", { name: "Sign-in is taking a break" })).toBeVisible();
   await expect(page.getByText("We can't reach our servers right now. Please try again in a moment. Sign-in is needed to see jobs.")).toBeVisible();
+  await expect(page.locator(".auth-home")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.locator(".cards .card")).toHaveCount(0);
   const path = info.outputPath(`account-unavailable-${info.project.name}.png`);
   await page.screenshot({ path, fullPage: true }); await info.attach("unavailable", { path, contentType: "image/png" });

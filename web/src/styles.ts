@@ -1017,6 +1017,84 @@ body:has([data-google-callback]) #content { padding:0; }
   .brand-wait-mark path:nth-child(4) { animation-delay:220ms; }
   @keyframes brand-mark-draw { to { stroke-dashoffset:0; } }
 }
+/* D-173. Settings share the panel and keep their original shell. */
+.settings-page .auth-column{display:contents}
+.settings-page :is(.auth-home,.auth-links){display:none}
+body:has(.account-page:not(.settings-page)){
+  & > .header{position:absolute;inset:24px 24px auto auto;width:auto;background:none;border:none;backdrop-filter:none;z-index:4}
+  & .header-inner,& .nav{width:auto;padding:0;min-height:0;margin:0}
+  & .header :is(.wordmark,a),& > footer{display:none}
+  &:has(.account-panel[data-view^="/reset-password"],.account-panel[data-view="/signin/factor"]) .nav a[href="/signup"]{display:inline-flex;background:var(--bg);padding:8px;border-radius:16px}
+  & main.wrap{width:100%;max-width:none;margin:0;padding:0}
+}
+.account-page:not(.settings-page){
+  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100dvh;gap:0;padding:0;align-items:stretch;
+  font:400 17px/1.55 "DM Sans",sans-serif;
+  & .account-intro{position:sticky;top:16px;height:calc(100dvh - 32px);margin:16px 0 16px 16px;overflow:hidden;isolation:isolate;border-radius:28px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 110%,#ff743842,transparent 65%),var(--surface)}
+  & .wordmark{position:absolute;top:28px;left:32px;z-index:1;font-size:24px}
+  & .auth-wall{position:absolute;inset:-25% -12% -10%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;transform:perspective(1400px) rotateX(26deg) rotateZ(-13deg) scale(1.12);transform-origin:50% 35%;mask-image:linear-gradient(transparent 4%,black 24%,black 62%,transparent 92%);pointer-events:none}
+  & .auth-wall>div{animation:auth-up 48s linear infinite;align-self:start;display:flow-root}
+  & .auth-wall>div:nth-child(2){animation-direction:reverse;animation-duration:58s}
+  & .auth-wall>div>div{margin-bottom:20px;padding:18px;background:var(--surface-2);border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 40px -28px #0005;color:var(--muted);font-size:13px}
+  & .auth-wall strong{display:block;font:600 18px/1.2 "Bricolage Grotesque",sans-serif;color:var(--text);margin:4px 0}
+  & .auth-wall b{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:99px;font-size:12px;color:var(--ok);background:var(--surface)}
+  & .auth-wall .good{color:var(--accent)}
+  & .auth-caption{position:absolute;inset:auto 0 0;padding:140px 36px 36px;background:linear-gradient(transparent,var(--bg) 55%);font:600 clamp(26px,2.3vw,34px)/1.12 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;text-wrap:balance}
+  & .auth-caption small{display:block;font:400 15px/1.5 "DM Sans",sans-serif;letter-spacing:0;color:var(--muted);margin-top:14px}
+  & .auth-caption small:not(:empty)::before{content:"● ";color:var(--ok)}
+  & .auth-column{display:flex;flex-direction:column;min-width:0;padding:24px clamp(20px,5vw,72px)}
+  & .auth-home{line-height:44px}
+  & .auth-links{display:flex;justify-content:center;gap:16px;flex-wrap:wrap}
+  & :is(.auth-home,.auth-links a){color:var(--muted);font-size:14px;text-decoration:none}
+  & .account-panel{background:none;border:none;padding:32px 0;width:100%;max-width:420px;margin:auto;box-shadow:none}
+  & h2{font:600 clamp(34px,3.4vw,44px)/1.04 "Bricolage Grotesque",sans-serif;letter-spacing:-.035em;margin:0 0 12px}
+  & .mono,& pre{font-family:inherit;font-variant-numeric:tabular-nums}
+  & p{margin:8px 0;font-size:15px}
+  & label{font-size:15px;margin-top:16px}
+  & input:not([type=checkbox]){height:54px;border-radius:14px;background:var(--surface)}
+  & input:focus{outline:2px solid var(--accent);outline-offset:2px}
+  & input[aria-invalid=true]{border-color:var(--err)}
+  & .btn{border-radius:99px;min-height:48px;border:1px solid var(--edge)}
+  & .primary{width:100%;background:var(--control);color:#101012;border-color:var(--accent);min-height:54px}
+  & .google{background:white;color:#18181b;gap:10px;margin-top:16px}
+  & .account-divider{display:flex;align-items:center;gap:16px}
+  & .account-divider::before,& .account-divider::after{content:"";height:1px;background:var(--line);flex:1}
+  & .auth-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--edge);border-radius:99px;padding:4px;margin-bottom:32px}
+  & .auth-tabs a{position:relative;display:grid;place-items:center;min-height:44px;margin:0;padding:0;text-decoration:none;color:var(--muted);font-size:15px;font-weight:600}
+  & .auth-tabs [aria-current]{color:var(--text)}
+  & .auth-tabs::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:99px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--edge)}
+  & [data-view="/signup/username"] .auth-tabs::before{transform:translateX(100%);animation:auth-slide .45s}
+  & .auth-bars{display:flex;gap:6px;margin:10px 0 22px}
+  & form .auth-bars{margin-bottom:0}
+  & .auth-bars i{flex:1;height:5px;border-radius:9px;background:var(--line)}
+  & .auth-bars .filled{background:var(--accent)}
+  & [data-level="1"] .filled{background:var(--err)}
+  & [data-level="4"] .filled{background:var(--ok)}
+  & .account-message{padding:12px;border:1px solid;border-radius:14px}
+  & .account-message,& .taken{color:var(--err)}
+  & .success{color:var(--ok)}
+  & .recovery-codes{columns:2;text-align:center;background:var(--surface);padding:16px;border-radius:16px;line-height:2}
+  & canvas{padding:12px;border-radius:16px}
+  & .profile-choice{width:100%;border-radius:16px;justify-content:space-between;padding:20px;background:var(--surface)}
+  & .profile-choice::after{content:"→";color:var(--accent)}
+  & button[aria-busy=true]::after,& .google:disabled::after{content:"";width:16px;height:16px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:auth-spin .7s linear infinite}
+  @media(prefers-reduced-motion:no-preference){& .account-panel> :is(h2,form){animation:auth-in .35s both}}
+  @media(max-width:960px){
+    grid-template-columns:100%;grid-template-rows:200px auto;
+    & .account-intro{position:relative;top:auto;margin:0;height:200px;border-radius:0 0 24px 24px}
+    & .auth-wall{inset:-80% -22% -90%;gap:10px}
+    & .auth-caption{display:none}
+    & .wordmark{left:16px;top:20px;background:var(--bg);border-radius:99px;padding:12px 16px}
+    & .auth-column{padding-top:8px}
+    & .account-panel{padding-top:16px}
+  }
+  @media(prefers-reduced-motion:reduce){& *,& *::after,& *::before{animation:none!important;transition:none!important}}
+  @supports(corner-shape:squircle){& :is(.account-intro,.auth-wall>div>div,.profile-choice){corner-shape:squircle;border-radius:36px}}
+}
+@keyframes auth-up{to{transform:translateY(-50%)}}
+@keyframes auth-spin{to{rotate:360deg}}
+@keyframes auth-in{from{opacity:0;transform:translateX(28px)}}
+@keyframes auth-slide{from{transform:translateX(0)}}
 
 `.trim();
 

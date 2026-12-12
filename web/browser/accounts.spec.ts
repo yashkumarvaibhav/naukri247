@@ -88,7 +88,8 @@ function token(secret: string, epoch: number): string {
 test.beforeEach(async ({ request }) => { await isolateFixtures(request); });
 test("ordered email signup, optional skip, automatic signin and persistent profile nudge", async ({ page, request }, info) => {
   await page.goto("/signin"); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await expect(page.locator('.nav a[href="/signin"]')).toHaveAttribute("aria-current", "page"); await checkPasswordEyes(page, ["Password"]); await capture(page, info, "01-signin");
-  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page.locator(".auth-tabs [aria-current]")).toHaveText("Sign in");
+  await page.getByRole("link", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Choose your username" })).toBeVisible(); await expect(page.locator('.nav a[href="/signup"]')).toHaveAttribute("aria-current", "page"); await capture(page, info, "02-signup-username");
   const username = info.project.name === "mobile-360" ? "member".repeat(5) : `member-${info.project.name}`;
   const email = `ordered-${info.project.name}@example.test`;
