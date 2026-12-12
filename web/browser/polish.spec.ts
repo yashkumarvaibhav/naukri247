@@ -10,7 +10,7 @@ const ORIGIN = "http://127.0.0.1:4173";
 async function capture(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
-    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .hero, .proof, .show, .how, .feat, .peach, .roles, .faq, .end",
+    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .hero-c, .proof, .show-c, .how, .feat, .peach, .roles, .faq, .end",
   )).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth).map((el) => el.className || el.tagName));
   expect(overflow, label).toEqual([]);
   const path = info.outputPath(`polish-${label}-${page.viewportSize()!.width}.png`);
@@ -95,6 +95,14 @@ test("Jobs with a panel, saved Profile and home fit in both themes", async ({ pa
         await expect(landing.locator("#hero .lede")).toHaveCSS("font-size", width < 600 ? "17px" : "18px");
         await expect(landing.locator("#features .bx p").first()).toHaveCSS("font-size", "17px");
         await expect(landing.locator("#how-title")).toBeVisible();
+        for (const selector of ["#hero", "#product"]) {
+          const section = landing.locator(selector);
+          await expect(section).toHaveCSS("overflow-x", /hidden|clip/);
+          expect(await section.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth;
+          })).toBe(true);
+        }
         await capture(landing, info, "home-" + theme);
       }
     }
