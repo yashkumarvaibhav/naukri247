@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>naukri24x7 sign in and sign up mock</title>
+<meta name="claude:search" content="A design mock of the naukri24x7 sign-in and sign-up screens: a near-black split layout with a tilted, scrolling wall of example job cards beside the form. Visitors sign in (with an optional two-step code), reset a password, or create an account step by step: username, details, email code, optional authenticator and recovery codes, then a profile prompt.">
+<meta name="theme-color" content="#101012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=DM+Sans:opsz,wght@9..40,400..700&display=swap">
+<style>
+:root{color-scheme:dark;
+--bg:#101012;--sf:#18181b;--sf2:#202024;--field:#141416;--ink:#f4f4f5;--mu:#b4b4bc;--ln:#303035;--edge:#8a8a96;
+--ac:#ff7438;--ac2:#ff8f5a;--ok:#3dd68c;--bad:#ff8b9a;--lab:#101012;
+--fd:"Bricolage Grotesque",system-ui,sans-serif;--fb:"DM Sans",system-ui,sans-serif;
+--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--fb);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+h1{font:600 clamp(34px,3.4vw,44px)/1.04 var(--fd);letter-spacing:-.035em;margin:0;outline:none}
+p{margin:0}
+:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+.sq{border-radius:var(--r,16px)}
+@supports (corner-shape:squircle){.sq{corner-shape:squircle;border-radius:calc(var(--r,16px)*1.75)}}
+.wm{font:600 24px/1 var(--fd);letter-spacing:-.035em;white-space:nowrap}
+.wm b{font-weight:500;color:var(--ac);margin-left:1px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.au{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.vis{--r:28px;position:relative;margin:16px 0 16px 16px;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 50% 115%,#ff743847,transparent 62%),#141416;border:1px solid #ffffff12}
+.vis>.wm{position:absolute;left:32px;top:30px;z-index:3}
+.wall{position:absolute;inset:-25% -12% -10%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;transform:perspective(1400px) rotateX(26deg) rotateZ(-13deg) scale(1.12);transform-origin:50% 35%;-webkit-mask-image:linear-gradient(180deg,transparent 4%,#000 24%,#000 62%,transparent 92%);mask-image:linear-gradient(180deg,transparent 4%,#000 24%,#000 62%,transparent 92%);pointer-events:none}
+.col{animation:up var(--dur,46s) linear infinite}.col.rev{animation-direction:reverse}
+@keyframes up{to{transform:translateY(-50%)}}
+.wc{--r:18px;margin-bottom:20px;padding:18px;background:linear-gradient(160deg,#202024,#17171a);border:1px solid #ffffff1c;box-shadow:0 30px 50px -30px #000}
+.wc .s{font-size:12.5px;color:var(--mu)}
+.wc h3{font:600 18px/1.2 var(--fd);letter-spacing:-.02em;margin:4px 0 2px}
+.wc .m{font-size:13.5px;color:var(--mu)}
+.wc .b{display:inline-flex;margin-top:12px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px}
+.b.s1{background:#3dd68c24;color:var(--ok)}.b.s2{background:#ff743824;color:var(--ac2)}
+.vis-foot{position:absolute;inset:auto 0 0;z-index:2;padding:140px 36px 36px;background:linear-gradient(180deg,transparent,#101012f2 55%)}
+.vis-foot p{font:600 clamp(26px,2.3vw,34px)/1.12 var(--fd);letter-spacing:-.03em;max-width:460px;text-wrap:balance}
+.vis-foot .live{display:inline-flex;align-items:center;gap:10px;margin-top:14px;font:400 15px/1.5 var(--fb);letter-spacing:0;color:var(--mu)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:ping 2.2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 #3dd68c99}70%,100%{box-shadow:0 0 0 10px #3dd68c00}}
+
+.fm{display:flex;flex-direction:column;padding:28px clamp(20px,5vw,72px) 24px}
+.fm-top{display:flex;justify-content:flex-end;align-items:center;min-height:44px}
+.home{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--mu);transition:color .25s}
+.home:hover{color:var(--ink)}.home svg{transition:transform .45s var(--ease)}.home:hover svg{transform:translateX(-4px)}
+.fm-main{flex:1;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:420px;margin:0 auto;padding-block:32px}
+.fm-foot{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;font-size:14px;color:var(--mu)}
+.fm-foot a:hover{color:var(--ink)}
+
+.tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;border:1px solid var(--ln);background:#ffffff05;margin-bottom:40px}
+.tabs::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--sf2);border:1px solid #ffffff21;transition:transform .55s var(--ease)}
+.tabs[data-on="1"]::before{transform:translateX(100%)}
+.tabs a{position:relative;z-index:1;height:44px;display:grid;place-items:center;font-weight:600;font-size:15px;color:var(--mu);transition:color .3s}
+.tabs a[aria-current=page]{color:var(--ink)}
+.prog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:28px}
+.prog i{height:4px;border-radius:2px;background:#ffffff14;overflow:hidden;position:relative}
+.prog i::after{content:"";position:absolute;inset:0;background:var(--ac);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--ease)}
+.prog i.on::after{transform:none}
+.bk{display:inline-flex;align-items:center;gap:6px;margin-bottom:16px;font-size:15px;color:var(--mu);transition:color .25s}
+.bk:hover{color:var(--ink)}
+
+.v.in-f{animation:inF .55s var(--ease)}.v.in-b{animation:inB .55s var(--ease)}
+@keyframes inF{from{opacity:0;transform:translateX(28px)}}@keyframes inB{from{opacity:0;transform:translateX(-28px)}}
+.sub{margin-top:12px;color:var(--mu)}.sub b{color:var(--ink);font-weight:600}
+.stack{display:grid;gap:20px;margin-top:32px}
+
+.gbtn{--r:16px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:54px;background:#f4f4f5;color:#101012;font-weight:600;transition:transform .45s var(--ease),box-shadow .45s var(--ease),background-color .3s}
+.gbtn:hover{transform:translateY(-2px);box-shadow:0 16px 36px -16px #f4f4f580;background:#fff}
+.gbtn:active{transform:scale(.98)}
+.or{display:flex;align-items:center;gap:16px;font-size:14px;color:var(--mu)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--ln)}
+
+.fd{display:grid;gap:8px}
+.lb{font-size:15px;font-weight:600}
+.lb-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sm{font-size:14px;color:var(--ac);transition:color .25s}.sm:hover{color:var(--ac2)}
+.in{--r:14px;width:100%;height:54px;padding:0 16px;background:var(--field);border:1px solid #ffffff26;font-size:16px;transition:border-color .25s,box-shadow .3s var(--ease),background-color .25s}
+.in::placeholder{color:#b4b4bc99}
+.in:hover{border-color:#ffffff40}
+.in:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 4px #ff743838;background:var(--sf)}
+.in[aria-invalid=true]{border-color:var(--bad);box-shadow:0 0 0 4px #ff8b9a1f}
+.fe{font-size:14px;color:var(--bad)}
+.hint{font-size:14px;color:var(--mu)}
+.pw{position:relative}.pw .in{padding-right:56px}
+.eye{position:absolute;right:6px;top:7px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;color:var(--mu);transition:color .25s,background-color .25s}
+.eye:hover{color:var(--ink);background:#ffffff0d}
+.eye .off,.eye[aria-pressed=true] .on{display:none}.eye[aria-pressed=true] .off{display:block}
+
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;padding:0 24px;border-radius:999px;font-weight:600;font-size:16px;overflow:hidden;isolation:isolate;transition:transform .45s var(--ease),box-shadow .45s var(--ease),background-color .3s,border-color .3s,opacity .3s}
+.btn.wide{width:100%}
+.pri{background:var(--ac);color:var(--lab)}
+.pri::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(140px circle at var(--px,50%) var(--py,50%),#ffb08a,transparent 70%);opacity:0;transition:opacity .35s}
+.pri:hover{box-shadow:0 16px 40px -14px #ff7438cc;transform:translateY(-1px)}.pri:hover::before{opacity:1}
+.btn:active{transform:scale(.97)}
+.gho{border:1px solid var(--ln);background:#ffffff06}.gho:hover{border-color:#ff743899;background:#ff743812}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+.btn.busy{pointer-events:none}
+.btn .spin{display:none;width:20px;height:20px;border-radius:50%;border:2.5px solid #10101240;border-top-color:#101012;animation:spin .8s linear infinite}
+.btn.busy .lbl{display:none}.btn.busy .spin{display:block}
+.btn.okd{background:var(--ok)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.err,.note{--r:14px;display:flex;gap:10px;align-items:flex-start;padding:14px 16px;font-size:15px}
+.err{background:#ff8b9a14;border:1px solid #ff8b9a55;color:#ffc2cb}.err svg{flex:none;margin-top:2px;color:var(--bad)}
+.note{background:#3dd68c12;border:1px solid #3dd68c40;color:#b6f0d2}.note svg{flex:none;margin-top:2px;color:var(--ok)}
+.consent{font-size:14px;color:var(--mu)}.consent a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.shake{animation:shake .45s var(--ease)}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+
+.codes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;border:0;padding:0;margin:0}
+.cb{--r:14px;height:64px;text-align:center;font:600 26px var(--fd);background:var(--field);border:1px solid #ffffff26;caret-color:var(--ac);transition:border-color .25s,box-shadow .3s,transform .3s var(--ease)}
+.cb:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 4px #ff743838}
+.cb.fill{animation:pop .3s var(--ease)}
+@keyframes pop{50%{transform:scale(1.08)}}
+.codes.bad .cb{border-color:var(--bad)}
+.resend{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px;color:var(--mu)}
+.resend button{color:var(--ac);font-weight:600}.resend button[disabled]{color:var(--mu);font-weight:400;cursor:default}
+
+.status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mu);min-height:22px}
+.status.ok{color:var(--ok)}.status.no{color:var(--bad)}
+.status .spin{display:block;width:14px;height:14px;border-radius:50%;border:2px solid #ffffff30;border-top-color:var(--ac);animation:spin .8s linear infinite}
+.sugg{display:flex;flex-wrap:wrap;gap:8px}
+.sugg button{font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid #ff743866;color:var(--ac2);transition:background-color .25s}
+.sugg button:hover{background:#ff74381a}
+.meter{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.meter i{height:4px;border-radius:2px;background:#ffffff14;transition:background-color .35s}
+.meter[data-s="1"] i:nth-child(-n+1){background:var(--bad)}
+.meter[data-s="2"] i:nth-child(-n+2){background:#f5c451}
+.meter[data-s="3"] i:nth-child(-n+3){background:var(--ac)}
+.meter[data-s="4"] i{background:var(--ok)}
+
+.qr-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.qr{--r:16px;width:148px;height:148px;padding:12px;background:#fff;display:grid;grid-template-columns:repeat(21,1fr)}
+.qr i{background:#000}.qr i.w{background:#fff}
+.key{display:grid;gap:6px;font-size:14px;color:var(--mu)}
+.key code{font:600 16px/1.4 var(--fb);letter-spacing:.08em;color:var(--ink);word-break:break-all}
+.key button{justify-self:start;font-size:14px;color:var(--ac);font-weight:600}
+.rc{--r:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;padding:18px 20px;background:var(--sf);border:1px solid var(--ln);font:600 16px/1.5 var(--fb);letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:15px;color:var(--mu);cursor:pointer}
+.chk input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--ac)}
+.choice{--r:18px;display:flex;gap:16px;align-items:center;padding:18px;border:1px solid var(--ln);background:var(--sf);transition:border-color .3s,transform .45s var(--ease)}
+.choice:hover{border-color:#ff743899;transform:translateY(-2px)}
+.choice .ic{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:14px;background:#ff74381f;color:var(--ac)}
+.choice b{display:block;font-size:16px}.choice span{font-size:14px;color:var(--mu)}
+.done-ic{width:84px;height:84px;margin-bottom:28px}
+.done-ic circle{fill:#3dd68c1a;stroke:var(--ok);stroke-width:2.5;stroke-dasharray:240;stroke-dashoffset:240}
+.done-ic path{fill:none;stroke:var(--ok);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60}
+.v[data-v=done]:not([hidden]) .done-ic circle{animation:draw .8s var(--ease) .1s forwards}
+.v[data-v=done]:not([hidden]) .done-ic path{animation:draw .5s var(--ease) .7s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.skip{justify-self:center;font-size:15px;color:var(--mu);text-decoration:underline;text-underline-offset:3px}.skip:hover{color:var(--ink)}
+
+@media(max-width:960px){
+ .au{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ .vis{--r:24px;margin:10px 10px 0;height:200px}
+ .vis-foot{display:none}
+ .wall{inset:-90% -25% -40%;transform:perspective(1200px) rotateX(30deg) rotateZ(-14deg)}
+ .vis>.wm{left:22px;top:22px;padding:10px 14px;margin:-10px -14px;border-radius:999px;background:#101012b3;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+ .fm{padding-top:12px}.fm-main{justify-content:flex-start;padding-top:12px}
+}
+@media(max-width:420px){.codes{gap:7px}.cb{height:56px;font-size:22px}.row2{grid-template-columns:1fr}.qr-row{grid-template-columns:1fr}.qr{justify-self:center}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}.done-ic circle,.done-ic path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div class="au">
+  <aside class="vis sq" aria-label="naukri24x7">
+    <a class="wm" href="index.html" aria-label="naukri24x7 home">naukri<b>24x7</b></a>
+    <div class="wall" id="wall" aria-hidden="true"></div>
+    <div class="vis-foot"><p id="visLine">Every opening from company career sites, ranked for you.</p><p class="live"><i aria-hidden="true"></i>12,347 open tech jobs · updated 1 hour ago</p></div>
+  </aside>
+
+  <div class="fm">
+    <div class="fm-top"><a class="home" href="index.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Home</a></div>
+    <main class="fm-main">
+      <nav class="tabs" id="tabs" data-on="0" aria-label="Account"><a href="#signin" id="tSignin">Sign in</a><a href="#signup" id="tSignup">Create account</a></nav>
+      <div class="prog" id="prog" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+      <!-- U-3 sign in -->
+      <section class="v" data-v="signin" aria-labelledby="h-signin">
+        <h1 id="h-signin" tabindex="-1">Welcome back.</h1>
+        <p class="sub">Sign in to see the jobs ranked for you.</p>
+        <div class="stack">
+          <div class="note sq" id="nReset" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Password reset. Sign in with your new password.</span></div>
+          <button class="gbtn sq" type="button" data-google="in"></button>
+          <div class="or">or</div>
+          <form class="stack" id="fSignin" novalidate style="margin:0">
+            <div class="err sq" id="eSignin" role="alert" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>That username/email and password don’t match. Try again, or <a href="#forgot" style="text-decoration:underline">reset your password</a>.</span></div>
+            <div class="fd"><label class="lb" for="si-id">Email or username</label><input class="in sq" id="si-id" autocomplete="username" spellcheck="false" autocapitalize="off"></div>
+            <div class="fd"><div class="lb-row"><label class="lb" for="si-pw">Password</label><a class="sm" href="#forgot">Forgot password?</a></div><div class="pw" data-pw="si-pw" data-ac="current-password"></div></div>
+            <button class="btn pri wide" type="submit"><span class="lbl">Sign in</span><span class="spin" aria-hidden="true"></span></button>
+          </form>
+        </div>
+      </section>
+
+      <!-- U-3 two-step challenge -->
+      <section class="v" data-v="signin-2fa" hidden aria-labelledby="h-2fa">
+        <a class="bk" href="#signin">‹ Back to sign in</a>
+        <h1 id="h-2fa" tabindex="-1">Two-step verification.</h1>
+        <p class="sub">Enter a current authenticator code or one unused recovery code.</p>
+        <form class="stack" id="f2fa" novalidate>
+          <div class="err sq" id="e2fa" role="alert" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>That authenticator or recovery code didn’t work. Try another code.</span></div>
+          <div class="fd"><label class="lb" for="tf-c">Authenticator or recovery code</label><input class="in sq" id="tf-c" autocomplete="one-time-code" spellcheck="false" autocapitalize="off"></div>
+          <button class="btn pri wide" type="submit"><span class="lbl">Continue securely</span><span class="spin" aria-hidden="true"></span></button>
+        </form>
+      </section>
+
+      <!-- U-6 forgot -->
+      <section class="v" data-v="forgot" hidden aria-labelledby="h-forgot">
+        <a class="bk" href="#signin">‹ Back to sign in</a>
+        <h1 id="h-forgot" tabindex="-1">Reset your password.</h1>
+        <p class="sub">Enter the email on your account. We’ll send a 6-digit code.</p>
+        <form class="stack" id="fForgot" novalidate>
+          <div class="fd"><label class="lb" for="fg-em">Email address</label><input class="in sq" id="fg-em" type="email" autocomplete="email" spellcheck="false"></div>
+          <button class="btn pri wide" type="submit"><span class="lbl">Send recovery code</span><span class="spin" aria-hidden="true"></span></button>
+        </form>
+      </section>
+
+      <!-- U-6 new password -->
+      <section class="v" data-v="reset-password" hidden aria-labelledby="h-rp">
+        <h1 id="h-rp" tabindex="-1">Choose a new password.</h1>
+        <p class="sub">All existing sessions will be signed out. Then sign in using your new password.</p>
+        <form class="stack" id="fReset" novalidate>
+          <div class="fd"><label class="lb" for="rp-1">New password</label><div class="pw" data-pw="rp-1" data-ac="new-password"></div></div>
+          <div class="fd"><label class="lb" for="rp-2">Confirm new password</label><div class="pw" data-pw="rp-2" data-ac="new-password"></div></div>
+          <button class="btn pri wide" type="submit"><span class="lbl">Reset password</span><span class="spin" aria-hidden="true"></span></button>
+        </form>
+      </section>
+
+      <!-- U-4b username (first signup step) -->
+      <section class="v" data-v="signup" hidden aria-labelledby="h-signup">
+        <h1 id="h-signup" tabindex="-1">Create your account.</h1>
+        <p class="sub" id="suSub">Start with a username. It’s how you sign in, and it can’t be changed later.</p>
+        <div class="stack">
+          <div id="suGoogle"><button class="gbtn sq" type="button" data-google="up"></button><div class="or" style="margin-top:20px">or</div></div>
+          <div class="note sq" id="nGoogle" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Google has verified your email. No extra password or email code is needed.</span></div>
+          <form class="stack" id="fUser" novalidate style="margin:0">
+            <div class="fd"><label class="lb" for="us-un">Username</label><input class="in sq" id="us-un" autocomplete="username" spellcheck="false" autocapitalize="off" aria-describedby="usSt"><p class="status" id="usSt" aria-live="polite">Choose a username to check availability.</p><div class="sugg" id="sugg"></div></div>
+            <button class="btn pri wide" type="submit" id="userGo"><span class="lbl">Continue</span><span class="spin" aria-hidden="true"></span></button>
+          </form>
+        </div>
+      </section>
+
+      <!-- U-3a details -->
+      <section class="v" data-v="details" hidden aria-labelledby="h-details">
+        <a class="bk" href="#signup">‹ Back to username</a>
+        <h1 id="h-details" tabindex="-1">Your details.</h1>
+        <p class="sub">Signing up as <b id="dtUser">yash.k</b>. We’ll email you a code to confirm.</p>
+        <form class="stack" id="fDetails" novalidate>
+          <div class="fd"><label class="lb" for="dt-nm">Full name</label><input class="in sq" id="dt-nm" autocomplete="name"></div>
+          <div class="fd"><label class="lb" for="dt-em">Email address</label><input class="in sq" id="dt-em" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com"></div>
+          <div class="fd"><label class="lb" for="dt-p1">Password</label><div class="pw" data-pw="dt-p1" data-ac="new-password"></div><div class="meter" id="meter" data-s="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="hint" id="pwSt" aria-live="polite">Choose at least 10 characters and avoid common passwords. You can use a long phrase.</p></div>
+          <div class="fd"><label class="lb" for="dt-p2">Confirm password</label><div class="pw" data-pw="dt-p2" data-ac="new-password"></div></div>
+          <p class="consent">Creating an account means you accept our <a href="#details">Terms</a> and <a href="#details">Privacy notice</a>.</p>
+          <button class="btn pri wide" type="submit"><span class="lbl">Send verification code</span><span class="spin" aria-hidden="true"></span></button>
+        </form>
+      </section>
+
+      <!-- U-4 code (signup) / U-6 code (reset) -->
+      <section class="v" data-v="code" hidden aria-labelledby="h-code">
+        <a class="bk" href="#details" id="codeBack">‹ Wrong email?</a>
+        <h1 id="h-code" tabindex="-1">Check your email.</h1>
+        <p class="sub">If <b id="codeEm">you@example.com</b> can be used, we’ve sent a 6-digit code to it. It works for 10 minutes.</p>
+        <div class="stack">
+          <div class="err sq" id="eCode" role="alert" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span id="eCodeT">That code doesn’t match. You have 4 tries left.</span></div>
+          <fieldset class="codes" id="codes"><legend class="vh">6-digit code</legend></fieldset>
+          <div class="resend"><span>Didn’t get it? Check spam.</span><button type="button" id="resend" disabled>Resend in 0:59</button></div>
+        </div>
+      </section>
+
+      <!-- U-5 optional two-step -->
+      <section class="v" data-v="twostep" hidden aria-labelledby="h-ts">
+        <h1 id="h-ts" tabindex="-1">Add two-step security.</h1>
+        <p class="sub">Optional: use an authenticator app to protect password sign-in. You can skip this for now.</p>
+        <form class="stack" id="fTs" novalidate>
+          <div class="qr-row"><div class="qr sq" id="qr" role="img" aria-label="Authenticator QR code (example)"></div>
+            <div class="key">Or enter this key manually:<code>JBSW Y3DP EHPK 3PXP</code><button type="button">Copy key</button></div></div>
+          <div class="fd"><label class="lb" for="ts-c">Authenticator code</label><input class="in sq" id="ts-c" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+          <div class="row2"><button class="btn pri" type="submit"><span class="lbl">Confirm authenticator</span><span class="spin" aria-hidden="true"></span></button><a class="btn gho" href="#done">Skip for now</a></div>
+        </form>
+      </section>
+
+      <!-- U-5 recovery codes -->
+      <section class="v" data-v="recovery" hidden aria-labelledby="h-rc">
+        <h1 id="h-rc" tabindex="-1">Save your recovery codes.</h1>
+        <p class="sub">Each code works once if you lose your authenticator. Keep them somewhere safe.</p>
+        <div class="stack">
+          <div class="rc sq" id="rc"></div>
+          <div class="row2"><button class="btn gho" type="button" id="rcCopy">Copy codes</button><button class="btn gho" type="button">Download codes</button></div>
+          <label class="chk"><input type="checkbox" id="rcOk">I’ve saved my recovery codes.</label>
+          <button class="btn pri wide" type="button" id="rcGo" disabled>Continue</button>
+        </div>
+      </section>
+
+      <!-- U-5a profile prompt -->
+      <section class="v" data-v="done" hidden aria-labelledby="h-done">
+        <svg class="done-ic" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38"/><path d="M26 43l11 11 21-23"/></svg>
+        <h1 id="h-done" tabindex="-1">You’re in.</h1>
+        <p class="sub">Complete your profile for personalized job matching.</p>
+        <div class="stack">
+          <a class="choice sq" href="#done"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg></span><span><b>Upload résumé</b>PDF or DOCX up to 2 MB. We fill in your skills and years.</span></a>
+          <a class="choice sq" href="#done"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><span><b>Start from scratch</b>Add your skills, years and places yourself.</span></a>
+          <a class="skip" href="index.html">Skip for now</a>
+        </div>
+      </section>
+    </main>
+    <footer class="fm-foot"><a href="#signin">Privacy</a><a href="#signin">Terms</a><a href="#signin">Help</a></footer>
+  </div>
+</div>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>Continue with Google';
+const EYE='<button class="eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>';
+$$('[data-google]').forEach(b=>b.innerHTML=G);
+$$('.pw[data-pw]').forEach(w=>{w.innerHTML=`<input class="in sq" id="${w.dataset.pw}" type="password" autocomplete="${w.dataset.ac}">${EYE}`;$('.eye',w).setAttribute('aria-controls',w.dataset.pw)});
+
+/* wall */
+const W=[['Firmware Engineer','Hyderabad · 3–5 years','91% · Strong match',1],['Backend Engineer, Payments','Bengaluru · 2–4 years','86% · Strong match',1],['SDE Intern','Gurugram · 0–1 years','78% · Good match',2],
+ ['ASIC Verification Engineer','Bengaluru · 4–7 years','72% · Good match',2],['Data Engineer','Pune · 1–3 years','84% · Strong match',1],['Frontend Developer, React','Remote, India · 2+ years','69% · Good match',2],
+ ['Embedded Systems Engineer','Chennai · 0–2 years','88% · Strong match',1],['Machine Learning Engineer','Hyderabad · 3+ years','74% · Good match',2],['Site Reliability Engineer','Noida · 4+ years','66% · Good match',2],
+ ['Physical Design Engineer','Bengaluru · 5+ years','81% · Strong match',1],['Android Developer','Mumbai · 2–5 years','70% · Good match',2],['Graduate Engineer Trainee','Noida · 0 years','90% · Strong match',1],
+ ['QA Automation Engineer','Chennai · 1–3 years','64% · Good match',2],['Analog Layout Engineer','Hyderabad · 3–6 years','77% · Good match',2],['DevOps Engineer','Pune · 2–4 years','83% · Strong match',1]];
+const SRC=['Workday','Greenhouse','Keka','Ashby','Lever','Company site','Workable','Zoho Recruit'];
+$('#wall').innerHTML=[0,1,2].map(c=>{const set=W.filter((_,i)=>i%3===c).map((w,i)=>`<div class="wc sq"><p class="s">via ${SRC[(i+c)%SRC.length]}</p><h3>${w[0]}</h3><p class="m">${w[1]}</p><span class="b s${w[3]}">${w[2]}</span></div>`).join('');return `<div class="col${c===1?' rev':''}" style="--dur:${[48,58,52][c]}s">${set}${set}</div>`}).join('');
+
+/* QR (example pattern) and recovery codes */
+const qr=$('#qr');let cells='';let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const finder=(r,c)=>{for(const[R,C]of[[0,0],[0,14],[14,0]]){const y=r-R,x=c-C;if(y>=0&&y<7&&x>=0&&x<7)return(y===0||y===6||x===0||x===6||(y>=2&&y<=4&&x>=2&&x<=4))?1:0}return -1};
+for(let r=0;r<21;r++)for(let c=0;c<21;c++){const f=finder(r,c);cells+=`<i${(f===-1?rnd()<.5:f===1)?'':' class="w"'}></i>`}qr.innerHTML=cells;
+$('#rc').innerHTML=['7KQ4-M2ZD','P9XA-3HTL','W2CJ-8RNE','B6YF-Q1VK','T3MD-9LSA','H8EU-4ZPC','N5GR-6WQX','D1LB-7KYT','R4VS-2MJH','Z7PN-5CFD'].map(c=>`<span>${c}</span>`).join('');
+$('#rcOk').addEventListener('change',e=>$('#rcGo').disabled=!e.target.checked);
+$('#rcCopy').addEventListener('click',e=>{e.currentTarget.textContent='Recovery codes copied.'});
+
+/* views */
+const VIEWS=['signin','signin-2fa','forgot','reset-password','signup','details','code','twostep','recovery','done'];
+const FLOW={signup:0,details:1,code:2,twostep:3,recovery:3,done:4};
+const STEP={details:1,code:2,twostep:3,recovery:3};
+const TITLES={signin:'Sign in','signin-2fa':'Two-step verification',forgot:'Reset password','reset-password':'New password',signup:'Create account',details:'Your details',code:'Check your email',twostep:'Two-step security',recovery:'Recovery codes',done:'Welcome'};
+let cur=null,google=false,mode='signup',first=true;
+const show=raw=>{
+ let v=raw,err=false;
+ if(v==='signin-error'){v='signin';err=true}
+ if(v==='reset-code'){v='code';mode='reset'}
+ if(v==='google'){v='signup';google=true}
+ if(!VIEWS.includes(v))v='signin';
+ if(v==='details'||v==='twostep'||v==='signup')mode='signup';
+ const prev=cur;cur=v;
+ $$('.v').forEach(s=>{const on=s.dataset.v===v;s.hidden=!on;if(on&&!RM&&!first){s.classList.remove('in-f','in-b');void s.offsetWidth;s.classList.add(prev&&FLOW[v]!==undefined&&FLOW[prev]!==undefined&&FLOW[v]<FLOW[prev]?'in-b':'in-f')}});
+ const tabs=$('#tabs');tabs.hidden=!(v==='signin'||(v==='signup'&&!google));tabs.dataset.on=v==='signup'?'1':'0';
+ $('#tSignin').toggleAttribute('aria-current',v==='signin');$('#tSignup').toggleAttribute('aria-current',v==='signup');
+ if(v==='signin')$('#tSignin').setAttribute('aria-current','page');if(v==='signup')$('#tSignup').setAttribute('aria-current','page');
+ const prog=$('#prog'),f=STEP[v];prog.hidden=!(f&&mode==='signup');$$('i',prog).forEach((i,k)=>i.classList.toggle('on',!!f&&k<=f));
+ $('#visLine').textContent=v==='signin'?'Pick up where you left off. New matches are waiting.':'Every opening from company career sites, ranked for you.';
+ $('#eSignin').hidden=!err;if(err){$('#si-id').value='yash.k';$('#si-pw').value='wrong'}
+ if(v!=='signin')$('#nReset').hidden=true;
+ if(v==='signup')setGoogle();
+ if(v==='code')startCode();
+ document.title=TITLES[v]+' — naukri24x7 mock';
+ if(!first){const h=$(`.v[data-v="${v}"] h1`);h&&h.focus({preventScroll:true});scrollTo({top:0})}
+ first=false};
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+const go=v=>{location.hash=v};
+$('#rcGo').addEventListener('click',()=>go('done'));
+
+/* helpers */
+const busy=(btn,ms)=>new Promise(r=>{btn.classList.add('busy');btn.setAttribute('aria-busy','true');setTimeout(()=>{btn.classList.remove('busy');btn.removeAttribute('aria-busy');r()},RM?50:ms)});
+const shake=el=>{el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')};
+const setErr=(inp,msg)=>{const fd=inp.closest('.fd');let fe=fd.querySelector('.fe');if(!msg){inp.removeAttribute('aria-invalid');fe&&fe.remove();return true}inp.setAttribute('aria-invalid','true');if(!fe){fe=document.createElement('p');fe.className='fe';fe.id=inp.id+'-e';fd.appendChild(fe);inp.setAttribute('aria-describedby',fe.id)}fe.textContent=msg;return false};
+const EM=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+$$('.in').forEach(i=>i.addEventListener('input',()=>{if(i.getAttribute('aria-invalid'))setErr(i,'')}));
+$$('.btn').forEach(b=>b.addEventListener('pointermove',e=>{const r=b.getBoundingClientRect();b.style.setProperty('--px',(e.clientX-r.left)+'px');b.style.setProperty('--py',(e.clientY-r.top)+'px')}));
+$$('.eye').forEach(b=>b.addEventListener('click',()=>{const i=$('#'+b.getAttribute('aria-controls')),on=b.getAttribute('aria-pressed')!=='true';i.type=on?'text':'password';b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Hide password':'Show password')}));
+
+/* google */
+$$('[data-google]').forEach(b=>b.addEventListener('click',async()=>{b.style.opacity='.7';await busy(b,700);b.style.opacity='';if(b.dataset.google==='in'){b.textContent='Signed in with Google. Opening your jobs…'}else{go('google')}}));
+const setGoogle=()=>{$('#suGoogle').hidden=google;$('#nGoogle').hidden=!google;$('#h-signup').textContent=google?'Finish your Google signup.':'Create your account.';$('#suSub').textContent=google?'Choose a username. It’s how you’ll appear, and it can’t be changed later.':'Start with a username. It’s how you sign in, and it can’t be changed later.';$('#userGo .lbl').textContent=google?'Finish signup':'Continue'};
+
+/* sign in + 2fa */
+$('#fSignin').addEventListener('submit',async e=>{e.preventDefault();const id=$('#si-id'),pw=$('#si-pw'),b=$('button[type=submit]',e.target);$('#eSignin').hidden=true;
+ const a=setErr(id,id.value.trim()?'':'Enter your email or username.'),c=setErr(pw,pw.value?'':'Enter your password.');if(!a||!c)return;
+ await busy(b,900);if(pw.value==='wrong'){$('#eSignin').hidden=false;shake(e.target)}else if(/2fa/i.test(id.value)){go('signin-2fa')}else{b.classList.add('okd');$('.lbl',b).textContent='Signed in. Opening your jobs…'}});
+$('#f2fa').addEventListener('submit',async e=>{e.preventDefault();const c=$('#tf-c'),b=$('button[type=submit]',e.target);if(!setErr(c,c.value.trim()?'':'Enter a code.'))return;await busy(b,800);if(c.value.trim()==='000000'){$('#e2fa').hidden=false;shake(e.target)}else{$('#e2fa').hidden=true;b.classList.add('okd');$('.lbl',b).textContent='Signed in. Opening your jobs…'}});
+
+/* forgot + reset */
+$('#fForgot').addEventListener('submit',async e=>{e.preventDefault();const em=$('#fg-em'),b=$('button[type=submit]',e.target);if(!setErr(em,EM.test(em.value.trim())?'':'Enter an email address like name@example.com.'))return;await busy(b,800);$('#codeEm').textContent=em.value.trim();go('reset-code')});
+$('#fReset').addEventListener('submit',async e=>{e.preventDefault();const p1=$('#rp-1'),p2=$('#rp-2'),b=$('button[type=submit]',e.target);let ok=setErr(p1,p1.value.length>=10?'':'Choose at least 10 characters.');if(ok)ok=setErr(p2,p1.value===p2.value?'':'Those passwords don’t match. Please enter them again.');if(!ok){shake(e.target);return}await busy(b,900);go('signin');setTimeout(()=>$('#nReset').hidden=false,30)});
+
+/* username */
+const un=$('#us-un'),st=$('#usSt'),sg=$('#sugg');let unT=null,unOk=false;
+const TAKEN=['admin','naukri247','naukri24x7','yash','support','help'];
+un.addEventListener('input',()=>{clearTimeout(unT);unOk=false;sg.innerHTML='';const v=un.value.trim().toLowerCase();st.className='status';
+ if(!v){st.textContent='Choose a username to check availability.';return}
+ if(!/^[a-z0-9._]{3,30}$/.test(v)){st.className='status no';st.textContent='Use 3–30 letters, numbers, dots or underscores.';return}
+ st.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
+ unT=setTimeout(()=>{if(TAKEN.includes(v)){st.className='status no';st.textContent='That username is taken. Try a suggestion or another one.';sg.innerHTML=[v+'.dev',v+'24',v+'_in'].map(s=>`<button type="button">${s}</button>`).join('');$$('button',sg).forEach(b=>b.addEventListener('click',()=>{un.value=b.textContent;un.dispatchEvent(new Event('input'))}))}
+ else{unOk=true;st.className='status ok';st.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Available'}},RM?0:500)});
+$('#fUser').addEventListener('submit',async e=>{e.preventDefault();const b=$('#userGo');if(!unOk){setErr(un,un.value.trim()?'Pick an available username first.':'Choose a username.');shake(e.target);return}setErr(un,'');
+ await busy(b,700);$('#dtUser').textContent=un.value.trim();if(google){google=false;go('done')}else go('details')});
+
+/* details */
+const p1=$('#dt-p1'),meter=$('#meter'),pwSt=$('#pwSt');
+const score=v=>{if(!v)return 0;if(v.length<10)return 1;let s=2;if(v.length>=14)s++;if(/[A-Z]/.test(v)&&/[a-z]/.test(v)&&/\d|[^\w]/.test(v))s++;if(/^(password|1234567890|qwerty)/i.test(v))s=1;return Math.min(4,s)};
+p1.addEventListener('input',()=>{const s=score(p1.value);meter.dataset.s=String(s);pwSt.textContent=['Choose at least 10 characters and avoid common passwords. You can use a long phrase.','Too short. Use at least 10 characters.','Okay. Longer is stronger.','Good password.','Strong password.'][s]});
+$('#fDetails').addEventListener('submit',async e=>{e.preventDefault();const nm=$('#dt-nm'),em=$('#dt-em'),p2=$('#dt-p2'),b=$('button[type=submit]',e.target);
+ const n=nm.value.trim();let ok=setErr(nm,n.length>=2&&n.length<=120?'':'Enter your full name (2–120 characters).');
+ ok=setErr(em,EM.test(em.value.trim())?'':'Enter an email address like name@example.com.')&&ok;
+ ok=setErr(p1,p1.value.length>=10?'':'Choose at least 10 characters.')&&ok;
+ if(p1.value.length>=10)ok=setErr(p2,p1.value===p2.value?'':'Those passwords don’t match. Please enter them again.')&&ok;
+ if(!ok){shake(e.target);return}await busy(b,900);$('#codeEm').textContent=em.value.trim();go('code')});
+
+/* code */
+const codes=$('#codes');codes.insertAdjacentHTML('beforeend',Array.from({length:6},(_,i)=>`<input class="cb sq" inputmode="numeric" maxlength="1" ${i===0?'autocomplete="one-time-code"':'autocomplete="off"'} aria-label="Digit ${i+1} of 6">`).join(''));
+const cbs=$$('.cb',codes);let tries=5,timer=null,left=59;
+const check=async()=>{const v=cbs.map(c=>c.value).join('');if(v.length<6)return;cbs.forEach(c=>c.blur());await new Promise(r=>setTimeout(r,RM?0:350));
+ if(v==='000000'){tries--;$('#eCodeT').textContent=`That code doesn’t match. You have ${tries} ${tries===1?'try':'tries'} left.`;$('#eCode').hidden=false;codes.classList.add('bad');shake(codes);setTimeout(()=>{codes.classList.remove('bad');cbs.forEach(c=>c.value='');cbs[0].focus()},700)}
+ else{$('#eCode').hidden=true;go(mode==='reset'?'reset-password':'twostep')}};
+const fill=s=>{const d=s.replace(/\D/g,'').slice(0,6).split('');cbs.forEach((c,i)=>{c.value=d[i]||'';if(d[i]){c.classList.remove('fill');void c.offsetWidth;c.classList.add('fill')}});cbs[Math.min(d.length,5)].focus();check()};
+cbs.forEach((c,i)=>{
+ c.addEventListener('input',()=>{const d=c.value.replace(/\D/g,'');if(d.length>1){fill(d);return}c.value=d;if(d){c.classList.remove('fill');void c.offsetWidth;c.classList.add('fill');if(i<5)cbs[i+1].focus();check()}});
+ c.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!c.value&&i>0){cbs[i-1].focus();cbs[i-1].value=''}if(e.key==='ArrowLeft'&&i>0)cbs[i-1].focus();if(e.key==='ArrowRight'&&i<5)cbs[i+1].focus()});
+ c.addEventListener('paste',e=>{e.preventDefault();fill((e.clipboardData||window.clipboardData).getData('text'))})});
+const rs=$('#resend');
+const tick=()=>{left--;if(left<=0){clearInterval(timer);rs.disabled=false;rs.textContent='Resend code'}else rs.textContent=`Resend in 0:${String(left).padStart(2,'0')}`};
+const startCode=()=>{const reset=mode==='reset';$('#h-code').textContent=reset?'Enter your recovery code.':'Check your email.';const bk=$('#codeBack');bk.setAttribute('href',reset?'#forgot':'#details');bk.textContent=reset?'‹ Use a different email':'‹ Wrong email?';
+ cbs.forEach(c=>c.value='');$('#eCode').hidden=true;clearInterval(timer);left=59;rs.disabled=true;rs.textContent='Resend in 0:59';timer=setInterval(tick,1000);setTimeout(()=>cbs[0].focus({preventScroll:true}),60)};
+rs.addEventListener('click',()=>{startCode()});
+
+/* two-step */
+$('#fTs').addEventListener('submit',async e=>{e.preventDefault();const c=$('#ts-c'),b=$('button[type=submit]',e.target);if(!setErr(c,/^\d{6}$/.test(c.value.trim())?'':'Enter the 6-digit code from your app.'))return;await busy(b,800);go('recovery')});
+
+show(location.hash.slice(1)||'signin');
+}
+</script>
+</body>
+</html>

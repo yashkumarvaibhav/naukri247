@@ -42,7 +42,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | ID | Screen | Purpose |
 |---|---|---|
 | U-0 | Intro (first visit only) | ≤1.2 s branded intro, skippable, never on return visits or with reduced motion |
-| U-1 | Home | What naukri247 does; pinned scroll scene "every career page → no duplicates → matched to you"; generic concept deck and aggregate counts; Sign up / Sign in to browse jobs |
+| U-1 | Home | Landing v2 (D-173): hero with 3D ring of example roles, live counts and status, product window, pinned Collect → Merge → Match → Apply scene, feature demos, orange band, role carousel, questions; Sign up / Sign in |
 | U-2 | Browse jobs (signed in) | Verified session required; filters and no match % in this slice |
 | U-3 | Separate sign-in screen | Username/email + password · **Continue with Google** · Sign up · Forgot password. TOTP/recovery challenge after a valid password when enabled. No passwordless email-code login. |
 | U-3a | Sign-up credentials (after username) | Full name, email, password, confirm password, consent notice; Back preserves non-secret choices, passwords never enter URLs/cookies |
@@ -66,35 +66,93 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 | U-20 | Owner dashboard (superseded for `/admin` by `docs/ADMIN-UX.md`, 2026-12-10) | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
 
-### U-1 public home (22d)
+### U-1 public home (landing v2, D-173, 2026-12-12)
 
-The first screen explains where the jobs come from and how users apply. It presents catalog totals,
-catalog activity, direct account entry and Coverage. The hero layout is unchanged: two count lines
-and one quiet status line. While a catalog-writing crawl holds a valid lease the line is
-“Live · scanning employers”. Otherwise it is “Last catalog activity … ago”, from the newest committed
-successful board scan or a real change to a visible job, a published closure, or the published employer roster. An older API that has no activity
-fields still says “Updated X ago” from the qualifying full sweep, and never “Live”. When activity
-fields are present but both times are unknown, the line is “Catalog activity is temporarily unavailable”.
-A saved snapshot starts with its dated saved-list sentence. The open page polls, and replaces that
-sentence and the counts when the aggregate returns. The role-group, collection and
-experience scenes explain overlap, deduplication and ranking, and the employer-stated experience filter.
+Reference: `docs/design/landing-v2/index.html`, the owner-approved mock (`sizes.html` shows it at phone, tablet,
+laptop and wide sizes). Build its design in the Worker. The mock's markup and script are a visual reference, not
+production code: rewrite it for our CSP nonce, our self-hosted fonts, our data and both themes. It replaces the 22d
+page (role-group, collection and experience scenes, the one-listing focal story).
 
-India tech jobs come from the career sites and hiring systems the catalog tracks. Personal matching
-and For you follow sign-in. Applications stay on employer sites. Counts and catalog status come from
-the approved aggregate path. When it cannot be read, the page keeps the last known numbers or the
-saved-list sentence. The illustrations use authored labels.
-Real listings and account fields stay private, subject to the shared-job exception above.
-Coverage stays in the header and footer. The first render uses the local brand fonts and has no intro.
+Sections, in order:
 
-One example listing is the focal point from the opening through Collect, Merge duplicates and Match.
-In the source view, two employer-source sheets carry the same role. They converge into the listing
-that keeps the employer apply link. The ranked view shows an example reason tied to the profile.
-On large desktop viewports the artwork pins alongside the story while copy scrolls. Phase buttons
-move the document to the equivalent scroll position and the same illustration changes in reverse.
-At 360 px, the actions precede the illustration, which sits below the header during the phases while
-copy stays in ordinary touch scroll. Short viewports, reduced motion and JavaScript-disabled visits
-show the full copy with the opening illustration in flow. The initial HTML includes the hero, links
-and story.
+1. **Header.** Wordmark; in-page links How it works, Features, Roles, Questions; Coverage; Sign in; Sign up pill; the
+   existing theme control. At 880 px and below: wordmark, Sign up and a menu button that opens a sheet with the links,
+   Sign in, Coverage and the theme control.
+2. **Hero (centred).** H1 "Tech jobs, straight from the source." on two lines (44–72 px); the lede; **Get my matches**
+   (`/signup`) and **See how it works** (`#how`); then the catalog status line (rules below). Behind it a canvas field
+   of 3D points with pointer parallax and a soft orange glow. Below it a 3D ring of 18 authored example role cards
+   (role, city, years, one tag, "via <hiring system>", no company names) that rotates slowly, spins on drag or swipe
+   with inertia, slows on hover and highlights the front card; then "Example roles. Sign in to see today’s openings."
+3. **Numbers and sources.** Open jobs and companies from the aggregate (D-069), counted up on first view, and the
+   authored "3 checks a day" (Coverage says about three). Then "Read straight from the hiring systems employers already
+   use." over a marquee of the hiring systems with active boards (from the coverage aggregate when available, else the
+   authored list in the mock). It pauses on hover.
+4. **Product window, "Your list, ranked. With reasons."** An HTML rendering of the For you screen: authored example
+   profile line ("Example profile · Firmware · C++ · 2 years"), example cards that use descriptors instead of company
+   names, match rings and MA-3 bands, a detail pane that follows the clicked card. Scrolling tilts it from 3D into
+   place; on desktop it runs off the right edge. Below 760 px of window width the pane hides (container query).
+5. **How it works (`#how`).** Collect → Merge → Match → Apply on one stage: sources, two copies of a role merging into
+   one listing ("1 listing · 2 sources"), the listing rising to #1 in For you with its reason, the employer apply.
+   Wider than 900 px with enough height: pinned and scroll-driven, step titles jump to their phase. 900 px and below,
+   or short viewports: the stage plays on its own while visible and the steps are tappable. Reduced motion: static at
+   the Match state with all step text shown.
+6. **Features (`#features`).** Six cards: Fresher-friendly (a working switch that filters a short example list), Years
+   that overlap (a two-thumb range against an employer’s 4–7 that says whether it matches), Résumé in, profile out,
+   Track every application (Saved → Applied → Interview → Offer), Strong matches by email (opt-in daily digest) and
+   Straight to the employer. Pointer glare on all cards and a small 3D tilt on the non-interactive ones.
+7. **Standout band (`--peach`).** "Software, and chips." with Software & IT and Electronics (ECE) and a CSS 3D chip
+   that rotates, follows the pointer and carries a moving sheen. Its button goes to `/signup`.
+8. **Roles (`#roles`).** A draggable, snapping carousel of 12 role searches linking to `/jobs?q=<term>` (signed-out
+   visitors reach sign-in with the return path). Previous/Next buttons and arrow keys. Card art is inline SVG until the
+   owner’s images (`role-*.webp`, same-origin, see `docs/design/landing-v2/GEMINI-IMAGES.md`) are added.
+9. **Questions (`#faq`).** Six `details` items from the mock, opening with an animated height where supported.
+10. **Final call to action and footer.** "Your next role is already posted." with Get my matches and Sign in; footer
+    links (Jobs, Coverage, Crawler policy, Privacy, Terms) with the D-060 disclaimer, and a giant wordmark lit by the
+    pointer.
+
+**Data and privacy (unchanged).** Signed-out HTML and embedded data carry no real listings or account fields (D-045);
+every example card is authored. Counts and catalog status come from the approved aggregate path. The status line keeps
+its states: “Live · scanning employers” while a catalog-writing crawl holds a valid lease; otherwise “Last catalog
+activity … ago” from the newest qualifying activity; an older API without activity fields says “Updated X ago” and
+never “Live”; known fields with unknown times say “Catalog activity is temporarily unavailable”; a saved snapshot shows
+its dated sentence. The open page polls and replaces the sentence and counts. The page never shows an error.
+
+**Motion and performance.** The server HTML holds the hero text, actions, counts and every section’s copy, so a visit
+with JavaScript off reads the whole page with static scenes. Animation code starts after first paint. The canvas, ring
+and chip pause off-screen and in hidden tabs. `prefers-reduced-motion`: no auto-rotation, drifting points, marquee or
+pinning, and reveals are instant. Homepage LCP stays under 2.5 s on a mid-range phone. No new runtime dependency: the
+effects are CSS 3D, canvas 2D and small scripts.
+
+**Light theme.** Every section uses the BRAND §2 light tokens. Orange text and links use `--accent` (`#9a3412` in
+light); orange fills stay `--control` `#ff7438` with `#101012` labels. Showcase surfaces (ring cards, product window,
+stage, feature demos, carousel art) use `--surface`/`--surface-2` with `--line` borders and lighter shadows; the
+points use `--muted` plus orange. The orange band and the 3D chip look the same in both themes. The U-0 intro stays
+dark.
+
+### Account screens look (U-3…U-6, D-173, 2026-12-12)
+
+Reference: `docs/design/landing-v2/auth.html`. Its hash views show each state: `#signin`, `#signin-error`,
+`#signin-2fa`, `#forgot`, `#reset-code`, `#reset-password`, `#signup`, `#google`, `#details`, `#code`, `#twostep`,
+`#recovery`, `#done`. This is a restyle: the routes, step order (D-044), §6 copy, validation, rate limits, sessions,
+TOTP and Google handling stay exactly as built.
+
+- **Layout.** Wider than 960 px: a split screen. Left, a rounded panel with the wordmark, a tilted, slowly scrolling
+  wall of authored example cards (role, city · years, a match band; no company names) and, at the foot, one line plus
+  the live open-jobs count from the aggregate. Right, the form column (max 420 px) with Home at the top and footer
+  links. 960 px and below: the wall becomes a 200 px band at the top with the wordmark chip, then the form.
+- **Navigation.** Sign in and Create account stay separate routes; the segmented control above them is two links with
+  a sliding indicator. The signup steps (username, details, email code, two-step) show a four-part progress bar and a
+  Back link where the flow already allows going back.
+- **Parts.** Google button on a light surface with the official G mark; an "or" divider; 54 px fields with labels
+  above, the orange focus ring and the show/hide eye (D-046); inline field errors (`aria-invalid` plus
+  `aria-describedby`); error alerts and green notes; a primary pill with a busy spinner; six code boxes (auto-advance,
+  paste, backspace) and the resend countdown; live username availability with suggestion chips; a four-part password
+  strength meter (10+ characters); the QR black on white with the manual key; recovery codes in a grid with Copy and
+  Download and an "I’ve saved my recovery codes" check that enables Continue; the profile prompt with two choice cards
+  (Upload résumé, Start from scratch) and Skip for now.
+- **Motion.** A step change slides 28 px and fades, and focus moves to the new heading; a wrong code or failed submit
+  shakes the form once. Reduced motion turns these off. Both themes use the BRAND §2 tokens; in light theme the wall panel
+  and its cards use the light surfaces.
 
 ## 3. Profile flow (PR-1…PR-5)
 

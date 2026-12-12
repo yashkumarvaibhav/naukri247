@@ -52,9 +52,15 @@ control boundaries and focus at 3:1.
 
 | Role | Font | Notes |
 |---|---|---|
-| Headings and wordmark | **Bricolage Grotesque** | Homepage hero at 44–72 px, weight 500, tracking −0.04em. Orange emphasis uses the same face. |
+| Headings and wordmark | **Bricolage Grotesque** | Homepage hero at 44–72 px (40 px floor on phones), weight 600, tracking −0.045em. Orange emphasis uses the same face. |
 | Body and UI | **DM Sans** | App body 16 px. Homepage prose 18 px. Companies, card metadata and provenance use this face. |
 | Counters and loader | **DM Mono** | Small numbers and the branded waiting label. |
+
+**Landing and account screens (D-173, owner checklist 2026-12-12).** Two families only there: Bricolage Grotesque
+and DM Sans (DM Mono stays for app counters and the loader; no Instrument Serif or other italic serif). Hero title at
+most 72 px and centred; section titles at most 52 px; homepage body 18 px (17 px on phones). The bigger the type, the
+tighter the tracking: −0.045em at 72 px, −0.035em at 52 px, −0.02em at 24 px. No eyebrows (small uppercase or mono
+labels above headings), no 01/02 numbering, no captions or "scroll to explore" hints.
 
 Serve fonts through the Worker from pinned Fontsource packages. Licenses are available at
 `/fonts/licenses.txt`. The homepage sections lead with their headings.
@@ -68,6 +74,9 @@ Serve fonts through the Worker from pinned Fontsource packages. Licenses are ava
   The filter toggle and the folded rail follow the slot model in UX-SPEC §5a.
 - Sticky header 88px (shorter on mobile), translucent with blur, 1px bottom border in `--line`.
 - Generous spacing (sections ~90px vertical padding on desktop); content max width ~1200px.
+- Landing v2 (D-173): one spacing scale, 8 · 16 · 24 · 32 · 48 · 64 · 96 · 144 px, with equal gaps between like
+  elements (sections 144 px on desktop, 96 px on phones). Content max width 1240 px. Showcase visuals (the ring, the
+  product window, the carousel) may run off the screen edges.
 - Thin 1px lines instead of heavy shadows; glows use the accent at low alpha.
 - App pages (jobs, profile) use the full app container `min(1680px, 100% − 48px)`. The saved `/profile`
   view sits in a column about 920 px wide: a compact identity header, populated sections, and on a wide
@@ -88,6 +97,19 @@ The source site's homepage uses:
 4. **Stacked deck** — cards pile up like a deck as you scroll, with "01 / title · PROJECT 01 OF 05" mono labels.
 5. Smooth scrolling for in-page links; a **pause-motion** switch; all motion turned off for
    `prefers-reduced-motion`, and on small screens (width ≤ 1050px or height < 740–800px) scenes become static.
+
+**Landing v2 (D-173, 2026-12-12) replaces items 3–4 above and the 22d scenes on the homepage.** Reference:
+`docs/design/landing-v2/` (owner-approved mock). Its motion, all optional and all off under reduced motion:
+- Buttons: the label rolls up to a copy of itself, the arrow slides out and back in, a soft light follows the
+  pointer on orange fills, and primary buttons drift a few pixels toward a fine pointer. Press scales to 0.96.
+- Hero: a canvas field of 3D points with pointer parallax; a CSS 3D ring of example cards you can drag or swipe.
+- The product window tilts from 3D into place as it scrolls in. How it works pins and follows scroll on wide
+  screens and plays on its own on phones.
+- Feature cards: pointer glare, small 3D tilt on non-interactive cards, live demos (switch, range).
+- The orange band's CSS 3D chip rotates and follows the pointer. A marquee of hiring systems. A draggable, snapping
+  role carousel. Count-up numbers. Reveals rise 28 px and fade. The footer's giant wordmark is lit by the pointer.
+- Use `requestAnimationFrame`, passive listeners and IntersectionObserver; pause everything off-screen and in
+  hidden tabs. No animation library.
 
 **For the current naukri24x7 public preview (user choices, 2026-11-04 / D-041):**
 - **Homepage only** gets scroll storytelling: e.g. a pinned scene "We crawl every career page → remove duplicates →
