@@ -201,7 +201,7 @@ test("the public home renders its explanation and entry links on the first reque
   assert.match(html, /id="ring"[\s\S]*id="marq"[\s\S]*id="win"[\s\S]*id="hstage"[\s\S]*id="chip"[\s\S]*id="car"/);
   assert.match(html, /<h2 id="product-title">Your list, ranked\. With reasons\.<\/h2>/);
   assert.match(html, /<h2 id="how-title">From career page to your list\.<\/h2>/);
-  assert.match(html, /<h2 id="features-title"[^>]*>Small things that save you hours\.<\/h2>/);
+  assert.match(html, /<h2[^>]*id="features-title"[^>]*>Small things that save you hours\.<\/h2>/);
   assert.match(html, /<h2 id="peach-title">Software, and chips\.<\/h2>/);
   assert.match(html, /<h2 id="roles-title">Search by role, skill or city\.<\/h2>/);
   assert.match(html, /<h2 id="faq-title">Questions, answered\.<\/h2>/);

@@ -107,7 +107,7 @@ function shell(options: {
   if (home) {
     const landingHeader = `<header class="hd" id="hd">
     <div class="wrap hd-in">
-      <a class="wordmark" href="/" aria-label="naukri24x7 home">naukri<span>24x7</span></a>
+      <a class="wordmark" href="/">naukri<span>24x7</span></a>
       <nav class="nav" aria-label="Primary">
         <a href="#how">How it works</a><a href="#features">Features</a><a href="#roles">Roles</a><a href="#faq">Questions</a><a href="/coverage">Coverage</a>
       </nav>
