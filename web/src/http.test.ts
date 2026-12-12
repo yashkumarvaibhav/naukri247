@@ -189,7 +189,7 @@ test("the public home renders its explanation and entry links on the first reque
   assert.equal(response.status, 200);
   assert.equal(response.headers.has("set-cookie"), false);
   const html = await response.text();
-  assert.match(html, /<h1 id="landing-title"><span class="ln"><span>Tech jobs, straight<\/span><\/span><span class="ln"><span>from the source\.<\/span><\/span><\/h1>/);
+  assert.match(html, /<h1 id="landing-title"><span class="ln"><span>Tech jobs, straight <\/span><\/span><span class="ln"><span>from the source\.<\/span><\/span><\/h1>/);
   assert.match(html, /We check company career sites through the day, merge the duplicates and rank every opening for your profile\. Then you apply on the employer’s own site\./);
   assert.match(html, /href="\/signup"><span class="roll"><span data-t="Get my matches">Get my matches<\/span><\/span>/);
   assert.match(html, /href="\/signin"/);
