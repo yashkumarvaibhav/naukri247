@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { expectPalette } from "./palette.ts";
 import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
@@ -17,7 +19,7 @@ test.skip(!gallery, "Gallery capture runs in the landing-v2-gallery job.");
 
 test("landing full pages at 390, 820, 1366 and 1920 in dark and light", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop-1280", "Single orchestrating project");
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   const sizes: readonly [string, number, number][] = [
     ["390x844", 390, 844],
     ["820x1180", 820, 1180],
@@ -40,17 +42,36 @@ test("landing full pages at 390, 820, 1366 and 1920 in dark and light", async ({
         await page.goto("/");
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(350);
-        // Trigger all scroll reveals so full-page captures show every section clearly.
-        await page.evaluate(() => {
-          document.querySelectorAll("[data-rv]").forEach((el) => el.classList.add("in"));
-          const win = document.getElementById("win");
-          if (win) {
-            win.classList.add("in");
-            win.style.transform = "none";
+        const variants = theme === "dark" ? [theme, "mock"] : [theme];
+        for (const variant of variants) {
+          if (variant === "mock") {
+            await reference(page, "index");
+            await page.goto("/reference");
           }
-        });
-        await page.waitForTimeout(150);
-        await saveShot(page, `landing/full-${label}-${theme}.png`, true);
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(850);
+          const dir = `sections/${width}-${variant}`;
+          await mkdir(join(GALLERY_DIR, dir), { recursive: true });
+          for (const [name, selector] of Object.entries({
+            hero: "#hero", ring: "#stage", numbers: ".proof", product: "#product",
+            features: "#features", band: ".peach", roles: "#roles", faq: "#faq", close: ".end", footer: "#ft",
+          })) {
+            const section = page.locator(selector);
+            if (name === "features") {
+              for (const [i, phase] of ["collect", "merge", "match", "apply"].entries()) {
+                await page.locator("#steps li").nth(i).locator(variant === "mock" ? "h3" : "button").click();
+                await expect(page.locator("#steps li").nth(i)).toHaveClass(/on/);
+                await page.waitForTimeout(400);
+                await saveShot(page, dir + "/how-" + phase + ".png");
+              }
+            }
+            await section.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+            await page.waitForTimeout(780);
+            await section.screenshot({ path: join(GALLERY_DIR, dir, name + ".png"), animations: "disabled" });
+          }
+          await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+          await saveShot(page, `landing/full-${label}-${variant}.png`, true);
+        }
       } finally {
         await context.close();
       }
@@ -194,3 +215,113 @@ test("landing scroll recordings at 1440 and 390", async ({ browser }, info) => {
     await rename(await video.path(), join(GALLERY_DIR, "recordings", `landing-scroll-${label}.webm`));
   }
 });
+
+// Use the same hash views as sizes.html, served on loopback with our font files.
+async function reference(page: import("@playwright/test").Page, file: "index" | "auth"): Promise<void> {
+  const source = await readFile(join(process.cwd(), "../docs/design/landing-v2", file + ".html"), "utf8");
+  const body = source.replace(/<link[^>]+>/g, "").replace("</head>", `<style>
+    @font-face{font-family:"DM Sans";src:url(/fonts/dm-sans.woff2);font-weight:100 1000}
+    @font-face{font-family:"Bricolage Grotesque";src:url(/fonts/bricolage-grotesque.woff2);font-weight:400 800}
+    </style></head>`);
+  await page.route("**/reference", route => route.fulfill({ contentType: "text/html", body }));
+}
+
+for (const width of [390, 1440]) {
+  for (const theme of ["dark", "light"]) {
+    test(`account views ${width} ${theme}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
+      const dir = `accounts/${width}-${theme}`;
+      let state: Record<string, unknown> = {};
+      let release: (() => void) | undefined;
+      await page.route("**/home/catalog", route => route.fulfill({ json: { jobs: 12347 } }));
+      await page.route("**/api/auth/**", async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/bootstrap")) return route.fulfill({ json: state });
+        if (path.endsWith("/username")) return route.fulfill({ json: { available: false, suggestions: ["sample.dev", "sample24"] } });
+        if (path.endsWith("/setup")) return route.fulfill({ json: {
+          secret: "SAMPLE-ONLY", qr: Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x * y + y + x) % 7 < 3 ? "1" : "0").join("")),
+        } });
+        if (path.endsWith("/recovery")) return route.fulfill({ json: { recoveryCodes: Array.from({ length: 10 }, (_, i) => "DEMO-000" + i) } });
+        if (path.endsWith("/password") || path.endsWith("/reset/start")) await new Promise<void>(resolve => { release = resolve; });
+        const code = path.endsWith("/verify") ? "invalid_code" : path.endsWith("/password") ? "password_invalid" : "invalid_factor";
+        return route.fulfill({ status: 400, json: { code, triesLeft: 3 } });
+      });
+      const panel = page.locator("#account-panel");
+      async function shot(name: string): Promise<void> {
+        await expect(panel).toHaveAttribute("aria-busy", "false");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await saveShot(page, `${dir}/${name}.png`, true);
+        await expectPalette(page, name);
+      }
+      async function open(name: string, path: string, stage = "", kind = "signup"): Promise<void> {
+        state = { stage, kind, username: stage ? "sample" : "", email: "sample@example.invalid", authenticated: name === "done", profilePrompt: name === "done" };
+        await page.goto(path);
+        await expect(panel.locator("h2")).toBeVisible();
+        await expect(page.locator("#auth-count")).toContainText("12,347");
+        if (stage === "google_username") await expect(panel.locator(".taken")).toBeVisible();
+        await shot(name);
+      }
+      await open("signin", "/signin");
+      await page.locator("#account-identifier").fill("sample");
+      await page.locator("#account-password").fill("example");
+      await panel.locator("[type=submit]").click();
+      await expect.poll(() => !!release).toBe(true);
+      await shot("signin-busy");
+      release?.();
+      release = undefined;
+      await expect(panel.locator(".account-message")).toContainText("don't match");
+      await shot("signin-error");
+      await open("signin-2fa", "/signin/factor", "login_factor", "login");
+      await open("forgot", "/reset-password", "", "reset");
+      await page.locator("#account-email").fill("sample@example.invalid");
+      await panel.locator("[type=submit]").click();
+      await expect.poll(() => !!release).toBe(true);
+      await shot("forgot-busy");
+      (release as (() => void) | undefined)?.();
+      await expect(panel.locator(".account-message")).toBeVisible();
+      await open("reset-code", "/reset-password/verify", "verify", "reset");
+      await open("reset-password", "/reset-password/reset_password", "reset_password", "reset");
+      await open("signup", "/signup");
+      await page.locator("#account-username").fill("sample");
+      await expect(panel.locator(".username-suggestions button")).toHaveCount(2);
+      await shot("taken");
+      await open("google", "/signup/google_username", "google_username", "google");
+      await open("details", "/signup/credentials", "credentials");
+      for (const [index, value] of ["abc", "alongphrase", "alongphraseofwords", "AlongPhraseOfWords7"].entries()) {
+        await page.locator("#account-password").fill(value);
+        await expect(panel.locator("form .filled")).toHaveCount(index + 1);
+        await shot("strength-" + (index + 1));
+      }
+      await open("code", "/signup/verify", "verify");
+      await expect(panel.getByText(/Resend in/)).toBeVisible();
+      for (let i = 1; i <= 6; i++) await page.getByLabel("Digit " + i).fill("0");
+      await panel.locator("[type=submit]").click();
+      await expect(panel.locator(".code-boxes [aria-invalid=true]")).toHaveCount(6);
+      await shot("wrong-code");
+      await open("twostep", "/signup/totp", "totp");
+      await panel.getByText("Set up authenticator").click();
+      await expect(panel.locator("canvas")).toBeVisible();
+      await shot("qr");
+      await open("recovery-empty", "/signup/recovery", "recovery");
+      await panel.getByText("Generate new recovery codes").click();
+      const finish = panel.getByText("Finish signup");
+      await expect(finish).toBeDisabled();
+      await shot("recovery");
+      await panel.locator("#recovery-saved").check();
+      await expect(finish).toBeEnabled();
+      await shot("saved");
+      await open("done", "/accounts/welcome");
+      if (theme === "dark") {
+        await reference(page, "auth");
+        for (const view of ["signin", "signin-error", "signin-2fa", "forgot", "reset-code", "reset-password", "signup", "google", "details", "code", "twostep", "recovery", "done"]) {
+          await page.goto("/reference#" + view);
+          await page.waitForTimeout(450);
+          await saveShot(page, `mock/${width}/${view}.png`, true);
+        }
+      }
+    });
+  }
+}
