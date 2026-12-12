@@ -277,7 +277,7 @@ export function renderLandingMain(
     <canvas class="field" id="field" aria-hidden="true"></canvas>
     <div class="glow" aria-hidden="true"></div>
     <div class="wrap hero-c">
-      <h1 id="landing-title"><span class="ln"><span>Tech jobs, straight</span></span><span class="ln"><span>from the source.</span></span></h1>
+      <h1 id="landing-title"><span class="ln"><span>Tech jobs, straight </span></span><span class="ln"><span>from the source.</span></span></h1>
       <p class="lede">We check company career sites through the day, merge the duplicates and rank every opening for your profile. Then you apply on the employer’s own site.</p>
       <div class="cta">
         <a class="btn pri" data-mag href="/signup"><span class="roll"><span data-t="Get my matches">Get my matches</span></span><span class="ico">${ARROW_SVG}${ARROW_SVG}</span></a>
