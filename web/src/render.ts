@@ -11,11 +11,11 @@ import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeL
 import { ownerDashboardMain } from "./admin.ts";
 import { jobReportForm, type AdminHeaderMeta } from "./admin-suite.ts";
 import type { OwnerView } from "./admin.ts";
+import { LANDING_HIRING_SYSTEMS, renderLandingMain } from "./landing.ts";
 import { ADMIN_CSS, COVERAGE_CSS, LANDING_CSS, SITE_CSS, TRACKER_CSS } from "./styles.ts";
 import { WAIT_TEMPLATE } from "./waiting.ts";
 import type { HomeStats } from "./stats.ts";
-import { visibleSavedJobs } from "./snapshot.ts";
-import { agoLabel, checkedAge, checkedLabel, formatIst, formatIstDate } from "./time.ts";
+import { agoLabel, checkedAge, checkedLabel, formatIst } from "./time.ts";
 import type { JobQuery, LiveJob, PreviewJob, PreviewSnapshot, QueryProblem, SnapshotMeta } from "./types.ts";
 
 /** D-060: shown under the privacy links on every page. */
@@ -104,6 +104,57 @@ function shell(options: {
   <meta property="og:type" content="website">${graph.url === "" ? "" : `
   <meta property="og:url" content="${escapeHtml(graph.url)}">`}`
     : "";
+  if (home) {
+    const landingHeader = `<header class="hd" id="hd">
+    <div class="wrap hd-in">
+      <a class="wordmark" href="/" aria-label="naukri24x7 home">naukri<span>24x7</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#how">How it works</a><a href="#features">Features</a><a href="#roles">Roles</a><a href="#faq">Questions</a><a href="/coverage">Coverage</a>
+      </nav>
+      <div class="hd-act">
+        <a class="lnk" href="${escapeHtml(signInHref)}">Sign in</a>
+        <a class="btn btn-sm pri" href="${escapeHtml(signUpHref)}"><span class="roll"><span data-t="Sign up">Sign up</span></span></a>
+        ${theme}
+        <details class="hd-menu" id="hdMenu">
+          <summary class="menu-b" id="menuB" aria-label="Open menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></summary>
+          <nav class="sheet" id="sheet" aria-label="Menu">
+            <a href="#how">How it works</a><a href="#features">Features</a><a href="#roles">Roles</a><a href="#faq">Questions</a><a href="/coverage">Coverage</a><a href="${escapeHtml(signInHref)}">Sign in</a>
+            ${theme}
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>`;
+    const landingFooter = `<footer class="ft" id="ft">
+    <div class="wrap ft-g">
+      <a class="wordmark" href="#top" aria-label="naukri24x7 top">naukri<span>24x7</span></a>
+      <nav aria-label="Footer"><a href="/jobs">Jobs</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a><a href="/privacy">Privacy</a><a href="/privacy#terms">Terms</a></nav>
+      <p class="footer-note">${FOOTER_DISCLAIMER}</p>
+    </div>
+    <div class="giant" id="giant" aria-hidden="true">naukri<b>24x7</b></div>
+  </footer>`;
+    return `<!DOCTYPE html>
+<html lang="en" data-theme="${options.chrome.theme}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="${themeColor}">
+  <meta name="robots" content="noindex">
+  ${openGraph}
+  <title>${escapeHtml(options.title)}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>${SITE_CSS}${LANDING_CSS}</style>
+</head>
+<body class="landing-page" id="top">
+  <a class="skip" href="#content">Skip to content</a>
+  ${landingHeader}
+  <main id="content" class="landing-main" tabindex="-1" data-catalog-refresh>
+    ${options.main}
+  </main>
+  ${landingFooter}
+</body>
+</html>`;
+  }
   return `<!DOCTYPE html>
 <html lang="en" data-theme="${options.chrome.theme}">
 <head>
@@ -168,186 +219,21 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
   </a>`;
 }
 
-/** The landing-page totals line (D-069, LJ-8): counts and catalog status, or the packaged snapshot's own numbers. */
-function catalogNote(stats: HomeStats, now: number): { text: string; title: string } {
-  if (stats.kind === "snapshot") return { text: "", title: "" };
-  const cached = stats.kind === "cached";
-  const { telemetry, activityAt, liveUntil, updatedAt } = stats.stats;
-  if (telemetry === "current" && liveUntil !== null && Date.parse(liveUntil) > now) {
-    return { text: "Live · scanning employers", title: "" };
-  }
-  if (telemetry === "current") {
-    if (activityAt !== null) {
-      return {
-        text: `${cached ? "Last known numbers, last catalog activity" : "Last catalog activity"} ${agoLabel(activityAt, now)}`,
-        title: formatIstDate(activityAt) ?? "",
-      };
-    }
-    return { text: cached ? "Last known numbers" : "Catalog activity is temporarily unavailable", title: "" };
-  }
-  if (updatedAt !== null) {
-    return {
-      text: `${cached ? "Last known numbers, updated" : "Updated"} ${agoLabel(updatedAt, now)}`,
-      title: formatIstDate(updatedAt) ?? "",
-    };
-  }
-  return { text: cached ? "Last known numbers" : "", title: "" };
-}
-
-function homeTotals(snapshot: PreviewSnapshot | null, stats: HomeStats, now: number): string {
-  if (stats.kind === "snapshot") {
-    const visible = snapshot ? visibleSavedJobs(snapshot, now) : [];
-    if (snapshot === null || visible.length === 0) {
-      return `<div><strong></strong><span data-catalog-jobs-label>Live job totals are temporarily unavailable.</span></div><div data-catalog-companies hidden><strong></strong></div><div class="meta" data-catalog-status hidden></div>`;
-    }
-    const companies = new Set(visible.map((job) => job.company)).size;
-    const dated = formatIstDate(snapshot.exportedAt);
-    return `<div><strong>${formatCount(visible.length)}</strong> <span data-catalog-jobs-label>jobs in the saved list${dated ? ` from ${escapeHtml(dated)}` : ""}</span></div>
-          <div data-catalog-companies><strong>${formatCount(companies)}</strong> companies</div>
-          <div class="meta" data-catalog-status hidden></div>`;
-  }
-  const note = catalogNote(stats, now);
-  const { activityAt, liveUntil, updatedAt, telemetry } = stats.stats;
-  const attrs = [
-    `data-catalog-telemetry="${telemetry}"`,
-    `data-catalog-cached="${stats.kind === "cached" ? "1" : "0"}"`,
-    `data-activity-at="${escapeHtml(activityAt ?? "")}"`,
-    `data-live-until="${escapeHtml(liveUntil ?? "")}"`,
-    `data-updated-at="${escapeHtml(updatedAt ?? "")}"`,
-    note.title ? `title="${escapeHtml(note.title)}"` : "",
-    note.text ? "" : "hidden",
-  ].filter(Boolean).join(" ");
-  return `<div><strong>${formatCount(stats.stats.jobs)}</strong> open jobs</div>
-          <div><strong>${formatCount(stats.stats.companies)}</strong> companies</div>
-          <div class="meta" data-catalog-status ${attrs}>${escapeHtml(note.text)}</div>`;
-}
-
-const HOME_ART = {
-  rings: `<div class="domain-ring domain-ring-software"><i></i><span>Software<br>&amp; IT</span></div>
-    <div class="domain-ring domain-ring-hardware"><i></i><span>Chips &amp;<br>Electronics</span></div>
-    <span class="ring-overlap">Both</span>`,
-  panels: `<div class="range-board">
-      <div class="range-scale"><span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span></div>
-      <div class="range-row"><span>Employer</span><div class="range-track"><i>4–7</i></div></div>
-      <div class="range-row"><span>Your search</span><div class="range-track"><i>5–6</i></div></div>
-    </div>
-    <span class="range-unknown">Experience not stated</span>`,
-} as const;
-
-function pairScene(
-  id: string,
-  label: string,
-  art: keyof typeof HOME_ART,
-  title: string,
-  lede: string,
-  cards: readonly (readonly [title: string, bodyHtml: string])[],
+export function renderHome(
+  snapshot: PreviewSnapshot | null,
+  chrome: Chrome,
+  stats: HomeStats,
+  now: number,
+  systems: readonly string[] = LANDING_HIRING_SYSTEMS,
 ): string {
-  const steps = cards.map(([name], index) =>
-    `<button type="button" data-phase="${index}" aria-pressed="${index === 0}" aria-controls="${id}-phase-${index}">${escapeHtml(name)}</button>`
-  ).join("");
-  const articles = cards.map(([name, bodyHtml], index) =>
-    `<article class="pair-card" id="${id}-phase-${index}"><h3>${escapeHtml(name)}</h3><p>${bodyHtml}</p></article>`
-  ).join("");
-  return `<section class="pair" id="${id}" aria-label="${label}">
-      <div class="pair-stage">
-        <div class="pair-grid">
-          <div class="pair-copy">
-            <h2 id="${id}-title">${escapeHtml(title)}</h2>
-            <p>${escapeHtml(lede)}</p>
-            <div class="pair-steps" role="group" aria-label="${label} phases" hidden>${steps}</div>
-          </div>
-          <div class="pair-visual">
-            <div class="scene-art scene-art-${art}" aria-hidden="true">${HOME_ART[art]}</div>
-            <div class="pair-cards" style="--phase-count:${cards.length}">${articles}</div>
-          </div>
-        </div>
-        <div class="pair-progress" aria-hidden="true"><i></i></div>
-      </div>
-    </section>`;
-}
-
-const HOME_PHASES = [
-  ["Collect", "We check employer career sites and hiring systems for openings. Here, two sources carry the same example embedded software role."],
-  ["Merge duplicates", "The two copies become one listing. We keep the employer’s own apply link."],
-  ["Match", "For you ranks jobs using your profile and search preferences. This example ranks first and gives a reason: C++ matches a skill on your profile."],
-] as const;
-
-const LISTING_SUBJECT = `<div class="listing-world" aria-hidden="true">
-  <div class="listing-orbit"></div>
-  <div class="listing-rank-stack"></div>
-  <div class="listing-source listing-source-career">
-    <span>Career site</span><strong>Firmware Developer</strong><i></i>
-  </div>
-  <div class="listing-source listing-source-ats">
-    <span>Hiring system</span><strong>Firmware Developer</strong><i></i>
-  </div>
-  <div class="listing-front" data-listing-subject>
-    <div class="listing-masthead">
-      <span class="listing-wordmark">naukri<b>24x7</b></span>
-      <span>Example listing</span>
-    </div>
-    <div class="listing-body">
-      <div class="listing-status">
-        <span data-listing-label="opening">Employer listing</span>
-        <span data-listing-label="collect">Same opening</span>
-        <span data-listing-label="merge">One listing</span>
-        <span data-listing-label="match">#1 in For you</span>
-      </div>
-      <strong class="listing-title">Firmware<br>Developer</strong>
-      <div class="listing-skills"><span>C++</span><span>Embedded systems</span></div>
-      <div class="listing-reason" data-listing-reason><strong>Why this job</strong><br>C++ matches a skill on your profile.</div>
-      <span class="listing-apply">Employer apply link&nbsp; ↗</span>
-    </div>
-  </div>
-</div>`;
-
-export function renderHome(snapshot: PreviewSnapshot | null, chrome: Chrome, stats: HomeStats, now: number): string {
-  const serve = pairScene("serve", "What we serve", "rings", "Software and chips.", "These are role groups, not degree rules. A job in both groups shows up in both lists.", [
-    ["Software & IT", "CSE and IT roles across company career pages."],
-    ["Chips & Electronics", "Hardware, silicon, and electronics roles."],
-  ]);
-  const years = pairScene("years", "Experience", "panels", "Years that overlap.", "A job matches when its stated years overlap the range you set. 7+ years is open at the top.", [
-    ["A stated range", "The endpoints count. A listing of 4–7 years matches a search from 5 to 6."],
-    ["Not stated", "Jobs with no stated range stay in the list unless you untick that box."],
-  ]);
-  const main = `<div class="listing-story">
-    <section class="home-hero" aria-labelledby="landing-title">
-      <div class="home-copy">
-        <h1 id="landing-title">Tech jobs in India. <span>Matched to you.</span></h1>
-        <p class="lede">We bring together listings from employer career sites. Sign in to see jobs matched to your profile, then apply on the employer’s site.</p>
-        <div class="actions">
-          <a class="btn primary" href="/signup">Sign up</a>
-          <a class="btn" href="/signin">Sign in</a>
-        </div>
-        <div class="stats" role="group" aria-label="Job catalog totals" data-catalog-refresh>
-          ${homeTotals(snapshot, stats, now)}
-        </div>
-      </div>
-    </section>
-    <div class="listing-track">
-      <div class="listing-stage">
-        ${LISTING_SUBJECT}
-        <div class="listing-controls" role="group" aria-label="How it works phases" hidden>
-          ${HOME_PHASES.map(([name], index) => `<button type="button" data-phase="${index}" aria-pressed="false" aria-controls="how-phase-${index}">${name}</button>`).join("")}
-        </div>
-      </div>
-    </div>
-    <section class="pair listing-steps" id="how" aria-label="How it works">
-      <h2 id="how-title">From employer sites to For you.</h2>
-      ${HOME_PHASES.map(([name, body], index) => `<article class="listing-step" id="how-phase-${index}"><h3>${name}</h3><p>${body}</p></article>`).join("")}
-    </section>
-    </div>
-    ${serve}
-    ${years}
-    <section class="peach" aria-labelledby="landing-close">
-      <h2 id="landing-close">Find the roles that fit.</h2>
-      <p>Browse the openings we’ve collected or see how they match your profile in For you.</p>
-      <div class="actions">
-        <a class="btn primary" href="/signup">Sign up</a>
-        <a class="btn" href="/signin">Sign in</a>
-      </div>
-    </section>`;
-  return shell({ title: "naukri24x7 — tech jobs in India", chrome, current: "home", snapshot: null, meta: null, main });
+  return shell({
+    title: "naukri24x7 — tech jobs in India",
+    chrome,
+    current: "home",
+    snapshot: null,
+    meta: null,
+    main: renderLandingMain(snapshot, stats, now, systems),
+  });
 }
 
 function checked(on: boolean): string {
@@ -820,7 +706,7 @@ const hiringSystemNames = new Map(Object.entries({
   smartrecruiters: "SmartRecruiters", workable: "Workable", workday: "Workday", zohorecruit: "Zoho Recruit",
 }));
 
-function hiringSystem(platform: string): string {
+export function hiringSystem(platform: string): string {
   return hiringSystemNames.get(platform) ?? platform;
 }
 

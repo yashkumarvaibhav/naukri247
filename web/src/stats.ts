@@ -167,9 +167,12 @@ export const CATALOG_REFRESH_SCRIPT = `(function(){
   var root=document.querySelector("[data-catalog-refresh]");
   if(!root)return;
   var status=root.querySelector("[data-catalog-status]");
+  var statusText=(status&&status.querySelector("[data-catalog-status-text]"))||status;
   var label=root.querySelector("[data-catalog-jobs-label]");
   var companiesLine=root.querySelector("[data-catalog-companies]");
   var counts=root.querySelectorAll("strong");
+  var jobsCount=root.querySelector("[data-catalog-jobs-count]")||counts[0];
+  var companiesCount=root.querySelector("[data-catalog-companies-count]")||counts[1];
   var gap=${CATALOG_GAP_MS}, every=${CATALOG_POLL_MS}, last=0, flip=0;
   var fmt=new Intl.NumberFormat("en-IN");
   function ago(iso,now){
@@ -197,31 +200,36 @@ export const CATALOG_REFRESH_SCRIPT = `(function(){
     return data.cached?"Last known numbers":"";
   }
   function whole(n){return typeof n==="number"&&n>=0&&n<=10000000&&Math.floor(n)===n;}
+  function setStatus(text){
+    if(!status||!statusText)return;
+    if(statusText.textContent!==text)statusText.textContent=text;
+    status.hidden=text==="";
+    status.classList.toggle("is-live",text==="Live · scanning employers");
+  }
   function paint(data){
     if(!data||data.unavailable)return;
-    if(whole(data.jobs)&&counts[0]){
+    if(whole(data.jobs)&&jobsCount){
       var jobs=fmt.format(data.jobs);
-      if(counts[0].textContent!==jobs)counts[0].textContent=jobs;
-      if(label)label.textContent="open jobs";
+      if(jobsCount.textContent!==jobs)jobsCount.textContent=jobs;
+      jobsCount.setAttribute("data-n",String(data.jobs));
+      if(label)label.textContent="open tech jobs";
       if(companiesLine){
         companiesLine.hidden=false;
-        if(companiesLine.textContent.indexOf("companies")<0)companiesLine.appendChild(document.createTextNode(" companies"));
+        if(companiesLine.textContent.indexOf("companies")<0)companiesLine.appendChild(document.createTextNode(" companies hiring"));
       }
     }
-    if(whole(data.companies)&&counts[1]&&counts[1].textContent!==fmt.format(data.companies))counts[1].textContent=fmt.format(data.companies);
+    if(whole(data.companies)&&companiesCount){
+      var comp=fmt.format(data.companies);
+      if(companiesCount.textContent!==comp)companiesCount.textContent=comp;
+      companiesCount.setAttribute("data-n",String(data.companies));
+    }
     if(!status)return;
     var now=Date.now();
-    var text=line(data,now);
-    if(status.textContent!==text)status.textContent=text;
-    status.hidden=text==="";
+    setStatus(line(data,now));
     if(flip)clearTimeout(flip);
     var live=typeof data.liveUntil==="string"?Date.parse(data.liveUntil):NaN;
     if(data.telemetry==="current"&&live>now){
-      flip=setTimeout(function(){
-        var next=line(data,Date.now());
-        if(status.textContent!==next)status.textContent=next;
-        status.hidden=next==="";
-      },Math.max(0,live-now+50));
+      flip=setTimeout(function(){setStatus(line(data,Date.now()));},Math.max(0,live-now+50));
     }
   }
   function pull(){

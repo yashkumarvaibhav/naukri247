@@ -13,11 +13,14 @@ import { catalogResponse, CATALOG_REFRESH_SCRIPT, edgeStatsStore, homeStats } fr
 import type { StatsStore } from "./stats.ts";
 import type { Live, LiveList } from "./live.ts";
 import type { JobQuery, LiveJob, PreviewJob } from "./types.ts";
+import { LANDING_HIRING_SYSTEMS, LANDING_SCRIPT } from "./landing.ts";
+import { checkedAge } from "./time.ts";
 import {
   CHECK_LIGHT_SVG,
   CHECK_SVG,
   FAVICON_SVG,
   escapeHtml,
+  hiringSystem,
   jobDocumentTitle,
   renderProfile,
   renderPrivacy,
@@ -230,189 +233,6 @@ const PAGE_SCRIPT = `(function(){
   }
 })();`;
 
-// Home is readable in flow before enhancement. One frame callback updates all scenes.
-const LANDING_MOTION = `(function(){
-  const home=document.querySelector(".landing-page");
-  const header=home.querySelector(".header");
-  const reduce=matchMedia("(prefers-reduced-motion: reduce)");
-  const desktop=matchMedia("(min-width: 1051px) and (min-height: 760px)");
-  const touch=matchMedia("(min-height: 650px)");
-  const clamp=value=>Math.min(1,Math.max(0,value));
-  const story=home.querySelector(".listing-story");
-  const world=story.querySelector(".listing-world");
-  const controls=story.querySelector(".listing-controls");
-  const steps=Array.from(story.querySelectorAll(".listing-step"));
-  const buttons=Array.from(controls.querySelectorAll("button"));
-  const labels=["opening","collect","merge","match"];
-  let listingProgress=-1;
-  const scenes=Array.from(home.querySelectorAll(".pair-stage"),stage=>{
-    const element=stage.closest(".pair");
-    return {
-      element,
-      stage,
-      copy:element.querySelector(".pair-copy"),
-      visual:element.querySelector(".pair-visual"),
-      art:element.querySelector(".scene-art"),
-      controls:element.querySelector(".pair-steps"),
-      buttons:Array.from(element.querySelectorAll("[data-phase]")),
-      cards:Array.from(element.querySelectorAll(".pair-card")),
-      progress:null,
-      phase:-1
-    };
-  });
-  let top=0;
-  let frame=0;
-  let needsLayout=true;
-  let firstLayout=true;
-  function configure(){
-    top=header.offsetHeight;
-    home.style.setProperty("--home-header",top+"px");
-    const mode=reduce.matches?"":desktop.matches?"desktop":touch.matches?"touch":"";
-    if(mode)story.dataset.listingMotion=mode;
-    else {
-      delete story.dataset.listingMotion;
-      delete world.dataset.phaseState;
-      world.removeAttribute("style");
-      listingProgress=-1;
-    }
-    controls.hidden=mode!=="desktop";
-    const anchor=location.hash.slice(1);
-    const anchored=firstLayout&&scenes.find(scene=>
-      scene.element.id===anchor&&Math.abs(scene.element.getBoundingClientRect().top-top)<90);
-    firstLayout=false;
-    const modes=scenes.map(scene=>{
-      if(reduce.matches)return "";
-      if(!desktop.matches)return "flow";
-      const stageStyle=getComputedStyle(scene.stage);
-      const padding=parseFloat(stageStyle.paddingTop)+parseFloat(stageStyle.paddingBottom);
-      const controlsHeight=scene.controls.hidden?scene.buttons.length*48+20:0;
-      const height=Math.max(scene.copy.offsetHeight+controlsHeight,scene.visual.offsetHeight)+padding+1;
-      return height<=innerHeight-top?"pinned":"flow";
-    });
-    scenes.forEach((scene,index)=>{
-      const mode=modes[index];
-      if(mode)scene.element.dataset.motion=mode;
-      else delete scene.element.dataset.motion;
-      scene.controls.hidden=mode!=="pinned";
-      if(!mode){
-        scene.progress=null;
-        scene.stage.style.removeProperty("--scene-progress");
-        scene.cards.forEach(card=>card.style.removeProperty("--card-reveal"));
-      }
-    });
-    if(anchored)anchored.element.scrollIntoView({behavior:"instant"});
-  }
-  function readingLine(){
-    const available=innerHeight-top;
-    return story.dataset.listingMotion==="desktop"
-      ? top+available*0.36
-      : top+Math.min(available*0.78,world.offsetHeight+48);
-  }
-  function readListing(){
-    if(!story.dataset.listingMotion)return -1;
-    const line=readingLine();
-    const positions=steps.map(step=>step.getBoundingClientRect().top);
-    // Arrive at each pose when its copy meets the reading line; use the
-    // preceding part of the scroll for the transformation in either direction.
-    return positions.reduce((progress,position,index)=>{
-      const distance=index===0?Math.min(410,innerHeight*0.46):positions[index]-positions[index-1];
-      return progress+clamp((line-position)/Math.max(1,distance)+1);
-    },0);
-  }
-  function drawListing(value){
-    const progress=Number(value.toFixed(3));
-    if(progress<0||progress===listingProgress)return;
-    listingProgress=progress;
-    const ease=x=>x*x*(3-2*x);
-    const gather=ease(clamp(progress));
-    const merge=ease(clamp(progress-1));
-    const rank=ease(clamp(progress-2));
-    world.style.setProperty("--listing-progress",String(progress));
-    world.style.setProperty("--gather",String(gather));
-    world.style.setProperty("--merge",String(merge));
-    world.style.setProperty("--rank",String(rank));
-    world.style.setProperty("--copies",String((0.83+gather*0.17)*(1-clamp((merge-0.58)/0.42))));
-    const phase=Math.min(3,Math.floor(progress+0.2));
-    if(world.dataset.phaseState===labels[phase])return;
-    world.dataset.phaseState=labels[phase];
-    buttons.forEach((button,index)=>button.setAttribute("aria-pressed",String(index+1===phase)));
-  }
-  function update(){
-    frame=0;
-    if(needsLayout){
-      needsLayout=false;
-      configure();
-    }
-    if(reduce.matches)return;
-    const listing=readListing();
-    const progress=scenes.map(scene=>{
-      if(scene.element.dataset.motion==="pinned"){
-        const bounds=scene.element.getBoundingClientRect();
-        return clamp((top-bounds.top)/Math.max(1,bounds.height-scene.stage.offsetHeight));
-      }
-      const art=scene.art.getBoundingClientRect();
-      return clamp((innerHeight-art.top)/Math.max(1,innerHeight-top+art.height*0.24));
-    });
-    drawListing(listing);
-    scenes.forEach((scene,index)=>{
-      const value=progress[index];
-      const p=Number(value.toFixed(3));
-      if(p===scene.progress)return;
-      scene.progress=p;
-      scene.stage.style.setProperty("--scene-progress",String(p));
-      const intervals=scene.cards.length-1;
-      scene.cards.forEach((card,phase)=>{
-        const reveal=phase===0?1:clamp((p*intervals-phase+0.88)/0.76);
-        card.style.setProperty("--card-reveal",String(reveal));
-      });
-      const phase=Math.min(intervals,Math.floor(p*intervals+0.18));
-      if(phase===scene.phase)return;
-      scene.phase=phase;
-      scene.buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(phase===i)));
-    });
-  }
-  function schedule(){
-    if(!frame)frame=requestAnimationFrame(update);
-  }
-  function resize(){
-    needsLayout=true;
-    schedule();
-  }
-  buttons.forEach((button,index)=>{
-    button.addEventListener("click",()=>{
-      if(story.dataset.listingMotion!=="desktop")return;
-      const target=steps[index].getBoundingClientRect().top;
-      window.scrollTo({top:scrollY+target-readingLine()+2,behavior:"smooth"});
-    });
-  });
-  scenes.forEach(scene=>scene.buttons.forEach((button,index)=>{
-    button.addEventListener("click",()=>{
-      if(scene.element.dataset.motion!=="pinned")return;
-      const bounds=scene.element.getBoundingClientRect();
-      const travel=bounds.height-scene.stage.offsetHeight;
-      const progress=0.025+0.945*index/(scene.buttons.length-1);
-      window.scrollTo({top:scrollY+bounds.top-top+travel*progress,behavior:"smooth"});
-    });
-  }));
-  scenes.forEach(scene=>scene.buttons.forEach((button,index)=>{
-    button.addEventListener("click",()=>{
-      if(scene.element.dataset.motion!=="pinned")return;
-      const bounds=scene.element.getBoundingClientRect();
-      const travel=bounds.height-scene.stage.offsetHeight;
-      const progress=0.025+0.945*index/(scene.buttons.length-1);
-      window.scrollTo({top:scrollY+bounds.top-top+travel*progress,behavior:"smooth"});
-    });
-  }));
-  window.addEventListener("scroll",schedule,{passive:true});
-  window.addEventListener("resize",resize,{passive:true});
-  reduce.addEventListener("change",resize);
-  desktop.addEventListener("change",resize);
-  touch.addEventListener("change",resize);
-  if("ResizeObserver" in window)new ResizeObserver(resize).observe(header);
-  document.fonts?.ready.then(resize);
-  requestAnimationFrame(schedule);
-})();`;
-
 function htmlResponse(body: string, status: number, cookies: string[] = [], fragment = false, nonce = htmlNonce()): Response {
   // The profile client is only needed where its root exists. A function replacer keeps "$" sequences in scripts literal.
   const profile = body.includes('id="profile-editor"') || body.includes('id="open-profile"') ? PROFILE_SCRIPT : "";
@@ -423,7 +243,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const reportScript = body.includes("data-report-job") || body.includes('class="jobs-shell"') ? REPORT_SCRIPT : "";
   const announcement = body.includes('class="adm-page"') ? "" : ANNOUNCEMENT_SCRIPT;
   const scripts = (body.includes('class="landing-page"')
-    ? PAGE_SCRIPT + LANDING_MOTION + catalog
+    ? PAGE_SCRIPT + LANDING_SCRIPT + catalog
     : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + ACCOUNT_SCRIPT + profile + tracker + adminScript + reportScript) + announcement;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
@@ -1013,8 +833,15 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
 
   if (path === "/") {
     const stamp = now();
-    const stats = await homeStats(request, env, accountFetch, statsStore, stamp);
-    return respond(renderHome(loaded.ok ? loaded.snapshot : null, chrome, stats, stamp), 200);
+    const [stats, cachedCov] = await Promise.all([
+      homeStats(request, env, accountFetch, statsStore, stamp),
+      coverageStore.get().catch(() => null),
+    ]);
+    const validCov = cachedCov && checkedAge(new Date(cachedCov.fetchedAt).toISOString(), stamp) === 0 ? cachedCov : null;
+    const systems = validCov
+      ? validCov.data.systems.filter((row) => row.boards > 0).map((row) => hiringSystem(row.platform))
+      : [];
+    return respond(renderHome(loaded.ok ? loaded.snapshot : null, chrome, stats, stamp, systems.length > 0 ? systems : LANDING_HIRING_SYSTEMS), 200);
   }
 
   if (!loaded.ok) {
