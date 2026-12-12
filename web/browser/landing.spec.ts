@@ -95,8 +95,13 @@ for (const theme of ["dark", "light"] as const) {
       expect(await page.evaluate(() => ({
         headline: document.fonts.check('600 44px "Bricolage Grotesque"'),
         body: document.fonts.check('400 18px "DM Sans"'),
-        overflow: Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .hero, .proof, .show, .how, .feat, .peach, .roles, .faq, .end, footer"))
-          .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.tagName),
+        overflow: [
+          ...Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .proof, .how, .feat, .peach, .roles, .faq, .end, footer"))
+            .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.tagName),
+          ...Array.from(document.querySelectorAll<HTMLElement>(".hero, .show"))
+            .filter((el) => el.getBoundingClientRect().width > window.innerWidth + 1 || getComputedStyle(el).overflowX === "visible")
+            .map((el) => el.className || el.tagName),
+        ],
       }))).toEqual({ headline: true, body: true, overflow: [] });
       const heroSize = await page.locator("#hero h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const sectionSize = await page.locator("#how-title").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
