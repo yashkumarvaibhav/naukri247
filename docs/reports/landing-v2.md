@@ -1,6 +1,31 @@
 # Landing v2 — D-173
 ## Progress
-- Follow-up from 1c0ef30 — drag click isolation, username edit and retry feedback, and expanded synthetic gallery implemented. CI and new gallery review pending.
+- Done — follow-up from 1c0ef30. Fixed drag click handling and username feedback, expanded the synthetic gallery and reviewed all 17 sheets.
+- Left — no outstanding requested change. No merge or release.
+- Runs — [web 48980216113](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216113) and [API 48980216179, attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216179/attempts/2) passed on `e64fade778337e9aaec001265909d8642990b631`. Only this report follows that SHA.
+- Assumptions — kept the approved 40 px phone heading. For states without a separate hash view, the sheets use the matching base screen as the reference. Light uses BRAND tokens. Browser checks ran on CI Chromium with emulated touch.
+
+## Follow-up verification
+
+- A mouse drag consumes only its pointer-generated click. A new press stops inertia. Both Playwright widths test a real drag, positive scroll, no navigation on release, then Enter, touch tap or a fresh click. Each verifies the exact sign-in URL and the account panel return path `/jobs?q=backend`. The offline case also requires the unavailable notice.
+- Username edits invalidate the timer and response generation immediately. Clearing removes stale status, errors and chips. Choosing a suggestion focuses the input and starts a new check. Submission invalidates pending reads. Field errors add a reference alongside the live description and correction removes the error reference. Tests include clearing during a request, out-of-order and post-submit replies, two rejected submissions and a held reply during the 250 ms debounce.
+- [Gallery 16618824480](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216113/artifacts/16618824480) contains 373 PNGs including references, 17 JPEG review sheets and two scroll recordings. Reviewed the PNGs through the comparison sheets. The feedback sheets cover checking, available, password mismatch, invalid name, weak password, enabled resend, wrong factor, account unavailable and service unavailable at 390 and 1440 in dark and light. The static hero sheets cover JS off and reduced motion at 390×844, 820×1180, 1366×768 and 1920×1080 in both themes. No new layout issue observed. The review compares layout and states, not pixel equality.
+- Web CI passed 164 unit tests and 54 browser tests in the preview batch. The home script measured 20,444 bytes raw and **7,396 bytes gzip**, plus 1,423 bytes gzip for catalog refresh. Cold mobile LCP samples were 928, 920, 900, 844 and 892 ms, median **900 ms** against 2,500 ms.
+- API attempt 1 returned 503 in MatchingJobsIntegrationTest.narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters. Rerunning unchanged passed 219 tests with zero skips or failures. Connected browser batches recorded 236 passed / 48 skipped and 212 passed / 12 skipped. The cause of the initial 503 was not established. No backend or workflow edits.
+- Earlier web run 48979409429 exposed the offline notice missing from the new test expectation. The next push superseded API run 48979409447.
+
+```sh
+git diff 1c0ef30 --check
+gh run watch 48980216113 --exit-status
+gh run watch 48980216179 --exit-status
+gh run rerun 48980216179 --failed
+gh run watch 48980216179 --exit-status
+gh run download 48980216113 -n naukri247-landing-v2-gallery-e64fade778337e9aaec001265909d8642990b631 -D /tmp/n247-e64fade
+gh run list -b task/landing-v2 --limit 2 --json databaseId,headSha,conclusion
+```
+
+## Original delivery through 1c0ef30
+
 - Done — U-1 and U-3 through U-6, traceability, connected checks and gallery review. Inherited commits through a255c1c remain intact.
 - Left — no implementation work planned. No merge or deployment authorized.
 - Runs — [web 48976663658](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663658) and [API 48976663703](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663703) passed on `5f8a47288c260f5ba818f56897dd4ec90ffded32`. The follow-up report commit is documentation only.
@@ -32,7 +57,7 @@
 
 The Worker retains server-rendered landing copy, aggregate polling, inline role art and self-hosted assets. The account count reads /home/catalog without credentials when the page opens. Missing totals leave the line empty. The four-part password meter is client-side guidance only. The code boxes retain paste, backspace and auto-advance. TOTP setup still requires the existing setup action. Recovery still requires acknowledgement before Finish signup. No backend, rate limit or session changes.
 
-## Evidence and reproduction
+## Original evidence and reproduction
 
 I ran the following commands from the worktree, using the corresponding IDs for earlier runs as well. All builds, suites, browser work and gallery generation ran in Actions.
 
@@ -52,6 +77,6 @@ gh run download 48976663658 -p 'naukri247-landing-v2-gallery-*' -D /tmp/n247-app
 - Web passed 164 unit tests, 44 browser checks, four additional checks and the performance gate. Home script 20,059 bytes raw and **7,316 bytes gzip**. Catalog refresh separately measures 1,423 bytes gzip.
 - Cold production Worker preview on loopback, no API, 360×800, 4× CPU throttling and 150 ms latency. LCP samples were 872, 880, 860, 884 and 844 ms. Median **872 ms**, below 2,500 ms. This is a lab result.
 - API build succeeded. Connected browser batches recorded 226 passed / 48 skipped and 206 passed / 12 skipped across the configured scenarios. The workflow also passed its production, refresh and outage gates. No workflow checks were removed.
-- [Final gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663658/artifacts/16618215835) contains 325 PNGs including references, 13 review sheets and 1440/390 WebM scroll recordings. Reviewed every PNG via the sheets, with selected originals opened separately. The sheets compare the local mock pages used by sizes.html with the Worker. The reference is dark only. The light theme follows BRAND. Tall element captures hide the fixed header to prevent it covering content. Full-page desktop stills include the pinned scroll distance. Separate phase shots show what fills it during scrolling.
+- [Original gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48976663658/artifacts/16618215835) contains 325 PNGs including references, 13 review sheets and 1440/390 WebM scroll recordings. Reviewed every PNG via the sheets, with selected originals opened separately. The sheets compare the local mock pages used by sizes.html with the Worker. The reference is dark only. The light theme follows BRAND. Tall element captures hide the fixed header to prevent it covering content. Full-page desktop stills include the pinned scroll distance. Separate phase shots show what fills it during scrolling.
 - Checked 390×844, 820×1180, 1366×768 and 1920×1080, both themes, full pages, hero, ring, totals, product, Collect, Merge, Match, Apply, features, band, roles, FAQ, close and footer. Also checked JS-off and reduced-motion heroes.
 - Checked both themes at 390 and 1440 for sign-in, failure, busy, challenge, forgot, reset code, new password, username, taken suggestions, Google onboarding, details, four meter levels, email verification, countdown, wrong code, optional setup, QR, recovery generation, unchecked and checked recovery, and profile choices. Synthetic images show layout only. Connected CI exercises the real isolated flows.
