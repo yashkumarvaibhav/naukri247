@@ -250,20 +250,34 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
   }
  }
  function clear(title,path){if(timer)clearInterval(timer);var heading=el("h2",title,{tabindex:"-1"});panel.replaceChildren(heading);decorate(path);panel.setAttribute("aria-busy","false");heading.focus({preventScroll:true});if(path)history.replaceState(null,"",path+(path.startsWith("/accounts")&&path!=="/accounts/welcome"?"":"?next="+encodeURIComponent(nextPath)));var accountLink=document.querySelector('.nav a[href="/signin"],.nav a[href="/accounts"]');if(accountLink&&state.adminOnly!==true){accountLink.setAttribute("href",state.authenticated?"/accounts":"/signin");accountLink.textContent=state.authenticated?"Account":"Sign in";}var signupLink=document.querySelector('.nav a[href="/signup"]');if(signupLink)signupLink.hidden=!!state.authenticated;document.querySelectorAll(".nav a[aria-current]").forEach(function(link){link.removeAttribute("aria-current");});var active=state.authenticated&&location.pathname.startsWith("/accounts")?"/accounts":location.pathname.startsWith("/signup")?"/signup":(location.pathname.startsWith("/signin")||location.pathname.startsWith("/reset-password"))?"/signin":null;if(active){var nav=document.querySelector('.nav a[href="'+active+'"]');if(nav)nav.setAttribute("aria-current","page");}}
- function status(text){var node=panel.querySelector(".account-message");if(!node){node=el("p","",{role:"status",class:"account-message"});panel.append(node);}node.textContent=text;
+ function clearFieldErrors(){
+  panel.querySelectorAll('[aria-describedby~="auth-error"]').forEach(function(field){
+   var ids=field.getAttribute("aria-describedby").split(/\s+/).filter(function(id){return id!=="auth-error";});
+   if(ids.length)field.setAttribute("aria-describedby",ids.join(" "));
+   else field.removeAttribute("aria-describedby");
+   field.removeAttribute("aria-invalid");
+  });
+ }
+ function status(text,code){var node=panel.querySelector(".account-message");if(!node){node=el("p","",{role:"status",class:"account-message"});panel.append(node);}node.textContent=text;
   if(panel.closest(".settings-page"))return;
+  clearFieldErrors();
   var ok=/^(Recovery codes copied|Password reset|If this email)/.test(text);
   node.classList.toggle("success",ok);
   if(ok)return;
   node.id="auth-error";
-  var selector=/^That code/.test(text)?".code-boxes input":/password/i.test(text)?"[name=password],[name=confirmation]":/username/i.test(text)?"[name=username]":/authenticator/i.test(text)?"[name=factor],[name=totp]":/full name/i.test(text)?"[name=fullname]":"";
+  var selector=code==="username_taken"||code==="invalid_username"?"[name=username]":/^That code/.test(text)?".code-boxes input":/password/i.test(text)?"[name=password],[name=confirmation]":/username/i.test(text)?"[name=username]":/authenticator/i.test(text)?"[name=factor],[name=totp]":/full name/i.test(text)?"[name=fullname]":"";
   if(selector)panel.querySelectorAll(selector).forEach(function(field){
-   field.setAttribute("aria-invalid","true");field.setAttribute("aria-describedby",node.id);
-   field.addEventListener("input",function(){field.removeAttribute("aria-invalid");field.removeAttribute("aria-describedby");},{once:true});
+   field.setAttribute("aria-invalid","true");
+   field.setAttribute("aria-describedby",((field.getAttribute("aria-describedby")||"")+" "+node.id).trim());
   });
   var form=panel.querySelector("form");
   if(form){form.before(node);if(!matchMedia("(prefers-reduced-motion: reduce)").matches)form.animate([{translate:"0"},{translate:"-6px"},{translate:"6px"},{translate:"0"}],280);}
  }
+ panel.addEventListener("input",function(event){
+  if(!event.target.matches('[aria-describedby~="auth-error"]'))return;
+  clearFieldErrors();
+  panel.querySelector("#auth-error")?.remove();
+ });
  function message(data){if(data.code==="invalid_code")return "That code doesn't match. You have "+(data.triesLeft||0)+" tries left.";if(data.code==="rate_limited"){var seconds=data.retryAfter||120;return "Too many tries. Please wait "+(seconds>=120?Math.ceil(seconds/60)+" minutes":seconds+" seconds")+" before trying again.";}return ({account_unavailable:"This account is unavailable right now. Please try again later.",current_password_invalid:"That current password didn't match. Try again.",step_up_required:"Verify it's you again to continue.",factor_required:"Two-step verification is on. Go back and use your authenticator or a recovery code.",setup_expired:"This setup has expired. Go back to start again.",username_confirmation:"Enter your username exactly as shown.",password_invalid:"That username/email and password don't match. Try again, or reset your password.",password_mismatch:"Those passwords don't match. Please enter them again.",weak_password:"Choose at least 10 characters and avoid common passwords. You can use a long phrase.",invalid_full_name:"Enter your full name (2–120 characters).",username_taken:"That username is taken. Try a suggestion or another one.",invalid_username:"Use 3–30 lowercase letters, numbers, dots, underscores or hyphens.",signup_unavailable:"We couldn't finish this signup. Sign in to an existing account or reset its password.",flow_expired:"This step has expired. Start again to continue securely.",claim_expired:"Your username reservation has expired. Start signup again.",wrong_step:"That step isn't available yet. Refresh to continue from your saved step.",invalid_factor:"That authenticator or recovery code didn't work. Try another code.",recovery_not_saved:"Confirm that you've saved your recovery codes before continuing.",reset_invalid:"We couldn't reset this account. Start password recovery again.",google_email_unverified:"Your Google account's email isn't verified, so we can't use it. Continue with email instead.",google_failed:"Google sign-in didn't finish. Try again, or sign in with your password.",google_unavailable:"Google sign-in isn't available right now. Try again later.",code_expired:"This code has expired. Request a new one below.",csrf:"This page has expired. Refresh it before trying again.",signed_out:"Your session has ended. Sign in again.",email_unavailable:"We couldn't send a code right now. Wait a minute and try again.",busy:"Sign-in is busy right now. Wait a moment and try again."})[data.code]||"We can't reach our servers right now. Please try again in a moment. Sign-in is needed to see jobs.";}
  async function api(path,data,method){try{var response=await fetch(path,{method:method||(data?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:data?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},body:data?JSON.stringify(data):undefined});var result=await response.json();if(result.csrf)csrf=result.csrf;return {ok:response.ok,data:result};}catch(e){return {ok:false,data:{code:"unavailable"}};}}
  function input(form,label,type,name,autocomplete){
@@ -318,8 +332,56 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  panel.append(form,el("p","or",{class:"account-divider"}));google();}
  function privacyNotice(){var notice=el("p","Creating an account means you accept our ",{class:"muted privacy-consent"});var ending=el("span","",{class:"privacy-ending"});ending.append(link("privacy notice","/privacy"),document.createTextNode("."));notice.append(ending);panel.append(notice);}
  function username(googleFlow){clear(googleFlow?"Finish your Google signup":"Choose your username",googleFlow?"/signup/google_username":"/signup/username");privacyNotice();panel.append(el("p","Your public name on naukri24x7. It can't be changed later."));var form=el("form");var field=input(form,"Username","text","username","username");field.minLength=3;field.maxLength=30;field.value=state.username||lastUsername||(state.suggestions||[])[0]||"";form.append(el("p","3–30 lowercase letters, numbers, dots, underscores or hyphens.",{class:"muted"}));var live=el("p","",{role:"status"});var suggestions=el("div","",{class:"username-suggestions"});form.append(live,suggestions);var name=null;if(googleFlow){name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";form.append(el("p","Google has verified your email. No extra password or email code is needed.",{class:"success auth-note"}));}
- live.id="username-check";field.setAttribute("aria-describedby",live.id);var sequence=0,delay;async function check(){var current=++sequence;if(!field.value){live.textContent="Choose a username to check availability.";return;}var result=await api("/api/auth/username?name="+encodeURIComponent(field.value));if(current!==sequence)return;live.textContent=result.ok?(result.data.available?"Available ✓":"That username is taken or isn't allowed."):message(result.data);field.setAttribute("aria-invalid",String(result.ok&&!result.data.available));live.className=result.ok?(result.data.available?"success":"taken"):"";suggestions.replaceChildren();if(result.ok)(result.data.suggestions||[]).forEach(function(value){suggestions.append(button(value,function(){field.value=value;check();},"btn tiny"));});}field.addEventListener("input",function(){clearTimeout(delay);delay=setTimeout(check,250);});check();
- submit(form,"Continue",async function(){lastUsername=field.value;var result=await api(googleFlow?"/api/auth/google/onboard":"/api/auth/signup/username",googleFlow?flowData({username:field.value,fullName:name.value}):{username:field.value});if(result.ok)update(result.data);else status(message(result.data));});panel.append(form);if(!googleFlow){panel.append(el("p","or",{class:"account-divider"}));google();}}
+ live.id="username-check";
+ field.setAttribute("aria-describedby",live.id);
+ var sequence=0,delay;
+ function invalidate(){
+  clearTimeout(delay);
+  sequence++;
+  suggestions.replaceChildren();
+  live.className="";
+  live.textContent="";
+  field.removeAttribute("aria-invalid");
+ }
+ function changed(immediate){
+  invalidate();
+  var value=field.value,current=sequence;
+  if(!value){live.textContent="Choose a username to check availability.";return;}
+  live.textContent="Checking…";
+  async function check(){
+   var result=await api("/api/auth/username?name="+encodeURIComponent(value));
+   if(current!==sequence||field.value!==value||!field.isConnected)return;
+   if(!result.ok){
+    live.textContent=message(result.data);
+    if(result.data.code==="invalid_username"||result.data.code==="username_taken"){
+     field.setAttribute("aria-invalid","true");live.className="taken";
+    }
+    return;
+   }
+   var available=result.data.available;
+   live.textContent=available?"Available ✓":"That username is taken or isn't allowed.";
+   field.setAttribute("aria-invalid",String(!available));
+   live.className=available?"success":"taken";
+   if(!available)(result.data.suggestions||[]).forEach(function(value){
+    suggestions.append(button(value,function(){
+     field.value=value;field.focus();field.dispatchEvent(new Event("input",{bubbles:true}));
+    },"btn tiny"));
+   });
+  }
+  if(immediate)check();else delay=setTimeout(check,250);
+ }
+ field.addEventListener("input",function(){changed(false);});
+ changed(true);
+ submit(form,"Continue",async function(){
+  clearFieldErrors();panel.querySelector("#auth-error")?.remove();
+  invalidate();
+  var submitted=sequence;
+  lastUsername=field.value;
+  var result=await api(googleFlow?"/api/auth/google/onboard":"/api/auth/signup/username",googleFlow?flowData({username:field.value,fullName:name.value}):{username:field.value});
+  if(result.ok)update(result.data);
+  else if(submitted===sequence&&field.isConnected)status(message(result.data),result.data.code);
+ });
+ panel.append(form);if(!googleFlow){panel.append(el("p","or",{class:"account-divider"}));google();}}
  function credentials(){clear("Create your account","/signup/credentials");panel.append(el("p","@"+state.username,{class:"account-handle"}));var form=el("form");var name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";var email=input(form,"Email address","email","email","email");email.value=state.email||"";var password=input(form,"Password","password","password","new-password");password.minLength=10;var confirmation=input(form,"Confirm password","password","confirmation","new-password");confirmation.minLength=10;form.append(el("p","Use at least 10 characters. No special mix of symbols is required.",{class:"muted"}));submit(form,"Send verification code",async function(){if(password.value!==confirmation.value){password.value="";confirmation.value="";status(message({code:"password_mismatch"}));return;}var result=await api("/api/auth/signup/credentials",flowData({fullName:name.value,email:email.value,password:password.value,confirmation:confirmation.value}));password.value="";confirmation.value="";if(result.ok||result.data.stage==="verify"){update(result.data);if(!result.ok)status(message(result.data));}else status(message(result.data));});panel.append(form,el("p","By continuing, you agree to use naukri24x7 responsibly. We'll use your email to verify your account.",{class:"muted consent"}));panel.querySelector("h2").before(button("Back to username",async function(){var result=await api("/api/auth/flow/cancel",flowData());if(result.ok){state={};username(false);}else status(message(result.data));},"text-button"));}
  function verification(){clear("Verify your email",state.kind==="reset"?"/reset-password/verify":"/signup/verify");panel.append(el("p","If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes."),el("p",state.email,{class:"account-email mono"}));var form=el("form");form.append(el("label","6-digit code",{id:"code-label"}));var boxes=el("div","",{class:"code-boxes",role:"group","aria-labelledby":"code-label","data-sensitive":""});var fields=[];
  for(var i=0;i<6;i++){(function(index){var digit=el("input","",{type:"text",inputmode:"numeric",pattern:"[0-9]",maxlength:"1",required:"","aria-label":"Digit "+(index+1),autocomplete:index===0?"one-time-code":"off"});fields.push(digit);boxes.append(digit);digit.addEventListener("input",function(){digit.value=digit.value.replace(/[^0-9]/g,"").slice(-1);if(digit.value&&index<5)fields[index+1].focus();});digit.addEventListener("keydown",function(e){if(e.key==="Backspace"&&!digit.value&&index>0)fields[index-1].focus();});digit.addEventListener("paste",function(e){var value=e.clipboardData.getData("text").trim();if(/^[0-9]{6}$/.test(value)){e.preventDefault();value.split("").forEach(function(char,j){fields[j].value=char;});fields[5].focus();}});})(i);}form.append(boxes);submit(form,"Verify email",async function(){var result=await api("/api/auth/flow/verify",flowData({code:fields.map(function(field){return field.value;}).join("")}));fields.forEach(function(field){field.value="";});if(result.ok)update(result.data);else{status(message(result.data));if(result.data.code==="code_expired"){var renewed=await api("/api/auth/flow/resend",flowData());if(renewed.ok){resendAt=Date.now()+60000;status("This code has expired. We've sent you a new one.");}else status(message(renewed.data));}}});panel.append(form);
