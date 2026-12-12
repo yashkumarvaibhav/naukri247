@@ -24,7 +24,7 @@ test("sample cold mobile homepage LCP in the production Worker", async ({ browse
       await session.send("Network.emulateNetworkConditions", network);
       const response = await page.goto("/");
       expect(response?.status()).toBe(200);
-      await expect(page.getByRole("group", { name: "Job catalog totals" })).toHaveText("Live job totals are temporarily unavailable.");
+      await expect(page.getByRole("group", { name: "Job catalog totals" })).toContainText("Live job totals are temporarily unavailable.");
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

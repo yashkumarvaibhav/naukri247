@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import test from "node:test";
 import { handleRequest } from "./http.ts";
+import { LANDING_SCRIPT } from "./landing.ts";
 import { loadPreview } from "./snapshot.ts";
 import { CATALOG_REFRESH_SCRIPT, edgeStatsStore, memoryStatsStore, parseStats, STATS_TTL_MS } from "./stats.ts";
 
@@ -26,16 +28,16 @@ async function home(upstream: typeof fetch, store = memoryStatsStore(), at = T0,
 }
 const down = () => new Response("{}", { status: 503 });
 function hero(html: string): string {
-  const start = html.indexOf('class="stats"');
-  const end = html.indexOf('class="listing-track"');
+  const start = html.indexOf('id="hero"');
+  const end = html.indexOf('id="marq"');
   return start >= 0 && end > start ? html.slice(start, end) : html;
 }
 
 test("home shows live numbers and 'updated X ago', not 'snapshot'; the API gets the gateway key and no cookie", async () => {
   const seen: Seen[] = [];
   const html = await home(api(seen, () => Response.json(BODY)), memoryStatsStore(), T0, "naukri247_theme=dark");
-  assert.match(html, /<strong>12,345<\/strong> open jobs/);
-  assert.match(html, /<strong>678<\/strong> companies/);
+  assert.match(html, /<strong[^>]*>12,345<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
+  assert.match(html, /<strong[^>]*>678<\/strong> <span>companies hiring<\/span>/);
   assert.match(html, /Updated 2 hours ago/);
   assert.doesNotMatch(html, /in this snapshot/);
   assert.deepEqual(seen.map((item) => item.url), ["https://api.test/api/stats"]);
@@ -64,12 +66,12 @@ test("numbers are cached briefly, then refreshed", async () => {
 
 test("unknown catalog freshness leaves live and cached totals without an age", async () => {
   const html = await home(api([], () => Response.json({ ...BODY, updatedAt: null })), memoryStatsStore(), T0);
-  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.match(html, /<strong[^>]*>12,345<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
   assert.doesNotMatch(hero(html), /data-stats-updated|just now|Updated /);
   const store = memoryStatsStore();
   await home(api([], () => Response.json({ ...BODY, updatedAt: null })), store, T0);
   const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
-  assert.match(hero(cached), /Last known numbers<\/div>/);
+  assert.match(hero(cached), /Last known numbers<\/span>/);
   assert.doesNotMatch(hero(cached), /data-stats-updated|just now|Updated /);
 });
 
@@ -92,11 +94,11 @@ test("the new Worker ignores listing dates from the legacy totals cache", async 
   const seen: Seen[] = [];
   const html = await home(api(seen, () => Response.json({ ...BODY, updatedAt: null })), store);
   assert.equal(seen.length, 1);
-  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.match(html, /<strong[^>]*>12,345<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
   assert.doesNotMatch(html, /data-stats-updated/);
   assert.equal(entries.size, 2);
   const cached = await home(api([], down), store, T0 + STATS_TTL_MS + 1000);
-  assert.match(cached, /Last known numbers<\/div>/);
+  assert.match(cached, /Last known numbers<\/span>/);
   assert.doesNotMatch(cached, /data-stats-updated/);
 });
 
@@ -104,7 +106,7 @@ test("API down: last cached numbers with their time; never an error or blank", a
   const store = memoryStatsStore();
   await home(api([], () => Response.json(BODY)), store, T0);
   const html = await home(api([], down), store, T0 + 3 * 3600_000);
-  assert.match(html, /<strong>12,345<\/strong> open jobs/);
+  assert.match(html, /<strong[^>]*>12,345<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
   assert.match(html, /Last known numbers, updated 5 hours ago/);
   const thrown = await home((async () => { throw new Error("offline"); }) as typeof fetch, store, T0 + 3 * 3600_000);
   assert.match(thrown, /Last known numbers/);
@@ -114,10 +116,10 @@ test("API down and nothing cached: the packaged snapshot's own numbers, dated", 
   for (const bad of [down, () => Response.json({ jobs: "many" }), () => new Response("<html>", { headers: { "content-type": "text/html" } })]) {
     const html = await home(api([], bad));
     const savedJobs = snapshot.ok ? snapshot.snapshot.jobs.length : 0;
-    assert.match(html, new RegExp(`<strong>${savedJobs}</strong> <span data-catalog-jobs-label>jobs in the saved list from \\d{4}-\\d{2}-\\d{2}</span>`));
+    assert.match(html, new RegExp(`<strong[^>]*>${savedJobs}</strong> <span data-catalog-jobs-label>jobs in the saved list from \\d{4}-\\d{2}-\\d{2}</span>`));
     assert.match(html, /data-catalog-refresh/);
     assert.doesNotMatch(html, /in this snapshot/);
-    assert.doesNotMatch(hero(html), /open jobs/);
+    assert.doesNotMatch(hero(html), /open tech jobs/);
   }
 });
 
@@ -133,8 +135,8 @@ test("a missing fallback catalog still shows live totals or a calm unavailable s
     const response = await handleRequest(new Request("https://preview.local/"), { ok: false }, env, api([], answer), memoryStatsStore(), () => T0);
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /href="\/signup">Sign up/);
-    assert.match(html, answer === down ? /Live job totals are temporarily unavailable/ : /<strong>12,345<\/strong> open jobs/);
+    assert.match(html, /href="\/signup">/);
+    assert.match(html, answer === down ? /Live job totals are temporarily unavailable/ : /<strong[^>]*>12,345<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
     assert.doesNotMatch(html, /Job list unavailable/);
   }
 });
@@ -233,8 +235,18 @@ test("a legacy payload stays legacy on an edge hit and after the API drops", asy
   }
 });
 
-test("render.ts holds no hand-written job counts", () => {
-  const source = readFileSync(new URL("./render.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /in this snapshot/);
-  assert.doesNotMatch(source, /\b\d{1,3},\d{3}\b/);
+test("render.ts and landing.ts hold no hand-written job counts", () => {
+  for (const file of ["./render.ts", "./landing.ts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /in this snapshot/);
+    assert.doesNotMatch(source, /\b\d{1,3},\d{3}\b/);
+  }
+});
+
+test("home script stays small when gzipped", () => {
+  const rawBytes = Buffer.byteLength(LANDING_SCRIPT, "utf8");
+  const gzipBytes = gzipSync(LANDING_SCRIPT).byteLength;
+  const catalogGzipBytes = gzipSync(CATALOG_REFRESH_SCRIPT).byteLength;
+  console.log(JSON.stringify({ homeScriptRawBytes: rawBytes, homeScriptGzipBytes: gzipBytes, catalogScriptGzipBytes: catalogGzipBytes }));
+  assert.ok(gzipBytes < 8192, `home script gzip ${gzipBytes} >= 8192`);
 });

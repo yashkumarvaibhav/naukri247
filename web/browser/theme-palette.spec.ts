@@ -165,8 +165,13 @@ async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
 
 async function useTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   if (await page.locator("html").getAttribute("data-theme") !== theme) {
+    const toggle = page.locator('form[action="/theme"] button[name="theme"]:visible').first();
+    if (await toggle.count() === 0) {
+      const menuBtn = page.locator("#menuB");
+      if (await menuBtn.isVisible()) await menuBtn.click();
+    }
     const stored = page.waitForResponse((response) => new URL(response.url()).pathname === "/theme" && response.request().method() === "POST");
-    await page.getByRole("button", { name: /theme/i }).click();
+    await page.locator('form[action="/theme"] button[name="theme"]:visible').first().click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     expect((await stored).status()).toBe(204);
   }
@@ -256,16 +261,24 @@ async function expectPalette(page: Page, label: string): Promise<void> {
     const themeColor = document.querySelector('meta[name="theme-color"]')?.getAttribute("content")?.toLowerCase();
     if (themeColor !== expected.bg) problems.push(`theme-color ${themeColor} not ${expected.bg}`);
     checkText(document.body, 4.5, "body");
-    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .home-hero h1 span, .concept-title, .pair-copy > p, .pair-card h3, .pair-card > h3 + p, .pair-index, .peach h2, .peach p, .text-button, .account-panel, .job-panel, .description, footer")) {
-      if (element.closest("a, button")) continue;
+    for (const element of document.querySelectorAll(".muted, .lede, .meta, .kicker, .hint, .chip, .footer-note, .live, .ring-note, .jc .src, .jc h3, .jc .jm, .jc .tag, .stats strong, .stats span, .proof-p, .show-c p, .ticks li, .fy .co, .fy .ti, .fy .me, .pn h4, .pn ul, .pn .ab, .steps p, .bx p, .yr-o, .peach h2, .peach p, .rc-b h3, .rc-b p, .rc-go, details summary, details p, .end p, .ft nav a, .text-button, .account-panel, .job-panel, .description, footer")) {
+      if (element.closest("a, button") && !element.matches(".rc-b h3, .rc-b p, .rc-go, .ft nav a, .fy .co, .fy .ti, .fy .me")) continue;
       checkText(element, 4.5, element.className || element.tagName);
     }
     const word = document.querySelector(".wordmark");
     const mark = document.querySelector(".wordmark span");
     if (word) checkText(word, 4.5, "wordmark");
     if (mark) checkText(mark, 4.5, "wordmark accent");
-    for (const element of document.querySelectorAll("a:not(.btn)")) checkText(element, 4.5, "link");
-    for (const element of document.querySelectorAll(".btn.primary")) checkText(element, 4.5, element.className || "control");
+    for (const element of document.querySelectorAll("a:not(.btn):not(.rc):not(.wordmark):not(.giant)")) checkText(element, 4.5, "link");
+    for (const element of document.querySelectorAll(".btn.primary, .btn.pri, .btn.gho, .btn.dk")) checkText(element, 4.5, element.className || "control");
+    for (const element of document.querySelectorAll(".landing-page .btn.gho, .landing-page .arw, .landing-page .sw, .landing-page .menu-b")) {
+      if (!shown(element)) continue;
+      const border = parse(getComputedStyle(element).borderTopColor);
+      if (border) {
+        const edge = ratio([border[0], border[1], border[2]], outside(element));
+        if (edge < 3) problems.push(`${element.className} border ${edge.toFixed(2)} < 3`);
+      }
+    }
     for (const element of document.querySelectorAll('input[type="text"], input[type="search"], input[type="password"], input[type="email"], input[type="number"], textarea')) {
       if (!shown(element)) continue;
       checkText(element, 4.5, "field");
@@ -312,17 +325,20 @@ async function expectPalette(page: Page, label: string): Promise<void> {
       }
     }
     probe.remove();
-    const focus = document.querySelector('button[name="theme"]');
-    if (focus instanceof HTMLElement) {
+    const focus = document.querySelector('form[action="/theme"] button[name="theme"]:not([hidden])');
+    const visibleFocus = Array.from(document.querySelectorAll<HTMLElement>('button[name="theme"], #menuB')).find((el) => shown(el));
+    if (visibleFocus) {
       const focusWithRing = HTMLElement.prototype.focus as (this: HTMLElement, options?: { preventScroll?: boolean; focusVisible?: boolean }) => void;
-      focusWithRing.call(focus, { preventScroll: true, focusVisible: true });
-      const outline = parse(getComputedStyle(focus).outlineColor);
-      const width = Number.parseFloat(getComputedStyle(focus).outlineWidth);
+      focusWithRing.call(visibleFocus, { preventScroll: true, focusVisible: true });
+      const outline = parse(getComputedStyle(visibleFocus).outlineColor);
+      const width = Number.parseFloat(getComputedStyle(visibleFocus).outlineWidth);
       if (!outline || width < 2) problems.push("focus outline missing");
       else {
-        const score = ratio([outline[0], outline[1], outline[2]], outside(focus));
+        const score = ratio([outline[0], outline[1], outline[2]], outside(visibleFocus));
         if (score < 3) problems.push(`focus outline ${score.toFixed(2)} < 3`);
       }
+    } else if (focus) {
+      problems.push("visible focus target missing");
     }
     return problems;
   });

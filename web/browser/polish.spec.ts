@@ -10,7 +10,7 @@ const ORIGIN = "http://127.0.0.1:4173";
 async function capture(page: Page, info: TestInfo, label: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(
-    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .home-hero, .pair, .deck, .concept, .peach",
+    "html, body, .browse, .results, .filters-rail, .filters fieldset, .job-panel, .job-panel-scroll, .profile-panel, .profile-app, .hero, .proof, .show, .how, .feat, .peach, .roles, .faq, .end",
   )).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth).map((el) => el.className || el.tagName));
   expect(overflow, label).toEqual([]);
   const path = info.outputPath(`polish-${label}-${page.viewportSize()!.width}.png`);
@@ -90,11 +90,11 @@ test("Jobs with a panel, saved Profile and home fit in both themes", async ({ pa
         await landing.goto("/");
         await expect(landing.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(landing.locator("main .kicker")).toHaveCount(0);
-        const hero = landing.locator(".home-hero h1");
+        const hero = landing.locator("#hero h1");
         expect(await hero.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(72);
-        await expect(landing.locator(".home-hero .lede")).toHaveCSS("font-size", "18px");
-        await expect(landing.locator(".pair-card h3 + p").first()).toHaveCSS("font-size", "18px");
-        await expect(landing.locator(".pair")).toHaveCount(3);
+        await expect(landing.locator("#hero .lede")).toHaveCSS("font-size", width < 600 ? "17px" : "18px");
+        await expect(landing.locator("#features .bx p").first()).toHaveCSS("font-size", "17px");
+        await expect(landing.locator("#how-title")).toBeVisible();
         await capture(landing, info, "home-" + theme);
       }
     }

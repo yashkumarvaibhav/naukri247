@@ -189,21 +189,26 @@ test("the public home renders its explanation and entry links on the first reque
   assert.equal(response.status, 200);
   assert.equal(response.headers.has("set-cookie"), false);
   const html = await response.text();
-  assert.match(html, /<h1 id="landing-title">Tech jobs in India\. <span>Matched to you\.<\/span><\/h1>/);
-  assert.match(html, /Sign in to see jobs matched to your profile, then apply on the employer’s site/);
-  assert.match(html, /href="\/signup">Sign up/);
-  assert.match(html, /href="\/signin">Sign in/);
-  assert.match(html, /href="\/#serve">What we serve/);
-  assert.match(html, /href="\/#how">How it works/);
-  assert.match(html, /href="\/#years">Experience/);
+  assert.match(html, /<h1 id="landing-title"><span class="ln"><span>Tech jobs, straight<\/span><\/span><span class="ln"><span>from the source\.<\/span><\/span><\/h1>/);
+  assert.match(html, /We check company career sites through the day, merge the duplicates and rank every opening for your profile\. Then you apply on the employer’s own site\./);
+  assert.match(html, /href="\/signup"><span class="roll"><span data-t="Get my matches">Get my matches<\/span><\/span>/);
+  assert.match(html, /href="\/signin"/);
+  assert.match(html, /href="#how">How it works/);
+  assert.match(html, /href="#features">Features/);
+  assert.match(html, /href="#roles">Roles/);
+  assert.match(html, /href="#faq">Questions/);
   assert.match(html, /href="\/coverage">Coverage/);
-  assert.match(html, /data-listing-subject[\s\S]*scene-art-rings[\s\S]*scene-art-panels/);
-  assert.match(html, /<h2 id="serve-title">Software and chips\.<\/h2>/);
-  assert.match(html, /<h2 id="how-title">From employer sites to For you\.<\/h2>/);
-  assert.match(html, /<h2 id="years-title">Years that overlap\.<\/h2>/);
-  assert.match(html, /<h3>Collect<\/h3>[\s\S]*<h3>Merge duplicates<\/h3>[\s\S]*<h3>Match<\/h3>/);
-  assert.doesNotMatch(html, /class="intro"|class="card"|Every tech job|Every career page|all tech jobs|daily digest/i);
-  assert.doesNotMatch(html, /Platform Engineer|Sr Software Engineer|Bengaluru|Hyderabad|Cisco/);
+  assert.match(html, /id="ring"[\s\S]*id="marq"[\s\S]*id="win"[\s\S]*id="hstage"[\s\S]*id="chip"[\s\S]*id="car"/);
+  assert.match(html, /<h2 id="product-title">Your list, ranked\. With reasons\.<\/h2>/);
+  assert.match(html, /<h2 id="how-title">From career page to your list\.<\/h2>/);
+  assert.match(html, /<h2 id="features-title"[^>]*>Small things that save you hours\.<\/h2>/);
+  assert.match(html, /<h2 id="peach-title">Software, and chips\.<\/h2>/);
+  assert.match(html, /<h2 id="roles-title">Search by role, skill or city\.<\/h2>/);
+  assert.match(html, /<h2 id="faq-title">Questions, answered\.<\/h2>/);
+  assert.match(html, /<h3>Collect<\/h3>[\s\S]*<h3>Merge<\/h3>[\s\S]*<h3>Match<\/h3>[\s\S]*<h3>Apply<\/h3>/);
+  assert.match(html, /href="\/jobs\?q=backend"/);
+  assert.doesNotMatch(html, /class="intro"|class="card"|Every tech job|Every career page|all tech jobs/i);
+  assert.doesNotMatch(html, /PayPal|Cisco|BlackRock|Pure Storage|PhonePe|Razorpay|Sr Software Engineer|Platform Engineer|Firmware Engineer|Site Reliability Engineer/);
 });
 
 test("home with an unverified session stays public and never queries individual jobs", async () => {
@@ -220,7 +225,7 @@ test("home with an unverified session stays public and never queries individual 
     assert.equal(response.status, 200);
     assert.deepEqual(calls, ["/api/auth/me", "/api/stats"]);
     const html = await response.text();
-    assert.match(html, /<strong>7<\/strong> open jobs/);
+    assert.match(html, /<strong[^>]*>7<\/strong> <span data-catalog-jobs-label>open tech jobs<\/span>/);
     assert.doesNotMatch(html, /private-job-marker|forged-or-stale|id="header-signout"|data-stats-updated/);
   }
 });
@@ -1297,7 +1302,7 @@ test("D-051 display name stays in every page title and header, including unavail
   assert.match(icon, />24x7<\/text>/);
 });
 
- test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account settings/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|What we serve|How it works|Experience/);}});
+ test("signed-in home redirects to jobs and app chrome has no marketing or auth links",async()=>{const home=await get("/");assert.equal(home.status,303);assert.equal(home.headers.get("location"),"/jobs");for(const path of ["/jobs","/profile","/accounts","/privacy"]){const html=await text(await get(path));const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));assert.match(header,/href="\/jobs">naukri/);assert.match(header,/Account settings/);assert.match(header,/id="header-signout"/);assert.doesNotMatch(header,/Sign in|Sign up|How it works|Features|Roles|Questions/);}});
 
 test("D-072 black and orange tokens, theme-color and favicon", async () => {
   const dark = await text(await anonymousHome());

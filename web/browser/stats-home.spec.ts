@@ -12,12 +12,13 @@ test("home shows live totals and the latest catalog activity", async ({ page, co
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
-  await expect(stats).toContainText("24 open jobs");
-  await expect(stats.locator("div").nth(1)).toContainText(/^\d+ companies$/);
-  await expect(stats).toContainText(/Last catalog activity/);
-  await expect(stats).not.toContainText("Live · scanning employers");
-  await expect(stats).not.toContainText("Updated ");
-  await expect(stats).not.toContainText("snapshot");
+  const status = page.locator("[data-catalog-status]");
+  await expect(stats).toContainText("24 open tech jobs");
+  await expect(stats.locator("div").nth(1)).toContainText(/^\d+ companies hiring$/);
+  await expect(status).toContainText(/Last catalog activity/);
+  await expect(status).not.toContainText("Live · scanning employers");
+  await expect(status).not.toContainText("Updated ");
+  await expect(status).not.toContainText("snapshot");
   await expect(page.locator("main")).not.toContainText("Sr Software Engineer");
   await expect(page.locator("main")).not.toContainText("PayPal");
   // The browser can't read the stats route: the Worker calls it internally.
@@ -39,14 +40,15 @@ test("an open homepage follows a lease and clears it without another fetch", asy
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
-  await expect(stats).toContainText(/Last catalog activity/);
+  const status = page.locator("[data-catalog-status]");
+  await expect(status).toContainText(/Last catalog activity/);
   await page.clock.fastForward(30_000);
-  await expect(stats).toContainText("Live · scanning employers");
-  await expect(stats).toContainText("25 open jobs");
+  await expect(status).toContainText("Live · scanning employers");
+  await expect(stats).toContainText("25 open tech jobs");
   expect(hits).toBe(1);
   await page.clock.fastForward(30_000);
-  await expect(stats).toContainText("Last catalog activity just now");
-  await expect(stats).not.toContainText("Live · scanning employers");
+  await expect(status).toContainText("Last catalog activity just now");
+  await expect(status).not.toContainText("Live · scanning employers");
   expect(hits).toBe(2);
 });
 
@@ -69,11 +71,11 @@ test("a lease timestamp ends the badge while the catalog response is still fresh
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   await page.clock.fastForward(30_000);
-  await expect(page.locator(".stats")).toContainText("Live · scanning employers");
+  await expect(page.locator("[data-catalog-status]")).toContainText("Live · scanning employers");
   expect(hits).toBe(1);
   await page.clock.fastForward(15_000);
-  await expect(page.locator(".stats")).toContainText("Last catalog activity 10 minutes ago");
-  await expect(page.locator(".stats")).not.toContainText("Live · scanning employers");
+  await expect(page.locator("[data-catalog-status]")).toContainText("Last catalog activity 10 minutes ago");
+  await expect(page.locator("[data-catalog-status]")).not.toContainText("Live · scanning employers");
   expect(hits).toBe(1);
 });
 
@@ -105,8 +107,8 @@ test("a hidden homepage does not poll, and a legacy payload does not say Live", 
   await expect.poll(() => hits).toBe(1);
   legacy = true;
   await page.clock.fastForward(30_000);
-  await expect(page.locator(".stats")).toContainText("Updated 2 hours ago");
-  await expect(page.locator(".stats")).not.toContainText("Live · scanning employers");
+  await expect(page.locator("[data-catalog-status]")).toContainText("Updated 2 hours ago");
+  await expect(page.locator("[data-catalog-status]")).not.toContainText("Live · scanning employers");
 });
 
 test("a failed catalog refresh leaves the open homepage calm", async ({ page, context }) => {
@@ -116,8 +118,8 @@ test("a failed catalog refresh leaves the open homepage calm", async ({ page, co
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   await page.clock.fastForward(30_000);
-  await expect(page.locator("h1")).toContainText("Tech jobs in India");
-  await expect(page.locator(".stats")).toContainText("open jobs");
+  await expect(page.locator("h1")).toContainText("Tech jobs, straight");
+  await expect(page.locator(".stats")).toContainText("open tech jobs");
   await expect(page.locator("body")).not.toContainText("This page didn't load");
 });
 
@@ -127,10 +129,11 @@ test("home totals fall back to the dated packaged snapshot when stats are unavai
   await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const stats = page.locator(".stats");
+  const status = page.locator("[data-catalog-status]");
   await expect(stats).toContainText(/\d[\d,]* jobs in the saved list from \d{4}-\d{2}-\d{2}/);
   await expect(stats).not.toContainText("snapshot");
   await expect(page.locator("[data-catalog-refresh]")).toHaveCount(1);
-  await expect(stats).not.toContainText("Live · scanning employers");
+  await expect(status).not.toContainText("Live · scanning employers");
   await expect(page.locator("main")).not.toContainText("Failed");
   await page.route("**/home/catalog", (route) => route.fulfill({
     status: 200,
@@ -142,8 +145,8 @@ test("home totals fall back to the dated packaged snapshot when stats are unavai
     }),
   }));
   await page.clock.fastForward(30_000);
-  await expect(stats).toContainText("Live · scanning employers");
-  await expect(stats).toContainText("40 open jobs");
+  await expect(status).toContainText("Live · scanning employers");
+  await expect(stats).toContainText("40 open tech jobs");
   await expect(stats).not.toContainText("saved list");
 });
 
@@ -165,16 +168,17 @@ test("a cold homepage recovers through the worker when a stored lease is live", 
     await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
     await page.goto("/");
     const stats = page.locator(".stats");
+    const status = page.locator("[data-catalog-status]");
     await expect(stats).toContainText(/jobs in the saved list from \d{4}-\d{2}-\d{2}/);
-    await expect(stats).not.toContainText("Live · scanning employers");
+    await expect(status).not.toContainText("Live · scanning employers");
     crawlerSql("GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api");
     revoked = false;
     crawlerSql(`INSERT INTO jobs.catalog_leases (run_id, expires_at) VALUES ('${storedLease}', clock_timestamp() + interval '50 seconds')`);
-    await expect(stats).toContainText("Live · scanning employers", { timeout: 45_000 });
-    await expect(stats).toContainText("open jobs");
+    await expect(status).toContainText("Live · scanning employers", { timeout: 45_000 });
+    await expect(stats).toContainText("open tech jobs");
     await expect(stats).not.toContainText("saved list");
-    await expect(stats).not.toContainText("Live · scanning employers", { timeout: 30_000 });
-    await expect(stats).toContainText(/Last catalog activity/);
+    await expect(status).not.toContainText("Live · scanning employers", { timeout: 30_000 });
+    await expect(status).toContainText(/Last catalog activity/);
   } finally {
     if (revoked) crawlerSql("GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api");
     if (process.env.CI_BROWSER_CRAWLER_URL) crawlerSql(`DELETE FROM jobs.catalog_leases WHERE run_id = '${storedLease}'`);

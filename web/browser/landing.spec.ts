@@ -3,54 +3,78 @@ import type { Page } from "@playwright/test";
 
 const origin = "http://127.0.0.1:4173";
 
-async function expectStory(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tech jobs in India. Matched to you.");
-  await expect(page.locator(".home-hero .lede")).toContainText(/employer career sites.*jobs matched to your profile.*apply on the employer’s site/);
-  const serve = page.getByRole("region", { name: "What we serve" });
-  await expect(serve.getByRole("heading", { level: 2 })).toHaveText("Software and chips.");
-  await expect(serve.getByRole("heading", { level: 3 })).toHaveText(["Software & IT", "Chips & Electronics"]);
-  const flow = page.getByRole("region", { name: "How it works" });
-  await expect(flow.getByRole("heading", { level: 2 })).toHaveText("From employer sites to For you.");
-  await expect(flow.getByRole("heading", { level: 3 })).toHaveText(["Collect", "Merge duplicates", "Match"]);
-  const years = page.getByRole("region", { name: "Experience" });
-  await expect(years.getByRole("heading", { level: 2 })).toHaveText("Years that overlap.");
-  await expect(years.getByRole("heading", { level: 3 })).toHaveText(["A stated range", "Not stated"]);
-  await expect(page.locator(".scene-art")).toHaveCount(2);
+async function expectLandingSections(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tech jobs, straight from the source.");
+  await expect(page.locator("#hero .lede")).toContainText(/company career sites.*merge the duplicates.*rank every opening.*employer’s own site/);
+  await expect(page.locator("#ring .jc")).toHaveCount(18);
+  await expect(page.locator(".proof .stats strong")).toHaveCount(3);
+  await expect(page.locator("#marq > span")).toHaveCount(26);
+  await expect(page.locator("#product-title")).toHaveText("Your list, ranked. With reasons.");
+  await expect(page.locator("#list .fy")).toHaveCount(5);
+  await expect(page.locator("#how-title")).toHaveText("From career page to your list.");
+  await expect(page.locator("#steps li")).toHaveCount(4);
+  await expect(page.locator("#features-title")).toHaveText("Small things that save you hours.");
+  await expect(page.locator("#features .bx")).toHaveCount(6);
+  await expect(page.locator("#peach-title")).toHaveText("Software, and chips.");
+  await expect(page.locator("#roles-title")).toHaveText("Search by role, skill or city.");
+  await expect(page.locator("#car .rc")).toHaveCount(12);
+  await expect(page.locator("#faq-title")).toHaveText("Questions, answered.");
+  await expect(page.locator("#faq details")).toHaveCount(6);
+  await expect(page.locator("#landing-close")).toHaveText("Your next role is already posted.");
   await expect(page.locator(".intro, main a.card, main .cards")).toHaveCount(0);
-  await expect(page.locator("main")).not.toContainText(/every tech job|every career page|all tech jobs|daily digest/i);
+  await expect(page.locator("main")).not.toContainText(/PayPal|Cisco|BlackRock|Sr Software Engineer|Platform Engineer|Firmware Engineer|Site Reliability Engineer|every tech job|every career page|all tech jobs/i);
 }
 
-test("home explains the product and the entry paths in the first viewport", async ({ page }, info) => {
+test("home explains the product and entry paths in the first viewport", async ({ page }, info) => {
   if (info.project.name === "mobile-360") await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/");
-  await expectStory(page);
-  const coverage = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Coverage" });
-  const signUp = page.locator(".home-hero").getByRole("link", { name: "Sign up" });
-  const signIn = page.locator(".home-hero").getByRole("link", { name: "Sign in" });
-  for (const control of [coverage, signUp, signIn, page.locator(".home-hero .lede")]) {
+  await expectLandingSections(page);
+  const desktop = info.project.name === "desktop-1280";
+  const signUpHero = page.locator("#hero").getByRole("link", { name: "Get my matches" });
+  const seeHow = page.locator("#hero").getByRole("link", { name: "See how it works" });
+  for (const control of [signUpHero, seeHow, page.locator("#hero .lede")]) {
     await expect(control).toBeInViewport({ ratio: 1 });
   }
-  const tall = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 240);
-  expect(tall).toBe(true);
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "How it works" }).click();
+  if (desktop) {
+    await expect(page.locator("#hd").getByRole("link", { name: "Coverage" })).toBeInViewport({ ratio: 1 });
+    await page.locator("#hd").getByRole("link", { name: "How it works" }).click();
+  } else {
+    await page.locator("#menuB").click();
+    await expect(page.locator("#sheet")).toBeVisible();
+    await page.locator("#sheet").getByRole("link", { name: "How it works" }).click();
+    await expect(page.locator("#sheet")).toBeHidden();
+  }
   await expect(page.locator("#how-title")).toBeInViewport();
+
   await page.goto("/");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(signUp).toBeFocused();
+  await expect(signUpHero).toBeFocused();
   const connected = process.env.NAUKRI247_ACCOUNT_CI === "1";
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: connected ? "Choose your username" : "Sign-in is taking a break", exact: true })).toBeVisible();
   await expect(page).toHaveURL(connected ? /\/signup\/username\?next=%2Fjobs$/ : /\/signup$/);
+
   await page.goto("/");
-  await signIn.click();
+  if (desktop) {
+    await page.locator("#hd").getByRole("link", { name: "Sign in" }).click();
+  } else {
+    await page.locator("#menuB").click();
+    await page.locator("#sheet").getByRole("link", { name: "Sign in" }).click();
+  }
   await expect(page.getByRole("heading", { name: connected ? "Sign in" : "Sign-in is taking a break", exact: true })).toBeVisible();
   await expect(page).toHaveURL(connected ? /\/signin\?next=%2Fjobs$/ : /\/signin$/);
+
   await page.goto("/");
-  await coverage.click();
+  if (desktop) {
+    await page.locator("#hd").getByRole("link", { name: "Coverage" }).click();
+  } else {
+    await page.locator("#menuB").click();
+    await page.locator("#sheet").getByRole("link", { name: "Coverage" }).click();
+  }
   await expect(page).toHaveURL(/\/coverage$/);
 });
 
@@ -64,33 +88,33 @@ for (const theme of ["dark", "light"] as const) {
         if (new URL(request.url()).origin !== origin) external.push(request.url());
       });
       await page.goto("/");
-      await expectStory(page);
+      await expectLandingSections(page);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await page.evaluate(() => document.fonts.ready);
       const desktop = info.project.name === "desktop-1280";
       expect(await page.evaluate(() => ({
-        headline: document.fonts.check('500 44px "Bricolage Grotesque"'),
+        headline: document.fonts.check('600 44px "Bricolage Grotesque"'),
         body: document.fonts.check('400 18px "DM Sans"'),
-        overflow: Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .home-hero, .pair, .pair-visual, .pair-card, .listing-story, .listing-steps, .peach"))
+        overflow: Array.from(document.querySelectorAll<HTMLElement>("html, body, header, .hero, .proof, .show, .how, .feat, .peach, .roles, .faq, .end, footer"))
           .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.tagName),
       }))).toEqual({ headline: true, body: true, overflow: [] });
-      const heroSize = await page.locator(".home-hero h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      const heroSize = await page.locator("#hero h1").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const sectionSize = await page.locator("#how-title").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       if (desktop) {
-        expect(heroSize).toBeGreaterThanOrEqual(64);
-        expect(sectionSize).toBeGreaterThanOrEqual(48);
+        expect(heroSize).toBeGreaterThanOrEqual(60);
+        expect(heroSize).toBeLessThanOrEqual(72);
+        expect(sectionSize).toBeGreaterThanOrEqual(40);
+        expect(sectionSize).toBeLessThanOrEqual(52);
       } else {
-        expect(heroSize).toBeGreaterThanOrEqual(44);
-        expect(sectionSize).toBeGreaterThanOrEqual(36);
-        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(1400);
+        expect(heroSize).toBeGreaterThanOrEqual(40);
+        expect(heroSize).toBeLessThanOrEqual(72);
+        expect(sectionSize).toBeGreaterThanOrEqual(34);
+        expect(sectionSize).toBeLessThanOrEqual(52);
       }
-      await expect(page.locator(".scene-art-rings")).toBeVisible();
       if (motion === "reduce") {
-        await expectStaticStory(page);
+        await expectStaticHow(page);
       } else {
-        await expect(page.locator(".pair[data-motion]")).toHaveCount(2);
-        await expect(page.locator(".listing-story")).toHaveAttribute("data-listing-motion", desktop ? "desktop" : "touch");
-        await expect(page.locator(".pair-stage").first()).toHaveCSS("position", desktop ? "sticky" : "relative");
+        await expect(page.locator(".how-pin")).toHaveCSS("position", desktop ? "sticky" : "relative");
       }
       expect(external).toEqual([]);
       await page.screenshot({
@@ -102,7 +126,18 @@ for (const theme of ["dark", "light"] as const) {
   }
 }
 
-test("home is static and keeps native navigation and theme with JavaScript disabled", async ({ browser }, info) => {
+async function expectStaticHow(page: Page): Promise<void> {
+  await expect(page.locator(".how-pin")).toHaveCSS("position", "relative");
+  await expect(page.locator("#hstage")).toHaveAttribute("data-how-phase", "match");
+  await expect(page.locator("#hc1")).toHaveCSS("opacity", "1");
+  await expect(page.locator("#hlist")).toHaveCSS("opacity", "1");
+  for (const step of await page.locator("#steps li").all()) {
+    await expect(step).toBeVisible();
+    await expect(step).toHaveCSS("opacity", "1");
+  }
+}
+
+test("home is static and keeps native navigation, FAQ, and theme with JavaScript disabled", async ({ browser }, info) => {
   const mobile = info.project.name === "mobile-360";
   const context = await browser.newContext({
     baseURL: origin, javaScriptEnabled: false, reducedMotion: "no-preference",
@@ -112,13 +147,20 @@ test("home is static and keeps native navigation and theme with JavaScript disab
     await onlyLoopback(context);
     const page = await context.newPage();
     await page.goto("/");
-    await expectStory(page);
-    await expectStaticStory(page);
-    const light = page.getByRole("button", { name: "Light theme" });
-    if (mobile) await light.tap();
-    else await light.click();
+    await expectLandingSections(page);
+    await expectStaticHow(page);
+    await expect(page.locator("#pane")).toContainText("Firmware Developer");
+    if (mobile) {
+      await page.locator("#menuB").tap();
+      const light = page.locator("#sheet").getByRole("button", { name: "Light theme" });
+      await light.tap();
+    } else {
+      await page.locator(".hd-act > form").getByRole("button", { name: "Light theme" }).click();
+    }
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    const signUp = page.locator(".home-hero").getByRole("link", { name: "Sign up" });
+    await page.locator("#faq summary").nth(1).click();
+    await expect(page.locator("#faq details").nth(1)).toHaveAttribute("open", "");
+    const signUp = page.locator("#hero").getByRole("link", { name: "Get my matches" });
     if (mobile) await signUp.tap();
     else await signUp.click();
     await expect(page).toHaveURL(/\/signup$/);
@@ -128,148 +170,58 @@ test("home is static and keeps native navigation and theme with JavaScript disab
   }
 });
 
-async function expectStaticStory(page: Page): Promise<void> {
-  await expect(page.locator(".pair-steps:visible, .listing-controls:visible")).toHaveCount(0);
-  await expect(page.locator(".listing-stage, .listing-track").filter({ visible: true })).toHaveCount(2);
-  await expect(page.locator(".listing-step")).toHaveCount(3);
-  for (const step of await page.locator(".listing-step").all()) await expect(step).toBeVisible();
-  await expect(page.locator(".listing-steps")).toContainText("C++ matches a skill on your profile");
-  for (const stage of await page.locator(".pair-stage").all()) {
-    await expect(stage).toHaveCSS("position", "relative");
-  }
-  for (const card of await page.locator(".pair-card").all()) {
-    await expect(card).toBeVisible();
-    await expect(card).toHaveCSS("opacity", "1");
-    await expect(card).toHaveCSS("transform", "none");
-  }
-}
-
-test("scroll drives the pinned stages and phase controls work with mouse and keyboard", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop-1280", "Pinned scenes use the roomy desktop viewport.");
+test("product window, how-it-works stage, feature demos and role carousel respond to input", async ({ page }, info) => {
+  const desktop = info.project.name === "desktop-1280";
   await page.goto("/");
-  await expect(page.locator(".pair[data-motion=pinned]")).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
-  const header = await page.locator(".header").evaluate((element) => element.getBoundingClientRect().height);
-  for (const [id, art] of [["serve", ".domain-ring i"], ["years", ".range-board"]] as const) {
-    const scene = page.locator("#" + id);
-    const stage = scene.locator(".pair-stage");
-    const changedArt = scene.locator(art).first();
-    const firstReveal = scene.locator(".pair-card").nth(1);
-    const progress = () => stage.evaluate((el) => Number(el.style.getPropertyValue("--scene-progress")));
-    await scene.evaluate((element, top) => window.scrollBy({
-      top: element.getBoundingClientRect().top - top, behavior: "instant",
-    }), header);
-    await expect.poll(progress).toBeLessThan(0.02);
-    await expect(firstReveal).toHaveCSS("opacity", "0");
-    const startArt = await changedArt.evaluate((el) => getComputedStyle(el).transform);
-    await page.mouse.move(1240, 730);
-    await page.mouse.wheel(0, 420);
-    await expect.poll(progress).toBeGreaterThan(0.45);
-    await expect.poll(() => stage.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(Math.round(header));
-    await expect.poll(() => firstReveal.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.65);
-    await expect(firstReveal).toBeInViewport();
-    await expect(changedArt).not.toHaveCSS("transform", startArt);
-    await page.mouse.wheel(0, -420);
-    await expect.poll(progress).toBeLessThan(0.03);
-    await expect(firstReveal).toHaveCSS("opacity", "0");
+
+  // Product window card selection + narrow container hiding detail pane
+  await page.locator('#list .fy[data-i="1"]').click();
+  await expect(page.locator("#pane h4")).toHaveText("Embedded Software Engineer");
+  if (!desktop) {
+    await expect(page.locator("#pane")).toBeHidden();
+  } else {
+    await expect(page.locator("#pane")).toBeVisible();
   }
-});
 
-test("one desktop listing travels from the opening through Collect, Merge and Match", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop-1280", "Desktop presentation and phase controls.");
-  await page.goto("/");
-  await expect(page.locator(".listing-story")).toHaveAttribute("data-listing-motion", "desktop");
-  await page.evaluate(() => document.fonts.ready);
-  const world = page.locator(".listing-world");
-  const sheet = world.locator("[data-listing-subject]");
-  const transform = () => sheet.evaluate((element) => getComputedStyle(element).transform);
-  const atOpening = await transform();
-  const sameSheet = await sheet.elementHandle();
-  await expect(sheet).toBeInViewport();
-  await expect(world).toHaveAttribute("data-phase-state", "opening");
-  await page.locator('nav a[href="/#how"]').click();
-  await expect(world).toHaveAttribute("data-phase-state", "collect");
-  await expect.poll(transform).not.toBe(atOpening);
-  await expect(sheet).toBeInViewport();
-  await expect(world.locator('[data-listing-label="collect"]')).toBeVisible();
-  await expect(world.locator(".listing-source").first()).toHaveCSS("opacity", "1");
-
-  const controls = page.getByRole("group", { name: "How it works phases" });
-  const merge = controls.getByRole("button", { name: "Merge duplicates" });
-  await merge.click();
-  await expect(merge).toHaveAttribute("aria-pressed", "true");
-  await expect(world.locator(".listing-source").last()).toHaveCSS("opacity", "0");
-  await expect(world.locator('[data-listing-label="merge"]')).toBeVisible();
-  const match = controls.getByRole("button", { name: "Match" });
-  await match.focus();
-  await page.keyboard.press("Enter");
-  await expect(match).toHaveAttribute("aria-pressed", "true");
-  await expect(match).toBeFocused();
-  await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", "1");
-  await expect(world.locator("[data-listing-reason]")).toBeInViewport();
-  await expect(world.locator("[data-listing-reason]")).toContainText("C++ matches a skill on your profile");
-
-  await page.mouse.move(1150, 620);
-  await page.mouse.wheel(0, -500);
-  await expect(world).toHaveAttribute("data-phase-state", "merge");
-  await expect(world.locator("[data-listing-reason]")).toHaveCSS("opacity", "0");
-  await controls.getByRole("button", { name: "Collect", exact: true }).click();
-  await expect(world).toHaveAttribute("data-phase-state", "collect");
-  await expect(world.locator(".listing-source").first()).toHaveCSS("opacity", "1");
-  // At the settled Collect pose the illustration must keep both source labels inside its clip.
-  expect(await world.evaluate((stage) => {
-    const bounds = stage.getBoundingClientRect();
-    return Array.from(stage.querySelectorAll(".listing-source > span, .listing-source > strong")).every((label) => {
-      const rect = label.getBoundingClientRect();
-      return rect.left >= bounds.left && rect.right <= bounds.right;
-    });
-  })).toBe(true);
-  expect(await sameSheet.evaluate((element) => element === document.querySelector("[data-listing-subject]"))).toBe(true);
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expectStaticStory(page);
-  await expect.poll(transform).toBe(atOpening);
-});
-
-test("the narrow layout moves its illustration during document scroll and keeps the cards readable", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile-360", "Mobile scenes use document flow.");
-  await page.goto("/#serve");
-  const serve = page.locator("#serve");
-  await expect(serve).toHaveAttribute("data-motion", "flow");
-  const stage = serve.locator(".pair-stage");
-  await expect(stage).toHaveCSS("position", "relative");
-  await expect(serve.locator(".pair-steps")).toBeHidden();
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  const ring = serve.locator(".domain-ring i").first();
-  await expect.poll(() => stage.evaluate((el) => Number(el.style.getPropertyValue("--scene-progress")))).toBe(0);
-  const start = await ring.evaluate((el) => getComputedStyle(el).transform);
-  await serve.locator(".scene-art").scrollIntoViewIfNeeded();
-  await expect.poll(() => stage.evaluate((el) => Number(el.style.getPropertyValue("--scene-progress")))).toBeGreaterThan(0.15);
-  await expect(ring).not.toHaveCSS("transform", start);
-  await expect(serve.locator(".pair-card").last()).toHaveCSS("opacity", "1");
-});
-
-test("the phone keeps the opening listing through the touch layout and reverses its states", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile-360", "360 px composition.");
-  await page.goto("/");
-  const story = page.locator(".listing-story");
-  await expect(story).toHaveAttribute("data-listing-motion", "touch");
-  await expect(story.locator(".listing-track")).toHaveCSS("position", "sticky");
-  await expect(story.locator(".listing-controls")).toBeHidden();
-  const world = story.locator(".listing-world");
-  await expect(world).toHaveAttribute("data-phase-state", "opening");
-  await expect(story.locator("[data-listing-subject]")).toBeInViewport();
-  for (const [index, phase] of [[0, "collect"], [1, "merge"], [2, "match"], [1, "merge"], [0, "collect"]] as const) {
-    await page.locator("#how-phase-" + index).evaluate((step) => {
-      const world = document.querySelector(".listing-world")!.getBoundingClientRect();
-      const header = document.querySelector(".header")!.getBoundingClientRect().height;
-      window.scrollBy({ top: step.getBoundingClientRect().top - world.height - header - 44, behavior: "instant" });
-    });
-    await expect(world).toHaveAttribute("data-phase-state", phase);
-    await expect(story.locator("[data-listing-subject]")).toBeInViewport();
-    await expect(page.locator("#how-phase-" + index + " p")).toBeInViewport();
-    const reasonOpacity = () => world.locator("[data-listing-reason]").evaluate((element) => Number(getComputedStyle(element).opacity));
-    if (phase === "match") await expect.poll(reasonOpacity).toBeGreaterThan(0.99);
-    else await expect.poll(reasonOpacity).toBeLessThan(0.01);
+  // How it works: desktop scroll pinning + step buttons; mobile tap
+  const stage = page.locator("#hstage");
+  if (desktop) {
+    await page.locator("#how").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+    await expect(stage).toHaveAttribute("data-how-phase", "collect");
+    await page.locator('#steps li[data-step="1"] .step-btn').click();
+    await expect(stage).toHaveAttribute("data-how-phase", "merge");
+    await page.locator('#steps li[data-step="2"] .step-btn').focus();
+    await page.keyboard.press("Enter");
+    await expect(stage).toHaveAttribute("data-how-phase", "match");
+    await page.locator('#steps li[data-step="3"] .step-btn').click();
+    await expect(stage).toHaveAttribute("data-how-phase", "apply");
+  } else {
+    await page.locator('#steps li[data-step="1"] .step-btn').click();
+    await expect(stage).toHaveAttribute("data-how-phase", "merge");
+    await page.locator('#steps li[data-step="3"] .step-btn').click();
+    await expect(stage).toHaveAttribute("data-how-phase", "apply");
   }
+
+  // Features: fresher switch + two-thumb range overlap
+  const sw = page.locator("#sw");
+  await sw.scrollIntoViewIfNeeded();
+  const initial = await sw.getAttribute("aria-checked");
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", initial === "true" ? "false" : "true");
+  await page.locator("#y1").fill("8");
+  await page.locator("#y2").fill("9");
+  await expect(page.locator("#yo")).toContainText("doesn’t overlap 4–7");
+
+  // Roles carousel: arrow buttons/keys and /jobs?q= return path
+  const car = page.locator("#car");
+  await car.scrollIntoViewIfNeeded();
+  if (desktop) {
+    await page.locator("#next").click();
+    await expect.poll(() => car.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  }
+  await car.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.locator('#car a[href="/jobs?q=backend"]').click();
+  await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%3Fq%3Dbackend/);
 });
