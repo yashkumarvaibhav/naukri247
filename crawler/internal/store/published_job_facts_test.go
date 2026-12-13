@@ -111,7 +111,7 @@ func TestPublishedJobFacts(t *testing.T) {
 		"foreign_pay", "suggested_min", "suggested_max", "suggested_label",
 		"employer_numeric_experience", "experience_months_min", "experience_months_max",
 		"published_work_mode", "work_mode_from_description",
-		"fresher_friendly", "fresher_reason", "last_checked_at",
+		"fresher_friendly", "fresher_reason", "last_checked_at", "fresher_tier",
 	}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("columns %v", columns)
@@ -163,6 +163,42 @@ func TestPublishedJobFacts(t *testing.T) {
 			!samePtr(got.sugMin, tc.sugMin) || !samePtr(got.sugMax, tc.sugMax) || got.label != tc.label {
 			t.Fatalf("%s: got exp %v %v pay %v %v %q %q stipend %v %v %q foreign %q suggested %v %v %q",
 				tc.title, got.expMin, got.expMax, got.payMin, got.payMax, got.unit, got.basis, got.stipMin, got.stipMax, got.stipUnit, got.foreign, got.sugMin, got.sugMax, got.label)
+		}
+	}
+
+	for _, tc := range []struct {
+		title, reason, tier string
+		years, months       any
+	}{
+		{"Intern", "internship", "fresher", nil, nil},
+		{"Apprentice", "apprenticeship", "fresher", nil, nil},
+		{"No experience", "no_experience_required", "fresher", nil, nil},
+		{"Welcome", "freshers_can_apply", "fresher", nil, nil},
+		{"Graduate", "graduate_eligibility", "fresher", nil, nil},
+		{"Entry", "entry_level_eligibility", "fresher", nil, nil},
+		{"Batch", "eligible_batch", "fresher", nil, nil},
+		{"Graduate Engineer", "early_career_title", "fresher", nil, nil},
+		{"Entry-level Analyst", "early_career_title", "fresher", nil, nil},
+		{"Junior Developer", "early_career_title", "early_career", nil, nil},
+		{"Jr. Analyst", "early_career_title", "early_career", nil, nil},
+		{"Zero", "low_experience_minimum", "fresher", 0, nil},
+		{"Six months", "low_experience_minimum", "early_career", 0, 6},
+		{"One year", "low_experience_minimum", "early_career", 1, nil},
+		{"Unsupported", "unknown", "", nil, nil},
+	} {
+		insert(tc.title, tc.years, nil, nil, nil, "", "", nil, nil, "{}")
+		if _, err := s.pool.Exec(ctx, `
+			UPDATE jobs.jobs SET fresher_friendly = true, details = jsonb_build_object(
+				'fresher_friendly_reason', jsonb_build_object('value', $2::text),
+				'exp_months_min', jsonb_build_object('value', $3::int, 'source', 'rules', 'confidence', 'high'))
+			WHERE title = $1`, tc.title, tc.reason, tc.months); err != nil {
+			t.Fatal(err)
+		}
+		var tier string
+		if err := s.pool.QueryRow(ctx, `
+			SELECT coalesce(fresher_tier, '') FROM jobs.published_matching_jobs WHERE title = $1`,
+			tc.title).Scan(&tier); err != nil || tier != tc.tier {
+			t.Fatalf("%s: tier %q, want %q, err %v", tc.title, tier, tc.tier, err)
 		}
 	}
 
