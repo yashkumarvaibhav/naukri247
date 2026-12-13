@@ -116,3 +116,30 @@ test("the GET form applies and clears fresher eligibility with JavaScript off", 
     await context.close();
   }
 });
+
+test("a refresh mid-word keeps the live input, selection and final results", async ({ page, request }, info) => {
+  await isolatedSession(page, request, "keyword-caret-" + info.project.name);
+  await page.goto("/jobs");
+  const input = page.locator("#q");
+  if (!(await input.isVisible())) await page.locator(".filters-toggle-label").click();
+  await input.click();
+  const original = await input.elementHandle();
+  await page.keyboard.type("browse");
+  await expect(page).toHaveURL(/\/jobs\?q=browse$/);
+  await expect(input).toBeFocused();
+  await page.keyboard.type("rstack");
+  await expect(page).toHaveURL(/\/jobs\?q=browserstack$/);
+  await expect(input).toHaveValue("browserstack");
+  expect(await original!.evaluate(el => el === document.activeElement)).toBe(true);
+  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([12, 12]);
+  await expect(page.locator(".results .card")).toHaveCount(0);
+  await expect(page.locator(".results .empty")).toBeAttached();
+  for (const key of ["ymin", "ymax"]) {
+    const year = page.locator("#" + key);
+    await year.fill("12");
+    await year.evaluate((el: HTMLInputElement) => el.setSelectionRange(0, 1));
+    await expect(page).toHaveURL(new RegExp(key + "=12"));
+    await expect(year).toBeFocused();
+    expect(await year.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 1]);
+  }
+});

@@ -461,7 +461,6 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var next = parsed.getElementById("job-panel");
     if (!next) return false;
     var current = document.getElementById("job-panel");
-    var previousFocus = document.activeElement;
     var focusHeading = select || !current || current.contains(previousFocus);
     if (current) current.replaceWith(next);
     else root.insertBefore(next, root.firstChild);
@@ -749,7 +748,6 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var controller = new AbortController();
     listFlight = controller;
     var mobileOpen = browse.querySelector(".filters-toggle")?.checked ?? false;
-    var previousFocus = document.activeElement;
     var pending = showListPending(browse);
     try {
       var response = await fetch(href, { headers: { "x-naukri247-results": "1", accept: "text/html" }, cache: "no-store", credentials: "same-origin", signal: controller.signal });
@@ -763,9 +761,20 @@ export const JOB_PANEL_SCRIPT = `(function(){
       if (!next) throw Error("Jobs didn’t refresh. Try again.");
       if (matching && !matching.acceptSession(next)) return false;
       var panel = document.getElementById("job-panel");
-      var ownsFocus = browse.contains(document.activeElement);
-      next.querySelector(".filters-toggle").checked = mobileOpen;
-      browse.replaceWith(next);
+      var previousFocus = document.activeElement;
+      var ownsFocus = browse.contains(previousFocus);
+      // Detaching even the original input ends IME composition. Leave the rail
+      // connected and replace only its siblings during an active edit.
+      if (ownsFocus && previousFocus.matches("#q, #ymin, #ymax")) {
+        [".jobs-intro", ".filters-toggle-label", ".results"].forEach(function(selector) {
+          browse.querySelector(selector).replaceWith(next.querySelector(selector));
+        });
+        next = browse;
+        ownsFocus = false;
+      } else {
+        next.querySelector(".filters-toggle").checked = mobileOpen;
+        browse.replaceWith(next);
+      }
       matching?.enable(next);
       listHref = href;
       if (push) writeWorkspace(true, panel?.dataset.jobId);
@@ -839,7 +848,8 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (!input.form?.matches(".filters:not(.matching-filters)") || (input.type !== "text" && input.type !== "search")) return;
     listFlight?.abort();
     clearTimeout(filterTimer);
-    filterTimer = setTimeout(function() { submitFilters(root.querySelector("form.filters")); }, 350);
+    if (event.isComposing) return;
+    filterTimer = setTimeout(function() { submitFilters(input.form); }, 350);
   });
   function scrub() {
     stale = true;
