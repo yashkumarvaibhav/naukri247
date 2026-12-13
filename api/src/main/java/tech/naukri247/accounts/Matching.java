@@ -304,7 +304,7 @@ public class Matching {
       List<String> roles,
       Integer experienceMin,
       Integer experienceMax,
-      boolean fresherFriendly,
+      String fresherLevel,
       boolean hideUnknownExperience,
       boolean useEstimatedExperience,
       List<String> jobTypes,
@@ -363,7 +363,7 @@ public class Matching {
       private List<String> roles = List.of();
       private Integer experienceMin;
       private Integer experienceMax;
-      private boolean fresherFriendly;
+      private String fresherLevel;
       private boolean hideUnknownExperience;
       private boolean useEstimatedExperience;
       private List<String> jobTypes = List.of();
@@ -399,7 +399,11 @@ public class Matching {
       }
 
       public Builder fresherFriendly(boolean value) {
-        fresherFriendly = value;
+        return fresherLevel(value ? "fresher" : null);
+      }
+
+      public Builder fresherLevel(String value) {
+        fresherLevel = value;
         return this;
       }
 
@@ -494,7 +498,7 @@ public class Matching {
             roles,
             experienceMin,
             experienceMax,
-            fresherFriendly,
+            fresherLevel,
             hideUnknownExperience,
             useEstimatedExperience,
             jobTypes,
@@ -527,7 +531,7 @@ public class Matching {
       Integer experienceMin,
       Integer experienceMax,
       boolean employerExperience,
-      boolean fresherFriendly,
+      String fresherTier,
       String jobType,
       String workMode,
       List<String> locations,
@@ -620,7 +624,7 @@ public class Matching {
           min,
           max,
           employer,
-          fresherFriendly || boolFact(details, "fresher_friendly"),
+          fresherFriendly || boolFact(details, "fresher_friendly") ? "fresher" : null,
           jobType,
           workMode,
           locations,
@@ -650,7 +654,7 @@ public class Matching {
       private Integer experienceMin;
       private Integer experienceMax;
       private boolean employerExperience;
-      private boolean fresherFriendly;
+      private String fresherTier;
       private String jobType = "";
       private String workMode = "";
       private List<String> locations = List.of();
@@ -719,7 +723,11 @@ public class Matching {
       }
 
       public Builder fresherFriendly(boolean value) {
-        fresherFriendly = value;
+        return fresherTier(value ? "fresher" : null);
+      }
+
+      public Builder fresherTier(String value) {
+        fresherTier = value;
         return this;
       }
 
@@ -815,7 +823,7 @@ public class Matching {
             experienceMin,
             experienceMax,
             employerExperience,
-            fresherFriendly,
+            fresherTier,
             jobType,
             workMode,
             locations,
@@ -1034,7 +1042,11 @@ public class Matching {
       if (!bounded || overlaps(range, search)) return pass("experience", label + ".");
       return fail("experience", label + ", outside your " + searchYears(search) + ".");
     }
-    if (bounded && search.fresherFriendly() && opening.fresherFriendly()) {
+    if (bounded
+        && search.fresherLevel() != null
+        && ("fresher".equals(opening.fresherTier())
+            || ("early_career".equals(search.fresherLevel())
+                && "early_career".equals(opening.fresherTier())))) {
       return pass("experience", "Fresher-friendly flag from extraction.");
     }
     if (search.hideUnknownExperience()) return fail("experience", "Experience not stated.");

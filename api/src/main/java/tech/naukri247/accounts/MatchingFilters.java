@@ -19,6 +19,7 @@ record MatchingFilters(
           "experienceMin",
           "experienceMax",
           "fresherFriendly",
+          "fresherLevel",
           "hideUnknownExperience",
           "useEstimatedExperience",
           "jobTypes",
@@ -63,6 +64,11 @@ record MatchingFilters(
     Integer days = number(filters, "postedWithinDays", 30);
     if (days != null && !Set.of(1, 3, 7, 30).contains(days)) throw invalid();
 
+    String level = flag(filters, "fresherFriendly", false) ? "fresher" : null;
+    if (filters.has("fresherLevel")) {
+      level = filters.path("fresherLevel").asText();
+      if (!Set.of("fresher", "early_career").contains(level)) throw invalid();
+    }
     var search =
         Matching.SearchQuery.builder()
             .field(domain)
@@ -70,7 +76,7 @@ record MatchingFilters(
                 preference(
                     filters, preferences, "roles", id -> catalog.roles.contains(id) ? id : ""))
             .experience(min, max)
-            .fresherFriendly(flag(filters, "fresherFriendly", false))
+            .fresherLevel(level)
             .hideUnknownExperience(flag(filters, "hideUnknownExperience", false))
             .useEstimatedExperience(flag(filters, "useEstimatedExperience", false))
             .jobTypes(preference(filters, preferences, "jobTypes", Matching::jobType))
@@ -110,6 +116,7 @@ record MatchingFilters(
   ObjectNode document() {
     ObjectNode out = Profiles.JSON.valueToTree(search);
     out.remove("asOf");
+    if (search.fresherLevel() == null) out.remove("fresherLevel");
     if (search.field() == null) out.remove("field");
     return out.put("showMore", showMore).put("sort", sort);
   }

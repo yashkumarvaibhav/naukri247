@@ -1011,6 +1011,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "postedAt",
             "fresherFriendly",
             "fresherReason",
+            "fresherTier",
             "lastCheckedAt"),
         card.keySet());
     assertEquals("internship", card.get("jobType"));
@@ -1025,7 +1026,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   void fresherFilterUsesTheFlagAndCombinesWithTheOtherFilters() throws Exception {
     assertEquals(401, get("/api/jobs?fresher=1", null).statusCode());
     assertEquals(json("/api/jobs"), json("/api/jobs?fresher=0"));
-    assertEquals(Set.of("9003", "9015", "9016", "9022", "9024"), found("fresher=1"));
+    assertEquals(Set.of("9015", "9016", "9022"), found("fresher=1"));
+    assertEquals(Set.of("9003", "9015", "9016", "9022", "9024"), found("fresher=early"));
+    assertEquals("early_career", json("/api/jobs/9024").get("fresherTier"));
     assertEquals(
         Set.of("9015"),
         found("fresher=1&field=software_it&type=internship&q=Bengaluru&ymax=1&unknown=0"));
@@ -1035,6 +1038,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals("invalid_fresher", JSONObjectUtils.parse(invalid.body()).get("code"));
 
     var intern = jobs(json("/api/jobs?fresher=1&q=Acme")).getFirst();
+    assertEquals("fresher", intern.get("fresherTier"));
     assertEquals(true, intern.get("fresherFriendly"));
     assertEquals("internship", intern.get("fresherReason"));
     var detail = json("/api/jobs/9015");
@@ -1054,10 +1058,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             """
             INSERT INTO jobs.jobs (
               id, company_id, title, domains, country_codes, job_type, work_mode,
-              first_seen_at, apply_url, description, description_hash, content_hash, fresher_friendly)
+              first_seen_at, apply_url, description, description_hash, content_hash, fresher_friendly, details)
             OVERRIDING SYSTEM VALUE
             SELECT 9100 + n, company_id, 'Cursor fixture ' || n, domains, country_codes, job_type, work_mode,
-              first_seen_at, apply_url || '/' || n, description, description_hash, content_hash, n <> 12
+              first_seen_at, apply_url || '/' || n, description, description_hash, content_hash, n <> 12, details
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
         JobSeed.confirmFixtures(c, 9101, 9123);
@@ -1171,6 +1175,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "postedAt",
             "fresherFriendly",
             "fresherReason",
+            "fresherTier",
             "lastCheckedAt"),
         card.keySet());
     var paypal = json("/api/jobs/9001");

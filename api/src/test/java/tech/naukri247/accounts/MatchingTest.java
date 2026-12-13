@@ -509,6 +509,15 @@ class MatchingTest {
     assertEquals("unknown", check(titled, "experience").outcome());
     assertTrue(titled.passesFilters());
     assertFalse(check(titled, "experience").detail().contains("Naukri24x7"));
+    var junior = job().fresherTier("early_career").build();
+    for (String level : List.of("fresher", "early_career")) {
+      var result =
+          matching.evaluate(
+              Matching.ProfileSignals.empty(),
+              query().experience(0, 1).hideUnknownExperience(true).fresherLevel(level).build(),
+              junior);
+      assertEquals("early_career".equals(level), result.passesFilters());
+    }
     var unknownFresher =
         matching.evaluate(
             Matching.ProfileSignals.empty(),

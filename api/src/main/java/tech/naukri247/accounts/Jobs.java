@@ -63,7 +63,7 @@ public class Jobs {
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String CARD_COLUMNS =
       "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,fresher_friendly";
-  static final String COLUMNS = CARD_COLUMNS + ",fresher_reason,last_checked_at";
+  static final String COLUMNS = CARD_COLUMNS + ",fresher_reason,last_checked_at,fresher_tier";
 
   /**
    * Detail-only projection from migrations 011 and 012. List and preview queries do not select
@@ -325,7 +325,7 @@ public class Jobs {
       Integer min,
       Integer max,
       boolean unknown,
-      boolean fresher,
+      String fresher,
       List<String> types,
       Cursor after,
       Cursor before) {}
@@ -393,7 +393,7 @@ public class Jobs {
     if (min != null && max != null && min > max) throw new ApiError(400, "experience_order");
     if (unknown != null && !unknown.equals("0") && !unknown.equals("1"))
       throw new ApiError(400, "invalid_unknown");
-    if (fresher != null && !fresher.equals("0") && !fresher.equals("1"))
+    if (fresher != null && !Set.of("0", "1", "early").contains(fresher))
       throw new ApiError(400, "invalid_fresher");
     List<String> wanted = types == null ? List.of() : List.copyOf(new LinkedHashSet<>(types));
     if (wanted.size() > 6
@@ -406,7 +406,7 @@ public class Jobs {
         min,
         max,
         !"0".equals(unknown),
-        "1".equals(fresher),
+        fresher,
         wanted,
         Cursor.parse(after),
         Cursor.parse(before));
@@ -453,10 +453,8 @@ public class Jobs {
       args.add(q.max() == null ? 32767 : q.max());
       args.add(q.min() == null ? -32768 : q.min());
     } else if (!q.unknown()) where.append(" AND NOT ").append(unknown);
-    if (q.fresher()) {
-      where.append(" AND fresher_friendly = ?");
-      args.add(true);
-    }
+    if ("1".equals(q.fresher())) where.append(" AND fresher_tier = 'fresher'");
+    if ("early".equals(q.fresher())) where.append(" AND fresher_tier IS NOT NULL");
     if (!q.types().isEmpty()) {
       var parts = new ArrayList<String>();
       var known = q.types().stream().filter(TYPES::contains).toList();
@@ -581,6 +579,7 @@ public class Jobs {
     var checked = rs.getObject("last_checked_at", OffsetDateTime.class);
     out.put("lastCheckedAt", checked == null ? null : checked.toInstant().toString());
     out.put("fresherFriendly", rs.getBoolean("fresher_friendly"));
+    out.put("fresherTier", rs.getString("fresher_tier"));
     out.put("fresherReason", rs.getString("fresher_reason"));
     return out;
   }

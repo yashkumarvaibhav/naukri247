@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class MatchingJobsRead {
   private static final String VIEW = "jobs.published_matching_jobs";
   private static final String SCORER_FACTS =
-      "subdomains,seniority,seniority_confidence,published_work_mode,remote_scope,"
+      "fresher_tier,subdomains,seniority,seniority_confidence,published_work_mode,remote_scope,"
           + "skills_required,skills_preferred,"
           + "suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,"
           + "suggested_evidence_date,suggested_employers,suggested_posts";
@@ -192,6 +192,7 @@ final class MatchingJobsRead {
     Integer max = rs.getObject("experience_max", Integer.class);
     return Matching.JobOpening.builder()
         .id(rs.getLong("id"))
+        .fresherTier(rs.getString("fresher_tier"))
         .subdomains(strings(rs, "subdomains"))
         .seniority(rs.getString("seniority"))
         .seniorityConfidence(rs.getString("seniority_confidence"))
@@ -346,7 +347,10 @@ final class MatchingJobsRead {
     }
     eligibility.append(" ELSE ");
     if (!query.hideUnknownExperience()) eligibility.append("TRUE");
-    else if (bounded && query.fresherFriendly()) eligibility.append("fresher_friendly");
+    else if (bounded && "early_career".equals(query.fresherLevel()))
+      eligibility.append("fresher_tier IS NOT NULL");
+    else if (bounded && "fresher".equals(query.fresherLevel()))
+      eligibility.append("fresher_tier = 'fresher'");
     else eligibility.append("FALSE");
     where.and("(" + eligibility + " END)", args.toArray());
   }
