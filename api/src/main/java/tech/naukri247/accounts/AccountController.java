@@ -123,7 +123,12 @@ public class AccountController {
   record Reserve(String username) {}
 
   record Credentials(
-      String flowId, String fullName, String email, String password, String confirmation, Object accepted) {}
+      String flowId,
+      String fullName,
+      String email,
+      String password,
+      String confirmation,
+      Object accepted) {}
 
   record Flow(String flowId, String invite) {}
 

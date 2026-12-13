@@ -5,6 +5,9 @@ final class ConsentFixture {
   static void accepted(Accounts a, long id) {
     a.db.update(
         "INSERT INTO app.account_consent VALUES (?,?,?,?,'password') ON CONFLICT DO NOTHING",
-        id, Consent.TERMS, Consent.PRIVACY, a.now());
+        id,
+        Consent.TERMS,
+        Consent.PRIVACY,
+        a.now());
   }
 }

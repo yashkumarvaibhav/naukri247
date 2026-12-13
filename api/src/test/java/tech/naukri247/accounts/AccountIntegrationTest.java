@@ -516,7 +516,10 @@ class AccountIntegrationTest {
           "private, no-store", deleted.headers().firstValue("cache-control").orElseThrow());
       assertNull(owner.session);
       assertNull(owner.preauth);
-      assertEquals(0, db.queryForObject("SELECT count(*) FROM app.account_consent WHERE user_id=?", Integer.class, id));
+      assertEquals(
+          0,
+          db.queryForObject(
+              "SELECT count(*) FROM app.account_consent WHERE user_id=?", Integer.class, id));
       assertEquals(401, other.call("GET", "/api/auth/me", null).statusCode());
       owner.session = staleSession;
       owner.csrf = staleCsrf;
@@ -1069,7 +1072,9 @@ class AccountIntegrationTest {
       post("/api/auth/signup/username", Map.of("username", username));
       step(
           "/api/auth/signup/credentials",
-          Map.of("accepted", true,
+          Map.of(
+              "accepted",
+              true,
               "fullName",
               "Test Person",
               "email",
@@ -1130,7 +1135,9 @@ class AccountIntegrationTest {
           "/signup", callback(authorization()).headers().firstValue("location").orElseThrow());
       assertNull(session);
       boot();
-      step("/api/auth/google/onboard", Map.of("accepted", true, "username", username, "fullName", "Google Person"));
+      step(
+          "/api/auth/google/onboard",
+          Map.of("accepted", true, "username", username, "fullName", "Google Person"));
       step("/api/auth/signup/totp/skip", Map.of());
     }
   }
@@ -1203,7 +1210,9 @@ class AccountIntegrationTest {
         400,
         b.tryStep(
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "fullName",
                     "Test Person",
                     "email",
@@ -1218,7 +1227,9 @@ class AccountIntegrationTest {
           400,
           b.tryStep(
                   "/api/auth/signup/credentials",
-                  Map.of("accepted", true,
+                  Map.of(
+                      "accepted",
+                      true,
                       "fullName",
                       "Test Person",
                       "email",
@@ -1230,7 +1241,9 @@ class AccountIntegrationTest {
               .statusCode());
     b.step(
         "/api/auth/signup/credentials",
-        Map.of("accepted", true,
+        Map.of(
+            "accepted",
+            true,
             "fullName",
             "  Test Person  ",
             "email",
@@ -1280,7 +1293,9 @@ class AccountIntegrationTest {
         b.call(
                 "POST",
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "flowId",
                     a1.flowId,
                     "fullName",
@@ -1377,7 +1392,9 @@ class AccountIntegrationTest {
         503,
         b.tryStep(
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "fullName",
                     "Send Failure",
                     "email",
@@ -1414,7 +1431,9 @@ class AccountIntegrationTest {
             .call(
                 "POST",
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "flowId",
                     other.flowId,
                     "fullName",
@@ -1703,34 +1722,45 @@ class AccountIntegrationTest {
   void consentIsExplicitAndVersioned() {
     Browser b = new Browser();
     b.boot();
-    b.post("/api/auth/signup/username", Map.of("username","consent.user"));
-    var fields = new HashMap<String,Object>(Map.of("fullName","Consent User","email","consent@example.test","password",PASSWORD,"confirmation",PASSWORD));
-    assertEquals(400,b.tryStep("/api/auth/signup/credentials",fields).statusCode());
-    fields.put("accepted",false);
-    assertEquals(400,b.tryStep("/api/auth/signup/credentials",fields).statusCode());
-    fields.put("accepted",true);
+    b.post("/api/auth/signup/username", Map.of("username", "consent.user"));
+    var fields =
+        new HashMap<String, Object>(
+            Map.of(
+                "fullName",
+                "Consent User",
+                "email",
+                "consent@example.test",
+                "password",
+                PASSWORD,
+                "confirmation",
+                PASSWORD));
+    assertEquals(400, b.tryStep("/api/auth/signup/credentials", fields).statusCode());
+    fields.put("accepted", false);
+    assertEquals(400, b.tryStep("/api/auth/signup/credentials", fields).statusCode());
+    fields.put("accepted", true);
     var at = a.now();
-    b.step("/api/auth/signup/credentials",fields);
+    b.step("/api/auth/signup/credentials", fields);
     clock.advance(Duration.ofSeconds(2));
-    b.step("/api/auth/flow/verify",Map.of("code",provider.mail.get("consent@example.test")));
-    b.step("/api/auth/signup/totp/skip",Map.of());
+    b.step("/api/auth/flow/verify", Map.of("code", provider.mail.get("consent@example.test")));
+    b.step("/api/auth/signup/totp/skip", Map.of());
     var row = db.queryForMap("SELECT * FROM app.account_consent");
-    assertEquals("password",row.get("method"));
-    assertEquals("2026-12-13",row.get("terms_version").toString());
-    assertEquals("2026-12-13",row.get("privacy_version").toString());
-    assertEquals(at,row.get("accepted_at"));
+    assertEquals("password", row.get("method"));
+    assertEquals("2026-12-13", row.get("terms_version").toString());
+    assertEquals("2026-12-13", row.get("privacy_version").toString());
+    assertEquals(at, row.get("accepted_at"));
     b.logout();
     db.execute("TRUNCATE app.account_consent");
     b.password("consent.user");
     b.boot();
-    assertEquals(true,b.state.get("acceptanceRequired"));
-    assertEquals(403,b.call("GET","/api/profile",null).statusCode());
-    assertEquals(400,b.call("POST","/api/auth/accept",Map.of()).statusCode());
-    b.post("/api/auth/accept",Map.of("accepted",true));
-    b.post("/api/auth/accept",Map.of("accepted",true));
+    assertEquals(true, b.state.get("acceptanceRequired"));
+    assertEquals(403, b.call("GET", "/api/profile", null).statusCode());
+    assertEquals(400, b.call("POST", "/api/auth/accept", Map.of()).statusCode());
+    b.post("/api/auth/accept", Map.of("accepted", true));
+    b.post("/api/auth/accept", Map.of("accepted", true));
     b.boot();
-    assertEquals(false,b.state.get("acceptanceRequired"));
-    assertEquals("reaccept",db.queryForObject("SELECT method FROM app.account_consent",String.class));
+    assertEquals(false, b.state.get("acceptanceRequired"));
+    assertEquals(
+        "reaccept", db.queryForObject("SELECT method FROM app.account_consent", String.class));
   }
 
   @Test
@@ -1738,15 +1768,21 @@ class AccountIntegrationTest {
     Browser g = new Browser();
     g.callback(g.authorization());
     g.boot();
-    assertEquals(400,g.tryStep("/api/auth/google/onboard",Map.of("username","no.consent","fullName","Google Person")).statusCode());
-    assertEquals(409,g.tryStep("/api/auth/signup/totp/skip",Map.of()).statusCode());
+    assertEquals(
+        400,
+        g.tryStep(
+                "/api/auth/google/onboard",
+                Map.of("username", "no.consent", "fullName", "Google Person"))
+            .statusCode());
+    assertEquals(409, g.tryStep("/api/auth/signup/totp/skip", Map.of()).statusCode());
   }
 
   @Test
   void googleNewOnboardingAndExistingLinkDoNotRequireLocalPasswordOrOtp() {
     Browser google = new Browser();
     google.googleSignup("google.member");
-    assertEquals("google", db.queryForObject("SELECT method FROM app.account_consent", String.class));
+    assertEquals(
+        "google", db.queryForObject("SELECT method FROM app.account_consent", String.class));
     assertEquals(0, db.queryForObject("SELECT count(*) FROM app.code_requests", Integer.class));
     assertNull(db.queryForObject("SELECT password_hash FROM app.users", String.class));
     google.logout();
@@ -1809,7 +1845,8 @@ class AccountIntegrationTest {
     assertEquals(before + 1, provider.exchanges.get());
     b.boot();
     b.step(
-        "/api/auth/google/onboard", Map.of("accepted", true, "username", "google.race", "fullName", "Google Race"));
+        "/api/auth/google/onboard",
+        Map.of("accepted", true, "username", "google.race", "fullName", "Google Race"));
     b.step("/api/auth/signup/totp/skip", Map.of());
     provider.email = "conflict@example.test";
     Browser conflict = new Browser();
@@ -2057,7 +2094,8 @@ class AccountIntegrationTest {
         google.callback(google.authorization()).headers().firstValue("location").orElseThrow());
     google.boot();
     google.step(
-        "/api/auth/google/onboard", Map.of("accepted", true, "username", "mixed.google", "fullName", "Google Name"));
+        "/api/auth/google/onboard",
+        Map.of("accepted", true, "username", "mixed.google", "fullName", "Google Name"));
     email.step("/api/auth/signup/totp/skip", Map.of());
     String hash = db.queryForObject("SELECT password_hash FROM app.users", String.class);
     google.step("/api/auth/signup/totp/skip", Map.of());
@@ -2217,7 +2255,9 @@ class AccountIntegrationTest {
         b.call(
                 "POST",
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "flowId",
                     old,
                     "fullName",
@@ -2244,7 +2284,9 @@ class AccountIntegrationTest {
       var response =
           b.tryStep(
               "/api/auth/signup/credentials",
-              Map.of("accepted", true,
+              Map.of(
+                  "accepted",
+                  true,
                   "fullName",
                   "Budget User",
                   "email",
@@ -2261,7 +2303,9 @@ class AccountIntegrationTest {
         429,
         b.tryStep(
                 "/api/auth/signup/credentials",
-                Map.of("accepted", true,
+                Map.of(
+                    "accepted",
+                    true,
                     "fullName",
                     "Budget User",
                     "email",
@@ -2352,7 +2396,9 @@ class AccountIntegrationTest {
     assertEquals(otherId, other.flowId);
     reset.step(
         "/api/auth/signup/credentials",
-        Map.of("accepted", true,
+        Map.of(
+            "accepted",
+            true,
             "fullName",
             "New Signup",
             "email",
