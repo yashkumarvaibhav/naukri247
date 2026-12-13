@@ -4,6 +4,12 @@
 
 Branch `task/unsure-hide-location`, base `6610795`. Implemented both gates and source audit storage. The final response records exact-tip GitHub Actions results. No production queries, backfill, deploy, live reclassification, extraction, or university server work.
 
+## Towns and safe codes
+
+CR-5 adds 29 town names including Hubli → Hubballi, Belgaum → Belagavi and Trichy → Tiruchirappalli. Salem remains ambiguous. For unlisted towns, only KA, DL, WB, GJ, JH, OD, HP and MH after a comma at a segment end can supply India evidence when no foreign country is named. A bare Indian code requires an India-based employer. Structured country takes precedence.
+
+`TestIndustrialTowns` and `TestTownStateContext` cover the additions and foreign counterexamples. The original 722 audit expectations remain 458 kept and 264 rejected. Verification runs in GitHub Actions only.
+
 ## Publication
 
 035 repeats the 029 outer view with one added predicate, `AND NOT j.tech_unsure`. CREATE OR REPLACE preserves its grants. Columns, security barrier, freshness window, active holds and the 032 facts view stay intact. Increment the publication revision once to invalidate older outage snapshots. Migration 033's staff views still read the base catalog. The only API resource change is the taxonomy provenance digest. No runtime API change is required.

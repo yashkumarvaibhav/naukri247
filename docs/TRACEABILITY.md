@@ -5,7 +5,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## D-180 — 2026-12-14
 
-- **CR-5** — `filter/location.go`, `crawl/run.go`, `crawl/convert.go`, `store/apply.go` and migration 036. See `TestAuditLocations`, `TestStateContext` and `TestStoredLocationRecheckedOnListing`.
+- **CR-5** — `filter/location.go`, `crawl/run.go`, `crawl/convert.go`, `store/apply.go` and migration 036. See `TestAuditLocations`, `TestStateContext`, `TestIndustrialTowns`, `TestTownStateContext` and `TestStoredLocationRecheckedOnListing`.
 - **CR-6** — migration 035 keeps unsure jobs out of publication. See `TestStoredLocationRecheckedOnListing` and `JobsIntegrationTest.unsureJobKeepsSavedSnapshotButLeavesAlertsAndDetail`. [Audit and assumptions](reports/unsure-hide-location.md).
 
 ## relevance-rules — 2026-12-11 (D-033, D-034, D-169)

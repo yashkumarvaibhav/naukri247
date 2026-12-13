@@ -44,7 +44,7 @@ func TestStateContext(t *testing.T) {
 			t.Errorf("wrong country precedence for %q", text)
 		}
 	}
-	for _, text := range []string{"Nashville, TN", "Bloomfield, CT", "Salt Lake City, UT", "Chantilly, VA - TS/SCI clearance", "Franklin, TN or Remote", "Remote - TS/SCI clearance required", "KA", "TN"} {
+	for _, text := range []string{"Nashville, TN", "Bloomfield, CT", "Salt Lake City, UT", "Chantilly, VA - TS/SCI clearance", "Franklin, TN or Remote", "Remote - TS/SCI clearance required"} {
 		if Decide([]Loc{{Text: text}}, true).Keep {
 			t.Errorf("employer fallback accepted %q", text)
 		}
@@ -63,6 +63,42 @@ func TestIndustrialTowns(t *testing.T) {
 		got := Decide([]Loc{{Text: text}}, false)
 		if !got.Keep || len(got.Cities) == 0 || !containsStr(got.CountryCodes, "IN") {
 			t.Errorf("missing Indian town %q: %+v", text, got)
+		}
+	}
+}
+
+func TestTownStateContext(t *testing.T) {
+	for _, code := range strings.Fields("KA DL WB GJ JH OD HP MH") {
+		for _, text := range []string{"Example Town, " + code, "Example Town, " + strings.ToLower(code) + "; Other"} {
+			got := Decide([]Loc{{Text: text}}, false)
+			if !got.Keep || !containsStr(got.CountryCodes, "IN") || len(got.Cities) != 0 {
+				t.Errorf("safe suffix %q: %+v", text, got)
+			}
+		}
+	}
+	for _, code := range []string{"KA", "TN"} {
+		got := Decide([]Loc{{Text: code}}, true)
+		if !got.Keep || got.LocationUnknown || !containsStr(got.CountryCodes, "IN") {
+			t.Errorf("Indian employer %q: %+v", code, got)
+		}
+		if Decide([]Loc{{Text: code}}, false).Keep || Decide([]Loc{{Text: code, Country: "US"}}, true).Keep {
+			t.Errorf("bare code overrode country context: %q", code)
+		}
+	}
+	for _, code := range strings.Fields("TN CT UT GA OR HR BR CG TG AS UK MP RJ PB KL UP IN ME TS AP") {
+		if Decide([]Loc{{Text: "Example Town, " + code}}, false).Keep {
+			t.Errorf("unsafe suffix %q", code)
+		}
+	}
+	for _, text := range []string{
+		"Nashville, TN", "Bloomfield, CT", "Salt Lake City, UT", "Rio de Janeiro, RJ",
+		"João Pessoa, PB", "Kuala Lumpur, KL", "Zagreb, HR", "Salem, OR",
+		"Chantilly, VA - TS/SCI clearance", "Remote - TS/SCI clearance required",
+		"BU3-Budapest GTC White House Vaci ut 47", "Example Town, KA campus",
+		"Example Town, MH; Germany", "Canada | Example Town, KA", "Example Town KA",
+	} {
+		if Decide([]Loc{{Text: text}}, false).Keep {
+			t.Errorf("unexpected India match %q", text)
 		}
 	}
 }

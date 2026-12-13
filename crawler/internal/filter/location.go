@@ -206,7 +206,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	anyIndia := false
 
 	for _, loc := range locs {
-		sig := readLoc(loc)
+		sig := readLoc(loc, companyIndia)
 		if sig.recognized {
 			recognized = true
 		}
@@ -331,7 +331,7 @@ type signal struct {
 	recognized bool
 }
 
-func readLoc(loc Loc) signal {
+func readLoc(loc Loc, companyIndia bool) signal {
 	var s signal
 	s.countries = map[string]bool{}
 	text := strings.TrimSpace(joinNonEmpty(loc.Text, loc.City, loc.Region))
@@ -378,13 +378,19 @@ func readLoc(loc Loc) signal {
 			s.countries["US"] = true
 			s.recognized = true
 		}
-		// An isolated subdivision is ambiguous, not an empty location.
-		if len(low) == 2 && indianStates[low] {
-			s.recognized = true
-		}
 		for _, c := range findCountries(low) {
 			s.countries[c] = true
 			s.recognized = true
+		}
+		if len(s.countries) == 0 {
+			bare := len(low) == 2 && indianStates[low]
+			if (bare && companyIndia) || safeTownState.MatchString(low) {
+				s.countries["IN"] = true
+				s.recognized = true
+			} else if bare || townState.MatchString(low) {
+				// An ambiguous place is not a missing location.
+				s.recognized = true
+			}
 		}
 	}
 	if len(s.cities) > 0 {
@@ -559,6 +565,14 @@ func findCountries(low string) []string {
 // Postal abbreviations overlap Indian subdivisions. Recognize US city/state
 // pairs before the missing-location and employer-based remote fallbacks.
 var usState = regexp.MustCompile(`,\s*(al|ak|az|ar|ca|co|ct|de|dc|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b`)
+
+// Only a complete town and subdivision segment can supply this weaker
+// evidence. Do not infer a city name for an unlisted town.
+const townPrefix = `(?:^|[;|/])\s*\p{L}[\p{L}\p{M} .’'-]*,\s*`
+const segmentEnd = `\s*(?:$|[;|/])`
+
+var safeTownState = regexp.MustCompile(townPrefix + `(?:ka|dl|wb|gj|jh|od|hp|mh)` + segmentEnd)
+var townState = regexp.MustCompile(townPrefix + `[a-z]{2}` + segmentEnd)
 
 func stateIndia(low string) bool {
 	if explicitIndiaState(low) {
