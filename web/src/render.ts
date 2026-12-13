@@ -198,7 +198,7 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
   const typeChip = type !== null ? `<span class="chip type">${escapeHtml(type)}</span>` : "";
   const fresherChip = !fresher ? "" : job.fresherTier === "fresher"
     ? '<span class="chip fresher-badge peach">Fresher</span>'
-    : '<span class="chip fresher-badge">Early career · 1 yr</span>';
+    : '<span class="chip fresher-badge">Early career · ≤1 yr</span>';
   const chips = typeChip + fresherChip + job.domains
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");

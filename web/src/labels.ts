@@ -1,4 +1,4 @@
-import type { Domain, FresherReason, JobType, PreviewJob } from "./types.ts";
+import type { Domain, FresherReason, JobType, LiveJob, PreviewJob } from "./types.ts";
 import { formatIstDate } from "./time.ts";
 
 export function domainLabel(domain: Domain): string {
@@ -46,14 +46,15 @@ export const FRESHER_LABELS: Record<FresherReason, string> = {
   no_experience_required: "No minimum experience",
 };
 
-export function fresherLabel(job: PreviewJob): string | null {
+export function fresherLabel(job: PreviewJob | LiveJob): string | null {
   if (!job.fresherFriendly || !job.fresherReason || !job.fresherTier) return null;
   if (job.fresherReason === "early_career_title") {
     if (job.fresherTier === "early_career") return "Junior role";
     if (/\bgrad(?:uate)?s?\b/i.test(job.title)) return "Graduate role";
   }
   if (job.fresherReason === "low_experience_minimum" && job.fresherTier === "early_career") {
-    return "Asks for at least 1 year";
+    const months = "facts" in job ? job.facts.experienceMonthsMin : null;
+    return months !== null && months < 12 ? "Asks for up to 1 year" : "Asks for at least 1 year";
   }
   return FRESHER_LABELS[job.fresherReason] ?? null;
 }

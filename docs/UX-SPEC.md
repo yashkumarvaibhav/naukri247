@@ -367,11 +367,12 @@ the other filters, uses `fresher` absent / `1` / `early`, starts at the first re
 with **Show jobs** when JavaScript is off. The URL keeps it through paging and returns from job detail. On a
 phone it is the same control in the filter sheet.
 
-Each flagged signed-in card has one level chip: **Fresher** (peach-tinted, peach border) or **Early career · 1 yr**
+Each flagged signed-in card has one level chip: **Fresher** (peach-tinted, peach border) or **Early career · ≤1 yr**
 (neutral). The chip replaces the old reason badge, so a "1–3 years" card never carries a "0–1 years" chip. The
 job page facts card has an **Experience level** fact: the tier as its value and the reason as its line
 (**Internship**, **Apprenticeship**, **Freshers can apply**, **Graduate role**, **Entry-level role**,
-**Eligible batch**, **No minimum experience**, **Asks for at least 1 year**, **Junior role**). The **Experience**
+**Eligible batch**, **No minimum experience**, **Asks for up to 1 year** for a positive minimum below 12 months,
+**Asks for at least 1 year** for a one-year minimum, **Junior role**). The **Experience**
 fact keeps the employer's stated range or units. A missing or unsupported reason leaves the chip and fact absent.
 
 When a live search with **Freshers** has no matches, show "No jobs for freshers match these filters right now."

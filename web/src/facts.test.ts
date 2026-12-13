@@ -167,6 +167,25 @@ test("the signed-out preview and the saved job do not render pay or a suggestion
   assert.equal(html.includes(SUGGESTED_EXPERIENCE_LABEL), false);
 });
 
+test("early-career reasons use the stated minimum in months before rounded years", () => {
+  for (const [months, reason] of [
+    [1, "Asks for up to 1 year"],
+    [6, "Asks for up to 1 year"],
+    [11, "Asks for up to 1 year"],
+    [12, "Asks for at least 1 year"],
+    [null, "Asks for at least 1 year"],
+  ] as const) {
+    const job = parseLiveJob({
+      ...base, experienceMin: months !== null && months < 12 ? 0 : 1, experienceMax: 1,
+      experienceMonthsMin: months, fresherFriendly: true, fresherTier: "early_career",
+      fresherReason: "low_experience_minimum",
+    });
+    assert.ok(job);
+    assert.equal(fresherLabel(job), reason);
+    assert.ok(panel(job).includes(reason));
+  }
+});
+
 test("private detail prefers original months and keeps open bounds and explicit zero", () => {
   const monthCases = [
     [6, 6, "6 months"],

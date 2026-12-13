@@ -269,7 +269,7 @@ function forYouClient(
     if (type) append(chips, element("span", "chip type", type));
     if (job.fresherFriendly && job.fresherReason && Object.hasOwn(fresherLabels, job.fresherReason)) {
       if (job.fresherTier === "fresher") append(chips, element("span", "chip fresher-badge peach", "Fresher"));
-      if (job.fresherTier === "early_career") append(chips, element("span", "chip fresher-badge", "Early career · 1 yr"));
+      if (job.fresherTier === "early_career") append(chips, element("span", "chip fresher-badge", "Early career · ≤1 yr"));
     }
     for (const domain of strings(job.domains, 2)) {
       const name = domain === "software_it" ? "Software & IT" : domain === "hardware_electronics" ? "Chips & Electronics" : "";

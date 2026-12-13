@@ -62,7 +62,7 @@ test("fresher filter updates the list in place and the private labels fit in bot
       await expect(page).toHaveURL(/\/jobs\?fresher=early$/);
       await expect(cards).toHaveCount(5);
       await expect(cards.locator(".fresher-badge")).toHaveText([
-        "Fresher", "Fresher", "Early career · 1 yr", "Early career · 1 yr", "Fresher",
+        "Fresher", "Fresher", "Early career · ≤1 yr", "Early career · ≤1 yr", "Fresher",
       ]);
       await checkLayout(page, info, "early", theme);
       if (width === 360) await filterDisclosure.click();
