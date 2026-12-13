@@ -62,7 +62,7 @@ for (const width of [390, 1440]) for (const theme of ["dark", "light"]) {
     await page.goto("/privacy");
     await shot("privacy");
     // Include the entire stacked table and clear the sticky header.
-    const height = await page.locator(".purposes").evaluate(node => node.clientHeight + 300);
+    const height = await page.locator(".purposes").evaluate(node => node.clientHeight + 420);
     await page.setViewportSize({ width, height });
     await page.locator(".purposes").evaluate(node => node.scrollIntoView({ block: "center" }));
     await shot("purposes");

@@ -37,7 +37,10 @@ test("served loopback alias establishes canonical browser origin before Google s
   await expect(page.getByRole("heading", { name: "Finish your Google signup" })).toBeVisible();
   expect(new URL(page.url()).origin).toBe(canonical);
   await page.getByLabel("Username", { exact: true }).fill("alias.member"); await page.getByLabel("Full name", { exact: true }).fill("Alias Person");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const agreement = page.getByRole("checkbox", { name: /I'm 18 or older/ });
+  await expect(agreement).not.toBeChecked();
+  await agreement.check();
+  await page.getByRole("button", { name: "Finish signup", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible();

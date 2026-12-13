@@ -1764,6 +1764,29 @@ class AccountIntegrationTest {
   }
 
   @Test
+  void returningGoogleAccountWithOlderTermsMustAcceptOnce() {
+    Browser g = new Browser();
+    g.googleSignup("return.google");
+    g.logout();
+    db.execute("TRUNCATE app.account_consent");
+    db.execute(
+        """
+        INSERT INTO app.account_consent
+        SELECT id, DATE '2026-01-01', DATE '2026-01-01', now(), 'google' FROM app.users
+        """);
+    g.callback(g.authorization());
+    g.boot();
+    assertEquals(true, g.state.get("acceptanceRequired"));
+    assertEquals(403, g.call("GET", "/api/profile", null).statusCode());
+    g.post("/api/auth/accept", Map.of("accepted", true));
+    g.logout();
+    g.callback(g.authorization());
+    g.boot();
+    assertEquals(false, g.state.get("acceptanceRequired"));
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM app.account_consent", Integer.class));
+  }
+
+  @Test
   void googleRequiresAcceptance() {
     Browser g = new Browser();
     g.callback(g.authorization());
