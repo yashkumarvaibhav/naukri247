@@ -1,5 +1,6 @@
 # Landing v2 — D-173
 ## Progress
+- Footer follow-up from 4624c8d — removed the Terms placeholder. CI and footer review pending. D-174 retains the real Terms page and link.
 - Done — follow-up from 1c0ef30. Fixed drag click handling and username feedback, expanded the synthetic gallery and reviewed all 17 sheets.
 - Left — no outstanding requested change. No merge or release.
 - Runs — [web 48980216113](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216113) and [API 48980216179, attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216179/attempts/2) passed on `e64fade778337e9aaec001265909d8642990b631`. Only this report follows that SHA.

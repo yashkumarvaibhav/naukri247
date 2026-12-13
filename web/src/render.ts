@@ -128,7 +128,7 @@ function shell(options: {
     const landingFooter = `<footer class="ft" id="ft">
     <div class="wrap ft-g">
       <a class="wordmark" href="#top" aria-label="naukri24x7 top">naukri<span>24x7</span></a>
-      <nav aria-label="Footer"><a href="/jobs">Jobs</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a><a href="/privacy">Privacy</a><a href="/privacy#terms">Terms</a></nav>
+      <nav aria-label="Footer"><a href="/jobs">Jobs</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a><a href="/privacy">Privacy</a></nav>
       <p class="footer-note">${FOOTER_DISCLAIMER}</p>
     </div>
     <div class="giant" id="giant" aria-hidden="true">naukri<b>24x7</b></div>
