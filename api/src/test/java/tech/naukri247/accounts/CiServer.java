@@ -198,6 +198,7 @@ public class CiServer {
                       at,
                       at);
                 }
+                ConsentFixture.accepted(accounts, SyntheticOwner.ID);
                 return accounts.issueSession(SyntheticOwner.ID).token();
               });
         };
@@ -456,6 +457,7 @@ public class CiServer {
                   now,
                   SyntheticOwner.ID);
             }
+            ConsentFixture.accepted(accounts, SyntheticOwner.ID);
             String ownerToken = accounts.issueSession(SyntheticOwner.ID).token();
 
             String catalogSecret = totp.secret();
@@ -475,6 +477,7 @@ public class CiServer {
                 "catalog",
                 SyntheticOwner.ID,
                 now);
+            ConsentFixture.accepted(accounts, catalogId);
             String catalogToken = accounts.issueSession(catalogId).token();
 
             String supportSecret = totp.secret();
@@ -494,6 +497,7 @@ public class CiServer {
                 "support,privacy",
                 SyntheticOwner.ID,
                 now);
+            ConsentFixture.accepted(accounts, supportId);
             String supportToken = accounts.issueSession(supportId).token();
 
             String inviteeSecret = totp.secret();
@@ -506,6 +510,7 @@ public class CiServer {
                     "invitee.staff",
                     "Neha Sharma",
                     inviteeSecret);
+            ConsentFixture.accepted(accounts, inviteeId);
             String inviteeToken = accounts.issueSession(inviteeId).token();
             String staffInviteToken = accounts.crypto.token();
             db.update(

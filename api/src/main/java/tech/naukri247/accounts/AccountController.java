@@ -123,7 +123,7 @@ public class AccountController {
   record Reserve(String username) {}
 
   record Credentials(
-      String flowId, String fullName, String email, String password, String confirmation) {}
+      String flowId, String fullName, String email, String password, String confirmation, Object accepted) {}
 
   record Flow(String flowId, String invite) {}
 
@@ -131,7 +131,7 @@ public class AccountController {
 
   record Finish(String flowId, boolean saved, String invite) {}
 
-  record GoogleOnboard(String flowId, String username, String fullName) {}
+  record GoogleOnboard(String flowId, String username, String fullName, Object accepted) {}
 
   record Password(String identifier, String password) {}
 
@@ -156,6 +156,7 @@ public class AccountController {
   @PostMapping("/auth/signup/credentials")
   ResponseEntity<?> credentials(
       @RequestBody Credentials body, HttpServletRequest req, HttpServletResponse res) {
+    Consent.require(body.accepted);
     return result(
         flows.credentials(
             preauth(req),
@@ -290,6 +291,7 @@ public class AccountController {
 
   @PostMapping("/auth/google/onboard")
   Map<String, Object> googleOnboard(@RequestBody GoogleOnboard body, HttpServletRequest req) {
+    Consent.require(body.accepted);
     return flows.googleOnboard(preauth(req), body.flowId, body.username, body.fullName, ip(req));
   }
 
@@ -402,6 +404,15 @@ public class AccountController {
     securitySettings.delete(session(req), body.username, ip(req));
     cookie(res, "__Host-naukri247_session", "", 0);
     cookie(res, "__Host-naukri247_preauth", "", 0);
+    return Map.of("ok", true);
+  }
+
+  record Acceptance(Object accepted) {}
+
+  @PostMapping("/auth/accept")
+  Map<String, Object> accept(@RequestBody Acceptance body, HttpServletRequest req) {
+    Consent.require(body.accepted);
+    Consent.reaccept(accounts, session(req));
     return Map.of("ok", true);
   }
 

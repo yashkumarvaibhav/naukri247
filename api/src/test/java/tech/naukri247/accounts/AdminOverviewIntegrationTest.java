@@ -81,6 +81,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
 
     String owner = ownerToken();
     var ordinary = insert("ordinary", FIXED, FIXED, "active");
+    ConsentFixture.accepted(accounts, ordinary);
     String ordinaryToken = accounts.transaction(() -> accounts.issueSession(ordinary)).token();
     denied(ordinaryToken, "admin_mode_required");
     denied(get("/api/admin/overview?owner=1", ordinaryToken, ownerHeader()), "admin_mode_required");
@@ -384,6 +385,7 @@ class AdminOverviewIntegrationTest extends JobsIntegrationSupport {
         past,
         past,
         past);
+    ConsentFixture.accepted(accounts, SyntheticOwner.ID);
     String token = accounts.transaction(() -> accounts.issueSession(SyntheticOwner.ID)).token();
     db.update("UPDATE app.users SET last_login_at=? WHERE id=?", past, SyntheticOwner.ID);
     return token;

@@ -230,6 +230,7 @@ public class Accounts {
   Map<String, Object> view(Session session) {
     var data = new LinkedHashMap<String, Object>();
     data.put("authenticated", true);
+    data.put("acceptanceRequired", Consent.pending(this, session.user.id));
     data.put("email", session.user.email);
     data.put("username", session.user.username);
     data.put("googleLinked", session.user.googleSub != null);

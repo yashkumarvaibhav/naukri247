@@ -614,6 +614,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
             Long.class,
             email,
             name);
+    ConsentFixture.accepted(accounts, id);
     var user = new User(id, accounts.transaction(() -> accounts.issueSession(id)).token(), email);
     if (ready) complete(user);
     return user;

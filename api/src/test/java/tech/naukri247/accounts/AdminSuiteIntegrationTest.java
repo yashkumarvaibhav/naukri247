@@ -2414,6 +2414,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
           actors.get("owner").id,
           accounts.now());
     db.update("UPDATE app.users SET totp_enabled_at=? WHERE id=?", accounts.now(), id);
+    ConsentFixture.accepted(accounts, id);
     var session = accounts.transaction(() -> accounts.issueSession(id));
     return new Actor(
         role, id, session.token(), AdminTestSessions.mint(db, accounts, session.token()));

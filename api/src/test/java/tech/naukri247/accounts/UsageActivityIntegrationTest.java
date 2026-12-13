@@ -1010,6 +1010,7 @@ class UsageActivityIntegrationTest extends JobsIntegrationSupport {
         when,
         when,
         "active");
+    ConsentFixture.accepted(accounts, userId(slug));
     return userId(slug);
   }
 

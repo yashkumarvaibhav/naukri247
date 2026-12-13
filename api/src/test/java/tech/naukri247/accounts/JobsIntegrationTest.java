@@ -67,6 +67,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         now,
         answeredPrompt ? now : null);
     userId = db.queryForObject("SELECT id FROM app.users WHERE username=?", Long.class, name);
+    ConsentFixture.accepted(a, userId);
     return a.transaction(() -> a.issueSession(userId)).token();
   }
 

@@ -441,6 +441,7 @@ class AdminOnlyOwnerIntegrationTest extends JobsIntegrationSupport {
             + " (?,1,'{}'::jsonb,?)",
         id,
         accounts.now());
+    ConsentFixture.accepted(accounts, id);
     String token = accounts.transaction(() -> accounts.issueSession(id)).token();
     return new Person(id, email, username, token);
   }

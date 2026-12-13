@@ -69,6 +69,10 @@ public class Security {
                         req.getHeader("X-CSRF-Token"));
                   }
                   String session = cookie(req, "__Host-naukri247_session");
+                  if (session != null && !Set.of("/api/auth/me", "/api/auth/bootstrap", "/api/auth/accept", "/api/auth/signout").contains(req.getRequestURI())) {
+                    Long id = accounts.sessionUserId(session);
+                    if (id != null && Consent.pending(accounts, id)) throw new ApiError(403, "acceptance_required");
+                  }
                   if (session != null && OwnerGate.blocked(req.getRequestURI())) {
                     Long id = accounts.sessionUserId(session);
                     if (id != null && accounts.adminOnly(id))

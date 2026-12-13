@@ -231,6 +231,7 @@ public class AuthFlows {
           var flow = flow(preauth, id);
           stage(flow, "signup", "credentials");
           String hash = passwords.hash(password);
+          Consent.stage(a, flow.get("id"));
           a.db.update(
               "UPDATE app.auth_flows SET full_name=?,email=?,password_hash=?,stage='verify' WHERE"
                   + " id=?",
@@ -441,6 +442,7 @@ public class AuthFlows {
                   sub,
                   a.now(),
                   a.now());
+          Consent.complete(a, userId, flow.get("id"));
           if (!skip) {
             String secret =
                 totp.decrypt((String) flow.get("totp_secret_enc"), "flow:" + flow.get("id"));
@@ -514,6 +516,7 @@ public class AuthFlows {
         () -> {
           var flow = flow(preauth, id);
           stage(flow, "google", "google_username");
+          Consent.stage(a, flow.get("id"));
           String full =
               fullName(name == null || name.isBlank() ? (String) flow.get("full_name") : name);
           claim(flow, username, preauth, ip);

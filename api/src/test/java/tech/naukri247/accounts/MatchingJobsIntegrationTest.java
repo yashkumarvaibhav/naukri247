@@ -1102,6 +1102,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             name + "@example.test",
             name,
             acknowledged ? accounts.now() : null);
+    ConsentFixture.accepted(accounts, id);
     return new User(id, accounts.transaction(() -> accounts.issueSession(id)).token());
   }
 
