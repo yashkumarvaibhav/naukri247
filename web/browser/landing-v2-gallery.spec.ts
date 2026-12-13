@@ -335,6 +335,7 @@ for (const width of [390, 1440]) {
       await shot("available");
       await open("google", "/signup/google_username", "google_username", "google");
       await open("details", "/signup/credentials", "credentials");
+      await panel.getByRole("checkbox").check();
       for (const [index, value] of ["abc", "alongphrase", "alongphraseofwords", "AlongPhraseOfWords7"].entries()) {
         await page.locator("#account-password").fill(value);
         await expect(panel.locator("form .filled")).toHaveCount(index + 1);

@@ -14,7 +14,7 @@ export async function isolatedSession(page: Page, request: APIRequestContext, la
     if (typeof result.csrf === "string") csrf = result.csrf; return result;
   }
   const flow = await post("/api/auth/signup/username", { username }); const flowId = flow.flowId;
-  await post("/api/auth/signup/credentials", { flowId, fullName: "Browse Fixture", email, password: FIXTURE_PASSWORD, confirmation: FIXTURE_PASSWORD });
+  await post("/api/auth/signup/credentials", { accepted: true, flowId, fullName: "Browse Fixture", email, password: FIXTURE_PASSWORD, confirmation: FIXTURE_PASSWORD });
   const { code } = await (await request.get("http://127.0.0.1:8799/mail?email=" + encodeURIComponent(email))).json() as { code: string };
   await post("/api/auth/flow/verify", { flowId, code }); await post("/api/auth/signup/totp/skip", { flowId });
   if (acknowledge) await post("/api/account/profile-prompt", {});

@@ -1,4 +1,20 @@
 export const SITE_CSS = `
+article.legal { max-width: 76ch; min-width:0; margin-inline:auto; overflow-wrap:anywhere; line-height:1.65 }
+.legal h2 { margin-top:1.6em; line-height:1.2 }
+.legal li { margin-block:.6em }
+.legal ul { padding-left:1.3em }
+.purposes { overflow-x:auto; border:1px solid var(--line); border-radius:12px }
+.purposes table { border-collapse:collapse; width:100%; text-align:left }
+.purposes :is(th,td) { padding:12px; vertical-align:top; border-bottom:1px solid var(--line) }
+@media(max-width:640px) {
+ .purposes :is(table,tbody,tr,td) { display:block }
+ .purposes thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden }
+ .purposes td { border:0; padding:3px 14px }
+ .purposes tr { padding-block:10px; border-bottom:1px solid var(--line) }
+ .purposes td:first-child { font-weight:700 }
+ .purposes td:last-child { color:var(--muted) }
+}
+
 .announcement-banner { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .announcement-banner p { margin: 0; }
 .account-panel .privacy-consent { display:block; }
@@ -1057,6 +1073,10 @@ body:has(.account-page:not(.settings-page)){
   & .auth-wall>div>div{background:linear-gradient(160deg,var(--surface-2),var(--surface))}
   & .auth-wall b.strong{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
   & .auth-wall b.good{background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+  & label.legal-consent{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+  & .legal-consent input[type=checkbox]{flex:none;width:20px;height:20px;margin:2px 0;padding:0}
+  & .legal-consent a{text-decoration:underline;text-underline-offset:3px;color:inherit}
+  & #consent-error:not(:empty){display:block;color:var(--err);font-size:14px}
   & .auth-links{display:flex;justify-content:center;gap:16px;flex-wrap:wrap}
   & :is(.auth-home,.auth-links a){color:var(--muted);font-size:14px;text-decoration:none}
   & .account-panel{background:none;border:none;padding:32px 0;width:100%;max-width:420px;margin:auto;box-shadow:none}

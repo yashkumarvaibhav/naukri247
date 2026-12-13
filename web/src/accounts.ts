@@ -24,7 +24,7 @@ const routes: Record<string, readonly string[]> = {
   "/api/account/password": ["POST"], "/api/account/sessions/revoke-others": ["POST"],
   "/api/account/totp/setup": ["POST"], "/api/account/totp/confirm": ["POST"],
   "/api/account/totp/finish": ["POST"], "/api/account/totp/disable": ["POST"], "/api/account/totp/recovery": ["POST"],
-  "/api/auth/signout": ["POST"], "/api/account/profile-prompt": ["POST"], "/api/account/sessions": ["GET"],
+  "/api/auth/accept": ["POST"], "/api/auth/signout": ["POST"], "/api/account/profile-prompt": ["POST"], "/api/account/sessions": ["GET"],
 };
 function unavailable(callback = false): Response {
   return new Response(callback ? null : JSON.stringify({ code: "unavailable" }), {
@@ -217,7 +217,7 @@ export const ACCOUNT_MAIN = `<section class="account-page">
   <div class="auth-column">
     <a class="auth-home" href="/">← Home</a>
     <div class="account-panel" id="account-panel" aria-busy="true"><p role="status">Connecting securely…</p></div>
-    <div class="auth-links"><a href="/privacy">Privacy notice</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a></div>
+    <div class="auth-links"><a href="/privacy">Privacy notice</a><a href="/terms">Terms of Use</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a></div>
   </div>
 </section>`;
 
@@ -313,7 +313,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  function needsProfilePrompt(){return state.adminOnly!==true&&state.profilePrompt&&nextPath!=="/accounts";}
  function adminDestination(path){return path==="/admin"||path==="/admin/invite"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path);}
  function landingPath(){if(state.adminOnly===true)return adminDestination(nextPath)?nextPath:"/admin";var dest=needsProfilePrompt()?"/accounts/welcome?next="+encodeURIComponent(nextPath):nextPath;if(nextPath==="/admin/invite"&&/^#[A-Za-z0-9_-]{8,200}$/.test(location.hash))return nextPath+location.hash;return dest;}
- function update(data){if(data.csrf)csrf=data.csrf;state=data;if(state.authenticated){location.assign(landingPath());return;}show();}
+ function update(data){if(data.csrf)csrf=data.csrf;state=data;if(state.authenticated){if(state.acceptanceRequired){acceptance();return;}location.assign(landingPath());return;}show();}
  function flowData(extra){return Object.assign({flowId:state.flowId},extra||{});}
  async function action(path,extra){var result=await api(path,flowData(extra));if(result.ok)update(result.data);else status(message(result.data));return result;}
  async function signingIn(path,data){
@@ -330,8 +330,42 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  form.querySelector(".password-field").before(row);
  row.append(form.querySelector("label[for=account-password]"),link("Forgot password?","/reset-password"));
  panel.append(form,el("p","or",{class:"account-divider"}));google();}
+ function consent(form){
+  var label=el("label","",{class:"legal-consent"});
+  var box=el("input","",{type:"checkbox",name:"accepted","aria-describedby":"consent-error"});
+  var words=el("span","I'm 18 or older and I agree to the ");
+  function legalLink(text,path){return el("a",text,{href:path,target:"_blank",rel:"noopener noreferrer"});}
+  words.append(legalLink("Terms of Use","/terms")," and the ",legalLink("Privacy notice","/privacy"),".");
+  label.append(box,words);
+  var error=el("span","",{id:"consent-error",role:"alert"});
+  box.addEventListener("change",function(){error.textContent="";box.removeAttribute("aria-invalid");});
+  form.append(label,error);
+  form.addEventListener("submit",function(event){
+   if(box.checked)return;
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   box.setAttribute("aria-invalid","true");
+   error.textContent="Tick the box to continue.";
+   box.focus();
+  });
+ }
+ function acceptance(){
+  clear("We've added Terms of Use","/accept");
+  var form=el("form");
+  consent(form);
+  submit(form,"Continue",async function(){
+   var result=await api("/api/auth/accept",{accepted:true});
+   if(result.ok&&result.data.ok===true)location.replace(landingPath());
+   else status("We couldn't save your agreement just now. Please try again.");
+  });
+  panel.append(form,button("Sign out",async function(){
+   var result=await api("/api/auth/signout",{});
+   if(result.ok)location.replace("/signin");
+   else status("We couldn't sign out right now. Try again.");
+  },"btn"));
+ }
  function privacyNotice(){var notice=el("p","Creating an account means you accept our ",{class:"muted privacy-consent"});var ending=el("span","",{class:"privacy-ending"});ending.append(link("privacy notice","/privacy"),document.createTextNode("."));notice.append(ending);panel.append(notice);}
- function username(googleFlow){clear(googleFlow?"Finish your Google signup":"Choose your username",googleFlow?"/signup/google_username":"/signup/username");privacyNotice();panel.append(el("p","Your public name on naukri24x7. It can't be changed later."));var form=el("form");var field=input(form,"Username","text","username","username");field.minLength=3;field.maxLength=30;field.value=state.username||lastUsername||(state.suggestions||[])[0]||"";form.append(el("p","3–30 lowercase letters, numbers, dots, underscores or hyphens.",{class:"muted"}));var live=el("p","",{role:"status"});var suggestions=el("div","",{class:"username-suggestions"});form.append(live,suggestions);var name=null;if(googleFlow){name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";form.append(el("p","Google has verified your email. No extra password or email code is needed.",{class:"success auth-note"}));}
+ function username(googleFlow){clear(googleFlow?"Finish your Google signup":"Choose your username",googleFlow?"/signup/google_username":"/signup/username");if(!googleFlow)privacyNotice();panel.append(el("p","Your public name on naukri24x7. It can't be changed later."));var form=el("form");var field=input(form,"Username","text","username","username");field.minLength=3;field.maxLength=30;field.value=state.username||lastUsername||(state.suggestions||[])[0]||"";form.append(el("p","3–30 lowercase letters, numbers, dots, underscores or hyphens.",{class:"muted"}));var live=el("p","",{role:"status"});var suggestions=el("div","",{class:"username-suggestions"});form.append(live,suggestions);var name=null;if(googleFlow){name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";form.append(el("p","Google has verified your email. No extra password or email code is needed.",{class:"success auth-note"}));}
  live.id="username-check";
  field.setAttribute("aria-describedby",live.id);
  var sequence=0,delay;
@@ -372,17 +406,18 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  }
  field.addEventListener("input",function(){changed(false);});
  changed(true);
- submit(form,"Continue",async function(){
+ if(googleFlow)consent(form);
+ submit(form,googleFlow?"Finish signup":"Continue",async function(){
   clearFieldErrors();panel.querySelector("#auth-error")?.remove();
   invalidate();
   var submitted=sequence;
   lastUsername=field.value;
-  var result=await api(googleFlow?"/api/auth/google/onboard":"/api/auth/signup/username",googleFlow?flowData({username:field.value,fullName:name.value}):{username:field.value});
+  var result=await api(googleFlow?"/api/auth/google/onboard":"/api/auth/signup/username",googleFlow?flowData({accepted:true,username:field.value,fullName:name.value}):{username:field.value});
   if(result.ok)update(result.data);
   else if(submitted===sequence&&field.isConnected)status(message(result.data),result.data.code);
  });
  panel.append(form);if(!googleFlow){panel.append(el("p","or",{class:"account-divider"}));google();}}
- function credentials(){clear("Create your account","/signup/credentials");panel.append(el("p","@"+state.username,{class:"account-handle"}));var form=el("form");var name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";var email=input(form,"Email address","email","email","email");email.value=state.email||"";var password=input(form,"Password","password","password","new-password");password.minLength=10;var confirmation=input(form,"Confirm password","password","confirmation","new-password");confirmation.minLength=10;form.append(el("p","Use at least 10 characters. No special mix of symbols is required.",{class:"muted"}));submit(form,"Send verification code",async function(){if(password.value!==confirmation.value){password.value="";confirmation.value="";status(message({code:"password_mismatch"}));return;}var result=await api("/api/auth/signup/credentials",flowData({fullName:name.value,email:email.value,password:password.value,confirmation:confirmation.value}));password.value="";confirmation.value="";if(result.ok||result.data.stage==="verify"){update(result.data);if(!result.ok)status(message(result.data));}else status(message(result.data));});panel.append(form,el("p","By continuing, you agree to use naukri24x7 responsibly. We'll use your email to verify your account.",{class:"muted consent"}));panel.querySelector("h2").before(button("Back to username",async function(){var result=await api("/api/auth/flow/cancel",flowData());if(result.ok){state={};username(false);}else status(message(result.data));},"text-button"));}
+ function credentials(){clear("Create your account","/signup/credentials");panel.append(el("p","@"+state.username,{class:"account-handle"}));var form=el("form");var name=input(form,"Full name","text","fullname","name");name.value=state.fullName||"";var email=input(form,"Email address","email","email","email");email.value=state.email||"";var password=input(form,"Password","password","password","new-password");password.minLength=10;var confirmation=input(form,"Confirm password","password","confirmation","new-password");confirmation.minLength=10;form.append(el("p","Use at least 10 characters. No special mix of symbols is required.",{class:"muted"}));consent(form);submit(form,"Send verification code",async function(){if(password.value!==confirmation.value){password.value="";confirmation.value="";status(message({code:"password_mismatch"}));return;}var result=await api("/api/auth/signup/credentials",flowData({accepted:true,fullName:name.value,email:email.value,password:password.value,confirmation:confirmation.value}));password.value="";confirmation.value="";if(result.ok||result.data.stage==="verify"){update(result.data);if(!result.ok)status(message(result.data));}else status(message(result.data));});panel.append(form,el("p","We'll use your email to verify your account.",{class:"muted consent"}));panel.querySelector("h2").before(button("Back to username",async function(){var result=await api("/api/auth/flow/cancel",flowData());if(result.ok){state={};username(false);}else status(message(result.data));},"text-button"));}
  function verification(){clear("Verify your email",state.kind==="reset"?"/reset-password/verify":"/signup/verify");panel.append(el("p","If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes."),el("p",state.email,{class:"account-email mono"}));var form=el("form");form.append(el("label","6-digit code",{id:"code-label"}));var boxes=el("div","",{class:"code-boxes",role:"group","aria-labelledby":"code-label","data-sensitive":""});var fields=[];
  for(var i=0;i<6;i++){(function(index){var digit=el("input","",{type:"text",inputmode:"numeric",pattern:"[0-9]",maxlength:"1",required:"","aria-label":"Digit "+(index+1),autocomplete:index===0?"one-time-code":"off"});fields.push(digit);boxes.append(digit);digit.addEventListener("input",function(){digit.value=digit.value.replace(/[^0-9]/g,"").slice(-1);if(digit.value&&index<5)fields[index+1].focus();});digit.addEventListener("keydown",function(e){if(e.key==="Backspace"&&!digit.value&&index>0)fields[index-1].focus();});digit.addEventListener("paste",function(e){var value=e.clipboardData.getData("text").trim();if(/^[0-9]{6}$/.test(value)){e.preventDefault();value.split("").forEach(function(char,j){fields[j].value=char;});fields[5].focus();}});})(i);}form.append(boxes);submit(form,"Verify email",async function(){var result=await api("/api/auth/flow/verify",flowData({code:fields.map(function(field){return field.value;}).join("")}));fields.forEach(function(field){field.value="";});if(result.ok)update(result.data);else{status(message(result.data));if(result.data.code==="code_expired"){var renewed=await api("/api/auth/flow/resend",flowData());if(renewed.ok){resendAt=Date.now()+60000;status("This code has expired. We've sent you a new one.");}else status(message(renewed.data));}}});panel.append(form);
  var resendAt=Date.now()+((state.retryAfter===undefined?60:state.retryAfter)*1000);var resend=button("",async function(){resend.disabled=true;var result=await api("/api/auth/flow/resend",flowData());resendAt=Date.now()+(result.data.retryAfter||60)*1000;status(result.ok?"If this email can be used, we've sent a 6-digit code to it. It works for 10 minutes.":message(result.data));},"btn");function tick(){var seconds=Math.max(0,Math.ceil((resendAt-Date.now())/1000));resend.disabled=seconds>0;resend.textContent=seconds?"Resend in "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"Resend code";}tick();timer=setInterval(tick,1000);panel.append(resend);panel.querySelector("h2").before(button("Wrong email?",async function(){if(state.kind==="signup")await action("/api/auth/signup/back");else{var result=await api("/api/auth/flow/cancel",flowData());if(result.ok){state={};resetStart();}else status(message(result.data));}},"text-button"));}
@@ -432,7 +467,7 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  panel.append(button("Skip for now",async function(){var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign(nextPath);else status(message(result.data));}));panel.append(link("Account settings","/accounts?view=sessions"));}
  ${ACCOUNT_SETTINGS_SCRIPT}
  function show(){if(state.authenticated){if(state.adminOnly===true){if(location.pathname==="/accounts")account();else location.assign(landingPath());return;}if(state.profilePrompt&&location.pathname!=="/accounts")profile();else account();return;}if(state.stage==="credentials")credentials();else if(state.stage==="google_username")username(true);else if(state.stage==="verify")verification();else if(state.stage==="totp")totpSetup();else if(state.stage==="recovery")recovery();else if(state.stage==="login_factor"||state.stage==="reset_factor")factor();else if(state.stage==="login_ready"){action("/api/auth/login/complete");}else if(state.stage==="reset_password")resetPassword();else if(location.pathname.startsWith("/signup"))username(false);else if(location.pathname.startsWith("/reset-password"))resetStart();else signin();}
- async function boot(target){var notice=new URL(location.href).searchParams.get("notice");var path=target||location.pathname;var result=await api("/api/auth/bootstrap");if(!result.ok){clear("Sign-in is taking a break");status(message(result.data));panel.append(button("Try again",function(){boot();},"btn"));return;}csrf=result.data.csrf;state=result.data;if(state.authenticated){if(state.adminOnly===true){if(path==="/accounts"){account();return;}location.assign(landingPath());return;}if((path.startsWith("/signin")||path.startsWith("/signup")||path.startsWith("/reset-password"))&&!needsProfilePrompt()){location.assign(nextPath);return;}show();return;}if(path==="/signin")signin();else if(path==="/reset-password"&&state.kind!=="reset")resetStart();else if(path.startsWith("/signup")&&state.kind&&state.kind!=="signup"&&state.kind!=="google"){var cancelled=await api("/api/auth/flow/cancel",flowData());if(!cancelled.ok){clear("Continue securely");status(message(cancelled.data));panel.append(button("Try again",function(){boot(path);},"btn"));return;}state=cancelled.data;username(false);}else show();if(notice)status(message({code:notice}));}
+ async function boot(target){var notice=new URL(location.href).searchParams.get("notice");var path=target||location.pathname;var result=await api("/api/auth/bootstrap");if(!result.ok){clear(path==="/accept"?"We've added Terms of Use":"Sign-in is taking a break");status(path==="/accept"?"We couldn't check your agreement just now. Please try again.":message(result.data));panel.append(button("Try again",function(){boot();},"btn"));return;}csrf=result.data.csrf;state=result.data;if(state.authenticated){if(state.acceptanceRequired){acceptance();return;}if(path==="/accept"){location.replace(landingPath());return;}if(state.adminOnly===true){if(path==="/accounts"){account();return;}location.assign(landingPath());return;}if((path.startsWith("/signin")||path.startsWith("/signup")||path.startsWith("/reset-password"))&&!needsProfilePrompt()){location.assign(nextPath);return;}show();return;}if(path==="/signin")signin();else if(path==="/reset-password"&&state.kind!=="reset")resetStart();else if(path.startsWith("/signup")&&state.kind&&state.kind!=="signup"&&state.kind!=="google"){var cancelled=await api("/api/auth/flow/cancel",flowData());if(!cancelled.ok){clear("Continue securely");status(message(cancelled.data));panel.append(button("Try again",function(){boot(path);},"btn"));return;}state=cancelled.data;username(false);}else show();if(notice)status(message({code:notice}));}
  if(location.pathname!=="/accounts"){
   fetch("/home/catalog",{credentials:"omit",cache:"no-store"}).then(function(response){return response.json();}).then(function(data){
    if(Number.isSafeInteger(data.jobs)&&data.jobs>=0)document.getElementById("auth-count").textContent=(data.cached?"Last known count · ":"")+data.jobs.toLocaleString("en-IN")+" open tech jobs";

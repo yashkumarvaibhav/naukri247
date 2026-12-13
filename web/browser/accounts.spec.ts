@@ -69,7 +69,7 @@ async function signup(page: Page, email: string, username: string): Promise<void
   await page.getByLabel("Email address", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Send verification code" }).click();
+  await page.getByRole("checkbox", { name: /I'm 18 or older/ }).check(); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
 }
 async function signin(page: Page, identifier: string, password = PASSWORD): Promise<void> {
@@ -96,7 +96,7 @@ test("ordered email signup, optional skip, automatic signin and persistent profi
   await page.getByLabel("Username", { exact: true }).fill(username); await expect(page.getByText("Available ✓")).toBeVisible(); await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible(); await checkPasswordEyes(page, ["Password", "Confirm password"]); await capture(page, info, "03-signup-credentials");
   await page.getByLabel("Full name", { exact: true }).fill("Test Person"); await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD + " mismatch"); await page.getByRole("button", { name: "Send verification code" }).click();
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD + " mismatch"); await page.getByRole("checkbox", { name: /I'm 18 or older/ }).check(); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByText("Those passwords don't match. Please enter them again.", { exact: true })).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); expect((await page.request.get("/jobs", { maxRedirects: 0 })).status()).toBe(303); await capture(page, info, "04-email-verification");
@@ -105,7 +105,7 @@ test("ordered email signup, optional skip, automatic signin and persistent profi
   await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Test Person"); await expect(page.getByLabel("Email address")).toHaveValue(email);
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue(""); await expect(page.getByLabel("Confirm password", { exact: true })).toHaveValue("");
   await request.get("http://127.0.0.1:8799/advance?seconds=61");
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD); await page.getByRole("button", { name: "Send verification code" }).click();
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD); await page.getByRole("checkbox", { name: /I'm 18 or older/ }).check(); await page.getByRole("button", { name: "Send verification code" }).click();
   await verify(page, request, email); await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible(); expect((await page.request.get("/api/auth/me")).status()).toBe(401); expect((await page.request.get("/jobs", { maxRedirects: 0 })).status()).toBe(303); await capture(page, info, "05-optional-two-step");
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await capture(page, info, "06-profile-nudge");
@@ -142,7 +142,7 @@ test("Google verified identity uses username and full name without password or r
   await request.get(`http://127.0.0.1:8799/configure?email=google-${info.project.name}@example.test&sub=google-${info.project.name}`);
   await page.goto("/signin"); await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByRole("heading", { name: "Finish your Google signup" })).toBeVisible(); await capture(page, info, "14-google-onboarding");
-  await page.getByLabel("Username", { exact: true }).fill(`google-${info.project.name}`); await page.getByLabel("Full name", { exact: true }).fill("Google Person"); await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Username", { exact: true }).fill(`google-${info.project.name}`); await page.getByLabel("Full name", { exact: true }).fill("Google Person"); await page.getByRole("checkbox", { name: /I'm 18 or older/ }).check(); await page.getByRole("button", { name: "Finish signup", exact: true }).click();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page.getByRole("heading", { name: "Complete your profile for personalized job matching" })).toBeVisible(); await page.getByRole("button", { name: "Skip for now", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
   await page.goto("/accounts"); await expect(page.getByText("Google linked", { exact: true })).toBeVisible(); await capture(page, info, "15-google-account");
   await page.getByRole("button", { name: "Sign out this session", exact: true }).click(); await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Continue with Google" }).click(); await expect(page).toHaveURL(/\/jobs$/); await page.goto("/accounts"); await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
@@ -209,7 +209,7 @@ for (const pending of ["reset", "factor"] as const) {
       await capture(page, info, `16-switch-${pending}-credentials`);
       await page.getByLabel("Full name", { exact: true }).fill("Switched Person"); await page.getByLabel("Email address", { exact: true }).fill(`new-${email}`);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD); await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
-      await page.getByRole("button", { name: "Send verification code" }).click();
+      await page.getByRole("checkbox", { name: /I'm 18 or older/ }).check(); await page.getByRole("button", { name: "Send verification code" }).click();
       await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
       await verify(page, request, `new-${email}`);
       await expect(page.getByRole("heading", { name: "Add two-step security" })).toBeVisible();
