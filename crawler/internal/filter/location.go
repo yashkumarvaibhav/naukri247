@@ -345,6 +345,10 @@ func readLoc(loc Loc) signal {
 			s.countries["IN"] = true
 			s.recognized = true
 		}
+		if !s.countries["IN"] && usState.MatchString(low) {
+			s.countries["US"] = true
+			s.recognized = true
+		}
 		for _, c := range findCountries(low) {
 			s.countries[c] = true
 			s.recognized = true
@@ -358,28 +362,7 @@ func readLoc(loc Loc) signal {
 	if s.remote {
 		s.scope = remoteScope(low, structured, s.countries)
 	}
-	suppressAmbiguousIndia(low, s.countries, s.cities)
 	return s
-}
-
-// suppressAmbiguousIndia drops an India inference that came only from a
-// two-letter state code which is also a foreign abbreviation (CT, TN, UT)
-// when the same text names a non-India country and no India city.
-func suppressAmbiguousIndia(low string, countries map[string]bool, cities []string) {
-	if !countries["IN"] || len(cities) > 0 || containsTerm(low, "india") || containsTerm(low, "bharat") {
-		return
-	}
-	foreign := false
-	for code := range countries {
-		if code != "IN" {
-			foreign = true
-			break
-		}
-	}
-	if !foreign || explicitIndiaState(low) {
-		return
-	}
-	delete(countries, "IN")
 }
 
 func explicitIndiaState(low string) bool {
@@ -420,7 +403,7 @@ func indiaNamed(locs []Loc, cities []string) bool {
 			return true
 		}
 		low := strings.ToLower(loc.Text + " " + loc.City + " " + loc.Region)
-		if containsTerm(low, "india") || containsTerm(low, "bharat") || len(findCities(low)) > 0 {
+		if stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") || len(findCities(low)) > 0 {
 			return true
 		}
 	}
@@ -540,16 +523,16 @@ func findCountries(low string) []string {
 	return out
 }
 
+// Postal abbreviations overlap Indian subdivisions. Recognize US city/state
+// pairs before the missing-location and employer-based remote fallbacks.
+var usState = regexp.MustCompile(`(?i),\s*(al|ak|az|ar|ca|co|ct|de|dc|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b`)
+
 func stateIndia(low string) bool {
-	// multi-word states first
-	for name := range indianStates {
-		if strings.Contains(name, " ") && containsTerm(low, name) {
-			return true
-		}
+	if explicitIndiaState(low) {
+		return true
 	}
-	parts := splitPlace(low)
-	for _, p := range parts {
-		if indianStates[p] && p != "uk" && p != "ga" && p != "or" && p != "id" && p != "in" && p != "me" {
+	for _, p := range splitPlace(low) {
+		if len(p) == 5 && strings.HasPrefix(p, "in-") && indianStates[p[3:]] {
 			return true
 		}
 	}

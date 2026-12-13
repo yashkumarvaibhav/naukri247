@@ -464,6 +464,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   when a two-letter foreign abbreviation collides with an Indian state code and the text names the foreign
   country. The same check applies to a fetched description when the list location was unknown, only a
   company-India remote guess, or a bare India label with no city. A named India city stays.
+  Bare state codes cannot establish India. Require an Indian city, India label, ISO subdivision (IN-KA),
+  or structured Indian country. A US city and postal state pair blocks the employer fallback (D-180).
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,
