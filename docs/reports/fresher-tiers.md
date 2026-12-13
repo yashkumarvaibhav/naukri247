@@ -2,6 +2,16 @@
 
 ## Progress
 
+### Release polish after the 9d53174 audit
+
+The desktop rail uses three full-width rows at 900px and above. The phone sheet keeps one horizontal group. CSS alone changes the layout, so native radios, keyboard navigation and GET submission are unchanged. On desktop the level fact gets extra width and its reason inherits the value font size without the note border or inset.
+
+Both All jobs and For you show **Early career · ≤1 yr**. A minimum below 12 months gets **Asks for up to 1 year**. A 12-month or year-only one-year minimum keeps **Asks for at least 1 year**. The Experience fact still displays the stated units.
+
+The [polish API runs](https://github.com/yashkumarvaibhav/naukri247/actions/workflows/api-task.yml?query=branch%3Atask%2Ffresher-tiers) publish the SHA-specific gallery described below. The connected browser checks row geometry, right-aligned hints, one-line desktop labels, reason styling and the six-month detail. The gallery adds `six-month-detail` to the existing views at both sizes and in both themes. Unit coverage checks 1, 6, 11, 12 months and the year-only fallback. Use the exact run IDs and artifact link in the handoff to distinguish this revision from the [audited gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/49177804761/artifacts/16704350094).
+
+### Original implementation
+
 Implementation and regression coverage are on `task/fresher-tiers` from `dfdf064`. The initial [crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/49177207146) passed. Check the final SHA in the [branch runs](https://github.com/yashkumarvaibhav/naukri247/actions?query=branch%3Atask%2Ffresher-tiers) for the release evidence. No deployment, production migration, or re-extraction is part of this task.
 
 ## View diff and tier table

@@ -47,6 +47,20 @@ test("fresher filter updates the list in place and the private labels fit in bot
       if (!(await toggle.isVisible())) await filterDisclosure.click();
       await expect(toggle).not.toBeChecked();
       await checkLayout(page, info, "filter-off", theme);
+      const options = await page.locator(".level-options span").evaluateAll(spans => spans.map(span => {
+        const row = span.getBoundingClientRect();
+        const hint = span.querySelector("small")!.getBoundingClientRect();
+        return { top: row.top, left: row.left, right: row.right, hintRight: hint.right, height: row.height };
+      }));
+      expect(options).toHaveLength(3);
+      expect(new Set(options.map(option => option.top)).size).toBe(width === 360 ? 1 : 3);
+      if (width >= 900) {
+        expect(new Set(options.map(option => option.left)).size).toBe(1);
+        for (const option of options) {
+          expect(option.right - option.hintRight).toBeLessThanOrEqual(10);
+          expect(option.height).toBeLessThan(40);
+        }
+      }
 
       await page.evaluate(() => { document.documentElement.dataset.fresherTest = "same-document"; });
       await toggle.check();
@@ -77,6 +91,20 @@ test("fresher filter updates the list in place and the private labels fit in bot
       await expect(fact.locator("dd")).toHaveText("FresherInternship");
       await fact.scrollIntoViewIfNeeded();
       await checkLayout(page, info, "detail", theme);
+      if (width >= 900) {
+        const lines = await fact.locator("dt").evaluate(dt => {
+          const range = document.createRange();
+          range.selectNodeContents(dt);
+          return range.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+        await expect(fact.locator(".fact-note")).toHaveCSS("border-left-width", "0px");
+        await expect(fact.locator(".fact-note")).toHaveCSS("font-size", "14px");
+      }
+      await page.goto("/jobs/9024?from=%2Fjobs%3Ffresher%3Dearly");
+      await expect(fact.locator(".fact-note")).toHaveText("Asks for up to 1 year");
+      await fact.scrollIntoViewIfNeeded();
+      await checkLayout(page, info, "six-month-detail", theme);
 
       await page.goto(noMatches);
       if (width === 360 && await toggle.isVisible()) await filterDisclosure.click();

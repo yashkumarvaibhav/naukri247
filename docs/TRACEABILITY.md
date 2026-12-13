@@ -1336,3 +1336,7 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 | MA-5, LJ-2, LJ-3 | 037 appends the tier to both published views. Jobs binds the same selection to totals and pages and returns the tier. | TestPublishedJobFacts, JobsIntegrationTest |
 | SF-4, For you | MatchingFilters, SearchPreferences, MatchingJobsRead and Matching preserve legacy reads and use tier-aware experience passes. | MatchingTest, MatchingJobsIntegrationTest |
 | LJ-10, UX 03i and in-place refresh | filter.ts, live.ts, render.ts, for-you.ts, search-preferences.ts, panel.ts and landing.ts | facts.test.ts, http.test.ts, fresher-filter.spec.ts and for-you.spec.ts. [Report and gallery](reports/fresher-tiers.md) |
+
+### D-180 · 03i release polish
+
+LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤1 yr ceiling in `render.ts` and `for-you.ts`, and month-aware detail copy in `labels.ts`. `facts.test.ts` checks the 12-month boundary. `fresher-filter.spec.ts` checks the layout and captures the [gallery](reports/fresher-tiers.md#release-polish-after-the-9d53174-audit).

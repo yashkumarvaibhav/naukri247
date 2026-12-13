@@ -867,6 +867,9 @@ html[data-theme="light"] { --level-text:var(--accent); }
 .filters-rail input[type="search"] { min-width:0; padding-inline:8px; }
 @media (width >= 900px) {
   .filters-rail .choices label { min-height:36px; }
+  .level-options { grid-template-columns:minmax(0,1fr); }
+  .level-options span { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:10px 8px; }
+  .level-options small { margin:0; white-space:nowrap; }
 }
 .filters-rail .years { gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,56px),1fr)); }
 .filters-rail .actions { gap:8px; }
@@ -939,6 +942,12 @@ html[data-theme="light"] { --level-text:var(--accent); }
 }
 .job-panel .job-facts:has(> .fact-pay-range) > .fact-pay-range { flex:2 1 max-content; }
 .fact-pay-terms { display:block; }
+@media (width >= 900px) {
+  .job-panel .job-facts:has(> .fresher-fact) { display:flex; flex-wrap:wrap; row-gap:4px; }
+  .job-panel .job-facts:has(> .fresher-fact) > div:not(.fact-pay-range) { flex:1 1 90px; }
+  .job-panel .job-facts:has(> .fresher-fact) > div.fresher-fact { flex-basis:124px; }
+  .job-panel .job-facts .fresher-fact .fact-note { border:0; padding:0; font-size:inherit; }
+}
 .jobs-shell .profile-panel>.profile-app { padding:12px 14px 22px; }
 .profile-panel .profile-identity { align-items:center; flex-wrap:nowrap; padding:14px; }
 .profile-panel .profile-identity-copy { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }

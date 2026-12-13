@@ -365,7 +365,8 @@ An **Experience level** group sits below Keywords: a three-option segmented radi
 "freshers can apply" and 0-year minimums. Early career also shows roles asking up to 1 year." It combines with
 the other filters, uses `fresher` absent / `1` / `early`, starts at the first results page on change, and works
 with **Show jobs** when JavaScript is off. The URL keeps it through paging and returns from job detail. On a
-phone it is the same control in the filter sheet.
+phone the three options share one row in the filter sheet. The desktop rail stacks three full-width rows
+with the small hints aligned to the right. Both layouts use one radio group.
 
 Each flagged signed-in card has one level chip: **Fresher** (peach-tinted, peach border) or **Early career · ≤1 yr**
 (neutral). The chip replaces the old reason badge, so a "1–3 years" card never carries a "0–1 years" chip. The
@@ -373,7 +374,8 @@ job page facts card has an **Experience level** fact: the tier as its value and 
 (**Internship**, **Apprenticeship**, **Freshers can apply**, **Graduate role**, **Entry-level role**,
 **Eligible batch**, **No minimum experience**, **Asks for up to 1 year** for a positive minimum below 12 months,
 **Asks for at least 1 year** for a one-year minimum, **Junior role**). The **Experience**
-fact keeps the employer's stated range or units. A missing or unsupported reason leaves the chip and fact absent.
+fact keeps the employer's stated range or units. On desktop the level label stays on one line and the
+reason uses the same size as the other fact sub-lines, without a left border. A missing or unsupported reason leaves the chip and fact absent.
 
 When a live search with **Freshers** has no matches, show "No jobs for freshers match these filters right now."
 with "Roles asking up to 1 year may still fit you.", a primary **Show early-career jobs** button and
