@@ -345,8 +345,12 @@ func readLoc(loc Loc) signal {
 			s.countries["IN"] = true
 			s.recognized = true
 		}
-		if !s.countries["IN"] && usState.MatchString(low) {
+		if !s.countries["IN"] && (usState.MatchString(low) || strings.Contains(low, "ts/sci")) {
 			s.countries["US"] = true
+			s.recognized = true
+		}
+		// An isolated subdivision is ambiguous, not an empty location.
+		if len(low) == 2 && indianStates[low] {
 			s.recognized = true
 		}
 		for _, c := range findCountries(low) {
@@ -525,7 +529,7 @@ func findCountries(low string) []string {
 
 // Postal abbreviations overlap Indian subdivisions. Recognize US city/state
 // pairs before the missing-location and employer-based remote fallbacks.
-var usState = regexp.MustCompile(`(?i),\s*(al|ak|az|ar|ca|co|ct|de|dc|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b`)
+var usState = regexp.MustCompile(`,\s*(al|ak|az|ar|ca|co|ct|de|dc|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy)\b`)
 
 func stateIndia(low string) bool {
 	if explicitIndiaState(low) {

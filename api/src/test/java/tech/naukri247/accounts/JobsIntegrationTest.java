@@ -36,6 +36,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired PlatformTransactionManager manager;
   @Autowired OutageCatalog liveCatalog;
   @Autowired Tracker tracker;
+  @Autowired MatchingJobsRead matchingRead;
   final HttpClient http = HttpClient.newHttpClient();
   String token;
   long userId;
@@ -236,6 +237,31 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       try (var crawler = JobSeed.crawler(database);
           var sql = crawler.createStatement()) {
         sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
+      }
+    }
+  }
+
+  @Test
+  void unsureJobKeepsSavedSnapshotButLeavesAlertsAndDetail() throws Exception {
+    var save = JsonMapper.builder().build().readTree("{\"action\":\"save\"}");
+    var since = OffsetDateTime.parse("2000-01-01T00:00:00Z");
+    try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = crawler.createStatement()) {
+      assertEquals(
+          1, matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).size());
+      tracker.act(token, "9001", save);
+      try {
+        sql.execute("UPDATE jobs.jobs SET tech_unsure = true WHERE id = 9001");
+        assertTrue(
+            matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).isEmpty());
+        assertEquals(404, get("/api/jobs/9001", token).statusCode());
+        assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());
+        var snapshot = tracker.list(token).getFirst();
+        assertEquals("9001", snapshot.get("jobId"));
+        assertEquals("saved", snapshot.get("status"));
+      } finally {
+        sql.execute("UPDATE jobs.jobs SET tech_unsure = false WHERE id = 9001");
+        db.update("DELETE FROM app.applications WHERE user_id=? AND job_id=9001", userId);
       }
     }
   }
