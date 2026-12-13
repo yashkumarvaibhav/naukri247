@@ -1,6 +1,7 @@
 package filter
 
 import (
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -15,14 +16,20 @@ func TestAuditLocations(t *testing.T) {
 	if len(rows) != 722 {
 		t.Fatalf("audit rows = %d", len(rows))
 	}
+	counts := map[string]int{}
 	for i, row := range rows {
 		fields := strings.Split(row, "\t")
 		country, text, label := fields[0], fields[1], fields[2]
+		counts[label]++
 		want := label == "keep" || label == "company"
 		got := Decide([]Loc{{Text: text, Country: country}}, label == "company")
 		if got.Keep != want {
 			t.Errorf("row %d %q (%s): %+v", i+1, text, label, got)
 		}
+	}
+	wantCounts := map[string]int{"keep": 457, "company": 1, "TN": 121, "UT": 83, "CT": 32, "TS": 14, "BR": 2, "foreign": 12}
+	if !maps.Equal(counts, wantCounts) {
+		t.Fatalf("audit labels = %v", counts)
 	}
 }
 

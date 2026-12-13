@@ -248,12 +248,15 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var sql = crawler.createStatement()) {
       assertEquals(
-          1, matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).size());
+          1,
+          matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).size());
       tracker.act(token, "9001", save);
       try {
         sql.execute("UPDATE jobs.jobs SET tech_unsure = true WHERE id = 9001");
         assertTrue(
-            matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).isEmpty());
+            matchingRead
+                .alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1)
+                .isEmpty());
         assertEquals(404, get("/api/jobs/9001", token).statusCode());
         assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());
         var snapshot = tracker.list(token).getFirst();
