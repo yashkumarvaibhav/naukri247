@@ -2298,6 +2298,9 @@ html[data-theme="light"] .landing-page .rc-art { background: radial-gradient(cir
 .landing-page .ft-g { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); }
 .landing-page .ft nav { display: flex; flex-wrap: wrap; gap: var(--s3); font-size: 16px; color: var(--muted); }
 .landing-page .ft nav a { display: inline-flex; align-items: center; min-height: 36px; transition: color .25s; }
+@media (max-width: 480px) {
+  .landing-page .ft nav { gap: 6px 12px; font-size: 14px; }
+}
 .landing-page .ft nav a:hover { color: var(--text); }
 .landing-page .ft .footer-note { flex: 1 0 100%; font-size: 14px; color: var(--muted); margin: 0; }
 .landing-page .giant { margin-top: var(--s5); margin-bottom: -.13em; text-align: center; white-space: nowrap; font: 600 19vw/.82 var(--fd); letter-spacing: -.065em; -webkit-user-select: none; user-select: none; color: transparent; background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 40%), #ff743880, #ffffff0d 62%); -webkit-background-clip: text; background-clip: text; }

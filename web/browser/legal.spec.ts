@@ -34,11 +34,14 @@ for (const width of [390, 1440]) for (const theme of ["dark", "light"]) {
     let state: Record<string, unknown> = {};
     let down = false;
     let accepted = false;
+    let saveDown = true;
+    await page.route("**/profile", route => route.fulfill({ contentType: "text/html", body: "Profile destination" }));
     await page.route("**/api/auth/**", async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith("/username")) return route.fulfill({ json: { available: true } });
       if (path.endsWith("/accept")) {
         expect(route.request().postDataJSON()).toEqual({ accepted: true });
+        if (saveDown) return route.fulfill({ status: 503, json: { code: "unavailable" } });
         accepted = true;
         return route.fulfill({ json: { ok: true } });
       }
@@ -58,8 +61,12 @@ for (const width of [390, 1440]) for (const theme of ["dark", "light"]) {
     await shot("terms");
     await page.goto("/privacy");
     await shot("privacy");
-    await page.locator(".purposes").evaluate(node => node.previousElementSibling?.scrollIntoView());
+    // Include the entire stacked table and clear the sticky header.
+    const height = await page.locator(".purposes").evaluate(node => node.clientHeight + 300);
+    await page.setViewportSize({ width, height });
+    await page.locator(".purposes").evaluate(node => node.scrollIntoView({ block: "center" }));
     await shot("purposes");
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.locator("footer").scrollIntoViewIfNeeded();
     await shot("app-footer");
     await page.goto("/");
@@ -98,14 +105,18 @@ for (const width of [390, 1440]) for (const theme of ["dark", "light"]) {
     await unticked();
     await box.check();
     await submit.click();
-    await expect.poll(() => accepted).toBe(true);
-    await page.waitForURL(url => url.pathname === "/profile" || url.searchParams.get("next") === "/profile" && url.pathname === "/signin");
+    await expect(panel.getByText(/couldn't save your agreement/)).toBeVisible();
+    await expect(page).toHaveURL(/\/accept\?/);
+    saveDown = false;
+    await submit.click();
+    await expect(page).toHaveURL(/\/profile$/);
+    expect(accepted).toBe(true);
     down = true;
     await page.goto("/accept");
     await expect(panel.getByText(/couldn't check your agreement/)).toBeVisible();
     await shot("accept-down", true);
     down = false;
-    await panel.getByText("Try again").click();
+    await panel.getByRole("button", { name: "Try again", exact: true }).click();
     await panel.getByRole("button", { name: "Sign out" }).click();
     await expect(page.locator(".auth-tabs")).toBeVisible();
     await page.locator(".auth-links").scrollIntoViewIfNeeded();
