@@ -138,11 +138,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Filters: `q` (≤200 chars, up to 8 words, each must appear in title, company or a location; `%`/`_` literal),
   `field` (`software_it` / `hardware_electronics`), `ymin`/`ymax` 0–60 and `unknown=0` (the saved-list overlap rule),
   `type` (repeatable: `full-time`, `internship`, `contract`, `part-time`, `apprenticeship`, `not-stated` = anything
-  else). `fresher=1` keeps jobs with the crawler's fresher flag, including internships and other qualifying
-  roles. Omission or `fresher=0` leaves that filter off. The flag predicate combines with the other filters
+  else). `fresher=1` keeps Fresher-tier jobs and `fresher=early` keeps both tiers, that is up to 1 year (MA-5,
+  D-180). Old `fresher=1` links therefore get the stricter list. Omission or `fresher=0` leaves that filter
+  off. Any other value returns 400 `invalid_fresher`. The flag predicate combines with the other filters
   and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
   (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
-  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, and nullable ISO
+  Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, nullable
+  `fresherTier` (`fresher` / `early_career`), and nullable ISO
   timestamp `lastCheckedAt` (LJ-11).
 - **LJ-3 `GET /api/jobs/{slug}`**: slug = the job id. Card fields plus `applyUrl` (the employer link; the Worker
   shows it only for public https URLs), `description` (gunzipped plain text, control characters removed, at most
@@ -180,9 +182,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   session that is active and complete still gets the signed-in panel. Expired, invalid, locked and onboarding
   sessions still redirect to sign-in (welcome, if the profile prompt is unanswered) and receive no preview HTML.
   If the preview read fails, the page is a calm "Job unavailable right now" with no job fields.
-- **LJ-10 Fresher eligibility in the UI (03i, D-084).** The **Fresher-friendly** toggle uses `fresher=1`
-  and the signed-in list's GET form and in-place navigation. The card badge and job fact use the validated
-  reason when available. The saved list pauses this filter with a note. See UX-SPEC §5 for labels and empty state.
+- **LJ-10 Experience level in the UI (03i, D-084, D-180).** One **Experience level** control (Any / Freshers /
+  Early career) uses `fresher` absent / `1` / `early` in the signed-in list's GET form and in-place navigation.
+  The card chip and job fact show the tier, and the fact adds the validated reason. The saved list pauses this
+  filter with a note. A results refresh never changes the field being typed in (UX-SPEC §5). See UX-SPEC
+  03i for labels and empty states.
 - **LJ-7 Catalog freshness (02d, D-086).** `GET /api/stats` takes `updatedAt` from the one-column
   `jobs.catalog_status` view. It is the finish time of the latest unfiltered crawl to complete at least half
   of its scheduled boards. An untruncated success or a 304 completes a board even when there are zero
@@ -752,7 +756,7 @@ provide a bounded re-extraction plan for previously stored listings.
   use **Best match**.
 - **SF-4 Filters** (plus the extraction-based ones in `docs/EXTRACTION.md` §5: seniority, shift, education level,
   batch year, max notice period, no bond, stipend): **Field** (Software & IT · Chips & Electronics, either or both) and **sub-domains**
-  (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and a **fresher-friendly** switch; job types
+  (multi-select chips from `docs/TAXONOMY.md`, OR within the list); experience (years range) and an **experience level** (Any / Freshers / Early career, MA-5); job types
   (full-time, internship, contract, part-time); work mode (remote, hybrid, onsite); locations (multi) plus
   "include remote jobs open to India"; posted within (1/3/7/30 days); minimum salary (with "hide jobs without
   salary"); companies include/exclude; must-have skills; minimum match %.
@@ -805,11 +809,16 @@ provide a bounded re-extraction plan for previously stored listings.
   still limit the band.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
-- **MA-5 Fresher-friendly (D-084):** require an employer-stated minimum of 0–1 years, affirmative
+- **MA-5 Fresher tiers (D-084, D-180):** flag a job on an employer-stated minimum of 0–1 years, affirmative
   applicant eligibility (including eligible graduation batches), or a title that names an early-career
   role. An employer minimum of 2+ years, a senior title, or conflicting eligibility prevents the flag.
   References to mentoring or working with early-career employees supply no eligibility evidence.
-  Record the qualifying reason in `details.fresher_friendly_reason`.
+  Record the qualifying reason in `details.fresher_friendly_reason`. Each flagged job has one tier.
+  **Fresher:** internship, apprenticeship, no experience required, freshers can apply, graduate or
+  entry-level eligibility, an eligible batch, a graduate or entry-level title, or a stated minimum of 0 months.
+  **Early career:** a stated minimum of 1–12 months, or a junior title with no stated minimum. The Early
+  career filter returns both tiers. The published view appends `fresher_tier` (`fresher` / `early_career`,
+  null when unflagged), computed from stored facts, so existing jobs need no re-extraction.
 - **MA-6 Score on demand, only for active users (user's rule, 2026-11-02):** nothing is scored in the background for
   inactive users. When a user opens the job list or changes filters, the API (1) applies the hard filters in SQL
   (indexed), (2) scores the candidates in the API (not in the database — the database is the scarcest resource),
@@ -828,8 +837,9 @@ provide a bounded re-extraction plan for previously stored listings.
   narrow candidates first (posted-within and location filters, newest first) and say so in the UI.
 - **For you browser contract (05c–05e).** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
   gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.
-  The saved profile must satisfy PR-5. The API uses its typed matching projection (014) and the published
-  fresher reason (016). The matching body and saved-search filter documents accept `filters.sort` of
+  The saved profile must satisfy PR-5. The API uses its typed matching projection (014), the published
+  fresher reason (016) and tier (MA-5). Matching and saved-search filters accept `fresherLevel`
+  (`fresher` / `early_career`). A stored `fresherFriendly: true` reads as `fresher` (D-180). The matching body and saved-search filter documents accept `filters.sort` of
   `best_match` or `newest`. Omitting it selects `best_match`. A supplied invalid value returns
   `400 invalid_matching_filters`. Each append sends the same filters and sort with the last `next` cursor.
   A cursor with a different sort returns `409 matching_filters_changed`. Refresh, profile saves, filter apply,

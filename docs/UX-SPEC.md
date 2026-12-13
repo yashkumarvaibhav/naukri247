@@ -97,7 +97,7 @@ Sections, in order:
    Wider than 900 px with enough height: pinned and scroll-driven, step titles jump to their phase. 900 px and below,
    or short viewports: the stage plays on its own while visible and the steps are tappable. Reduced motion: static at
    the Match state with all step text shown.
-6. **Features (`#features`).** Six cards: Fresher-friendly (a working switch that filters a short example list), Years
+6. **Features (`#features`).** Six cards: Freshers (a working switch that filters a short example list), Years
    that overlap (a two-thumb range against an employer’s 4–7 that says whether it matches), Résumé in, profile out,
    Track every application (Saved → Applied → Interview → Offer), Strong matches by email (opt-in daily digest) and
    Straight to the employer. Pointer glare on all cards and a small 3D tilt on the non-interactive ones.
@@ -305,7 +305,7 @@ and browse controls usable.
 ## 5. Job card (U-11) and job page (U-13)
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
-experience range, salary if stated, posted "2 days ago", fresher-friendly tag, Save/Hide icons.
+experience range, salary if stated, posted "2 days ago", experience-level chip (Fresher / Early career), Save/Hide icons.
 Job page adds a **Key facts** box with every extracted field that has a value (`docs/EXTRACTION.md` §5, with a
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
@@ -321,7 +321,7 @@ The company site has the details." when empty. **All jobs** uses the browse list
 **For you (05c).** Signed-in Jobs offers **All jobs** and **For you** in the same workspace. An incomplete
 profile gives a short prompt and **Finish profile**. The first search starts with the saved profile unless the
 user has a saved default. Results are grouped into **Strong match**, **Good match** and
-**Possible match**. Each card shows its percentage, compact reasons when available, and the fresher badge for a
+**Possible match**. Each card shows its percentage, compact reasons when available, and the experience-level chip for a
 supported reason. Title-derived years carry **Naukri24x7 suggested**. **Show more** includes scores below 40%.
 
 Opening a ranked card places **Why this job** above the existing detail, with up to three matched skills,
@@ -359,19 +359,27 @@ first. Switching with unsaved edits also asks before discarding them. Stale writ
 offer **Reload saved searches**. Search controls use the existing list slot in both themes and stay private to the
 signed-in workspace.
 
-**03i (D-084).** The **Fresher-friendly** checkbox sits below Keywords and combines with the other filters.
-It uses `fresher=1`, starts at the first results page on change, and works with **Show jobs** when JavaScript
-is off. The URL keeps the filter through paging and returns from job detail. For a supported reason, the
-signed-in card has a quiet badge and the detail has a **Fresher-friendly** fact. The labels are **0–1 years**
-for a low stated minimum, **Internship** for an internship, **Early-career role** for a title,
-apprenticeship, graduate or batch cue, and **Freshers can apply** for explicit entry-level or
-no-experience eligibility. The numeric detail label adds **Minimum experience** and the **Experience** fact
-keeps the employer's stated range or units. One chip serves both purposes when **Internship** is also the
-job type. A missing or unsupported reason leaves the badge and fact absent.
+**03i (D-084, D-180; approved mock `docs/design/fresher-tiers/mock.html` in the orchestration workspace).**
+An **Experience level** group sits below Keywords: a three-option segmented radio control **Any** (all jobs) ·
+**Freshers** (0 yrs) · **Early career** (≤1 yr), with the help line "Freshers: internships, graduate roles,
+"freshers can apply" and 0-year minimums. Early career also shows roles asking up to 1 year." It combines with
+the other filters, uses `fresher` absent / `1` / `early`, starts at the first results page on change, and works
+with **Show jobs** when JavaScript is off. The URL keeps it through paging and returns from job detail. On a
+phone it is the same control in the filter sheet.
 
-When a live search with the checkbox on has no matches, show "No fresher-friendly jobs match these filters
-right now." **Clear fresher filter** turns off that checkbox and keeps the other filters. The saved list
-shows a note that fresher filtering is paused. The signed-out preview gives only the job title and company.
+Each flagged signed-in card has one level chip: **Fresher** (peach-tinted, peach border) or **Early career · 1 yr**
+(neutral). The chip replaces the old reason badge, so a "1–3 years" card never carries a "0–1 years" chip. The
+job page facts card has an **Experience level** fact: the tier as its value and the reason as its line
+(**Internship**, **Apprenticeship**, **Freshers can apply**, **Graduate role**, **Entry-level role**,
+**Eligible batch**, **No minimum experience**, **Asks for at least 1 year**, **Junior role**). The **Experience**
+fact keeps the employer's stated range or units. A missing or unsupported reason leaves the chip and fact absent.
+
+When a live search with **Freshers** has no matches, show "No jobs for freshers match these filters right now."
+with "Roles asking up to 1 year may still fit you.", a primary **Show early-career jobs** button and
+**Clear experience level**. With **Early career**: "No early-career jobs match these filters right now." +
+**Clear experience level**. Both keep the other filters. The saved list shows a note that the experience-level
+filter is paused. The signed-out preview gives only the job title and company. The landing demo switch is
+labelled **Freshers**.
 
 **Last checked (D-088, D-100).** When a job was last confirmed four or more IST calendar days ago,
 show **Last checked N days ago** in muted secondary text on All jobs and For you cards and beneath the
@@ -393,7 +401,7 @@ When live jobs can't be read, the list shows "Explore the saved jobs." alongside
 **Signed-in detail (D-052, D-081).** The toolbar has back, **Jobs / Company**, the current-page pager,
 Share, Open job in new tab, Expand and Close. The identity row has an initials tile, company and location
 with Apply on the right. The title leads into a facts card with thin dividers and the posting in readable
-sections. The facts card includes only available experience, fresher eligibility, pay or stipend, work mode, job type and posted
+sections. The facts card includes only available experience, experience level, pay or stipend, work mode, job type and posted
 date. A supported work mode from the posting description uses the same quiet treatment and says "From the description". 360 CSS px wraps
 the toolbar and the facts. The posting scrolls inside its pane. An in-flight read shows "Loading this job"
 and a skeleton. A failed detail offers Try again when appropriate. A closed job explains that the posting
@@ -414,7 +422,9 @@ Completed fragments stay in the current tab's memory for up to a minute. Respons
 sent with `no-store`.
 
 Filters and list paging use the same server-rendered results in place, with a **Loading jobs** skeleton
-and shareable URLs. Without JavaScript, the links and **Show jobs** form still work. If the new list
+and shareable URLs. A refresh never touches the field the person is typing in: the Keywords and year boxes
+keep their live value, caret, selection and IME composition. A response for an older query does not
+overwrite newer typing (D-180). Without JavaScript, the links and **Show jobs** form still work. If the new list
 doesn't include the open job, its detail offers **Keep open** and **Close job**. Signing out in another
 tab clears the workspace and returns to sign-in.
 
@@ -592,12 +602,13 @@ days out of the encrypted account backups.
 | Delete confirmation mismatch | “Enter your username exactly as shown.” |
 | Account deleted | “Your account was deleted”, “You've been signed out. Thank you for using naukri24x7.” and “Copies in our encrypted backups expire within about 8 weeks.” |
 | No jobs for filters | "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs." + buttons |
-| No live jobs with the fresher filter | "No fresher-friendly jobs match these filters right now." + Clear fresher filter |
+| No live jobs with Freshers | "No jobs for freshers match these filters right now." + Show early-career jobs + Clear experience level |
+| No live jobs with Early career | "No early-career jobs match these filters right now." + Clear experience level |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
 | Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time) |
 | Live jobs unreadable, no confirmed saved jobs (14g) | Use the existing calm jobs-unavailable state. The dated saved-list notice appears when showing saved jobs and uses the actual export time. A detail missing from the eligible saved list uses **Job unavailable right now**. Signed-out and session-unavailable journeys follow their usual account or shared-preview screens. |
 | Type filter in the saved list | "The saved list doesn't have job types, so that filter is paused until live jobs are back." |
-| Fresher filter in the saved list | "The fresher-friendly filter is paused while you're viewing the saved list." |
+| Experience level in the saved list | "The experience-level filter is paused while you're viewing the saved list." |
 | Unknown job type in the URL | "That job type isn't in this list. Showing all job types." |
 | Job gone (live) | Title "Job not found" — "This job isn't open any more, or the link is out of date." + Browse jobs |
 | Job not in the saved list while live jobs are unreadable | Title "Job unavailable right now" — "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment." + Browse jobs |
