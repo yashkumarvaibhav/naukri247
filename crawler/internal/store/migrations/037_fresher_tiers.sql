@@ -20,7 +20,9 @@ SELECT p.*,
        CASE WHEN j.fresher_friendly THEN
            CASE j.details #>> '{fresher_friendly_reason,value}'
                WHEN 'early_career_title' THEN
-                   CASE WHEN p.title ~* '\m(junior|jr)\M' THEN 'early_career' ELSE 'fresher' END
+                   CASE WHEN p.title !~* '\m(junior|jr)\M' THEN 'fresher'
+                        WHEN minimum.months = 0 AND p.employer_numeric_experience THEN 'fresher'
+                        WHEN minimum.months IS NULL OR minimum.months <= 12 THEN 'early_career' END
                WHEN 'low_experience_minimum' THEN
                    CASE WHEN minimum.months = 0 THEN 'fresher'
                         WHEN minimum.months BETWEEN 1 AND 12 THEN 'early_career' END

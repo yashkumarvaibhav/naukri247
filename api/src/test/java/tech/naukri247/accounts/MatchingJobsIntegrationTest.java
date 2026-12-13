@@ -91,6 +91,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "{\"filters\":{\"sort\":\"oldest\"}}",
             "{\"filters\":{\"sort\":null}}",
             "{\"filters\":{\"sort\":1}}",
+            "{\"filters\":{\"fresherLevel\":\"early\"}}",
+            "{\"filters\":{\"fresherLevel\":null}}",
             "{\"filters\":{\"useEstimatedExperience\":\"true\"}}",
             "{\"filters\":{\"useEstimatedExperience\":null}}",
             "{\"filters\":{\"experienceMax\":61}}",
@@ -120,6 +122,27 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     db.update("UPDATE app.users SET status='locked' WHERE id=?", person.id);
     assertEquals(403, post(person, "{}").statusCode());
+  }
+
+  @Test
+  void savedLevelsReadLegacyFlagsAndKeepExplicitSelections() throws Exception {
+    var owner = user(true);
+    save(owner, 0, "Go");
+    var saved =
+        searchData(
+            200,
+            "PUT",
+            "/default",
+            owner,
+            "{\"version\":0,\"filters\":{\"fresherLevel\":\"early_career\"}}");
+    assertEquals("early_career", saved.path("filters").path("fresherLevel").asText());
+    db.update(
+        "UPDATE app.search_preferences SET filters='{\"fresherFriendly\":true}' WHERE user_id=?",
+        owner.id);
+    var loaded = searchData(200, "GET", "/preferences", owner, null);
+    var filters = loaded.path("defaultSearch").path("filters");
+    assertEquals("fresher", filters.path("fresherLevel").asText());
+    assertFalse(filters.has("fresherFriendly"));
   }
 
   @Test

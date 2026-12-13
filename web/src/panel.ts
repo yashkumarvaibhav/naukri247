@@ -844,13 +844,16 @@ export const JOB_PANEL_SCRIPT = `(function(){
     }
     if (input.form?.matches(".filters:not(.matching-filters)") && (input.type === "radio" || input.type === "checkbox")) input.form.requestSubmit();
   });
-  root.addEventListener("input", function(event) {
-    var input = event.target;
-    if (!input.form?.matches(".filters:not(.matching-filters)") || (input.type !== "text" && input.type !== "search")) return;
+  function scheduleFilters(input, composing) {
+    if (!input.matches("form.filters:not(.matching-filters) :is(#q, #ymin, #ymax)")) return;
     listFlight?.abort();
     clearTimeout(filterTimer);
-    if (event.isComposing) return;
-    filterTimer = setTimeout(function() { submitFilters(input.form); }, 350);
+    if (!composing) filterTimer = setTimeout(function() { submitFilters(input.form); }, 350);
+  }
+  root.addEventListener("compositionstart", function(event) { scheduleFilters(event.target, true); });
+  root.addEventListener("compositionend", function(event) { scheduleFilters(event.target, false); });
+  root.addEventListener("input", function(event) {
+    scheduleFilters(event.target, event.isComposing);
   });
   function scrub() {
     stale = true;

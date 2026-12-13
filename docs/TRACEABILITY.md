@@ -1328,3 +1328,11 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 - **SE-3** — V012, Consent, AccountController, AuthFlows, Accounts and Security bind server dates and time to the pending signup, insert with account creation, restrict pending sessions and record reacceptance once per account and Terms version. Account deletion cascades. No consent history endpoint. Optional preferences remain separate.
 - **Evidence** — AccountIntegrationTest, legal.test.ts, http.test.ts, profile.test.ts and the legal, landing, privacy and connected accounts browser specs. See [legal-pages.md](reports/legal-pages.md) for CI and the image review.
 - **U-21 × admin AU-4 (staff invite return)** — `web/src/accounts.ts` captures an AU-4-valid fragment for the validated `/admin/invite` destination before Terms clears the URL. The form keeps it through a failed save, clears it on sign-out and returns it only as a fragment for the existing invite handler. `http.test.ts` covers the redirect destination. `terms-invite.spec.ts` exercises pickup, retry, sign-out, paste fallback, invalid fragments, a different destination and checks for accidental disclosure.
+
+## D-180 · experience levels and typing
+
+| Requirements | Implementation | Verification |
+| --- | --- | --- |
+| MA-5, LJ-2, LJ-3 | 037 appends the tier to both published views. Jobs binds the same selection to totals and pages and returns the tier. | TestPublishedJobFacts, JobsIntegrationTest |
+| SF-4, For you | MatchingFilters, SearchPreferences, MatchingJobsRead and Matching preserve legacy reads and use tier-aware experience passes. | MatchingTest, MatchingJobsIntegrationTest |
+| LJ-10, UX 03i and in-place refresh | filter.ts, live.ts, render.ts, for-you.ts, search-preferences.ts, panel.ts and landing.ts | facts.test.ts, http.test.ts, fresher-filter.spec.ts and for-you.spec.ts. [Report and gallery](reports/fresher-tiers.md) |

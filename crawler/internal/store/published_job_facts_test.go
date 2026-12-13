@@ -182,6 +182,8 @@ func TestPublishedJobFacts(t *testing.T) {
 		{"Junior Developer", "early_career_title", "early_career", nil, nil},
 		{"Jr. Analyst", "early_career_title", "early_career", nil, nil},
 		{"Zero", "low_experience_minimum", "fresher", 0, nil},
+		{"One month", "low_experience_minimum", "early_career", 0, 1},
+		{"Thirteen months", "low_experience_minimum", "", 1, 13},
 		{"Six months", "low_experience_minimum", "early_career", 0, 6},
 		{"One year", "low_experience_minimum", "early_career", 1, nil},
 		{"Unsupported", "unknown", "", nil, nil},
