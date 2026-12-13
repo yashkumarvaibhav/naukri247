@@ -1,6 +1,21 @@
 # Landing v2 — D-173
 ## Progress
-- Footer follow-up from 4624c8d — removed the Terms placeholder. CI and footer review pending. D-174 retains the real Terms page and link.
+- Done — 2026-12-13 follow-up from 4624c8d removed only the landing footer Terms placeholder in web/src/render.ts. The real page and link remain with D-174.
+- Runs — [web 49117107229](https://github.com/yashkumarvaibhav/naukri247/actions/runs/49117107229) and [API 49117107250](https://github.com/yashkumarvaibhav/naukri247/actions/runs/49117107250) passed on `5840cbf64ad63a346bc6431463c29dceb08f37df`. Only this report follows that commit.
+- Left — no outstanding footer work. No merge or deployment.
+
+The new landing.spec.ts regression ran on mobile-360 and desktop-1280 in preview, connected and production Worker checks. It rejects Terms text and the placeholder URL, checks all four remaining labels and destinations plus the exact D-060 disclaimer, and follows Privacy to /privacy and the Privacy notice heading.
+
+I inspected all eight Worker footer PNGs from the [gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/49117107229/artifacts/16678075921). At 390, 820, 1366 and 1920 px in dark and light, all four links fit on one line and the full disclaimer remained visible. The reference mock is unchanged.
+
+```sh
+gh run watch 49117107229 --exit-status
+gh run watch 49117107250 --exit-status
+gh run download 49117107229 -n naukri247-landing-v2-gallery-5840cbf64ad63a346bc6431463c29dceb08f37df -D /tmp/footer-5840cbf
+gh run list -b task/landing-v2 --limit 2 --json databaseId,headSha,conclusion
+```
+
+## Previous follow-up through 4624c8d
 - Done — follow-up from 1c0ef30. Fixed drag click handling and username feedback, expanded the synthetic gallery and reviewed all 17 sheets.
 - Left — no outstanding requested change. No merge or release.
 - Runs — [web 48980216113](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216113) and [API 48980216179, attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/48980216179/attempts/2) passed on `e64fade778337e9aaec001265909d8642990b631`. Only this report follows that SHA.
