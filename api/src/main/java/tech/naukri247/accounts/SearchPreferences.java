@@ -21,7 +21,15 @@ final class SearchPreferences {
               row.getObject(1, UUID.class),
               row.getString(2),
               row.getLong(3),
-              Profiles.JSON.readTree(row.getString(4)));
+              readFilters(row.getString(4)));
+
+  private static JsonNode readFilters(String json) {
+    var filters = (tools.jackson.databind.node.ObjectNode) Profiles.JSON.readTree(json);
+    if (filters.path("fresherFriendly").asBoolean(false) && !filters.has("fresherLevel"))
+      filters.put("fresherLevel", "fresher");
+    filters.remove("fresherFriendly");
+    return filters;
+  }
 
   private final Accounts accounts;
   private final Profiles profiles;

@@ -22,21 +22,21 @@ const base = {
 
 test("fresher labels require both the true flag and a recognized reason", () => {
   const labels = {
-    low_experience_minimum: "0–1 years",
+    low_experience_minimum: "No minimum experience",
     internship: "Internship",
-    early_career_title: "Early-career role",
-    entry_level_eligibility: "Freshers can apply",
+    early_career_title: "Entry-level role",
+    entry_level_eligibility: "Entry-level role",
     freshers_can_apply: "Freshers can apply",
-    graduate_eligibility: "Early-career role",
-    eligible_batch: "Early-career role",
-    apprenticeship: "Early-career role",
-    no_experience_required: "Freshers can apply",
+    graduate_eligibility: "Graduate role",
+    eligible_batch: "Eligible batch",
+    apprenticeship: "Apprenticeship",
+    no_experience_required: "No minimum experience",
   };
   for (const [fresherReason, label] of Object.entries(labels)) {
-    const job = parseLiveJob({ ...base, fresherFriendly: true, fresherReason });
+    const job = parseLiveJob({ ...base, fresherFriendly: true, fresherTier: "fresher", fresherReason });
     assert.ok(job);
     assert.equal(fresherLabel(job), label, fresherReason);
-    assert.ok(panel(job).includes(`<dt>Fresher-friendly</dt><dd>${label}`), fresherReason);
+    assert.ok(panel(job).includes(`<dt>Experience level</dt><dd>Fresher<span class="fact-note">${label}`), fresherReason);
   }
   for (const override of [
     { fresherFriendly: false, fresherReason: "internship" },
@@ -50,10 +50,10 @@ test("fresher labels require both the true flag and a recognized reason", () => 
     assert.doesNotMatch(panel(job), /class="fresher-fact"/);
   }
   const numeric = parseLiveJob({
-    ...base, experienceMin: 0, experienceMax: 2, fresherFriendly: true, fresherReason: "low_experience_minimum",
+    ...base, experienceMin: 0, experienceMax: 2, fresherFriendly: true, fresherTier: "fresher", fresherReason: "low_experience_minimum",
   });
   assert.match(panel(numeric!), /<dt>Experience<\/dt><dd>0–2 years<\/dd>/);
-  assert.match(panel(numeric!), /<dd>0–1 years<span class="fact-note">Minimum experience/);
+  assert.match(panel(numeric!), /<dd>Fresher<span class="fact-note">No minimum experience/);
   const preview = { title: "Graduate Engineer", company: "Acme" };
   assert.deepEqual(parseSharedPreview(preview), preview);
   assert.equal(parseSharedPreview({ ...preview, fresherFriendly: true, fresherReason: "internship" }), null);

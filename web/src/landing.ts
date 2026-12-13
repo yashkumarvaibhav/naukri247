@@ -357,7 +357,7 @@ export function renderLandingMain(
       <div class="bento">
         <article class="bx sq w2" data-rv>
           <div class="demo fr-d">
-            <button class="sw" id="sw" type="button" role="switch" aria-checked="false"><span class="knob" aria-hidden="true"></span>Fresher-friendly</button>
+            <button class="sw" id="sw" type="button" role="switch" aria-checked="false"><span class="knob" aria-hidden="true"></span>Freshers</button>
             <ul class="fr-l" id="frl">
               <li data-x="0">Graduate Engineer Trainee<span>0 years</span></li>
               <li data-x="1">Senior Backend Engineer<span>5+ years</span></li>

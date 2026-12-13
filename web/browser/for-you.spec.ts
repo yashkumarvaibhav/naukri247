@@ -85,7 +85,7 @@ test("ready and incomplete accounts, ranked panel, and actual cursor expiry at b
     await expect(cards).toHaveCount(20);
     await expect(page).toHaveURL("/jobs");
     const intern = cards.filter({ has: page.getByRole("heading", { name: "Software Engineering Intern" }) });
-    await expect(intern.locator(".fresher-badge")).toHaveText("Internship");
+    await expect(intern.locator(".fresher-badge")).toHaveText("Fresher");
     await expect(intern.locator(".match-score")).toHaveText(/^\d+% · (?:Strong|Good|Possible) match$/);
     await layout(page, info, "list", theme);
 

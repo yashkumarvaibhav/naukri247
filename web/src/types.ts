@@ -30,6 +30,7 @@ export interface PreviewJob {
   jobType?: JobType;
   fresherFriendly?: boolean;
   fresherReason?: FresherReason;
+  fresherTier?: "fresher" | "early_career" | null;
 }
 
 export type PayUnit = "INR/year" | "INR/month";
@@ -92,7 +93,7 @@ export interface JobQuery {
   minRaw: string;
   maxRaw: string;
   includeUnknown: boolean;
-  fresher: boolean;
+  fresher: false | "1" | "early";
   jobType: TypeFilter;
   unrecognizedType: boolean;
   /** Opaque live-list cursors from the API (newest-first keyset paging). */

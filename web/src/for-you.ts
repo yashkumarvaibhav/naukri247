@@ -65,6 +65,7 @@ interface RankedCard {
   stipend?: Compensation | null;
   fresherFriendly: boolean;
   fresherReason?: FresherReason;
+  fresherTier?: "fresher" | "early_career" | null;
   matchPercent: number;
   experienceUnverified?: boolean;
   band: Band | "Show more";
@@ -265,13 +266,10 @@ function forYouClient(
     }
     const chips = element("div", "chips");
     const type = job.jobType && job.jobType !== "not-stated" ? typeLabel(job.jobType) : "";
-    const fresher = job.fresherFriendly && job.fresherReason && Object.hasOwn(fresherLabels, job.fresherReason)
-      ? fresherLabels[job.fresherReason] : "";
-    if (type && type !== fresher) append(chips, element("span", "chip type", type));
-    if (fresher) {
-      const chip = element("span", "chip fresher-badge" + (type === fresher ? " type" : ""), fresher);
-      chip.title = job.fresherReason === "low_experience_minimum" ? "Minimum experience" : "Fresher-friendly";
-      append(chips, chip);
+    if (type) append(chips, element("span", "chip type", type));
+    if (job.fresherFriendly && job.fresherReason && Object.hasOwn(fresherLabels, job.fresherReason)) {
+      if (job.fresherTier === "fresher") append(chips, element("span", "chip fresher-badge peach", "Fresher"));
+      if (job.fresherTier === "early_career") append(chips, element("span", "chip fresher-badge", "Early career · 1 yr"));
     }
     for (const domain of strings(job.domains, 2)) {
       const name = domain === "software_it" ? "Software & IT" : domain === "hardware_electronics" ? "Chips & Electronics" : "";

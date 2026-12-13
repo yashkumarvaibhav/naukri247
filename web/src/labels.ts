@@ -35,19 +35,27 @@ export function experienceLabel(job: PreviewJob): string {
 }
 
 export const FRESHER_LABELS: Record<FresherReason, string> = {
-  low_experience_minimum: "0–1 years",
+  low_experience_minimum: "No minimum experience",
   internship: "Internship",
-  early_career_title: "Early-career role",
-  entry_level_eligibility: "Freshers can apply",
+  early_career_title: "Entry-level role",
+  entry_level_eligibility: "Entry-level role",
   freshers_can_apply: "Freshers can apply",
-  graduate_eligibility: "Early-career role",
-  eligible_batch: "Early-career role",
-  apprenticeship: "Early-career role",
-  no_experience_required: "Freshers can apply",
+  graduate_eligibility: "Graduate role",
+  eligible_batch: "Eligible batch",
+  apprenticeship: "Apprenticeship",
+  no_experience_required: "No minimum experience",
 };
 
 export function fresherLabel(job: PreviewJob): string | null {
-  return job.fresherFriendly && job.fresherReason ? FRESHER_LABELS[job.fresherReason] : null;
+  if (!job.fresherFriendly || !job.fresherReason || !job.fresherTier) return null;
+  if (job.fresherReason === "early_career_title") {
+    if (job.fresherTier === "early_career") return "Junior role";
+    if (/\bgrad(?:uate)?s?\b/i.test(job.title)) return "Graduate role";
+  }
+  if (job.fresherReason === "low_experience_minimum" && job.fresherTier === "early_career") {
+    return "Asks for at least 1 year";
+  }
+  return FRESHER_LABELS[job.fresherReason] ?? null;
 }
 
 /** Indian digit grouping for a rupee amount. 2400000 → 24,00,000. */

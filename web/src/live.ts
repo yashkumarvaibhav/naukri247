@@ -136,6 +136,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     experienceMax: year(value.experienceMax),
     jobType,
     fresherFriendly,
+    fresherTier: value.fresherTier === "fresher" || value.fresherTier === "early_career" ? value.fresherTier : null,
     ...(fresherReason === undefined ? {} : { fresherReason }),
   };
 }
@@ -208,7 +209,7 @@ export function apiListPath(query: JobQuery): string {
   if (query.min !== null) params.set("ymin", String(query.min));
   if (query.max !== null) params.set("ymax", String(query.max));
   if (!query.includeUnknown) params.set("unknown", "0");
-  if (query.fresher) params.set("fresher", "1");
+  if (query.fresher) params.set("fresher", query.fresher);
   if (query.jobType !== "all") params.set("type", query.jobType);
   if (query.after !== null) params.set("after", query.after);
   else if (query.before !== null) params.set("before", query.before);

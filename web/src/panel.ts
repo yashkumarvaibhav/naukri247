@@ -461,6 +461,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var next = parsed.getElementById("job-panel");
     if (!next) return false;
     var current = document.getElementById("job-panel");
+    var previousFocus = document.activeElement;
     var focusHeading = select || !current || current.contains(previousFocus);
     if (current) current.replaceWith(next);
     else root.insertBefore(next, root.firstChild);

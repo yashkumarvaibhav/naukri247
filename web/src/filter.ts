@@ -70,7 +70,7 @@ export function parseJobQuery(url: URL): JobQuery {
     minRaw: minParsed.kind === "empty" ? "" : minParsed.raw,
     maxRaw: maxParsed.kind === "empty" ? "" : maxParsed.raw,
     includeUnknown: firstUnknown === undefined ? true : firstUnknown !== "0",
-    fresher: url.searchParams.get("fresher") === "1",
+    fresher: url.searchParams.get("fresher") === "early" ? "early" : url.searchParams.get("fresher") === "1" ? "1" : false,
     jobType: type.type,
     unrecognizedType: type.unrecognized,
     after,
@@ -94,7 +94,7 @@ export function jobsHref(query: JobQuery, patch: Partial<JobQuery> = {}): string
   if (next.min !== null && !next.yearsInvalid) params.set("ymin", String(next.min));
   if (next.max !== null && !next.yearsInvalid) params.set("ymax", String(next.max));
   if (!next.includeUnknown) params.set("unknown", "0");
-  if (next.fresher) params.set("fresher", "1");
+  if (next.fresher) params.set("fresher", next.fresher);
   if (next.jobType !== "all") params.set("type", next.jobType);
   if (next.after !== null) params.set("after", next.after);
   else if (next.before !== null) params.set("before", next.before);

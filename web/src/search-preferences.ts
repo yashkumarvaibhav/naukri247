@@ -33,7 +33,7 @@ const SEARCH_FILTERS = `
         <p class="meta">Use labelled Naukri24x7 estimates when the employer gives no years.</p>
         ${check("Hide jobs with unknown experience", "hideUnknownExperience")}
       </fieldset>
-      ${check("Include fresher-friendly jobs", "fresherFriendly")}
+      ${select("Experience level", "fresherLevel", [["", "Any"], ["fresher", "Freshers · 0 yrs"], ["early_career", "Early career · ≤1 yr"]])}
       ${check("Open to relocation", "relocate")}
       ${check("Hide jobs without a location", "hideUnknownLocation")}
       ${lines("Must-have skills", "mustHaveSkills")}
@@ -146,8 +146,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   const lines = ["locations", "mustHaveSkills", "includeCompanies", "excludeCompanies"];
   const yearKeys = ["experienceMin", "experienceMax"];
   const number = [...yearKeys, "postedWithinDays", "minimumSalaryInr", "minimumMatchPercent"];
-  const flags = ["remoteIndia", "fresherFriendly", "hideUnknownExperience", "useEstimatedExperience", "relocate", "hideUnknownLocation", "educationEligibility", "hideUnstatedSalary", "showMore"];
-  const keys = ["field", ...choices, ...lines, ...number, ...flags];
+  const flags = ["remoteIndia", "hideUnknownExperience", "useEstimatedExperience", "relocate", "hideUnknownLocation", "educationEligibility", "hideUnstatedSalary", "showMore"];
+  const keys = ["field", "fresherLevel", ...choices, ...lines, ...number, ...flags];
   const locationAcronyms = new Set(["apac", "asean", "emea", "eu", "latam", "mena", "mmr", "ncr", "nct", "uae", "uk", "us", "usa"]);
   let library: Library | null = null;
   let activeId = "";
@@ -247,6 +247,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
   function rankFilters(): Filters {
     const values: Filters = { ...requestFilters(), sort: sortOf(filters) };
     // Matching expects an omitted field for "All fields"; changing either year replaces the pair.
+    if (values.fresherLevel === null) delete values.fresherLevel;
     if (values.field === null) values.field = "";
     if (hasCustomYears(values)) Object.assign(values, searchYears(values));
     return values;
@@ -273,7 +274,10 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       const label = workspace.years(min, max, "year");
       add("experience", "fit " + label.toLowerCase() + " of experience", label, null);
     }
-    flag("fresherFriendly", "also include fresher-friendly roles without usable experience years", "Include fresher-friendly");
+    if (filters.fresherLevel) {
+      const label = filters.fresherLevel === "fresher" ? "Freshers" : "Early career";
+      add("fresherLevel", "include " + label.toLowerCase() + " roles without usable experience years", label, null);
+    }
     flag("useEstimatedExperience", "can use estimated years where employers give none", "Use estimated years");
     flag("hideUnknownExperience", "have usable experience years", "Experience years required");
     const option = (key: string, value: string) => form.querySelector<HTMLInputElement>(`[name="${key}"][value="${value}"]`)?.parentElement?.textContent?.trim() ?? value;
@@ -507,6 +511,7 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
       return null;
     }
     const body: Filters = { ...filters, sort: sortOf(filters) };
+    if (body.fresherLevel === null) delete body.fresherLevel;
     if (body.field === null) delete body.field;
     return body;
   }

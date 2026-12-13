@@ -304,7 +304,7 @@ test("fresher filter reaches the API and survives paging, panel returns and save
     assert.equal(url.searchParams.get("fresher"), "1");
     const card = {
       slug: "9015", title: "Software Engineering Intern", company: "Acme", domains: ["software_it"],
-      jobType: "internship", fresherFriendly: true, fresherReason: "internship",
+      jobType: "internship", fresherTier: "fresher", fresherFriendly: true, fresherReason: "internship",
     };
     return url.searchParams.get("field") === "hardware_electronics"
       ? Response.json({ jobs: [], total: 0 })
@@ -312,15 +312,15 @@ test("fresher filter reaches the API and survives paging, panel returns and save
   };
   const body = await text(await get("/jobs?fresher=1&type=internship", "", fresher));
   assert.match(body, /name="fresher" value="1" checked/);
-  assert.ok(body.includes('class="chip fresher-badge type" title="Fresher-friendly">Internship</span>'));
+  assert.ok(body.includes('class="chip fresher-badge peach">Fresher</span>'));
   assert.match(body, /href="\/jobs\/9015\?from=%2Fjobs%3Ffresher%3D1%26type%3Dinternship"/);
   assert.match(body, /href="\/jobs\?fresher=1&amp;type=internship&amp;after=1730000000000000_9015&amp;page=2" rel="next"/);
   const empty = await text(await get("/jobs?fresher=1&field=ece&type=full-time", "", fresher));
-  assert.match(empty, /No fresher-friendly jobs match these filters right now\./);
-  assert.match(empty, /href="\/jobs\?field=hardware_electronics&amp;type=full-time">Clear fresher filter/);
+  assert.match(empty, /No jobs for freshers match these filters right now\./);
+  assert.match(empty, /href="\/jobs\?field=hardware_electronics&amp;type=full-time">Clear experience level/);
 
   const saved = await text(await get("/jobs?fresher=1", "", jobsAnswer(503)));
-  assert.match(saved, /The fresher-friendly filter is paused while you&#39;re viewing the saved list/);
+  assert.match(saved, /The experience-level filter is paused while you&#39;re viewing the saved list/);
   assert.match(saved, /Showing 1–14 of 14/);
   assert.doesNotMatch(saved, /class="chip fresher-badge"/);
 });

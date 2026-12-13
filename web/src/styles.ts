@@ -851,7 +851,19 @@ input[type="search"], input[type="text"], input[type="number"] {
 .filters-rail legend { margin-bottom:0; padding-inline:4px; }
 .filters-rail :is(.choices label, .check) { line-height:1.35; }
 .filters-rail .check { margin-top:8px; }
-.filters-rail .fresher-filter { margin-top:0; padding-inline:8px; }
+html { --level-text:#ffd2bd; }
+html[data-theme="light"] { --level-text:var(--accent); }
+.chip.fresher-badge.peach { background:rgba(255,116,56,.14); border-color:var(--control); color:var(--level-text); font-weight:500; }
+.filters-rail .level-filter { padding-inline:0; border:0; }
+.level-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--bg); border:1px solid var(--line); border-radius:14px; padding:4px; gap:4px; }
+.level-options label { position:relative; display:grid; min-width:0; }
+.level-options input[type="radio"] { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+.level-options span { text-align:center; padding:8px 2px 7px; border-radius:10px; font-size:13px; line-height:1.2; color:var(--muted); overflow-wrap:anywhere; }
+.level-options small { display:block; font-size:11px; margin-top:2px; color:var(--edge); }
+.level-options input:checked + span { background:var(--surface-2); color:var(--text); box-shadow:inset 0 0 0 1px var(--control); }
+.level-options input:focus-visible + span { outline:2px solid var(--accent); }
+.level-options input:checked + span small { color:var(--level-text); }
+.level-filter p { font-size:12px; color:var(--muted); margin:10px 2px 0; }
 .filters-rail input[type="search"] { min-width:0; padding-inline:8px; }
 @media (width >= 900px) {
   .filters-rail .choices label { min-height:36px; }
