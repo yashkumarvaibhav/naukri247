@@ -1584,7 +1584,7 @@ test("pending Terms take precedence over signed-in pages and onboarding but leav
     ? Response.json({ authenticated: true, username: "pending.user", acceptanceRequired: true, profilePrompt: true })
     : Response.json({ code: "acceptance_required" }, { status: 403 });
   for (const [path, next] of [
-    ["/profile?edit=1", "/profile?edit=1"], ["/jobs?q=java", "/jobs?q=java"], ["/admin", "/admin"],
+    ["/profile?edit=1", "/profile?edit=1"], ["/jobs?q=java", "/jobs?q=java"], ["/admin", "/admin"], ["/admin/invite", "/admin/invite"],
     ["/accounts", "/accounts"], ["/signin?next=//invalid.test", "/jobs"], ["/signin?next=%2Fprofile", "/profile"],
   ] as const) {
     const response = await handleRequest(new Request("https://preview.local" + path, { headers: {cookie: unitCookie} }), snapshot, apiEnv, upstream);

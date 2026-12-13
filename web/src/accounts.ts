@@ -312,7 +312,14 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  function link(label,path){return el("a",label,{href:path,class:"account-link"});}
  function needsProfilePrompt(){return state.adminOnly!==true&&state.profilePrompt&&nextPath!=="/accounts";}
  function adminDestination(path){return path==="/admin"||path==="/admin/invite"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(path);}
- function landingPath(){if(state.adminOnly===true)return adminDestination(nextPath)?nextPath:"/admin";var dest=needsProfilePrompt()?"/accounts/welcome?next="+encodeURIComponent(nextPath):nextPath;if(nextPath==="/admin/invite"&&/^#[A-Za-z0-9_-]{8,200}$/.test(location.hash))return nextPath+location.hash;return dest;}
+ function inviteFragment(){
+  return nextPath==="/admin/invite"&&/^#[A-Za-z0-9_-]{8,200}$/.test(location.hash)?location.hash:"";
+ }
+ function landingPath(fragment=inviteFragment()){
+  if(state.adminOnly===true)return adminDestination(nextPath)?nextPath:"/admin";
+  if(fragment&&nextPath==="/admin/invite")return nextPath+fragment;
+  return needsProfilePrompt()?"/accounts/welcome?next="+encodeURIComponent(nextPath):nextPath;
+ }
  function update(data){if(data.csrf)csrf=data.csrf;state=data;if(state.authenticated){if(state.acceptanceRequired){acceptance();return;}location.assign(landingPath());return;}show();}
  function flowData(extra){return Object.assign({flowId:state.flowId},extra||{});}
  async function action(path,extra){var result=await api(path,flowData(extra));if(result.ok)update(result.data);else status(message(result.data));return result;}
@@ -350,15 +357,22 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
   });
  }
  function acceptance(){
+  // clear() removes the inherited fragment. Keep it only in this form's closure until AU-4 takes over.
+  var pendingInvite=inviteFragment();
   clear("We've added Terms of Use","/accept");
   var form=el("form");
   consent(form);
   submit(form,"Continue",async function(){
    var result=await api("/api/auth/accept",{accepted:true});
-   if(result.ok&&result.data.ok===true)location.replace(landingPath());
+   if(result.ok&&result.data.ok===true){
+    var destination=landingPath(pendingInvite);
+    pendingInvite="";
+    location.replace(destination);
+   }
    else status("We couldn't save your agreement just now. Please try again.");
   });
   panel.append(form,button("Sign out",async function(){
+   pendingInvite="";
    var result=await api("/api/auth/signout",{});
    if(result.ok)location.replace("/signin");
    else status("We couldn't sign out right now. Try again.");
