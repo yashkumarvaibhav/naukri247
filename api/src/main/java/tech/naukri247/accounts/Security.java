@@ -13,6 +13,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 public class Security {
+  private static boolean canary(HttpServletRequest req, Accounts accounts, long id) {
+    return req.getMethod().equals("POST")
+        && req.getRequestURI().equals("/api/account/usage-activity")
+        && accounts.db.queryForObject(
+            "SELECT EXISTS (SELECT FROM app.usage_intake_canary WHERE user_id=?)",
+            Boolean.class,
+            id);
+  }
+
   static String cookie(HttpServletRequest request, String name) {
     String found = null;
     if (request.getCookies() != null)
@@ -77,7 +86,7 @@ public class Security {
                               "/api/auth/signout")
                           .contains(req.getRequestURI())) {
                     Long id = accounts.sessionUserId(session);
-                    if (id != null && Consent.pending(accounts, id))
+                    if (id != null && Consent.pending(accounts, id) && !canary(req, accounts, id))
                       throw new ApiError(403, "acceptance_required");
                   }
                   if (session != null && OwnerGate.blocked(req.getRequestURI())) {

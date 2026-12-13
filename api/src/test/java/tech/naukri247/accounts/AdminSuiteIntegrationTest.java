@@ -53,6 +53,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     ownerProperties.clear();
     cleanup();
     targetId = user("target");
+    ConsentFixture.accepted(accounts, targetId);
     plant(targetId);
     long owner = user("owner");
     own(owner);
@@ -61,7 +62,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
       actors.put(role, actor(role, user(role), role));
     actors.put("crawl_ops", actor("crawl_ops", user("crawlops"), "crawl_ops"));
     actors.put("none", actor("none", user("none"), null));
-    user("invitee");
+    ConsentFixture.accepted(accounts, user("invitee"));
     approvalId = UUID.randomUUID();
     db.update(
         """
@@ -1391,6 +1392,7 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     setting("pilot.invite_only_signup", "true");
     String preauth = accounts.transaction(() -> accounts.newPreauth());
     UUID flow = flow(preauth, "pilotuser1", "pilot-one@example.test");
+    Consent.stage(accounts, flow);
     var denied =
         assertThrows(
             ApiError.class, () -> flows.finishSignup(preauth, flow.toString(), false, true, null));
