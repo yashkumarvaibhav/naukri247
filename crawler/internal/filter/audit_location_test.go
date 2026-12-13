@@ -50,3 +50,19 @@ func TestStateContext(t *testing.T) {
 		}
 	}
 }
+
+func TestIndustrialTowns(t *testing.T) {
+	for _, text := range []string{
+		"Hosur, TN", "Sriperumbudur, TN", "Vellore, TN", "Manesar, HR",
+		"Chakan, MH", "Dharwad, KA", "Pune, MH", "Kolkata, WB",
+		"Oragadam", "Sanand", "Ranjangaon", "Bawal", "Neemrana", "Hubballi",
+		"Hubli", "Belagavi", "Belgaum", "Tiruchirappalli", "Trichy", "Tirupati",
+		"Sri City", "Dahej", "Halol", "Pithampur", "Aurangabad", "Kakkanad",
+		"Bommasandra", "Attibele", "Siruseri", "Sholinganallur", "Thoraipakkam",
+	} {
+		got := Decide([]Loc{{Text: text}}, false)
+		if !got.Keep || len(got.Cities) == 0 || !containsStr(got.CountryCodes, "IN") {
+			t.Errorf("missing Indian town %q: %+v", text, got)
+		}
+	}
+}
