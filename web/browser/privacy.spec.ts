@@ -7,7 +7,8 @@ test("privacy is public during API outages and linked from the footer", async ({
   await page.goto("/privacy");await expect(page.getByRole("heading",{name:"Privacy notice",exact:true})).toBeVisible();
   for(const text of ["Hong Kong","Resend","Google","do not sell","privacy@naukri247.tech","7 days","encrypted nightly backups","up to about 8 weeks (14 daily + 8 weekly copies)","kept in Cloudflare R2 in Asia-Pacific","A bucket rule deletes anything older than 70 days.","Removed records can remain in these encrypted backups until they age out."])
     await expect(page.locator("article")).toContainText(text);
-  await expect(page.locator("article")).not.toContainText(/résumé/i);
+  await expect(page.locator("article > :not(.legal-additions)").filter({hasText:/résumé/i})).toHaveCount(0);
+  await expect(page.locator(".legal-additions")).toContainText("Reading a résumé into a draft");
   await expect(page.locator("article")).toContainText("We read PDF and DOCX resumes in memory on the API server");
   await expect(page.locator("article")).toContainText("Azure Database for PostgreSQL in East Asia (Hong Kong)");
   await expect(page.locator('article a[href="/accounts"]')).toHaveText("Account settings");
@@ -18,7 +19,7 @@ test("privacy is public during API outages and linked from the footer", async ({
   await expect(page.locator("article")).not.toContainText("Separate R2 backups");
   await expect(page.locator("article")).not.toContainText("kept on the API server");
   await expect(page.locator("article")).toContainText("a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured");
-  await expect(page.locator("article")).toContainText("Updated 2026-12-11");
+  await expect(page.locator("article")).toContainText("Updated 2026-12-13");
   await expect(page.locator("article")).toContainText("The site owner can view your saved profile, including your contact details, to run this pilot: answering support requests, checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or share it.");
   await expect(page.locator("article")).not.toContainText("Your profile is private to your account in this pilot.");
   await expect(page.locator("article")).toContainText("Your tracker, including application notes and referrals, is private to your account.");

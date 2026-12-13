@@ -309,15 +309,15 @@ for (const activation of ["Enter", "tap", "click"] as const) {
   });
 }
 
-test("landing footer keeps the privacy notice without a Terms placeholder", async ({ page }) => {
+test("landing footer links the privacy notice and Terms of Use", async ({ page }) => {
   await page.goto("/");
   const footer = page.locator("#ft");
-  await expect(footer).not.toContainText(/\bTerms\b/i);
+  await expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
   await expect(footer.locator('a[href="/privacy#terms"]')).toHaveCount(0);
   const links = footer.getByRole("navigation").getByRole("link");
-  await expect(links).toHaveText(["Jobs", "Coverage", "Crawler policy", "Privacy"]);
+  await expect(links).toHaveText(["Jobs", "Coverage", "Crawler policy", "Privacy", "Terms"]);
   expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))))
-    .toEqual(["/jobs", "/coverage", "/bot", "/privacy"]);
+    .toEqual(["/jobs", "/coverage", "/bot", "/privacy", "/terms"]);
   await expect(footer.locator(".footer-note")).toHaveText(
     "naukri24x7 is not affiliated with the companies listed. Company names belong to their owners. All applications happen on the employers' own sites.",
   );

@@ -128,7 +128,7 @@ function shell(options: {
     const landingFooter = `<footer class="ft" id="ft">
     <div class="wrap ft-g">
       <a class="wordmark" href="#top" aria-label="naukri24x7 top">naukri<span>24x7</span></a>
-      <nav aria-label="Footer"><a href="/jobs">Jobs</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a><a href="/privacy">Privacy</a></nav>
+      <nav aria-label="Footer"><a href="/jobs">Jobs</a><a href="/coverage">Coverage</a><a href="/bot">Crawler policy</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
       <p class="footer-note">${FOOTER_DISCLAIMER}</p>
     </div>
     <div class="giant" id="giant" aria-hidden="true">naukri<b>24x7</b></div>
@@ -182,7 +182,7 @@ function shell(options: {
   <main id="content" class="wrap"${home ? ' tabindex="-1"' : ""}>
     ${options.main}
   </main>
-  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a> · <a href="/coverage"${current("coverage")}>Coverage</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
+  <footer class="wrap"><p class="muted"><a href="/privacy">Privacy notice</a> · <a href="/terms">Terms of Use</a> · <a href="mailto:privacy@naukri247.tech">Privacy requests</a> · <a href="/bot">Crawler policy</a> · <a href="/coverage"${current("coverage")}>Coverage</a></p><p class="footer-note">${FOOTER_DISCLAIMER}</p></footer>
 </body>
 </html>`;
 }
@@ -660,10 +660,18 @@ export const CHECK_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1
 
 export function renderProfile(chrome: Chrome, editing = false): string { return shell({ title: editing ? "Build your profile — naukri24x7" : "Your profile — naukri24x7", chrome, current: "other", snapshot: null, meta: null, main: editing ? PROFILE_MAIN : PROFILE_VIEW_MAIN }); }
 
+import { TERMS, PRIVACY_VERSION, PRIVACY_ADDITIONS } from "./legal.ts";
+
+export function renderTerms(chrome: Chrome): string {
+  return shell({ title: "Terms of Use — naukri24x7", chrome, current: "other", snapshot: null, meta: null,
+    main: `<article class="profile-page legal">${TERMS}</article>` });
+}
+
 export function renderPrivacy(chrome: Chrome): string {
-  return shell({title:"Privacy notice — naukri24x7",chrome,current:"other",snapshot:null,meta:null,main:`<article class="profile-page">
-  <p class="kicker">Open sign-up pilot · Updated 2026-12-11</p><h1>Privacy notice</h1>
-  <p>naukri24x7 is the job search service at naukri247.tech. Creating an account means you accept this notice. Anyone can sign up during this pilot.</p>
+  return shell({title:"Privacy notice — naukri24x7",chrome,current:"other",snapshot:null,meta:null,main:`<article class="profile-page legal">
+  <p class="kicker">Open sign-up pilot · Updated ${PRIVACY_VERSION}</p><h1>Privacy notice</h1>
+  <p>naukri24x7 is the job search service at naukri247.tech. You agree to this notice when you create an account, together with our Terms of Use. You must be 18 or older. Anyone can sign up during this pilot.</p>
+  <section class="legal-additions">${PRIVACY_ADDITIONS}</section>
   <h2>What we store</h2><p>We store your verified email, username, name, a password hash if you use a password, and your saved profile: the contact details, education, work, projects, skills and preferences you choose to enter. The site owner can view your saved profile, including your contact details, to run this pilot: answering support requests, checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or share it. We also keep sessions, sign-in and security events, limited abuse-prevention records, encrypted two-step secrets and hashed recovery codes when enabled. We do not store plain-text passwords.</p>
   <p>When you save a search, we keep its filters and any name you give it in your account on the same Azure database. Unsaved search edits stay in the open For you view. You can delete a named search or reset the default to your profile from For you. Removed searches can remain in encrypted backups until those backups expire.</p>
   <p>Your tracker, including application notes and referrals, is private to your account. You can remove an entry at any time. Closed-job entries are kept for six months after the posting closes, and deleting your account removes all tracker data from the live database.</p>
