@@ -31,7 +31,8 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`tech_unsure`** retains an observed posting when the title and duties provide insufficient relevant
-   evidence. A weak or empty description is eligible for this fallback. Use `software_general` or
+   evidence. Keep it unpublished until a later resolver decides (D-180).
+   A weak or empty description is eligible for this fallback. Use `software_general` or
    `hardware_general` according to the available domain context. Engineering, Technology, R&D and similar
    placeholders supply no specialty evidence. Non IT supplies no IT signal. Generic or preferred tools
    (Python, SQL, NumPy, pandas and the like) do not outvote clear contrary duties. A proven hybrid title
