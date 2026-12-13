@@ -65,6 +65,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-18 | Crawler policy | Public `/bot` linked from the footer in both themes |
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 | U-20 | Owner dashboard (superseded for `/admin` by `docs/ADMIN-UX.md`, 2026-12-10) | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
+| U-21 | Terms of Use and sign-up consent | Public `/terms`, the consent checkbox on the details and Google username steps, and a one-time accept screen for existing accounts (D-174) |
 
 ### U-1 public home (landing v2, D-173, 2026-12-12)
 
@@ -696,6 +697,25 @@ coverage roster do not include the onboarding queue.
 An ordinary account sees **This page isn't available** and **This page isn't available for this
 account**, with **Browse jobs**. That page does not say “owner” and does not show metrics. When the
 read fails, or the overview body is rejected or interrupted, the page says **The owner dashboard is temporarily unavailable** and offers **Try again**. The partial body is not shown.
+
+## 9b. Terms of Use and sign-up consent (U-21, D-174, 2026-12-13)
+
+The approved text lives in `docs/legal/`: `terms-of-use.md` (render word for word on `/terms`), `privacy-additions.md`
+(add to `/privacy`, keep every existing section) and `consent.md` (checkbox, wording, recording and the one-time screen).
+
+- `/terms` and `/privacy` are public, use the `/privacy` page shell in both themes and read well at 360 px. Each shows
+  its version date ("Last updated" / "Updated") from a constant that is also stored in consent records.
+- Every footer links the privacy notice and the Terms of Use. The landing footer keeps its short labels (Privacy,
+  Terms); the app shell and account screens say "Privacy notice" and "Terms of Use".
+- Sign-up: one unticked checkbox "I'm 18 or older and I agree to the Terms of Use and the Privacy notice." above
+  "Send verification code" (details step) and above "Finish signup" (Google username step). Both links open in a new
+  tab. Submitting unticked keeps the button enabled and shows "Tick the box to continue." under it.
+- The server rejects account creation without acceptance and records Terms version, Privacy version, UTC time and
+  method (password, google or reaccept), append-only, deleted with the account, never shown to other users or staff.
+- Existing accounts without a record for the current Terms version see "We've added Terms of Use" after sign-in,
+  before any signed-in page: the same checkbox, Continue (to the validated return path) and Sign out. If the API is
+  unreachable it fails closed with a calm message.
+- Email alerts, Jobs activity and the resume copy stay separate switches, off by default (D-044 order unchanged).
 
 ## 10. Application tracker (U-14 and U-15)
 

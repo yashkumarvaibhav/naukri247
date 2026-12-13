@@ -1112,7 +1112,7 @@ account list, no catalog row, no write action and no new cookie.
 
 - **SE-1** Users' personal data never goes to Mudit's server; only Azure, Cloudflare (R2/KV) hold it.
 - **SE-2** Secrets only in env files / platform secrets; never in git or logs.
-- **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-10), breach plan, before launch
+- **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-10), breach plan, before launch; Terms page, grievance officer and recorded sign-up consent (D-174, UX-SPEC U-21, `docs/legal/`)
   (main duties from 2027-05-13).
 - **SE-4** Logs carry no resume text, passwords, email/authenticator/recovery codes, TOTP secrets or tokens.
   Settings responses are private and uncached. Cleanup alerts contain no object keys or account data.
