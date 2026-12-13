@@ -1316,3 +1316,9 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 - U-3–U-6 — web/src/accounts.ts and styles.ts, with the existing profile upload target in profile.ts. Accounts, account-unavailable, privacy, profile and resume browser specs retain D-044 transitions. landing-v2-gallery.spec.ts exercises visual states in both themes with synthetic responses. See [report](reports/landing-v2.md).
 - D-173 follow-up — landing.spec.ts checks real drag followed by Enter, touch and mouse return paths. username-feedback.spec.ts covers late responses, clearing, suggestions and rejected retries. The CI gallery adds account feedback and all hero theme, width and motion combinations.
 - U-1 footer follow-up (2026-12-13) — landing.spec.ts verifies the four retained links, notice navigation, disclaimer and absence of placeholder Terms. D-174 owns the future Terms page and link.
+
+## D-174 — 2026-12-13 Terms, privacy and consent
+
+- **U-21 / UX §9b** — `web/src/legal.ts`, `render.ts`, `styles.ts`, `accounts.ts` and `http.ts` serve public legal pages, footer links and the shared affirmative checkbox. Authenticated sessions awaiting acceptance go through `/accept` before onboarding or private pages. D-176's temporary four-link assertion is superseded by the five destinations in `landing.spec.ts`.
+- **SE-3** — V012, Consent, AccountController, AuthFlows, Accounts and Security bind server dates and time to the pending signup, insert with account creation, restrict pending sessions and record reacceptance once per account and Terms version. Account deletion cascades. No consent history endpoint. Optional preferences remain separate.
+- **Evidence** — AccountIntegrationTest, legal.test.ts, http.test.ts, profile.test.ts and the legal, landing, privacy and connected accounts browser specs. See [legal-pages.md](reports/legal-pages.md) for CI and the image review.
