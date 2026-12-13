@@ -1,0 +1,90 @@
+package store_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+func TestStoredLocationRecheckedOnListing(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	board := seed.Board{Company: "Acme", Domain: "acme.test", Platform: "greenhouse", Token: "acme"}
+	companyID, boardID, err := st.EnsureBoard(ctx, board.Company, board.Domain, board.Platform, board.Token, "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const location = "Nashville, TN"
+	in := store.ApplyInput{
+		CompanyID: companyID, BoardID: boardID, Company: board.Company, Platform: board.Platform,
+		RawLocations: map[string]string{"1": location + strings.Repeat("界", 2100)},
+		Postings: []store.Posting{{
+			SourceJobID: "1", Title: "Software Engineer", CountryCodes: []string{"IN"},
+			ApplyURL: "https://example.com/1", ApplyNorm: "https://example.com/1",
+			WorkMode: "onsite", JobType: "full-time", Plain: "Build Go services.", HasPlain: true,
+			Domains: []string{"software_it"}, Subdomains: []string{"software_general"},
+		}},
+	}
+	if _, err := st.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.QueryRow(ctx, `
+		SELECT p.id FROM jobs.published_jobs p JOIN jobs.job_sources s ON s.job_id = p.id
+		WHERE s.source_job_id = '1' AND char_length(s.raw_location) = 2048`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure = true WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT FROM jobs.catalog_admin_jobs WHERE id = $1)
+		   AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id = $1)
+		   AND NOT EXISTS (SELECT FROM jobs.published_matching_jobs WHERE id = $1)`, id).Scan(&ok); err != nil || !ok {
+		t.Fatalf("unsure visibility: %v %v", ok, err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure = false WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	var restored atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		body := `{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Nashville, TN"}}]}`
+		if restored.Load() {
+			body = strings.ReplaceAll(body, location, "Chennai, TN")
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	if _, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, board.Platform, board)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `
+		SELECT s.raw_location = $2 AND s.missed_runs = 0 AND s.scope_geo
+		   AND NOT ('IN' = ANY(j.country_codes)) AND NOT j.tech_unsure
+		   AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id = $1)
+		FROM jobs.job_sources s JOIN jobs.jobs j ON j.id = s.job_id WHERE j.id = $1`, id, location).Scan(&ok); err != nil || !ok {
+		t.Fatalf("stored location: %v %v", ok, err)
+	}
+	restored.Store(true)
+	if _, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, board.Platform, board)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `
+		SELECT s.raw_location = 'Chennai, TN' AND NOT s.scope_geo
+		FROM jobs.published_jobs p JOIN jobs.job_sources s ON s.job_id = p.id
+		WHERE p.id = $1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatalf("restored location: %v %v", ok, err)
+	}
+}

@@ -115,7 +115,10 @@ func scopeUpdate(info store.SourceInfo, sourceID string, d filter.Decision, geo 
 		u.ReplaceGeography = true
 		u.LocationUnknown = false
 		u.RemoteScope = ""
-		u.WorkMode = "onsite"
+		u.WorkMode = "unknown"
+		if d.Reason == "overseas_onsite" {
+			u.WorkMode = "onsite"
+		}
 		u.Domains = append([]string(nil), info.Domains...)
 		u.Subdomains = append([]string(nil), info.Subdomains...)
 		u.Unsure = info.Unsure
@@ -154,13 +157,15 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.SalaryMax = info.SalaryMax
 	row.SalaryCurrency = info.SalaryCurrency
 	row.SalaryPeriod = info.SalaryPeriod
-	row.Locations = append([]string(nil), info.Locations...)
-	row.CountryCodes = append([]string(nil), info.CountryCodes...)
-	if info.WorkMode != "" {
-		row.WorkMode = info.WorkMode
+	if !info.GeoRejected {
+		row.Locations = append([]string(nil), info.Locations...)
+		row.CountryCodes = append([]string(nil), info.CountryCodes...)
+		if info.WorkMode != "" {
+			row.WorkMode = info.WorkMode
+		}
+		row.RemoteScope = info.RemoteScope
+		row.LocationUnknown = info.LocationUnknown
 	}
-	row.RemoteScope = info.RemoteScope
-	row.LocationUnknown = info.LocationUnknown
 	if info.RequisitionID != "" {
 		row.RequisitionID = info.RequisitionID
 	}

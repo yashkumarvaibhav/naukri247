@@ -164,6 +164,8 @@ type ApplyInput struct {
 	// failed scope. They must not accrue absence misses. Nil leaves miss
 	// behaviour unchanged for callers that only pass Postings.
 	PresentSourceIDs []string
+	// RawLocations contains public list location fields keyed by source ID, including rejected rows.
+	RawLocations map[string]string
 	// ScopeUpdates rewrite eligibility for a source that is still present.
 	// They do not insert or delete the canonical job.
 	ScopeUpdates []ScopeUpdate
@@ -204,6 +206,7 @@ type SourceInfo struct {
 	Title             string
 	JobType           string
 	Stored            bool
+	GeoRejected       bool
 	Domains           []string
 	Subdomains        []string
 	Unsure            bool
@@ -263,7 +266,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
 		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version,
-		       j.posted_at IS NULL
+		       j.posted_at IS NULL, s.scope_geo
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
@@ -286,7 +289,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
 			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
 			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details, &info.ExtractionVersion,
-			&info.PostedMissing,
+			&info.PostedMissing, &info.GeoRejected,
 		); err != nil {
 			return nil, err
 		}

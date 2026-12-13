@@ -160,6 +160,23 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		res.New++
 	}
+	// One write per board, including unchanged and newly ineligible sources.
+	// No source is created for a filtered listing.
+	if len(in.RawLocations) > 0 {
+		ids := make([]string, 0, len(in.RawLocations))
+		values := make([]string, 0, len(in.RawLocations))
+		for id, raw := range in.RawLocations {
+			ids = append(ids, id)
+			values = append(values, strings.ReplaceAll(raw, "\x00", ""))
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE jobs.job_sources AS s SET raw_location = left(r.val, 2048)
+			FROM unnest($2::text[], $3::text[]) AS r(id, val)
+			WHERE s.board_id = $1 AND s.source_job_id = r.id
+			  AND s.raw_location IS DISTINCT FROM left(r.val, 2048)`, in.BoardID, ids, values); err != nil {
+			return ApplyResult{}, err
+		}
+	}
 	if err := s.applyScopeUpdates(ctx, tx, in); err != nil {
 		return ApplyResult{}, err
 	}
@@ -226,9 +243,12 @@ func cleanPosting(p Posting) Posting {
 	return p
 }
 
+// A geo-rejected source must reapply its facts if it becomes eligible again,
+// even if the listing matches the hash from before the rejection.
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs, s.content_hash, s.list_signature,
+		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
+		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,
 		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')

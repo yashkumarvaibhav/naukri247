@@ -777,6 +777,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	var dropLoc, dropTech int
 	seenSrc := map[string]struct{}{}
 	var present []string
+	rawLocations := make(map[string]string)
 	var scopeUpdates []store.ScopeUpdate
 	notePresent := func(id string) {
 		if id != "" {
@@ -811,12 +812,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 			seenSrc[p.SourceJobID] = struct{}{}
 			notePresent(p.SourceJobID)
+			var parts []string
+			for _, loc := range p.Locations {
+				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
+			}
+			rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 		}
 		place := filter.Decide(toLocs(p.Locations), b.IndiaBased)
 		if !place.Keep {
-			if place.Reason == "overseas_onsite" {
-				remember(p.SourceJobID, filter.Decision{Reason: "overseas_onsite", EvidenceStrength: "strong"}, true)
-			}
+			remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
 		}
@@ -832,6 +836,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
 		if careerList && opt.Decisions == "" && history.excluded[locationExclusion] {
+			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 			excluded = append(excluded, locationExclusion)
 			dropLoc++
 			continue
@@ -885,6 +890,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				if careerList {
 					place = filter.Decide(toLocs(p.Locations), b.IndiaBased)
 					if !place.Keep {
+						remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 						excluded = append(excluded, locationExclusion)
 						dropLoc++
 						continue
@@ -992,7 +998,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
 			Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
-			PresentSourceIDs: present, ScopeUpdates: scopeUpdates,
+			PresentSourceIDs: present, ScopeUpdates: scopeUpdates, RawLocations: rawLocations,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))
