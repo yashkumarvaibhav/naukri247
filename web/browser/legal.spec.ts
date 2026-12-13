@@ -14,7 +14,7 @@ test("all footer destinations resolve and both notices fit", async ({ page }) =>
     const footer = page.locator(path === "/signin" ? ".auth-links" : "footer");
     await expect(footer.locator('a[href="/terms"]')).toHaveText(path === "/" ? "Terms" : "Terms of Use");
     await expect(footer.locator('a[href="/privacy"]')).toHaveText(path === "/" ? "Privacy" : "Privacy notice");
-    for (const href of await footer.locator("a").evaluateAll(nodes => nodes.map(a => a.href))) {
+    for (const href of await footer.locator("a").evaluateAll(nodes => nodes.map(a => (a as HTMLAnchorElement).href))) {
       if (href.startsWith("mailto:")) continue;
       const target = await page.request.get(href);
       expect(target.status(), href).toBe(200);

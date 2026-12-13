@@ -1578,3 +1578,23 @@ test("a signed-in owner is sent to admin and the public job preview stays put", 
   assert.equal(signedOut.headers.get("location"), null);
   assert.equal((await signedOut.text()).includes("SECRET"), false);
 });
+
+test("pending Terms take precedence over signed-in pages and onboarding but leave legal links public", async () => {
+  const upstream: typeof fetch = async input => new URL(String(input)).pathname === "/api/auth/me"
+    ? Response.json({ authenticated: true, username: "pending.user", acceptanceRequired: true, profilePrompt: true })
+    : Response.json({ code: "acceptance_required" }, { status: 403 });
+  for (const [path, next] of [
+    ["/profile?edit=1", "/profile?edit=1"], ["/jobs?q=java", "/jobs?q=java"], ["/admin", "/admin"],
+    ["/accounts", "/accounts"], ["/signin?next=//invalid.test", "/jobs"], ["/signin?next=%2Fprofile", "/profile"],
+  ] as const) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { headers: {cookie: unitCookie} }), snapshot, apiEnv, upstream);
+    assert.equal(response.status, 303, path);
+    assert.equal(response.headers.get("location"), "/accept?next=" + encodeURIComponent(next), path);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+  }
+  for (const path of ["/privacy", "/terms", "/accept"]) {
+    const response = await handleRequest(new Request("https://preview.local" + path, { headers: {cookie: unitCookie} }), snapshot, apiEnv, upstream);
+    assert.equal(response.status, 200, path);
+    assert.doesNotMatch(await response.text(), /id="header-signout"/);
+  }
+});
