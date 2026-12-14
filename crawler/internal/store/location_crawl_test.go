@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -54,10 +55,24 @@ func TestStoredLocationRecheckedOnListing(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure = false WHERE id = $1", id); err != nil {
 		t.Fatal(err)
 	}
+	const tag = `"unchanged"`
+	if _, err := db.Exec(ctx, "UPDATE jobs.boards SET rules_version = 'old', etag = $2 WHERE id = $1", boardID, tag); err != nil {
+		t.Fatal(err)
+	}
 	var restored atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/robots.txt" {
 			return
+		}
+		if !restored.Load() {
+			if got := r.Header.Get("If-None-Match"); got != "" {
+				if got != tag {
+					t.Errorf("unexpected validator %q", got)
+				}
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", tag)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		body := `{"jobs":[{"id":1,"title":"Software Engineer","absolute_url":"https://example.com/1","location":{"name":"Nashville, TN"}}]}`
@@ -76,6 +91,16 @@ func TestStoredLocationRecheckedOnListing(t *testing.T) {
 		   AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id = $1)
 		FROM jobs.job_sources s JOIN jobs.jobs j ON j.id = s.job_id WHERE j.id = $1`, id, location).Scan(&ok); err != nil || !ok {
 		t.Fatalf("stored location: %v %v", ok, err)
+	}
+	if etag, version, err := st.BoardETag(ctx, boardID); err != nil || version != filter.RulesVersion || etag != tag {
+		t.Fatalf("after recheck: etag=%q version=%q err=%v", etag, version, err)
+	}
+	sum, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, board.Platform, board))
+	if err != nil || sum.BoardsNotModified != 1 {
+		t.Fatalf("expected conditional 304: %s err=%v", sum.String(), err)
+	}
+	if err := db.QueryRow(ctx, "SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id = $1)", id).Scan(&ok); err != nil || ok {
+		t.Fatalf("published after 304: %v err=%v", ok, err)
 	}
 	restored.Store(true)
 	if _, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, board.Platform, board)); err != nil {

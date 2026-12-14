@@ -472,6 +472,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   state code requires an India-based employer. For an unlisted town, accept only KA, DL, WB, GJ, JH, OD,
   HP or MH after a comma at the end of a location segment with no foreign country in the text.
   A US city and postal state pair blocks the employer fallback (D-180).
+  After a `filter.RulesVersion` bump, re-read each board without If-None-Match until a complete list commits.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,

@@ -475,9 +475,15 @@ func TestSourceExpiryKeepsAPublishedClosure(t *testing.T) {
 	s.SetPreDeleteHook(func(context.Context, []Snapshot) error {
 		return errors.New("stop")
 	})
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.boards SET rules_version = 'old' WHERE id = $1", in.BoardID); err != nil {
+		t.Fatal(err)
+	}
 	in.ETag = "kept-miss-2"
 	if _, err := s.ApplyBoard(ctx, in); err == nil {
 		t.Fatal("hook error committed the expiry")
+	}
+	if tag, version, err := s.BoardETag(ctx, in.BoardID); err != nil || tag != "kept-miss-1" || version != "old" {
+		t.Fatalf("failed apply changed validator: tag=%q version=%q err=%v", tag, version, err)
 	}
 	var stillThere, closures int
 	if err := s.pool.QueryRow(ctx, `

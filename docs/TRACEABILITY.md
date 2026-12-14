@@ -1340,3 +1340,7 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
 ### D-180 · 03i release polish
 
 LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤1 yr ceiling in `render.ts` and `for-you.ts`, and month-aware detail copy in `labels.ts`. `facts.test.ts` checks the 12-month boundary. `fresher-filter.spec.ts` checks the layout and captures the [gallery](reports/fresher-tiers.md#release-polish-after-the-9d53174-audit).
+
+### D-180 · rules recheck
+
+- **CR-3 / CR-5 / CR-6.** Migration 038, `filter.RulesVersion`, `crawl/run.go` and `store.touchBoard` gate ETag reuse on a complete apply. See [rules recheck](reports/rules-recheck.md), `TestStoredLocationRecheckedOnListing` and `TestLastCheckedTracksCompletePassesAndNewestSource`.
