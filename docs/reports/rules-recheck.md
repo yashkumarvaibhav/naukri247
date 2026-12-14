@@ -2,7 +2,7 @@
 
 ## Progress
 
-Implementation and regression coverage are on `task/rules-recheck`. The migration push started crawler run 49210510948 and API run 49210510739. The final push includes crawler tests, so use its exact SHA for the crawler result. No live migration or crawl was run.
+Implementation and regression coverage are on `task/rules-recheck`. The migration push started crawler run 49210510948 and API run 49210510739. Crawler run 49210601834 exposed three migration checks whose shared expected list ended at 037. The follow-up adds 038 to that list. Check the exact tip for the rerun result. No live migration or crawl was run.
 
 ## Operation and cost
 
