@@ -825,7 +825,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		dept := platform.JoinFields(p.Department, p.Team)
-		d := filter.Classify(p.Title, dept, "")
+		d := filter.ClassifyListing(p.Title, dept)
 		if !d.Keep && !d.NeedsJD {
 			dropTech++
 			remember(p.SourceJobID, d, false)
@@ -1287,7 +1287,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	if !filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
 		return "", nil
 	}
-	d := filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), "")
+	d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
 	if !d.Keep && !d.NeedsJD {
 		return "", nil
 	}

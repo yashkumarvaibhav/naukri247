@@ -271,6 +271,21 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 	if title == "" && department == "" {
 		return finish(Decision{Stage: StageTitle, DropReason: "empty"})
 	}
+	if paidCourse.MatchString(title) || observed && courseFee.MatchString(plain) {
+		return finish(Decision{Stage: StageTitle, DropReason: "paid_course"})
+	}
+	if supportDeskTitle.MatchString(title) && (frontlineDesk.MatchString(title) || deskLevel.MatchString(title)) &&
+		(voiceDesk.MatchString(title) || languageDesk.MatchString(title)) {
+		return finish(Decision{Stage: StageTitle, DropReason: "language_support_desk"})
+	}
+	if businessOccupation(title) || observed && salesEngineering.MatchString(title) {
+		if !observed {
+			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
+		}
+		d := occupationDecision(title, jd.Split(boilerplate.Remove(plain)))
+		d.DepartmentSupport = support
+		return finish(d)
+	}
 	d, decided := fromTitle(title, department)
 	if decided && !d.Keep && !d.NeedsJD {
 		return finish(d)
@@ -278,6 +293,9 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 	s := jd.Split(boilerplate.Remove(plain))
 	text, duties := s.SkillText(), s.RoleText()
 	if observed {
+		if researchAssociate.MatchString(title) && expertSourcing.MatchString(s.Other+" "+duties) {
+			return finish(occupationDecision(title, s))
+		}
 		if outOfScopeTechnicalWork(title, duties, d.Subdomains) {
 			return finish(Decision{Stage: StageJD, DropReason: "physical_production_duties", DepartmentSupport: support})
 		}
@@ -357,8 +375,6 @@ func fromTitle(title, department string) (Decision, bool) {
 	switch {
 	case gigTitle.MatchString(title) || gigDepartment.MatchString(department) && !mlRoleTitle.MatchString(title) && !coreEngineeringTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "gig"}, true
-	case languageDesk.MatchString(title) && frontlineDesk.MatchString(title) && supportDeskTitle.MatchString(title):
-		return Decision{Stage: StageTitle, DropReason: "language_support_desk"}, true
 	case physicalTradeTitle.MatchString(title) || hardDropTitle.MatchString(title) || nonTechOccupation.MatchString(title) && !coreEngineeringTitle.MatchString(title) || physicalRoleTitle.MatchString(title) && !metrologyTitle.MatchString(title) && !namesSoftwareOrChipRole(title) || nonTechTradeTitle.MatchString(title) && !explicitTechTitle.MatchString(title):
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
