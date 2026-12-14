@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -89,6 +90,7 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE jobs.boards SET
 			etag = $2,
+			rules_version = CASE WHEN $3 = 'ok' THEN $5 ELSE rules_version END,
 			last_status = $3,
 			last_error = '',
 			last_run_at = clock_timestamp(),
@@ -97,7 +99,7 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 			failing = false,
 			workday_excluded = COALESCE($4, workday_excluded)
 		WHERE id = $1`,
-		in.BoardID, etag, status, in.ListExcluded)
+		in.BoardID, etag, status, in.ListExcluded, filter.RulesVersion)
 	return err
 }
 
@@ -1019,11 +1021,11 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
-// BoardETag is the validator stored for a board, if any.
-func (s *Store) BoardETag(ctx context.Context, boardID int64) (string, error) {
-	var etag string
-	err := s.pool.QueryRow(ctx, `SELECT etag FROM jobs.boards WHERE id = $1`, boardID).Scan(&etag)
-	return etag, err
+// BoardETag reads the validator and rules version from the same observation.
+func (s *Store) BoardETag(ctx context.Context, boardID int64) (string, string, error) {
+	var etag, version string
+	err := s.pool.QueryRow(ctx, `SELECT etag, rules_version FROM jobs.boards WHERE id = $1`, boardID).Scan(&etag, &version)
+	return etag, version, err
 }
 
 // aliasKey keeps a skill alias key and drops single letters such as "C".

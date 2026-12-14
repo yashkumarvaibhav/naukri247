@@ -47,7 +47,7 @@ type Applier interface {
 	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
 	LoadEmployerBoilerplate(ctx context.Context, companyID, boardID int64, refreshedSourceIDs []string) (jd.Boilerplate, error)
 	EnsureBoard(ctx context.Context, company, domain, platform, token, tenant, site, wd string, india bool) (int64, int64, error)
-	BoardETag(ctx context.Context, boardID int64) (string, error)
+	BoardETag(ctx context.Context, boardID int64) (string, string, error)
 	KnownSources(ctx context.Context, boardID int64) (map[string]store.SourceInfo, error)
 	ListExclusions(ctx context.Context, boardID int64) ([]string, error)
 	ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error)
@@ -637,7 +637,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, 0, b, fmt.Errorf("ensure board: %w", err))
 		}
-		etag, err := opt.Applier.BoardETag(ctx, boardID)
+		etag, rulesVersion, err := opt.Applier.BoardETag(ctx, boardID)
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("read etag: %w", err))
 		}
@@ -659,7 +659,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		// A decisions file has to see every current posting, and a publication-date
 		// recovery has to see a full list, so those runs do not send If-None-Match.
 		// A 304 board would contribute no rows.
-		if opt.Decisions == "" && !opt.RecoverPublicationDates {
+		if rulesVersion == filter.RulesVersion && opt.Decisions == "" && !opt.RecoverPublicationDates {
 			pb.ETag = etag
 		}
 		return finish(ctx, opt, b, src, pb, companyID, boardID, history, enc)

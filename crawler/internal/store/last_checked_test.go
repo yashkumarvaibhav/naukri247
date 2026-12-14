@@ -63,8 +63,8 @@ func TestLastCheckedTracksCompletePassesAndNewestSource(t *testing.T) {
 	p := sample("g1", "https://acme.example/job", "req")
 	apply(gh, "greenhouse", true, false, p)
 	visibility(0)
-	if etag, err := s.BoardETag(ctx, gh); err != nil || etag != "" {
-		t.Fatalf("partial pass retained ETag %q: %v", etag, err)
+	if etag, version, err := s.BoardETag(ctx, gh); err != nil || etag != "" || version != "" {
+		t.Fatalf("partial pass saved ETag %q or rules version %q: %v", etag, version, err)
 	}
 	apply(gh, "greenhouse", false, false, p)
 	visibility(1)

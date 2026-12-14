@@ -61,7 +61,9 @@ func (f *fakeApply) LoadCompanyLadder(_ context.Context, started time.Time) (*ex
 func (f *fakeApply) EnsureBoard(context.Context, string, string, string, string, string, string, string, bool) (int64, int64, error) {
 	return 1, 7, nil
 }
-func (f *fakeApply) BoardETag(context.Context, int64) (string, error) { return "", nil }
+func (f *fakeApply) BoardETag(context.Context, int64) (string, string, error) {
+	return "", filter.RulesVersion, nil
+}
 func (f *fakeApply) KnownSources(context.Context, int64) (map[string]store.SourceInfo, error) {
 	if f.known != nil {
 		return f.known, nil
