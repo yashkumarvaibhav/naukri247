@@ -293,7 +293,7 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 	s := jd.Split(boilerplate.Remove(plain))
 	text, duties := s.SkillText(), s.RoleText()
 	if observed {
-		if researchAssociate.MatchString(title) && expertSourcing.MatchString(s.Other+" "+duties) {
+		if researchAssociate.MatchString(title) && expertSourcing.MatchString(title+" "+department+" "+s.Other+" "+duties) {
 			return finish(occupationDecision(title, s))
 		}
 		if outOfScopeTechnicalWork(title, duties, d.Subdomains) {
@@ -303,6 +303,13 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 			d = commercialEngineeringDecision(title, s)
 			d.DepartmentSupport = support
 			return finish(d)
+		}
+		// Some feeds flatten section headings and the employer introduction into
+		// one line. Recover only the responsibilities after an inline heading.
+		if duties == "" && (automationRole.MatchString(title) || strongAnalyticsTitle.MatchString(title)) {
+			if parts := inlineDuties.Split(s.Other, 2); len(parts) == 2 {
+				duties = parts[1]
+			}
 		}
 		if !decided || d.Weak || d.NeedsJD || metrologyTitle.MatchString(title) {
 			if detailed, ok := dutyDecision(title, duties); ok {

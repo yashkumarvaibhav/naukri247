@@ -33,6 +33,15 @@ func (s Sections) SkillText() string {
 	return join(s.roleOther, s.Eligibility)
 }
 
+// Duties prefers labeled responsibilities. Unheaded text excludes employer
+// introductions and never borrows skill lists from requirements or benefits.
+func (s Sections) Duties() string {
+	if s.Responsibilities != "" {
+		return s.Responsibilities
+	}
+	return s.roleOther
+}
+
 // RoleText includes unheaded duty snippets alongside explicit job sections.
 func (s Sections) RoleText() string {
 	return join(s.Requirements, s.Responsibilities, s.roleOther, s.Eligibility)

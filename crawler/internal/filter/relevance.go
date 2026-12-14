@@ -3,6 +3,12 @@ package filter
 import "strings"
 
 var (
+	inlineDuties              = rx(`(?i)\bkey responsibilities\b`)
+	automationRole            = rx(`(?i)\bautomation\b`)
+	automationWork            = rx(`(?i)\b(?:configur(?:e|ing)|maintain|monitor)\b[^.!?]{0,45}\bautomated (?:[a-z]+ ){0,2}(?:captures?|processes|workflows?|pipelines?)\b`)
+	webTechnology             = rx(`(?i)\b(?:html|css|javascript|scripting)\b`)
+	datasetAnalysis           = rx(`(?i)\banaly[sz](?:e|ing)\b[^.!?]{0,100}\bdata ?sets?\b`)
+	experimentDesign          = rx(`(?i)\b(?:a/b testing|test/control design|design of experiments|incrementality analysis)\b`)
 	analyticsClauses          = rx(`[•;\n]|[.!?]\s+`)
 	mlRoleTitle               = rx(`(?i)\b(machine learning|mlops|ml engineer|ai engineer|nlp engineer)\b`)
 	nonTechTradeTitle         = rx(`(?i)\b(export[- /]import|energy trading|electricity futures)\b`)
@@ -83,6 +89,12 @@ func dutyDecision(title, duties string) (Decision, bool) {
 	}
 	if dutyDependentTitle.MatchString(title) && enterpriseIntegrationWork.MatchString(duties) && analyticsOutput.MatchString(duties) {
 		return kept(StageJD, []string{"it_systems"}, false), true
+	}
+	if automationRole.MatchString(title) && automationWork.MatchString(duties) && webTechnology.MatchString(duties) {
+		return kept(StageJD, []string{"software_general"}, false), true
+	}
+	if strongAnalyticsTitle.MatchString(title) && datasetAnalysis.MatchString(duties) && experimentDesign.MatchString(duties) && !routineOperations.MatchString(duties) {
+		return kept(StageJD, []string{"data_analytics"}, false), true
 	}
 	if hasAnalyticsTool(duties) && analyticsDuty.MatchString(duties) && !routineOperations.MatchString(duties) {
 		return kept(StageJD, []string{"data_analytics"}, false), true

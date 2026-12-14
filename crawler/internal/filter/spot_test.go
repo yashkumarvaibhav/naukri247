@@ -8,9 +8,21 @@ func TestSpotRelevance(t *testing.T) {
 	if len(rows) != 336 {
 		t.Fatalf("samples=%d", len(rows))
 	}
+	type outcomes struct{ kept, unsure, dropped int }
+	counts := map[string]outcomes{}
 	for _, r := range rows {
 		d := ClassifyWithBoilerplate(r.Title, r.Department, r.Description, nil)
 		place := DecidePosting(r.Title, nil, true)
+		c := counts[r.Label]
+		switch {
+		case !place.Keep || !d.Keep:
+			c.dropped++
+		case d.Unsure:
+			c.unsure++
+		default:
+			c.kept++
+		}
+		counts[r.Label] = c
 		switch r.Label {
 		case "foreign", "non_tech_foreign":
 			if place.Keep || place.Reason != "foreign_worksite" {
@@ -29,6 +41,7 @@ func TestSpotRelevance(t *testing.T) {
 			t.Fatalf("unknown label %q", r.Label)
 		}
 	}
+	t.Logf("spot outcomes: %+v", counts)
 }
 
 func TestTitleWorksite(t *testing.T) {
@@ -70,10 +83,27 @@ func TestOccupationDutyBoundary(t *testing.T) {
 			t.Errorf("%q unexpected keep", title)
 		}
 	}
+	if d := Classify("Operations Associate", "", "We are a leading company that builds software.\nRequirements\nExperience building APIs."); d.Keep {
+		t.Error("employer introduction or skill list counted as a duty")
+	}
 	if d := Classify("SAP Consultant", "", "Candidates must pay a placement fee."); d.Keep {
 		t.Error("kept fee-based placement")
 	}
 	if d := Classify("SAP Consultant", "", "Benefits\nPaid training and health insurance."); !d.Keep {
 		t.Error("employer-funded benefit treated as a course")
+	}
+}
+
+func TestTechnicalNeighbors(t *testing.T) {
+	for _, title := range []string{"Data Analyst", "IT Support Engineer", "SAP Consultant", "Implementation Engineer"} {
+		if got := Classify(title, "", "Build software applications. Perform statistical analysis with SQL and Power BI."); !got.Keep {
+			t.Errorf("lost %q: %+v", title, got)
+		}
+	}
+	if d := Classify("Research Associate", "", "Build machine learning models using PyTorch."); !d.Keep {
+		t.Errorf("lost research work: %+v", d)
+	}
+	if d := ClassifyWithBoilerplate("Sales Engineer", "", "", nil); !d.Keep || !d.Unsure {
+		t.Errorf("missing duties: %+v", d)
 	}
 }
