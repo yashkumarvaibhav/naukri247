@@ -749,3 +749,34 @@ func sortStrings(xs []string) {
 		}
 	}
 }
+
+// DecidePosting checks explicit worksite qualifiers before employer fallbacks.
+// A market, customer region or language mentioned in prose isn't a worksite.
+func DecidePosting(title string, locs []Loc, companyIndia bool) Place {
+	p := Decide(locs, companyIndia)
+	if p.Keep && p.Reason != "india" && ForeignWorksite(title) && !indiaNamed(locs, nil) {
+		return Place{Reason: "foreign_worksite", WorkMode: "unknown"}
+	}
+	return p
+}
+
+var worksiteQualifier = rx(`\(([^()]+)\)|[-–—]\s*([^-–—()]+)$`)
+
+// ForeignWorksite requires a place on its own in a title qualifier.
+func ForeignWorksite(title string) bool {
+	low := strings.ToLower(title)
+	for _, match := range worksiteQualifier.FindAllStringSubmatch(low, -1) {
+		place := strings.TrimSpace(match[1] + match[2])
+		foreign := place == "abu dhabi" || place == "dubai"
+		for _, country := range countryNames {
+			if place == country.name {
+				foreign = true
+				break
+			}
+		}
+		if foreign && !indiaNamed([]Loc{{Text: low}}, nil) {
+			return true
+		}
+	}
+	return false
+}

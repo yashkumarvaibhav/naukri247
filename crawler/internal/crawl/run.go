@@ -818,7 +818,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 			rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 		}
-		place := filter.Decide(toLocs(p.Locations), b.IndiaBased)
+		place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
 		if !place.Keep {
 			remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
@@ -888,7 +888,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			} else {
 				hasPlain = true
 				if careerList {
-					place = filter.Decide(toLocs(p.Locations), b.IndiaBased)
+					place = filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
 					if !place.Keep {
 						remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 						excluded = append(excluded, locationExclusion)
@@ -1247,7 +1247,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		if opt.CountTech && p.SourceJobID != "" {
 			checked[p.SourceJobID] = true
 		}
-		if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+		if filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
 			line.India++
 		}
 		if opt.CountTech || (line.Tech == 0 && !checked[p.SourceJobID]) {
@@ -1284,7 +1284,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 }
 
 func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
-	if !filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep {
+	if !filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
 		return "", nil
 	}
 	d := filter.Classify(p.Title, platform.JoinFields(p.Department, p.Team), "")
@@ -1298,7 +1298,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	}
 	plain := plainOf(p)
 	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
-	if filter.Decide(toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
+	if filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
 	return "", nil

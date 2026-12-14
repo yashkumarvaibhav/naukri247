@@ -116,7 +116,7 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.company_id, j.title, COALESCE(j.department, ''), COALESCE(j.team, ''),
 		       j.domains, j.subdomains, j.tech_unsure, j.description,
-		       j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
+		       j.locations, j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
 		       COALESCE(NULLIF(j.details->'role_evidence'->>'reason', ''), 'legacy')
 		FROM jobs.published_jobs AS published
 		JOIN jobs.jobs AS j USING (id)
@@ -130,14 +130,15 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	for rows.Next() {
 		var id, companyID int64
 		var title, department, team, cause string
+		var locations []string
 		var labels HoldLabels
 		var body []byte
 		if err := rows.Scan(&id, &companyID, &title, &department, &team, &labels.Domains, &labels.Subdomains,
-			&labels.Unsure, &body, &labels.CountryCodes, &labels.RemoteScope, &labels.LocationUnknown,
+			&labels.Unsure, &body, &locations, &labels.CountryCodes, &labels.RemoteScope, &labels.LocationUnknown,
 			&labels.WorkMode, &labels.JobType, &cause); err != nil {
 			return p, err
 		}
-		d := filter.ClassifyWithBoilerplate(title, platform.JoinFields(department, team), gunzipText(body), cohorts[companyID])
+		d := classifyStored(title, department, team, locations, labels.CountryCodes, body, cohorts[companyID])
 		p.before.add(labels.Domains, labels.Subdomains, cause)
 		if !d.Keep {
 			p.Dropped++
@@ -201,4 +202,12 @@ func (s *Store) LoadEmployerBoilerplate(ctx context.Context, companyID, boardID 
 		return cohort, nil
 	}
 	return jd.Boilerplate{}, nil
+}
+
+// Previous role evidence is provenance only. Legacy rows use the same inputs.
+func classifyStored(title, department, team string, cities, countries []string, body []byte, boilerplate jd.Boilerplate) filter.Decision {
+	if len(cities) == 0 && !slices.Contains(countries, "IN") && filter.ForeignWorksite(title) {
+		return filter.Decision{Reason: "foreign_worksite", DropReason: "foreign_worksite", EvidenceStrength: "strong"}
+	}
+	return filter.ClassifyWithBoilerplate(title, platform.JoinFields(department, team), gunzipText(body), boilerplate)
 }

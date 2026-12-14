@@ -144,3 +144,35 @@ func TestReextractReportsDictionaryChanges(t *testing.T) {
 	t.Logf("version=5 dry_run=true scanned=%d eligible=%d updated=%d\n%s%s%s",
 		preview.Scanned, preview.Eligible, preview.Updated, preview.Before.Format("before"), preview.After.Format("after"), out)
 }
+
+func TestPreviewLegacyTitleEvidence(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Legacy", "legacy.test", "greenhouse", "legacy", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var postings []Posting
+	for i, title := range []string{"Data Entry Assistant", "Backend Engineer (Saudi Arabia)", "Backend Engineer - Dubai"} {
+		id := fmt.Sprint(i + 1)
+		p := sample(id, "https://legacy.test/jobs/"+id, "REQ-"+id)
+		p.ApplyNorm, p.Title, p.Plain = p.ApplyURL, title, "Use Excel and CRM. "+title
+		postings = append(postings, p)
+	}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: board, CompanyID: company, Company: "Legacy", Platform: "greenhouse", Postings: postings,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET details = details - 'role_evidence',
+		locations = '{}', country_codes = '{}', location_unknown = true WHERE title LIKE '%(Saudi Arabia)'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET details = details - 'role_evidence' WHERE company_id = $1`, company); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.PreviewReclassify(ctx)
+	if err != nil || r.before.causes["legacy"] != 3 || r.Dropped != 2 || r.after.causes["drop/foreign_worksite"] != 1 {
+		t.Fatalf("%+v err=%v", r, err)
+	}
+}

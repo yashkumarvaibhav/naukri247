@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 const MaxPublicationHoldBatch = 500
@@ -106,6 +105,7 @@ type heldJob struct {
 	Hash                    string
 	Labels                  HoldLabels
 	Evidence                []byte
+	Cities                  []string
 	Sources                 []string
 }
 
@@ -154,7 +154,6 @@ func (s *Store) planOne(ctx context.Context, job HoldJob, cohorts map[int64]jd.B
 	}
 	row.SourceIDs = stored.Sources
 	row.Before = normalizeLabels(stored.Labels)
-	text := gunzipText(stored.Evidence)
 	boilerplate, loaded := cohorts[stored.CompanyID]
 	if !loaded {
 		byCompany, err := readEmployerBoilerplate(ctx, s.pool, stored.CompanyID, 0, nil)
@@ -164,7 +163,7 @@ func (s *Store) planOne(ctx context.Context, job HoldJob, cohorts map[int64]jd.B
 		boilerplate = byCompany[stored.CompanyID]
 		cohorts[stored.CompanyID] = boilerplate
 	}
-	d := filter.ClassifyWithBoilerplate(stored.Title, platform.JoinFields(stored.Department, stored.Team), text, boilerplate)
+	d := classifyStored(stored.Title, stored.Department, stored.Team, stored.Cities, stored.Labels.CountryCodes, stored.Evidence, boilerplate)
 	raw, err := json.Marshal(d.Evidence())
 	if err != nil {
 		return HoldPlanRow{}, err
@@ -571,12 +570,12 @@ func loadHeldJob(ctx context.Context, q heldQuery, id int64) (heldJob, bool, err
 		SELECT company_id, title, COALESCE(department, ''), COALESCE(team, ''),
 		       domains, subdomains, tech_unsure, country_codes, COALESCE(remote_scope, ''),
 		       location_unknown, COALESCE(work_mode, ''), COALESCE(job_type, ''),
-		       description, encode(sha256(COALESCE(description, ''::bytea)), 'hex')
+		       locations, description, encode(sha256(COALESCE(description, ''::bytea)), 'hex')
 		FROM jobs.jobs WHERE id = $1`, id).Scan(
 		&job.CompanyID, &job.Title, &job.Department, &job.Team,
 		&job.Labels.Domains, &job.Labels.Subdomains, &job.Labels.Unsure, &job.Labels.CountryCodes, &job.Labels.RemoteScope,
 		&job.Labels.LocationUnknown, &job.Labels.WorkMode, &job.Labels.JobType,
-		&job.Evidence, &job.Hash)
+		&job.Cities, &job.Evidence, &job.Hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return heldJob{}, false, nil
 	}
