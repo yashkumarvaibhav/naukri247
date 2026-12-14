@@ -472,6 +472,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   state code requires an India-based employer. For an unlisted town, accept only KA, DL, WB, GJ, JH, OD,
   HP or MH after a comma at the end of a location segment with no foreign country in the text.
   A US city and postal state pair blocks the employer fallback (D-180).
+  A foreign worksite in a parenthesis or trailing dash qualifier overrides employer and remote
+  fallbacks unless the title or location names India or an Indian place. Market references alone
+  do not count. Use the same guard against stored cities and country codes in the publication preview.
   After a `filter.RulesVersion` bump, re-read each board without If-None-Match until a complete list commits.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
@@ -483,6 +486,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
   `tech_unsure` with the appropriate general sub-domain. Keep it unpublished until a later resolver decides (D-180).
+  For the business occupations in TAXONOMY, require core software or systems duties to override
+  the title. Tools alone cannot do so. Request duties for sales and pre-sales engineers. Exclude
+  voice or language-led L1 desk trainees and paid course or simulated placement listings.
+  Re-evaluate published rows from current inputs even when `details.role_evidence` is missing.
   A definitive exclusion requires an exclusion family, gig evidence,
   contrary duties, or a non-tech department without technical duties. Customer-facing technical deployment,
   integration and support are in scope. Industry terms and customer relationships alone cannot establish

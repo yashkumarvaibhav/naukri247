@@ -1344,3 +1344,9 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
 ### D-180 · rules recheck
 
 - **CR-3 / CR-5 / CR-6.** Migration 038, `filter.RulesVersion`, `crawl/run.go` and `store.touchBoard` gate ETag reuse on a complete apply. See [rules recheck](reports/rules-recheck.md), `TestStoredLocationRecheckedOnListing` and `TestLastCheckedTracksCompletePassesAndNewestSource`.
+
+- **CR-5 / CR-6 (D-169, D-180).** `filter.DecidePosting`, `ClassifyListing`, `occupations.go`
+  and `store.classifyStored` cover title worksites, business duties, courses and legacy previews.
+  Rules version 2 requests a fresh list. See `TestSpotRelevance`, `TestTitleWorksite`,
+  `TestOccupationDutyBoundary`, `TestPreviewLegacyTitleEvidence` and the
+  [reviewed sample report](reports/nontech-titles.md).

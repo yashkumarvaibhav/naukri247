@@ -52,7 +52,7 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
    Semiconductor metrology process development stays in scope. Cleanroom alignment and production support
    belong to the separate physical-production family.
 6. **D-169.** AI-trainer, data-labelling, evaluation-task and language-media gigs are dropped, along with
-   language-led L1 support desks. Freelance and contract engineering jobs qualify on the same duties as other
+   voice or language-led L1 support desks, including trainees. Freelance and contract engineering jobs qualify on the same duties as other
    engineering jobs.
    Technical support engineering stays. Business analytics is `data_analytics` when hands-on
    analysis is a core duty and the posting requires SQL/Python/BI tooling. Incidental mentions
@@ -104,9 +104,21 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 - **Non-software, non-electronics engineering:** mechanical, structural, civil, environmental, chemical, electrical
   power/utilities (substation, HVDC, grid, transformers), manufacturing/production, plant "project engineering",
   EHS/sustainability, non-software quality (QC, GMP).
-- **Non-tech families:** finance, banking/ops, accounting, audit, tax, legal, HR/recruiting, sales (incl. sales/presales
-  engineers), marketing, communications, pharmacy, clinical, medical, nursing/care, customer service/success, supply
+- **Non-tech families:** finance, banking/ops, accounting, audit, tax, legal, HR/recruiting, sales (including quota-led
+  pre-sales engineering), marketing, communications, pharmacy, clinical, medical, nursing/care, customer service/success, supply
   chain, procurement, logistics, regulatory, facilities, admin.
+
+Business occupations include sales and pre-sales executives, telecalling, admissions advising,
+recruitment and talent acquisition, PR, social media and marketing executives, data entry, operations
+associates and trainees, service planning, insurance and loan sales, NGO programme work, delegate
+acquisition and growth internships. Expert sourcing establishes a commercial research associate role.
+Industrial design, factory quality and physical optics work also fall outside the two domains.
+
+Require main duties building, running or supporting software or systems to override those occupations.
+AI, Excel, CRM and other tool mentions alone are insufficient. Fetch duties for sales engineers and
+pre-sales solutions engineers. Keep technical delivery and retain uncertain hybrids as `tech_unsure`.
+Exclude paid courses, simulated projects and placement offers that charge candidates a fee.
+Employer-funded training as a benefit is compatible with a job.
 
 ## Where it's used
 
