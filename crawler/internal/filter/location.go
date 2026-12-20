@@ -764,19 +764,32 @@ var worksiteQualifier = rx(`\(([^()]+)\)|[-–—]\s*([^-–—()]+)$`)
 
 // ForeignWorksite requires a place on its own in a title qualifier.
 func ForeignWorksite(title string) bool {
+	return len(titleWorksites(title)) > 0
+}
+
+func titleWorksites(title string) []string {
 	low := strings.ToLower(title)
+	var sites []string
 	for _, match := range worksiteQualifier.FindAllStringSubmatch(low, -1) {
 		place := strings.TrimSpace(match[1] + match[2])
-		foreign := place == "abu dhabi" || place == "dubai"
-		for _, country := range countryNames {
-			if place == country.name {
-				foreign = true
-				break
-			}
-		}
-		if foreign && !indiaNamed([]Loc{{Text: low}}, nil) {
-			return true
+		if worksiteCountry(place) != "" {
+			sites = appendUniq(sites, place)
 		}
 	}
-	return false
+	if len(sites) > 0 && indiaNamed([]Loc{{Text: low}}, nil) {
+		return nil
+	}
+	return sites
+}
+
+func worksiteCountry(place string) string {
+	if place == "abu dhabi" || place == "dubai" {
+		return "AE"
+	}
+	for _, country := range countryNames {
+		if place == country.name {
+			return country.code
+		}
+	}
+	return ""
 }

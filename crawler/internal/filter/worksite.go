@@ -1,0 +1,64 @@
+package filter
+
+import "strings"
+
+// Match complete statements about the applicant's workplace. Do not search
+// arbitrary text between a work verb and a place (clients, trips, markets).
+var (
+	worksiteStatements  = rx(`[.!?;•\n]\s*`)
+	worksiteRequirement = rx(`^(?:(?:if selected,? )?(?:the )?work (?:location|site) (?:(?:would|will) be|is) |(?:the |this )?(?:role|position|job) (?:is|will be) based |(?:you|(?:the )?(?:selected |successful )?candidates?) (?:must|will|are required to|is required to) (?:be willing to )?(?:work|be based) |willingness to work )(?:on[- ]?site )?(?:at|in) (.+)$`)
+	worksiteLabel       = rx(`^(?:work location|worksite|job location|place of work)\s*:\s*(.+)$`)
+)
+
+// ConfirmedWorksite is the narrow exception to the India feed guard.
+// Keep the list-only decision until the same posting supplies its description.
+func ConfirmedWorksite(p Place, title, text string) bool {
+	if text == "" || p.RemoteScope != "" || p.WorkMode == "remote" || p.WorkMode == "hybrid" {
+		return false
+	}
+	sites := titleWorksites(title)
+	if len(sites) != 1 {
+		return false
+	}
+	low := strings.ToLower(text)
+	if hasRemoteWord(strings.ToLower(title)) || hasRemoteWord(low) || indiaNamed([]Loc{{Text: low}}, nil) {
+		return false
+	}
+	confirmed := false
+	for _, sentence := range worksiteStatements.Split(low, -1) {
+		line := strings.Join(strings.Fields(strings.TrimLeft(sentence, " \t-*–")), " ")
+		match := worksiteRequirement.FindStringSubmatch(line)
+		if match == nil {
+			match = worksiteLabel.FindStringSubmatch(line)
+		}
+		if match == nil {
+			continue
+		}
+		place := strings.TrimSuffix(match[1], " and adapt to local work conditions")
+		if !sameWorksite(sites[0], place) {
+			return false // a different required site or unresolved alternative
+		}
+		confirmed = true
+	}
+	return confirmed
+}
+
+func sameWorksite(site, place string) bool {
+	// A city title requires that city. A country title also accepts its
+	// established aliases and a known city within the country.
+	if site == "abu dhabi" || site == "dubai" {
+		return place == site || place == site+", uae" || place == site+", united arab emirates"
+	}
+	code := worksiteCountry(site)
+	city, country, qualified := strings.Cut(place, ", ")
+	if qualified && worksiteCountry(country) != code {
+		return false
+	}
+	switch city {
+	case "al khobar", "al-khobar":
+		return code == "SA"
+	case "abu dhabi", "dubai":
+		return code == "AE"
+	}
+	return !qualified && worksiteCountry(place) == code
+}
