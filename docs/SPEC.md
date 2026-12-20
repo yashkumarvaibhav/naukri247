@@ -467,7 +467,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   An explicit on-site location in a non-India country is dropped before that company-India guess, including
   when a two-letter foreign abbreviation collides with an Indian state code and the text names the foreign
   country. The same check applies to a fetched description when the list location was unknown, only a
-  company-India remote guess, or a bare India label with no city. A named India city stays.
+  company-India remote guess, or a bare India label with no city. A named Indian city protects
+  against this description-only check.
   Indian cities, India labels, ISO subdivisions (IN-KA) and structured IN establish India. A bare Indian
   state code requires an India-based employer. For an unlisted town, accept only KA, DL, WB, GJ, JH, OD,
   HP or MH after a comma at the end of a location segment with no foreign country in the text.
@@ -475,6 +476,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A foreign worksite in a parenthesis or trailing dash qualifier overrides employer and remote
   fallbacks unless the title or location names India or an Indian place. Market references alone
   do not count. Use the same guard against stored cities and country codes in the publication preview.
+  **Mixed worksites (D-180, rules v3).** An Indian feed location can be a sourcing city.
+  Override it only when one distinct foreign title qualifier agrees with an explicit employee
+  work location or requirement to work there in the same posting. A country title can agree
+  with a known city in that country. A city title requires that city. Keep the India guard
+  for Indian alternatives in title or description, remote or hybrid options, conflicting sites,
+  missing evidence and ambiguous wording. Employer offices, clients, markets and travel alone
+  cannot establish the worksite. Recheck conflicting detail-only listings with a fresh body
+  even when the list signature is unchanged. On failed refresh retain prior scope. Apply this
+  rule in crawl, technical witness verification, published reclassification preview and hold planning.
   After a `filter.RulesVersion` bump, re-read each board without If-None-Match until a complete list commits.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy

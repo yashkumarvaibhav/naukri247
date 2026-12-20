@@ -913,7 +913,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if hasPlain {
 			plain = plainOf(p)
 		}
-		if gated := postingWorksite(place, p, plain); !gated.Keep {
+		if confirmedWorksite(place, p, plain) {
+			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
+			dropLoc++
+			continue
+		}
+		if gated := filter.GateOverseas(place, plain); !gated.Keep {
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
@@ -1307,7 +1312,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	plain := plainOf(p)
 	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
 	place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
-	if postingWorksite(place, p, plain).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
+	if place.Keep && !confirmedWorksite(place, p, plain) && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
 	return "", nil
@@ -1315,16 +1320,12 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 
 // Check only the current posting body. A detail response can add a remote
 // option even if the list contained only the Indian sourcing city.
-func postingWorksite(place filter.Place, p platform.Posting, plain string) filter.Place {
-	if place.Keep && place.Reason == "india" && filter.ForeignWorksite(p.Title) {
-		detail := filter.Decide(toLocs(p.Locations), false)
-		if detail.RemoteScope != "" || detail.WorkMode == "remote" || detail.WorkMode == "hybrid" ||
-			strings.Contains(strings.ToLower(p.Workplace), "remote") || strings.Contains(strings.ToLower(p.Workplace), "hybrid") {
-			return place
-		}
-		if filter.ConfirmedWorksite(place, p.Title, plain) {
-			return filter.Place{Reason: "foreign_worksite", WorkMode: "unknown"}
-		}
+func confirmedWorksite(place filter.Place, p platform.Posting, plain string) bool {
+	if place.Reason != "india" || !filter.ConfirmedWorksite(place, p.Title, plain) {
+		return false
 	}
-	return filter.GateOverseas(place, plain)
+	detail := filter.Decide(toLocs(p.Locations), false)
+	workplace := strings.ToLower(p.Workplace)
+	return detail.RemoteScope == "" && detail.WorkMode != "remote" && detail.WorkMode != "hybrid" &&
+		!strings.Contains(workplace, "remote") && !strings.Contains(workplace, "hybrid")
 }

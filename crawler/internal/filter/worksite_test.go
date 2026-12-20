@@ -35,6 +35,7 @@ func TestWorksiteAlternatives(t *testing.T) {
 	p := DecidePosting(title, []Loc{{City: "Chennai", Country: "IN"}}, false)
 	for _, text := range []string{
 		"", "We are based in Saudi Arabia.", "Our client is based in Saudi Arabia.",
+		"About Us\nWork location: Saudi Arabia.", "Preferred qualifications\nWillingness to work in Saudi Arabia.",
 		"Support customers who work in Saudi Arabia.", "Experience in the Saudi Arabia market.",
 		"Candidates must travel to Saudi Arabia.", "Candidates must work in Saudi Arabia during visits.",
 		"Candidates must work in Saudi Arabia time zones.", "No willingness to work in Saudi Arabia required.",

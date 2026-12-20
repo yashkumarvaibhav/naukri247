@@ -1350,3 +1350,10 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   Rules version 2 requests a fresh list. See `TestSpotRelevance`, `TestTitleWorksite`,
   `TestOccupationDutyBoundary`, `TestPreviewLegacyTitleEvidence` and the
   [reviewed sample report](reports/nontech-titles.md).
+
+- **CR-5 / CR-3 (D-180, rules v3).** `filter.ConfirmedWorksite` requires a matching employee
+  worksite before overriding an Indian feed city. `crawl.confirmedWorksite` and `store.classifyStored`
+  cover current bodies, rechecks, technical witnesses, previews and hold plans. See
+  `TestMixedWorksite`, `TestWorksiteAlternatives`, `TestWorkableMixedWorksiteRecheck`,
+  `TestWorksiteRefreshUnchangedList`, `TestWorksiteRemoteDetailProtectsIndia` and
+  `TestMixedWorksitePreviewAndPlan` in the [worksite report](reports/nontech-worksite-fix.md).

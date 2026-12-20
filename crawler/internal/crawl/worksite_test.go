@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -83,5 +85,25 @@ func TestWorksiteRefreshUnchangedList(t *testing.T) {
 			row := fake.postings[0]
 			known[row.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: row.ListSignature, Domains: row.Domains}
 		}
+	}
+}
+
+func TestWorksiteRemoteDetailProtectsIndia(t *testing.T) {
+	const text = "This position requires working in Saudi Arabia."
+	list := filter.Decide([]filter.Loc{{City: "Chennai", Country: "IN"}}, false)
+	p := platform.Posting{Title: "Backend Engineer (Saudi Arabia)", Locations: []platform.Location{
+		{City: "Chennai", Country: "IN"}, {Text: "Remote worldwide"},
+	}}
+	if confirmedWorksite(list, p, text) {
+		t.Fatal("lost worldwide option added by detail")
+	}
+	p.Locations = p.Locations[:1]
+	p.Workplace = "remote"
+	if confirmedWorksite(list, p, text) {
+		t.Fatal("lost structured remote workplace")
+	}
+	p.Workplace = "onsite"
+	if !confirmedWorksite(list, p, text) {
+		t.Fatal("missing confirmed requirement")
 	}
 }
