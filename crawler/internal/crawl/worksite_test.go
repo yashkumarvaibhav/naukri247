@@ -107,3 +107,21 @@ func TestWorksiteRemoteDetailProtectsIndia(t *testing.T) {
 		t.Fatal("missing confirmed requirement")
 	}
 }
+
+func TestWorksiteHybridTitle(t *testing.T) {
+	const required = "Candidates must work in Saudi Arabia."
+	locs := []platform.Location{{City: "Chennai", Country: "IN"}, {City: "Al Khobar", Country: "SA"}}
+	for _, tc := range []struct {
+		title   string
+		exclude bool
+	}{
+		{"Engineer (Hybrid) (Saudi Arabia)", false},
+		{"Hybrid Cloud Engineer (Saudi Arabia)", true},
+	} {
+		p := platform.Posting{Title: tc.title, Locations: locs}
+		list := filter.DecidePosting(p.Title, toLocs(p.Locations), false)
+		if got := confirmedWorksite(list, p, required); got != tc.exclude {
+			t.Errorf("%q: confirmed=%t, want %t", tc.title, got, tc.exclude)
+		}
+	}
+}

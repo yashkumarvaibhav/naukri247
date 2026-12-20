@@ -62,3 +62,23 @@ func TestWorksiteAlternatives(t *testing.T) {
 		t.Fatal("a city title requires city-level agreement")
 	}
 }
+
+func TestWorksiteHybridTitle(t *testing.T) {
+	const required = "Candidates must work in Saudi Arabia."
+	locs := []Loc{{City: "Chennai", Country: "IN"}, {City: "Al Khobar", Country: "SA"}}
+	for _, tc := range []struct {
+		title   string
+		exclude bool
+	}{
+		{"Engineer (Hybrid) (Saudi Arabia)", false},
+		{"Hybrid Cloud Engineer (Saudi Arabia)", true},
+	} {
+		place := DecidePosting(tc.title, locs, false)
+		if place.Reason != "india" || place.WorkMode != "unknown" || place.RemoteScope != "" {
+			t.Fatalf("unexpected feed decision: %+v", place)
+		}
+		if got := ConfirmedWorksite(place, tc.title, required); got != tc.exclude {
+			t.Errorf("%q: confirmed=%t, want %t", tc.title, got, tc.exclude)
+		}
+	}
+}

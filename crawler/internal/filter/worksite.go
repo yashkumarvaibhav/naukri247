@@ -30,8 +30,12 @@ func ConfirmedWorksite(p Place, title, text string) bool {
 	if len(sites) != 1 {
 		return false
 	}
+	lowTitle := strings.ToLower(title)
+	if hasRemoteWord(lowTitle) || hybridIsWorkplace(lowTitle) {
+		return false
+	}
 	low := strings.ToLower(text)
-	if hasRemoteWord(strings.ToLower(title)) || hasRemoteWord(low) || hybridIsWorkplace(low) || indiaNamed([]Loc{{Text: low}}, nil) {
+	if hasRemoteWord(low) || hybridIsWorkplace(low) || indiaNamed([]Loc{{Text: low}}, nil) {
 		return false
 	}
 	// Alternatives anywhere protect the posting. Only job content can

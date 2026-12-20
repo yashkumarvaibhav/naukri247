@@ -10,6 +10,15 @@ Synthetic coverage uses mixed locations. No production action is part of this ch
 2026-12-21 · Implemented the CR-5 exception, version 3 and the shared preview decision.
 Crawler Actions is the verification gate. No local build, test, live request, SSH or database run.
 
+2026-12-21 · Follow-up from `92abbb0`. `ConfirmedWorksite` now checks the lowercased title
+with `hybridIsWorkplace` as it already did for the description. RulesVersion stays at 3.
+`TestWorksiteHybridTitle` in filter, crawl and store exercises the filter, crawl decision
+and stored preview classifier with Chennai and Al Khobar, unknown work mode and
+“Candidates must work in Saudi Arabia.” The India guard protects “Engineer (Hybrid)
+(Saudi Arabia)”. “Hybrid Cloud Engineer (Saudi Arabia)” still triggers `foreign_worksite`.
+The four mixed-location cases below remain unchanged. Verification uses the branch push
+to `crawler (task)` and its existing race suite and verbose benchmarks.
+
 ## Rule and limits
 
 Require one distinct foreign title qualifier and a complete statement assigning the job

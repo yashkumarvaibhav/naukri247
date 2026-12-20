@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 )
 
 func TestReclassifyPreviewAndPlan(t *testing.T) {
@@ -224,5 +226,24 @@ func TestMixedWorksitePreviewAndPlan(t *testing.T) {
 	}
 	if fresh, err := s.PreviewReclassify(ctx); err != nil || fresh.Dropped != 0 {
 		t.Fatalf("stale preview=%+v err=%v", fresh, err)
+	}
+}
+
+func TestWorksiteHybridTitle(t *testing.T) {
+	const required = "Candidates must work in Saudi Arabia."
+	body, _ := gzipText(required)
+	cities := []string{"Chennai", "Al Khobar"}
+	labels := HoldLabels{CountryCodes: []string{"IN", "SA"}, WorkMode: "unknown"}
+	for _, tc := range []struct {
+		title   string
+		exclude bool
+	}{
+		{"Engineer (Hybrid) (Saudi Arabia)", false},
+		{"Hybrid Cloud Engineer (Saudi Arabia)", true},
+	} {
+		d := classifyStored(tc.title, "", "", cities, labels, body, jd.Boilerplate{})
+		if d.Keep == tc.exclude || (d.DropReason == "foreign_worksite") != tc.exclude {
+			t.Errorf("%q: want foreign exclusion=%t, got %+v", tc.title, tc.exclude, d)
+		}
 	}
 }
