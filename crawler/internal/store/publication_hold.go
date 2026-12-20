@@ -163,7 +163,7 @@ func (s *Store) planOne(ctx context.Context, job HoldJob, cohorts map[int64]jd.B
 		boilerplate = byCompany[stored.CompanyID]
 		cohorts[stored.CompanyID] = boilerplate
 	}
-	d := classifyStored(stored.Title, stored.Department, stored.Team, stored.Cities, stored.Labels.CountryCodes, stored.Evidence, boilerplate)
+	d := classifyStored(stored.Title, stored.Department, stored.Team, stored.Cities, stored.Labels, stored.Evidence, boilerplate)
 	raw, err := json.Marshal(d.Evidence())
 	if err != nil {
 		return HoldPlanRow{}, err

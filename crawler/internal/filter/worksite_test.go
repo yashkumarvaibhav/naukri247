@@ -10,8 +10,11 @@ func TestMixedWorksite(t *testing.T) {
 		{"22103", "Chennai", "Requirements • Willingness to work in Saudi Arabia and adapt to local work conditions."},
 	} {
 		t.Run(tc.example, func(t *testing.T) {
-			title := "Systems Engineer (Saudi Arabia)"
+			title := "Systems Engineer (MDM) (Saudi Arabia)"
 			locs := []Loc{{City: "Al Khobar", Country: "SA"}, {City: tc.city, Country: "IN"}}
+			if tc.example == "18586" {
+				locs = append(locs, Loc{City: "Chennai", Country: "IN"})
+			}
 			if tc.city == "Chennai" {
 				locs = append(locs, Loc{City: "Karachi", Country: "PK"}, Loc{City: "Manila", Country: "PH"})
 			}

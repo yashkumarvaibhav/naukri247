@@ -138,7 +138,7 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 			&labels.WorkMode, &labels.JobType, &cause); err != nil {
 			return p, err
 		}
-		d := classifyStored(title, department, team, locations, labels.CountryCodes, body, cohorts[companyID])
+		d := classifyStored(title, department, team, locations, labels, body, cohorts[companyID])
 		p.before.add(labels.Domains, labels.Subdomains, cause)
 		if !d.Keep {
 			p.Dropped++
@@ -205,9 +205,12 @@ func (s *Store) LoadEmployerBoilerplate(ctx context.Context, companyID, boardID 
 }
 
 // Previous role evidence is provenance only. Legacy rows use the same inputs.
-func classifyStored(title, department, team string, cities, countries []string, body []byte, boilerplate jd.Boilerplate) filter.Decision {
-	if len(cities) == 0 && !slices.Contains(countries, "IN") && filter.ForeignWorksite(title) {
+func classifyStored(title, department, team string, cities []string, labels HoldLabels, body []byte, boilerplate jd.Boilerplate) filter.Decision {
+	text := gunzipText(body)
+	place := filter.Place{WorkMode: labels.WorkMode, RemoteScope: labels.RemoteScope}
+	noIndia := len(cities) == 0 && !slices.Contains(labels.CountryCodes, "IN")
+	if noIndia && filter.ForeignWorksite(title) || filter.ConfirmedWorksite(place, title, text) {
 		return filter.Decision{Reason: "foreign_worksite", DropReason: "foreign_worksite", EvidenceStrength: "strong"}
 	}
-	return filter.ClassifyWithBoilerplate(title, platform.JoinFields(department, team), gunzipText(body), boilerplate)
+	return filter.ClassifyWithBoilerplate(title, platform.JoinFields(department, team), text, boilerplate)
 }

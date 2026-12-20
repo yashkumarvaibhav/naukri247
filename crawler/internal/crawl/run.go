@@ -854,6 +854,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if listSignature != "" {
 			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
 		}
+		// The list signature cannot attest that an old worksite requirement
+		// still applies. Refresh just these conflicting detail-only listings.
+		recheckSite := p.NeedsDetail && seen && place.Reason == "india" && filter.ForeignWorksite(p.Title)
+		wantText = wantText || recheckSite
 		// Date-only detail reads are not part of a normal crawl. A stored null
 		// stays null until the explicit recovery pass, including when the detail
 		// would succeed. Keka's date is on the list. A 304 returns before this loop.
@@ -875,6 +879,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				// so closure does not treat that observation as complete.
 				if !recoverDate {
 					res.Truncated = true
+				}
+				if recheckSite {
+					// Presence is recorded. Preserve prior scope on a failed refresh.
+					continue
 				}
 				if !seen {
 					if d.NeedsJD {
@@ -905,8 +913,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if hasPlain {
 			plain = plainOf(p)
 		}
-		if gated := filter.GateOverseas(place, plain); !gated.Keep {
-			remember(p.SourceJobID, filter.Decision{Reason: "overseas_onsite", EvidenceStrength: "strong"}, true)
+		if gated := postingWorksite(place, p, plain); !gated.Keep {
+			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
 		} else {
@@ -1298,8 +1306,25 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	}
 	plain := plainOf(p)
 	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
-	if filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
+	place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+	if postingWorksite(place, p, plain).Keep && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
 	return "", nil
+}
+
+// Check only the current posting body. A detail response can add a remote
+// option even if the list contained only the Indian sourcing city.
+func postingWorksite(place filter.Place, p platform.Posting, plain string) filter.Place {
+	if place.Keep && place.Reason == "india" && filter.ForeignWorksite(p.Title) {
+		detail := filter.Decide(toLocs(p.Locations), false)
+		if detail.RemoteScope != "" || detail.WorkMode == "remote" || detail.WorkMode == "hybrid" ||
+			strings.Contains(strings.ToLower(p.Workplace), "remote") || strings.Contains(strings.ToLower(p.Workplace), "hybrid") {
+			return place
+		}
+		if filter.ConfirmedWorksite(place, p.Title, plain) {
+			return filter.Place{Reason: "foreign_worksite", WorkMode: "unknown"}
+		}
+	}
+	return filter.GateOverseas(place, plain)
 }

@@ -176,3 +176,53 @@ func TestPreviewLegacyTitleEvidence(t *testing.T) {
 		t.Fatalf("%+v err=%v", r, err)
 	}
 }
+
+func TestMixedWorksitePreviewAndPlan(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Mixed", "mixed.test", "workable", "mixed", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const required = "Candidates must work in Saudi Arabia."
+	var postings []Posting
+	for i, body := range []string{required, required + " Chennai is also an option.", "", required, "Our client is based in Saudi Arabia."} {
+		id := fmt.Sprint(i + 1)
+		p := sample(id, "https://mixed.test/jobs/"+id, "REQ-"+id)
+		p.ApplyNorm, p.Title, p.Plain = p.ApplyURL, "Backend Engineer "+id+" (Saudi Arabia)", body
+		p.CountryCodes = []string{"IN", "SA"}
+		if i == 3 {
+			p.WorkMode, p.RemoteScope = "remote", "worldwide"
+		}
+		postings = append(postings, p)
+	}
+	if _, err := s.ApplyBoard(ctx, ApplyInput{
+		BoardID: board, CompanyID: company, Company: "Mixed", Platform: "workable", Postings: postings,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.PreviewReclassify(ctx)
+	if err != nil || preview.before.jobs != 5 || preview.Dropped != 1 || preview.after.causes["drop/foreign_worksite"] != 1 {
+		t.Fatalf("preview=%+v err=%v", preview, err)
+	}
+	plan, err := s.PlanPublicationHolds(ctx, preview.Manifests(time.Now())[0])
+	if err != nil || plan.Counts.Holds != 1 {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+	for _, row := range plan.Jobs {
+		if row.Action != "hold" {
+			continue
+		}
+		if row.Basis.Title != postings[0].Title || !strings.Contains(string(row.Evidence), `"reason":"foreign_worksite"`) {
+			t.Fatalf("wrong hold: %+v", row)
+		}
+		// A later preview must use the replacement description.
+		body, hash := gzipText("Work location: Bengaluru.")
+		if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET description=$1, description_hash=$2 WHERE id=$3", body, hash, row.JobID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fresh, err := s.PreviewReclassify(ctx); err != nil || fresh.Dropped != 0 {
+		t.Fatalf("stale preview=%+v err=%v", fresh, err)
+	}
+}
