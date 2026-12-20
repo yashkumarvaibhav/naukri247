@@ -11,7 +11,7 @@ import (
 var (
 	worksiteStatements  = rx(`[.!?;•\n]\s*`)
 	worksiteRequirement = rx(`^(?:` +
-		`(?:if selected,? )?(?:the )?work (?:location|site) (?:(?:would|will) be|is) ` +
+		`(?:if selected,? )?(?:the )?(?:work location|work site|job location) (?:(?:would|will) be|is) ` +
 		`|(?:the |this )?(?:role|position|job) (?:is|will be) based ` +
 		`|(?:the |this )?(?:role|position|job) requires (?:working|being based) ` +
 		`|(?:(?:you|(?:the )?(?:selected |successful )?candidates?) )?(?:must|will|are required to|is required to) (?:be willing to )?(?:work|be based) ` +

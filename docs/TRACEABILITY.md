@@ -1355,7 +1355,9 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   worksite before overriding an Indian feed city. `crawl.confirmedWorksite` and `store.classifyStored`
   cover current bodies, rechecks, technical witnesses, previews and hold plans.
   `TestWorksiteHybridTitle` in filter, crawl and store protects a title-only hybrid option
-  while retaining the foreign exclusion for Hybrid Cloud roles with matching evidence. See
+  while retaining the foreign exclusion for Hybrid Cloud roles with matching evidence.
+  `TestWorksiteJobLocation` in filter and store covers a matching employee job location
+  with three Indian feed cities and no foreign feed country. See
   `TestMixedWorksite`, `TestWorksiteAlternatives`, `TestWorkableMixedWorksiteRecheck`,
   `TestWorksiteRefreshUnchangedList`, `TestWorksiteRemoteDetailProtectsIndia` and
   `TestMixedWorksitePreviewAndPlan` in the [worksite report](reports/nontech-worksite-fix.md).

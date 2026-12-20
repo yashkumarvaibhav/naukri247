@@ -247,3 +247,14 @@ func TestWorksiteHybridTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestWorksiteJobLocation(t *testing.T) {
+	const title = "Piping Engineer (Saudi Arabia)"
+	body, _ := gzipText("If selected, the job location would be onsite at Saudi Arabia.")
+	cities := []string{"Chennai", "Delhi NCR", "Mumbai"}
+	labels := HoldLabels{CountryCodes: []string{"IN"}, WorkMode: "unknown"}
+	d := classifyStored(title, "", "", cities, labels, body, jd.Boilerplate{})
+	if d.Keep || d.DropReason != "foreign_worksite" {
+		t.Fatalf("expected foreign worksite in stored preview: %+v", d)
+	}
+}

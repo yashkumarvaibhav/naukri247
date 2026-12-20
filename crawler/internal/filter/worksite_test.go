@@ -82,3 +82,25 @@ func TestWorksiteHybridTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestWorksiteJobLocation(t *testing.T) {
+	const title = "Piping Engineer (Saudi Arabia)"
+	const required = "If selected, the job location would be onsite at Saudi Arabia."
+	locs := []Loc{{City: "Chennai", Country: "IN"}, {City: "Delhi NCR", Country: "IN"}, {City: "Mumbai", Country: "IN"}}
+	p := DecidePosting(title, locs, false)
+	if !p.Keep || p.Reason != "india" || len(p.Cities) != 3 {
+		t.Fatalf("expected all three Indian feed cities: %+v", p)
+	}
+	if !ConfirmedWorksite(p, title, required) {
+		t.Fatal("matching job location should confirm the foreign worksite")
+	}
+	for _, text := range []string{
+		"", required + " Chennai is also an option.", required + " Hybrid work available.",
+		required + " Remote work available.", "The client's job location is in Saudi Arabia.",
+		"Travel to the job location in Saudi Arabia is required.",
+	} {
+		if ConfirmedWorksite(p, title, text) {
+			t.Errorf("unexpected foreign worksite for %q", text)
+		}
+	}
+}

@@ -19,6 +19,11 @@ and stored preview classifier with Chennai and Al Khobar, unknown work mode and
 The four mixed-location cases below remain unchanged. Verification uses the branch push
 to `crawler (task)` and its existing race suite and verbose benchmarks.
 
+2026-12-21 · Follow-up from `0d2237e` (green [crawler run 50675551061](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50675551061)).
+The employee requirement pattern now accepts “job location” alongside “work location”
+and “work site”. The change keeps RulesVersion 3 and uses no employer or posting IDs.
+The branch push runs the existing crawler suite and benchmarks in GitHub Actions.
+
 ## Rule and limits
 
 Require one distinct foreign title qualifier and a complete statement assigning the job
@@ -43,6 +48,12 @@ and description-only on-site check still apply independently.
   manifests. The destructive tech-only command and publication writes are unchanged.
 
 ## Synthetic coverage
+
+`TestWorksiteJobLocation` in filter and store uses “Piping Engineer (Saudi Arabia)”
+with Chennai, Delhi NCR and Mumbai as the only feed cities. The listing passes the India
+guard until “If selected, the job location would be onsite at Saudi Arabia.” confirms
+`foreign_worksite` in both the filter and stored preview. Filter controls cover missing
+text, an Indian alternative, hybrid and remote options, client references and travel.
 
 | Audit reference | Indian sourcing locations | Independent description evidence |
 | --- | --- | --- |
