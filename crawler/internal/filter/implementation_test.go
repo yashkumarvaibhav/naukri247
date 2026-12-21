@@ -17,6 +17,7 @@ func TestAmbiguousDuties(t *testing.T) {
 		{"Engineer", "Quality Assurance", "Responsibilities\nReview quality audits and coordinate corrective and preventive actions.\nRequirements\nKnowledge of software testing and QA.", "contrary_duties"},
 		{"Associate", "Engineering", "Responsibilities\nMaintain leads and contact records in CRM.", "insufficient_role_evidence"},
 		{"Business Analyst", "Finance", "Create reports for existing case types and data objects. Maintain case records in CRM.", "non_tech_department"},
+		{"Specialist", "", "Implement Workday integrations. Identify process improvement opportunities. Maintain status reports.", "jd_role"},
 		{"Analyst", "Operations", "Troubleshoot enterprise networks. Log tickets in the CRM.", "jd_role"},
 		{"Business Analyst", "Finance", "Use Pega to update case status.\nPreferred\nConfigure case types and data objects.", "non_tech_department"},
 		{"Analyst", "Operations", "Requirements\nExperience with Pega, SQL, Python, Excel and Power BI.", "non_tech_department"},

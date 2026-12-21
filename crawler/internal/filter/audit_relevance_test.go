@@ -72,6 +72,7 @@ func checkRelevanceAudit(t *testing.T, round string, cases []relevanceAuditCase,
 		case wantKeep:
 			afterKeep++
 			if got.Unsure {
+				t.Logf("%s hidden keep %q reason=%s", round, tc.Title, got.Reason)
 				unsure++
 			}
 		default:

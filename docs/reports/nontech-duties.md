@@ -3,8 +3,9 @@
 ## Progress
 
 2026-12-21 · Traced v3 at `1a93aa6`, added diagnostics at `6b4e018`, then implemented
-v4 at `1a5d51a`. The final pass adds mixed-duty controls and a stored worksite
-regression and restores analytics duties missed in the first v4 run. No live evaluation.
+v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
+mixed-duty and worksite controls. The final pass narrows routine platform use
+to a single clause after a second audit. No live evaluation.
 
 ## Decision path
 
@@ -110,11 +111,12 @@ can still decide a role. No live error rate or catalog impact is inferred.
 
 ## Actions and regression review
 
-The [v3 diagnostics](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50720918388)
-and [first v4 checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50721577899)
+The [v3 diagnostics](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50720918388),
+[first v4 checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50721577899)
+and [analytics correction](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50722439052)
 passed. The original gold and spot labels, thresholds and assertions are unchanged.
 
-| Metric | Labeled titles, both runs | Mixed-board holdout, both runs |
+| Metric | Labeled titles, all three runs | Mixed-board holdout, all three runs |
 | --- | ---: | ---: |
 | Precision | 0.960 | 1.000 |
 | Recall | 0.988 | 1.000 |
@@ -123,8 +125,14 @@ passed. The original gold and spot labels, thresholds and assertions are unchang
 
 The labeled set still has 168 true positives, 7 false positives and 2 false
 negatives. The synthetic holdout has 9 true positives and no keep/drop errors.
-Audit rounds matched all 39 and 28 labels, including 4 and 1 hidden unsure
-keeps respectively. These metrics count unsure as retained.
+Audit rounds matched all 39 and 28 labels. These metrics count unsure as retained.
+The first two runs had 4 and 1 unsure keeps in rounds 1 and 2. The analytics
+revision had 4 and 2. A wider record-keeping rule could join a platform name to
+reports or process improvement opportunities in an unrelated sentence, hiding
+enterprise delivery. The final pass requires both signals in the same clause,
+limits opportunity tracking to sales and logs hidden audit keeps by title.
+A synthetic integration role with independent process improvement and reporting
+duties checks this boundary.
 
 ### Visibility transitions
 
@@ -146,12 +154,20 @@ and analyzing or visualizing model, simulation or experiment results with
 non-optional analytics tooling. Synthetic controls exercise both with different
 titles and departments. No title or row exceptions were added.
 
-The acceptance target for the corrected tip is the v3 diagonal of **286
-confident, 13 unsure and 37 dropped**, with zero off-diagonal changes. That
-includes 270 confident and 11 unsure among 281 reviewed keeps, plus 16 confident,
-2 unsure and 1 drop among the borderline cases. The 33 non-tech, 2 foreign
-and 1 dual-label exclusions should stay dropped. Check the exact tip against
-the baseline vector, since unchanged totals can mask offsetting transitions.
+The analytics correction restored both rows. The v3 to `bdccf34` comparison
+of the Actions state strings gave the following counts. All six off-diagonal
+transitions were zero.
+
+| v3 starting state | Corrected confident | Corrected unsure | Corrected dropped |
+| --- | ---: | ---: | ---: |
+| Confident | 286 | 0 | 0 |
+| Unsure | 0 | 13 | 0 |
+| Dropped | 0 | 0 | 37 |
+
+The 281 reviewed keeps include 270 confident and 11 hidden unsure. The 19
+borderlines include 16 confident, 2 hidden unsure and 1 drop. All 33 non-tech,
+2 foreign and 1 dual-label exclusions stayed dropped. Compare the final
+clause restriction with the same v3 vector and audit counts at the exact tip.
 
 ### Verification commands
 

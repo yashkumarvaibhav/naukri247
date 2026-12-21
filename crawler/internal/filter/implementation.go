@@ -20,9 +20,23 @@ var (
 	processCompliance = rx(`(?i)\b(?:process (?:compliance|adherence|audits?)|(?:compliance with|adherence to) (?:the |internal |quality ){0,3}(?:processes|procedures|standards|sops))\b`)
 	correctiveWork    = rx(`(?i)\b(?:corrective (?:(?:and|&) preventive )?(?:actions?|measures?)|capa)\b`)
 
-	recordKeeping    = rx(`(?i)\b(?:maintain|updat|enter|record|log|track|process|review|clos|creat)\w*\b[^.!?;•\n]{0,35}\b(?:records?|case (?:details|status|fields)|cases|tickets?|leads?|contacts?|opportunities|reports?|call logs?|customer (?:data|details)|follow[- ]?ups?)\b`)
+	recordKeeping    = rx(`(?i)\b(?:maintain|updat|enter|record|log|track|process|review|clos|creat)\w*\b[^.!?;•\n]{0,35}\b(?:records?|case (?:details|status|fields)|cases|tickets?|leads?|contacts?|sales opportunities|reports?|call logs?|customer (?:data|details)|follow[- ]?ups?)\b`)
 	businessPlatform = rx(`(?i)\b(?:crm|erp|case management|salesforce|pega|servicenow|workday)\b`)
 )
+
+// An unrelated platform mention (for example, an application portal) does
+// not turn reporting or process improvement into routine platform use.
+func routinePlatformUse(actions string) bool {
+	if !businessPlatform.MatchString(actions) {
+		return false
+	}
+	for _, clause := range commercialClauses.Split(actions, -1) {
+		if businessPlatform.MatchString(clause) && recordKeeping.MatchString(clause) {
+			return true
+		}
+	}
+	return false
+}
 
 // Use duties, not a list of qualifications, for both the override and its
 // exceptions. A bare engineer title can describe process quality work.
@@ -34,8 +48,7 @@ func implementationDecision(title, department, actions string, quality bool) (De
 
 	partnerSales := prospecting.MatchString(actions) && prospectTracking.MatchString(actions) &&
 		partnerContext.MatchString(title+" "+department+" "+actions)
-	routine := recordKeeping.MatchString(actions) && businessPlatform.MatchString(actions)
-	if !partnerSales && !quality && !routine {
+	if !partnerSales && !quality && !routinePlatformUse(actions) {
 		return Decision{}, false
 	}
 	if quality && testAutomation.MatchString(actions) && softwareUnderTest.MatchString(actions) {
