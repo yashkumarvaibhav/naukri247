@@ -96,3 +96,36 @@ func TestStoredImplementationWorksite(t *testing.T) {
 		t.Fatalf("systems work overrode confirmed worksite: %+v", got)
 	}
 }
+
+// These examples preserve the structure of the independently reviewed duties
+// without using any stored posting or company identifier.
+func traceDutyReview(t *testing.T) {
+	for _, tc := range []struct{ title, dept, team, body string }{
+		{"Pega Business Analyst", "Core Operations", "Technology",
+			"Responsibilities\nTranslate business processes into case lifecycle designs with stages and steps.\nUse App Studio to capture and configure application requirements, including case types, data objects, specifications and low-code application setup."},
+		{"Systems Engineer", "IOT", "Team",
+			"Define interfaces across hardware, firmware and software. Execute validation tests. Monitor process compliance and follow up on corrective actions."},
+		{"MES Engineer", "Solutions", "",
+			"Configure, test and deploy manufacturing execution software under GMP. Ensure process compliance and document corrective actions."},
+		{"Integration Consultant", "Engineering", "",
+			"Build Workday interfaces to exchange payroll data."},
+		{"Functional Consultant", "Technology", "",
+			"Design and configure SAP SuccessFactors to implement performance review workflows."},
+		{"Project Manager", "Technology", "",
+			"Lead WMS implementation across distribution centers."},
+		{"Reporting Analyst", "Analytics", "",
+			"Responsibilities\nBuild automated dashboards for order quality.\nRequirements\nSQL and Python."},
+		{"Analytics - Intern", "Analytics", "",
+			"What You Will Do\nConduct rigorous exploratory data analysis to identify retention trends.\nRequirements\nHands-on SQL and Python."},
+	} {
+		dept := platform.JoinFields(tc.dept, tc.team)
+		list := filter.ClassifyListing(tc.title, dept)
+		full := filter.ClassifyWithBoilerplate(tc.title, dept, tc.body, nil)
+		body, _ := gzipText(tc.body)
+		got := classifyStored(tc.title, tc.dept, tc.team, []string{"Pune"}, HoldLabels{CountryCodes: []string{"IN"}, WorkMode: "onsite"}, body, nil)
+		if !reflect.DeepEqual(full, got) {
+			t.Errorf("%s full=%+v stored=%+v", tc.title, full, got)
+		}
+		t.Logf("review trace %q listing=%s full+stored=%s unsure=%t roles=%v", tc.title, list.Reason, got.Reason, got.Unsure, got.Subdomains)
+	}
+}

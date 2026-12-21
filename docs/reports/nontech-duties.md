@@ -2,6 +2,11 @@
 
 ## Progress
 
+2026-12-21 · Follow-up from `b5a2762` on the same branch. The independent
+preview reported both intended drops, an unresolved Pega hold, 17 extra holds
+and 31 new hidden unsure outcomes. Trace synthetic equivalents through listing,
+full JD and compressed preview before narrowing v4 against `1a93aa6`.
+
 2026-12-21 · Traced v3 at `1a93aa6`, added diagnostics at `6b4e018`, then implemented
 v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
 mixed-duty and worksite controls. The final pass narrows routine platform use
