@@ -37,6 +37,9 @@ func TestStoredDutyDecisions(t *testing.T) {
 		{"automation", trainee, "Clinical", "QA",
 			"Responsibilities\nDevelop automated regression tests for healthcare software and maintain test suites. Verify corrective actions and process compliance.\nRequirements\nSelenium and pytest.",
 			"jd_role", "qa_test"},
+		{"software testing", trainee, "Healthcare", "Operations",
+			"Build test automation for healthcare software. Check process compliance and record corrective actions.",
+			"jd_role", "qa_test"},
 		{"case design", analyst, "Case Management", "Operations",
 			"Responsibilities\n" + cases, "jd_role", "it_systems"},
 		{"implementation", "Business Analyst", "Finance", "Transformation",
@@ -50,6 +53,12 @@ func TestStoredDutyDecisions(t *testing.T) {
 		{"pre-sales", "Pre-sales Solutions Engineer", "Sales", "Channel",
 			"Responsibilities\nDeploy production applications. Build partner APIs. Deliver demos to prospects.",
 			"jd_role", "software_general"},
+		{"exploration", "Analytics Intern", "Engineering", "Insights",
+			"Conduct exploratory data analysis of weekly retention and publish findings.\nRequirements\nHands-on SQL and Python.",
+			"jd_role", "data_analytics"},
+		{"model results", "Analyst", "Finance", "Operations",
+			"Analyze demand model outputs and visualize simulation results using Tableau.",
+			"jd_role", "data_analytics"},
 		{"analytics", "Business Analyst", "Sales", "Operations",
 			"Responsibilities\nPerform statistical analysis of the outreach funnel. Build Power BI dashboards.\nRequirements\nSQL and Python.",
 			"jd_role", "data_analytics"},
@@ -75,5 +84,15 @@ func TestStoredDutyDecisions(t *testing.T) {
 				t.Fatalf("unexpected role evidence: %+v", got.Evidence())
 			}
 		})
+	}
+}
+
+func TestStoredImplementationWorksite(t *testing.T) {
+	const title = "Business Analyst (Saudi Arabia)"
+	body, _ := gzipText("Responsibilities\nConfigure case types and data objects.\nCandidates must work in Saudi Arabia.")
+	labels := HoldLabels{CountryCodes: []string{"IN"}, WorkMode: "onsite"}
+	got := classifyStored(title, "Finance", "Operations", []string{"Pune"}, labels, body, nil)
+	if got.Keep || got.DropReason != "foreign_worksite" {
+		t.Fatalf("systems work overrode confirmed worksite: %+v", got)
 	}
 }

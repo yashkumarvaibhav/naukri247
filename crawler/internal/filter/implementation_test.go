@@ -12,8 +12,12 @@ func TestAmbiguousDuties(t *testing.T) {
 	}{
 		{"Associate", "Alliances", "We are a leading firm. We build APIs. Key Responsibilities: Run partner outreach and track the pipeline funnel.", "contrary_duties"},
 		{"Associate", "Technology", "Maintain lists of potential resellers in CRM. Run outbound calls and follow up on opportunities.\nPreferred\nBuild partner APIs.", "contrary_duties"},
+		{"Engineer", "Healthcare", "Follow quality procedures, perform root cause analysis and track corrective actions.\nRequirements\nSQL and Python.", "contrary_duties"},
+		{"Analyst", "Healthcare", "Track process compliance and corrective actions. Perform statistical analysis and build Power BI dashboards.\nRequirements\nSQL and Python.", "jd_role"},
 		{"Engineer", "Quality Assurance", "Responsibilities\nReview quality audits and coordinate corrective and preventive actions.\nRequirements\nKnowledge of software testing and QA.", "contrary_duties"},
 		{"Associate", "Engineering", "Responsibilities\nMaintain leads and contact records in CRM.", "insufficient_role_evidence"},
+		{"Business Analyst", "Finance", "Create reports for existing case types and data objects. Maintain case records in CRM.", "non_tech_department"},
+		{"Analyst", "Operations", "Troubleshoot enterprise networks. Log tickets in the CRM.", "jd_role"},
 		{"Business Analyst", "Finance", "Use Pega to update case status.\nPreferred\nConfigure case types and data objects.", "non_tech_department"},
 		{"Analyst", "Operations", "Requirements\nExperience with Pega, SQL, Python, Excel and Power BI.", "non_tech_department"},
 		{"Trainee", "QA", "Quality assurance. Excel, SQL, pandas, Python and Tableau.", "insufficient_role_evidence"},
@@ -41,6 +45,19 @@ func TestImplementationRequiresRoleEvidence(t *testing.T) {
 		d := ClassifyWithBoilerplate("Business Analyst", "Operations", body, cohort)
 		if d.Keep || d.Reason != "non_tech_department" {
 			t.Fatalf("employer prose established systems work: %+v", d)
+		}
+	}
+}
+
+func TestElectronicsProductDuties(t *testing.T) {
+	const body = "Benchmark consumer electronics hardware by price and features. Coordinate sample validation and document results."
+	for _, tc := range []struct{ title, work, sub string }{
+		{"Product Management Intern", body, "product_management"},
+		{"Electrical Engineer", body + " Design PCB layouts and debug board-level circuits.", "board_hardware"},
+	} {
+		d := ClassifyWithBoilerplate(tc.title, "", tc.work, nil)
+		if !d.Keep || d.Unsure || !sameSet(d.Subdomains, []string{tc.sub}) {
+			t.Errorf("%s: %+v", tc.title, d)
 		}
 	}
 }

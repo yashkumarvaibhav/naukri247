@@ -1361,3 +1361,14 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   `TestMixedWorksite`, `TestWorksiteAlternatives`, `TestWorkableMixedWorksiteRecheck`,
   `TestWorksiteRefreshUnchangedList`, `TestWorksiteRemoteDetailProtectsIndia` and
   `TestMixedWorksitePreviewAndPlan` in the [worksite report](reports/nontech-worksite-fix.md).
+
+- **CR-5 / CR-6 (D-169, D-180, rules v4).** `filter/implementation.go`, `relevance.go`
+  and `tech.go` separate prospecting, procedural quality and routine platform use from
+  engineering, analytics and enterprise configuration. `TestConflictingDepartmentReachesDetail`
+  follows an India listing through detail. `TestStoredDutyDecisions` checks listing,
+  joined department/team, full classification and compressed-body preview.
+  `TestAmbiguousDuties` and `TestImplementationRequiresRoleEvidence` cover sparse,
+  conflicting and boilerplate evidence. `TestSpotRelevance` logs per-row visibility.
+  See the [duty review](reports/nontech-duties.md) for transitions, benchmark results,
+  hardware ambiguity and read-only review instructions. Worksite and hidden unsure
+  publication safeguards are unchanged.
