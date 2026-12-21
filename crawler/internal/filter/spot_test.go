@@ -46,15 +46,6 @@ func TestSpotRelevance(t *testing.T) {
 		}
 	}
 	t.Logf("spot states in fixture order (confident/unsure/dropped): %s", states)
-	for _, tc := range []struct{ title, department, body string }{
-		{"Channel Alliances Associate (Fresher)", "Partnerships Growth", "About us\nWe build APIs for cloud applications.\nResponsibilities\nBuild partner lists, conduct outreach and track the funnel in CRM.\nRequirements\nExcel, SQL, Python and Power BI."},
-		{"Graduate Engineer Trainee", "Engineering Quality", "Responsibilities\nFollow healthcare quality procedures. Audit process compliance and document corrective actions.\nRequirements\nQA, Excel, SQL and Python."},
-		{"Pega Business Analyst", "Operations Case Management", "Responsibilities\nDesign case lifecycles. Configure case types and data objects in App Studio."},
-	} {
-		list := ClassifyListing(tc.title, tc.department)
-		full := ClassifyWithBoilerplate(tc.title, tc.department, tc.body, nil)
-		t.Logf("duty trace %q listing=%s observed=%s unsure=%t roles=%v", tc.title, list.Reason, full.Reason, full.Unsure, full.Subdomains)
-	}
 	t.Logf("spot outcomes: %+v", counts)
 }
 

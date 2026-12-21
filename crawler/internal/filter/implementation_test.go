@@ -1,0 +1,46 @@
+package filter
+
+import (
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+)
+
+func TestAmbiguousDuties(t *testing.T) {
+	for _, tc := range []struct {
+		title, dept, body, reason string
+	}{
+		{"Associate", "Alliances", "We are a leading firm. We build APIs. Key Responsibilities: Run partner outreach and track the pipeline funnel.", "contrary_duties"},
+		{"Associate", "Technology", "Maintain lists of potential resellers in CRM. Run outbound calls and follow up on opportunities.\nPreferred\nBuild partner APIs.", "contrary_duties"},
+		{"Engineer", "Quality Assurance", "Responsibilities\nReview quality audits and coordinate corrective and preventive actions.\nRequirements\nKnowledge of software testing and QA.", "contrary_duties"},
+		{"Associate", "Engineering", "Responsibilities\nMaintain leads and contact records in CRM.", "insufficient_role_evidence"},
+		{"Business Analyst", "Finance", "Use Pega to update case status.\nPreferred\nConfigure case types and data objects.", "non_tech_department"},
+		{"Analyst", "Operations", "Requirements\nExperience with Pega, SQL, Python, Excel and Power BI.", "non_tech_department"},
+		{"Trainee", "QA", "Quality assurance. Excel, SQL, pandas, Python and Tableau.", "insufficient_role_evidence"},
+		{"Engineer", "", "Healthcare clients require corrective actions.", "insufficient_role_evidence"},
+		{"Associate", "", "Maintain a list of partners.", "insufficient_role_evidence"},
+		{"Analyst", "Operations", "Design the case lifecycle and configure custom case types.", "jd_role"},
+	} {
+		d := ClassifyWithBoilerplate(tc.title, tc.dept, tc.body, nil)
+		if d.Reason != tc.reason || d.Unsure != (tc.reason == "insufficient_role_evidence") {
+			t.Errorf("%s / %s: want %s, got %+v", tc.title, tc.body, tc.reason, d)
+		}
+	}
+}
+
+func TestImplementationRequiresRoleEvidence(t *testing.T) {
+	const repeated = "Design case lifecycles and configure case types and data objects for enterprise applications used throughout the organization."
+	cohort := jd.Boilerplate{}
+	for _, role := range []string{"Coordinator", "Consultant", "Analyst"} {
+		cohort.Observe(role + "\n" + repeated)
+	}
+	for _, body := range []string{
+		"About us\nWe build APIs. We configure case types and data objects.\nResponsibilities\nReview pending requests.",
+		"Responsibilities\n" + repeated + "\nReview pending requests.",
+	} {
+		d := ClassifyWithBoilerplate("Business Analyst", "Operations", body, cohort)
+		if d.Keep || d.Reason != "non_tech_department" {
+			t.Fatalf("employer prose established systems work: %+v", d)
+		}
+	}
+}

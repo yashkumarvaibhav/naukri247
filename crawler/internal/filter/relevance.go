@@ -59,7 +59,7 @@ func hasHardwareRole(roles []string) bool {
 	return false
 }
 
-func dutyDecision(title, duties string) (Decision, bool) {
+func dutyDecision(title, department, duties, actions string) (Decision, bool) {
 	switch {
 	case metrologyTitle.MatchString(title):
 		if semiconductorMetrology.MatchString(duties) && metrologyDevelopment.MatchString(duties) {
@@ -98,6 +98,9 @@ func dutyDecision(title, duties string) (Decision, bool) {
 	}
 	if hasAnalyticsTool(duties) && analyticsDuty.MatchString(duties) && !routineOperations.MatchString(duties) {
 		return kept(StageJD, []string{"data_analytics"}, false), true
+	}
+	if d, ok := implementationDecision(title, department, actions); ok {
+		return d, true
 	}
 	if duties != "" && businessAnalyticsTitle.MatchString(title) && !namesTechnicalRole(title) &&
 		(additionalExcluded.MatchString(title) || routineOperations.MatchString(duties)) {
