@@ -1372,3 +1372,13 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   See the [duty review](reports/nontech-duties.md) for transitions, benchmark results,
   hardware ambiguity and read-only review instructions. Worksite and hidden unsure
   publication safeguards are unchanged.
+
+- **CR-5 / CR-6 follow-up (rules v4 unchanged).** After independent preview,
+  `filter/tech.go` uses the `1a93aa6` signal and corroboration functions again.
+  `filter/implementation.go` and `filter/relevance.go` distinguish lifecycle design
+  and configuration, interface validation, enterprise rollouts and dashboard creation
+  from routine use and procedural QA. `TestConflictingDepartmentReachesDetail` covers
+  Core Operations Technology. `TestStoredDutyDecisions` checks paired listings,
+  full JD and gzip preview, including separate analytics duties and required tools.
+  `TestStoredImplementationWorksite` preserves worksite precedence. See the
+  [follow-up evidence and remaining preview gap](reports/nontech-duties.md#independent-preview-follow-up).

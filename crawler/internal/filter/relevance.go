@@ -35,6 +35,7 @@ var (
 	businessAnalyticsTitle    = rx(`(?i)\b(analyst|analytics|insights|credit risk|forecasting|engagement manager)\b`)
 	analyticsTool             = rx(`(?i)\b(sql|python|pyspark|tableau|power\s*bi|looker|qlik|alteryx|structured query language|(?:sas|r) (?:programming|scripting))\b|\bhands[- ]on (?:experience |work )?(?:with|in) bi (?:tools|and visualization|& visualization)`)
 	analyticsDuty             = rx(`(?i)\b(?:perform(?:ing)?|run(?:ning)?|conduct(?:ing)?|deliver(?:ing)?|carry(?:ing)? out)\b[^.!?]{0,65}\b(?:quantitative|statistical|predictive|commercial|root[- ]cause|scenario) (?:analysis|analytics|forecasting)|\b(?:develop|build|design|apply|train|create)\b[^.!?]{0,55}\b(?:analytics (?:solutions?|models?)|(?:predictive|statistical|credit risk|forecasting) models?|risk scorecards?)|\b(?:analy[sz]e|model|translate) (?:large |complex |market |portfolio )?data (?:to|into|for)\b|\b(?:build|develop|design)\b[^.!?]{0,45}\b(?:power\s*bi|tableau|looker|bi) (?:and |or |tableau )?(?:reports?|dashboards?)\b|\b(?:portfolio|statistical|predictive|scenario) (?:analysis|forecasting)\b|\b(?:estimate probability of default|loss given default|forecast deviations|credit[- ]risk scorecards?)\b`)
+	automatedDashboards       = rx(`(?i)\b(?:build|develop|creat|design)\w*\b[^.!?;•\n]{0,35}\bautomated (?:[\w-]+ ){0,2}dashboards?\b`)
 	analysisWork              = rx(`(?i)\b(?:perform|conduct|undertak|run|carry out)\w*\b[^.!?;•\n]{0,35}\b(?:exploratory|descriptive|inferential) data analysis\b|\b(?:analy[sz]|visuali[sz]|interpret)\w*\b[^.!?;•\n]{0,50}\b(?:model|simulation|experiment) (?:results?|outputs?|predictions?)\b`)
 	analyticsOutput           = rx(`(?i)\b(data (?:analysis|manipulation|visuali[sz]ation|modell?ing)|(?:statistical|predictive|risk) (?:analysis|modell?ing)|reporting and analytics)\b`)
 	analyticsOptionalTool     = rx(`(?i)\b(?:preferred|desirable|nice[- ]to[- ]have|optional|a plus)\b`)
@@ -97,8 +98,8 @@ func dutyDecision(title, department, duties, actions string) (Decision, bool) {
 	if strongAnalyticsTitle.MatchString(title) && datasetAnalysis.MatchString(duties) && experimentDesign.MatchString(duties) && !routineOperations.MatchString(duties) {
 		return kept(StageJD, []string{"data_analytics"}, false), true
 	}
-	quality := correctiveWork.MatchString(actions) &&
-		(qualityProcedure.MatchString(actions) || processCompliance.MatchString(actions))
+	quality := correctiveWork.MatchString(actions) && qualityProcedure.MatchString(actions) &&
+		(procedureDuty.MatchString(actions) || processCompliance.MatchString(actions))
 	analysis := duties
 	if quality {
 		// Investigating process deviations is part of corrective work. Look
@@ -106,10 +107,10 @@ func dutyDecision(title, department, duties, actions string) (Decision, bool) {
 		analysis = rootCauseAnalysis.ReplaceAllString(duties, "")
 	}
 	if hasAnalyticsTool(duties) && !routineOperations.MatchString(duties) &&
-		(analyticsDuty.MatchString(analysis) || analysisWork.MatchString(actions)) {
+		(analyticsDuty.MatchString(analysis) || analysisWork.MatchString(actions) || automatedDashboards.MatchString(actions)) {
 		return kept(StageJD, []string{"data_analytics"}, false), true
 	}
-	if d, ok := implementationDecision(title, department, actions, quality); ok {
+	if d, ok := implementationDecision(title, department, actions, duties, quality); ok {
 		return d, true
 	}
 	if duties != "" && businessAnalyticsTitle.MatchString(title) && !namesTechnicalRole(title) &&

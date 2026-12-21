@@ -4,13 +4,71 @@
 
 2026-12-21 · Follow-up from `b5a2762` on the same branch. The independent
 preview reported both intended drops, an unresolved Pega hold, 17 extra holds
-and 31 new hidden unsure outcomes. Trace synthetic equivalents through listing,
-full JD and compressed preview before narrowing v4 against `1a93aa6`.
+and 31 new hidden unsure outcomes. Traced synthetic equivalents in `eb26297`
+before narrowing v4 against `1a93aa6`. No new rules version or live run.
 
 2026-12-21 · Traced v3 at `1a93aa6`, added diagnostics at `6b4e018`, then implemented
 v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
-mixed-duty and worksite controls. The final pass narrows routine platform use
+mixed-duty and worksite controls. Revision `b5a2762` narrowed routine platform use
 to a single clause after a second audit. No live evaluation.
+
+## Independent preview follow-up
+
+[Actions trace 50725888563](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50725888563)
+used the unchanged `b5a2762` classifier. Every example below reached
+`needs_description`. The full JD and compressed preview decisions matched for
+all eight synthetic examples, including seven failures.
+
+| Work in the synthetic JD | Before this follow-up | Required result in the paired test |
+| --- | --- | --- |
+| Core Operations Technology, case lifecycle design and application configuration | Drop, `non_tech_department` | Confident `it_systems` |
+| IOT Team, hardware, firmware and software interfaces plus validation | Drop, `contrary_duties` | Confident `it_systems` |
+| Solutions, MES configuration, testing and deployment under GMP | Drop, `contrary_duties` | Confident `it_systems` |
+| Building Workday interfaces | Hidden unsure | Confident `it_systems` |
+| Designing and configuring SAP SuccessFactors | Hidden unsure | Confident `it_systems` |
+| Leading WMS implementation | Hidden unsure | Confident `it_systems` |
+| Building automated dashboards with required SQL and Python | Hidden unsure | Confident `data_analytics` |
+| Analytics intern, exploratory analysis under What You Will Do and SQL/Python under Requirements | Confident `data_analytics` | Remain confident |
+
+### Causes and narrower changes
+
+- **Case design.** The earlier matcher expected a verb before the lifecycle
+  and a short uninterrupted phrase between configure and case types. It missed
+  a lifecycle design deliverable with stages and steps followed by a separate
+  application requirements list. The new path pairs lifecycle evidence with
+  configuration of application requirements containing case types and data
+  objects. Routine case entry and platform familiarity do not qualify.
+- **Engineering.** Generic process compliance plus corrective action used to
+  force a drop ahead of the ordinary weak-title and department checks. Quality
+  procedures now need independent support. Interface definition plus validation
+  tests and manufacturing software deployment establish systems work. GMP,
+  industry and title alone do not establish implementation.
+- **Enterprise work.** The old v4 change discarded entire sets of distinct
+  signals and removed named products from weak-role corroboration. This affected
+  both the department fallback and the ordinary JD path. Restored `signals`
+  and `corroboratingWork` to `1a93aa6`. Direct implementation evidence now
+  covers enterprise interfaces, configuration and rollout ownership.
+  The insufficient-evidence checks focus on routine record entry or text
+  made up entirely of a tool list and familiarity language.
+- **Analytics.** Creating automated dashboards is a deliverable. The classifier
+  pairs it or exploratory analysis with tooling from the role and mandatory
+  requirements. Dashboard readers and preferred tools have paired controls.
+  The separate-heading intern example already passed at `b5a2762`. The reported
+  live loss for that role remains unexplained without its exact stored inputs.
+
+`TestStoredDutyDecisions` checks listing, direct JD, observed JD and compressed
+preview on the same synthetic text. The integration and analyst controls also
+cover routine platform users and procedural audits under matching titles.
+`TestConflictingDepartmentReachesDetail` now fetches the expanded lifecycle
+and application requirements description in a fixture with a changed department.
+
+**Scope of evidence.** The original [v3 trace](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50720918388)
+and [prior v4 tip](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50723188437)
+had identical states for all 336 spot rows. The independent preview still found
+additional holds and visibility losses. No live snapshot, cohort or stored job
+was accessed here. The examples cannot establish how many of the 17 additional
+holds and 31 hidden outcomes will disappear. Review those separately as described
+below. Exact-tip metrics and the row-by-row comparison are in the handoff.
 
 ## Decision path
 
@@ -39,20 +97,19 @@ contrary check. CRM record maintenance could look like technical delivery.
 Case design and configuration had no positive systems rule, so the non-tech
 department decision survived. Listing already deferred the disputed analyst title.
 
-For ambiguous roles, use responsibilities (or unheaded role text) after employer
-boilerplate removal. Require partner context, prospecting and tracking together,
-or corrective work plus a quality procedure or process compliance. Preserve
-engineering, board design, implementation and analytics evidence. Root cause
-analysis during corrective work requires another analytics deliverable to justify
-an analytics label. Routine record keeping leaves a negative department in
-force where present. Generic tools or named platforms alone no longer reach the distinct
-signal threshold. Explicit case type configuration with lifecycle design or
-data object configuration, and enterprise system implementation, establish
-`it_systems` without requiring a vendor name.
+For ambiguous roles, the classifier uses responsibilities (or unheaded role text)
+after employer boilerplate removal. Partner context, prospecting and tracking
+together indicate commercial work. The procedural quality test requires corrective
+work, a quality procedure or audit, and evidence of carrying it out or checking
+compliance. Corrective actions and process compliance alone cannot exclude a role.
+Root cause analysis in procedural QA requires a separate analytics duty for
+an analytics result. Software test automation, systems delivery, technical
+pre-sales and hands-on analytics remain in scope.
 
-Version 4 invalidates list ETag reuse until a complete apply. An unchanged,
-detail-only source may still reuse its stored body and labels. This change does
-not refresh all stored descriptions or apply preview decisions.
+The initial bump from v3 to v4 invalidates list ETag reuse until a complete
+apply. This follow-up **stays at v4**. Boards already at v4 will not get another
+ETag invalidation. Unchanged detail-only sources may reuse stored bodies and
+labels. Nothing here refreshes existing descriptions or applies preview results.
 
 ## Synthetic coverage
 
@@ -96,7 +153,7 @@ Use the reviewed binary in a configured crawler environment with a fresh output
 path. Keep both flags together. Running bare `reclassify` can modify data.
 
 ```sh
-naukri247 reclassify --dry-run --manifest-out out/naukri247-duties-v4.json
+naukri247 reclassify --dry-run --manifest-out out/naukri247-duties-v4-review.json
 ```
 
 The command reads published jobs and employer cohorts in a read-only,
@@ -104,7 +161,9 @@ repeatable-read transaction and creates local manifest files, including numbered
 overflow files if needed. Review every proposed hold and relabel against the
 current title, department, team, body and worksite. Count moves to unsure as
 visibility losses. Check a blind sample of confident keeps as well. Already
-hidden jobs are absent from this preview. No live preview, hold, relabel or
+hidden jobs are absent from this preview. Reconcile the two intended drops,
+the Pega decision, all 17 additional holds and all 31 additional hidden results
+against a baseline from the same snapshot. Record unrelated changes separately. No live preview, hold, relabel or
 publication change was performed here.
 
 ## Limits
@@ -114,7 +173,7 @@ unmarked employer text and mixed duties can still cause misses. Platform and too
 lists are weak evidence. A clear technical title or independent mandatory skills
 can still decide a role. No live error rate or catalog impact is inferred.
 
-## Actions and regression review
+## Earlier Actions and regression review
 
 The [v3 diagnostics](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50720918388),
 [first v4 checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50721577899)
@@ -134,7 +193,7 @@ Audit rounds matched all 39 and 28 labels. These metrics count unsure as retaine
 The first two runs had 4 and 1 unsure keeps in rounds 1 and 2. The analytics
 revision had 4 and 2. A wider record-keeping rule could join a platform name to
 reports or process improvement opportunities in an unrelated sentence, hiding
-enterprise delivery. The final pass requires both signals in the same clause,
+enterprise delivery. Revision `b5a2762` requires both signals in the same clause,
 limits opportunity tracking to sales and logs hidden audit keeps by title.
 A synthetic integration role with independent process improvement and reporting
 duties checks this boundary.
@@ -154,7 +213,7 @@ runs. The other 19 are observations. An unsure result is hidden.
 
 The first pass lost visibility for Analytics - Intern (keep) and Associate Energy
 Market Analyst (Data) (borderline). Generic tool suppression exposed missing duty
-patterns. The final revision recognizes conducting exploratory data analysis
+patterns. Revision `bdccf34` recognizes conducting exploratory data analysis
 and analyzing or visualizing model, simulation or experiment results with
 non-optional analytics tooling. Synthetic controls exercise both with different
 titles and departments. No title or row exceptions were added.
@@ -171,8 +230,7 @@ transitions were zero.
 
 The 281 reviewed keeps include 270 confident and 11 hidden unsure. The 19
 borderlines include 16 confident, 2 hidden unsure and 1 drop. All 33 non-tech,
-2 foreign and 1 dual-label exclusions stayed dropped. Compare the final
-clause restriction with the same v3 vector and audit counts at the exact tip.
+2 foreign and 1 dual-label exclusions stayed dropped. Compare the follow-up with the same v3 vector and audit counts at the exact tip.
 
 ### Verification commands
 

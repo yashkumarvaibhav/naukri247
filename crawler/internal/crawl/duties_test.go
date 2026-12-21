@@ -17,8 +17,8 @@ func TestConflictingDepartmentReachesDetail(t *testing.T) {
 		case r.URL.Path == "/robots.txt":
 			return
 		case strings.HasSuffix(r.URL.Path, "/jobs/51"):
-			_, _ = io.WriteString(w, `{"id":51,"title":"Pega Business Analyst","departments":[{"name":"Finance Operations"}],
-				"content":"<h2>Responsibilities</h2><p>Design case life cycles and configure case types and data objects in App Studio.</p>"}`)
+			_, _ = io.WriteString(w, `{"id":51,"title":"Pega Business Analyst","departments":[{"name":"Core Operations Technology"}],
+				"content":"<h2>Responsibilities</h2><p>Translate business processes into case lifecycle designs with stages and steps.</p><p>Use App Studio to capture and configure application requirements, including case types, data objects, specifications and low-code application setup.</p>"}`)
 		default:
 			_, _ = io.WriteString(w, `{"jobs":[{"id":51,"title":"Pega Business Analyst","absolute_url":"https://example.test/51",
 				"location":{"name":"Pune, India"},"departments":[{"name":"Operations"}]}]}`)
@@ -34,7 +34,7 @@ func TestConflictingDepartmentReachesDetail(t *testing.T) {
 		t.Fatalf("summary=%+v postings=%+v err=%v", sum, fake.postings, err)
 	}
 	p := fake.postings[0]
-	if p.Department != "Finance Operations" || !p.HasPlain || p.TechUnsure || !hasSub(p.Subdomains, "it_systems") {
+	if p.Department != "Core Operations Technology" || !p.HasPlain || p.TechUnsure || !hasSub(p.Subdomains, "it_systems") {
 		t.Fatalf("missing confident detail decision: %+v", p)
 	}
 }

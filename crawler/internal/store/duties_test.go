@@ -25,6 +25,66 @@ func TestStoredDutyDecisions(t *testing.T) {
 		name, title, dept, team, description string
 		reason, sub                          string // empty sub denotes a drop
 	}{
+		{"lifecycle deliverables", "Pega Business Analyst", "Core Operations", "Technology",
+			"Responsibilities\nTranslate business processes into case lifecycle designs with stages and steps.\nUse App Studio to capture and configure application requirements, including case types, data objects, specifications and low-code application setup.",
+			"jd_role", "it_systems"},
+		{"connected systems", "Systems Engineer", "IOT", "Team",
+			"Define interfaces across hardware, firmware and software. Execute validation tests. Monitor process compliance and follow up on corrective actions.",
+			"jd_role", "it_systems"},
+		{"execution software", "MES Engineer", "Solutions", "",
+			"Configure, test and deploy manufacturing execution software under GMP. Ensure process compliance and document corrective actions.",
+			"jd_role", "it_systems"},
+		{"enterprise interfaces", "Integration Consultant", "Engineering", "",
+			"Build Workday interfaces to exchange payroll data.",
+			"jd_role", "it_systems"},
+		{"hr platform configuration", "Functional Consultant", "Technology", "",
+			"Design and configure SAP SuccessFactors to implement performance review workflows.",
+			"jd_role", "it_systems"},
+		{"warehouse rollout", "Project Manager", "Technology", "",
+			"Lead WMS implementation across distribution centers.",
+			"jd_role", "it_systems"},
+		{"automated reports", "Reporting Analyst", "Analytics", "",
+			"Responsibilities\nBuild automated dashboards for order quality.\nRequirements\nSQL and Python.",
+			"jd_role", "data_analytics"},
+		{"separate analytics requirements", "Analytics - Intern", "Analytics", "",
+			"What You Will Do\nConduct rigorous exploratory data analysis to identify retention trends.\nRequirements\nHands-on SQL and Python.",
+			"jd_role", "data_analytics"},
+		{"case entry", analyst, "Core Operations", "Technology",
+			"What You Will Do\nEnter cases in App Studio and update case status in Pega. Follow existing stages and steps. Review case types, data objects and specifications.\nRequirements\nSQL, Python and Tableau.",
+			"non_tech_department", ""},
+		{"application familiarity", analyst, "Core Operations", "Technology",
+			"Requirements\nExperience with Pega App Studio, Excel, Python, SQL and Power BI.",
+			"non_tech_department", ""},
+		{"workflow design", "Consultant", "Operations", "Delivery",
+			"Map business rules into case life cycle designs. Configure application components including:\n• Case types\n• Data objects",
+			"jd_role", "it_systems"},
+		{"process audits", "Systems Engineer", "IOT", "Team",
+			"Review quality procedures, audit process compliance and track corrective actions.\nPreferred\nDefine software interfaces and perform validation tests.",
+			"contrary_duties", ""},
+		{"compliance alone", "Engineer", "Solutions", "",
+			"Monitor process compliance and document corrective actions.",
+			"insufficient_role_evidence", "software_general"},
+		{"routine hr", "Functional Consultant", "Core Operations", "Technology",
+			"Update employee records in Workday and log cases in SAP SuccessFactors.",
+			"non_tech_department", ""},
+		{"interface user", "Integration Consultant", "Core Operations", "Technology",
+			"Review Workday interface status and enter missing employee records in Workday.",
+			"non_tech_department", ""},
+		{"process quality", "MES Engineer", "Solutions", "",
+			"Audit quality procedures for GMP documentation. Review process compliance and track corrective actions. Use MES reports.",
+			"contrary_duties", ""},
+		{"warehouse deployment", "Consultant", "Operations", "",
+			"Lead the implementation of a warehouse management system across new sites.",
+			"jd_role", "it_systems"},
+		{"routine warehouse", "Project Manager", "Operations", "",
+			"Use the warehouse management system to check inventory. Attend WMS implementation training.",
+			"non_tech_department", ""},
+		{"dashboard reader", "Reporting Analyst", "Operations", "",
+			"Review automated dashboards and export daily totals.\nPreferred\nSQL and Python.",
+			"non_tech_department", ""},
+		{"optional tools", "Analytics - Intern", "Analytics", "",
+			"What You Will Do\nConduct rigorous exploratory data analysis.\nPreferred\nSQL and Python.",
+			"insufficient_role_evidence", "software_general"},
 		{"outreach", channel, "Partnerships", "Growth",
 			"About us\nWe build APIs for cloud applications.\nResponsibilities\n" + outreach + "\nRequirements\nExcel, SQL, Python and Power BI.",
 			"contrary_duties", ""},
@@ -69,6 +129,9 @@ func TestStoredDutyDecisions(t *testing.T) {
 				t.Fatalf("listing must request responsibilities: %+v", list)
 			}
 			full := filter.ClassifyWithBoilerplate(tc.title, dept, tc.description, nil)
+			if direct := filter.Classify(tc.title, dept, tc.description); !reflect.DeepEqual(direct, full) {
+				t.Fatalf("direct=%+v observed=%+v", direct, full)
+			}
 			body, _ := gzipText(tc.description)
 			got := classifyStored(tc.title, tc.dept, tc.team, cities, labels, body, jd.Boilerplate{})
 			if !reflect.DeepEqual(full, got) {
@@ -94,38 +157,5 @@ func TestStoredImplementationWorksite(t *testing.T) {
 	got := classifyStored(title, "Finance", "Operations", []string{"Pune"}, labels, body, nil)
 	if got.Keep || got.DropReason != "foreign_worksite" {
 		t.Fatalf("systems work overrode confirmed worksite: %+v", got)
-	}
-}
-
-// These examples preserve the structure of the independently reviewed duties
-// without using any stored posting or company identifier.
-func traceDutyReview(t *testing.T) {
-	for _, tc := range []struct{ title, dept, team, body string }{
-		{"Pega Business Analyst", "Core Operations", "Technology",
-			"Responsibilities\nTranslate business processes into case lifecycle designs with stages and steps.\nUse App Studio to capture and configure application requirements, including case types, data objects, specifications and low-code application setup."},
-		{"Systems Engineer", "IOT", "Team",
-			"Define interfaces across hardware, firmware and software. Execute validation tests. Monitor process compliance and follow up on corrective actions."},
-		{"MES Engineer", "Solutions", "",
-			"Configure, test and deploy manufacturing execution software under GMP. Ensure process compliance and document corrective actions."},
-		{"Integration Consultant", "Engineering", "",
-			"Build Workday interfaces to exchange payroll data."},
-		{"Functional Consultant", "Technology", "",
-			"Design and configure SAP SuccessFactors to implement performance review workflows."},
-		{"Project Manager", "Technology", "",
-			"Lead WMS implementation across distribution centers."},
-		{"Reporting Analyst", "Analytics", "",
-			"Responsibilities\nBuild automated dashboards for order quality.\nRequirements\nSQL and Python."},
-		{"Analytics - Intern", "Analytics", "",
-			"What You Will Do\nConduct rigorous exploratory data analysis to identify retention trends.\nRequirements\nHands-on SQL and Python."},
-	} {
-		dept := platform.JoinFields(tc.dept, tc.team)
-		list := filter.ClassifyListing(tc.title, dept)
-		full := filter.ClassifyWithBoilerplate(tc.title, dept, tc.body, nil)
-		body, _ := gzipText(tc.body)
-		got := classifyStored(tc.title, tc.dept, tc.team, []string{"Pune"}, HoldLabels{CountryCodes: []string{"IN"}, WorkMode: "onsite"}, body, nil)
-		if !reflect.DeepEqual(full, got) {
-			t.Errorf("%s full=%+v stored=%+v", tc.title, full, got)
-		}
-		t.Logf("review trace %q listing=%s full+stored=%s unsure=%t roles=%v", tc.title, list.Reason, got.Reason, got.Unsure, got.Subdomains)
 	}
 }

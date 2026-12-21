@@ -588,7 +588,7 @@ func overturnWeak(d Decision, title, text string) Decision {
 // not qualify, including when they are listed beside contrary duties.
 func corroboratingWork(text string) bool {
 	for _, p := range phrases {
-		if !p.toolOnly() && p.re.MatchString(text) {
+		if p.re.MatchString(text) {
 			return true
 		}
 	}
@@ -646,15 +646,6 @@ type phrase struct {
 	sub string
 }
 
-// A named platform or BI tool may refine a role established independently.
-func (p phrase) toolOnly() bool {
-	switch p.id {
-	case "bi", "sap", "workday", "salesforce", "servicenow":
-		return true
-	}
-	return false
-}
-
 var phrases = []phrase{
 	{"app_dev", rx(`(?i)\bapplication development\b`), "software_general"},
 	{"app_arch", rx(`(?i)\bapplication architecture\b`), "software_general"},
@@ -706,13 +697,11 @@ var phrases = []phrase{
 func signals(text string) (distinct int, count map[string]int, non int) {
 	ml := mlWork.MatchString(text)
 	count = map[string]int{}
-	hasRoleSignal := false
 	seen := map[string]struct{}{}
 	for _, n := range dictionary().Extract(text) {
 		if weakSkill[n] || n == "LLM" || n == "Machine Learning" && !ml {
 			continue
 		}
-		hasRoleSignal = hasRoleSignal || !supportingTool[n]
 		seen["s:"+strings.ToLower(n)] = struct{}{}
 		if f := skillFamily[n]; f != "" && (f != "ai_ml" || ml) {
 			count[f]++
@@ -722,19 +711,13 @@ func signals(text string) (distinct int, count map[string]int, non int) {
 		if p.sub == "ai_ml" && !ml || !distinctPhrase(p, text, seen) {
 			continue
 		}
-		hasRoleSignal = hasRoleSignal || !p.toolOnly()
 		seen["p:"+p.id] = struct{}{}
 		if p.sub == "" {
 			continue
 		}
 		count[p.sub]++
 	}
-	// Generic tools still contribute to specialties alongside independent
-	// evidence. Their number alone cannot establish scope.
-	if hasRoleSignal {
-		distinct = len(seen)
-	}
-	return distinct, count, len(uniqueSignals(nonTechSignal.FindAllString(text, -1)))
+	return len(seen), count, len(uniqueSignals(nonTechSignal.FindAllString(text, -1)))
 }
 
 func distinctPhrase(p phrase, text string, seen map[string]struct{}) bool {

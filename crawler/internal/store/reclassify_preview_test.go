@@ -11,7 +11,6 @@ import (
 )
 
 func TestReclassifyPreviewAndPlan(t *testing.T) {
-	traceDutyReview(t)
 	s := testStore(t)
 	ctx := context.Background()
 	company, board, err := s.EnsureBoard(ctx, "Preview", "preview.test", "greenhouse", "preview", "", "", "", true)
