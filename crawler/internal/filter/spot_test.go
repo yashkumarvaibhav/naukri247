@@ -10,6 +10,7 @@ func TestSpotRelevance(t *testing.T) {
 	}
 	type outcomes struct{ kept, unsure, dropped int }
 	counts := map[string]outcomes{}
+	var states []byte
 	for _, r := range rows {
 		d := ClassifyWithBoilerplate(r.Title, r.Department, r.Description, nil)
 		place := DecidePosting(r.Title, nil, true)
@@ -17,10 +18,13 @@ func TestSpotRelevance(t *testing.T) {
 		switch {
 		case !place.Keep || !d.Keep:
 			c.dropped++
+			states = append(states, 'D')
 		case d.Unsure:
 			c.unsure++
+			states = append(states, 'U')
 		default:
 			c.kept++
+			states = append(states, 'C')
 		}
 		counts[r.Label] = c
 		switch r.Label {
@@ -40,6 +44,16 @@ func TestSpotRelevance(t *testing.T) {
 		default:
 			t.Fatalf("unknown label %q", r.Label)
 		}
+	}
+	t.Logf("spot states in fixture order (confident/unsure/dropped): %s", states)
+	for _, tc := range []struct{ title, department, body string }{
+		{"Channel Alliances Associate (Fresher)", "Partnerships Growth", "About us\nWe build APIs for cloud applications.\nResponsibilities\nBuild partner lists, conduct outreach and track the funnel in CRM.\nRequirements\nExcel, SQL, Python and Power BI."},
+		{"Graduate Engineer Trainee", "Engineering Quality", "Responsibilities\nFollow healthcare quality procedures. Audit process compliance and document corrective actions.\nRequirements\nQA, Excel, SQL and Python."},
+		{"Pega Business Analyst", "Operations Case Management", "Responsibilities\nDesign case lifecycles. Configure case types and data objects in App Studio."},
+	} {
+		list := ClassifyListing(tc.title, tc.department)
+		full := ClassifyWithBoilerplate(tc.title, tc.department, tc.body, nil)
+		t.Logf("duty trace %q listing=%s observed=%s unsure=%t roles=%v", tc.title, list.Reason, full.Reason, full.Unsure, full.Subdomains)
 	}
 	t.Logf("spot outcomes: %+v", counts)
 }
