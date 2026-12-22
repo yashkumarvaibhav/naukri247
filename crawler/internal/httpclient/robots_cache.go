@@ -115,7 +115,9 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 	if c.cacheDir != "" {
 		hash := sha256.Sum256([]byte(rawURL))
 		path = filepath.Join(c.cacheDir, hex.EncodeToString(hash[:])+".json")
-		if rec, ok := readRobotsRecord(path, time.Now()); ok {
+		rec, ok, readErr := readRobotsRecord(path, time.Now())
+		f.CacheError = readErr
+		if ok {
 			f.CacheHit = true
 			return c.useRobots(rec, f)
 		}
@@ -128,50 +130,55 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 	f.Status = res.Status
 	var challenge *ChallengeError
 	if errors.As(err, &challenge) || errors.Is(err, ErrWorkdayChallengeStop) {
-		f.DisallowAll, f.Error = true, err.Error()
+		f.DisallowAll, f.Error = true, ErrWorkdayChallengeStop.Error()
 		if challenge != nil {
-			f.Status = challenge.Status
+			f.Status, f.Error = challenge.Status, challenge.Error()
+			return robotsPolicy{err: challenge}, f
 		}
-		return robotsPolicy{err: err}, f
+		return robotsPolicy{err: ErrWorkdayChallengeStop}, f
 	}
 	if ctx.Err() != nil {
-		f.Error, f.DisallowAll = "cancelled", true
+		f.Error, f.DisallowAll = robotsTransportCategory(ctx.Err()), true
 		return robotsPolicy{err: ctx.Err()}, f
 	}
 	if ctx.Value(careerNoRedirectsKey{}) == true && res.Status == http.StatusOK &&
 		(strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html") ||
 			strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(string(res.Body), "\ufeff")), "<")) {
 		f.DisallowAll, f.Error = true, "HTML returned instead of robots.txt"
-		return robotsPolicy{err: ErrRobotsUnavailable}, f
+		return robotsPolicy{err: &RobotsFailure{category: "html", detail: f.Error}}, f
 	}
 	if err != nil || !usableRobotsStatus(res.Status) {
 		f.DisallowAll = true
-		f.Error = "fetch failed"
+		failure := &RobotsFailure{}
 		var status *StatusError
 		var cooldown *FamilyCooldownError
 		var network net.Error
 		switch {
 		case res.Status != 0:
-			f.Error = fmt.Sprintf("status %d", res.Status)
-		case errors.As(err, &network) && network.Timeout():
-			f.Error = "timeout"
+			failure.category, f.Error = "http", fmt.Sprintf("status %d", res.Status)
 		case errors.As(err, &cooldown):
 			f.Status = cooldown.Status
-			f.Error = cooldown.Error()
+			failure.category, f.Error = "cooldown", cooldown.Error()
 		case errors.Is(err, ErrCurlUnavailable):
-			f.Error = "curl unavailable"
+			failure.category, f.Error = "curl_unavailable", "curl unavailable"
+		default:
+			failure.category = robotsTransportCategory(err)
+			f.Error = failure.category
 		}
 		if errors.Is(err, ErrRetryAfterTooLong) {
 			f.Error += "; retry-after exceeds cap"
 		}
-		var failure error = ErrRobotsUnavailable
+		failure.detail = f.Error
+		// Keep the same signals visible to callers and robots waiters. In
+		// particular, don't unwrap an arbitrary cancelled transport error as
+		// cancellation of the caller that owns the shared entry.
 		switch {
 		case errors.As(err, &status), cooldown != nil, errors.Is(err, ErrCurlUnavailable):
-			failure = fmt.Errorf("%w: %w", failure, err)
+			failure.cause = err
 		case res.Status != 0:
-			failure = fmt.Errorf("%w: %w", failure, &StatusError{Status: res.Status, Path: "/robots.txt"})
+			failure.cause = &StatusError{Status: res.Status, Path: "/robots.txt"}
 		case errors.As(err, &network) && network.Timeout():
-			failure = fmt.Errorf("%w: %w", failure, err)
+			failure.cause = err
 		}
 		return robotsPolicy{err: failure}, f
 	}
@@ -181,7 +188,9 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		rec.Body = string(res.Body)
 	}
 	if path != "" && rec.Expires.After(now) {
-		f.CacheError = saveRobotsRecord(path, rec) != nil
+		if saveRobotsRecord(path, rec) != nil {
+			f.CacheError = true
+		}
 	}
 	return c.useRobots(rec, f)
 }
@@ -242,20 +251,21 @@ func robotsFreshness(h http.Header) time.Duration {
 	return max(0, ttl)
 }
 
-func readRobotsRecord(path string, now time.Time) (robotsRecord, bool) {
+// Missing and expired records are ordinary misses. A read or validation
+// failure is diagnostic only and still falls through to the same fetch.
+func readRobotsRecord(path string, now time.Time) (rec robotsRecord, hit, cacheError bool) {
 	f, err := os.Open(path) // #nosec G304 G703 -- cache directory is operator-configured, basename is a SHA-256 digest.
 	if err != nil {
-		return robotsRecord{}, false
+		return robotsRecord{}, false, !errors.Is(err, os.ErrNotExist)
 	}
 	defer f.Close()
-	var rec robotsRecord
 	// JSON may escape each character into up to six bytes.
 	if json.NewDecoder(io.LimitReader(f, 6*maxRobotsBody+1024)).Decode(&rec) != nil ||
 		!usableRobotsStatus(rec.Status) || rec.Fetched.IsZero() || rec.Fetched.After(now) ||
-		!rec.Expires.After(now) || rec.Expires.Sub(rec.Fetched) > robotsMaxAge || len(rec.Body) > maxRobotsBody {
-		return robotsRecord{}, false
+		!rec.Expires.After(rec.Fetched) || rec.Expires.Sub(rec.Fetched) > robotsMaxAge || len(rec.Body) > maxRobotsBody {
+		return robotsRecord{}, false, true
 	}
-	return rec, true
+	return rec, rec.Expires.After(now), false
 }
 
 func saveRobotsRecord(path string, rec robotsRecord) error {
