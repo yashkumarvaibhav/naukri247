@@ -377,7 +377,7 @@ func runCrawl(args []string) int {
 	}
 	fmt.Println(sum.String())
 	for _, failed := range sum.Failures {
-		fmt.Printf("failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, failed.Board, failed.Company, failed.Reason)
+		fmt.Printf("failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, crawl.LogBoardKey(failed.Board), failed.Company, failed.Reason)
 	}
 	if *report != "" {
 		data, err := json.MarshalIndent(sum, "", "  ")

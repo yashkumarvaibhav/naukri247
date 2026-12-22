@@ -1407,3 +1407,14 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   `TestReclassifyPreviewAndPlan/mixed_duties` covers the supplied headings,
   bullet styles, punctuation, paraphrases and negative controls at listing,
   full JD and gzip preview. See [coordinated duties](reports/nontech-duties.md#coordinated-duties).
+
+- **CR-2 / CR-9, 2026-12-23 (robots diagnostics).**
+  `httpclient/robots_cache.go` and `robots_failure.go` retain safe categories
+  from Go and curl and report cache faults independently. `crawl/run.go`
+  and `cmd/naukri247/main.go` keep status and reason stable and restrict
+  failure log output. `TestRobotsTransportDiagnostics`,
+  `TestRobotsCallerCancellation`, `TestRobotsCacheDiagnostics`,
+  `TestRobotsRedirectChallengeRedaction`, `TestRobotsBoardDiagnostics` and
+  `TestRobotsHTTPDiagnosticAndWrapperRedaction` cover both wires, redaction,
+  no job request on failure, capped retries and no application or closure.
+  See [findings and scheduled receipt checks](reports/robots-diagnostics.md).

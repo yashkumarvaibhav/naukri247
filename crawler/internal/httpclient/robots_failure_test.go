@@ -179,3 +179,33 @@ func TestRobotsCacheDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestRobotsRedirectChallengeRedaction(t *testing.T) {
+	c := New(Options{MaxRetries: 3})
+	calls := 0
+	c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+		calls++
+		switch req.URL.Path {
+		case "/robots.txt":
+			return &http.Response{StatusCode: 302, Header: http.Header{
+				"Location": {"https://user:private@policy.invalid/check?token=private"},
+			}, Body: http.NoBody}, nil
+		case "/check":
+			return &http.Response{StatusCode: 403, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("private-body"))}, nil
+		default:
+			t.Fatal("job requested after robots challenge")
+			return nil, nil
+		}
+	})
+	for range 2 {
+		_, err := c.Get(context.Background(), "https://board.invalid/jobs", nil)
+		var challenge *ChallengeError
+		if !errors.As(err, &challenge) || challenge.Status != 403 || strings.Contains(err.Error(), "private") {
+			t.Fatal("challenge lost or unsafe error")
+		}
+	}
+	f := c.Findings()[0]
+	if calls != 2 || !f.DisallowAll || f.Status != 403 || f.Error != "host policy.invalid challenged (http 403)" {
+		t.Fatal("unexpected challenge finding or retry")
+	}
+}

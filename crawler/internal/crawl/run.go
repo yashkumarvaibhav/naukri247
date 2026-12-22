@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -142,6 +143,20 @@ type BoardFailure struct {
 	Platform string
 	Board    string
 	Reason   string
+}
+
+// LogBoardKey omits query and user information from URL-based board labels.
+// The structured receipt needs the original key for roster matching.
+func LogBoardKey(key string) string {
+	if !strings.Contains(key, "://") {
+		return key
+	}
+	u, err := url.Parse(key)
+	if err != nil {
+		return "[invalid URL]"
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment = nil, "", false, ""
+	return u.String()
 }
 
 type BoardEffort struct {
@@ -334,7 +349,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			continue
 		}
 		if !r.retryAt.IsZero() {
-			fmt.Fprintf(opt.Out, "%s status=deferred_429 reason=%s\n", boardLabel(r.board), r.failure.Reason)
+			fmt.Fprintf(opt.Out, "%s/%s status=deferred_429 reason=%s\n", r.board.Platform, LogBoardKey(r.board.Key()), r.failure.Reason)
 			sum.Deferred429 = append(sum.Deferred429, r.failure)
 			deferred[r.board] = r.boardResult
 			lateBoards = append(lateBoards, r.board)
@@ -1040,9 +1055,10 @@ func boardLabel(b seed.Board) string {
 }
 
 func failedResult(b seed.Board, status, reason string) boardResult {
+	failure := BoardFailure{Company: b.Company, Platform: b.Platform, Board: boardKey(b), Reason: reason}
 	return boardResult{
-		failure: BoardFailure{Company: b.Company, Platform: b.Platform, Board: boardKey(b), Reason: reason},
-		line:    fmt.Sprintf("%s status=%s reason=%s", b.Platform+"/"+boardKey(b), status, reason),
+		failure: failure,
+		line:    fmt.Sprintf("%s status=%s reason=%s", b.Platform+"/"+LogBoardKey(failure.Board), status, reason),
 	}
 }
 
@@ -1053,6 +1069,10 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 		reason = "http_403"
 	}
 	result := failedResult(b, status, reason)
+	var robots *httpclient.RobotsFailure
+	if errors.As(err, &robots) {
+		result.line += " robots_failure=" + robots.Category()
+	}
 	if until, limited := httpclient.RateLimitUntil(err); limited && !opt.latePass {
 		result.retryAt, result.failedBoardID = until, boardID
 		result.retryErr = err
@@ -1076,11 +1096,11 @@ func classify(err error) (string, string) {
 	var timeout net.Error
 	switch {
 	case errors.As(err, &challenge):
-		return "challenged", err.Error()
+		return "challenged", challenge.Error()
 	case errors.Is(err, httpclient.ErrWorkdayChallengeStop):
-		return "workday_challenge_stop", err.Error()
+		return "workday_challenge_stop", httpclient.ErrWorkdayChallengeStop.Error()
 	case errors.Is(err, httpclient.ErrCurlUnavailable):
-		return "curl_unavailable", err.Error()
+		return "curl_unavailable", httpclient.ErrCurlUnavailable.Error()
 	case errors.Is(err, httpclient.ErrForbidden):
 		return "forbidden", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsDisallowed):
@@ -1092,13 +1112,20 @@ func classify(err error) (string, string) {
 	case errors.Is(err, platform.ErrInvalidPortal):
 		return "invalid_portal", err.Error()
 	case errors.Is(err, httpclient.ErrRobotsUnavailable):
+		// Connector wrappers can include request URLs. Only the robots
+		// diagnostic belongs in the board message and verifier detail.
+		msg := httpclient.ErrRobotsUnavailable.Error()
+		var robots *httpclient.RobotsFailure
+		if errors.As(err, &robots) {
+			msg = robots.Error()
+		}
 		if errors.As(err, &status) {
-			return fmt.Sprintf("robots_%d", status.Status), err.Error()
+			return fmt.Sprintf("robots_%d", status.Status), msg
 		}
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return "robots_timeout", err.Error()
+			return "robots_timeout", msg
 		}
-		return "robots_unavailable", err.Error()
+		return "robots_unavailable", msg
 	case errors.As(err, &status):
 		if status.Status == 403 {
 			return "forbidden", err.Error()
