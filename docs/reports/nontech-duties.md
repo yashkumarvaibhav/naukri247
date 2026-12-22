@@ -2,8 +2,9 @@
 
 ## Progress
 
-2026-12-23 · Tracing the original coordinated wording, paraphrases and controls
-against `95d987c` before editing any rules. RulesVersion remains 4.
+2026-12-23 · Reproduced both primary-role errors at `ac29707` with the
+`95d987c` classifier, then added focused rules and assertions. RulesVersion
+remains 4.
 
 2026-12-22 · Reproduced the remaining failures in `5621f24` using `4717129`
 rules. Added paired assertions and narrowed changes to observed duties.
@@ -22,6 +23,53 @@ before narrowing v4 against `1a93aa6`. No new rules version or live run.
 v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
 mixed-duty and worksite controls. Revision `b5a2762` narrowed routine platform use
 to a single clause after a second audit. No live evaluation.
+
+## Coordinated duties
+
+[Pre-fix Actions run 51136801854](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51136801854)
+used the same classifier as [starting tip 95d987c](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51133335845).
+`crawler/internal/store/mixed_duties_test.go` preserves both supplied excerpts
+as raw strings, including their distinct bullet characters, line breaks,
+parentheses and punctuation. The test checks the listing path, compares the
+full direct and observed JD decisions with the compressed preview, and logs
+the primary role and confidence in the verbose store step.
+
+| Synthetic case | Listing | Before | Required result |
+| --- | --- | --- | --- |
+| Quality Engineer, empty department | Request JD | Confident `software_general` | Confident `qa_test` |
+| Lifecycle and delivery quality indicators | Request JD | Hidden unsure | Confident `qa_test` |
+| Junior Growth PM, Monetization in Product | Department keep | `data_analytics` | Confident `product_management` |
+| Create features and release them, own flows | Department keep | `data_analytics` | Confident `product_management` |
+
+**Quality path.** The prior lifecycle rule expected the measurement noun
+directly after SDLC or its quality modifier. The software-development context
+could still support a generic JD keep. The revised rule allows lifecycle and
+another quality dimension to share a measurement noun within the same duty.
+Independent release-quality or traceability work is still required. Moving
+metrics into qualifications leaves the audit example hidden unsure. A
+non-software procedural audit remains excluded, as do both healthcare trainee
+cases. The earlier generic audit and CMMI checks remain in place.
+
+**Product path.** The Product department passed the listing. During JD review,
+SQL and experiment results established analytics and the old shipping test
+missed the pronoun after the implementation note. The additional path pairs
+building features with shipping or releasing them in the same clause and still
+requires direct feature ownership. The noun may be followed by a short
+parenthetical. Shipping reports on features, owning analytics for a surface
+or shipping a separate object later leaves the three analyst controls in
+`data_analytics`. The implementation-only control remains `frontend` through
+its existing HTML and CSS family evidence. All six new controls already passed
+before the fix and have explicit assertions.
+
+**Verification and limits.** The diagnostic and starting runs matched at every
+one of 336 spot positions, with 286 confident, 13 hidden unsure and 37 dropped.
+The pre-fix labeled metrics were 0.960 precision, 0.988 recall, 0.988 domain
+accuracy and 0.954 subdomain micro-F1. See the handoff for the exact-tip
+comparison and the full before/after Actions links. The feature check handles
+local coordination rather than arbitrary references across sentences.
+Repeated employer text, missing duties and novel wording may alter results.
+No live preview was performed. Compare primary roles as well as visibility
+when independently reviewing the published snapshot.
 
 ## Release quality, growth and sprint delivery
 

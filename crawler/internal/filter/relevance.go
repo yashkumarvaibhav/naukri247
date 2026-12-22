@@ -1,6 +1,24 @@
 package filter
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+const (
+	shippingVerb  = `(?:ship(?:s|ped|ping)?|releas(?:e|es|ed|ing))`
+	featureObject = `((?:[\w-]+,? ){0,5})(?:variants?|features?|flows?|experiences?|surfaces?)\b`
+)
+
+var (
+	shipFeature = rx(`(?i)\b` + shippingVerb + ` ` + featureObject)
+	// Allow an implementation note between the object and a coordinated
+	// shipping verb. A new clause with its own object breaks the reference.
+	buildAndShip = rx(`(?i)\b(?:(?:build|develop|implement)(?:s|ing)?|creat(?:e|es|ing)) ` + featureObject +
+		`(?: \([^()•●\n]{1,120}\))?,? (?:and (?:then )?|then )` + shippingVerb + ` (?:it|them)\b`)
+	ownFeature     = rx(`(?i)\bown(?:s|ing)? ((?:[\w-]+ ){0,5})(?:surfaces?|features?|journeys?|experiences?|flows?)\b`)
+	indirectObject = rx(`(?i)\b(?:on|about|of|for|from|across)\b`)
+)
 
 var (
 	inlineDuties              = rx(`(?i)\bkey responsibilities\b`)
@@ -37,8 +55,6 @@ var (
 	analyticsDuty             = rx(`(?i)\b(?:perform(?:ing)?|run(?:ning)?|conduct(?:ing)?|deliver(?:ing)?|carry(?:ing)? out)\b[^.!?]{0,65}\b(?:quantitative|statistical|predictive|commercial|root[- ]cause|scenario) (?:analysis|analytics|forecasting)|\b(?:develop|build|design|apply|train|create)\b[^.!?]{0,55}\b(?:analytics (?:solutions?|models?)|(?:predictive|statistical|credit risk|forecasting) models?|risk scorecards?)|\b(?:analy[sz]e|model|translate) (?:large |complex |market |portfolio )?data (?:to|into|for)\b|\b(?:build|develop|design)\b[^.!?]{0,45}\b(?:power\s*bi|tableau|looker|bi) (?:and |or |tableau )?(?:reports?|dashboards?)\b|\b(?:portfolio|statistical|predictive|scenario) (?:analysis|forecasting)\b|\b(?:estimate probability of default|loss given default|forecast deviations|credit[- ]risk scorecards?)\b`)
 	pipelineBuild             = rx(`(?i)\b(?:build|design|develop|implement|maintain|orchestrat|own)\w* (?:(?:the|new|production|scalable|robust|reliable|automated|batch|streaming|real[- ]time|end[- ]to[- ]end|complex|distributed) ){0,3}(?:(?:elt|etl)(?: (?:workflows?|jobs?|processes?|pipelines?))?|(?:data|ingestion|transformation) pipelines?)\b`)
 	roadmapOwner              = rx(`(?i)\b(?:own|defin|manag|prioriti[sz]|driv)\w* (?:(?:the|our|a|feature|product|moneti[sz]ation|pricing|growth) ){0,3}(?:roadmaps?|backlogs?|moneti[sz]ation strategy)\b`)
-	shipFeature               = rx(`(?i)\b(?:ship(?:s|ped|ping)?|releas(?:e|es|ed|ing)) (?:[\w-]+ ){0,5}(?:variants?|features?|flows?|experiences?|surfaces?)\b`)
-	ownFeature                = rx(`(?i)\bown(?:s|ing)? (?:[\w-]+ ){0,5}(?:surfaces?|features?|journeys?|experiences?|flows?)\b`)
 	productContext            = rx(`(?i)\b(?:products?|moneti[sz]ation|pm)\b`)
 	automatedDashboards       = rx(`(?i)\b(?:build|develop|creat|design)\w*\b[^.!?;•\n]{0,35}\bautomated (?:[\w-]+ ){0,2}dashboards?\b`)
 	analysisWork              = rx(`(?i)\b(?:perform|conduct|undertak|run|carry out)\w*\b[^.!?;•\n]{0,35}\b(?:exploratory|descriptive|inferential) data analysis\b|\b(?:analy[sz]|visuali[sz]|interpret)\w*\b[^.!?;•\n]{0,50}\b(?:model|simulation|experiment) (?:results?|outputs?|predictions?)\b`)
@@ -121,7 +137,7 @@ func dutyDecision(title, department, duties, actions string) (Decision, bool) {
 		}
 		// Experiment analysis also belongs to the person shipping and owning
 		// the feature. Running an A/B test alone does not establish ownership.
-		if (roadmapOwner.MatchString(actions) || shipFeature.MatchString(actions) && ownFeature.MatchString(actions)) &&
+		if (roadmapOwner.MatchString(actions) || ownsShippedFeature(actions)) &&
 			productContext.MatchString(title+" "+department+" "+actions) {
 			return kept(StageJD, []string{"product_management"}, false), true
 		}
@@ -148,6 +164,22 @@ func dutyDecision(title, department, duties, actions string) (Decision, bool) {
 		return kept(StageJD, []string{"ai_ml"}, false), true
 	}
 	return Decision{}, false
+}
+
+func ownsShippedFeature(actions string) bool {
+	return directFeature(ownFeature, actions) &&
+		(directFeature(shipFeature, actions) || directFeature(buildAndShip, actions))
+}
+
+// The first capture contains the words between the verb and the feature.
+// Building reports on a feature or owning analytics for it is indirect.
+func directFeature(pattern *regexp.Regexp, actions string) bool {
+	for _, match := range pattern.FindAllStringSubmatch(actions, -1) {
+		if !indirectObject.MatchString(match[1]) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasAnalyticsTool(text string) bool {

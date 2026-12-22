@@ -16,43 +16,43 @@ func checkMixedDuties(t *testing.T) {
 	const dev = "Codes and configures programs, objects, components and packaged software. Delivers working functionality each sprint, changes existing code and follows test automation practices and corrective actions."
 	for _, tc := range []struct {
 		name, title, department, team, body string
-		listing, primary                    string // empty primary means an explicit exclusion
+		listing, primary                    string // empty for a drop, "unsure" for a hidden keep
 	}{
 		{"coordinated metrics", "Quality Engineer", "", "",
 			`Key Responsibilities
 ● Ensure process compliance. ● Implement, maintain, and improve QMS processes across software-development projects. ● Conduct internal audits. ● Define, analyse, and report SDLC and project-quality metrics. ● Track corrective actions. ● Support release-quality planning, governance, documentation, and traceability.`,
-			"needs_description", "trace"},
+			"needs_description", "qa_test"},
 		{"coordinated measures", "Quality Specialist", "", "",
 			"Responsibilities\nMonitor software development lifecycle and delivery quality indicators. Prepare release quality reviews. Track corrective actions.",
-			"needs_description", "trace"},
+			"needs_description", "qa_test"},
 		{"coordinated audit", "Quality Engineer", "", "",
 			"Key Responsibilities\n● Conduct internal audits. ● Ensure process compliance. ● Track corrective actions. ● Support release-quality planning and traceability.\nQualifications\nDefine, analyse, and report SDLC and project-quality metrics. CMMI.",
-			"needs_description", "trace"},
+			"needs_description", "unsure"},
 		{"coordinated nonsoftware", "Quality Specialist", "", "",
 			"Responsibilities\nMonitor supplier and project-quality indicators. Review quality procedures and track corrective actions. Prepare release quality reviews.",
-			"needs_description", "trace"},
+			"needs_description", ""},
 		{"coordinated variants", "Junior Growth PM, Monetization", "Product", "",
 			`What you'll do
 • Build paywall, checkout and onboarding variants (JSON config, HTML, CSS and JavaScript) and ship them through code review and CI.
 • Set up and launch A/B tests.
 • Own the in-app cross-sell surfaces: where offers appear, when, and to whom.
 • Interpret experiment results with SQL.`,
-			"department_role", "trace"},
+			"department_role", "product_management"},
 		{"coordinated features", "Growth PM", "Product", "",
 			"Responsibilities\nCreate subscription and upgrade features and release them to customers. Own the upgrade flows. Analyze experiment results in SQL.",
-			"department_role", "trace"},
+			"department_role", "product_management"},
 		{"coordinated results", "Growth Analyst", "Product", "",
 			"Responsibilities\nBuild reports on subscription and upgrade features and ship them to stakeholders. Own the upgrade flows. Analyze experiment results in SQL.",
-			"department_role", "trace"},
+			"department_role", "data_analytics"},
 		{"coordinated measurement", "Growth Analyst", "Product", "",
 			"Build checkout variants and ship them through review. Own analytics for checkout surfaces. Interpret experiment results with SQL.",
-			"department_role", "trace"},
+			"department_role", "data_analytics"},
 		{"coordinated separate work", "Growth Analyst", "Product", "",
 			"Build checkout variants. Prepare reports and ship them to stakeholders. Own the upgrade flows. Analyze experiment results in SQL.",
-			"department_role", "trace"},
+			"department_role", "data_analytics"},
 		{"coordinated implementation", "Associate Engineer", "Engineering", "",
 			"Build checkout and onboarding variants (HTML, CSS and JavaScript) and ship them through code review and CI. Implement designs supplied by Product.",
-			"needs_description", "trace"},
+			"needs_description", "frontend"},
 		{"release quality", "Quality Engineer", "", "",
 			"Roles and Responsibilities\nEnsure process compliance, improve QMS across software-development projects, conduct internal audits, define and report SDLC metrics, track corrective actions and support release-quality planning and traceability.",
 			"needs_description", "qa_test"},
@@ -139,13 +139,13 @@ func checkMixedDuties(t *testing.T) {
 			if list.Reason != tc.listing || (!list.Keep && !list.NeedsJD) {
 				t.Fatalf("expected listing %s, got %+v", tc.listing, list)
 			}
-			if tc.primary == "trace" {
-				t.Logf("mixed duties %s listing=%s full+stored=%s unsure=%t primary=%v", tc.name, list.Reason, got.Reason, got.Unsure, got.Primary)
-				return
-			}
 			if tc.primary == "" {
 				if got.Keep || got.NeedsJD || got.DropReason == "" {
 					t.Fatalf("expected explicit exclusion, got %+v", got)
+				}
+			} else if tc.primary == "unsure" {
+				if !got.Keep || !got.Unsure || got.NeedsJD || got.Reason != "insufficient_role_evidence" {
+					t.Fatalf("expected hidden unsure, got %+v", got)
 				}
 			} else if !got.Keep || got.Unsure || got.NeedsJD || len(got.Primary) != 1 ||
 				got.Primary[0].ID != tc.primary || got.Primary[0].Provenance != "duties" ||

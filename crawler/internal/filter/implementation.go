@@ -44,8 +44,9 @@ var (
 	prospectTracking = rx(`(?i)\b(?:(?:partners?|prospects?|leads?|resellers?|distributors?) (?:lists?|databases?)|lists? of (?:potential |prospective )?(?:partners?|prospects?|resellers?)|funnels?|(?:partner|sales|lead) pipelines?)\b`)
 
 	// Require two software quality duties. Audit frameworks and the employer's
-	// industry provide neither one.
-	lifecycleMetrics = rx(`(?i)\b(?:defin|report|track|measur|develop|monitor)\w*\b[^.!?;\n]{0,45}\b(?:sdlc|software[- ]development life[- ]?cycle) (?:quality )?(?:metrics?|measures?|indicators?)\b`)
+	// industry provide neither one. SDLC and another quality dimension can
+	// share the same metrics noun, but the action must be in the same bullet.
+	lifecycleMetrics = rx(`(?i)\b(?:defin|report|track|measur|develop|monitor|analy[sz])\w*\b[^.!?;•●\n]{0,45}\b(?:sdlc|software[- ]development life[- ]?cycle)(?: (?:and|&) (?:project|product|process|delivery|release|engineering))?(?:[- ]quality)? (?:metrics?|measures?|indicators?)\b`)
 	releaseQuality   = rx(`(?i)\b(?:release[- ]quality (?:planning|reviews?|gates?|assurance)|(?:requirements?|test|defect)[- ]traceability)\b`)
 
 	rootCauseAnalysis = rx(`(?i)\broot[- ]cause (?:analysis|analytics)\b`)

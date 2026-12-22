@@ -1399,3 +1399,11 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   analysis. `TestReclassifyPreviewAndPlan/mixed_duties` checks listing, full JD,
   primary role and compressed preview. `TestAmbiguousDuties` covers CMMI and
   preferred-only evidence. See the [paired results and limitations](reports/nontech-duties.md#release-quality-growth-and-sprint-delivery).
+
+- **CR-5 / CR-6, 2026-12-23 (rules v4 unchanged).**
+  `filter/implementation.go` recognizes coordinated lifecycle metrics with
+  independent release-quality duties. `filter/relevance.go` links feature
+  creation to shipping the same object and checks direct ownership.
+  `TestReclassifyPreviewAndPlan/mixed_duties` covers the supplied headings,
+  bullet styles, punctuation, paraphrases and negative controls at listing,
+  full JD and gzip preview. See [coordinated duties](reports/nontech-duties.md#coordinated-duties).
