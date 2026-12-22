@@ -2,6 +2,9 @@
 
 ## Progress
 
+2026-12-22 · Tracing the remaining software quality, product ownership and sprint
+delivery cases on `4717129` before changing the classifier. RulesVersion stays 4.
+
 2026-12-22 · Reproduced mixed-duty failures at `3dca82c` with `0dcc1c4` rules
 before changing the classifier. Added paired assertions for the primary role as
 well as visibility. RulesVersion remains 4.

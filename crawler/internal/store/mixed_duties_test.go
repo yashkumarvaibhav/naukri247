@@ -13,10 +13,34 @@ func checkMixedDuties(t *testing.T) {
 		"Assist in development and implementation of quality assurance programs, policies, and procedures. " +
 		"Monitor process compliance, investigate non-conformances and follow up corrective actions. " +
 		"Participate in CAPA. Follow established Quality Management System procedures."
+	const dev = "Codes and configures programs, objects, components and packaged software. Delivers working functionality each sprint, changes existing code and follows test automation practices and corrective actions."
 	for _, tc := range []struct {
 		name, title, department, team, body string
 		listing, primary                    string // empty primary means an explicit exclusion
 	}{
+		{"release quality", "Quality Engineer", "", "",
+			"Roles and Responsibilities\nEnsure process compliance, improve QMS across software-development projects, conduct internal audits, define and report SDLC metrics, track corrective actions and support release-quality planning and traceability.",
+			"", ""},
+		{"generic audits", "Quality Engineer", "", "",
+			"About us\nWe build software. We define SDLC metrics and support release-quality planning and traceability.\nResponsibilities\nEnsure process compliance, improve QMS across projects, conduct internal audits, define and report audit metrics and track corrective actions.\nRequirements\nCMMI.",
+			"", ""},
+		{"growth delivery", "Junior Growth PM, Monetization", "Product", "",
+			"Build and ship paywall and checkout variants through code review and CI, launch A/B tests, own in-app cross-sell surfaces and interpret experiment results with SQL.",
+			"", ""},
+		{"growth analysis", "Growth Analyst, Monetization", "Product", "",
+			"Analyze paywall and checkout variants, launch A/B tests, measure in-app cross-sell surfaces and interpret experiment results with SQL.",
+			"", ""},
+		{"sprint delivery", "Agile Dev Team Member", "Support Functions", "", dev,
+			"", ""},
+		{"sprint with owner", "Agile Dev Team Member", "Support Functions", "",
+			"Works with the product owner to refine user stories. " + dev,
+			"", ""},
+		{"sprint frontend", "Agile Dev Team Member", "Support Functions", "",
+			"Build reusable React components. " + dev,
+			"", ""},
+		{"sprint automation", "Agile Dev Team Member", "Support Functions", "",
+			"Build test automation frameworks for web applications. " + dev,
+			"", ""},
 		{"procedures", "Graduate Engineer Trainee", "", "", procedures,
 			"needs_description", ""},
 		{"procedures with tools", "Graduate Engineer Trainee", "", "", procedures + "\nRequirements\nUse SQL, Python and Power BI to prepare monthly audit summaries.",
@@ -67,6 +91,10 @@ func checkMixedDuties(t *testing.T) {
 			got := classifyStored(tc.title, tc.department, tc.team, []string{"Pune"}, labels, body, nil)
 			if !reflect.DeepEqual(full, got) || !reflect.DeepEqual(filter.Classify(tc.title, dept, tc.body), full) {
 				t.Fatalf("inconsistent JD and preview: full=%+v stored=%+v", full, got)
+			}
+			if tc.listing == "" {
+				t.Logf("mixed duties %s listing=%s full+stored=%s unsure=%t primary=%v", tc.name, list.Reason, got.Reason, got.Unsure, got.Primary)
+				return
 			}
 			if list.Reason != tc.listing || (!list.Keep && !list.NeedsJD) {
 				t.Fatalf("expected listing %s, got %+v", tc.listing, list)
