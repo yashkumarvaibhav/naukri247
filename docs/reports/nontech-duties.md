@@ -2,6 +2,9 @@
 
 ## Progress
 
+2026-12-23 · Tracing the original coordinated wording, paraphrases and controls
+against `95d987c` before editing any rules. RulesVersion remains 4.
+
 2026-12-22 · Reproduced the remaining failures in `5621f24` using `4717129`
 rules. Added paired assertions and narrowed changes to observed duties.
 RulesVersion stays 4.
